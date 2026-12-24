@@ -1,9 +1,11 @@
 import { errorReason, video } from "@tokuly/api";
-import { PlaybackReporter } from "@tokuly/core/video";
-import { type RefObject, useEffect, useRef } from "react";
 import { API_PATH, api } from "#/lib/api";
 import { playbackClient } from "./api";
-import type { PlayerHandle } from "./player/player";
+import {
+  type PlaybackCalls,
+  type PlaybackEvents,
+  usePlaybackReports,
+} from "./player/playback-reports";
 
 const { TrafficSource } = video;
 
@@ -27,115 +29,30 @@ export function takeTrafficSource(): video.TrafficSource {
     : TrafficSource.DIRECT;
 }
 
-/** The player events playback reporting listens to; pass them to `<VideoPlayer>`. */
-export interface PlaybackEvents {
-  onPlay(): void;
-  onPause(): void;
-  onSeeked(): void;
-  onEnded(): void;
-  onWaiting(waiting: boolean): void;
-}
+/** The reports of the app: sent as whoever is signed in. */
+const CALLS: PlaybackCalls<video.TrafficSource> = {
+  startPlayback: (request) => playbackClient().startPlayback(request),
+  reportPlayback: (request) => playbackClient().reportPlayback(request),
+  isSessionGone: (error) => errorReason(error) === "PLAYBACK_SESSION_NOT_FOUND",
+  reportOnLeave: (report) => {
+    const token = api().session.peekAccessToken();
+    void fetch(`${API_PATH}/tokuly.video.v1.PlaybackService/ReportPlayback`, {
+      method: "POST",
+      keepalive: true,
+      credentials: "include",
+      headers: {
+        "content-type": "application/json",
+        "x-tokuly-client": "web",
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(report),
+    }).catch(() => {});
+  },
+};
 
-/**
- * Reports playback of a video the way the API asks: a session is opened when
- * playback first starts, then the position is reported at the server's
- * cadence while playing and at once on pause, seek, end, when the tab is
- * hidden and when the page is left. That is what counts views, feeds watch
- * time and remembers where to resume.
- */
-export function usePlaybackSession({
-  videoId,
-  player,
-  source,
-  onViewCount,
-}: {
-  /** The video's ID; nothing is reported while it is undefined. */
-  videoId: string | undefined;
-  player: RefObject<PlayerHandle | null>;
-  source: video.TrafficSource;
-  onViewCount?(count: bigint): void;
-}): PlaybackEvents {
-  const reporter = useRef<PlaybackReporter<video.TrafficSource> | null>(null);
-  const waiting = useRef(false);
-  const viewCount = useRef(onViewCount);
-  useEffect(() => {
-    viewCount.current = onViewCount;
-  });
-
-  // The player is gone by the time the page's last report is sent, so the position is kept here.
-  const lastPosition = useRef(0);
-  const position = () => {
-    if (player.current) lastPosition.current = player.current.currentTime();
-    return lastPosition.current;
-  };
-
-  // One reporter per viewing. Leaving ends it — also a session that was still being opened.
-  // `position` reads live refs; the reporter is rebuilt per video only.
-  useEffect(() => {
-    if (!videoId) return;
-    const current = new PlaybackReporter(videoId, source, {
-      startPlayback: (request) => playbackClient().startPlayback(request),
-      reportPlayback: (request) => playbackClient().reportPlayback(request),
-      position,
-      isPlaying: () =>
-        Boolean(
-          player.current &&
-            !player.current.paused() &&
-            !waiting.current &&
-            document.visibilityState === "visible",
-        ),
-      isSessionGone: (error) => errorReason(error) === "PLAYBACK_SESSION_NOT_FOUND",
-      onViewCount: (count) => viewCount.current?.(count),
-    });
-    reporter.current = current;
-
-    // Leaving the tab or the page: one last report that survives the page going away.
-    const beacon = () => {
-      const sessionId = current.sessionId;
-      if (!sessionId) return;
-      const token = api().session.peekAccessToken();
-      void fetch(`${API_PATH}/tokuly.video.v1.PlaybackService/ReportPlayback`, {
-        method: "POST",
-        keepalive: true,
-        credentials: "include",
-        headers: {
-          "content-type": "application/json",
-          "x-tokuly-client": "web",
-          ...(token ? { authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          sessionId,
-          positionSeconds: position(),
-          playing: false,
-          ended: false,
-        }),
-      }).catch(() => {});
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") beacon();
-      else void current.report();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pagehide", beacon);
-    const tracker = setInterval(position, 1000);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pagehide", beacon);
-      clearInterval(tracker);
-      // Moving on inside the app: say where the viewer stopped.
-      beacon();
-      current.dispose();
-      reporter.current = null;
-    };
-  }, [videoId, source]);
-
-  return {
-    onPlay: () => reporter.current?.play(),
-    onPause: () => void reporter.current?.report(),
-    onSeeked: () => void reporter.current?.report(),
-    onEnded: () => void reporter.current?.report(true),
-    onWaiting: (stalled) => {
-      waiting.current = stalled;
-    },
-  };
+/** Reports a video the app plays (`usePlaybackReports`). */
+export function usePlaybackSession(
+  viewing: Omit<Parameters<typeof usePlaybackReports<video.TrafficSource>>[0], "calls">,
+): PlaybackEvents {
+  return usePlaybackReports({ ...viewing, calls: CALLS });
 }

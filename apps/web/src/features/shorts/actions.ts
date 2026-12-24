@@ -92,7 +92,7 @@ export function useShortShareRecord(short: shorts.Short): (way: ShareWay) => Pro
     const target =
       way === "chat"
         ? ShareTarget.CHAT
-        : way === "copy"
+        : way === "copy" || way === "embed"
           ? ShareTarget.COPY_LINK
           : way === "note"
             ? ShareTarget.NOTE

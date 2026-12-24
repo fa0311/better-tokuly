@@ -9,6 +9,7 @@ import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { embedBuild } from "./embed.vite.ts";
 
 /**
  * The browser only ever talks to the web origin. `/api/*` (Connect RPC),
@@ -164,6 +165,7 @@ export default defineConfig({
     withoutClientStreams(),
     watchWorkspacePackages(),
     keepSourceMaps(),
+    embedBuild(),
     // The service worker (`sw/sw.ts`) is built with the app, on Workbox: `/sw.js`. Nothing is
     // precached (its offline page is stored at install, best-effort). The app registers it itself
     // (`features/pwa/service-worker.ts`) and keeps its own manifest (`public/`).

@@ -76,6 +76,9 @@ export default {
     copied: "リンクをコピーしたよ！",
     note: "ノートに書く",
     thread: "コミュニティに投稿",
+    embed: "埋め込みコードをコピー",
+    embedCopied: "埋め込みコードをコピーしたよ！",
+    notEmbeddable: "埋め込めるのは、みんなに公開しているものだけだよ",
   },
   report: {
     action: "通報する",

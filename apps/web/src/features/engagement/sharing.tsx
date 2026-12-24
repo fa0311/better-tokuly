@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { engagement } from "@tokuly/api";
 import {
+  embedCode,
   LINK_SURFACES,
   SHARE_TARGET,
   type ShareSurface,
@@ -9,7 +10,15 @@ import {
   subjectTypeKey,
 } from "@tokuly/core/engagement";
 import type { TFunction } from "i18next";
-import { Link2, type LucideIcon, MessagesSquare, PenLine, Send, Upload } from "lucide-react";
+import {
+  CodeXml,
+  Link2,
+  type LucideIcon,
+  MessagesSquare,
+  PenLine,
+  Send,
+  Upload,
+} from "lucide-react";
 import { type ReactNode, Suspense, useState } from "react";
 import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
@@ -147,6 +156,7 @@ const ICONS: Record<ShareSurface, LucideIcon> = {
   note: PenLine,
   thread: MessagesSquare,
   copy: Link2,
+  embed: CodeXml,
   system: Upload,
 };
 
@@ -155,6 +165,7 @@ const LABELS = {
   note: "share.note",
   thread: "share.thread",
   copy: "share.copy",
+  embed: "share.embed",
   system: "share.other",
 } as const satisfies Record<ShareSurface, string>;
 
@@ -211,6 +222,14 @@ export function useShareEntries(
         .then((url) => setThread({ open: true, url }))
         .catch(complain),
     copy: () => void copyLink(() => link("copy"), t),
+    embed: () =>
+      void embedCode(window.location.origin, subject)
+        .then(async (code) => {
+          if (!code) return void toast.error(t("share.notEmbeddable"));
+          await link("embed");
+          await copyAndSay(code, t("share.embedCopied"));
+        })
+        .catch(complain),
     system: () =>
       void link("system")
         .then((url) => shareOut({ url, title }))

@@ -23,6 +23,7 @@ src/routes/            file-based routes; `_app/*` needs a signed-in user (clien
 src/features/<area>/   one folder per product area: screens, components, hooks, clients
 src/components/ui/     design-system primitives
 src/components/        app-wide pieces (AppShell, hub, SectionSwitcher, NotificationsBell, AuthLayout, BackgroundFeatures)
+src/embed/             the players other sites frame (`/embed/…`): a build of their own, not pages of the app
 src/seams/             where features plug into the app
 src/lib/               api, realtime, i18n, formatting, errors, upload, account time
 src/stores/            zustand stores for live state (session, locations, badges, shell)
@@ -42,6 +43,13 @@ prompt: the shared action row and the live chat ask before anything is sent, and
 server (`noticeRefusal` in `stores/guest-prompt.ts`, called for failed mutations and by
 `errorMessage`) asks for the rest. Every
 other page leads to `/login` and comes back.
+
+The players for other sites (`src/embed`) are not pages of the app: `respond.ts` draws the whole document on
+the server from what the API tells a visitor without an account, with headers of its own (the only ones that let
+any site frame a page, besides the OBS widgets), and a script of 2 kB waits for the press on play; the
+player is loaded with it. `embed.vite.ts` builds them inside the app's build, sharing source and no chunk. What
+may play there is one function, `forEverybody` in `lib/playable.ts`, which the player tags of a page and
+`/oembed` ask too.
 
 A route file stays thin: it declares the route and renders a screen from `src/features/`. Nested
 pages are flat files: `stamps.pack.$packId.tsx` is `/stamps/pack/:packId`.

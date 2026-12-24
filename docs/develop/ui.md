@@ -436,8 +436,8 @@ more menu.
 ### Sharing
 
 - **"Share" is the same sheet on every thing, in both apps**: send to a chat, write in a note, post to a
-  community, copy the link, another app (the device's share sheet). A menu that has its own share entries
-  lists the same ones.
+  community, copy the link, copy the embed code (a video, a short, a stream), another app (the device's share
+  sheet). A menu that has its own share entries lists the same ones.
 - **Which kinds go where is one table**, `shareSurfaces` in `@tokuly/core/engagement` (`share.ts`): a plan,
   a space or a study room goes to people only; a story, a moment or a comment to a chat or as a link; a
   note is not offered into a note (that is a quote) nor a thread into a thread. A new kind or a new place
@@ -445,7 +445,9 @@ more menu.
 - **What arrives is the thing's link**, which the place draws as the thing's card (below): the receiver
   sees what they may see, whoever sent it. The note and the thread open their composer with the link, so
   the person adds their words and posts as usual.
-- Every share is counted for the thing, by where it went (`RecordShare`).
+- **The embed code is the server's** (`embedCode` asks `/oembed`), so its size and address are decided in one
+  place; for a thing not everybody may watch there is none, and the press says so.
+- Every share is counted for the thing, by where it went (`RecordShare`); an embed code counts as its link copied.
 
 On the web the entries are `useShareEntries` (`features/engagement/sharing.tsx`), which `ShareAction` and
 `useSubjectMenu` list; in the app `useShareSheet` (`features/engagement/share-sheet.tsx`), with the

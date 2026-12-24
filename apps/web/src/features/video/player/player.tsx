@@ -1,5 +1,5 @@
-import type { media, video } from "@tokuly/api";
-import { chapterAt, initialSubtitleTrack } from "@tokuly/core/video";
+import type { common, media, video } from "@tokuly/api";
+import { chapterAt, initialSubtitleTrack } from "@tokuly/core/video/player";
 import {
   Captions,
   CaptionsOff,
@@ -75,13 +75,24 @@ export interface PlayerHandle {
   element(): HTMLVideoElement | null;
 }
 
+/** The parts of a processed upload the player reads. */
+export type PlayerSource = Pick<
+  media.VideoInfo,
+  "hlsUrl" | "mp4Url" | "storyboardUrl" | "durationSeconds"
+> & { poster?: Pick<common.Image, "url"> };
+export type PlayerChapter = Pick<video.Chapter, "startSeconds" | "title">;
+export type PlayerSubtitles = Pick<
+  video.SubtitleTrack,
+  "id" | "language" | "label" | "url" | "isDefault"
+>;
+
 export interface VideoPlayerProps {
   /** The processed upload: streams, poster, seek-preview track. */
-  source: media.VideoInfo;
+  source: PlayerSource;
   /** Shown over the picture in fullscreen. */
   title?: string;
-  chapters?: video.Chapter[];
-  subtitles?: video.SubtitleTrack[];
+  chapters?: PlayerChapter[];
+  subtitles?: PlayerSubtitles[];
   /** Where to start, in seconds (a resume position or a `?t=` link). */
   startAt?: number;
   autoPlay?: boolean;
@@ -108,6 +119,8 @@ export interface VideoPlayerProps {
   onRateChange?(rate: number): void;
   /** Playback stalled for data, or resumed. */
   onWaiting?(waiting: boolean): void;
+  /** Stands over the top of the picture, and comes and goes with the controls. */
+  header?: ReactNode;
   /** Replaces the default "watch again" once playback has ended. */
   endScreen?: ReactNode;
   className?: string;
@@ -154,11 +167,12 @@ export function VideoPlayer({
   onEnded,
   onRateChange,
   onWaiting,
+  header,
   endScreen,
   className,
 }: VideoPlayerProps) {
   const { t, i18n } = useTranslation("video");
-  speakAppLanguage(i18n.language);
+  speakAppLanguage(i18n);
   const container = useRef<MediaControllerElement>(null);
   const element = useRef<HTMLVideoElement>(null);
   const [state, controls] = useMediaEngine(element, source, { startAt, autoPlay });
@@ -485,7 +499,12 @@ export function VideoPlayer({
           className="pressable sticker absolute top-1/2 left-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-brand text-on-brand"
           onClick={() => controls.toggle()}
         >
-          <Play className="size-7 translate-x-0.5 fill-current" />
+          {/* Started by itself, it waits for the stream; a browser that refuses leaves it to a press. */}
+          {autoPlay && !state.ready ? (
+            <Spinner className="size-7" />
+          ) : (
+            <Play className="size-7 translate-x-0.5 fill-current" />
+          )}
         </button>
       )}
 
@@ -500,7 +519,7 @@ export function VideoPlayer({
           <span className="truncate">{lockedReason}</span>
         </p>
       )}
-      {fullscreen && title && !lockedReason && (
+      {fullscreen && title && !header && !lockedReason && (
         <p
           className={cn(
             "pointer-events-none absolute inset-x-0 top-0 truncate bg-gradient-to-b from-black/70 to-transparent px-5 pt-4 pb-10 text-lg font-black transition-opacity",
@@ -544,6 +563,17 @@ export function VideoPlayer({
                 {t("player.replay")}
               </button>
             ))}
+        </div>
+      )}
+
+      {header && (
+        <div
+          className={cn(
+            "absolute inset-x-0 top-0 transition-opacity duration-200",
+            visible ? "opacity-100" : "pointer-events-none opacity-0",
+          )}
+        >
+          {header}
         </div>
       )}
 
@@ -679,7 +709,7 @@ function CaptionLayer({
   raised,
 }: {
   media: RefObject<HTMLVideoElement | null>;
-  track: video.SubtitleTrack;
+  track: PlayerSubtitles;
   raised: boolean;
 }) {
   const [nodes, setNodes] = useState<CueNode[]>([]);

@@ -116,7 +116,9 @@ encoders are taken for gone.
 Viewer count is the largest of: readers of the path (with those this server passes HLS on to), connections subscribed to `live:<id>`, and players reporting with
 `ReportWatching`. The streamer counts in none of them. Guests are whatever `client_id` a request names, so only a few
 anonymous viewers per address count in one stream's audience, and directories ("live now", by game, by category) rank
-by the signed-in viewers among the heartbeats (`ranked_viewer_count`), which costs a real account per viewer to move.
+by the signed-in viewers among the heartbeats (`ranked_viewer_count`), which costs a real account per viewer to move. An embed on
+another site (`/embed/live/<id>`) reports as a guest from the press on play on, with a `client_id` made for that page;
+a stream that ended shows its recording there when everyone may watch that, else that it is over.
 
 ### Lower qualities
 

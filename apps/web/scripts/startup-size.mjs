@@ -12,6 +12,11 @@
  * a page imports while it runs (strings, a dialog) never hold up the first
  * render and are not counted.
  *
+ * The players on other sites (`src/embed`) are a build of their own and have lines of their own: what
+ * every embed on a page costs whoever only reads that page (its script and its styles; the page itself
+ * and the picture come on top), and what one costs once somebody plays it (the player and hls.js).
+ * Their budgets are in bytes: the page they weigh on is not ours.
+ *
  *   node scripts/startup-size.mjs            the table
  *   node scripts/startup-size.mjs --check    also fail when a number is over `startup-budget.json`
  *
@@ -268,6 +273,24 @@ for (const row of [
   console.log(`${row.id.padEnd(44)}${String(row.files).padStart(6)} ${kb(row.js)} ${kb(row.css)}`);
 }
 
+const embedFolder = join(web, ".output/public/assets/embed");
+const embedFiles = readdirSync(embedFolder).map((name) => `/assets/embed/${name}`);
+const embedLoad = (names) =>
+  names.reduce((total, name) => {
+    const found = embedFiles.filter((file) => file.startsWith(`/assets/embed/${name}-`));
+    if (found.length !== 1)
+      throw new Error(`The embed's build has ${found.length} files "${name}".`);
+    return total + gzipped(found[0]);
+  }, 0);
+const EMBED_FIRST = ["entry", "embed"];
+const EMBED_PLAYED = [...EMBED_FIRST, "player", "hls"];
+if (embedFiles.length !== EMBED_PLAYED.length)
+  throw new Error(`The embed's build has files nobody counts: ${embedFiles.join(", ")}.`);
+const embed = { first: embedLoad(EMBED_FIRST), played: embedLoad(EMBED_PLAYED) };
+console.log(`\nembed on another site, js and css gz:`);
+console.log(`  until it is played ${embed.first} bytes`);
+console.log(`  played             ${embed.played} bytes`);
+
 if (process.argv.includes("--check")) {
   const budget = JSON.parse(readFileSync(join(web, "startup-budget.json"), "utf8"));
   const over = [
@@ -278,6 +301,13 @@ if (process.argv.includes("--check")) {
   for (const [what, bytes, limit] of over) {
     console.error(`over budget: ${what} is ${kb(bytes).trim()}, the budget is ${limit} kB`);
   }
-  if (over.length) process.exit(1);
+  const embedOver = [
+    ["an embed until it is played", embed.first, budget.embedGzipBytes],
+    ["an embed that is played", embed.played, budget.embedPlayedGzipBytes],
+  ].filter(([, bytes, limit]) => bytes > limit);
+  for (const [what, bytes, limit] of embedOver) {
+    console.error(`over budget: ${what} is ${bytes} bytes, the budget is ${limit} bytes`);
+  }
+  if (over.length || embedOver.length) process.exit(1);
   console.log("\nwithin startup-budget.json");
 }

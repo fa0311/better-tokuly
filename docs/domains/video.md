@@ -47,6 +47,8 @@ that `live` and `shorts` build on.
 - Views count after a minimum watch time and are de-duplicated per viewer
   over a period; the channel owner's own sessions are not tracked. Resume
   position and `?t=` deep links come from the same playback session.
+- An embed on another site (`/embed/watch/<id>`) reports playback as a visitor without an account, with the source
+  `EXTERNAL`: a view counts there by the same rule, once somebody pressed play and watched for the minimum time.
 - Subtitles are WebVTT or SRT per language with a default track. The upload
   is only a way to deliver the file: the track is stored as its own object and
   the upload deleted. The app and the web start on the language chosen last on

@@ -15,16 +15,6 @@ export function startPosition(
   return summary.watched || resume < 3 || resume > summary.durationSeconds - 5 ? 0 : resume;
 }
 
-/** The chapter playing at `time` (chapters are sorted by start). */
-export function chapterAt(chapters: video.Chapter[], time: number): video.Chapter | undefined {
-  let current: video.Chapter | undefined;
-  for (const chapter of chapters) {
-    if (chapter.startSeconds <= time + 0.001) current = chapter;
-    else break;
-  }
-  return current;
-}
-
 /** A piece of a creator's free text: plain, a web address, or a clock time to jump to. */
 export type DescriptionPart =
   | { kind: "text"; text: string }

@@ -2,6 +2,15 @@ import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/tes
 import { holdAnswers } from "./answers";
 import { expectOwnCard, tagsOf } from "./page-tags";
 import {
+  createChannel,
+  createStream,
+  endStream,
+  FAKE_CAMERA,
+  getStream,
+  goLiveFromBrowser,
+  type Stream,
+} from "./streams";
+import {
   type Account,
   expect as baseExpect,
   befriend,
@@ -17,23 +26,7 @@ import {
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 180_000 });
 
-// Publishing from the browser uses the camera and the microphone. Chrome's fake devices stand in for
-// them (a test pattern, a beep) and no permission prompt appears. Launch options replace the ones of
-// the configuration as a whole, so its flags are repeated here.
-test.use({
-  permissions: ["geolocation", "notifications", "camera", "microphone"],
-  launchOptions: {
-    args: [
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-      "--ignore-gpu-blocklist",
-      "--enable-webgl",
-      "--disable-dev-shm-usage",
-      "--use-fake-device-for-media-stream",
-      "--use-fake-ui-for-media-stream",
-    ],
-  },
-});
+test.use(FAKE_CAMERA);
 
 const STREAMS = "tokuly.live.v1.LiveStreamService";
 const CHAT = "tokuly.live.v1.LiveChatService";
@@ -44,55 +37,8 @@ const WALLET = "tokuly.wallet.v1.WalletService";
 
 // ───────────────────────────── Arranging state ─────────────────────────────
 
-interface Stream {
-  id: string;
-  shortId: string;
-  status: string;
-  title?: string;
-  scheduledAt?: string;
-}
-
-interface StreamPage {
-  summary: Stream;
-  archiveStatus?: string;
-  archiveVideoId?: string;
-}
-
 const suffix = () =>
   `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`;
-
-async function createChannel(request: APIRequestContext, owner: Account): Promise<string> {
-  const response = await rpc<{ channel: { summary: { id: string } } }>(
-    request,
-    `${CHANNELS}/CreateChannel`,
-    { handle: `live_${suffix()}`, name: `${owner.displayName} ch` },
-    owner,
-  );
-  return response.channel.summary.id;
-}
-
-async function createStream(
-  request: APIRequestContext,
-  owner: Account,
-  fields: Record<string, unknown> = {},
-): Promise<Stream> {
-  const response = await rpc<{ stream: StreamPage }>(
-    request,
-    `${STREAMS}/CreateStream`,
-    { title: `配信テスト ${suffix()}`, ...fields },
-    owner,
-  );
-  return response.stream.summary;
-}
-
-async function getStream(
-  request: APIRequestContext,
-  streamId: string,
-  as?: Account,
-): Promise<StreamPage> {
-  return (await rpc<{ stream: StreamPage }>(request, `${STREAMS}/GetStream`, { streamId }, as))
-    .stream;
-}
 
 /** Buys the 100-coin package with the development payment provider. */
 async function grantCoins(request: APIRequestContext, to: Account): Promise<void> {
@@ -126,37 +72,6 @@ async function browserOf(browser: Browser, testInfo: TestInfo, account: Account)
   const page = await context.newPage();
   await signInAs(page, account);
   return page;
-}
-
-/**
- * Goes live from the control room with Chrome's fake camera: one press sends the test pattern over
- * WebRTC (WHIP) and puts the stream on air.
- */
-async function goLiveFromBrowser(
-  page: Page,
-  request: APIRequestContext,
-  owner: Account,
-  stream: Stream,
-): Promise<void> {
-  await page.goto(`/studio/live/${stream.shortId}`);
-  await expect(page.getByTestId("publish-preview")).toBeVisible();
-  await page.getByRole("button", { name: "配信をはじめる" }).click();
-  await expect(page.getByTestId("stage")).toHaveAttribute("data-action", "end", {
-    timeout: 45_000,
-  });
-  await expect(async () => {
-    baseExpect((await getStream(request, stream.id, owner)).summary.status).toBe(
-      "STREAM_STATUS_LIVE",
-    );
-  }).toPass({ timeout: 45_000 });
-  await expect(page.getByTestId("stream-status")).toHaveAttribute("data-status", "live");
-}
-
-/** Ends the stream from its control room, after the confirmation. */
-async function endStream(page: Page): Promise<void> {
-  await page.getByTestId("stage-action").click();
-  await page.getByRole("dialog").getByRole("button", { name: "配信を終了する" }).click();
-  await expect(page.getByTestId("stream-status")).toHaveAttribute("data-status", "ended");
 }
 
 const composer = (page: Page) => page.getByRole("textbox", { name: "チャットにメッセージを書く" });

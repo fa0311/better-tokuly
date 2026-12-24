@@ -1,5 +1,7 @@
 import { engagement } from "@tokuly/api";
-import type { SubjectTypeKey } from "./subjects";
+import { NetworkError } from "../errors/transfer-error";
+import type { Subject } from "./model";
+import { type SubjectTypeKey, subjectTypeKey } from "./subjects";
 
 /**
  * Sharing a thing of one feature into another (`docs/develop/ui.md`,
@@ -10,13 +12,14 @@ import type { SubjectTypeKey } from "./subjects";
  */
 
 /** Where a share can go, in the order the menu lists them. */
-export const SHARE_SURFACES = ["chat", "note", "thread", "copy", "system"] as const;
+export const SHARE_SURFACES = ["chat", "note", "thread", "copy", "embed", "system"] as const;
 
 /**
  * - `chat`: sent to conversations the sharer picks
  * - `note`: the composer opens with the link, for a note of the sharer's
  * - `thread`: a new thread in a community the sharer picks
  * - `copy`: the link on the clipboard
+ * - `embed`: the code that plays it on another site, on the clipboard (`embedCode`)
  * - `system`: the device's own share sheet (another app)
  */
 export type ShareSurface = (typeof SHARE_SURFACES)[number];
@@ -27,10 +30,14 @@ export const SHARE_TARGET: Record<ShareSurface, engagement.ShareTarget> = {
   note: engagement.ShareTarget.NOTE,
   thread: engagement.ShareTarget.COMMUNITY,
   copy: engagement.ShareTarget.LINK_COPY,
+  // Its link, inside the code.
+  embed: engagement.ShareTarget.LINK_COPY,
   system: engagement.ShareTarget.EXTERNAL,
 };
 
-const EVERYWHERE = SHARE_SURFACES;
+const EVERYWHERE: readonly ShareSurface[] = ["chat", "note", "thread", "copy", "system"];
+/** Things with a player of their own for other sites. */
+const PLAYED_ELSEWHERE: readonly ShareSurface[] = [...EVERYWHERE, "embed"];
 /** Things meant for the people invited: they go to people, not onto a timeline or a board. */
 const TO_PEOPLE: readonly ShareSurface[] = ["chat", "copy", "system"];
 /** Things that pass within a day, shown to whom their author chose. */
@@ -43,9 +50,9 @@ const SHARE_TABLE: Record<SubjectTypeKey, readonly ShareSurface[]> = {
   // A note inside a note is a quote, which the note offers itself.
   note: ["chat", "thread", "copy", "system"],
   story: IN_PASSING,
-  video: EVERYWHERE,
-  short: EVERYWHERE,
-  live: EVERYWHERE,
+  video: PLAYED_ELSEWHERE,
+  short: PLAYED_ELSEWHERE,
+  live: PLAYED_ELSEWHERE,
   clip: EVERYWHERE,
   playlist: EVERYWHERE,
   comment: IN_PASSING,
@@ -93,4 +100,29 @@ export function shareSurfaces(
 export function withSharedLink(text: string, url: string): string {
   if (!url || text.includes(url)) return text;
   return text.trim() === "" ? url : `${text.trimEnd()}\n${url}`;
+}
+
+/** The pages of the things in the table's `embed` column. */
+const PLAYER_PAGES: Partial<Record<SubjectTypeKey, string>> = {
+  video: "/watch/",
+  short: "/shorts/",
+  live: "/live/",
+};
+
+/**
+ * The code that puts the player of a thing on another site, as the web of `server` (its origin) gives
+ * it to anybody who asks (`/oembed`): the frame's size and address are decided there alone. `null` when
+ * other sites may not play the thing, because not everybody may watch it.
+ */
+export async function embedCode(server: string, subject: Subject): Promise<string | null> {
+  const page = PLAYER_PAGES[subjectTypeKey(subject.type)];
+  if (!page) return null;
+  const path = encodeURIComponent(`${page}${subject.id}`);
+  const response = await fetch(`${server}/oembed?path=${path}`).catch((error: unknown) => {
+    throw new NetworkError("the embed code did not arrive", { cause: error });
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new NetworkError(`/oembed answered ${response.status}`);
+  const answer = (await response.json()) as { type?: string; html?: string };
+  return answer.type === "video" && answer.html ? answer.html : null;
 }

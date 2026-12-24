@@ -33,6 +33,7 @@ export {
   withViewerReaction,
 } from "./model";
 export {
+  embedCode,
   LINK_SURFACES,
   SHARE_SURFACES,
   SHARE_TARGET,
