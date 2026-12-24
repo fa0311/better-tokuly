@@ -7,6 +7,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
 import { BalancePill } from "./balance-pill";
@@ -45,7 +46,7 @@ export function HistoryScreen() {
             <Skeleton key={row} className="h-16" />
           ))}
         </div>
-      ) : query.isError ? (
+      ) : readFailed(query) ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="wallet" />
       ) : entries.length > 0 ? (
         <>

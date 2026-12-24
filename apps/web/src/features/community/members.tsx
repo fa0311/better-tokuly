@@ -43,6 +43,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { openDirectChat } from "#/features/chat";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { communityClient, moderationClient, NS, useMembers } from "./api";
@@ -91,7 +92,7 @@ export function MembersTab({ community: c }: { community: community.Community })
       <div className="mt-3 rounded-card bg-surface p-1.5">
         {members.isPending ? (
           <Skeleton className="h-14" />
-        ) : members.isError ? (
+        ) : readFailed(members) ? (
           <LoadFailed error={members.error} retry={() => void members.refetch()} namespace={NS} />
         ) : members.items?.length === 0 ? (
           <EmptyState emoji="🔍" title={t("members.none")} />

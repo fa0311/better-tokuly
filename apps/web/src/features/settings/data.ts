@@ -77,9 +77,9 @@ export function useRegistration(): identity.Registration {
  * `undefined` until it has said so.
  */
 export function useGuestViewing(): boolean | undefined {
-  const { data, isError } = useAuthCapabilities();
+  const { data, isLoadingError } = useAuthCapabilities();
   // A server that does not answer shows the sign-in form, as before.
-  return isError ? false : data?.capabilities?.guestViewing;
+  return isLoadingError ? false : data?.capabilities?.guestViewing;
 }
 
 /** The account's privacy and appearance settings; someone without an account has none. */

@@ -17,6 +17,7 @@ import { Nothing } from "#/features/create/nothing";
 import { WatchPage } from "#/features/watch/watch-page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { newsClient, useNewsSources, useNewsTags } from "./api";
 import { ArticleCard, ArticleSkeleton } from "./article-card";
@@ -44,7 +45,7 @@ export function NewsScreen({ params }: { params: NewsParams }) {
       <Filters params={params} recommended={recommended} filtered={filtered} />
       {list.isPending ? (
         <ListSkeleton />
-      ) : list.isError ? (
+      ) : readFailed(list) ? (
         <EmptyState
           emoji="🌀"
           title={errorMessage(list.error, { namespace: "news" })}

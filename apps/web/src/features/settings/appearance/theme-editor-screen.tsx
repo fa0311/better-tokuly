@@ -24,6 +24,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { changeSettings, useSettings } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
@@ -54,7 +55,7 @@ export function ThemeEditorScreen() {
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
       {appearance ? (
         <Editor appearance={appearance} />
-      ) : settings.isError ? (
+      ) : readFailed(settings) ? (
         <LoadFailed error={settings.error} retry={() => void settings.refetch()} />
       ) : (
         <Skeleton className="mt-5 h-96" />

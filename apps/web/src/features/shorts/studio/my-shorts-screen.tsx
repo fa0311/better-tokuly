@@ -35,6 +35,7 @@ import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage, reasonText } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
@@ -177,7 +178,7 @@ export function MyShortsScreen() {
                 ))}
               </div>
             </Held>
-          ) : query.isError ? (
+          ) : readFailed(query) ? (
             <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
           ) : list.length === 0 ? (
             status === ShortStatus.UNSPECIFIED ? (

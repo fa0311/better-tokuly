@@ -22,6 +22,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { compactAge } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { SuspendedAddressesDialog } from "../access-blocks/suspended-addresses-dialog";
@@ -80,7 +81,7 @@ export function UserScreen({ userId }: { userId: string }) {
   if (!detail.data || !account || !user) {
     return (
       <ConsolePage title={t("users.title")} back="/admin/users">
-        {detail.isError ? (
+        {readFailed(detail) ? (
           <ErrorState error={detail.error} onRetry={() => detail.refetch()} />
         ) : (
           <EmptyState emoji="🧭" title={t("users.notFound")} />

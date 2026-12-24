@@ -7,6 +7,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { compactAge } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { REPORT_CATEGORIES, SUBJECT_TYPES } from "../filter-values";
 import { formatDateTime } from "../format";
@@ -182,7 +183,7 @@ export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
 
       {queue.isPending ? (
         <RowsSkeleton />
-      ) : queue.isError ? (
+      ) : readFailed(queue) ? (
         <ErrorState error={queue.error} onRetry={() => queue.refetch()} />
       ) : cases.length === 0 ? (
         <EmptyState

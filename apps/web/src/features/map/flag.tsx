@@ -5,6 +5,7 @@ import type { Offers } from "@tokuly/core/actions";
 import { eventHref, eventInLists } from "@tokuly/core/community";
 import type { FlagSubject } from "@tokuly/core/happenings";
 import { planDay, planInLists, planQueries, planTimeText, untilText } from "@tokuly/core/plans";
+import { orHeld } from "@tokuly/core/query";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Chip } from "#/components/ui/card";
@@ -31,12 +32,10 @@ export function FlagSheet({ flag }: { flag: FlagSubject }) {
 function PlanSheet({ id }: { id: string }) {
   const { t, i18n } = useTranslation(["plans", "map"]);
   const queryClient = useQueryClient();
-  const { data: plan, isPending } = useQuery({
-    ...planQueries.plan(planClient, id),
-    // The flag was drawn from a list that holds it.
-    placeholderData: () => planInLists(queryClient, id),
-  });
-  if (!plan) return <NoFlag title={isPending ? "" : t("plan.notFound")} />;
+  const read = useQuery(planQueries.plan(planClient, id));
+  // The flag was drawn from a list that holds it.
+  const plan = orHeld(read, () => planInLists(queryClient, id));
+  if (!plan) return <NoFlag title={read.isPending ? "" : t("plan.notFound")} />;
   const zone = planTimeZone();
   const cancelled = plan.status === plans.PlanStatus.CANCELLED;
   const until = !cancelled && !plan.over ? untilText(i18n, plan.time, zone) : undefined;
@@ -78,7 +77,7 @@ function EventSheet({ id }: { id: string }) {
   const { t } = useTranslation("community");
   const queryClient = useQueryClient();
   const read = useEvent(id);
-  const event = read.data === undefined ? eventInLists(queryClient, id) : read.data;
+  const event = orHeld(read, () => eventInLists(queryClient, id));
   if (!event) return <NoFlag title={read.isPending ? "" : t("event.gone")} />;
   return <EventCardSheet event={event} />;
 }

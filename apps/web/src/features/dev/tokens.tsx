@@ -12,6 +12,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, keys, nextCursorOf, PAGE_SIZE, tokenClient } from "./api";
 import {
@@ -288,7 +289,7 @@ export function TokensScreen() {
           <Skeleton className="h-40" />
           <Skeleton className="h-40" />
         </div>
-      ) : tokens.isError ? (
+      ) : readFailed(tokens) ? (
         <Notice tone="danger">{errorMessage(tokens.error, { namespace: "dev" })}</Notice>
       ) : rows.length === 0 ? (
         <EmptyState

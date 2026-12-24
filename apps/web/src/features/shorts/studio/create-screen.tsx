@@ -37,6 +37,7 @@ import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
@@ -641,7 +642,7 @@ function ClipChooser({
         <Held>
           <Skeleton className="h-40" />
         </Held>
-      ) : query.isError ? (
+      ) : readFailed(query) ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
       ) : clips.length === 0 ? (
         <Nothing of="clipsForShorts" />

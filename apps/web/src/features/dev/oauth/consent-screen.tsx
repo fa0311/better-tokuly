@@ -5,6 +5,7 @@ import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient, type dev } from "../api";
 import { Notice } from "../parts";
@@ -93,7 +94,7 @@ function ConsentRequest({ request }: { request: AuthorizationParams }) {
     );
   // No usable application, or a redirect URI it never registered: say so here.
   // There is nowhere safe to send the browser.
-  if (consent.isError)
+  if (readFailed(consent))
     return (
       <div className="flex flex-col gap-3">
         <Notice tone="danger">{errorMessage(consent.error, { namespace: "dev" })}</Notice>

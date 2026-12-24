@@ -131,7 +131,7 @@ export function useHappeningSources(viewerId: string): Sources {
   const answered =
     [newest, streams, stories, planned, events].every((query) => query.isFetched) &&
     // Of other ground than before, what was there stays until it is read.
-    (here.data !== undefined || here.isError);
+    (here.data !== undefined || here.isLoadingError);
   const standing = { viewerId, streams: streams.data ?? [], reels: stories.data ?? [] };
   return {
     happenings: answered

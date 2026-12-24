@@ -111,7 +111,7 @@ export function useHappeningSources(
   const answered =
     [newest, streams, stories, planned, events].every((query) => query.isFetched) &&
     // Of other ground than before, what was there stays until it is read.
-    (here.data !== undefined || here.isError);
+    (here.data !== undefined || here.isLoadingError);
 
   return useMemo(() => {
     const standing = { viewerId, streams: streams.data ?? [], reels: stories.data ?? [] };

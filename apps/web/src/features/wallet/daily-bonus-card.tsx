@@ -63,7 +63,7 @@ export function DailyBonusCard() {
     },
   });
 
-  if (isPending || (daily.isError && !bonus)) {
+  if (isPending || daily.isLoadingError) {
     // The card with a week's ladder and the claim, so what is under it stays where it is.
     return (
       <Card className="p-4" aria-busy={isPending}>

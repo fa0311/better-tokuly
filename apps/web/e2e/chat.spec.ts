@@ -1913,9 +1913,13 @@ for (const blocked of [false, true])
     // What this page holds in memory: it goes with the page when the cleanup of it cannot load.
     await page.evaluate(() => Object.assign(window, { heldInMemory: true }));
     // The page that starts anew asks whether somebody is signed in; its "nobody" puts the session
-    // cookie away, so the next person signs in after it.
+    // cookie away, so the next person signs in after it. This page asks the same as it loads, and
+    // may still be waiting for its answer: that one says who is signed in.
     const nobody = blocked
-      ? page.waitForResponse("**/tokuly.identity.v1.AuthService/RefreshToken")
+      ? page.waitForResponse(
+          (response) =>
+            response.url().endsWith(".AuthService/RefreshToken") && response.status() === 401,
+        )
       : undefined;
     await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
     await expect(page).toHaveURL(/\/$/);

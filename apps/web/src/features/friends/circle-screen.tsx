@@ -17,6 +17,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
 import { CircleBadge, useCircleName } from "./circles-screen";
@@ -101,7 +102,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
         )
       }
     >
-      {circle.isError ? (
+      {readFailed(circle) ? (
         <LoadFailed
           error={circle.error}
           retry={() => void circle.refetch()}
@@ -254,7 +255,7 @@ function Candidates({ circleId }: { circleId: string }) {
       <SearchInput value={filter} onChange={setFilter} placeholder={t("searchPlaceholder")} />
       {candidates.isPending ? (
         <RowsSkeleton />
-      ) : candidates.isError ? (
+      ) : readFailed(candidates) ? (
         <LoadFailed
           error={candidates.error}
           retry={() => void candidates.refetch()}

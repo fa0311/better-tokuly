@@ -14,14 +14,14 @@ const LEVELS = ["bg-surface-3", "bg-brand/25", "bg-brand/50", "bg-brand/75", "bg
  */
 export function Heatmap({ userId = "" }: { userId?: string }) {
   const { t, i18n } = useTranslation("school");
-  const { data, isPending, isError } = useQuery(schoolQueries.heatmap(studyClient, userId));
+  const { data, isPending, isLoadingError } = useQuery(schoolQueries.heatmap(studyClient, userId));
   if (isPending)
     return (
       <Held>
         <Skeleton className="h-36" />
       </Held>
     );
-  if (isError || !data)
+  if (isLoadingError || !data)
     return (
       <p className="rounded-card bg-surface-2 px-4 py-5 text-center text-sm font-bold text-ink-soft">
         {t("heatmap.notShared")}

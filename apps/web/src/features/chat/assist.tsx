@@ -10,6 +10,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { assistClient } from "./api";
 import { answerQuestion, resendAgreed, sendAgreed, useAssist } from "./assist-agreement";
@@ -173,7 +174,7 @@ export function TranslationBlock({
       </p>
       {translation.isPending ? (
         <Spinner className="size-4 text-ink-faint" />
-      ) : translation.isError ? (
+      ) : readFailed(translation) ? (
         <p className="text-danger">{errorMessage(translation.error)}</p>
       ) : (
         <p className="whitespace-pre-wrap break-words">{translation.data.text}</p>
@@ -314,7 +315,7 @@ export function SuggestedReplies({
         <div className="scrollbar-none flex min-w-0 flex-1 gap-2 overflow-x-auto">
           {replies.isPending ? (
             <Spinner className="size-5 text-ink-faint" />
-          ) : replies.isError ? (
+          ) : readFailed(replies) ? (
             <p className="text-sm text-danger">{errorMessage(replies.error)}</p>
           ) : replies.data.replies.length === 0 ? (
             <p className="text-sm text-ink-soft">

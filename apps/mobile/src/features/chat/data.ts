@@ -33,13 +33,12 @@ import {
   unreadTotals,
 } from "@tokuly/core/chat";
 import { messagesExpired } from "@tokuly/core/chat/disappeared";
-import { journal } from "@tokuly/core/query";
+import { journal, startingFrom } from "@tokuly/core/query";
 import type { Payload } from "@tokuly/secret-talk/payload";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef } from "react";
 import { currentAccount } from "#/features/session/account";
 import { api } from "#/lib/api";
-import { notThere } from "#/lib/errors";
 import { useLive } from "./live";
 import { secretTalks } from "./secret/talk";
 
@@ -173,17 +172,13 @@ export function useConversationList(filter: ListFilter, { enabled = true } = {})
 /** One conversation for the screen that has it open: a list row draws at once, the answer refreshes it. */
 export function useConversation(id: string) {
   const queryClient = useQueryClient();
-  const query = useQuery({
+  return useQuery({
     queryKey: chatKeys.conversation(id),
     queryFn: ({ signal }) => fetchConversation(queryClient, id, signal),
-    placeholderData: () => findInLists(queryClient, id),
+    ...startingFrom(() => findInLists(queryClient, id)),
     staleTime: 60_000,
     persister: journal,
   });
-  // The library lets go of the placeholder once the read failed: without a network the
-  // conversation still opens with what the list knows of it.
-  const known = query.isLoadingError && !notThere(query.error);
-  return known ? { ...query, data: findInLists(queryClient, id) } : query;
 }
 
 /**

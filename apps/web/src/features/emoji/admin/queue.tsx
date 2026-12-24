@@ -11,6 +11,7 @@ import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { EmojiImage } from "../emoji";
 import { ThemePreview } from "../parts";
@@ -39,7 +40,7 @@ export function ReviewQueue() {
       </div>
     );
   }
-  if (queue.isError)
+  if (readFailed(queue))
     return (
       <EmptyState
         emoji="😵‍💫"

@@ -18,6 +18,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import {
   dev,
@@ -118,7 +119,7 @@ function EventTypeChoices() {
         <Skeleton className="h-48" />
       </Held>
     );
-  if (catalogue.isError)
+  if (readFailed(catalogue))
     return <Notice tone="danger">{errorMessage(catalogue.error, { namespace: "dev" })}</Notice>;
   const toggle = (type: string, on: boolean) =>
     field.handleChange(on ? [...chosen, type] : chosen.filter((other) => other !== type));
@@ -240,7 +241,7 @@ export function WebhooksScreen({ botId }: { botId: string }) {
         <Held>
           <Skeleton className="h-40" />
         </Held>
-      ) : webhooks.isError ? (
+      ) : readFailed(webhooks) ? (
         <Notice tone="danger">{errorMessage(webhooks.error, { namespace: "dev" })}</Notice>
       ) : webhooks.data.length === 0 ? (
         <EmptyState
@@ -312,7 +313,7 @@ export function WebhookScreen({ webhookId }: { webhookId: string }) {
         <Held>
           <Skeleton className="h-96" />
         </Held>
-      ) : webhook.isError || !webhook.data ? (
+      ) : readFailed(webhook) || !webhook.data ? (
         <LoadFailed error={webhook.error} retry={() => void webhook.refetch()} namespace="dev" />
       ) : (
         <WebhookDetail webhook={webhook.data} />
@@ -612,7 +613,7 @@ function DeliveryLog({ webhookId, onOpen }: { webhookId: string; onOpen(id: stri
         <Held>
           <Skeleton className="h-32" />
         </Held>
-      ) : deliveries.isError ? (
+      ) : readFailed(deliveries) ? (
         <Notice tone="danger">{errorMessage(deliveries.error, { namespace: "dev" })}</Notice>
       ) : rows.length === 0 ? (
         <Notice>{t("webhooks.logEmpty")}</Notice>
@@ -694,7 +695,7 @@ function DeliveryDialog({
         <Held>
           <Skeleton className="h-64" />
         </Held>
-      ) : delivery.isError || !data ? (
+      ) : readFailed(delivery) || !data ? (
         <Notice tone="danger">{errorMessage(delivery.error, { namespace: "dev" })}</Notice>
       ) : (
         <div className="flex flex-col gap-4">

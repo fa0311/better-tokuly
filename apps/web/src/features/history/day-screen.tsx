@@ -27,6 +27,7 @@ import { useFormatDistance } from "#/features/settings/preferences";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { compactDuration, kmh } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { historyClient } from "./api";
 import { DayMap, type DayStop } from "./day-map";
@@ -156,7 +157,7 @@ export function DayScreen({ date }: { date: string }) {
             </div>
           </div>
         </Held>
-      ) : day.isError ? (
+      ) : readFailed(day) ? (
         <EmptyState emoji="🌀" title={t("day.failed")} />
       ) : (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">

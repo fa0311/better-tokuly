@@ -51,7 +51,7 @@ export function WalletHomeScreen() {
 /** The balance, front and centre; it rolls to its new value whenever coins arrive or leave. */
 function BalanceHero() {
   const { t } = useTranslation("wallet");
-  const { coins, earnings, isError, refresh } = useBalance();
+  const { coins, earnings, isLoadingError, refresh } = useBalance();
   const shown = useCountUp(coins);
 
   return (
@@ -65,7 +65,7 @@ function BalanceHero() {
       <p className="text-sm font-black opacity-80">{t("home.balance")}</p>
       <div className="mt-1 flex min-h-14 items-center">
         {shown === undefined ? (
-          isError ? (
+          isLoadingError ? (
             <button
               type="button"
               onClick={() => void refresh()}
@@ -80,7 +80,7 @@ function BalanceHero() {
           <Coins amount={shown} size="lg" className="text-5xl [&>span]:size-11 [&>span]:text-2xl" />
         )}
       </div>
-      {coins === undefined && !isError && <Held />}
+      {coins === undefined && !isLoadingError && <Held />}
       {earnings !== undefined && earnings > 0n && (
         <Link
           to="/wallet/earnings"

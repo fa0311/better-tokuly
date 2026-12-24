@@ -13,6 +13,7 @@ import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { AntennaEditor } from "./antennas-editor";
 import { antennaClient, useAntenna, useAntennas } from "./lists-api";
@@ -68,7 +69,7 @@ export function AntennasScreen() {
             ))}
           </div>
         </Held>
-      ) : antennas.isError ? (
+      ) : readFailed(antennas) ? (
         <LoadFailed
           error={antennas.error}
           retry={() => void antennas.refetch()}

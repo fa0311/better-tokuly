@@ -9,6 +9,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { EmptyState } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { systemClient } from "../api";
 import { formatDateTime } from "../format";
@@ -132,7 +133,7 @@ export function DeadLettersScreen({ search }: { search: DeadLettersSearch }) {
         />
         {letters.isPending ? (
           <RowsSkeleton />
-        ) : letters.isError ? (
+        ) : readFailed(letters) ? (
           <ErrorState error={letters.error} onRetry={() => letters.refetch()} />
         ) : rows.length === 0 ? (
           <EmptyState

@@ -18,7 +18,7 @@ export function StoreScreen() {
   const { t } = useTranslation("stamps");
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const { data, isPending, isError } = useQuery(stampQueries.storeHome(storeClient));
+  const { data, isPending, isLoadingError } = useQuery(stampQueries.storeHome(storeClient));
   const empty = data && data.featured.length + data.popular.length + data.newest.length === 0;
 
   return (
@@ -54,11 +54,11 @@ export function StoreScreen() {
 
         {isPending ? (
           <StoreSkeleton />
-        ) : isError || empty || !data ? (
+        ) : isLoadingError || empty || !data ? (
           <EmptyState
             emoji="🧸"
-            title={isError ? t("store.error") : t("store.empty")}
-            body={isError ? undefined : t("store.emptyBody")}
+            title={isLoadingError ? t("store.error") : t("store.empty")}
+            body={isLoadingError ? undefined : t("store.emptyBody")}
           />
         ) : (
           <>

@@ -25,6 +25,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { WatchPage } from "#/features/watch/watch-page";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { channelClient, feedClient, videoClient, videoKeys } from "./api";
@@ -144,7 +145,7 @@ export function FeedsScreen({
               <VideoCardSkeleton key={index} />
             ))}
           </VideoGrid>
-        ) : query.isError ? (
+        ) : readFailed(query) ? (
           <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
         ) : videos.length === 0 && !query.hasNextPage ? (
           <FeedEmpty feed={feed} filtered={category !== VideoCategory.UNSPECIFIED} />

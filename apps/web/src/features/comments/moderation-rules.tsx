@@ -18,6 +18,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { commentKeys, moderationClient } from "./api";
 
@@ -50,7 +51,7 @@ export function Rules() {
   });
 
   if (rules.isPending) return <Skeleton className="h-64 rounded-card" />;
-  if (rules.isError || !rules.data)
+  if (readFailed(rules) || !rules.data)
     return (
       <LoadFailed error={rules.error} retry={() => void rules.refetch()} namespace="comments" />
     );
@@ -216,7 +217,7 @@ export function BlockedCommenters() {
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("blocked.lead")}</p>
       {list.isPending ? (
         <Skeleton className="h-16" />
-      ) : list.isError ? (
+      ) : readFailed(list) ? (
         <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="comments" />
       ) : commenters.length === 0 ? (
         <EmptyState emoji="🕊️" title={t("blocked.empty")} body={t("blocked.emptyBody")} />

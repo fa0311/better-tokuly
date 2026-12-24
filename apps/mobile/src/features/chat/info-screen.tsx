@@ -66,7 +66,7 @@ import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { AVATAR_FRAME } from "#/features/settings/profile-image";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage, notThere, reasonText } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { useAddMembers } from "./add-members";
@@ -90,9 +90,8 @@ export function ConversationInfoScreen({ conversationId }: { conversationId: str
   const me = useMe()?.user;
   const conversation = useConversation(conversationId);
   if (!me) return null;
-  if (notRead(conversation) && !conversation.data)
-    return <NotRead query={conversation} namespace="chat" />;
-  if (!conversation.data)
+  if (notRead(conversation)) return <NotRead query={conversation} namespace="chat" />;
+  if (notThere(conversation.error) || !conversation.data)
     return <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />;
   return <Info conversation={conversation.data} me={me} />;
 }

@@ -9,7 +9,7 @@ export interface BalanceState {
   /** Coins earned from other people (payable out, not spendable); `undefined` until loaded. */
   earnings: bigint | undefined;
   isPending: boolean;
-  isError: boolean;
+  isLoadingError: boolean;
   /** Asks the server again. Rarely needed: spending and receiving coins is pushed live. */
   refresh(): Promise<void>;
 }
@@ -27,7 +27,7 @@ export function useBalance(): BalanceState {
     coins: query.data?.coins,
     earnings: query.data?.earnings,
     isPending: query.isPending,
-    isError: query.isError,
+    isLoadingError: query.isLoadingError,
     refresh: async () => {
       await query.refetch();
     },

@@ -9,6 +9,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu } from "#/components/ui/menu";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { submitSearch, useHistoryActions, useRecentSearches, useTrending } from "./api";
 import { ageLabel } from "./format";
@@ -33,7 +34,7 @@ export function RecentPanel({ className }: { className?: string }) {
   const searches = recent.data?.searches ?? [];
   const shown = expanded ? searches : searches.slice(0, RECENT_PREVIEW);
   const paused = recent.data?.historyPaused ?? false;
-  if (recent.isPending || recent.isError) return null;
+  if (recent.isPending || recent.isLoadingError) return null;
 
   return (
     <section aria-label={t("recent.title")} className={className}>
@@ -154,7 +155,7 @@ export function TrendingPanel({ limit = 10, className }: { limit?: number; class
   const queryClient = useQueryClient();
   const trending = useTrending(limit);
   const queries = trending.data?.queries ?? [];
-  if (trending.isError) return null;
+  if (readFailed(trending)) return null;
   return (
     <section aria-label={t("trending.title")} className={className}>
       <header className="mb-2 flex items-center gap-2 px-1">

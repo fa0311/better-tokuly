@@ -1,0 +1,11 @@
+// `isError` of a query is true over loaded content too, once a later read of it failed: a screen that
+// asks it takes away what the person was reading (docs/develop/ui.md, "What is on screen stays").
+language js
+
+or {
+  `$_.isError` as $found,
+  JsObjectBindingPatternShorthandProperty() as $found where { $found <: r"\s*isError\s*" },
+  JsObjectBindingPatternProperty() as $found where { $found <: r"\s*isError:[\s\S]*" }
+} where {
+  register_diagnostic(span=$found, message="Show a failed read in place of the content by `readFailed(query)` (`#/lib/read-failed`) or `isLoadingError`: `isError` is true over loaded content too. What a mutation came to is its `error`.", severity="error")
+}

@@ -8,6 +8,7 @@ import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
 import { type BrowseSearch, PRICES, type Price, SECTIONS, type Section } from "./browse-search";
@@ -125,7 +126,7 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
 
         {packs.isPending ? (
           <PackGridSkeleton count={12} />
-        ) : packs.isError ? (
+        ) : readFailed(packs) ? (
           <EmptyState emoji="😵‍💫" title={t("store.error")} />
         ) : items.length === 0 ? (
           <EmptyState

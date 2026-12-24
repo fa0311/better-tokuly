@@ -21,6 +21,7 @@ import { compactCount } from "#/features/engagement";
 import { shiftDate, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { analyticsClient, shortKeys, useShort } from "../api";
 import type { AnalyticsSearch } from "./analytics-search";
@@ -130,7 +131,7 @@ export function AnalyticsScreen({
               label: t("analytics.range", { count: value }),
             }))}
           />
-          {report.isError || (search.short && short.isError) ? (
+          {readFailed(report) || (search.short && readFailed(short)) ? (
             <EmptyState
               emoji="😵‍💫"
               title={errorMessage(report.error ?? short.error, { namespace: "shorts" })}

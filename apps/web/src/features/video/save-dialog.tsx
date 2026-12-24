@@ -12,6 +12,7 @@ import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { playlistClient, videoKeys } from "./api";
 import { PLAYLIST_VISIBILITIES } from "./labels";
@@ -98,7 +99,7 @@ function SaveBody({ video: summary }: { video: video.VideoSummary }) {
     <div className="flex flex-col gap-1">
       {lists.isPending ? (
         [0, 1, 2].map((row) => <Skeleton key={row} className="h-12" />)
-      ) : lists.isError ? (
+      ) : readFailed(lists) ? (
         <p className="py-6 text-center text-sm font-bold text-ink-soft">
           {errorMessage(lists.error, { namespace: "video" })}
         </p>

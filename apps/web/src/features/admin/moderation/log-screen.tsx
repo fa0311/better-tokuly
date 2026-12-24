@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient } from "../api";
 import { ACTION_KINDS } from "../filter-values";
@@ -209,7 +210,7 @@ export function ModerationLogScreen({ search }: { search: LogSearch }) {
 
       {log.isPending ? (
         <RowsSkeleton />
-      ) : log.isError ? (
+      ) : readFailed(log) ? (
         <ErrorState error={log.error} onRetry={() => log.refetch()} />
       ) : actions.length === 0 ? (
         <EmptyState

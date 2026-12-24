@@ -44,7 +44,7 @@ function FollowContext(props: ProfileSectionProps) {
   const summary = read.data;
   if (props.isSelf) return null;
   // The profile knows the numbers, only this answer whether the person follows back.
-  if (read.isPlaceholderData && read.isFetching) return <Held />;
+  if (read.data && read.isReading) return <Held />;
   if (!summary) return null;
   const known = summary.knownFollowers;
   const others = Math.max(0, summary.knownFollowerCount - known.length);

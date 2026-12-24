@@ -4,6 +4,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, nextCursor, videoKeys } from "./api";
 import { ChannelRow } from "./channel/channel-row";
@@ -31,7 +32,7 @@ export function SubscriptionsScreen() {
             ))}
           </div>
         </Held>
-      ) : subscriptions.isError ? (
+      ) : readFailed(subscriptions) ? (
         <EmptyState
           emoji="😵‍💫"
           title={errorMessage(subscriptions.error, { namespace: "video" })}

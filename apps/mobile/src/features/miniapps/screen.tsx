@@ -39,7 +39,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { webScreenOpened } from "#/features/web/open-screens";
 import { SERVER_URL } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, notThere } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { clearWebData } from "#/platform/web-data";
@@ -223,7 +223,7 @@ function Host({
     launchUrl: miniApp.launchUrl,
     cardPath: path,
     language: i18n.language,
-    inConversation: Boolean(conversationId) && !target.isError,
+    inConversation: Boolean(conversationId) && !target.isLoadingError && !notThere(target.error),
     requested,
     granted,
   });

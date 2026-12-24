@@ -29,6 +29,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { ReportDialog } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import {
   commentClient,
@@ -282,7 +283,7 @@ function Received({ queue }: { queue?: boolean }) {
 
       {list.isPending ? (
         <RowsSkeleton />
-      ) : list.isError ? (
+      ) : readFailed(list) ? (
         <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="comments" />
       ) : entries.length === 0 ? (
         filtered ? (
@@ -462,7 +463,7 @@ function MyComments() {
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("moderation.mineLead")}</p>
       {list.isPending ? (
         <RowsSkeleton />
-      ) : list.isError ? (
+      ) : readFailed(list) ? (
         <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="comments" />
       ) : entries.length === 0 ? (
         <EmptyState

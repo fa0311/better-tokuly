@@ -10,6 +10,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient, type dev, keys, nextCursorOf, PAGE_SIZE } from "./api";
 import { SquareImage } from "./image-field";
@@ -48,7 +49,7 @@ export function AuthorizedAppsScreen() {
         <Held>
           <Skeleton className="h-48" />
         </Held>
-      ) : apps.isError ? (
+      ) : readFailed(apps) ? (
         <Notice tone="danger">{errorMessage(apps.error, { namespace: "dev" })}</Notice>
       ) : rows.length === 0 ? (
         <EmptyState emoji="🔐" title={t("authorized.empty")} body={t("authorized.emptyBody")} />

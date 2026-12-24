@@ -16,6 +16,7 @@ import { EmptyState, Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playbackClient, videoKeys } from "./api";
 import { VideoCard, VideoCardSkeleton } from "./video-card";
@@ -147,7 +148,7 @@ export function HistoryScreen() {
               <VideoCardSkeleton key={row} layout="row" />
             ))}
           </div>
-        ) : history.isError ? (
+        ) : readFailed(history) ? (
           <LoadFailed
             error={history.error}
             retry={() => void history.refetch()}

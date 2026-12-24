@@ -5,6 +5,7 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, scopesQuery } from "./api";
 import { Notice } from "./parts";
@@ -36,7 +37,7 @@ export function ScopePicker({
   const { t } = useTranslation("dev");
   const catalogue = useQuery(scopesQuery);
   if (catalogue.isPending) return <Skeleton className="h-64" />;
-  if (catalogue.isError)
+  if (readFailed(catalogue))
     return <Notice tone="danger">{errorMessage(catalogue.error, { namespace: "dev" })}</Notice>;
 
   const groups = groupScopes(catalogue.data.filter((scope) => offered?.(scope) ?? true));

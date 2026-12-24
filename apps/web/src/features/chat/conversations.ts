@@ -19,7 +19,7 @@ import {
   unreadQuery,
   unreadTotals,
 } from "@tokuly/core/chat";
-import { journal } from "@tokuly/core/query";
+import { journal, startingFrom } from "@tokuly/core/query";
 import { useEffect, useRef } from "react";
 import { chatKeys, conversationClient, LIST_FILTERS, type ListFilter } from "./api";
 import { useLive } from "./live";
@@ -140,16 +140,15 @@ export async function fetchConversation(
 }
 
 /**
- * One conversation, for the screen that has it open: served from the cache
- * (a list row is enough to start drawing) and refreshed with its extras.
+ * One conversation, for the screen that has it open: drawn from its row in
+ * the lists at once, and refreshed with its extras (read cursors, presence, POV and call).
  */
 export function useConversation(id: string) {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: chatKeys.conversation(id),
     queryFn: ({ signal }) => fetchConversation(queryClient, id, signal),
-    // A row from the list is enough to start drawing; the answer adds read cursors, presence, POV and call.
-    placeholderData: () => findInLists(queryClient, id),
+    ...startingFrom(() => findInLists(queryClient, id)),
     staleTime: 60_000,
     persister: journal,
   });

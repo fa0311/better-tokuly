@@ -19,6 +19,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { LedgerList } from "../ledger";
@@ -78,7 +79,7 @@ export function UserWallets({
               <Skeleton key={row} className="h-12" />
             ))}
           </div>
-        ) : search.isError ? (
+        ) : readFailed(search) ? (
           <LoadFailed error={search.error} retry={() => void search.refetch()} namespace="wallet" />
         ) : users.length > 0 ? (
           <ul className="divide-y-2 divide-line">
@@ -201,7 +202,7 @@ function UserWallet({ userId }: { userId: string }) {
   const corrections = uniqueById(adjustments.data?.pages.flatMap((page) => page.adjustments) ?? []);
 
   if (summary.isPending) return <Skeleton className="h-96 rounded-2xl" />;
-  if (summary.isError) {
+  if (readFailed(summary)) {
     return (
       <Pane>
         <LoadFailed error={summary.error} retry={() => void summary.refetch()} namespace="wallet" />

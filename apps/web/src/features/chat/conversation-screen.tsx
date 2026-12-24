@@ -120,9 +120,7 @@ export function ConversationScreen({
   const me = useMe()?.user;
   const conversation = useConversation(conversationId);
   // A read that failed for another reason (no network) says nothing: what was kept stays.
-  const gone = conversation.isError
-    ? notThere(conversation.error)
-    : conversation.isSuccess && !conversation.data;
+  const gone = notThere(conversation.error) || (conversation.isSuccess && !conversation.data);
 
   // The conversation is not (or no longer) the viewer's: left, removed, hidden or declined meanwhile.
   // The header keeps its place while the conversation is read, and when it is not there.

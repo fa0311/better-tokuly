@@ -15,6 +15,7 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { compactAge } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient, useSenderBlocks, useSettings } from "./api";
 import { BOX_PROMPT_MAX, MUTED_WORD_MAX, MUTED_WORDS_MAX, parseMutedWords } from "./model";
@@ -53,7 +54,7 @@ export function SettingsScreen() {
   if (!settings) {
     return (
       <Page title={t("settings.title")} back="/ask">
-        {settingsQuery.isError ? (
+        {readFailed(settingsQuery) ? (
           <LoadFailed
             error={settingsQuery.error}
             retry={() => void settingsQuery.refetch()}

@@ -12,6 +12,7 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { newsClient, useNewsTags, useNewsTrainingConsent } from "./api";
@@ -51,7 +52,7 @@ export function InterestsScreen() {
             <Skeleton className="h-28" />
           </div>
         </Held>
-      ) : tags.isError ? (
+      ) : readFailed(tags) ? (
         <LoadFailed error={tags.error} retry={() => void tags.refetch()} namespace="news" />
       ) : (
         <div className="flex flex-col gap-6">

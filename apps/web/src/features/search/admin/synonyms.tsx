@@ -10,6 +10,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
 import { formatDateTime, Pane, staffErrorMessage } from "./parts";
@@ -53,7 +54,7 @@ export function Synonyms() {
           <Skeleton className="h-12" />
           <Skeleton className="h-12" />
         </div>
-      ) : groups.isError ? (
+      ) : readFailed(groups) ? (
         <EmptyState emoji="🌀" title={staffErrorMessage(groups.error)} />
       ) : list.length === 0 ? (
         <EmptyState

@@ -3,6 +3,7 @@ import { shortAddress } from "@tokuly/core/hosts";
 import { ChevronRight, ExternalLink } from "lucide-react";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useNewsSources } from "./api";
 import { SourceIcon } from "./parts";
@@ -21,7 +22,7 @@ export function SourcesScreen() {
           <Skeleton className="h-16" />
           <Skeleton className="h-16" />
         </div>
-      ) : sources.isError ? (
+      ) : readFailed(sources) ? (
         <LoadFailed error={sources.error} retry={() => void sources.refetch()} namespace="news" />
       ) : list.length === 0 ? (
         <EmptyState emoji="📡" title={t("sources.empty")} body={t("sources.emptyBody")} />

@@ -28,6 +28,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { reviewClient, storeClient } from "./api";
@@ -77,7 +78,7 @@ export function ReviewScreen() {
                   <Skeleton className="h-64" />
                   <Skeleton className="h-64" />
                 </div>
-              ) : queue.isError ? (
+              ) : readFailed(queue) ? (
                 <EmptyState emoji="😵‍💫" title={t("store.error")} />
               ) : (
                 <Queue
@@ -526,7 +527,7 @@ function CreatorMenu({ creator }: { creator: common.UserSummary }) {
     enabled: opened,
   });
   // Unknown when the read failed: both changes are offered, as each is confirmed.
-  const trusted = current.isError ? null : current.data;
+  const trusted = current.isLoadingError ? null : current.data;
   return (
     <>
       <Menu

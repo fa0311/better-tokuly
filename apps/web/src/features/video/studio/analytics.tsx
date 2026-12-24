@@ -9,6 +9,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { analyticsClient, videoKeys } from "../api";
 import { formatClock, formatCount, formatWatchTime, isoDay } from "../format";
@@ -224,7 +225,7 @@ export function ChannelAnalytics({ channelId, days }: { channelId: string; days:
     placeholderData: (previous) => previous,
   });
   if (report.isPending) return <ReportSkeleton />;
-  if (report.isError) return <AnalyticsUnavailable error={report.error} />;
+  if (readFailed(report)) return <AnalyticsUnavailable error={report.error} />;
   const data = report.data;
 
   return (
@@ -317,7 +318,7 @@ export function VideoAnalytics({
     placeholderData: (previous) => previous,
   });
   if (report.isPending) return <ReportSkeleton />;
-  if (report.isError) return <AnalyticsUnavailable error={report.error} />;
+  if (readFailed(report)) return <AnalyticsUnavailable error={report.error} />;
   const data = report.data;
   // A hundred values: the share of sessions that watched each hundredth of the video.
   const retention: ChartPoint[] = data.retention.map((share, index) => {
@@ -372,7 +373,7 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
       </Held>
     );
   // The period report below says what is wrong; a second apology would only be noise.
-  if (realtime.isError) return null;
+  if (readFailed(realtime)) return null;
   const data = realtime.data;
   const now = Date.now();
   const time = (at: number) =>

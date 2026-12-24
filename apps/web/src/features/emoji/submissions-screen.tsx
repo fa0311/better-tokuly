@@ -15,6 +15,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient } from "./api";
 import { EmojiImage } from "./emoji";
@@ -100,7 +101,7 @@ export function SubmissionsScreen() {
             <Skeleton className="h-24" />
             <Skeleton className="h-24" />
           </Held>
-        ) : list.isError ? (
+        ) : readFailed(list) ? (
           <EmptyState
             emoji="😵‍💫"
             title={t("browse.error")}

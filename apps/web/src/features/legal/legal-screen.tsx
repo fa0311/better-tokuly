@@ -8,6 +8,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 // Straight from its file: the announcements' index brings their cards and editor with it.
 import { Markdown } from "#/features/announcements/markdown-view";
 import type { LegalDocumentName } from "#/lib/legal";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { WithWords } from "#/lib/words";
 import { useLegalDocuments } from "./api";
@@ -32,7 +33,7 @@ export function LegalScreen({ name }: { name: LegalDocumentName }) {
         <article className="sticker-lg rounded-[2rem] bg-surface p-6 sm:p-8">
           <h1 className="text-2xl leading-snug font-black">{t(`title.${name}`)}</h1>
           <div className="mt-5">
-            {documents.isError ? (
+            {readFailed(documents) ? (
               <LoadFailed error={documents.error} retry={() => void documents.refetch()} />
             ) : !document ? (
               <Held>

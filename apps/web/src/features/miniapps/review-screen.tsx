@@ -23,6 +23,7 @@ import { REVIEW_NOTE_MAX, reviewNoteRule } from "#/features/dev/rules";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { dev, localized, miniAppClient, NS, reviewClient } from "./api";
@@ -95,7 +96,7 @@ function List({ list, query }: { list: ReviewList; query: string }) {
     placeholderData: (previous, of) => (of?.queryKey[2] === list ? previous : undefined),
   });
   if (queue.isPending) return <Skeleton className="h-48" />;
-  if (queue.isError)
+  if (readFailed(queue))
     return <LoadFailed error={queue.error} retry={() => void queue.refetch()} namespace={NS} />;
   const reviews = queue.data.pages.flatMap((page) => page.reviews);
   if (reviews.length === 0) {

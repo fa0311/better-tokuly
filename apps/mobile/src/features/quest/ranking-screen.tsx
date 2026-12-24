@@ -136,7 +136,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
   const { t, i18n } = useTranslation("quest");
   const { colors } = useTheme();
   const text = useLocalized();
-  const { data, isPending, isError } = useQuery(
+  const { data, isPending, isLoadingError } = useQuery(
     rankingQueries.board(leaderboardClient, board.key, period),
   );
   const unit = text(board.unit);
@@ -157,7 +157,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
       )}
       {isPending ? (
         <Spinner />
-      ) : isError ? (
+      ) : isLoadingError ? (
         <EmptyState emoji="🛰️" title={t("ranking.error")} />
       ) : rows.length === 0 ? (
         <Nothing of="questRanking" />
@@ -171,7 +171,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
           </View>
         ))
       )}
-      {lonely && !isError && (
+      {lonely && !isLoadingError && (
         <View className="m-1 flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3">
           <Text className="text-2xl">👯</Text>
           <Text className="flex-1 text-sm font-bold text-ink-soft">{t("ranking.lonely")}</Text>

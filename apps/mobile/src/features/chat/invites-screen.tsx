@@ -28,7 +28,7 @@ import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/p
 import { toast } from "#/components/toast";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { canCopy, copyText } from "#/lib/clipboard";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, notThere } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { conversationClient, inviteClient, useConversation } from "./data";
 import { dateTime } from "./text";
@@ -103,11 +103,10 @@ export function GroupInvitesScreen({ conversationId }: { conversationId: string 
     onError: failed,
   });
 
-  if (notRead(conversation) && !conversation.data)
-    return <NotRead query={conversation} namespace="chat" />;
+  if (notRead(conversation)) return <NotRead query={conversation} namespace="chat" />;
   if (notRead(invites)) return <NotRead query={invites} namespace="chat" />;
   const group = conversation.data;
-  if (!group || !canInvite(group))
+  if (notThere(conversation.error) || !group || !canInvite(group))
     return <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />;
   const asked = settings.isPending ? settings.variables : undefined;
 
@@ -195,11 +194,11 @@ export function GroupInviteDetailScreen({
   const { t } = useTranslation("chat");
   const conversation = useConversation(conversationId);
   const invites = useInvites(conversationId);
-  if (notRead(conversation) && !conversation.data)
-    return <NotRead query={conversation} namespace="chat" />;
+  if (notRead(conversation)) return <NotRead query={conversation} namespace="chat" />;
   if (notRead(invites)) return <NotRead query={invites} namespace="chat" />;
   const invite = invites.data?.find((each) => each.id === inviteId);
-  if (!conversation.data || !invite) return <EmptyState emoji="💔" title={t("invite.ended")} />;
+  if (notThere(conversation.error) || !conversation.data || !invite)
+    return <EmptyState emoji="💔" title={t("invite.ended")} />;
   return <InviteDetail conversation={conversation.data} invite={invite} />;
 }
 

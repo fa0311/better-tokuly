@@ -34,7 +34,7 @@ export function Missions() {
   const queryClient = useQueryClient();
   const balance = useBalance();
   const missions = useMissions();
-  const { data, isPending, isError, refetch } = missions;
+  const { data, isPending, isLoadingError, refetch } = missions;
   const { ms: now } = useAccountNow(30_000);
   const left = useRemainingText();
   const [rerolling, setRerolling] = useState<quest.Mission | null>(null);
@@ -92,7 +92,7 @@ export function Missions() {
         </div>
       </Held>
     );
-  if (isError || !data)
+  if (isLoadingError || !data)
     return (
       <EmptyState
         emoji="🛰️"

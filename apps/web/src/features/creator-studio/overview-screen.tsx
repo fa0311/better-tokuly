@@ -12,6 +12,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone } from "#/lib/account-time";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { ChannelHeading } from "./channel-heading";
 import { ChannelPicker } from "./channel-picker";
@@ -63,14 +64,14 @@ export function StudioOverview() {
   const { t } = useTranslation("video");
   const { query, channels, channel, maxChannels } = useStudioChannel();
   const channelId = channel?.summary?.id;
-  if (!query.isPending && !query.isError && !channelId) return <StudioWelcome />;
+  if (!query.isPending && !query.isLoadingError && !channelId) return <StudioWelcome />;
   return (
     <StudioPage>
       {query.isPending ? (
         <Held>
           <Skeleton className="h-80 rounded-card" />
         </Held>
-      ) : query.isError ? (
+      ) : readFailed(query) ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
       ) : channel && channelId ? (
         <>
@@ -121,7 +122,7 @@ function RecentWork({ channelId }: { channelId: string }) {
   const [filter, setFilter] = useState<WorkFilter>("all");
   const { videos, shortItems, streams } = useOverviewWork(channelId);
   const queries = [videos, shortItems, streams];
-  const failed = queries.filter((query) => query.isError);
+  const failed = queries.filter((query) => query.isLoadingError);
   const loading = queries.some((query) => query.isPending);
   const items = filterWork(
     recentWork({

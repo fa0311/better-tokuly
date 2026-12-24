@@ -21,6 +21,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { FollowButton } from "./follow-button";
 import { followClient, followKeys, refreshFollows } from "./follow-data";
@@ -64,7 +65,7 @@ export function FollowListsScreen({ handle, tab }: { handle: string; tab: Follow
         onChange={(next) => navigate({ to: ROUTES[next], params: { handle }, replace: true })}
         items={tabs.map((value) => ({ value, label: t(`tabs.${value}`) }))}
       />
-      {profile.isError ? (
+      {readFailed(profile) ? (
         <LoadFailed
           error={profile.error}
           retry={() => void profile.refetch()}
@@ -135,7 +136,7 @@ function FollowList({
     },
   });
 
-  if (list.isError && errorReason(list.error) === "FOLLOW_LIST_PRIVATE")
+  if (errorReason(list.error) === "FOLLOW_LIST_PRIVATE")
     return <EmptyState emoji="🔒" title={t("private.title")} body={t("private.body")} />;
 
   const entries = list.data?.pages.flatMap((page) => page.entries) ?? [];
@@ -147,7 +148,7 @@ function FollowList({
       <SearchInput value={filter} onChange={setFilter} placeholder={t("list.filter")} />
       {list.isPending ? (
         <RowsSkeleton />
-      ) : list.isError ? (
+      ) : readFailed(list) ? (
         <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="follows" />
       ) : entries.length === 0 ? (
         isSelf && !query && (tab === "followers" || tab === "following") ? (

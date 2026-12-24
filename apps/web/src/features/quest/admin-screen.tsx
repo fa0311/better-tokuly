@@ -180,7 +180,7 @@ function AdminTools() {
 function ActionLog({ player }: { player: common.UserSummary | null }) {
   const { t, i18n } = useTranslation("quest");
   const userId = player?.id ?? "";
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, isLoadingError } = useQuery({
     queryKey: questKeys.admin.actions(userId),
     queryFn: async () =>
       (await questAdminClient().listBadgeActions({ userId, limit: 100 })).actions,
@@ -192,7 +192,7 @@ function ActionLog({ player }: { player: common.UserSummary | null }) {
       </SectionTitle>
       {isPending ? (
         <Skeleton className="mt-3 h-24" />
-      ) : isError ? (
+      ) : isLoadingError ? (
         <EmptyState emoji="🛰️" title={t("admin.logError")} />
       ) : data.length === 0 ? (
         <p className="mt-2 text-sm font-bold text-ink-soft">{t("admin.logEmpty")}</p>

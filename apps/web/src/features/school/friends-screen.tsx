@@ -17,9 +17,9 @@ import { openDirectChat } from "#/features/chat";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, useTerms } from "./api";
-
 import { DayView } from "./day-view";
 import { TimetableGrid } from "./grid";
 import { Block, LoadFailed, RowsSkeleton, SchoolPage, SubjectPill, useNow } from "./parts";
@@ -67,7 +67,7 @@ function FriendTimetables() {
         <RowsSkeleton />
       </Held>
     );
-  if (timetables.isError) return <LoadFailed onRetry={() => void timetables.refetch()} />;
+  if (readFailed(timetables)) return <LoadFailed onRetry={() => void timetables.refetch()} />;
   const list = timetables.data ?? [];
   if (list.length === 0) return <Nothing of="friendsTimetables" />;
   return (
@@ -270,7 +270,7 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
       </SchoolPage>
     );
   }
-  if (timetable.isError || !timetable.data?.term) {
+  if (readFailed(timetable) || !timetable.data?.term) {
     const hidden = errorReason(timetable.error) === "TIMETABLE_NOT_SHARED" || !timetable.error;
     return (
       <SchoolPage back="/school/friends" title={t("friends.title")} wide>

@@ -17,6 +17,7 @@ import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { flagClient } from "../api";
 import { formatDateTime } from "../format";
@@ -229,7 +230,7 @@ export function FlagsScreen({ search }: { search: FlagsSearch }) {
       />
       {flags.isPending ? (
         <RowsSkeleton />
-      ) : flags.isError ? (
+      ) : readFailed(flags) ? (
         <ErrorState error={flags.error} onRetry={() => flags.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState

@@ -29,7 +29,7 @@ export function HappenedHere({ spot }: { spot: Spot }) {
             <Skeleton className="h-14" />
             <Skeleton className="h-14" />
           </div>
-        ) : read.isError && !read.data ? (
+        ) : read.isLoadingError ? (
           <LoadFailed error={read.error} retry={() => void read.refetch()} namespace="map" />
         ) : things.length === 0 ? (
           <SheetEmpty emoji="🍃" title={t("spot.quiet")} body={t("spot.quietBody")} />

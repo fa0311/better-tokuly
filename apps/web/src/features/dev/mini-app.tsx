@@ -14,6 +14,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, localized, miniAppClient } from "./api";
 import { ImageField } from "./image-field";
@@ -59,7 +60,7 @@ export function MiniAppSection({ app }: { app: dev.App }) {
         <p className="text-sm leading-relaxed text-ink-soft">{t("miniApp.lead")}</p>
         {review.isPending ? (
           <Skeleton className="h-64" />
-        ) : review.isError ? (
+        ) : readFailed(review) ? (
           <Notice tone="danger">{errorMessage(review.error, { namespace: "dev" })}</Notice>
         ) : (
           <MiniAppEditor

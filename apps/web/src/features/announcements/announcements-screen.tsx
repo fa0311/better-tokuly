@@ -5,6 +5,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { announcementClient, categoryKey } from "./api";
 import { ANNOUNCEMENT_CATEGORIES, type AnnouncementCategory } from "./categories";
@@ -71,7 +72,7 @@ export function AnnouncementsScreen({
             <Skeleton className="h-44" />
             <Skeleton className="h-44" />
           </div>
-        ) : list.isError ? (
+        ) : readFailed(list) ? (
           <LoadFailed error={list.error} retry={() => void list.refetch()} />
         ) : announcements.length === 0 ? (
           <EmptyState

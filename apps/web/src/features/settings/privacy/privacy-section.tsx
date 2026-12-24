@@ -10,6 +10,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { AiMessageConsentSwitch } from "#/features/chat/ai-consent-switch";
 import { LocationAppCard, SharingOffer } from "#/features/map";
 import { clientErrorsEnabled, setClientErrorsEnabled } from "#/lib/client-errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useChangeSettings, useSettings } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
@@ -69,7 +70,7 @@ export function PrivacySection() {
   if (!privacy) {
     return (
       <SettingsPage title={t("sections.privacy.title")}>
-        {settings.isError ? (
+        {readFailed(settings) ? (
           <LoadFailed error={settings.error} retry={() => void settings.refetch()} />
         ) : (
           [0, 1, 2].map((i) => <Skeleton key={i} className="mt-7 h-48 first:mt-0" />)

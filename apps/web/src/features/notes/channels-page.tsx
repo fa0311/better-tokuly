@@ -16,6 +16,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useCreateSubject } from "#/features/create/store";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -66,7 +67,7 @@ export function ChannelPage({ channelId }: { channelId: string }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "channels" })),
   });
 
-  if (channel.isError) {
+  if (readFailed(channel)) {
     return (
       <Page title={t("title")} back="/notes/channels">
         {channel.error && !isNotFound(channel.error) ? (

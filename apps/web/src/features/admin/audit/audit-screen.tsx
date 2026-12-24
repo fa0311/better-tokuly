@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { systemClient } from "../api";
 import { SUBJECT_TYPES } from "../filter-values";
@@ -170,7 +171,7 @@ export function AuditScreen({ search }: { search: AuditSearch }) {
       <AuditFilters search={search} onChange={update} />
       {log.isPending ? (
         <RowsSkeleton />
-      ) : log.isError ? (
+      ) : readFailed(log) ? (
         <ErrorState error={log.error} onRetry={() => log.refetch()} />
       ) : entries.length === 0 ? (
         <EmptyState emoji="📜" title={t(filtered ? "audit.emptyFiltered" : "audit.empty")} />

@@ -39,6 +39,7 @@ import { Sortable } from "#/components/ui/sortable";
 import { useFilePicker } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { studioClient, usePack } from "./api";
 import { StampMaker } from "./editor/stamp-maker";
@@ -56,7 +57,8 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   const { t } = useTranslation("stamps");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { data: pack, isPending, isError } = usePack(packId);
+  const read = usePack(packId);
+  const pack = read.data;
   const profile = useQuery({
     queryKey: stampKeys.creatorProfile,
     queryFn: async () => (await studioClient().getCreatorProfile({})).profile,
@@ -179,7 +181,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     setUpload(null);
   };
 
-  if (isPending) {
+  if (read.isPending) {
     return (
       <Page title=" " back="/stamps/studio" wide>
         <div className="grid gap-5 md:grid-cols-[22rem_1fr]">
@@ -189,7 +191,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
       </Page>
     );
   }
-  if (isError || !pack || !summary || !summary.viewer?.canManage) {
+  if (readFailed(read) || !pack || !summary || !summary.viewer?.canManage) {
     return (
       <Page title={t("studio.title")} back="/stamps/studio" wide>
         <EmptyState

@@ -11,6 +11,7 @@ import { EmptyState, FloatingBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, videoKeys } from "../api";
 import { Thumbnail } from "../video-card";
@@ -163,11 +164,11 @@ export function PartyScreen({ code }: { code: string }) {
       </div>
     );
   }
-  if (preview.isError || !preview.data?.party)
+  if (readFailed(preview) || !preview.data?.party)
     return (
       <div className="relative grid h-full place-items-center">
         <FloatingBack />
-        {preview.isError && !isNotFound(preview.error) ? (
+        {preview.isLoadingError && !isNotFound(preview.error) ? (
           <LoadFailed
             error={preview.error}
             retry={() => void preview.refetch()}

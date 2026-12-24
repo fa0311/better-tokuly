@@ -64,7 +64,7 @@ export function PackageManager() {
   }>({ pkg: null, attempt: 0, open: false });
   // The package being retired or put back. It stays set while the confirmation closes, so the dialog keeps its words.
   const [toggling, setToggling] = useState<{ pkg: wallet.CoinPackage; open: boolean } | null>(null);
-  const { data, isPending, isError, error } = useQuery({
+  const { data, isPending, isLoadingError, error } = useQuery({
     queryKey: walletKeys.admin.packages,
     queryFn: () => walletAdminClient().listAllCoinPackages({}),
   });
@@ -106,7 +106,7 @@ export function PackageManager() {
             <Skeleton key={row} className="h-12" />
           ))}
         </div>
-      ) : isError ? (
+      ) : isLoadingError ? (
         <EmptyState emoji="😵‍💫" title={errorMessage(error, { namespace: "wallet" })} />
       ) : data.packages.length > 0 ? (
         <div>

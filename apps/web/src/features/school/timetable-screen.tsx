@@ -49,9 +49,9 @@ import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, toastError, useSubjects, useTerm, useTerms } from "./api";
-
 import { TimetableGrid } from "./grid";
 import { LoadFailed, SchoolPage, Segmented, SubjectPill } from "./parts";
 import { SubjectsDialog } from "./subjects-dialog";
@@ -311,7 +311,7 @@ export function TimetableScreen({
       </SchoolPage>
     );
   }
-  if (terms.isError) {
+  if (readFailed(terms)) {
     return (
       <SchoolPage section="timetable">
         <LoadFailed />

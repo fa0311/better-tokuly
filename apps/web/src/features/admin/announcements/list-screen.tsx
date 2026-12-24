@@ -6,6 +6,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { CategoryBadge } from "#/features/announcements";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { announcementAdminClient } from "../api";
 import { formatDateTime } from "../format";
@@ -155,7 +156,7 @@ export function ManagedAnnouncementsScreen({ search }: { search: ManagedAnnounce
       />
       {list.isPending ? (
         <RowsSkeleton />
-      ) : list.isError ? (
+      ) : readFailed(list) ? (
         <ErrorState error={list.error} onRetry={() => list.refetch()} />
       ) : announcements.length === 0 ? (
         <EmptyState

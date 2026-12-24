@@ -10,6 +10,7 @@ import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { serverSettingsClient } from "../api";
 import { ConsolePage, Section } from "../ui/console-page";
@@ -169,7 +170,7 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
           <Held>
             <RowsSkeleton />
           </Held>
-        ) : listing.isError ? (
+        ) : readFailed(listing) ? (
           <ErrorState error={listing.error} onRetry={() => listing.refetch()} />
         ) : sections.length === 0 ? (
           <EmptyState emoji="🔧" title={t("settings.empty")} />
