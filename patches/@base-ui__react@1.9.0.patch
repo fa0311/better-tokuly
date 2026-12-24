@@ -1,0 +1,248 @@
+diff --git a/utils/useSwipeDismiss.js b/utils/useSwipeDismiss.js
+index d535ad719e04b198443540c95b7742851fe43cb3..02297e6bf50213f9fe7582eb61b63176a8c18699 100644
+--- a/utils/useSwipeDismiss.js
++++ b/utils/useSwipeDismiss.js
+@@ -22,6 +22,8 @@ const MIN_VELOCITY_DURATION_MS = 50;
+ const MIN_RELEASE_VELOCITY_DURATION_MS = 4;
+ const MAX_RELEASE_VELOCITY_AGE_MS = 80;
+ const MIN_VELOCITY_SAMPLE_DISTANCE = 1;
++// The travel a browser may keep to itself before it sends the first move of a touch (Chrome: 15px).
++const TOUCH_SLOP = 15;
+ const DEFAULT_IGNORE_SELECTOR = 'button,a,input,select,textarea,label,[role="button"]';
+ function getDisplacement(direction, deltaX, deltaY) {
+   switch (direction) {
+@@ -117,6 +119,13 @@ function useSwipeDismiss(options) {
+   const isFirstPointerMoveRef = React.useRef(false);
+   const pendingSwipeRef = React.useRef(false);
+   const pendingSwipeStartPosRef = React.useRef(null);
++  const pendingSwipeStartTimeRef = React.useRef(null);
++  // When the press was made, and the travel (without the slop) the first move already had in it.
++  const pressRef = React.useRef({
++    time: null,
++    x: 0,
++    y: 0
++  });
+   const swipeFromScrollableRef = React.useRef(false);
+   const sawPrimaryButtonsOnMoveRef = React.useRef(false);
+   const elementSizeRef = React.useRef({
+@@ -345,6 +354,11 @@ function useSwipeDismiss(options) {
+     maxSwipeDisplacementRef.current = 0;
+     dragStartPosRef.current = position;
+     swipeStartTimeRef.current = getValidTimeStamp(event.timeStamp);
++    pressRef.current = {
++      time: swipeStartTimeRef.current,
++      x: 0,
++      y: 0
++    };
+     lastDragSampleRef.current = null;
+     hasStationarySampleRef.current = false;
+     lastDragVelocityRef.current = {
+@@ -459,6 +473,7 @@ function useSwipeDismiss(options) {
+     }
+     pendingSwipeRef.current = true;
+     pendingSwipeStartPosRef.current = startPos;
++    pendingSwipeStartTimeRef.current = getValidTimeStamp(event.timeStamp);
+     swipeFromScrollableRef.current = false;
+     sawPrimaryButtonsOnMoveRef.current = !('touches' in event);
+     const allowedToStart = canStart ? canStart(startPos, {
+@@ -489,15 +504,30 @@ function useSwipeDismiss(options) {
+     }
+     if (isFirstPointerMoveRef.current) {
+       isFirstPointerMoveRef.current = false;
+-      // Reset the drag origin to the first move's position to absorb the gap between the press and
+-      // the first move event — notably on iOS touch, where the first `touchmove` arrives already
+-      // offset from the `touchstart` — which would otherwise make the dragged element jump. This
+-      // only matters when an element follows the pointer; when `trackDrag` is false (e.g. the
++      // Move the drag origin toward the first move's position by the touch slop, to absorb the gap
++      // between the press and the first move event — notably on iOS touch, where the first
++      // `touchmove` arrives already offset from the `touchstart` — which would otherwise make the
++      // dragged element jump. Travel beyond the slop counts: a busy page hears several moves as
++      // one, so the first may have the whole drag in it.
++      // This only matters when an element follows the pointer; when `trackDrag` is false (e.g. the
+       // swipe-area, which only opens the drawer) keep the original press position so a quick flick
+       // still registers: on a low-refresh-rate display the whole travel can land in this single
+       // first move, and discarding it would drop the gesture.
+       if (trackDrag) {
+-        dragStartPosRef.current = position;
++        const press = dragStartPosRef.current;
++        const travelX = position.x - press.x;
++        const travelY = position.y - press.y;
++        const travel = Math.hypot(travelX, travelY);
++        const counted = travel > TOUCH_SLOP ? 1 - TOUCH_SLOP / travel : 0;
++        dragStartPosRef.current = {
++          x: position.x - travelX * counted,
++          y: position.y - travelY * counted
++        };
++        pressRef.current = {
++          time: pressRef.current.time,
++          x: travelX * counted,
++          y: travelY * counted
++        };
+         const moveTime = getValidTimeStamp(event.timeStamp);
+         if (moveTime !== null) {
+           swipeStartTimeRef.current = moveTime;
+@@ -633,10 +663,17 @@ function useSwipeDismiss(options) {
+     const deltaY = releaseDeltaY;
+     const startTime = swipeStartTimeRef.current;
+     const endTime = getValidTimeStamp(event.timeStamp);
+-    const durationMs = startTime !== null && endTime !== null && endTime > startTime ? endTime - startTime : 0;
+-    const velocityDurationMs = durationMs > 0 ? Math.max(durationMs, MIN_VELOCITY_DURATION_MS) : 0;
+-    const velocityX = velocityDurationMs > 0 ? deltaX / velocityDurationMs : 0;
+-    const velocityY = velocityDurationMs > 0 ? deltaY / velocityDurationMs : 0;
++    const averageVelocity = (since, distance) => since !== null && endTime !== null && endTime > since ? distance / Math.max(endTime - since, MIN_VELOCITY_DURATION_MS) : 0;
++    // Since the first move, so that a pause before a flick does not slow it, or since the press,
++    // where the first move already had travel in it: whichever is faster.
++    const press = pressRef.current;
++    const resolveVelocity = (distance, distanceAtFirstMove) => {
++      const sinceMove = averageVelocity(startTime, distance - distanceAtFirstMove);
++      const sincePress = averageVelocity(press.time, distance);
++      return distanceAtFirstMove !== 0 && Math.abs(sincePress) > Math.abs(sinceMove) ? sincePress : sinceMove;
++    };
++    const velocityX = resolveVelocity(deltaX, press.x);
++    const velocityY = resolveVelocity(deltaY, press.y);
+     let releaseVelocityX = lastDragVelocityRef.current.x;
+     let releaseVelocityY = lastDragVelocityRef.current.y;
+     const lastSample = lastDragSampleRef.current;
+@@ -792,9 +829,17 @@ function useSwipeDismiss(options) {
+             lastMovePosRef.current = pendingStartPos;
+             isFirstPointerMoveRef.current = false;
+           } else {
+-            // Start from the current in-bounds position without dropping follow-up move
++            // Start from the press when it was on the element (the drag waited to see its axis).
++            // Otherwise start from the current in-bounds position without dropping follow-up move
+             // displacement; this avoids jumps when entering from outside the element while
+             // keeping swipe tracking responsive on the next move.
++            const element = elementRef.current;
++            if (pendingStartPos && element && (0, _utils.contains)(element, (0, _getElementAtPoint.getElementAtPoint)(element.getRootNode(), pendingStartPos.x, pendingStartPos.y))) {
++              dragStartPosRef.current = pendingStartPos;
++              swipeCancelBaselineRef.current = pendingStartPos;
++              lastMovePosRef.current = pendingStartPos;
++              pressRef.current.time = pendingSwipeStartTimeRef.current;
++            }
+             clearPendingSwipeStartState();
+             swipeFromScrollableRef.current = false;
+           }
+diff --git a/utils/useSwipeDismiss.mjs b/utils/useSwipeDismiss.mjs
+index bd20f3e69fe3b1489994e45c277661db020cd985..36ae41f3040f2322c02b30de5d6a99727399518d 100644
+--- a/utils/useSwipeDismiss.mjs
++++ b/utils/useSwipeDismiss.mjs
+@@ -15,6 +15,8 @@ const MIN_VELOCITY_DURATION_MS = 50;
+ const MIN_RELEASE_VELOCITY_DURATION_MS = 4;
+ const MAX_RELEASE_VELOCITY_AGE_MS = 80;
+ const MIN_VELOCITY_SAMPLE_DISTANCE = 1;
++// The travel a browser may keep to itself before it sends the first move of a touch (Chrome: 15px).
++const TOUCH_SLOP = 15;
+ const DEFAULT_IGNORE_SELECTOR = 'button,a,input,select,textarea,label,[role="button"]';
+ export function getDisplacement(direction, deltaX, deltaY) {
+   switch (direction) {
+@@ -110,6 +112,13 @@ export function useSwipeDismiss(options) {
+   const isFirstPointerMoveRef = React.useRef(false);
+   const pendingSwipeRef = React.useRef(false);
+   const pendingSwipeStartPosRef = React.useRef(null);
++  const pendingSwipeStartTimeRef = React.useRef(null);
++  // When the press was made, and the travel (without the slop) the first move already had in it.
++  const pressRef = React.useRef({
++    time: null,
++    x: 0,
++    y: 0
++  });
+   const swipeFromScrollableRef = React.useRef(false);
+   const sawPrimaryButtonsOnMoveRef = React.useRef(false);
+   const elementSizeRef = React.useRef({
+@@ -338,6 +347,11 @@ export function useSwipeDismiss(options) {
+     maxSwipeDisplacementRef.current = 0;
+     dragStartPosRef.current = position;
+     swipeStartTimeRef.current = getValidTimeStamp(event.timeStamp);
++    pressRef.current = {
++      time: swipeStartTimeRef.current,
++      x: 0,
++      y: 0
++    };
+     lastDragSampleRef.current = null;
+     hasStationarySampleRef.current = false;
+     lastDragVelocityRef.current = {
+@@ -452,6 +466,7 @@ export function useSwipeDismiss(options) {
+     }
+     pendingSwipeRef.current = true;
+     pendingSwipeStartPosRef.current = startPos;
++    pendingSwipeStartTimeRef.current = getValidTimeStamp(event.timeStamp);
+     swipeFromScrollableRef.current = false;
+     sawPrimaryButtonsOnMoveRef.current = !('touches' in event);
+     const allowedToStart = canStart ? canStart(startPos, {
+@@ -482,15 +497,30 @@ export function useSwipeDismiss(options) {
+     }
+     if (isFirstPointerMoveRef.current) {
+       isFirstPointerMoveRef.current = false;
+-      // Reset the drag origin to the first move's position to absorb the gap between the press and
+-      // the first move event — notably on iOS touch, where the first `touchmove` arrives already
+-      // offset from the `touchstart` — which would otherwise make the dragged element jump. This
+-      // only matters when an element follows the pointer; when `trackDrag` is false (e.g. the
++      // Move the drag origin toward the first move's position by the touch slop, to absorb the gap
++      // between the press and the first move event — notably on iOS touch, where the first
++      // `touchmove` arrives already offset from the `touchstart` — which would otherwise make the
++      // dragged element jump. Travel beyond the slop counts: a busy page hears several moves as
++      // one, so the first may have the whole drag in it.
++      // This only matters when an element follows the pointer; when `trackDrag` is false (e.g. the
+       // swipe-area, which only opens the drawer) keep the original press position so a quick flick
+       // still registers: on a low-refresh-rate display the whole travel can land in this single
+       // first move, and discarding it would drop the gesture.
+       if (trackDrag) {
+-        dragStartPosRef.current = position;
++        const press = dragStartPosRef.current;
++        const travelX = position.x - press.x;
++        const travelY = position.y - press.y;
++        const travel = Math.hypot(travelX, travelY);
++        const counted = travel > TOUCH_SLOP ? 1 - TOUCH_SLOP / travel : 0;
++        dragStartPosRef.current = {
++          x: position.x - travelX * counted,
++          y: position.y - travelY * counted
++        };
++        pressRef.current = {
++          time: pressRef.current.time,
++          x: travelX * counted,
++          y: travelY * counted
++        };
+         const moveTime = getValidTimeStamp(event.timeStamp);
+         if (moveTime !== null) {
+           swipeStartTimeRef.current = moveTime;
+@@ -626,10 +656,17 @@ export function useSwipeDismiss(options) {
+     const deltaY = releaseDeltaY;
+     const startTime = swipeStartTimeRef.current;
+     const endTime = getValidTimeStamp(event.timeStamp);
+-    const durationMs = startTime !== null && endTime !== null && endTime > startTime ? endTime - startTime : 0;
+-    const velocityDurationMs = durationMs > 0 ? Math.max(durationMs, MIN_VELOCITY_DURATION_MS) : 0;
+-    const velocityX = velocityDurationMs > 0 ? deltaX / velocityDurationMs : 0;
+-    const velocityY = velocityDurationMs > 0 ? deltaY / velocityDurationMs : 0;
++    const averageVelocity = (since, distance) => since !== null && endTime !== null && endTime > since ? distance / Math.max(endTime - since, MIN_VELOCITY_DURATION_MS) : 0;
++    // Since the first move, so that a pause before a flick does not slow it, or since the press,
++    // where the first move already had travel in it: whichever is faster.
++    const press = pressRef.current;
++    const resolveVelocity = (distance, distanceAtFirstMove) => {
++      const sinceMove = averageVelocity(startTime, distance - distanceAtFirstMove);
++      const sincePress = averageVelocity(press.time, distance);
++      return distanceAtFirstMove !== 0 && Math.abs(sincePress) > Math.abs(sinceMove) ? sincePress : sinceMove;
++    };
++    const velocityX = resolveVelocity(deltaX, press.x);
++    const velocityY = resolveVelocity(deltaY, press.y);
+     let releaseVelocityX = lastDragVelocityRef.current.x;
+     let releaseVelocityY = lastDragVelocityRef.current.y;
+     const lastSample = lastDragSampleRef.current;
+@@ -785,9 +822,17 @@ export function useSwipeDismiss(options) {
+             lastMovePosRef.current = pendingStartPos;
+             isFirstPointerMoveRef.current = false;
+           } else {
+-            // Start from the current in-bounds position without dropping follow-up move
++            // Start from the press when it was on the element (the drag waited to see its axis).
++            // Otherwise start from the current in-bounds position without dropping follow-up move
+             // displacement; this avoids jumps when entering from outside the element while
+             // keeping swipe tracking responsive on the next move.
++            const element = elementRef.current;
++            if (pendingStartPos && element && contains(element, getElementAtPoint(element.getRootNode(), pendingStartPos.x, pendingStartPos.y))) {
++              dragStartPosRef.current = pendingStartPos;
++              swipeCancelBaselineRef.current = pendingStartPos;
++              lastMovePosRef.current = pendingStartPos;
++              pressRef.current.time = pendingSwipeStartTimeRef.current;
++            }
+             clearPendingSwipeStartState();
+             swipeFromScrollableRef.current = false;
+           }
