@@ -21,6 +21,7 @@ class FakeServer {
   private welcomes = new Map<string, WelcomeIn>();
   private messages = new Map<string, WireMessage[]>();
   private claims = new Map<string, number>();
+  private unsent = new Map<string, string[]>();
   private seq = 0;
   private ids = 0;
 
@@ -172,6 +173,14 @@ class FakeServer {
         list.push(message);
         return message;
       },
+      listUnsent: async (conversationId, after) => {
+        this.group(conversationId, userId);
+        const all = this.unsent.get(conversationId) ?? [];
+        // Pages of two, so that a test with three walks on.
+        const messageIds = all.slice(after, after + 2);
+        const last = after + messageIds.length;
+        return { messageIds, last, hasMore: all.length > last };
+      },
       listMessages: async (conversationId, position, limit): Promise<MessagePage> => {
         this.group(conversationId, userId);
         const all = this.messages.get(conversationId) ?? [];
@@ -211,10 +220,11 @@ class FakeServer {
     });
   }
 
-  /** Unsending: the server keeps a tombstone. */
+  /** Unsending: the server keeps a tombstone, and numbers it. */
   unsend(conversationId: string, messageId: string): void {
     const message = this.messages.get(conversationId)?.find((m) => m.id === messageId);
     if (message) {
+      this.unsent.set(conversationId, [...(this.unsent.get(conversationId) ?? []), messageId]);
       message.deleted = true;
       message.encrypted = undefined;
     }
@@ -495,5 +505,62 @@ describe("secret talk engine", () => {
     server.unsend(talk, gone.id);
     await bob.engine.forget(talk, [gone.id]);
     expect(await texts(bob)).toEqual(["<failed>"]);
+  });
+
+  it("drops what was unsent while it was away, however long ago it had read it", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    const secrets = [
+      await say(alice, "tpyo one"),
+      await say(alice, "two"),
+      await say(alice, "three"),
+    ];
+    await send(alice, { t: "edit", target: secrets[0]?.id as string, text: "typo one" });
+    await send(bob, { t: "text", text: "what?", reply: secrets[0]?.id });
+    await sync(alice);
+    await sync(bob);
+    expect(await texts(bob)).toEqual(["tpyo one", "two", "three", "edit", "what?"]);
+
+    // Bob closes the tab; Alice unsends everything and says something else.
+    for (const secret of secrets) server.unsend(talk, secret.id);
+    await say(alice, "nothing");
+    const removed: string[] = [];
+    const again = await SecretEngine.create({
+      api: server.session(BOB, "b1"),
+      store: bob.store,
+      userId: BOB,
+      onPlain: (_, __, ids) => removed.push(...ids),
+    });
+    expect(await again.sync(talk, bob.members)).toBe("ready");
+    expect(await texts({ ...bob, engine: again })).toEqual(["what?", "nothing"]);
+    expect(removed).toEqual(expect.arrayContaining(secrets.map((s) => s.id)));
+    expect(JSON.stringify(await bob.store.list("plain/"))).not.toMatch(/typo|tpyo|two|three/);
+
+    // It asks only for what is new from then on, and before it needs any key.
+    await sync(alice);
+    expect(await texts(alice)).toEqual(["what?", "nothing"]);
+    expect(await bob.store.get(`unsent/${talk}`)).toBe(3);
+  });
+
+  it("keeps no edit of a message that was unsent before it read either", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    const gone = await say(alice, "first words");
+    await send(alice, { t: "edit", target: gone.id, text: "better words" });
+    await say(alice, "after");
+    server.unsend(talk, gone.id);
+    await sync(bob);
+    expect(await texts(bob)).toEqual(["after"]);
+    expect(JSON.stringify(await bob.store.list(""))).not.toContain("words");
   });
 });

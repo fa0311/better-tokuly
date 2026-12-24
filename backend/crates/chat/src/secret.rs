@@ -50,6 +50,8 @@ pub const MAX_KEY_PACKAGES: i64 = 20;
 pub const CLAIMS_PER_HOUR: u32 = 30;
 /// Commits returned per `ListCommits` page.
 const COMMIT_PAGE: i64 = 100;
+/// Unsent messages named per `ListUnsent` page.
+pub const UNSENT_PAGE: usize = 500;
 
 pub(crate) fn disabled() -> AppError {
     AppError::precondition("SECRET_TALK_DISABLED", "secret talks are switched off on this server")
@@ -415,6 +417,11 @@ impl Chat {
                 .fetch_all(&mut *tx)
                 .await?;
         tx.commit().await?;
+        // Only from here on can the other devices add this one: when they were
+        // told of its registration it may not have had a KeyPackage yet.
+        if stored == 0 && !packages.is_empty() {
+            self.push_secret_talks_of(auth.user_id).await;
+        }
         Ok(ids)
     }
 
@@ -665,6 +672,48 @@ impl Chat {
         self.announce(&posted).await;
         Ok((access, posted.row, posted.duplicate))
     }
+
+    /// The messages unsent after number `after`, with their numbers, and
+    /// whether there are more.
+    pub(crate) async fn list_unsent(
+        &self,
+        user_id: Uuid,
+        conversation_id: Uuid,
+        after: i64,
+    ) -> AppResult<(Vec<(i64, Uuid)>, bool)> {
+        self.secret_access(user_id, conversation_id).await?;
+        let mut unsent: Vec<(i64, Uuid)> = sqlx::query_as(
+            "SELECT number, message_id FROM chat_mls_unsent WHERE conversation_id = $1 AND number > $2
+             ORDER BY number LIMIT $3",
+        )
+        .bind(conversation_id)
+        .bind(after)
+        .bind(UNSENT_PAGE as i64 + 1)
+        .fetch_all(&self.core.db)
+        .await?;
+        let has_more = unsent.len() > UNSENT_PAGE;
+        unsent.truncate(UNSENT_PAGE);
+        Ok((unsent, has_more))
+    }
+}
+
+/// Numbers an unsent message of a secret talk, for the devices that read it
+/// before. The caller holds the conversation's row lock, so a number is
+/// visible only after every smaller one.
+pub(crate) async fn note_unsent(
+    tx: &mut Transaction<'_, Postgres>,
+    conversation_id: Uuid,
+    message_id: Uuid,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO chat_mls_unsent (conversation_id, number, message_id)
+         SELECT $1, COALESCE(max(number), 0) + 1, $2 FROM chat_mls_unsent WHERE conversation_id = $1",
+    )
+    .bind(conversation_id)
+    .bind(message_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 async fn store_welcome(

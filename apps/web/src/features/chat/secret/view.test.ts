@@ -79,6 +79,23 @@ describe("a secret talk's messages on screen", () => {
     expect(first?.text).toBe("mine");
   });
 
+  it("never quotes an unsent message in a reply, loaded or not", () => {
+    const reply = (loaded: boolean) => {
+      const unsent = create(chat.MessageSchema, { ...message("a", 1, AOI), deleted: true });
+      const answer: Plain = {
+        kind: "message",
+        sender: ME,
+        seq: 2,
+        payload: { t: "text", text: "really?", reply: "a" },
+      };
+      return show([...(loaded ? [unsent] : []), message("b", 2, ME)], { b: answer }).at(-1);
+    };
+    for (const loaded of [true, false]) {
+      expect(reply(loaded)?.text).toBe("really?");
+      expect(reply(loaded)?.replyTo).toMatchObject({ unavailable: true, text: "" });
+    }
+  });
+
   it("keeps stamp pictures to this app's own origin", () => {
     const stamp = (imageUrl: string) =>
       ({

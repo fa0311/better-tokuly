@@ -223,7 +223,10 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   the ones that are gone; when two race, the server's order picks one.
 - **Content.** Text, stamps, replies, edits, reactions and unsending. Replies, stamps and edits travel inside the
   ciphertext; edits and reactions are messages of their own marked `control` (no unread count, no notification);
-  unsending is `DeleteMessage`, which drops the ciphertext. Plain messages, server reactions, pins, forwards,
+  unsending is `DeleteMessage`, which drops the ciphertext and numbers the unsending (`chat_mls_unsent`). A device
+  drops what an unsent message said, and the edits of it, when it hears of it; one that was away asks first, whenever
+  it brings the talk up to date, for what was unsent after the last number it knows (`ListUnsent`), so also a message
+  it read long before goes, and no reply quotes it. Plain messages, server reactions, pins, forwards,
   search, link previews, calls, POV requests, the AI assistant and Tokuly Bot are refused (`NOT_IN_SECRET_TALK`).
 - **What others see.** Notifications and list previews show a locked placeholder; read receipts, typing and
   co-presence work as in a direct conversation.

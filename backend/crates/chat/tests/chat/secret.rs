@@ -278,8 +278,16 @@ async fn key_packages_cannot_be_drained() {
     let (a, b, conversation_id) = ctx.open_secret().await;
     let a_device = ctx.device(&a).await;
     let b_device = ctx.device(&b).await;
+    // The other side hears of the first ones: only now can it add the device.
+    let mut a_events = ctx.listen(&a).await;
     let ids = ctx.upload_packages(&b, &b_device, 3).await.unwrap();
     assert_eq!(ids.len(), 3);
+    let events = ctx.events(&mut a_events).await;
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Push::SecretTalk(changed) if changed.conversation_id == conversation_id))
+    );
     assert_eq!(ctx.upload_packages(&b, &b_device, 18).await, Err("TOO_MANY_KEY_PACKAGES".into()));
 
     // Somebody outside the talk gets nothing.
@@ -435,6 +443,55 @@ async fn encrypted_messages_are_ciphertext_in_the_current_epoch_only() {
     let tombstone = deleted.message.as_option().unwrap();
     assert!(tombstone.deleted);
     assert!(tombstone.encrypted.as_option().is_none());
+}
+
+#[tokio::test]
+async fn a_device_can_ask_what_was_unsent_since_it_last_looked() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    ctx.mls_commit(&a, &conversation_id, &a_device, 0, vec![]).await.unwrap();
+    let mut sent = Vec::new();
+    for _ in 0..5 {
+        sent.push(ctx.send_encrypted(&a, &conversation_id, &a_device, 1, false).await.unwrap().id);
+    }
+    let since =
+        |after: i64| ListUnsentRequest { conversation_id: conversation_id.clone(), after, ..Default::default() };
+    let none: ListUnsentResponse = ctx.call("SecretTalk", "ListUnsent", &b, &since(0)).await.unwrap();
+    assert!(none.message_ids.is_empty() && none.last == 0 && !none.has_more);
+
+    // The order is the one of unsending, not of the messages; unsending twice counts once.
+    for message_id in [&sent[3], &sent[0], &sent[3]] {
+        let request = DeleteMessageRequest { message_id: message_id.clone(), ..Default::default() };
+        let _: DeleteMessageResponse = ctx.call("Message", "DeleteMessage", &a, &request).await.unwrap();
+    }
+    let first: ListUnsentResponse = ctx.call("SecretTalk", "ListUnsent", &b, &since(0)).await.unwrap();
+    assert_eq!(first.message_ids, [sent[3].clone(), sent[0].clone()]);
+
+    // Several at the same moment: none is missed by a device that goes on from the last answer.
+    let request = |id: &String| DeleteMessageRequest { message_id: id.clone(), ..Default::default() };
+    let (one, two, three) = (request(&sent[1]), request(&sent[2]), request(&sent[4]));
+    let (one, two, three) = tokio::join!(
+        ctx.call::<_, DeleteMessageResponse>("Message", "DeleteMessage", &a, &one),
+        ctx.call::<_, DeleteMessageResponse>("Message", "DeleteMessage", &a, &two),
+        ctx.call::<_, DeleteMessageResponse>("Message", "DeleteMessage", &a, &three),
+    );
+    assert!(one.is_ok() && two.is_ok() && three.is_ok());
+    let next: ListUnsentResponse = ctx.call("SecretTalk", "ListUnsent", &b, &since(first.last)).await.unwrap();
+    let mut ids = next.message_ids.clone();
+    ids.sort_unstable();
+    let mut expected = vec![sent[1].clone(), sent[2].clone(), sent[4].clone()];
+    expected.sort_unstable();
+    assert_eq!(ids, expected);
+    let end: ListUnsentResponse = ctx.call("SecretTalk", "ListUnsent", &b, &since(next.last)).await.unwrap();
+    assert!(end.message_ids.is_empty());
+    assert_eq!(end.last, next.last);
+
+    let outsider = ctx.app.user("outsider").await;
+    assert_eq!(ctx.reason("SecretTalk", "ListUnsent", &outsider, &since(0)).await, "CONVERSATION_NOT_FOUND");
+    let direct = ctx.direct(&a, &b).await;
+    let request = ListUnsentRequest { conversation_id: direct.id, ..Default::default() };
+    assert_eq!(ctx.reason("SecretTalk", "ListUnsent", &a, &request).await, "NOT_A_SECRET_TALK");
 }
 
 #[tokio::test]
