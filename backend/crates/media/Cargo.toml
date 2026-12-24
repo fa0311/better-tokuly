@@ -48,6 +48,8 @@ headers.workspace = true
 image = { workspace = true, features = ["ico"] }
 thumbhash.workspace = true
 webp.workspace = true
+# The drawing over a video, rendered from SVG.
+resvg.workspace = true
 # ICC colour management: wide-gamut photos (Display P3 from phones) are
 # converted to sRGB, since the profile is stripped with the other metadata.
 # Already in the dependency tree through `image`.

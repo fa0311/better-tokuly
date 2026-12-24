@@ -9525,6 +9525,7 @@ dependencies = [
  "png 0.18.1",
  "protovalidate-buffa",
  "reqwest 0.13.5",
+ "resvg",
  "serde",
  "serde_json",
  "sha2 0.11.3",

@@ -256,6 +256,28 @@ export default {
       posted: "Vlog posted!",
       failed: "Couldn't post the vlog",
     },
+    look: {
+      filter: "Filter",
+      filters: {
+        none: "As filmed",
+        warm: "Warm",
+        cool: "Cool",
+        vivid: "Vivid",
+        faded: "Retro",
+        mono: "Mono",
+        sepia: "Sepia",
+      },
+      draw: "Drawing",
+      drawHint: "Pick a colour and draw on the clip. Tap it again to put the pen down.",
+      inks: {
+        white: "White",
+        black: "Black",
+        pink: "Pink",
+        yellow: "Yellow",
+        blue: "Blue",
+      },
+      undo: "Undo a line",
+    },
     detail: {
       title: "{{name}}'s vlog",
       mineTitle: "Your vlog",

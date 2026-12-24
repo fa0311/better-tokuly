@@ -3,6 +3,7 @@
 //! and `link_preview`.
 use std::time::Duration;
 
+use buffa::MessageView as _;
 use connectrpc::{ConnectError, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream};
 use futures::{Stream, StreamExt as _};
 use tokuly_core::prelude::*;
@@ -51,6 +52,7 @@ impl MediaService for Media {
                 content_type: request.content_type,
                 size_bytes: request.size_bytes,
                 sha256: request.sha256,
+                look: request.look.as_option().map(|look| look.to_owned_message()).transpose()?,
             };
             ok(self.create_upload(user_id, upload).await?)
         })

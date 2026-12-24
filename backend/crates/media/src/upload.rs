@@ -8,13 +8,15 @@ use std::time::Duration;
 
 use tokuly_core::{prelude::*, storage::Bucket};
 use tokuly_proto::media::{
-    AssetKind, AssetPurpose, AssetStatus, CreateUploadResponse, GetUploadPartsResponse, UploadPart,
+    AssetKind, AssetPurpose, AssetStatus, CreateUploadResponse, GetUploadPartsResponse, UploadPart, VideoLook,
 };
 
 use crate::{
     Media,
     assets::{self, ASSET_COLUMNS, AssetRow},
-    lifecycle, recipe, store,
+    lifecycle,
+    process::look,
+    recipe, store,
 };
 
 const UPLOAD_URL_TTL: Duration = Duration::from_secs(lifecycle::UPLOAD_URL_SECONDS);
@@ -45,6 +47,8 @@ pub(crate) struct NewUpload<'a> {
     pub content_type: &'a str,
     pub size_bytes: i64,
     pub sha256: &'a str,
+    /// How a video is to look.
+    pub look: Option<VideoLook>,
 }
 
 /// A validated upload, ready to be recorded.
@@ -105,6 +109,15 @@ impl Media {
             "SHA256_INVALID",
             "sha256 must be 64 hex characters"
         );
+        if let Some(look) = &upload.look {
+            ensure!(
+                kind == AssetKind::ASSET_KIND_VIDEO,
+                invalid,
+                "LOOK_NOT_ALLOWED",
+                "only a video is uploaded with a look"
+            );
+            look::check(look)?;
+        }
 
         core.cache.rate_limit(&format!("media:upload:{owner_id}"), UPLOADS_PER_WINDOW, UPLOAD_WINDOW).await?;
 
@@ -242,6 +255,13 @@ impl Media {
         .bind(&row.attrs)
         .fetch_one(&mut *tx)
         .await?;
+        if let Some(look) = row.upload.look.as_ref().filter(|look| !look::is_plain(look)) {
+            sqlx::query("INSERT INTO media_looks (asset_id, look) VALUES ($1, $2)")
+                .bind(row.asset_id)
+                .bind(sqlx::types::Json(look))
+                .execute(&mut *tx)
+                .await?;
+        }
         tx.commit().await?;
         Ok(created_at)
     }

@@ -121,6 +121,14 @@ back or replaced leave their public addresses at once
 ([withdrawn](media.md#withdrawn-assets)); only a moderation case shows them then. One upload is
 one vlog (`UNIQUE (asset_id)`).
 
+A filter and a drawing are chosen after filming and go with the upload as its
+[look](media.md#behaviour): the server makes them part of the video. The
+filters, the inks and what the pen does are shared
+(`packages/core/src/moments/look.ts`). The preview shows the frame's middle, as
+every list and player does, so what is drawn stays in view. The app shows the
+clip's first picture in the filter's colours, since the phone colours no playing
+video; the web colours the video itself.
+
 Screens, the same in both apps (`apps/web/src/features/moments/vlog*.tsx`,
 `apps/mobile/src/features/moments/vlog`): 2秒Vlog, a page of the あそぶ section
 (`/vlog`), with friends' clips by the hour, a group chat's the same way and played

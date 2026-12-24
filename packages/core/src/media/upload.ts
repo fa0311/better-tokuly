@@ -1,3 +1,4 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { ConnectError, media } from "@tokuly/api";
 import { AssetFailedError } from "../errors";
 import { type ClientSource, retryDelay, shouldRetry } from "../query";
@@ -24,6 +25,8 @@ export interface UploadRequest {
   purpose: media.AssetPurpose;
   fileName: string;
   contentType: string;
+  /** What becomes part of a video when it is processed: a filter, a drawing. */
+  look?: MessageInitShape<typeof media.VideoLookSchema>;
 }
 
 export interface UploadOptions {

@@ -5,10 +5,13 @@ import { AFTER, vlogThings } from "@tokuly/core/actions";
 import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
 import {
   cleanVlogCaption,
+  PLAIN_LOOK,
   VLOG_AUDIENCE_CHOICES,
   VLOG_CAPTION_MAX,
   VLOG_SECONDS,
   type VlogAudienceChoice,
+  type VlogLook,
+  videoLook,
   vlogAudience,
   vlogsChanged,
 } from "@tokuly/core/moments";
@@ -28,19 +31,21 @@ import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { useVlogGroups, vlogClient } from "./api";
+import { VlogLookEditor } from "./vlog-look";
 
 /** Width by height of a vlog, as every list and player frames it. */
 const ASPECT = 3 / 4;
 
 /**
- * Films two seconds and posts them: the camera first, then the clip on a loop with a word, who
- * sees it and whether the place goes with it. Where the browser has no camera to give, the camera
+ * Films two seconds and posts them: the camera first, then the clip on a loop with a filter, a drawing
+ * and a word, who sees it and whether the place goes with it. Where the browser has no camera to give, the camera
  * says so and offers the device's own and the library.
  * `group`: the group chat it is filmed for.
  */
 export function VlogCaptureScreen({ group }: { group: string | undefined }) {
   const { t } = useTranslation("moments");
   const [clip, setClip] = useState<File>();
+  const [look, setLook] = useState(PLAIN_LOOK);
   useHideTabBar();
   const camera = useAddMedia({
     rules: {
@@ -51,7 +56,11 @@ export function VlogCaptureScreen({ group }: { group: string | undefined }) {
       tools: ["trim"],
       takenTools: [],
     },
-    onAdd: ([file]) => setClip(file),
+    onAdd: ([file]) => {
+      setClip(file);
+      // What was drawn was drawn on the other clip; the filter stays.
+      setLook((look) => ({ ...look, strokes: [] }));
+    },
     testId: "vlog-file",
   });
   // The camera is what this screen is for: it opens with it.
@@ -60,7 +69,13 @@ export function VlogCaptureScreen({ group }: { group: string | undefined }) {
   return (
     <Page title={clip ? t("vlog.review.title") : t("vlog.capture")} back={{ fallback: "/vlog" }}>
       {clip ? (
-        <Review clip={clip} group={group} onRetake={camera.openCamera} />
+        <Review
+          clip={clip}
+          look={look}
+          onLook={setLook}
+          group={group}
+          onRetake={camera.openCamera}
+        />
       ) : (
         <div className="mx-auto grid aspect-[3/4] w-full max-w-sm place-items-center rounded-card bg-surface-2">
           <Button size="lg" icon={<Film className="size-5" />} onClick={camera.openCamera}>
@@ -75,10 +90,14 @@ export function VlogCaptureScreen({ group }: { group: string | undefined }) {
 
 function Review({
   clip,
+  look,
+  onLook,
   group,
   onRetake,
 }: {
   clip: File;
+  look: VlogLook;
+  onLook(change: (look: VlogLook) => VlogLook): void;
   group: string | undefined;
   onRetake(): void;
 }) {
@@ -96,8 +115,8 @@ function Review({
   const [circleId, setCircleId] = useState("");
   const [conversationId, setConversationId] = useState(group ?? "");
   const [progress, setProgress] = useState(0);
-  /** The clip once it is up: a post that failed is tried again without sending it again. */
-  const uploaded = useRef<{ clip: File; assetId: string }>(undefined);
+  /** The clip once it is up, with the look it was made with: a post that failed is tried again without sending it again. */
+  const uploaded = useRef<{ clip: File; look: VlogLook; assetId: string }>(undefined);
   const map = useOnTheMap();
   const next = useNextStep(AFTER.vlogPosted);
 
@@ -115,12 +134,13 @@ function Review({
   const post = useMutation({
     mutationFn: async () => {
       setProgress(0);
-      if (uploaded.current?.clip !== clip) {
+      if (uploaded.current?.clip !== clip || uploaded.current.look !== look) {
         const { id } = await uploadAndProcess(clip, {
           purpose: media.AssetPurpose.VLOG,
+          look: videoLook(look),
           onProgress: setProgress,
         });
-        uploaded.current = { clip, assetId: id };
+        uploaded.current = { clip, look, assetId: id };
       }
       return vlogClient().postVlog({
         assetId: uploaded.current.assetId,
@@ -156,15 +176,7 @@ function Review({
         else if (!post.isPending) post.mutate();
       }}
     >
-      <video
-        src={url}
-        autoPlay
-        loop
-        muted
-        playsInline
-        className="mx-auto aspect-[3/4] w-2/3 max-w-64 rounded-card bg-black object-cover"
-        data-testid="vlog-preview"
-      />
+      <VlogLookEditor src={url} look={look} onChange={onLook} disabled={post.isPending} />
       <TextField
         label={t("vlog.review.caption")}
         placeholder={t("vlog.review.captionPlaceholder")}

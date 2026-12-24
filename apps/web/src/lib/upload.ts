@@ -9,6 +9,8 @@ const mediaClient = () => api().service(media.MediaService);
 
 export interface UploadOptions {
   purpose: media.AssetPurpose;
+  /** What becomes part of a video when it is processed. */
+  look?: uploads.UploadRequest["look"];
   /** 0..1 as bytes reach the object store. */
   onProgress?(fraction: number): void;
   signal?: AbortSignal;
@@ -53,6 +55,7 @@ export async function uploadFile(
       purpose: options.purpose,
       fileName: file.name ?? "upload",
       contentType: file.type || "application/octet-stream",
+      look: options.look,
     },
     file,
     (url, body, headers, onProgress) => put(url, body, headers, onProgress, options.signal),

@@ -1,7 +1,7 @@
 import type { Client } from "@connectrpc/connect";
 import { ConnectError, media } from "@tokuly/api";
 import { AssetFailedError, TransferError } from "@tokuly/core/errors";
-import { learnRecordingLimit, processed } from "@tokuly/core/media";
+import { learnRecordingLimit, processed, type UploadRequest } from "@tokuly/core/media";
 import { type Account, ensureActive } from "#/features/session/account";
 import { SERVER_URL } from "#/lib/config";
 import { deleteFile, putFile, slicePart } from "#/platform/transfer";
@@ -18,6 +18,8 @@ export interface UploadState {
   name: string;
   contentType: string;
   size: number;
+  /** What becomes part of a video when it is processed: a filter, a drawing. */
+  look?: UploadRequest["look"];
   uploadId?: string;
   assetId?: string;
   /** A single-request upload: where the bytes go, and the headers its signature covers. */
@@ -85,6 +87,7 @@ export async function uploadFile(
       name: start.name,
       contentType: start.contentType,
       size: start.size,
+      look: start.look,
     };
     options.save(fresh);
     return upload(account, purpose, fresh, options);
@@ -120,6 +123,7 @@ async function upload(
           fileName: state.name,
           contentType: state.contentType,
           sizeBytes: BigInt(state.size),
+          look: state.look,
         },
         { signal },
       ),

@@ -48,7 +48,7 @@ use super::{
     hls::{self, Bitrates, MediaPlaylist},
     image,
     ladder::{self, Rung},
-    storyboard,
+    look, storyboard,
 };
 use crate::{Media, assets::AssetRow, lifecycle::Processed, recipe, screening::placement, store};
 
@@ -224,6 +224,8 @@ struct Upload {
     audio: Option<AudioStream>,
     /// Convert HDR to SDR.
     tonemap: bool,
+    /// The filters of its look (see [`look`]).
+    look: String,
     /// Whether the container is QuickTime/MP4.
     mov: bool,
     /// What the header says it lasts.
@@ -232,7 +234,14 @@ struct Upload {
 
 impl Upload {
     fn source(&self, limit: Option<f64>) -> Source<'_> {
-        Source { path: &self.path, video: &self.video, audio: self.audio.as_ref(), tonemap: self.tonemap, limit }
+        Source {
+            path: &self.path,
+            video: &self.video,
+            audio: self.audio.as_ref(),
+            tonemap: self.tonemap,
+            look: &self.look,
+            limit,
+        }
     }
 }
 
@@ -641,7 +650,11 @@ impl Media {
         if video.hdr && !tonemap {
             tracing::warn!(asset_id = %asset.id, "HDR source but this ffmpeg lacks zscale/tonemap: colours will look washed out");
         }
-        Ok(Upload { path, video, audio: probe.audio, tonemap, mov: probe.mov, declared_seconds: probe.duration })
+        let look = match look::load(&self.core.db, asset.id).await? {
+            Some(look) => look::filters(look, &video, work).await?,
+            None => String::new(),
+        };
+        Ok(Upload { path, video, audio: probe.audio, tonemap, look, mov: probe.mov, declared_seconds: probe.duration })
     }
 
     /// The ladder of a video for what encodes it, up to a short side of `up_to`.

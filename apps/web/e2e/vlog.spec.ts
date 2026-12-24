@@ -68,6 +68,66 @@ test("two seconds are filmed in the browser, posted with a word, and play as one
   await expect(page.getByTestId("vlog-player")).toBeHidden({ timeout: 15_000 });
 });
 
+test("a filter and a drawing become part of the clip", async ({ page, me, request }) => {
+  await page.goto("/vlog/new");
+  const camera = page.getByTestId("general-camera");
+  const record = camera.getByRole("button", { name: "録画する" });
+  await expect(record).toBeEnabled({ timeout: 20_000 });
+  await record.click();
+  await expect(camera).toBeHidden({ timeout: 10_000 });
+
+  await page.getByRole("radio", { name: "モノクロ" }).click();
+  const pen = page.getByRole("radio", { name: "ピンク" });
+  await pen.click();
+  const canvas = page.getByTestId("vlog-canvas");
+  const lines = canvas.locator("path");
+  const box = (await canvas.boundingBox())!;
+  const draw = async (down: number) => {
+    const y = box.y + box.height * down;
+    await page.mouse.move(box.x + box.width * 0.2, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.8, y, { steps: 8 });
+    await page.mouse.up();
+  };
+  await draw(0.5);
+  await draw(0.7);
+  await expect(lines).toHaveCount(2);
+  await page.getByRole("button", { name: "ひとつ戻す" }).click();
+  await expect(lines).toHaveCount(1);
+  // The pen is put down: the clip takes no more lines.
+  await pen.click();
+  await draw(0.3);
+  await expect(lines).toHaveCount(1);
+
+  await page.getByRole("button", { name: "のせる", exact: true }).click();
+  await expect(page).toHaveURL(/\/vlog\?tab=mine$/, { timeout: 90_000 });
+  const { year, month, day } = todayInTokyo();
+  const date = [year, month, day].map((part) => String(part).padStart(2, "0")).join("-");
+  const { vlogs } = await rpc<{ vlogs: { video: { poster: { url: string } } }[] }>(
+    request,
+    "tokuly.moments.v1.VlogService/ListMyVlogs",
+    { date },
+    me,
+  );
+  const poster = await request.get(vlogs[0]!.video.poster.url);
+  const [line, beside] = await page.evaluate(
+    async (bytes) => {
+      const picture = await createImageBitmap(new Blob([Uint8Array.from(bytes)]));
+      const canvas = new OffscreenCanvas(picture.width, picture.height);
+      const context = canvas.getContext("2d")!;
+      context.drawImage(picture, 0, 0);
+      const at = (y: number) => [
+        ...context.getImageData(picture.width / 2, picture.height * y, 1, 1).data,
+      ];
+      return [at(0.5), at(0.75)];
+    },
+    [...(await poster.body())],
+  );
+  // Pink where it was drawn, grey everywhere else.
+  expect(line![0]! - line![1]!).toBeGreaterThan(120);
+  expect(Math.max(...beside!.slice(0, 3)) - Math.min(...beside!.slice(0, 3))).toBeLessThan(12);
+});
+
 test("friends' vlogs stand by the hour, and a reply is written on one's page", async ({
   page,
   me,

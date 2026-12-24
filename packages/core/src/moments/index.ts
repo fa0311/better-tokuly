@@ -14,6 +14,23 @@ export {
   setMyReaction,
 } from "./cache";
 export { momentKeys, vlogKeys } from "./keys";
+export {
+  extendStroke,
+  filterMatrix,
+  framePoint,
+  PLAIN_LOOK,
+  type Size,
+  startStroke,
+  strokePath,
+  undoStroke,
+  VLOG_FILTERS,
+  VLOG_INKS,
+  type VlogFilter,
+  type VlogInk,
+  type VlogLook,
+  type VlogStroke,
+  videoLook,
+} from "./look";
 export { momentQueries } from "./queries";
 export { momentReply } from "./reply";
 export {

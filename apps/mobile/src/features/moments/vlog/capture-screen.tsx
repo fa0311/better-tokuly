@@ -4,16 +4,18 @@ import { AFTER, vlogThings } from "@tokuly/core/actions";
 import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
 import {
   cleanVlogCaption,
+  PLAIN_LOOK,
   VLOG_AUDIENCE_CHOICES,
   VLOG_CAPTION_MAX,
   VLOG_SECONDS,
   type VlogAudienceChoice,
+  type VlogLook,
+  videoLook,
   vlogAudience,
   vlogsChanged,
 } from "@tokuly/core/moments";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
-import { useVideoPlayer, VideoView } from "expo-video";
 import { RotateCcw } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,12 +37,13 @@ import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useVlogGroups } from "./data";
+import { LookEditor } from "./look-editor";
 
 const circleClient = () => api().service(social.CircleService);
 
 /**
  * Film two seconds and post them: the camera first, then the clip on a loop
- * with a word, who sees it and whether the place goes with it. Everything is
+ * with a filter, a drawing and a word, who sees it and whether the place goes with it. Everything is
  * sent as the account that filmed; a switch of accounts drops the clip.
  * `group`: the group chat it is filmed for.
  */
@@ -50,7 +53,13 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
   const queryClient = useQueryClient();
   const next = useNextStep(AFTER.vlogPosted);
   const [draftId] = useState(() => randomUUID());
-  const [clip, setClip] = useState<{ media: LocalMedia; upload: UploadState }>();
+  const [clip, setClip] = useState<{
+    media: LocalMedia;
+    upload: UploadState;
+    /** The look the upload is made with: another one takes another upload. */
+    made: VlogLook;
+  }>();
+  const [look, setLook] = useState(PLAIN_LOOK);
   const [camera, setCamera] = useState(true);
   const [saving, setSaving] = useState(false);
   const [caption, setCaption] = useState("");
@@ -92,7 +101,10 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
       setClip({
         media: { ...file, uri: kept.uri },
         upload: { uri: kept.uri, name: file.name, contentType: file.contentType, size: kept.size },
+        made: PLAIN_LOOK,
       });
+      // What was drawn was drawn on the other clip; the filter stays.
+      setLook((look) => ({ ...look, strokes: [] }));
     } catch (error) {
       if (error instanceof AccountChanged) return;
       toast.error(t("vlog.review.failed"), { description: errorMessage(error) });
@@ -119,15 +131,18 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
     setBusy(true);
     setProgress(0);
     try {
+      const { uri, name, contentType, size } = clip.upload;
+      const upload: UploadState =
+        clip.made === look ? clip.upload : { uri, name, contentType, size, look: videoLook(look) };
       const assetId =
-        clip.upload.assetId && clip.upload.completed
-          ? clip.upload.assetId
+        upload.assetId && upload.completed
+          ? upload.assetId
           : (
-              await uploadFile(account, media.AssetPurpose.VLOG, clip.upload, {
+              await uploadFile(account, media.AssetPurpose.VLOG, upload, {
                 until: "ready",
                 signal: abort.signal,
                 save: (upload) =>
-                  setClip((current) => (current ? { ...current, upload } : current)),
+                  setClip((current) => (current ? { ...current, upload, made: look } : current)),
                 onProgress: setProgress,
               })
             ).id;
@@ -172,7 +187,13 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
       <Page testID="vlog-review">
         {clip ? (
           <>
-            <ClipPreview uri={clip.media.uri} />
+            <LookEditor
+              key={clip.media.uri}
+              uri={clip.media.uri}
+              look={look}
+              onChange={setLook}
+              disabled={busy}
+            />
             <TextField
               testID="vlog-caption"
               label={t("vlog.review.caption")}
@@ -263,24 +284,5 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
         />
       </FullScreenModal>
     </>
-  );
-}
-
-/** The filmed clip on a loop, as friends will see it. */
-function ClipPreview({ uri }: { uri: string }) {
-  const player = useVideoPlayer(uri, (created) => {
-    created.loop = true;
-    created.play();
-  });
-  return (
-    <View className="aspect-[3/4] w-2/3 self-center overflow-hidden rounded-card bg-black">
-      <VideoView
-        testID="vlog-preview"
-        player={player}
-        style={{ width: "100%", height: "100%" }}
-        nativeControls={false}
-        contentFit="cover"
-      />
-    </View>
   );
 }

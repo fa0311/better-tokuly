@@ -86,6 +86,24 @@ impl Harness {
         self.rpc("CreateUpload", Some(user), &request).await.expect("CreateUpload")
     }
 
+    /// CreateUpload of a video or picture that is to have a look.
+    pub async fn create_with_look(
+        &self,
+        user: &TestUser,
+        (purpose, content_type): (AssetPurpose, &str),
+        bytes: &[u8],
+        look: VideoLook,
+    ) -> Result<CreateUploadResponse, RpcError> {
+        let request = CreateUploadRequest {
+            purpose: purpose.into(),
+            content_type: content_type.to_owned(),
+            size_bytes: bytes.len() as i64,
+            look: Some(look).into(),
+            ..Default::default()
+        };
+        self.rpc("CreateUpload", Some(user), &request).await
+    }
+
     /// PUTs the bytes to a single-request upload URL, with the headers the
     /// server asked for, exactly like a browser would.
     pub async fn put(&self, upload: &CreateUploadResponse, bytes: Vec<u8>) -> reqwest::Response {

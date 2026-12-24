@@ -1169,6 +1169,8 @@ export default {
   KIND_REQUIRED: "種類をえらんでね",
   LAST_ADMIN: "最後の管理者は外せないよ",
   LIVEKIT_TOKEN_INVALID: "通話につなげなかったよ。もう一度ためしてね",
+  LOOK_INVALID: "フィルターやらくがきをつけられなかったよ。もう一度ためしてね",
+  LOOK_NOT_ALLOWED: "このファイルにはフィルターやらくがきをつけられないよ",
   MEDIA_SERVER_UNREACHABLE: "配信サーバーにつながらないよ。少し待ってね",
   NEARBY_DISCOVERY_DISABLED: "先にプライバシー設定で「近くの人」をオンにしてね",
   NEWS_SOURCE_CONFIGURED: "設定ファイルで決まっているニュース元は変えられないよ",
