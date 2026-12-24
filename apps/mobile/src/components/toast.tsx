@@ -1,7 +1,8 @@
 import { useEffect, useId } from "react";
-import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, useWindowDimensions } from "react-native";
 import { Toaster as SonnerToaster } from "sonner-native";
 import { create } from "zustand";
+import { ToastArea } from "#/components/toast-area";
 import { sticker, useTheme } from "#/lib/theme";
 
 /**
@@ -39,39 +40,36 @@ function InWindow({ inSheet }: { inSheet: boolean }) {
       useWindows.setState(({ open }) => ({ open: open.filter((other) => other !== id) }));
   }, [id]);
   const inFront = useWindows(({ open }) => open.at(-1) === id);
-  if (!inFront) return null;
-  return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <Toasts inSheet={inSheet} />
-    </View>
-  );
+  return inFront ? <Toasts inSheet={inSheet} /> : null;
 }
 
-/** Swiped up, a toast goes; in a sheet, which takes the drag for itself, only by its time. */
+/** Swiped up, a toast goes. A sheet has less room above its toasts than a screen. */
 function Toasts({ inSheet = false }: { inSheet?: boolean }) {
   const { colors, dark } = useTheme();
   const { height } = useWindowDimensions();
   return (
-    <SonnerToaster
-      position="top-center"
-      theme={dark ? "dark" : "light"}
-      fullWindowOverlay
-      swipeToDismissDirection="up"
-      visibleToasts={3}
-      duration={4000}
-      offset={inSheet ? 4 : undefined}
-      // The toasts are laid out over this box, which has no height of its own: Android leaves
-      // what lies outside its parent out of the accessibility tree. Touches pass through it.
-      positionerStyle={{ height }}
-      toastOptions={{
-        style: {
-          ...sticker(colors, "sm"),
-          borderRadius: 16,
-          backgroundColor: colors.surface,
-        },
-        titleStyle: { color: colors.ink, fontWeight: "800", fontSize: 15 },
-        descriptionStyle: { color: colors["ink-soft"], fontSize: 13 },
-      }}
-    />
+    <ToastArea>
+      <SonnerToaster
+        position="top-center"
+        theme={dark ? "dark" : "light"}
+        fullWindowOverlay
+        swipeToDismissDirection="up"
+        visibleToasts={3}
+        duration={4000}
+        offset={inSheet ? 4 : undefined}
+        // The toasts are laid out over this box, which has no height of its own: Android leaves
+        // what lies outside its parent out of the accessibility tree. Touches pass through it.
+        positionerStyle={{ height }}
+        toastOptions={{
+          style: {
+            ...sticker(colors, "sm"),
+            borderRadius: 16,
+            backgroundColor: colors.surface,
+          },
+          titleStyle: { color: colors.ink, fontWeight: "800", fontSize: 15 },
+          descriptionStyle: { color: colors["ink-soft"], fontSize: 13 },
+        }}
+      />
+    </ToastArea>
   );
 }

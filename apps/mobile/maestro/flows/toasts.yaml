@@ -1,0 +1,65 @@
+appId: app.tokuly.mobile
+name: A toast over a sheet goes by a swipe, and its button works
+env:
+  PASSWORD: tokuly-e2e-pass
+  SAID: "(ともだちになったよ！|You're friends now!)"
+  STEP: "(マップで見る|See on the map)"
+---
+- runScript: ../scripts/toasts.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# Accepting a friend says so in a toast with a button, for eight seconds; it goes on over
+# the sheet that is opened meanwhile.
+
+# Beside the toast the sheet's own buttons work.
+- runFlow:
+    file: ../subflows/toast-over-sheet.yaml
+    env: { HANDLE: "${output.beside}" }
+- assertVisible: "${SAID}"
+- takeScreenshot: toast-01-over-a-sheet
+- tapOn: { id: "sheet-remove", waitToSettleTimeoutMs: 300 }
+- tapOn: { id: "confirm-cancel" }
+
+# A quick flick, well before its time is up. The sheet stays, and its buttons work after it.
+- runFlow:
+    file: ../subflows/toast-over-sheet.yaml
+    env: { HANDLE: "${output.flicked}" }
+- swipe:
+    from: { text: "${SAID}" }
+    direction: UP
+    duration: 80
+- extendedWaitUntil:
+    notVisible: "${SAID}"
+    timeout: 1500
+- takeScreenshot: toast-02-flicked-away
+- tapOn: { id: "sheet-remove", waitToSettleTimeoutMs: 300 }
+- tapOn: { id: "confirm-cancel" }
+
+# A slow swipe.
+- runFlow:
+    file: ../subflows/toast-over-sheet.yaml
+    env: { HANDLE: "${output.pulled}" }
+- swipe:
+    from: { text: "${SAID}" }
+    direction: UP
+    duration: 700
+- extendedWaitUntil:
+    notVisible: "${SAID}"
+    timeout: 1500
+- assertVisible: { id: "action-sheet" }
+- runFlow: ../subflows/dismiss-sheet.yaml
+
+# Its button, above the sheet's own entry of the same name.
+- runFlow:
+    file: ../subflows/toast-over-sheet.yaml
+    env: { HANDLE: "${output.pressed}" }
+- tapOn: { text: "${STEP}", index: 0, waitToSettleTimeoutMs: 300 }
+- extendedWaitUntil:
+    visible: { id: "friend-card" }
+    timeout: 15000

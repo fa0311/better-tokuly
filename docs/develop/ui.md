@@ -360,8 +360,9 @@ an icon, a description or a third choice.
   other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
   taken back (`apps/mobile/README.md`, "What waits for the network").
 - Android draws a sheet and a full-screen modal in windows over the app's own: the toasts are drawn in the window
-  in front (`WindowToaster` in the app's `components/toast.tsx`), so a screen need not know. A form in a sheet still
-  puts what it can answer above its button.
+  in front (`WindowToaster` in the app's `components/toast.tsx`), so a screen need not know. The swipe and the button of
+  a toast work there too: a touch that begins on it is the toast's, not the sheet's (`ToastArea`). A form in a sheet
+  still puts what it can answer above its button.
 
 Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`). The app
 never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
