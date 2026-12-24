@@ -3,8 +3,8 @@
 Crate `tokuly-moments`, migrations `2500_moments.sql`,
 `2501_moments_bands.sql`, `2502_moments_sent_by.sql`, API `tokuly.moments.v1`
 (`MomentService`, `MomentReactionService`, `VlogService`, `MomentAdminService`,
-realtime `MomentsEvent`), `2503_moments_vlogs.sql`, `2506_moments_where.sql` to `2509_moments_where_only.sql`
-and `2510_moments_withdrawn_uploads.sql`. Depends on `identity`,
+realtime `MomentsEvent`), `2503_moments_vlogs.sql`, `2506_moments_where.sql` to `2509_moments_where_only.sql`,
+`2510_moments_withdrawn_uploads.sql` and `2514_moments_day_videos.sql`. Depends on `identity`,
 `social` and `stamp`. Pictures are uploads of `ASSET_PURPOSE_MOMENT` (the pair)
 and `ASSET_PURPOSE_REALMOJI` (selfie reactions); a vlog is an upload of
 `ASSET_PURPOSE_VLOG`.
@@ -129,11 +129,19 @@ every list and player does, so what is drawn stays in view. The app shows the
 clip's first picture in the filter's colours, since the phone colours no playing
 video; the web colours the video itself.
 
+**A day as one video** (`MakeVlogDayVideo`, `GetVlogDayVideo`; `day_video.rs`): the caller's own clips of a day,
+in the order they were filmed, as one MP4 for them alone to keep or send to another app. A job of the media role
+makes it, and the apps ask until it is there. It fills the frame every list shows (720 × 960, 30 fps, with the sound)
+and has no words or times on it. Asked again, the same video answers while the day has the same clips; once a clip is
+added, deleted or taken down, it is not handed out any more and another one is made. The file is private
+(`vlog-days/<id>.mp4`), its address works for an hour, and it goes 24 hours after it was asked for, or with the
+account.
+
 Screens, the same in both apps (`apps/web/src/features/moments/vlog*.tsx`,
 `apps/mobile/src/features/moments/vlog`): 2秒Vlog, a page of the あそぶ section
 (`/vlog`), with friends' clips by the hour, a group chat's the same way and played
 through, and the caller's days, their calendar and
-a day played through; the capture (`/vlog/new`), also in the create sheet; one vlog
+a day played through or saved as one video; the capture (`/vlog/new`), also in the create sheet; one vlog
 with its reactions and replies (`/vlog/<id>`). The web films with the browser's
 camera; where there is none, the camera says so and offers the device's own camera
 and the library. The keys, queries, hour grouping, headings, the audience's choices
@@ -147,7 +155,7 @@ Nothing decides that a second time: `map_entries` asks `visible_vlogs`.
 
 ## For other domains
 
-None. `Moments::new(core, identity, cfg)`, `register`, `spawn_workers` and the
+None. `Moments::new(core, identity, cfg, media)`, `register`, `spawn_workers` and the
 planner entry points (`plan`, `refresh_regions`, `draw_days`, `due_days`,
 `send_prompt`, `handle_event`, `erase_account`, `purge`) are public for the
 server and tests.
@@ -204,7 +212,7 @@ asks the social graph and the account's state):
 | `friend_posted` (`MomentRef`) | the moment's audience; clients fetch it to see it as they may |
 | `deleted` (`MomentRef`) | the audience and the owner |
 | `reactions_changed` | the owner (the count the owner sees) |
-| `vlog_posted` (`VlogRef`) | the vlog's audience; clients fetch it |
+| `vlog_posted` (`VlogRef`) | the vlog's audience, who fetch it, and the owner, whose day it joins |
 | `vlog_deleted` (`VlogRef`) | the audience while it could still see it, and the owner |
 | `vlog_group_left` (`VlogGroupLeft`) | who is not in a group chat any more that had vlogs of others |
 
@@ -228,10 +236,13 @@ priority: the window is two minutes).
 - Job `moments.vlog.expire` (`ExpireJob { vlog_id }`, queued with the vlog, due
   24 hours later) — `Moments::expire_vlog`: emits `moments.vlog.expired`,
   unless the vlog was deleted.
+- Job `moments.vlog.day` (`DayJob { video_id }`, media role, one at a time in a process, at most 30 minutes) —
+  `Moments::join_day`: makes a day's video ([`Media::join_videos`](media.md#for-other-domains)). It encodes the day's
+  length twice: 24 clips (36 seconds) took 16 seconds on a server with a hardware encoder and became 15 MB.
 - Timer `moments.purge` (`Moments::purge`, hourly) — deletes for good what was kept for reports
   past the evidence period: deleted moments with their reactions, replaced or
   taken-back reactions, deleted vlogs (`Moments::purge_vlogs`); uploads
-  released, `subject.deleted` emitted.
+  released, `subject.deleted` emitted. Also the days' videos older than 24 hours, with their files.
 
 ## Registrations
 

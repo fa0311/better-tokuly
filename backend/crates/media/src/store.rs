@@ -186,6 +186,18 @@ fn presigning(ttl: Duration) -> AppResult<PresigningConfig> {
     PresigningConfig::expires_in(ttl).map_err(|e| s3_err("presign", e))
 }
 
+/// The address where a file a domain keeps in the private bucket under `key`
+/// ([`crate::Media::join_videos`]) is downloaded as `file_name`, for `ttl`.
+pub async fn download_url(
+    core: &Core,
+    key: &str,
+    file_name: &str,
+    content_type: &str,
+    ttl: Duration,
+) -> AppResult<String> {
+    presigner(core).presign_download(key, file_name, content_type, ttl).await
+}
+
 /// The presigner of `core`'s private bucket, built once per bucket and kept
 /// for the life of the process. A server has one; a test binary has one per
 /// module, each with a bucket of its own.

@@ -28,6 +28,9 @@ export const vlogKeys = {
   /** The caller's own vlogs of one day (`YYYY-MM-DD`). */
   day: (date: string) => ["vlogs", "day", date] as const,
   days: ["vlogs", "day"] as const,
+  /** The caller's day as one video, if it was asked for. */
+  dayVideo: (date: string) => ["vlogs", "dayVideo", date] as const,
+  dayVideos: ["vlogs", "dayVideo"] as const,
   calendar: (year: number, month: number) => ["vlogs", "calendar", year, month] as const,
   calendars: ["vlogs", "calendar"] as const,
   vlog: (vlogId: string) => ["vlogs", "vlog", vlogId] as const,

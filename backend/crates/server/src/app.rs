@@ -170,7 +170,7 @@ impl Domains {
         let live = Live::new(core.clone(), identity.clone(), cfg.live, wallet.clone(), media.clone())?;
         let shorts = Shorts::new(core.clone(), identity.clone(), cfg.shorts, media.ffmpeg())?;
         let spaces = Spaces::new(core.clone(), identity.clone(), cfg.spaces)?;
-        let moments = Moments::new(core.clone(), identity.clone(), cfg.moments)?;
+        let moments = Moments::new(core.clone(), identity.clone(), cfg.moments, media.clone())?;
         let community = Community::new(core.clone(), identity.clone(), cfg.community)?;
         // From here on `tkl_…` bearer tokens authenticate.
         let dev = Dev::new(core.clone(), identity.clone(), cfg.dev)?;

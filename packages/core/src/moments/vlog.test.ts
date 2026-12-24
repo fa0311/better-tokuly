@@ -1,12 +1,14 @@
 import { QueryClient, QueryObserver } from "@tanstack/query-core";
-import type { moments } from "@tokuly/api";
+import { moments } from "@tokuly/api";
 import { expect, test, vi } from "vitest";
 import { applyFeedEvent } from "../happenings/listing";
 import { vlogKeys } from "./keys";
 import {
   applyVlogEvent,
   cleanVlogCaption,
+  dayVideoLabel,
   forgetUserVlogs,
+  makeVlogDayVideo,
   VLOG_CAPTION_MAX,
   vlogAudience,
   vlogHours,
@@ -112,4 +114,36 @@ test("only the ID of the chosen audience is sent", () => {
   expect(vlogAudience("friends", ids)).toMatchObject({ circleId: "", conversationId: "" });
   expect(vlogAudience("circle", ids)).toMatchObject({ circleId: "c", conversationId: "" });
   expect(vlogAudience("group", ids)).toMatchObject({ circleId: "", conversationId: "g" });
+});
+
+test("a day's video is asked about while it is made, and its button says what it does", async () => {
+  const { MAKING, READY, FAILED } = moments.VlogDayVideoStatus;
+  const video = (status: moments.VlogDayVideoStatus) => ({ status }) as moments.VlogDayVideo;
+  const queryClient = new QueryClient();
+  const client = () => ({ makeVlogDayVideo: async () => ({ video: video(MAKING) }) });
+
+  // A read that was on its way when it was asked for does not take it back.
+  let answer = (_: object) => {};
+  const before = queryClient
+    .fetchQuery({
+      queryKey: vlogKeys.dayVideo("2026-12-10"),
+      queryFn: () => new Promise<object>((resolve) => (answer = resolve)).then(() => null),
+    })
+    .catch(() => {});
+  const made = await makeVlogDayVideo(queryClient, client as never, "2026-12-10");
+  answer({});
+  await before;
+  expect(made?.status).toBe(MAKING);
+  const known = queryClient.getQueryData<moments.VlogDayVideo>(vlogKeys.dayVideo("2026-12-10"));
+  const { refetchInterval } = vlogQueries.dayVideo(client as never, "2026-12-10");
+  expect(refetchInterval({ state: { data: known } })).toBeGreaterThan(0);
+  for (const data of [undefined, null, video(READY), video(FAILED)])
+    expect(refetchInterval({ state: { data } })).toBe(false);
+
+  expect([null, video(MAKING), video(READY), video(FAILED)].map(dayVideoLabel)).toEqual([
+    "moments:vlog.dayVideo.make",
+    "moments:vlog.dayVideo.making",
+    "moments:vlog.dayVideo.save",
+    "moments:vlog.dayVideo.again",
+  ]);
 });

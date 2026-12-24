@@ -32,10 +32,10 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions},
     outbound,
     prelude::*,
-    storage::Bucket,
 };
 use tokuly_media::assets;
 use tokuly_media::ffmpeg::{self, Args};
+use tokuly_media::internal_media_url;
 use tokuly_proto::{
     common::{ChannelSummary, Image, SubjectType, UserSummary},
     live::{Clip, ClipStatus, live_event::Event},
@@ -676,19 +676,6 @@ pub async fn delete_in(
         .map(|asset_id| AssetRemoval { asset_id, owner_id: if force { None } else { Some(clip.owner_id) } }))
 }
 
-/// The URL of a processed media file as this process reaches it: files in
-/// the media bucket are read from the storage service directly instead of
-/// through the public edge.
-fn internal_media_url(core: &Core, public_url: &str) -> String {
-    let base = format!("{}/", core.cfg.media_url());
-    match public_url.strip_prefix(&base) {
-        Some(key) => {
-            format!("{}/{}/{key}", core.cfg.s3_endpoint.trim_end_matches('/'), core.storage.bucket_name(Bucket::Media))
-        }
-        None => public_url.to_owned(),
-    }
-}
-
 /// A path as an ffmpeg argument.
 fn path_arg(path: &std::path::Path) -> String {
     path.to_string_lossy().into_owned()
@@ -963,7 +950,7 @@ impl Live {
                 let copy = cut.args(["-c", "copy", "-avoid_negative_ts", "make_zero", "-movflags", "+faststart"]);
                 self.media.ffmpeg().run_plain(copy.arg(&out), CUT_TIMEOUT).await?;
             }
-            None => self.media.ffmpeg().encode_cut(cut, &out, CUT_TIMEOUT).await?,
+            None => self.media.ffmpeg().encode_cut(cut, "", &out, CUT_TIMEOUT).await?,
         }
 
         let asset = tokuly_media::create_asset_from_file(

@@ -277,7 +277,9 @@ impl Moments {
         tx.commit().await?;
 
         let vlog = self.find_vlog(vlog_id).await?.or_not_found("VLOG_NOT_FOUND", "vlog not found")?;
-        let told = self.vlog_audience_ids(&vlog).await?;
+        let mut told = self.vlog_audience_ids(&vlog).await?;
+        // Their day is open on their other devices too.
+        told.push(user_id);
         self.push(told, Push::VlogPosted(Box::new(vlog_ref(vlog.id, user_id)))).await;
         Ok(vlog)
     }

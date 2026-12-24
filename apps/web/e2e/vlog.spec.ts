@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { APIRequestContext } from "@playwright/test";
 import { postVlog } from "./moments";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
@@ -226,6 +227,36 @@ test("the calendar leads to a day of one's own, and back", async ({ page, me, re
   await today.click();
   await expect(page).toHaveURL(/\/vlog\?tab=mine$/);
   await expect(page.getByTestId("vlog-tile")).toHaveCount(1);
+});
+
+test("a day is made into one video and saved", async ({ page, me, request }) => {
+  await postVlog(request, me, { caption: "あさ" });
+  await postVlog(request, me, { caption: "ひる" });
+  await page.goto("/vlog?tab=mine");
+  await page.getByRole("button", { name: "1日を1本の動画にする" }).click();
+  const save = page.getByRole("button", { name: "1日の動画を保存" });
+  await expect(save).toBeVisible({ timeout: 60_000 });
+  const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);
+  expect(download.suggestedFilename()).toMatch(/^vlog-\d{4}-\d\d-\d\d\.mp4$/);
+  // Both clips, a second and a half each.
+  const seconds = await page.evaluate(
+    async (bytes) => {
+      const video = document.createElement("video");
+      video.src = URL.createObjectURL(new Blob([Uint8Array.from(bytes)], { type: "video/mp4" }));
+      await new Promise((resolve, reject) => {
+        video.onloadedmetadata = resolve;
+        video.onerror = reject;
+      });
+      return video.duration;
+    },
+    [...(await readFile(await download.path()))],
+  );
+  expect(seconds).toBeGreaterThan(2.5);
+  expect(seconds).toBeLessThan(4);
+
+  // Another clip: the day's video is made anew.
+  await postVlog(request, me, { caption: "よる" });
+  await expect(page.getByRole("button", { name: "1日を1本の動画にする" })).toBeVisible();
 });
 
 test("without a camera the page says so and offers the library", async ({ page, me: _me }) => {

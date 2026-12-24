@@ -14,7 +14,10 @@ use tokuly_core::{
 };
 use tokuly_feed::{Feed, FeedConfig};
 use tokuly_geo::{Geo, GeoConfig};
-use tokuly_media::testing::{ready_image, ready_video};
+use tokuly_media::{
+    Media, MediaConfig,
+    testing::{ready_image, ready_video},
+};
 use tokuly_moments::{Expire, Moments, MomentsConfig, Sent};
 use tokuly_proto::{
     common::SubjectType,
@@ -56,7 +59,8 @@ impl World {
             let social = Social::new(c(), i(), SocialConfig::default()).expect("social");
             let geo = Geo::new(c(), i(), GeoConfig::default(), &social).expect("geo");
             let feed = Feed::new(c(), i(), geo.clone(), FeedConfig::default()).expect("feed");
-            let moments = Moments::new(c(), i(), MomentsConfig::default()).expect("moments");
+            let media = Media::new(c(), MediaConfig::default()).expect("media");
+            let moments = Moments::new(c(), i(), MomentsConfig::default(), media).expect("moments");
             let chat = Chat::new(c(), i(), &social, ChatConfig::default()).expect("chat");
             let router = geo.register(social.register(identity.register(router)));
             let router = chat.register(moments.register(feed.register(router)));

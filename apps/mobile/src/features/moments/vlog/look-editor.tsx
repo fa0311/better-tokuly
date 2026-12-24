@@ -82,13 +82,16 @@ export function LookEditor({
           }
           className="aspect-[3/4] w-4/5 self-center overflow-hidden rounded-card bg-black"
         >
-          <VideoView
-            testID="vlog-preview"
-            player={player}
-            style={{ width: "100%", height: "100%" }}
-            nativeControls={false}
-            contentFit="cover"
-          />
+          {/* The video would take the touch itself, and swallow the first press after a line. */}
+          <View pointerEvents="none" className="flex-1">
+            <VideoView
+              testID="vlog-preview"
+              player={player}
+              style={{ width: "100%", height: "100%" }}
+              nativeControls={false}
+              contentFit="cover"
+            />
+          </View>
           {still && (
             <View pointerEvents="none" className="absolute inset-0">
               <Svg

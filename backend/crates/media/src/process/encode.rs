@@ -566,11 +566,14 @@ fn ladder_args(
 
 /// A span cut out of a recording or a video, re-encoded as an MP4 that
 /// starts on a keyframe. `input` is everything up to the output: where to
-/// seek, what to read and for how long. Near-lossless: the result is an
+/// seek, what to read and for how long. `filters` its frames go through, each
+/// followed by a comma, or none. Near-lossless: the result is an
 /// upload of its own and goes through the ladder afterwards.
-fn cut_args(input: Args, encoder: &Encoder, out: &Path) -> Args {
+fn cut_args(input: Args, filters: &str, encoder: &Encoder, out: &Path) -> Args {
     let args = match encoder {
         Encoder::Software => {
+            let input =
+                if filters.is_empty() { input } else { input.arg("-vf").arg(format!("{filters}format=yuv420p")) };
             input.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"])
         }
         Encoder::Hardware(hardware) => {
@@ -587,7 +590,8 @@ fn cut_args(input: Args, encoder: &Encoder, out: &Path) -> Args {
             Args::new()
                 .args(hardware.device_args())
                 .args(input.into_vec())
-                .args(["-vf", hardware.sink()])
+                .arg("-vf")
+                .arg(format!("{filters}{}", hardware.sink()))
                 .args(codec)
                 .args(quality.iter().copied())
         }
@@ -968,12 +972,12 @@ impl Ffmpeg {
         Ok(if encoder == Encoder::Software { on_cpu } else { on_gpu })
     }
 
-    /// Re-encodes a cut (see [`cut_args`] for `input`) into the MP4 `out`.
-    pub async fn encode_cut(&self, input: Args, out: &Path, timeout: Duration) -> AppResult<()> {
+    /// Re-encodes a cut (see [`cut_args`] for `input` and `filters`) into the MP4 `out`.
+    pub async fn encode_cut(&self, input: Args, filters: &str, out: &Path, timeout: Duration) -> AppResult<()> {
         // A cut's frame size is its source's, which nobody has measured
         // here: a recording or a rendition of ours, within what hardware takes.
         self.encode(Codec::H264, true, 1, None, None, timeout, |encoder, _| {
-            vec![cut_args(input.clone(), encoder, out)]
+            vec![cut_args(input.clone(), filters, encoder, out)]
         })
         .await
         .map_err(ProcessError::into_app_error)?;
@@ -1426,18 +1430,21 @@ mod tests {
     fn a_cut_is_encoded_as_a_fast_start_mp4() {
         let input = || Args::new().args(["-ss", "12.500", "-i", "/recordings/a.mp4", "-t", "30.000"]);
         assert_eq!(
-            joined(cut_args(input(), &Encoder::Software, Path::new("/work/clip.mp4"))),
+            joined(cut_args(input(), "", &Encoder::Software, Path::new("/work/clip.mp4"))),
             "-ss 12.500 -i /recordings/a.mp4 -t 30.000 -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p \
              -c:a aac -b:a 160k -movflags +faststart /work/clip.mp4"
         );
-        let hardware = joined(cut_args(input(), &nvenc(), Path::new("/work/clip.mp4")));
+        let framed = |encoder: &Encoder| joined(cut_args(input(), "fps=30,", encoder, Path::new("/c.mp4")));
+        assert!(framed(&Encoder::Software).contains("-vf fps=30,format=yuv420p -c:v libx264"));
+        assert!(framed(&nvenc()).contains("-vf fps=30,format=yuv420p -c:v h264_nvenc"));
+        let hardware = joined(cut_args(input(), "", &nvenc(), Path::new("/work/clip.mp4")));
         assert!(
             hardware.starts_with("-ss 12.500 -i /recordings/a.mp4 -t 30.000 -vf format=yuv420p -c:v h264_nvenc"),
             "{hardware}"
         );
         assert!(hardware.ends_with("-cq 22 -c:a aac -b:a 160k -movflags +faststart /work/clip.mp4"), "{hardware}");
         let vaapi = Encoder::Hardware(Hardware::Vaapi { device: "/dev/dri/renderD128".into() });
-        let vaapi = joined(cut_args(input(), &vaapi, Path::new("/c.mp4")));
+        let vaapi = joined(cut_args(input(), "", &vaapi, Path::new("/c.mp4")));
         assert!(vaapi.starts_with("-vaapi_device /dev/dri/renderD128 -ss 12.500"), "{vaapi}");
         assert!(vaapi.contains("-c:v h264_vaapi -profile:v high -rc_mode CQP -qp 22"), "{vaapi}");
     }
@@ -1510,7 +1517,7 @@ mod tests {
         );
         let ffmpeg = fake_ffmpeg(dir.path(), &body, VideoEncoder::Auto);
         assert_eq!(ffmpeg.video_encoders().await.h264.as_ref().map(Hardware::label), Some("nvenc"));
-        ffmpeg.encode_cut(cut(), Path::new("/out.mp4"), Duration::from_secs(5)).await.unwrap();
+        ffmpeg.encode_cut(cut(), "", Path::new("/out.mp4"), Duration::from_secs(5)).await.unwrap();
         let encodes: Vec<String> = runs(dir.path()).into_iter().filter(|run| run.contains("/in.mp4")).collect();
         assert_eq!(encodes.len(), 2, "{encodes:?}");
         assert!(encodes.iter().all(|run| run.contains("h264_nvenc")), "never the CPU: {encodes:?}");
@@ -1527,7 +1534,7 @@ mod tests {
             m = marker.display()
         );
         let ffmpeg = fake_ffmpeg(dir.path(), &body, VideoEncoder::Auto);
-        ffmpeg.encode_cut(cut(), Path::new("/out.mp4"), Duration::from_secs(5)).await.unwrap();
+        ffmpeg.encode_cut(cut(), "", Path::new("/out.mp4"), Duration::from_secs(5)).await.unwrap();
         let all = runs(dir.path());
         assert_eq!(
             all.iter().filter(|run| run.contains("/in.mp4") && run.contains("h264_nvenc")).count(),
@@ -1547,8 +1554,8 @@ mod tests {
             a = alive.display()
         );
         let ffmpeg = fake_ffmpeg(dir.path(), &body, VideoEncoder::Auto);
-        ffmpeg.encode_cut(cut(), Path::new("/out.mp4"), Duration::from_secs(5)).await.unwrap();
-        ffmpeg.encode_cut(cut(), Path::new("/out2.mp4"), Duration::from_secs(5)).await.unwrap();
+        ffmpeg.encode_cut(cut(), "", Path::new("/out.mp4"), Duration::from_secs(5)).await.unwrap();
+        ffmpeg.encode_cut(cut(), "", Path::new("/out2.mp4"), Duration::from_secs(5)).await.unwrap();
         let encodes: Vec<String> = runs(dir.path()).into_iter().filter(|run| run.contains("/in.mp4")).collect();
         assert_eq!(encodes.len(), 3, "{encodes:?}");
         assert!(encodes[0].contains("h264_nvenc") && encodes[1].contains("libx264") && encodes[2].contains("libx264"));
@@ -1583,7 +1590,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let forced = fake_ffmpeg(dir.path(), "exit 0", VideoEncoder::Cpu);
         assert_eq!(forced.video_encoders().await, &VideoEncoders::default());
-        forced.encode_cut(cut(), Path::new("/out.mp4"), Duration::from_secs(5)).await.unwrap();
+        forced.encode_cut(cut(), "", Path::new("/out.mp4"), Duration::from_secs(5)).await.unwrap();
         let all = runs(dir.path());
         assert!(all.len() == 1 && all[0].contains("libx264"), "no trial, one software encode: {all:?}");
     }

@@ -56,6 +56,18 @@ export const vlogQueries = {
     persister: journal,
   }),
 
+  /**
+   * The caller's day as one video: `null` until it was asked for (`makeVlogDayVideo`), and again
+   * once the day has other vlogs or the video is not kept any more. Asked about until it is made.
+   */
+  dayVideo: (client: Vlogs, date: string) => ({
+    queryKey: vlogKeys.dayVideo(date),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (await client().getVlogDayVideo({ date }, { signal })).video ?? null,
+    refetchInterval: ({ state }: { state: { data?: moments.VlogDayVideo | null } }) =>
+      state.data?.status === moments.VlogDayVideoStatus.MAKING ? 2000 : (false as const),
+  }),
+
   /** The days of a month (`month` 1–12) on which the caller posted. */
   calendar: (client: Vlogs, year: number, month: number) => ({
     queryKey: vlogKeys.calendar(year, month),
@@ -203,8 +215,35 @@ export function applyVlogEvent(
     vlogKeys.groups,
     vlogKeys.groupLists,
     vlogKeys.days,
+    vlogKeys.dayVideos,
     vlogKeys.calendars,
   ]);
+}
+
+/**
+ * Has the caller's day made into one video, or answers the one there is: with its file's address
+ * once it is READY. What is known of it (`vlogQueries.dayVideo`) follows.
+ */
+export async function makeVlogDayVideo(queryClient: QueryClient, client: Vlogs, date: string) {
+  const { video } = await client().makeVlogDayVideo({ date });
+  // A read that began before knows nothing of it.
+  await queryClient.cancelQueries({ queryKey: vlogKeys.dayVideo(date) });
+  queryClient.setQueryData(vlogKeys.dayVideo(date), video ?? null);
+  return video;
+}
+
+/** What the button for a day's video says: it makes one, or keeps the one that is made. */
+export function dayVideoLabel(video: moments.VlogDayVideo | null | undefined) {
+  switch (video?.status) {
+    case moments.VlogDayVideoStatus.READY:
+      return "moments:vlog.dayVideo.save" as const;
+    case moments.VlogDayVideoStatus.MAKING:
+      return "moments:vlog.dayVideo.making" as const;
+    case moments.VlogDayVideoStatus.FAILED:
+      return "moments:vlog.dayVideo.again" as const;
+    default:
+      return "moments:vlog.dayVideo.make" as const;
+  }
 }
 
 /** After the caller posted or deleted a vlog: their days, the calendar and the groups are read again. */
@@ -212,6 +251,7 @@ export function vlogsChanged(queryClient: QueryClient, deletedId?: string): void
   if (deletedId) forgetVlog(queryClient, deletedId);
   void reread(queryClient, [
     vlogKeys.days,
+    vlogKeys.dayVideos,
     vlogKeys.calendars,
     vlogKeys.groups,
     vlogKeys.groupLists,

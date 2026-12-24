@@ -56,7 +56,9 @@ export {
 export {
   applyVlogEvent,
   cleanVlogCaption,
+  dayVideoLabel,
   dropVlogPlaces,
+  makeVlogDayVideo,
   VLOG_AUDIENCE_CHOICES,
   VLOG_CAPTION_MAX,
   VLOG_SECONDS,

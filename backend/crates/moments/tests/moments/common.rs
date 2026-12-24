@@ -14,7 +14,10 @@ use serde::{Serialize, de::DeserializeOwned};
 use tokuly_chat::{Chat, ChatConfig};
 use tokuly_core::events::Event;
 use tokuly_geo::{Geo, GeoConfig};
-use tokuly_media::testing::{ready_image, ready_video};
+use tokuly_media::{
+    Media, MediaConfig,
+    testing::{ready_image, ready_video},
+};
 use tokuly_moments::{Moments, MomentsConfig, Sent};
 use tokuly_proto::{
     common::LatLng,
@@ -58,7 +61,8 @@ pub async fn start_with(cfg: MomentsConfig) -> Ctx {
         // Chat for its groups.
         let chat = Chat::new(core.clone(), identity.clone(), &social, ChatConfig::default()).expect("chat domain");
         let geo = Geo::new(core.clone(), identity.clone(), GeoConfig::default(), &social).expect("geo domain");
-        let moments = Moments::new(core.clone(), identity.clone(), cfg).expect("moments domain");
+        let media = Media::new(core.clone(), MediaConfig::default()).expect("media domain");
+        let moments = Moments::new(core.clone(), identity.clone(), cfg, media).expect("moments domain");
         let router = chat.register(geo.register(social.register(identity.register(router))));
         let router = moments.register(router);
         domain = Some(moments);
