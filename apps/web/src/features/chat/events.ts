@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import * as sync from "@tokuly/core/chat";
+import { viewerIdIn } from "@tokuly/core/chat";
 import { loadModule } from "#/lib/load-module";
 import { chatKeys } from "./api";
 import { callEnded } from "./calls/session";
@@ -25,13 +26,18 @@ const chatSync: sync.ChatSync = {
 };
 
 /** What an event says that is not cached: the live store, the outbox, the call in progress. */
-function noteLive(event: chat.ChatEvent["event"], context: sync.EventContext): void {
+function noteLive(
+  queryClient: QueryClient,
+  event: chat.ChatEvent["event"],
+  context: sync.EventContext,
+): void {
   const live = useLive.getState();
   switch (event.case) {
     case "messageCreated": {
       const message = event.value.message;
       if (!message) break;
-      if (message.sender?.id === context.myId && message.clientId)
+      const conversation = readConversation(queryClient, message.conversationId);
+      if (message.sender?.id === viewerIdIn(conversation, context.myId) && message.clientId)
         settle(message.conversationId, message.clientId);
       if (message.kind === chat.MessageKind.POV_REQUEST)
         live.setOpenPov(message.conversationId, message.povRequest);
@@ -48,7 +54,9 @@ function noteLive(event: chat.ChatEvent["event"], context: sync.EventContext): v
       break;
     }
     case "readReceipt":
-      live.setCursor(event.value.conversationId, event.value.userId, event.value.readSeq);
+      // Without a reader it is a count (an anonymous group), which the messages hold.
+      if (event.value.userId)
+        live.setCursor(event.value.conversationId, event.value.userId, event.value.readSeq);
       break;
     case "typing":
       live.setTyping(event.value.conversationId, event.value.userId, event.value.typing);
@@ -90,7 +98,7 @@ export function applyChatEvent(
   event: chat.ChatEvent["event"],
   context: sync.EventContext,
 ): void {
-  noteLive(event, context);
+  noteLive(queryClient, event, context);
   if (event.case === "secretTalk")
     noteSecretTalk(queryClient, event.value.conversationId, context.myId);
   sync.applyChatEvent(queryClient, event, context, chatSync);

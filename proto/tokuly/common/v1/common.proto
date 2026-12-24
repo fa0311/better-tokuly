@@ -130,6 +130,20 @@ message UserSummary {
   // A bot account, never a person: clients show the bot badge next to the
   // name (Tokuly Bot, bots of the developer platform).
   bool bot = 8;
+  // Set when this is not an account but who somebody is in one anonymous
+  // group (`tokuly.chat.v1.CONVERSATION_KIND_ANONYMOUS_GROUP`): `id` is the
+  // persona's and means nothing anywhere else, `display_name` its name, and
+  // `handle`, `avatar` and `avatar_video_url` are empty. No profile, friend
+  // request, message or call starts from it.
+  Persona persona = 9;
+}
+
+// What a persona looks like: an emoji on a colour, which clients draw.
+message Persona {
+  // One emoji. Empty for one whose account is gone (`UserSummary.deleted`).
+  string emoji = 1;
+  // Which colour of the palette, 0-11.
+  int32 color = 2;
 }
 
 // What the viewer may start with a person, beside that person in an answer to

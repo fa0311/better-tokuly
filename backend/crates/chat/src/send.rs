@@ -102,7 +102,8 @@ pub(crate) struct NotifyContext {
     sender: UserSummary,
     /// Members looking at the conversation right now: they see the message arrive.
     present: HashSet<Uuid>,
-    /// In a group: people in a block with the sender, who hear nothing from them.
+    /// In a group: people in a block with the sender, who hear nothing from
+    /// them. Nobody in an anonymous one: the silence would name the sender.
     hidden: HashSet<Uuid>,
 }
 
@@ -199,8 +200,9 @@ pub(crate) struct Posted {
     /// nothing was written this time.
     pub duplicate: bool,
     conv: ConversationRow,
-    /// The sender's read cursor jumped over messages they had not read.
-    read_skipped: bool,
+    /// Where the sender had read to, when their read cursor jumped over
+    /// messages they had not read.
+    read_skipped_from: Option<i64>,
     /// Sending accepted a message request the sender had not answered.
     accepted_now: bool,
     reply_sender: Option<Uuid>,
@@ -229,9 +231,9 @@ impl Chat {
     pub(crate) async fn with_notifications(&self, conv: &ConversationRow, mut draft: Draft) -> AppResult<Draft> {
         let Some(sender_id) = draft.sender_id else { return Ok(draft) };
         let core = &self.core;
-        let sender = tokuly_identity::summary(core, sender_id).await?;
+        let sender = self.shown_person(conv.id, sender_id).await?;
         let present = self.present_users(conv.id).await.unwrap_or_default().into_iter().collect();
-        let hidden = if conv.is_group() {
+        let hidden = if conv.is_group() && !conv.is_anonymous() {
             graph::blocked_ids_either(core, sender_id).await?.into_iter().collect()
         } else {
             HashSet::new()
@@ -281,7 +283,7 @@ impl Chat {
                     row,
                     duplicate: true,
                     conv: conv.clone(),
-                    read_skipped: false,
+                    read_skipped_from: None,
                     accepted_now: false,
                     reply_sender: None,
                 });
@@ -442,14 +444,14 @@ impl Chat {
             .await?;
         }
 
-        let read_skipped = before.as_ref().is_some_and(|before| before.read_seq < seq - 1);
+        let read_skipped_from = before.as_ref().map(|before| before.read_seq).filter(|read| *read < seq - 1);
         let accepted_now = before.as_ref().is_some_and(|before| before.request_state != request::ACCEPTED);
         conv.last_seq = seq;
         conv.last_message_id = Some(message_id);
         let reply_sender = draft.reply_to.and_then(|(_, sender)| sender);
         queue_link_preview(tx, &row).await?;
         self.queue_bot_reply(tx, conv, &row, reply_sender).await?;
-        Ok(Posted { row, duplicate: false, conv: conv.clone(), read_skipped, accepted_now, reply_sender })
+        Ok(Posted { row, duplicate: false, conv: conv.clone(), read_skipped_from, accepted_now, reply_sender })
     }
 
     /// Pushes a stored message to the members and reports it to the other
@@ -463,8 +465,8 @@ impl Chat {
         self.settle_files(row).await;
         self.push_message_created(row).await;
         let Some(sender_id) = row.sender_id else { return };
-        if posted.read_skipped {
-            self.push_read_receipt(conv.id, sender_id, row.seq, Some(row.created_at)).await;
+        if let Some(from_seq) = posted.read_skipped_from {
+            self.push_read_receipt(conv, sender_id, from_seq, row.seq, Some(row.created_at)).await;
         }
         if posted.accepted_now {
             self.push_conversation_to(conv.id, sender_id).await;
@@ -499,7 +501,8 @@ impl Chat {
             msg::STAMP => Some(InteractionKind::Stamp),
             _ => None,
         };
-        if let Some(interaction) = interaction {
+        // Who writes to whom in an anonymous group is nothing a ranking of friends may show.
+        if let Some(interaction) = interaction.filter(|_| !conv.is_anonymous()) {
             let targets: Vec<Uuid> = match conv.other_of(sender_id) {
                 Some(other) => vec![other],
                 None => {

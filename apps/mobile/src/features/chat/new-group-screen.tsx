@@ -28,6 +28,7 @@ import { asAccount } from "#/features/session/as-account";
 import { AVATAR_FRAME } from "#/features/settings/profile-image";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { AnonymousNotice } from "./anonymous";
 import { conversationClient, useCapabilities } from "./data";
 
 /** Which field a refusal belongs under. */
@@ -39,9 +40,10 @@ const FIELD_OF_REASON: Record<string, "name" | "members"> = {
 
 /**
  * A new group: its picture, its name and who is in it, by the rules of `@tokuly/core/chat/rules`.
- * What is refused is said under its field.
+ * What is refused is said under its field. Into an anonymous one nobody is put: whoever comes joins
+ * by its link.
  */
-export function NewGroupScreen() {
+export function NewGroupScreen({ anonymous = false }: { anonymous?: boolean }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -92,16 +94,17 @@ export function NewGroupScreen() {
   const make = async () => {
     const named = v.safeParse(groupNameRule, name);
     const chosen = v.safeParse(groupMembersRule<common.UserSummary>(room), members);
-    if (!chosen.success) refuse("members", chosen.issues[0].message);
+    if (!chosen.success && !anonymous) refuse("members", chosen.issues[0].message);
     if (!named.success) refuse("name", named.issues[0].message);
-    if (!named.success || !chosen.success) return;
+    if (!named.success || !(chosen.success || anonymous)) return;
     setBusy(true);
     try {
       const answer = await asAccount(() =>
         conversationClient().createGroup({
           name: named.output,
-          memberIds: chosen.output.map((user) => user.id),
+          memberIds: anonymous ? [] : members.map((user) => user.id),
           iconAssetId: icon?.assetId ?? "",
+          anonymous,
         }),
       );
       if (!answer?.conversation) return;
@@ -126,7 +129,7 @@ export function NewGroupScreen() {
         <ScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="pb-6"
-          stickyHeaderIndices={[1]}
+          stickyHeaderIndices={anonymous ? [] : [1]}
         >
           <View className="px-4 pt-4 pb-3">
             <FieldRow className="flex-row items-center gap-4">
@@ -167,26 +170,33 @@ export function NewGroupScreen() {
               </View>
             </FieldRow>
           </View>
-          <View className="gap-2 bg-bg px-4 pt-1 pb-2">
-            {/* One line, whichever of the two it says: the list under it keeps its place. */}
-            <Text
-              testID="group-members-line"
-              numberOfLines={1}
-              accessibilityLiveRegion="polite"
-              className={`px-1 text-sm font-bold ${problems.members ? "text-danger" : "text-ink-soft"}`}
-            >
-              {problems.members ?? t("group.members", { count: members.length })}
-            </Text>
-            <View className="flex-row">
-              <SearchField
-                testID="group-search"
-                value={query}
-                onChange={setQuery}
-                placeholder={t("picker.search")}
-              />
+          {anonymous ? (
+            <View className="gap-3 px-4">
+              <AnonymousNotice />
+              <Text className="px-1 text-sm text-ink-soft">{t("anonymous.inviteLater")}</Text>
             </View>
-          </View>
-          {notRead(friends) ? (
+          ) : (
+            <View className="gap-2 bg-bg px-4 pt-1 pb-2">
+              {/* One line, whichever of the two it says: the list under it keeps its place. */}
+              <Text
+                testID="group-members-line"
+                numberOfLines={1}
+                accessibilityLiveRegion="polite"
+                className={`px-1 text-sm font-bold ${problems.members ? "text-danger" : "text-ink-soft"}`}
+              >
+                {problems.members ?? t("group.members", { count: members.length })}
+              </Text>
+              <View className="flex-row">
+                <SearchField
+                  testID="group-search"
+                  value={query}
+                  onChange={setQuery}
+                  placeholder={t("picker.search")}
+                />
+              </View>
+            </View>
+          )}
+          {anonymous ? null : notRead(friends) ? (
             <NotRead query={friends} namespace="friends" />
           ) : people.length === 0 ? (
             query ? (
@@ -229,7 +239,7 @@ export function NewGroupScreen() {
             disabled={upload.busy}
             onPress={() => void make()}
           >
-            {t("group.create")}
+            {anonymous ? t("anonymous.createTitle") : t("group.create")}
           </Button>
         </View>
         {picker.node}

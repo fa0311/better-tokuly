@@ -9,6 +9,7 @@ import {
   groupInviteExpiryKey,
   groupInviteQueries,
   groupInviteSubject,
+  isAnonymous,
   manages,
   putAnswer,
 } from "@tokuly/core/chat";
@@ -123,14 +124,16 @@ export function GroupInvitesScreen({ conversationId }: { conversationId: string 
             disabled={settings.isPending}
             onChange={(joinApproval) => settings.mutate({ joinApproval })}
           />
-          <SwitchRow
-            testID="invites-members-can"
-            label={t("invite.membersCan")}
-            hint={t("invite.membersCanHint")}
-            value={asked?.membersCanInvite ?? group.membersCanInvite}
-            disabled={settings.isPending}
-            onChange={(membersCanInvite) => settings.mutate({ membersCanInvite })}
-          />
+          {!isAnonymous(group) && (
+            <SwitchRow
+              testID="invites-members-can"
+              label={t("invite.membersCan")}
+              hint={t("invite.membersCanHint")}
+              value={asked?.membersCanInvite ?? group.membersCanInvite}
+              disabled={settings.isPending}
+              onChange={(membersCanInvite) => settings.mutate({ membersCanInvite })}
+            />
+          )}
         </Section>
       )}
       <Section>
@@ -171,7 +174,11 @@ export function GroupInvitesScreen({ conversationId }: { conversationId: string 
               key={invite.id}
               testID={`invite-${invite.code}`}
               label={invite.code}
-              hint={`${nameOf({ user: invite.creator })} · ${terms(invite)}`}
+              hint={
+                invite.creator
+                  ? `${nameOf({ user: invite.creator })} · ${terms(invite)}`
+                  : terms(invite)
+              }
               onPress={() => open(invite.id)}
             />
           ))}
@@ -331,7 +338,8 @@ function InviteDetail({
           </Section>
         </>
       )}
-      {manages(conversation.viewer?.role) && (
+      {/* Who came by which link would tell a manager who a persona is. */}
+      {manages(conversation.viewer?.role) && !isAnonymous(conversation) && (
         <InviteUses key={invite.id} conversationId={conversation.id} inviteId={invite.id} />
       )}
       {share.sheet}

@@ -9,6 +9,7 @@ import {
   isGroup,
   peerOf,
   searchAllQuery,
+  viewerIdIn,
 } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
@@ -39,7 +40,7 @@ export type SearchItem =
   | { type: "heading"; of: "friends" | "messages" }
   | { type: "friend"; user: common.UserSummary; online: boolean; nickname: string }
   | { type: "hits"; hits: chat.ConversationHits; conversation: chat.Conversation }
-  | { type: "hit"; message: chat.Message }
+  | { type: "hit"; message: chat.Message; conversation: chat.Conversation }
   | { type: "all"; conversationId: string };
 
 export function searchItemKey(item: SearchItem): string {
@@ -82,7 +83,7 @@ export function useListSearch(query: string, shown: chat.Conversation[]) {
     for (const hits of found) {
       const { conversation } = hits;
       items.push({ type: "hits", hits, conversation });
-      for (const message of hits.messages) items.push({ type: "hit", message });
+      for (const message of hits.messages) items.push({ type: "hit", message, conversation });
       if (hasMoreHits(hits)) items.push({ type: "all", conversationId: conversation.id });
     }
   }
@@ -142,7 +143,7 @@ export function SearchItemRow({
       return (
         <MessageResult
           message={item.message}
-          myId={myId}
+          myId={viewerIdIn(item.conversation, myId)}
           onOpen={() => void open(item.message.conversationId, item.message.id)}
         />
       );

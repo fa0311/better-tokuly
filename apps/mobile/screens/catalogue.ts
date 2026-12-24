@@ -163,6 +163,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/chat/calls.tsx": member("_app/chat.calls.tsx"),
     "(app)/new-chat.tsx": member(),
     "(app)/new-group.tsx": member(),
+    "(app)/new-anonymous-group.tsx": member(),
     "(app)/share-chat.tsx": member(undefined, {
       search: (w) => `url=${encodeURIComponent(`/notes/${w.notes.withPictures}`)}`,
     }),

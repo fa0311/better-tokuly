@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { type groupInvites, toMillis } from "@tokuly/api";
-import { chatKeys, groupInviteQueries } from "@tokuly/core/chat";
+import { chatKeys, groupInviteQueries, mentionNameOf } from "@tokuly/core/chat";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -43,7 +43,7 @@ export function RemovedMembersScreen({ conversationId }: { conversationId: strin
               <UserRow user={member.user} detail={dateTime(toMillis(member.removedAt))} />
               <View className="px-4 py-3">
                 <Button
-                  testID={`allow-${member.user?.handle}`}
+                  testID={`allow-${member.user && mentionNameOf(member.user)}`}
                   size="sm"
                   variant="secondary"
                   disabled={allow.isPending}

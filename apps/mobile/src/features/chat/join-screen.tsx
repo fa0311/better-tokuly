@@ -1,15 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, groupInvites } from "@tokuly/api";
 import { chatKeys, groupInviteQueries } from "@tokuly/core/chat";
+import { JOIN_MESSAGE_MAX } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
 import { router } from "expo-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { errorMessage } from "#/lib/errors";
+import { AnonymousNotice } from "./anonymous";
 import { inviteClient } from "./data";
 
 const Standing = groupInvites.GroupInviteStanding;
@@ -35,8 +39,9 @@ export function GroupInviteScreen({ code }: { code: string }) {
     void refresh();
   };
   const open = (id: string) => router.replace({ pathname: "/chat/[id]", params: { id } });
+  const [message, setMessage] = useState("");
   const join = useMutation({
-    mutationFn: () => inviteClient().joinGroupByInvite({ code }),
+    mutationFn: () => inviteClient().joinGroupByInvite({ code, message: message.trim() }),
     onSuccess: ({ standing, conversation }) => {
       if (standing === Standing.MEMBER && conversation) {
         void queryClient.invalidateQueries({ queryKey: chatKeys.lists });
@@ -92,6 +97,11 @@ export function GroupInviteScreen({ code }: { code: string }) {
         <Text className="text-sm font-bold text-ink-soft">
           {t("invite.members", { count: group.memberCount })}
         </Text>
+        {group.anonymous && group.standing !== Standing.MEMBER && (
+          <View className="w-full">
+            <AnonymousNotice />
+          </View>
+        )}
         <View className="mt-3 w-full gap-3">
           {group.standing === Standing.MEMBER ? (
             <Button
@@ -126,6 +136,17 @@ export function GroupInviteScreen({ code }: { code: string }) {
               <Text className="text-center text-sm text-ink-soft">
                 {group.joinApproval ? t("invite.needsApproval") : t("invite.history")}
               </Text>
+              {group.anonymous && group.joinApproval && (
+                <TextField
+                  testID="group-invite-message"
+                  label={t("anonymous.message")}
+                  hint={t("anonymous.messageHint")}
+                  value={message}
+                  onChangeText={setMessage}
+                  maxLength={JOIN_MESSAGE_MAX}
+                  multiline
+                />
+              )}
               <Button
                 testID="group-invite-join"
                 size="lg"

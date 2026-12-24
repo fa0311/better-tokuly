@@ -1,5 +1,5 @@
 import { chat, toMillis } from "@tokuly/api";
-import { isGroup, isMuted, isSecret, isUnread, peerOf } from "@tokuly/core/chat";
+import { isGroup, isMuted, isSecret, isUnread, peerOf, viewerIdIn } from "@tokuly/core/chat";
 import { ArrowUpToLine, BellOff, Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -7,6 +7,7 @@ import { Button } from "#/components/button";
 import { type FaceSize, UserFace, UserName } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
+import { AnonymousMark } from "./anonymous";
 import { useUnreadOf } from "./data";
 import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
@@ -38,11 +39,11 @@ export function ConversationAvatar({
 /** One conversation in a list: who, the newest message, when, and how much is unread. */
 export function ConversationRow({
   conversation,
-  myId,
+  accountId,
   onLongPress,
 }: {
   conversation: chat.Conversation;
-  myId: string;
+  accountId: string;
   onLongPress(): void;
 }) {
   const { t } = useTranslation("chat");
@@ -50,6 +51,7 @@ export function ConversationRow({
   const actions = useConversationActions();
   const goTo = useGoToChat();
   const beside = useIsBeside(conversation.id);
+  const myId = viewerIdIn(conversation, accountId);
   const viewer = conversation.viewer;
   const unread = useUnreadOf(conversation);
   const muted = isMuted(viewer);
@@ -81,6 +83,7 @@ export function ConversationRow({
           {isGroup(conversation) && (
             <Text className="text-xs font-bold text-ink-faint">{conversation.memberCount}</Text>
           )}
+          <AnonymousMark conversation={conversation} />
           {isSecret(conversation) && (
             <Lock size={13} color={colors["ink-faint"]} accessibilityLabel={t("secret.badge")} />
           )}

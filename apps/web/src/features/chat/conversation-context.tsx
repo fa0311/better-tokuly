@@ -15,9 +15,10 @@ export interface MediaTarget {
  */
 export interface ConversationContextValue {
   conversation: chat.Conversation;
+  /** Who the viewer is to the others here: their account, or in an anonymous group their persona. */
   me: common.UserSummary;
   capabilities: Capabilities;
-  /** The viewer may send here (not read-only, not declined). */
+  /** The viewer may send here (not read-only, not declined, not a group where only managers post). */
   writable: boolean;
   /** The viewer accepted the conversation (reactions and pins need that). */
   accepted: boolean;

@@ -21,6 +21,10 @@ export default [
   { name: "chat/join/[code]", options: () => ({ title: i18n.t("chat:invite.title") }) },
   { name: "debug-ring", covers: true, options: () => ({ title: "debug-ring" }) },
   {
+    name: "new-anonymous-group",
+    options: () => ({ title: i18n.t("chat:anonymous.createTitle"), presentation: "modal" }),
+  },
+  {
     name: "new-chat",
     options: () => ({ title: i18n.t("chat:new.title"), presentation: "modal" }),
   },

@@ -7,7 +7,7 @@ use tokuly_proto::chat::{self as pb, ChatEvent, chat_event::Event as Push};
 use crate::{
     Chat,
     access::{self, Audience},
-    model::{MessageRow, request},
+    model::{ConversationRow, MessageRow, request},
     render::View,
 };
 
@@ -26,23 +26,29 @@ impl Chat {
         }
     }
 
-    /// Tells the other members how far one member has read. The reader's own
+    /// Tells the other members how far one member has read; in an anonymous
+    /// group only that one more has, from after `from_seq` on. The reader's own
     /// devices follow their read state instead (`ReadStateChanged`).
     pub(crate) async fn push_read_receipt(
         &self,
-        conversation_id: Uuid,
+        conv: &ConversationRow,
         reader: Uuid,
+        from_seq: i64,
         read_seq: i64,
         read_at: Option<Time>,
     ) {
+        let conversation_id = conv.id;
         match access::member_ids(&self.core, conversation_id, Audience::Accepted).await {
             Ok(user_ids) => {
-                let event = pb::ReadReceiptChanged {
+                let read = pb::ReadReceiptChanged {
                     conversation_id: conversation_id.to_string(),
-                    user_id: reader.to_string(),
                     read_seq,
-                    read_at: opt_ts(read_at),
                     ..Default::default()
+                };
+                let event = if conv.is_anonymous() {
+                    pb::ReadReceiptChanged { from_seq, ..read }
+                } else {
+                    pb::ReadReceiptChanged { user_id: reader.to_string(), read_at: opt_ts(read_at), ..read }
                 };
                 self.push_to(user_ids.into_iter().filter(|user_id| *user_id != reader), event).await;
             }

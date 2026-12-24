@@ -406,6 +406,8 @@ impl Chat {
     ) -> AppResult<(Vec<String>, bool)> {
         let access = self.access(user_id, conversation_id).await?;
         crate::access::ensure_not_secret(&access.conv)?;
+        // Whose messages may go is a setting, and a block, of their accounts.
+        crate::shown::ensure_not_anonymous(&access.conv)?;
         let assistant = self.assistant_for(user_id, agreed).await?;
         let recent: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {MSG} FROM chat_live_messages x
@@ -459,6 +461,9 @@ impl Chat {
     ) -> AppResult<(String, String, String)> {
         let (access, row) = self.message_access(user_id, message_id).await?;
         crate::access::ensure_not_secret(&access.conv)?;
+        if row.sender_id != Some(user_id) || row.forwarded {
+            crate::shown::ensure_not_anonymous(&access.conv)?;
+        }
         let assistant = self.assistant_for(user_id, agreed).await?;
         ensure!(
             !row.is_deleted() && !row.text.trim().is_empty(),

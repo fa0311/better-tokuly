@@ -1,10 +1,10 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0628`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0630`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
-Conversations between people: direct and group chat, end-to-end encrypted secret talks, calls, POV requests, an AI
+Conversations between people: direct and group chat, anonymous groups, end-to-end encrypted secret talks, calls, POV requests, an AI
 writing assistant and Tokuly Bot.
 
 ## Behaviour
@@ -273,6 +273,49 @@ writing assistant and Tokuly Bot.
   - To report instructions, report what the bot said because of them, or any message there: the report takes the text of
     that moment along, with who changed it last and when, for the moderators only.
 
+## Anonymous groups
+
+An anonymous group (`CONVERSATION_KIND_ANONYMOUS_GROUP`) is a group whose members are shown to each other as
+personas, never as their accounts. Everything else is a group's: messages, media, reactions, replies, pins, search,
+disappearing messages, moderation.
+
+- **Who is shown** is decided in one place, `Chat::shown` (`src/shown.rs`), by the conversation's kind. Whatever leaves the
+  domain about a person goes through it, and `Chat::account_of` reads the ID a request names. The clients do the same
+  with `packages/core/src/chat/shown.ts`. The test `nothing_tells_who_a_persona_is` walks every RPC and event and searches the
+  serialized answer for what would tell an account; a new RPC of the domain fails it until it is walked.
+- **A persona** (`chat_personas`) is one row per member and group: a random ID, a name unique in the group, an emoji and
+  one of twelve colours. It is drawn when the person joins or asks to, never from the account, and its owner can change
+  it (`UpdatePersona`). In the API it is a `UserSummary` with `persona` set, the persona's ID and no handle or picture. The viewer is their
+  persona too (`ViewerState.shown_as`). The drawn names are Japanese for everyone: names by the person's language would tell it.
+- **It stays when the member leaves**, so that their messages keep their name, nobody else takes it, and they are the
+  same one when they return. When the account is erased its name and emoji are emptied and the name is free.
+- **An account's ID is as unknown as a made-up one**: naming one finds no member, a handle resolves to no mention.
+  The list of members is ordered by role, then by the persona's random ID, and has no joining times.
+- **Coming in** is by a group invite only, and is the person's own act: nobody's privacy setting is asked, and nobody
+  can add another. An invite is the group's: it does not say who made it and outlives their membership. Who has to ask
+  can write a few words (`JoinGroupByInviteRequest.message`); the managers see these and the persona, and the words are
+  erased with the answer. The list of who came by an invite is refused.
+- **Removal follows the account.** Who was removed cannot come back by a link, under any persona. Only they are told so.
+- **Blocks change nothing there.** A person who blocked somebody would otherwise learn which persona they are, by a message
+  that is missing or an error that differs. So joining, writing, typing marks, reactions and notifications take no
+  notice of them.
+- **What a member may see is not told by what is missing.** A live message is one copy for all: a stamp for adults only is
+  left out of it whoever the members are (elsewhere it is in when all are adults), and shows to those who may see it
+  when they read the conversation.
+- **Read marks are counts.** `ReadReceipt` and `read_receipt` name nobody. Presence is not shown.
+- **Refused** (`NOT_IN_ANONYMOUS_GROUP`): calls, POV requests, photos that open once, Tokuly Bot, adding members, and AI help
+  that reads other members' messages. A disappearing timer asks nobody's setting, and joining does not turn it off.
+- **Two settings** (`UpdateGroup`): `only_managers_post` (the others read and react) and `members_hidden` (members see the
+  number, `ListMembers` answers `MEMBERS_HIDDEN`, and the timeline has no lines about who came or went).
+- **What stays known.** The server stores the account of every message. A report names the persona to the reporter
+  and the account to the moderators, and a decision acts on the account. The clients say so where a person makes or joins such a group.
+- **Other domains** get no anonymous group from `groups_of` and the functions beside it, since what is shared with a group there names
+  accounts.
+- **Size.** The cap is that of any group (`max_group_members`). A message updates and notifies every member under the
+  conversation's lock, so writing is what a larger group runs out of first; personas add nothing measurable. On a
+  development build one group takes about 30 messages a second with 100 members, 11 with 300 and 4 with 1000; a page of
+  100 members takes 3 ms at each size.
+
 ## Secret talk
 
 A secret talk (シークレットトーク) is a conversation of its own kind between two friends, end-to-end encrypted on
@@ -401,7 +444,7 @@ tokuly_chat::direct_members(core, conversation_id) -> AppResult<Option<(Uuid, Uu
 
 // For what is shared with a group outside its messages (a 2-second vlog): the groups someone is in and
 // since when (who joins sees nothing from before), who is in one, and what they are called. Direct
-// conversations and secret talks are no groups. `group_membership` fails with CONVERSATION_NOT_FOUND.
+// conversations, secret talks and anonymous groups are not among them. `group_membership` fails with CONVERSATION_NOT_FOUND.
 tokuly_chat::groups_of(core, user_id) -> AppResult<Vec<GroupMembership>>
 tokuly_chat::group_membership(core, conversation_id, user_id) -> AppResult<GroupMembership>
 tokuly_chat::group_member_ids(core, conversation_id) -> AppResult<Vec<Uuid>>
@@ -457,7 +500,7 @@ who declined a conversation receive nothing from it. Contract and ordering:
 - `messages_expired` — messages disappeared: their IDs, once the job settled them.
 - `reaction_changed` — a reaction was added or removed, with the new count of that emoji.
 - `read_receipt` — another member's read cursor moved forward, to the accepted members but the reader; reading a
-  message request tells nobody.
+  message request tells nobody. In an anonymous group it says from where to where, and not whose.
 - `read_state` — what is unread for the member changed by reading or by the unread mark, to their own devices.
 - `typing`, `presence` — to accepted members, without members in a block with the sender. `presence` carries the
   complete set of members shown as present.
@@ -521,7 +564,7 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
   (`lock_for_report`). Owner is the sender; notices resolve nowhere.
 - Subject `SUBJECT_TYPE_GROUP_INVITE`, named by its code: the card of a link to it, with the group's name and picture, to
   whoever the invite's page would let in. No comments, reactions or reports.
-- Exporter `chat`: conversations (with role and preferences), invites made, waiting join requests, groups joined by an
+- Exporter `chat`: conversations (with role and preferences), the person's own personas, invites made, waiting join requests, groups joined by an
   invite, sent messages, reactions, calls, POV requests, AI
   settings and which own API keys exist (provider and last four characters, never the key). Messages that disappeared
   are not in it. Of what opens once: which ones the person opened, and when (`view_once_opened`).

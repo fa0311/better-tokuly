@@ -5,6 +5,7 @@ import {
   participantState,
   readConversation,
   resynchronize,
+  viewerIdIn,
 } from "@tokuly/core/chat";
 import { watchDisappearing } from "@tokuly/core/chat/disappeared";
 import { membersOf } from "@tokuly/secret-talk/client";
@@ -40,13 +41,19 @@ function noteSecret(queryClient: QueryClient, event: chat.ChatEvent["event"], my
 }
 
 /** What an event says that no query holds: typing, who is there, read cursors, calls, a POV request, the message this phone was sending. */
-function noteLive(event: chat.ChatEvent["event"], myId: string): void {
+function noteLive(
+  queryClient: QueryClient,
+  event: chat.ChatEvent["event"],
+  accountId: string,
+): void {
   const live = useLive.getState();
   switch (event.case) {
     case "messageCreated": {
       const message = event.value.message;
+      const conversation = message && readConversation(queryClient, message.conversationId);
+      const mine = message?.sender?.id === viewerIdIn(conversation, accountId);
       // One of a secret talk goes when it was read here, right after: its bubble stays meanwhile.
-      if (message?.clientId && message.sender?.id === myId && !message.encrypted)
+      if (message?.clientId && mine && !message.encrypted)
         settle(message.conversationId, message.clientId);
       if (message?.kind === chat.MessageKind.POV_REQUEST)
         live.setOpenPov(message.conversationId, message.povRequest);
@@ -59,7 +66,9 @@ function noteLive(event: chat.ChatEvent["event"], myId: string): void {
       break;
     }
     case "readReceipt":
-      live.moveCursor(event.value.conversationId, event.value.userId, event.value.readSeq);
+      // Without a reader it is a count (an anonymous group), which the messages hold.
+      if (event.value.userId)
+        live.moveCursor(event.value.conversationId, event.value.userId, event.value.readSeq);
       break;
     case "typing":
       live.setTyping(event.value.conversationId, event.value.userId, event.value.typing);
@@ -77,7 +86,7 @@ function noteLive(event: chat.ChatEvent["event"], myId: string): void {
       if (
         platform === common.Platform.IOS &&
         (call.state === chat.CallState.ENDED ||
-          participantState(call, myId) !== chat.CallParticipantState.RINGING)
+          participantState(call, accountId) !== chat.CallParticipantState.RINGING)
       )
         endIncomingCall(call.id);
       break;
@@ -110,7 +119,7 @@ export function useChatSync(): void {
         useLive.getState().setOnline(frame.body.value.userId, frame.body.value.online);
       else if (frame.body.case === "chat") {
         const event = frame.body.value.event;
-        noteLive(event, myId);
+        noteLive(queryClient, event, myId);
         noteSecret(queryClient, event, myId);
         applyChatEvent(queryClient, event, { myId }, chatSync);
       }

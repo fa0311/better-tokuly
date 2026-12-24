@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type groupInvites, toMillis } from "@tokuly/api";
-import { chatKeys, groupInviteQueries } from "@tokuly/core/chat";
+import { chatKeys, groupInviteQueries, mentionNameOf } from "@tokuly/core/chat";
 import { Check, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -53,22 +53,30 @@ export function JoinRequestsScreen({ conversationId }: { conversationId: string 
         <View className="overflow-hidden rounded-card bg-surface">
           {requests.data.map((request) => {
             const name = nameOf({ user: request.user });
+            const id = request.user && mentionNameOf(request.user);
             return (
               <UserRow
                 key={request.user?.id}
-                testID={`request-${request.user?.handle}`}
+                testID={`request-${id}`}
                 user={request.user}
-                note={dateTime(toMillis(request.createdAt))}
+                detail={request.message ? dateTime(toMillis(request.createdAt)) : undefined}
+                note={
+                  request.message ? (
+                    <Text className="text-sm text-ink">{request.message}</Text>
+                  ) : (
+                    dateTime(toMillis(request.createdAt))
+                  )
+                }
               >
                 <IconButton
-                  testID={`approve-${request.user?.handle}`}
+                  testID={`approve-${id}`}
                   label={t("invite.approve", { name })}
                   icon={<Check size={22} color={colors.success} />}
                   disabled={respond.isPending}
                   onPress={() => respond.mutate({ request, approve: true })}
                 />
                 <IconButton
-                  testID={`decline-${request.user?.handle}`}
+                  testID={`decline-${id}`}
                   label={t("invite.decline", { name })}
                   icon={<X size={22} color={colors["ink-soft"]} />}
                   disabled={respond.isPending}

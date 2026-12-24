@@ -4,12 +4,16 @@ import {
   canInvite,
   chatKeys,
   groupInviteQueries,
+  isAnonymous,
   isGroup,
   isMuted,
   isSecret,
   manages,
+  mentionNameOf,
   peerOf,
   putAnswer,
+  seesMembers,
+  viewerIn,
 } from "@tokuly/core/chat";
 import { GROUP_NAME_MAX, groupNameRule } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
@@ -93,7 +97,7 @@ export function ConversationInfoScreen({ conversationId }: { conversationId: str
   if (notRead(conversation)) return <NotRead query={conversation} namespace="chat" />;
   if (notThere(conversation.error) || !conversation.data)
     return <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />;
-  return <Info conversation={conversation.data} me={me} />;
+  return <Info conversation={conversation.data} me={viewerIn(conversation.data, me)} />;
 }
 
 function Info({ conversation, me }: { conversation: chat.Conversation; me: common.UserSummary }) {
@@ -171,7 +175,9 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
 
       <DisappearingSection conversation={conversation} />
 
-      {accepted && <BotInstructionsSection conversation={conversation} />}
+      {accepted && !isAnonymous(conversation) && (
+        <BotInstructionsSection conversation={conversation} />
+      )}
 
       {group && <GroupDoor conversation={conversation} />}
 
@@ -426,6 +432,14 @@ function GroupIdentity({
       <Text className="text-sm font-bold text-ink-soft">
         {t("group.memberCount", { count: conversation.memberCount })}
       </Text>
+      {isAnonymous(conversation) && (
+        <View testID="shown-as" className="max-w-full flex-row items-center gap-2">
+          <UserFace user={me} size="xs" link={false} />
+          <Text className="shrink text-sm font-bold text-ink">
+            {t("anonymous.shownAs", { name: nameOf({ user: me }) })}
+          </Text>
+        </View>
+      )}
       {canEdit && conversation.icon?.url && (
         <Button
           testID="group-icon-remove"
@@ -498,7 +512,8 @@ function Members({
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const capabilities = useCapabilities();
-  const members = useMembers(conversation.id);
+  const visible = seesMembers(conversation);
+  const members = useMembers(conversation.id, visible);
   const adding = useAddMembers(conversation);
   const [menuFor, setMenuFor] = useState<chat.Member | null>(null);
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
@@ -598,7 +613,7 @@ function Members({
         <Text className="grow px-1 text-xs font-black tracking-wider text-ink-soft uppercase">
           {t("members.title", { count: conversation.memberCount })}
         </Text>
-        {room > 0 && (
+        {room > 0 && !isAnonymous(conversation) && (
           <>
             <InviteBotButton
               conversationId={conversation.id}
@@ -617,7 +632,11 @@ function Members({
           </>
         )}
       </View>
-      {members.isPending ? (
+      {!visible ? (
+        <Text testID="members-hidden" className="px-1 text-sm text-ink-soft">
+          {t("anonymous.membersHidden")}
+        </Text>
+      ) : members.isPending ? (
         <Spinner />
       ) : members.isLoadingError ? (
         <Text className="px-1 text-sm font-bold text-danger">
@@ -631,7 +650,7 @@ function Members({
             return (
               <UserRow
                 key={member.user.id}
-                testID={`member-${member.user.handle}`}
+                testID={`member-${mentionNameOf(member.user)}`}
                 user={member.user}
                 detail={member.user.id === me.id ? t("people.you") : undefined}
                 onLongPress={menu.length > 0 ? () => setMenuFor(member) : undefined}
@@ -640,7 +659,7 @@ function Members({
                 {member.role === chat.MemberRole.ADMIN && <Chip>{t("members.admin")}</Chip>}
                 {menu.length > 0 && (
                   <IconButton
-                    testID={`member-menu-${member.user.handle}`}
+                    testID={`member-menu-${mentionNameOf(member.user)}`}
                     label={t("members.manage", { name: nameOf({ user: member.user }) })}
                     icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
                     onPress={() => setMenuFor(member)}
@@ -651,7 +670,7 @@ function Members({
           })}
         </View>
       )}
-      <LoadMore query={members} button />
+      {visible && <LoadMore query={members} button />}
       <ActionSheet
         visible={menuFor !== null}
         title={menuFor ? nameOf({ user: menuFor.user }) : undefined}

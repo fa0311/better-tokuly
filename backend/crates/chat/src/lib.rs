@@ -77,6 +77,7 @@ mod secret;
 mod secret_svc;
 mod send;
 mod server_notices;
+mod shown;
 mod signals;
 mod state;
 mod subjects;

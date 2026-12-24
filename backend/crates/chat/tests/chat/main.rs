@@ -1,5 +1,6 @@
 //! The integration tests of `tokuly-chat` as one test binary. Each module has an environment of its own (database,
 //! streams, buckets, indexes), as if it were a binary of its own.
+mod anonymous;
 mod assist;
 mod assist_admin;
 mod bot;

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
-import { isGroup, isMuted, manages, peerOf } from "@tokuly/core/chat";
+import { isAnonymous, isGroup, isMuted, manages, peerOf, seesMembers } from "@tokuly/core/chat";
 import { GROUP_NAME_MAX, groupNameRule } from "@tokuly/core/chat/rules";
 import {
   Check,
@@ -130,7 +130,7 @@ export function InfoPanel({
       )}
 
       <DisappearingField conversation={conversation} />
-      {accepted && <BotInstructionsRow conversation={conversation} />}
+      {accepted && !isAnonymous(conversation) && <BotInstructionsRow conversation={conversation} />}
 
       {group && <GroupDoor />}
       {group && <Members />}
@@ -279,6 +279,12 @@ function GroupIdentity() {
       <p className="-mt-1 text-sm font-bold text-ink-soft">
         {t("group.memberCount", { count: conversation.memberCount })}
       </p>
+      {isAnonymous(conversation) && (
+        <p className="flex items-center gap-2 text-sm font-bold" data-testid="shown-as">
+          <Avatar user={me} size="xs" />
+          {t("anonymous.shownAs", { name: nameOf({ user: me }) })}
+        </p>
+      )}
       {canEdit && conversation.icon?.url && (
         <button
           type="button"
@@ -300,7 +306,8 @@ function Members() {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me, capabilities } = useConversationContext();
-  const members = useMembers(conversation.id);
+  const visible = seesMembers(conversation);
+  const members = useMembers(conversation.id, visible);
   const [adding, setAdding] = useState(false);
   const [pending, setPending] = useState<MemberAction>(null);
   const [busy, setBusy] = useState(false);
@@ -383,7 +390,7 @@ function Members() {
         <SectionTitle className="flex-1 px-0">
           {t("members.title", { count: conversation.memberCount })}
         </SectionTitle>
-        {conversation.memberCount < capabilities.maxGroupMembers && (
+        {!isAnonymous(conversation) && conversation.memberCount < capabilities.maxGroupMembers && (
           <>
             <InviteBotButton
               conversationId={conversation.id}
@@ -401,7 +408,11 @@ function Members() {
           </>
         )}
       </div>
-      {members.isPending ? (
+      {!visible ? (
+        <p className="py-2 text-sm text-ink-soft" data-testid="members-hidden">
+          {t("anonymous.membersHidden")}
+        </p>
+      ) : members.isPending ? (
         <div className="flex flex-col gap-2">
           {[0, 1, 2].map((index) => (
             <Skeleton key={index} className="h-12" />
@@ -458,7 +469,7 @@ function Members() {
           })}
         </ul>
       )}
-      <LoadMore query={members} />
+      {visible && <LoadMore query={members} />}
 
       <AddMembersDialog open={adding} onOpenChange={setAdding} />
       <ConfirmDialog

@@ -24,6 +24,7 @@ use crate::{
         FRIEND_ACCEPTED, USER_BLOCKED, USER_DELETED, USER_UNBLOCKED,
     },
     model::{MSG, MessageRow, kind, msg},
+    shown,
 };
 
 impl Chat {
@@ -145,7 +146,7 @@ impl Chat {
         .fetch_all(&core.db)
         .await?;
         for (conversation_id, conversation_kind) in memberships {
-            if conversation_kind == kind::GROUP {
+            if matches!(conversation_kind, kind::GROUP | kind::ANONYMOUS) {
                 let mut tx = core.db.begin().await?;
                 let Some(mut conv) = access::lock_conversation_if_present(&mut tx, conversation_id).await? else {
                     continue;
@@ -186,6 +187,7 @@ impl Chat {
                 }
             }
         }
+        shown::erase_personas(core, user_id).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         // What they asked to join (with the use of the invite it held), the
         // invites they joined by, and where they were removed. The invites

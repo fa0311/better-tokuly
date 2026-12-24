@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { type chat, type common, identity, toMillis } from "@tokuly/api";
-import { isGroup, isSecret, joinedParticipants, peerOf } from "@tokuly/core/chat";
+import { isAnonymous, isGroup, isSecret, joinedParticipants, peerOf } from "@tokuly/core/chat";
 import {
   Camera,
   ChevronDown,
@@ -26,6 +26,7 @@ import { useFriendsById, useFriendsKnown } from "#/features/map/data";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
+import { AnonymousMark } from "./anonymous";
 import { chatKeys, messageClient, useCallsUnknown } from "./api";
 import { joinCall, startCall, useCallSession } from "./calls/session";
 import { ConversationAvatar } from "./conversation-avatar";
@@ -79,7 +80,12 @@ export function ConversationHeader({
   const person = !group && !secret && !conversation.readOnly && !peer?.deleted ? peer : undefined;
   // A conversation with calls keeps their room, also while one is running.
   const callsUnknown = useCallsUnknown();
-  const hasCalls = (capabilities.callsEnabled || callsUnknown) && writable && accepted && !secret;
+  const hasCalls =
+    (capabilities.callsEnabled || callsUnknown) &&
+    writable &&
+    accepted &&
+    !secret &&
+    !isAnonymous(conversation);
   const canCall = !callsUnknown && !conversation.activeCallId && !inCall;
 
   const subtitle =
@@ -149,6 +155,7 @@ export function ConversationHeader({
                   <UserName user={peer} link={false} />
                 </span>
               )}
+              <AnonymousMark conversation={conversation} />
               <DisappearingMark conversation={conversation} />
             </span>
             <OfflineInstead>

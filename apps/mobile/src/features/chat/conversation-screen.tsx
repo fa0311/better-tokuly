@@ -4,13 +4,16 @@ import { chat, common, errorReason, identity } from "@tokuly/api";
 import {
   abilitiesOf,
   canWrite,
+  isAnonymous,
   isGone,
   isGroup,
+  isOpen,
   isSecret,
   mayShowOnce,
   peerOf,
   type Row,
   storeCreated,
+  viewerIn,
 } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import {
@@ -66,6 +69,7 @@ import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { AiLeftOutBanner } from "./ai-consent-switch";
+import { AnonymousMark } from "./anonymous";
 import { TranslationBlock, useTranslate } from "./assist";
 import { BotOffBanner } from "./bot";
 import { joinCall, startCall, useCallSession } from "./calls/session";
@@ -144,7 +148,7 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
         <NotRead query={conversation} namespace="chat" />
       </Screen>
     );
-  return <Open conversation={conversation.data} me={me} />;
+  return <Open conversation={conversation.data} me={viewerIn(conversation.data, me)} />;
 }
 
 function Header({
@@ -266,6 +270,7 @@ function Header({
             ) : (
               <UserName testID="conversation-title" user={peer} link={false} />
             )}
+            <AnonymousMark conversation={conversation} />
             <DisappearingMark conversation={conversation} />
           </View>
           {!online ? (
@@ -420,7 +425,7 @@ function PersonActions({
 /**
  * Starts a voice or video call, or joins the one running in the
  * conversation. Not there where calls are off, or before a request is
- * accepted; idle while the person is in a call already.
+ * accepted, or among personas; idle while the person is in a call already.
  */
 function CallButton({ conversation }: { conversation: chat.Conversation }) {
   const { t } = useTranslation("chat");
@@ -434,7 +439,8 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
   );
   const [choosing, setChoosing] = useState(false);
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
-  if (!callsEnabled || !canWrite(conversation) || !accepted || isSecret(conversation)) return null;
+  const uncallable = isSecret(conversation) || isAnonymous(conversation);
+  if (!callsEnabled || !canWrite(conversation) || !accepted || uncallable) return null;
   return (
     <>
       <IconButton
@@ -596,9 +602,10 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const pendingRequest = viewer?.requestState === chat.RequestState.PENDING;
   const writable = canWrite(conversation);
   // A POV is asked of the one other person, or of everyone in a group, by someone who may write there;
-  // a secret talk has neither calls nor POVs.
-  const canCall = callsEnabled && writable && accepted && !secret;
-  const canAskPov = writable && accepted && !secret;
+  // a secret talk and an anonymous group have neither calls nor POVs.
+  const anonymous = isAnonymous(conversation);
+  const canAskPov = writable && accepted && !secret && !anonymous;
+  const canCall = callsEnabled && canAskPov;
   const requestPov = canAskPov ? () => setAskingPov(true) : undefined;
   const adds = useChatAdds(conversation, me?.id ?? "", canAskPov);
 
@@ -723,6 +730,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         myId: me.id,
         role: viewer?.role,
         writable,
+        open: isOpen(conversation),
         accepted,
         editWindowSeconds,
       })
@@ -791,7 +799,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
           ),
       });
     const own = message.sender?.id === me.id;
-    if (own && isGroup(conversation) && !message.deleted)
+    if (own && group && !anonymous && !message.deleted)
       actions.push({
         key: "read-by",
         label: t("message.readBy"),
@@ -921,7 +929,13 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                     ? t("empty.group.title")
                     : t("empty.direct.title", { name: titleOf(conversation, me.id) })
                 }
-                body={group ? t("empty.group.body") : t("empty.direct.body")}
+                body={
+                  !group
+                    ? t("empty.direct.body")
+                    : writable
+                      ? t("empty.group.body")
+                      : t("composer.onlyManagers")
+                }
                 action={
                   !group && !secret && writable && !pendingRequest ? (
                     <Button testID="say-hello" loading={waving} onPress={() => void sayHello()}>
@@ -1013,6 +1027,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
               requestLeft={viewer?.requestMessagesLeft ?? -1}
               group={isGroup(conversation)}
               secret={secret}
+              anonymous={anonymous}
               onRequestPov={requestPov}
               mayShowOnce={(files) => mayShowOnce(conversation, me.id, files)}
               adds={adds}
@@ -1024,7 +1039,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             />
           ) : (
             <Text className="border-t border-line bg-surface px-4 py-4 text-center text-sm font-bold text-ink-soft">
-              {t("composer.readOnly")}
+              {isOpen(conversation) ? t("composer.onlyManagers") : t("composer.readOnly")}
             </Text>
           )}
         </KeyboardAvoidingView>

@@ -8,6 +8,7 @@ import {
   groupInviteExpiryKey,
   groupInviteQueries,
   groupInviteSubject,
+  isAnonymous,
   manages,
 } from "@tokuly/core/chat";
 import { ownAddress } from "@tokuly/core/hosts";
@@ -220,13 +221,15 @@ function InvitesDialog({
                 disabled={settings.isPending}
                 onChange={(joinApproval) => settings.mutate({ joinApproval })}
               />
-              <SwitchRow
-                label={t("invite.membersCan")}
-                hint={t("invite.membersCanHint")}
-                checked={asked?.membersCanInvite ?? conversation.membersCanInvite}
-                disabled={settings.isPending}
-                onChange={(membersCanInvite) => settings.mutate({ membersCanInvite })}
-              />
+              {!isAnonymous(conversation) && (
+                <SwitchRow
+                  label={t("invite.membersCan")}
+                  hint={t("invite.membersCanHint")}
+                  checked={asked?.membersCanInvite ?? conversation.membersCanInvite}
+                  disabled={settings.isPending}
+                  onChange={(membersCanInvite) => settings.mutate({ membersCanInvite })}
+                />
+              )}
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
@@ -280,7 +283,8 @@ function InvitesDialog({
                         {invite.code}
                       </span>
                       <span className="block truncate text-sm text-ink-soft">
-                        {nameOf({ user: invite.creator })} · {terms(invite)}
+                        {invite.creator && `${nameOf({ user: invite.creator })} · `}
+                        {terms(invite)}
                       </span>
                     </span>
                     <ChevronRight className="size-5 shrink-0 text-ink-faint rtl:-scale-x-100" />
@@ -405,7 +409,10 @@ function InviteDialog({
               </div>
             </>
           )}
-          {manages(conversation.viewer?.role) && <InviteUses inviteId={invite.id} open={open} />}
+          {/* Who came by which link would tell a manager who a persona is. */}
+          {manages(conversation.viewer?.role) && !isAnonymous(conversation) && (
+            <InviteUses inviteId={invite.id} open={open} />
+          )}
         </div>
       </Dialog>
       {share.sheets}
@@ -538,7 +545,19 @@ function RequestsDialog({
             const name = nameOf({ user: request.user });
             return (
               <li key={request.user?.id}>
-                <UserRow user={request.user} note={dateTime(toMillis(request.createdAt))}>
+                <UserRow
+                  user={request.user}
+                  detail={request.message ? dateTime(toMillis(request.createdAt)) : undefined}
+                  note={
+                    request.message ? (
+                      <span className="whitespace-pre-wrap break-words text-sm">
+                        {request.message}
+                      </span>
+                    ) : (
+                      dateTime(toMillis(request.createdAt))
+                    )
+                  }
+                >
                   <Button
                     size="icon"
                     variant="lime"

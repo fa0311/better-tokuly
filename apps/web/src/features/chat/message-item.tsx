@@ -1,7 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import type { PendingState, Row } from "@tokuly/core/chat";
-import { abilitiesOf, isGroup, type MessageAbilities } from "@tokuly/core/chat";
+import {
+  abilitiesOf,
+  isAnonymous,
+  isGroup,
+  isOpen,
+  type MessageAbilities,
+} from "@tokuly/core/chat";
 import {
   CircleAlert,
   Copy,
@@ -79,10 +85,11 @@ function Notice({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-/** How many other members have read up to this message. */
-function useReaders(conversationId: string, message: chat.Message, myId: string): number {
+/** How many other members have read up to this message; an anonymous group says only the count. */
+function useReaders(conversation: chat.Conversation, message: chat.Message, myId: string): number {
   return useLive((state) => {
-    const cursors = state.cursors[conversationId];
+    if (isAnonymous(conversation)) return message.readCount;
+    const cursors = state.cursors[conversation.id];
     if (!cursors) return 0;
     let readers = 0;
     for (const userId in cursors) if (userId !== myId && cursors[userId]! >= message.seq) readers++;
@@ -97,6 +104,7 @@ function useAbilities(message: chat.Message): MessageAbilities {
     myId: context.me.id,
     role: context.conversation.viewer?.role,
     writable: context.writable,
+    open: isOpen(context.conversation),
     accepted: context.accepted,
     editWindowSeconds: context.capabilities.editWindowSeconds,
   });
@@ -165,7 +173,12 @@ function useMessageMenu(
       icon: <Languages />,
       onSelect: () => toggleTranslation(message),
     });
-  if (own && isGroup(context.conversation) && !message.deleted)
+  if (
+    own &&
+    isGroup(context.conversation) &&
+    !isAnonymous(context.conversation) &&
+    !message.deleted
+  )
     entries.push({
       label: t("message.readBy"),
       icon: <Eye />,
@@ -214,7 +227,7 @@ function BubbleRow({
   const group = isGroup(conversation);
   const can = useAbilities(message);
   const menu = useMessageMenu(message, can, pending);
-  const readers = useReaders(conversation.id, message, me.id);
+  const readers = useReaders(conversation, message, me.id);
   const canReact = !pending && can.react;
 
   const react = (emoji: string) => {

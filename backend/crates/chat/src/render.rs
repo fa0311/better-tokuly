@@ -8,17 +8,17 @@
 use std::collections::{HashMap, HashSet};
 
 use tokuly_core::{prelude::*, text::excerpt};
-use tokuly_identity::users;
 use tokuly_media::assets;
 use tokuly_proto::{
     chat as pb,
-    common::{LocalizedText, StampRef, UserSummary},
+    common::{LocalizedText, StampRef},
     media::{Attachment, LinkPreview},
 };
 
 use crate::{
     Chat, content,
     model::{CALL, CallRow, MSG, MemberRow, MessageRow, POV, PovRow, msg, request},
+    shown::Shown,
 };
 
 /// Who a message is rendered for.
@@ -149,29 +149,29 @@ impl Chat {
             .collect()
         };
 
-        let mut user_ids: HashSet<Uuid> = HashSet::new();
+        let mut people: HashSet<(Uuid, Uuid)> = HashSet::new();
         let mut stamp_ids: HashSet<Uuid> = HashSet::new();
         let mut call_ids: HashSet<Uuid> = HashSet::new();
         let mut pov_ids: HashSet<Uuid> = HashSet::new();
         for row in rows.iter().chain(replied.values()) {
-            user_ids.extend(row.sender_id);
+            people.extend(row.sender_id.map(|id| (row.conversation_id, id)));
             if row.is_deleted() {
                 continue;
             }
             stamp_ids.extend(row.stamp_id);
         }
         for row in rows.iter().filter(|row| !row.is_deleted()) {
-            user_ids.extend(row.mentions().iter().map(|mention| mention.user_id));
-            if let Some(system) = row.system() {
-                user_ids.extend(system.actor_id);
-                user_ids.extend(system.target_ids);
-            }
+            let mentioned = row.mentions().into_iter().map(|mention| mention.user_id);
+            let told_of =
+                row.system().into_iter().flat_map(|system| system.actor_id.into_iter().chain(system.target_ids));
+            people.extend(mentioned.chain(told_of).map(|id| (row.conversation_id, id)));
             call_ids.extend(row.call_id);
             pov_ids.extend(row.pov_request_id);
         }
 
-        let users = tokuly_identity::summaries(core, &user_ids.into_iter().collect::<Vec<_>>()).await?;
-        let stamps = tokuly_stamp::stamp_refs(core, &view.shown_to, &stamp_ids.into_iter().collect::<Vec<_>>()).await?;
+        let shown = self.shown(people).await?;
+        let shown_to = shown.copy_for(rows[0].conversation_id, &view.shown_to);
+        let stamps = tokuly_stamp::stamp_refs(core, shown_to, &stamp_ids.into_iter().collect::<Vec<_>>()).await?;
         let calls: HashMap<Uuid, CallRow> = if call_ids.is_empty() {
             HashMap::new()
         } else {
@@ -256,7 +256,8 @@ impl Chat {
 
         let mut messages = Vec::with_capacity(rows.len());
         for row in rows {
-            let sender = row.sender_id.map(|id| users::pick(&users, id));
+            let person = |id: Uuid| shown.person(row.conversation_id, id);
+            let sender = row.sender_id.map(person);
             let mut message = pb::Message {
                 id: row.id.to_string(),
                 conversation_id: row.conversation_id.to_string(),
@@ -289,7 +290,7 @@ impl Chat {
                 .mentions()
                 .into_iter()
                 .map(|mention| pb::Mention {
-                    user: users::pick(&users, mention.user_id).into(),
+                    user: person(mention.user_id).into(),
                     handle: mention.handle,
                     ..Default::default()
                 })
@@ -304,14 +305,14 @@ impl Chat {
             message.link_preview =
                 row.link_preview.clone().and_then(|value| serde_json::from_value::<LinkPreview>(value).ok()).into();
             message.reply_to =
-                row.reply_to_id.map(|id| reply_reference(core, id, replied.get(&id), view, &users, &stamps)).into();
+                row.reply_to_id.map(|id| reply_reference(core, id, replied.get(&id), view, &shown, &stamps)).into();
             message.forwarded = row.forwarded;
             message.system = row
                 .system()
                 .map(|system| pb::SystemEvent {
                     r#type: system.r#type.into(),
-                    actor: system.actor_id.map(|id| users::pick(&users, id)).into(),
-                    targets: system.target_ids.iter().map(|id| users::pick(&users, *id)).collect(),
+                    actor: system.actor_id.map(person).into(),
+                    targets: system.target_ids.iter().copied().map(person).collect(),
                     text: system.text,
                     message_id: system.message_id.map(|id| id.to_string()).unwrap_or_default(),
                     notice: system
@@ -391,7 +392,7 @@ fn reply_reference(
     message_id: Uuid,
     answered: Option<&MessageRow>,
     view: &View,
-    users: &HashMap<Uuid, UserSummary>,
+    shown: &Shown,
     stamps: &HashMap<Uuid, StampRef>,
 ) -> pb::ReplyReference {
     let unavailable =
@@ -403,7 +404,7 @@ fn reply_reference(
     pb::ReplyReference {
         message_id: message_id.to_string(),
         seq: answered.seq,
-        sender: answered.sender_id.map(|id| users::pick(users, id)).into(),
+        sender: answered.sender_id.map(|id| shown.person(answered.conversation_id, id)).into(),
         kind: i32::from(answered.kind).into(),
         text: excerpt(&answered.text, content::REPLY_SNIPPET_CHARS),
         thumbnail_url: thumbnail_of(core, answered, stamps).unwrap_or_default(),

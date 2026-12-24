@@ -70,6 +70,26 @@ describe("UserName", () => {
   });
 });
 
+describe("a persona of an anonymous group", () => {
+  const persona = {
+    ...aoi,
+    id: "p1",
+    handle: "",
+    displayName: "のんびりギツネ",
+    verified: false,
+    persona: { emoji: "🦊", color: 3 } as never,
+  };
+
+  it("is its emoji and name, and links nowhere", () => {
+    const out = html(<UserRow user={persona} detail="3日前" />);
+    expect(out).toContain("🦊");
+    expect(out).toContain("のんびりギツネ");
+    expect(out).toContain("3日前");
+    expect(out).not.toContain("<a");
+    expect(out).not.toContain("@");
+  });
+});
+
 describe("UserFace and UserRow", () => {
   it("links the face, labelled with the name when it stands alone", () => {
     expect(html(<UserFace user={aoi} />)).toContain('aria-label="あおい"');

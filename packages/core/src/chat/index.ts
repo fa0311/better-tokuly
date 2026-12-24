@@ -92,6 +92,7 @@ export {
   isGroup,
   isListed,
   isMuted,
+  isOpen,
   isSecret,
   isUserContent,
   joinedParticipants,
@@ -129,7 +130,8 @@ export {
   hitCount,
   searchAllQuery,
 } from "./search";
-export { chatTimes, mentionAt, playTime, type Token, tokenize } from "./text";
+export { isAnonymous, mentionNameOf, seesMembers, viewerIdIn, viewerIn } from "./shown";
+export { chatTimes, mentionAt, playTime, type Token, tokenize, tokenizeMessage } from "./text";
 export {
   buildRows,
   isBubble,

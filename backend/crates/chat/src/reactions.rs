@@ -2,7 +2,6 @@
 use std::time::Duration;
 
 use tokuly_core::{outbound, prelude::*};
-use tokuly_identity::users;
 use tokuly_proto::{chat as pb, common::PageInfo};
 use tokuly_social::graph;
 
@@ -62,7 +61,7 @@ impl Chat {
             conversation_id: row.conversation_id.to_string(),
             message_id: row.id.to_string(),
             emoji: emoji.to_owned(),
-            user_id: user_id.to_string(),
+            user_id: self.shown_in(row.conversation_id, &[user_id]).await?.id(row.conversation_id, user_id),
             added,
             count: count as i32,
             ..Default::default()
@@ -139,7 +138,7 @@ impl Chat {
         if self.present_users(row.conversation_id).await.unwrap_or_default().contains(&author) {
             return Ok(());
         }
-        if graph::is_blocked_either(core, author, reactor).await? {
+        if !access.conv.is_anonymous() && graph::is_blocked_either(core, author, reactor).await? {
             return Ok(());
         }
         // Once per person and message: a reaction switched off and on again
@@ -150,12 +149,14 @@ impl Chat {
         if core.cache.exists(&told).await? {
             return Ok(());
         }
-        let recently = format!("chat:reaction-pair:{}:{}", author.simple(), reactor.simple());
+        let summary = self.shown_person(row.conversation_id, reactor).await?;
+        // By who they are there: an anonymous reaction that stays unnoticed
+        // because a friend's came a minute ago would be that friend's.
+        let recently = format!("chat:reaction-pair:{}:{}", author.simple(), summary.id);
         if !core.cache.set_nx(&recently, "1", REACTION_PAIR_WINDOW).await? {
             return Ok(());
         }
         core.cache.set_nx(&told, "1", REACTION_NOTICE_WINDOW).await?;
-        let summary = tokuly_identity::summary(core, reactor).await?;
         outbound::notify(&core.db, &notices::reaction(author, &summary, reactor, &access.conv, row, emoji)).await
     }
 
@@ -190,17 +191,19 @@ impl Chat {
         emoji: &str,
         page: &Page,
     ) -> AppResult<(Vec<pb::Reaction>, PageInfo)> {
-        self.message_access(user_id, message_id).await?;
+        let (access, _) = self.message_access(user_id, message_id).await?;
+        // The client can read the cursor: it has the ID the person is shown with.
         let cursor: Option<(Time, Uuid, String)> = page.decode()?;
         let (before_at, before_user, before_emoji) = match cursor {
             Some((at, user, emoji)) => (Some(at), Some(user), Some(emoji)),
             None => (None, None, None),
         };
-        let mut rows: Vec<(Uuid, String, Time)> = sqlx::query_as(
-            "SELECT user_id, emoji, created_at FROM chat_reactions
-             WHERE message_id = $1 AND ($2 = '' OR emoji = $2)
-               AND ($3::timestamptz IS NULL OR (created_at, user_id, emoji) < ($3, $4, $5))
-             ORDER BY created_at DESC, user_id DESC, emoji DESC
+        let mut rows: Vec<(Uuid, String, Time, Uuid)> = sqlx::query_as(
+            "SELECT r.user_id, r.emoji, r.created_at, COALESCE(p.id, r.user_id) AS shown_id FROM chat_reactions r
+             LEFT JOIN chat_personas p ON p.conversation_id = $7 AND p.user_id = r.user_id
+             WHERE r.message_id = $1 AND ($2 = '' OR r.emoji = $2)
+               AND ($3::timestamptz IS NULL OR (r.created_at, COALESCE(p.id, r.user_id), r.emoji) < ($3, $4, $5))
+             ORDER BY r.created_at DESC, shown_id DESC, r.emoji DESC
              LIMIT $6",
         )
         .bind(message_id)
@@ -209,15 +212,15 @@ impl Chat {
         .bind(before_user)
         .bind(before_emoji)
         .bind(page.fetch())
+        .bind(access.conv.id)
         .fetch_all(&self.core.db)
         .await?;
-        let info = page.finish(&mut rows, |(user, emoji, at)| (*at, *user, emoji.clone()));
-        let summaries =
-            tokuly_identity::summaries(&self.core, &rows.iter().map(|(user, _, _)| *user).collect::<Vec<_>>()).await?;
+        let info = page.finish(&mut rows, |(_, emoji, at, shown_id)| (*at, *shown_id, emoji.clone()));
+        let shown = self.shown_in(access.conv.id, &rows.iter().map(|(user, ..)| *user).collect::<Vec<_>>()).await?;
         let reactions = rows
             .into_iter()
-            .map(|(user, emoji, at)| pb::Reaction {
-                user: users::pick(&summaries, user).into(),
+            .map(|(user, emoji, at, _)| pb::Reaction {
+                user: shown.person(access.conv.id, user).into(),
                 emoji,
                 created_at: ts(at),
                 ..Default::default()
@@ -237,6 +240,7 @@ impl Chat {
         ensure!(pinnable, precondition, "MESSAGE_NOT_PINNABLE", "this message cannot be pinned");
         self.ensure_accepted(&access)?;
         self.ensure_writable(&access).await?;
+        self.ensure_may_post(&access)?;
         // Every pin adds a line to the conversation.
         self.core.cache.rate_limit(&format!("chat-pin:{user_id}"), 30, Duration::from_secs(60)).await?;
 
@@ -281,6 +285,7 @@ impl Chat {
     pub(crate) async fn unpin_message(&self, user_id: Uuid, message_id: Uuid) -> AppResult<(Access, MessageRow)> {
         let (access, row) = self.message_access(user_id, message_id).await?;
         self.ensure_accepted(&access)?;
+        self.ensure_may_post(&access)?;
         let unpinned = sqlx::query("DELETE FROM chat_pins WHERE message_id = $1")
             .bind(message_id)
             .execute(&self.core.db)

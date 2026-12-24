@@ -18,6 +18,9 @@ export const groupNameRule = textRule({
   pattern: NO_CONTROLS,
 });
 
+/** What somebody writes to whoever lets them into an anonymous group (`invites.rs`). */
+export const JOIN_MESSAGE_MAX = 200;
+
 export const POV_NOTE_MAX = 200;
 
 /** The few words with a request for a photo of now (`pov.rs`). */

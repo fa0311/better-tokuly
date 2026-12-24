@@ -23,6 +23,7 @@ use crate::{
     reach::{self, Talk},
     render::View,
     send::{Draft, Posted},
+    shown,
 };
 
 /// Conversations a user may pin to the top of their list.
@@ -68,7 +69,7 @@ pub async fn direct_members(core: &Core, conversation_id: Uuid) -> AppResult<Opt
 /// A condition on `m` and `c`: the conversation is in one of the member's
 /// lists. Direct conversations nobody wrote in yet are not listed; a secret
 /// talk is, from the invitation on.
-pub(crate) const LISTED: &str = "m.hidden_at IS NULL AND (c.kind IN (2, 3) OR c.last_seq > 0)";
+pub(crate) const LISTED: &str = "m.hidden_at IS NULL AND (c.kind IN (2, 3, 4) OR c.last_seq > 0)";
 
 /// Position of a conversation in a user's list: pinned first, then by
 /// latest activity.
@@ -76,16 +77,22 @@ pub(crate) const LISTED: &str = "m.hidden_at IS NULL AND (c.kind IN (2, 3) OR c.
 struct ListCursor(i32, Time, Uuid);
 
 /// Position of a member in the member list: owner, admins, then by join time.
+/// The client can read it, so it names a member by the ID they are shown with,
+/// and in an anonymous group no time: the order there means nothing.
 #[derive(serde::Serialize, serde::Deserialize)]
-struct MemberCursor(i16, Time, Uuid);
+struct MemberCursor(i16, Option<Time>, Uuid);
 
-/// What an update of a group changes about joining it by an invite.
+/// What an update of a group changes about joining it and about its members.
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Joining {
+pub(crate) struct Settings {
     /// Joiners wait for a manager's approval.
     pub approval: Option<bool>,
     /// Every member may make invites.
     pub members_can_invite: Option<bool>,
+    /// Anonymous groups: only the managers post.
+    pub only_managers_post: Option<bool>,
+    /// Anonymous groups: the members are counted, not listed.
+    pub members_hidden: Option<bool>,
 }
 
 impl Chat {
@@ -211,6 +218,7 @@ impl Chat {
         name: &str,
         member_ids: &[Uuid],
         icon_asset_id: &str,
+        anonymous: bool,
     ) -> AppResult<Access> {
         let core = &self.core;
         let name = content::validate_group_name(name)?;
@@ -220,7 +228,14 @@ impl Chat {
                 others.push(*id);
             }
         }
-        ensure!(!others.is_empty(), invalid, "NO_MEMBERS", "a group needs at least one other member");
+        // Whoever is brought in is known to who brought them.
+        ensure!(
+            !anonymous || others.is_empty(),
+            precondition,
+            "NOT_IN_ANONYMOUS_GROUP",
+            "people join these themselves"
+        );
+        ensure!(anonymous || !others.is_empty(), invalid, "NO_MEMBERS", "a group needs at least one other member");
         ensure!(
             others.len() < self.cfg.max_group_members as usize,
             invalid,
@@ -234,6 +249,7 @@ impl Chat {
             .rate_limit(&format!("chat-group-create:{user_id}"), 20, std::time::Duration::from_secs(3600))
             .await?;
         let creator = tokuly_identity::summary(core, user_id).await?;
+        let group_kind = if anonymous { kind::ANONYMOUS } else { kind::GROUP };
 
         let conversation_id = new_id();
         let mut tx = core.db.begin().await?;
@@ -242,7 +258,7 @@ impl Chat {
              VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING {CONV}"
         )))
         .bind(conversation_id)
-        .bind(kind::GROUP)
+        .bind(group_kind)
         .bind(&name)
         .bind(icon.as_ref().map(|(image, _)| image))
         .bind(icon.as_ref().map(|(_, asset_id)| *asset_id))
@@ -259,6 +275,9 @@ impl Chat {
             .bind(role::OWNER)
             .execute(&mut *tx)
             .await?;
+        if anonymous {
+            shown::ensure_persona_tx(&mut tx, conversation_id, user_id).await?;
+        }
         sqlx::query("INSERT INTO chat_members (conversation_id, user_id, role, added_by) SELECT $1, member, $3, $4 FROM unnest($2::uuid[]) AS member")
             .bind(conversation_id)
             .bind(&others)
@@ -277,7 +296,7 @@ impl Chat {
             CONVERSATION_CREATED,
             Key::of("conversation", conversation_id),
             Some(user_id),
-            &ConversationCreated { conversation_id, kind: i32::from(kind::GROUP), member_ids },
+            &ConversationCreated { conversation_id, kind: i32::from(group_kind), member_ids },
         )
         .await?;
         for other in &others {
@@ -304,12 +323,19 @@ impl Chat {
         conversation_id: Uuid,
         name: Option<&str>,
         icon_asset_id: Option<&str>,
-        joining: Joining,
+        settings: Settings,
     ) -> AppResult<Access> {
         let access = self.access(user_id, conversation_id).await?;
         ensure_group(&access.conv)?;
         if !access.me.manages() {
             return Err(not_allowed());
+        }
+        if settings.only_managers_post.is_some() || settings.members_hidden.is_some() {
+            shown::ensure_anonymous(&access.conv)?;
+        }
+        if settings.members_can_invite == Some(true) {
+            // An invite shows its maker to the managers, and ends with them.
+            shown::ensure_not_anonymous(&access.conv)?;
         }
         let name = name.map(content::validate_group_name).transpose()?;
         let icon = match icon_asset_id {
@@ -361,21 +387,32 @@ impl Chat {
                 announcements.push(self.post(&mut tx, &mut current, Draft::system(payload)).await?);
             }
         }
-        // How people join is the managers' matter: no line in the conversation.
-        let approval = joining.approval.unwrap_or(conv.join_approval);
-        let members_can_invite = joining.members_can_invite.unwrap_or(conv.members_can_invite);
-        let joining_changed = (approval, members_can_invite) != (conv.join_approval, conv.members_can_invite);
-        if joining_changed {
-            sqlx::query("UPDATE chat_conversations SET join_approval = $2, members_can_invite = $3 WHERE id = $1")
-                .bind(conversation_id)
-                .bind(approval)
-                .bind(members_can_invite)
-                .execute(&mut *tx)
-                .await?;
+        // How people join, and what they see and do, shows itself: no line in the conversation.
+        let before = (conv.join_approval, conv.members_can_invite, conv.only_managers_post, conv.members_hidden);
+        let after = (
+            settings.approval.unwrap_or(before.0),
+            settings.members_can_invite.unwrap_or(before.1),
+            settings.only_managers_post.unwrap_or(before.2),
+            settings.members_hidden.unwrap_or(before.3),
+        );
+        let settings_changed = before != after;
+        if settings_changed {
+            sqlx::query(
+                "UPDATE chat_conversations SET join_approval = $2, members_can_invite = $3, only_managers_post = $4,
+                        members_hidden = $5
+                 WHERE id = $1",
+            )
+            .bind(conversation_id)
+            .bind(after.0)
+            .bind(after.1)
+            .bind(after.2)
+            .bind(after.3)
+            .execute(&mut *tx)
+            .await?;
             invites::end_unentitled_tx(&mut tx, conversation_id).await?;
         }
         tx.commit().await?;
-        if !announcements.is_empty() || joining_changed {
+        if !announcements.is_empty() || settings_changed {
             self.push_conversation_shared(conversation_id).await;
             for posted in &announcements {
                 self.announce(posted).await;
@@ -423,16 +460,22 @@ impl Chat {
         }
         let core = &self.core;
         let ids: Vec<Uuid> = convs.iter().map(|conv| conv.id).collect();
-        let group_ids: Vec<Uuid> = convs.iter().filter(|conv| conv.is_group()).map(|conv| conv.id).collect();
+        let group_ids: Vec<Uuid> =
+            convs.iter().filter(|conv| conv.is_group() && !conv.members_hidden).map(|conv| conv.id).collect();
 
         // Who to show: both sides of a direct conversation, the longest
-        // standing members of a group.
+        // standing members of a group; of an anonymous one any few, and
+        // nobody where only their number is shown.
         let mut preview: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
         if !group_ids.is_empty() {
             let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
                 "SELECT conversation_id, user_id FROM (
-                     SELECT conversation_id, user_id, row_number() OVER (PARTITION BY conversation_id ORDER BY joined_at, user_id) AS position
-                     FROM chat_members WHERE conversation_id = ANY($1)
+                     SELECT m.conversation_id, m.user_id, row_number() OVER (
+                         PARTITION BY m.conversation_id
+                         ORDER BY CASE WHEN p.id IS NULL THEN m.joined_at END, COALESCE(p.id, m.user_id)) AS position
+                     FROM chat_members m
+                     LEFT JOIN chat_personas p ON p.conversation_id = m.conversation_id AND p.user_id = m.user_id
+                     WHERE m.conversation_id = ANY($1)
                  ) ranked
                  WHERE position <= $2 ORDER BY conversation_id, position",
             )
@@ -449,8 +492,9 @@ impl Chat {
                 preview.insert(conv.id, vec![lo, hi]);
             }
         }
-        let user_ids: Vec<Uuid> = preview.values().flatten().copied().collect::<HashSet<_>>().into_iter().collect();
-        let summaries = tokuly_identity::summaries(core, &user_ids).await?;
+        let previewed = preview.iter().flat_map(|(conv, ids)| ids.iter().map(|id| (*conv, *id)));
+        let viewer_there = viewer.into_iter().flat_map(|(viewer_id, _)| ids.iter().map(move |conv| (*conv, viewer_id)));
+        let shown = self.shown(previewed.chain(viewer_there).collect()).await?;
 
         let live_calls: HashMap<Uuid, Uuid> = sqlx::query_as::<_, (Uuid, Uuid)>(
             "SELECT conversation_id, id FROM chat_calls WHERE conversation_id = ANY($1) AND state <> 3",
@@ -556,7 +600,7 @@ impl Chat {
         for conv in convs {
             let members = preview
                 .get(&conv.id)
-                .map(|ids| ids.iter().map(|id| users::pick(&summaries, *id)).collect())
+                .map(|ids| ids.iter().map(|id| shown.person(conv.id, *id)).collect())
                 .unwrap_or_default();
             let viewer_state = viewer.and_then(|(_, members)| members.get(&conv.id)).map(|me| {
                 let other = conv.other_of(me.user_id).filter(|_| conv.is_direct());
@@ -588,6 +632,7 @@ impl Chat {
                     marked_unread: me.marked_unread,
                     version: me.state_version,
                     reach: other.map(|id| reach.get(&id).cloned().unwrap_or_default()).into(),
+                    shown_as: conv.is_anonymous().then(|| shown.person(conv.id, me.user_id)).into(),
                     ..Default::default()
                 }
             });
@@ -606,6 +651,8 @@ impl Chat {
                 join_approval: conv.join_approval,
                 members_can_invite: conv.members_can_invite,
                 disappear_after_seconds: conv.disappear_after_seconds,
+                only_managers_post: conv.only_managers_post,
+                members_hidden: conv.members_hidden,
                 bot_member: with_bot.contains(&conv.id),
                 active_call_id: live_calls.get(&conv.id).map(|id| id.to_string()).unwrap_or_default(),
                 viewer: viewer_state.into(),
@@ -615,8 +662,18 @@ impl Chat {
         Ok(rendered)
     }
 
-    /// Read cursors of the members who accepted a conversation.
-    pub(crate) async fn read_cursors(&self, conversation_id: Uuid) -> AppResult<Vec<pb::ReadCursor>> {
+    /// Read cursors of the members who accepted a conversation; in an
+    /// anonymous group the caller's own alone.
+    pub(crate) async fn read_cursors(&self, access: &Access) -> AppResult<Vec<pb::ReadCursor>> {
+        let conversation_id = access.conv.id;
+        if access.conv.is_anonymous() {
+            return Ok(vec![pb::ReadCursor {
+                user_id: self.shown_person(conversation_id, access.me.user_id).await?.id,
+                read_seq: access.me.read_seq,
+                read_at: opt_ts(access.me.read_at),
+                ..Default::default()
+            }]);
+        }
         let rows: Vec<(Uuid, i64, Option<Time>)> = sqlx::query_as(
             "SELECT user_id, read_seq, read_at FROM chat_members WHERE conversation_id = $1 AND request_state = $2 ORDER BY joined_at, user_id LIMIT 100",
         )
@@ -682,17 +739,35 @@ impl Chat {
         conversation_id: Uuid,
         page: &Page,
     ) -> AppResult<(Vec<pb::Member>, tokuly_proto::common::PageInfo)> {
-        self.access(user_id, conversation_id).await?;
+        let access = self.access(user_id, conversation_id).await?;
+        ensure!(
+            !access.conv.members_hidden || access.me.manages(),
+            denied,
+            "MEMBERS_HIDDEN",
+            "this group shows its members to the owner and admins only"
+        );
         let cursor: Option<MemberCursor> = page.decode()?;
         let (after_role, after_joined, after_id) = match cursor {
-            Some(MemberCursor(role, joined, id)) => (Some(role), Some(joined), Some(id)),
+            Some(MemberCursor(role, joined, id)) => (Some(role), joined, Some(id)),
             None => (None, None, None),
         };
-        let mut rows: Vec<MemberRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {MEMBER} FROM chat_members m
+        #[derive(sqlx::FromRow)]
+        struct Listed {
+            #[sqlx(flatten)]
+            member: MemberRow,
+            shown_id: Uuid,
+        }
+        // An anonymous group goes by the personas' IDs, which are random. Its
+        // times are all the same here, so that no cursor tells one.
+        let (shown_id, joined_at) =
+            if access.conv.is_anonymous() { ("p.id", "'epoch'::timestamptz") } else { ("m.user_id", "m.joined_at") };
+        let mut rows: Vec<Listed> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {MEMBER}, {shown_id} AS shown_id FROM chat_members m
+             LEFT JOIN chat_personas p ON p.conversation_id = m.conversation_id AND p.user_id = m.user_id
              WHERE m.conversation_id = $1
-               AND ($2::smallint IS NULL OR (-m.role, m.joined_at, m.user_id) > (-$2, $3, $4))
-             ORDER BY m.role DESC, m.joined_at, m.user_id
+               AND ($2::smallint IS NULL
+                    OR (-m.role, {joined_at}, {shown_id}) > (-$2, COALESCE($3, 'epoch'::timestamptz), $4))
+             ORDER BY m.role DESC, {joined_at}, {shown_id}
              LIMIT $5"
         )))
         .bind(conversation_id)
@@ -702,20 +777,31 @@ impl Chat {
         .bind(page.fetch())
         .fetch_all(&self.core.db)
         .await?;
-        let info = page.finish(&mut rows, |row| MemberCursor(row.role, row.joined_at, row.user_id));
-        Ok((self.members_to_proto(&rows).await?, info))
+        let anonymous = access.conv.is_anonymous();
+        let info = page.finish(&mut rows, |row| {
+            MemberCursor(row.member.role, (!anonymous).then_some(row.member.joined_at), row.shown_id)
+        });
+        let rows: Vec<MemberRow> = rows.into_iter().map(|row| row.member).collect();
+        Ok((self.members_to_proto(&access.conv, &rows).await?, info))
     }
 
-    pub(crate) async fn members_to_proto(&self, rows: &[MemberRow]) -> AppResult<Vec<pb::Member>> {
-        let summaries =
-            tokuly_identity::summaries(&self.core, &rows.iter().map(|row| row.user_id).collect::<Vec<_>>()).await?;
+    /// Members of one conversation. When somebody joined an anonymous group,
+    /// and by whom they were let in, is not told: it would say who they are to
+    /// whoever sent them the link.
+    pub(crate) async fn members_to_proto(
+        &self,
+        conv: &ConversationRow,
+        rows: &[MemberRow],
+    ) -> AppResult<Vec<pb::Member>> {
+        let shown = self.shown_in(conv.id, &rows.iter().map(|row| row.user_id).collect::<Vec<_>>()).await?;
+        let known = !conv.is_anonymous();
         Ok(rows
             .iter()
             .map(|row| pb::Member {
-                user: users::pick(&summaries, row.user_id).into(),
+                user: shown.person(conv.id, row.user_id).into(),
                 role: i32::from(row.role).into(),
-                joined_at: ts(row.joined_at),
-                added_by_id: row.added_by.map(|id| id.to_string()).unwrap_or_default(),
+                joined_at: opt_ts(known.then_some(row.joined_at)),
+                added_by_id: row.added_by.filter(|_| known).map(|id| id.to_string()).unwrap_or_default(),
                 ..Default::default()
             })
             .collect())

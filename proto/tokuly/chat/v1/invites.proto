@@ -17,7 +17,9 @@ service GroupInviteService {
   // them join without being anyone's friend. For the owner and admins, and for
   // every member where the group says so (`Conversation.members_can_invite`).
   // An invite is its creator's word: it ends for good when they leave the group
-  // or may no longer invite. A secret talk has no invites (NOT_A_GROUP).
+  // or may no longer invite. In an anonymous group it is the group's: only the
+  // owner and admins make one, nobody is told who did, and it works on when
+  // they leave. A secret talk has no invites (NOT_A_GROUP).
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, EXPIRY_INVALID,
   // MAX_USES_INVALID, TOO_MANY_INVITES, RATE_LIMITED, ASSET_BEING_CHECKED (the
   // group's picture cannot be shown to everyone, or not yet; the page of an
@@ -40,14 +42,17 @@ service GroupInviteService {
   rpc ResetGroupInvite(ResetGroupInviteRequest) returns (ResetGroupInviteResponse);
   // Who joined by an invite, latest first; also of one that ended. Owner and
   // admins only.
-  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, INVITE_INVALID.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, INVITE_INVALID,
+  // NOT_IN_ANONYMOUS_GROUP (whoever sent a link to one person would learn who
+  // they are).
   rpc ListGroupInviteUses(ListGroupInviteUsesRequest) returns (ListGroupInviteUsesResponse);
   // What an invite leads to, before joining: the group's name, picture and
   // size, and where the caller stands. No members, no messages, not who made
   // it. Needs no account.
   // Errors: INVITE_INVALID (the code is unknown, expired, used up or revoked;
   // also when the caller is in a block with one of the group's managers or the
-  // invite's creator, or a member's `group_joins_from` keeps them out),
+  // invite's creator, or a member's `group_joins_from` keeps them out; an
+  // anonymous group refuses nobody for either),
   // TOO_MANY_MEMBERS (the group is full),
   // TOO_MANY_JOIN_REQUESTS (too many people wait for its managers' approval),
   // REMOVED_FROM_GROUP (a manager removed the caller), RATE_LIMITED.
@@ -91,6 +96,7 @@ message GroupInvite {
   string code = 3;
   // The link to share, on this server: `/join/group/<code>`.
   string url = 4;
+  // Unset in an anonymous group.
   tokuly.common.v1.UserSummary creator = 5;
   // Unset: it does not expire.
   google.protobuf.Timestamp expires_at = 6;
@@ -211,6 +217,8 @@ message PreviewGroupInviteResponse {
   GroupInviteStanding standing = 5;
   // Set for a member only: the conversation to open.
   string conversation_id = 6;
+  // Joining makes the caller a persona: say so before they do.
+  bool anonymous = 7;
 }
 
 message JoinGroupByInviteRequest {
@@ -220,6 +228,12 @@ message JoinGroupByInviteRequest {
       max_len: 64
     },
     (tokuly.common.v1.reason) = "INVITE_INVALID"
+  ];
+  // What the caller wants to say to whoever approves them; kept until they are
+  // answered, and only where joiners wait for approval in an anonymous group.
+  string message = 2 [
+    (buf.validate.field).string.max_len = 200,
+    (tokuly.common.v1.reason) = "TEXT_TOO_LONG"
   ];
 }
 
@@ -246,6 +260,8 @@ message CancelGroupJoinRequestResponse {}
 message GroupJoinRequest {
   tokuly.common.v1.UserSummary user = 1;
   google.protobuf.Timestamp created_at = 2;
+  // What they wrote when they asked (JoinGroupByInviteRequest.message).
+  string message = 3;
 }
 
 message ListGroupJoinRequestsRequest {

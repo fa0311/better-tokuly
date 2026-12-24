@@ -1,6 +1,6 @@
 import type { chat } from "@tokuly/api";
 import { chatAdds } from "@tokuly/core/actions";
-import { isGroup, peerOf } from "@tokuly/core/chat";
+import { isAnonymous, isGroup, peerOf } from "@tokuly/core/chat";
 import type { SheetAction } from "#/components/action-sheet";
 import { useSlotActions } from "#/features/engagement/action-tiles";
 import { useFriendsById } from "#/features/map/data";
@@ -17,10 +17,12 @@ export function useChatAdds(
 ): SheetAction[] {
   const peer = peerOf(conversation, myId);
   const friend = useFriendsById()[peer?.id ?? ""];
-  const slots = isGroup(conversation)
-    ? chatAdds({ conversationId: conversation.id, open }, "app")
-    : friend?.user
-      ? chatAdds({ friend: friend.user }, "app")
-      : [];
+  const slots = isAnonymous(conversation)
+    ? []
+    : isGroup(conversation)
+      ? chatAdds({ conversationId: conversation.id, open }, "app")
+      : friend?.user
+        ? chatAdds({ friend: friend.user }, "app")
+        : [];
   return useSlotActions(slots, {});
 }

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
-import { isBubble, isPassing, type PendingState, tokenize } from "@tokuly/core/chat";
+import { isBubble, isPassing, type PendingState, tokenizeMessage } from "@tokuly/core/chat";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
 import * as WebBrowser from "expo-web-browser";
@@ -40,11 +40,7 @@ const STAMP_SIZE = 140;
  * its own screen), mentions stand out, custom emoji are drawn.
  */
 function MessageText({ message, mine }: { message: chat.Message; mine: boolean }) {
-  const tokens = tokenize(
-    message.text,
-    message.mentions.map((mention) => mention.handle),
-    message.mentionsEveryone,
-  );
+  const tokens = tokenizeMessage(message);
   const big = message.bigEmojiCount > 0;
   const withEmoji = useEmojiText();
   return (

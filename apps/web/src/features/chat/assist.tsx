@@ -221,11 +221,14 @@ export function AssistButton({
   conversationId,
   draft,
   lastSeq,
+  suggests = true,
   onRewritten,
 }: {
   conversationId: string;
   draft: string;
   lastSeq: bigint;
+  /** Reply ideas can be asked for here: the AI is given what the others wrote. */
+  suggests?: boolean;
   onRewritten(text: string, original: string): void;
 }) {
   const { t } = useTranslation("chat");
@@ -265,7 +268,9 @@ export function AssistButton({
         label: t(`assist.tone.${key}`),
         onSelect: () => rewrite(tone),
       }))
-    : [{ label: t("assist.suggest"), icon: <Sparkles />, onSelect: suggest }];
+    : suggests
+      ? [{ label: t("assist.suggest"), icon: <Sparkles />, onSelect: suggest }]
+      : [];
 
   return (
     <Menu
@@ -275,10 +280,10 @@ export function AssistButton({
       trigger={
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || actions.length === 0}
           aria-label={text ? t("assist.rewrite") : t("assist.title")}
           title={text ? t("assist.rewrite") : t("assist.title")}
-          className="grid size-10 shrink-0 place-items-center rounded-full text-brand hover:bg-surface-2"
+          className="grid size-10 shrink-0 place-items-center rounded-full text-brand hover:bg-surface-2 disabled:text-ink-faint"
         >
           {busy ? <Spinner className="size-5" /> : <Sparkles className="size-5" />}
         </button>

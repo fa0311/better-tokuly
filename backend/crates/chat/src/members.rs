@@ -18,6 +18,7 @@ use crate::{
     model::{ConversationRow, MEMBER, MemberRow, PovRow, SystemPayload, role},
     notices,
     send::{Draft, Posted},
+    shown,
 };
 
 fn member_not_found() -> AppError {
@@ -40,7 +41,7 @@ pub(crate) struct Departure {
 }
 
 impl Chat {
-    /// Adds friends of `user_id` to a group; returns the members actually added.
+    /// Adds friends of `user_id` to a group, not to an anonymous one; returns the members actually added.
     pub(crate) async fn add_members(
         &self,
         user_id: Uuid,
@@ -50,6 +51,8 @@ impl Chat {
         let core = &self.core;
         let access = self.access(user_id, conversation_id).await?;
         ensure_group(&access.conv)?;
+        // Whoever is brought in is known to who brought them.
+        shown::ensure_not_anonymous(&access.conv)?;
         self.ensure_accepted(&access)?;
         let mut wanted: Vec<Uuid> = Vec::new();
         for id in user_ids {
@@ -165,7 +168,7 @@ impl Chat {
         for posted in &posted {
             self.announce(posted).await;
         }
-        let added = self.members_to_proto(&rows).await?;
+        let added = self.members_to_proto(&access.conv, &rows).await?;
         Ok((self.access(user_id, conversation_id).await?, added))
     }
 
@@ -216,7 +219,9 @@ impl Chat {
                 .targets([user_id]),
             None => SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_MEMBER_LEFT, Some(user_id)),
         };
-        departure.posted.push(self.post(tx, conv, Draft::system(payload)).await?);
+        if conv.tells_of_members() {
+            departure.posted.push(self.post(tx, conv, Draft::system(payload)).await?);
+        }
 
         if member.role == role::OWNER {
             // The group goes to the longest standing admin, or else the
@@ -236,7 +241,9 @@ impl Chat {
             if let Some(heir) = heir {
                 let payload =
                     SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_OWNER_CHANGED, None).targets([heir]);
-                departure.posted.push(self.post(tx, conv, Draft::system(payload)).await?);
+                if conv.tells_of_members() {
+                    departure.posted.push(self.post(tx, conv, Draft::system(payload)).await?);
+                }
                 departure.new_owner = Some(heir);
             }
         }
@@ -271,6 +278,7 @@ impl Chat {
     pub(crate) async fn remove_member(&self, user_id: Uuid, conversation_id: Uuid, target: Uuid) -> AppResult<Access> {
         let access = self.access(user_id, conversation_id).await?;
         ensure_group(&access.conv)?;
+        let target = self.account_of(&access.conv, target).await?;
         ensure!(target != user_id, invalid, "CANNOT_REMOVE_SELF", "leave the group instead of removing yourself");
 
         let mut tx = self.core.db.begin().await?;
@@ -332,6 +340,7 @@ impl Chat {
             pb::MemberRole::MEMBER_ROLE_OWNER => role::OWNER,
             _ => bail!(invalid, "ROLE_INVALID", "the role must be member, admin or owner"),
         };
+        let target = self.account_of(&access.conv, target).await?;
         ensure!(target != user_id, invalid, "CANNOT_CHANGE_OWN_ROLE", "you cannot change your own role");
         // Every change adds a line to the conversation.
         self.core.cache.rate_limit(&format!("chat-role:{user_id}"), 60, std::time::Duration::from_secs(3600)).await?;
@@ -344,7 +353,8 @@ impl Chat {
         }
         let member = access::member_in_tx(&mut tx, conversation_id, target).await?.ok_or_else(member_not_found)?;
         let mut posted = None;
-        if member.role != new_role {
+        let changed = member.role != new_role;
+        if changed {
             sqlx::query("UPDATE chat_members SET role = $3 WHERE conversation_id = $1 AND user_id = $2")
                 .bind(conversation_id)
                 .bind(target)
@@ -366,17 +376,21 @@ impl Chat {
             };
             invites::end_unentitled_tx(&mut tx, conversation_id).await?;
             let payload = SystemPayload::new(event, Some(user_id)).targets([target]);
-            posted = Some(self.post(&mut tx, &mut conv, Draft::system(payload)).await?);
+            if conv.tells_of_members() {
+                posted = Some(self.post(&mut tx, &mut conv, Draft::system(payload)).await?);
+            }
         }
         let updated = access::member_in_tx(&mut tx, conversation_id, target).await?.ok_or_else(member_not_found)?;
         tx.commit().await?;
-        if let Some(posted) = &posted {
+        if changed {
             // Both roles are part of each one's own view of the conversation.
             self.push_conversation_to(conversation_id, target).await;
             self.push_conversation_to(conversation_id, user_id).await;
+        }
+        if let Some(posted) = &posted {
             self.announce(posted).await;
         }
-        let mut members = self.members_to_proto(std::slice::from_ref(&updated)).await?;
+        let mut members = self.members_to_proto(&conv, std::slice::from_ref(&updated)).await?;
         members.pop().ok_or_else(member_not_found)
     }
 }

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { router } from "expo-router";
-import { ChevronRight, UsersRound } from "lucide-react-native";
+import { ChevronRight, type LucideIcon, UsersRound, VenetianMask } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -35,11 +35,11 @@ function usePeople(query: string) {
 
 /**
  * A new chat: a tap on a friend, or on anyone found by their handle, opens the direct conversation
- * with them at once. A group is a step of its own (`/new-group`).
+ * with them at once. A group is a step of its own (`/new-group`,
+ * `/new-anonymous-group`).
  */
 export function NewChatScreen() {
   const { t } = useTranslation("chat");
-  const { colors } = useTheme();
   const myId = useMe()?.user?.id;
   const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
@@ -87,23 +87,22 @@ export function NewChatScreen() {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="pb-12">
           {!query && (
             <>
-              <Pressable
+              <KindCard
                 testID="new-group-open"
-                accessibilityRole="button"
+                icon={UsersRound}
+                tint="bg-lime"
+                title={t("group.createTitle")}
+                lead={t("group.createLead")}
                 onPress={() => router.push("/new-group")}
-                className="mx-4 my-2 flex-row items-center gap-3 rounded-2xl border-2 border-ink bg-surface px-4 py-3 active:bg-surface-2"
-              >
-                <View className="size-11 items-center justify-center rounded-2xl bg-lime">
-                  <UsersRound size={22} color={INK_ON_BRIGHT} />
-                </View>
-                <View className="min-w-0 flex-1">
-                  <Text className="font-black text-ink">{t("group.createTitle")}</Text>
-                  <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
-                    {t("group.createLead")}
-                  </Text>
-                </View>
-                <ChevronRight size={20} color={colors["ink-faint"]} />
-              </Pressable>
+              />
+              <KindCard
+                testID="new-anonymous-group-open"
+                icon={VenetianMask}
+                tint="bg-sky"
+                title={t("anonymous.createTitle")}
+                lead={t("anonymous.createLead")}
+                onPress={() => router.push("/new-anonymous-group")}
+              />
               <TalkToBotCard />
             </>
           )}
@@ -130,5 +129,43 @@ export function NewChatScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+/** The way to making a kind of group. */
+function KindCard({
+  icon: Icon,
+  tint,
+  title,
+  lead,
+  onPress,
+  testID,
+}: {
+  icon: LucideIcon;
+  tint: string;
+  title: string;
+  lead: string;
+  onPress(): void;
+  testID: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      onPress={onPress}
+      className="mx-4 my-2 flex-row items-center gap-3 rounded-2xl border-2 border-ink bg-surface px-4 py-3 active:bg-surface-2"
+    >
+      <View className={`size-11 items-center justify-center rounded-2xl ${tint}`}>
+        <Icon size={22} color={INK_ON_BRIGHT} />
+      </View>
+      <View className="min-w-0 flex-1">
+        <Text className="font-black text-ink">{title}</Text>
+        <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
+          {lead}
+        </Text>
+      </View>
+      <ChevronRight size={20} color={colors["ink-faint"]} />
+    </Pressable>
   );
 }

@@ -96,7 +96,7 @@ impl MessageService for Chat {
                 has_older: window.has_older,
                 newer_cursor: encode_cursor(&window.newer),
                 has_newer: window.has_newer,
-                read_cursors: self.read_cursors(access.conv.id).await?,
+                read_cursors: self.read_cursors(&access).await?,
                 reached_seq: if window.has_newer { 0 } else { access.conv.last_seq },
                 ..Default::default()
             })
@@ -281,9 +281,8 @@ impl MessageService for Chat {
         request: ServiceRequest<'_, ListReadReceiptsRequest>,
     ) -> ServiceResult<ListReadReceiptsResponse> {
         handle(async {
-            let (_, row) = self.message_access(ctx.user_id()?, parse_id(request.message_id)?).await?;
-            let (receipts, unread_member_count) =
-                self.read_receipts(row.conversation_id, row.seq, row.sender_id).await?;
+            let (access, row) = self.message_access(ctx.user_id()?, parse_id(request.message_id)?).await?;
+            let (receipts, unread_member_count) = self.read_receipts(&access.conv, row.seq, row.sender_id).await?;
             ok(ListReadReceiptsResponse { receipts, unread_member_count, ..Default::default() })
         })
         .await

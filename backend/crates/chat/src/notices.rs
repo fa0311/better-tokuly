@@ -29,6 +29,7 @@ use tokuly_proto::{
 use crate::{
     content,
     model::{ConversationRow, MessageRow, PovRow, msg},
+    shown::caused_by,
 };
 
 pub(crate) const KIND_MESSAGE: &str = "chat.message";
@@ -159,8 +160,8 @@ pub(crate) fn message(
         _ if conv.is_group() => (Localized::same(conv.name.clone()), Localized::same(format!("{sender_name}: "))),
         _ => (Localized::same(sender_name), Localized::same("")),
     };
-    let request = NotificationRequest::new(recipient, kind, title, lead, conversation_path(conv.id))
-        .actor(sender_id)
+    let request = NotificationRequest::new(recipient, kind, title, lead, conversation_path(conv.id));
+    let request = caused_by(request, conv, sender_id)
         .subject(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, row.id)
         .collapse(conversation_collapse_key(conv.id))
         .data(serde_json::json!({ "conversation_id": conv.id, "message_id": row.id, "seq": row.seq }));
@@ -201,8 +202,8 @@ pub(crate) fn reaction(
     let title = if conv.is_group() { Localized::same(conv.name.clone()) } else { Localized::same(name.clone()) };
     let lead =
         Localized::new(format!("{name}さんが{emoji}でリアクションしたよ: "), format!("{name} reacted {emoji} to: "));
-    let request = NotificationRequest::new(recipient, KIND_REACTION, title, lead, conversation_path(conv.id))
-        .actor(reactor_id)
+    let request = NotificationRequest::new(recipient, KIND_REACTION, title, lead, conversation_path(conv.id));
+    let request = caused_by(request, conv, reactor_id)
         .subject(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, row.id)
         .collapse(format!("chat-reaction:{}", row.id))
         .data(serde_json::json!({ "conversation_id": conv.id, "message_id": row.id, "emoji": emoji }));
@@ -217,16 +218,16 @@ pub(crate) fn join_requested(
     conv: &ConversationRow,
 ) -> NotificationRequest {
     let name = name_of(requester);
-    NotificationRequest::new(
+    let request = NotificationRequest::new(
         manager,
         KIND_JOIN_REQUEST,
         Localized::same(conv.name.clone()),
         Localized::new(format!("{name}さんがグループに参加したいって！"), format!("{name} asked to join the group")),
         conversation_path(conv.id),
-    )
-    .actor(requester_id)
-    .collapse(format!("chat-join:{}", conv.id))
-    .data(serde_json::json!({ "conversation_id": conv.id }))
+    );
+    caused_by(request, conv, requester_id)
+        .collapse(format!("chat-join:{}", conv.id))
+        .data(serde_json::json!({ "conversation_id": conv.id }))
 }
 
 /// "A added you to the group X".
@@ -237,16 +238,16 @@ pub(crate) fn added_to_group(
     conv: &ConversationRow,
 ) -> NotificationRequest {
     let name = name_of(adder);
-    NotificationRequest::new(
+    let request = NotificationRequest::new(
         recipient,
         KIND_GROUP,
         Localized::same(conv.name.clone()),
         Localized::new(format!("{name}さんがあなたをグループに追加したよ！"), format!("{name} added you to the group")),
         conversation_path(conv.id),
-    )
-    .actor(adder_id)
-    .collapse(conversation_collapse_key(conv.id))
-    .data(serde_json::json!({ "conversation_id": conv.id }))
+    );
+    caused_by(request, conv, adder_id)
+        .collapse(conversation_collapse_key(conv.id))
+        .data(serde_json::json!({ "conversation_id": conv.id }))
 }
 
 /// Notifications of one call replace each other: "incoming" becomes "missed".
@@ -473,6 +474,8 @@ mod tests {
             members_can_invite: false,
             disappear_after_seconds: 0,
             disappear_set_by: None,
+            only_managers_post: false,
+            members_hidden: false,
             created_at: now(),
         }
     }

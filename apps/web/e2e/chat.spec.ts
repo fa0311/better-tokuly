@@ -838,7 +838,7 @@ test("a group is created with friends and renamed", async ({ page, request, me }
 
   await page.getByRole("button", { name: "新しいチャット" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: /グループをつくる/ }).click();
+  await dialog.getByRole("button", { name: /^グループをつくる/ }).click();
   await dialog.getByLabel("グループ名").fill("放課後メンバー");
   await dialog.getByRole("button", { name: "aoi" }).click();
   await dialog.getByRole("button", { name: "ren" }).click();
@@ -880,7 +880,7 @@ test("a group's name and members are checked before it is made or renamed", asyn
 
   await page.getByRole("button", { name: "新しいチャット" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: /グループをつくる/ }).click();
+  await dialog.getByRole("button", { name: /^グループをつくる/ }).click();
   // One press names everything that is missing.
   await dialog.getByRole("button", { name: "グループをつくる", exact: true }).click();
   await expect(dialog.getByText("グループ名は1〜50文字で入力してね")).toBeVisible();

@@ -12,6 +12,7 @@ pub(crate) mod kind {
     pub const DIRECT: i16 = 1;
     pub const GROUP: i16 = 2;
     pub const SECRET: i16 = 3;
+    pub const ANONYMOUS: i16 = 4;
 }
 
 /// `tokuly.chat.v1.MemberRole` as stored.
@@ -84,7 +85,7 @@ pub(crate) mod removed {
 
 pub(crate) const CONV: &str = "c.id, c.kind, c.user_lo, c.user_hi, c.name, c.icon, c.icon_asset_id, \
      c.member_count, c.last_seq, c.last_message_id, c.last_activity_at, c.read_only, c.join_approval, c.members_can_invite, \
-     c.disappear_after_seconds, c.disappear_set_by, c.created_at";
+     c.disappear_after_seconds, c.disappear_set_by, c.only_managers_post, c.members_hidden, c.created_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ConversationRow {
@@ -108,12 +109,29 @@ pub(crate) struct ConversationRow {
     pub disappear_after_seconds: i32,
     /// Who turned that on; `None` also when their account is gone.
     pub disappear_set_by: Option<Uuid>,
+    /// Anonymous groups: nobody but the managers posts.
+    pub only_managers_post: bool,
+    /// Anonymous groups: members see how many they are, not who.
+    pub members_hidden: bool,
     pub created_at: Time,
 }
 
 impl ConversationRow {
+    /// A group, anonymous or not.
     pub fn is_group(&self) -> bool {
-        self.kind == kind::GROUP
+        matches!(self.kind, kind::GROUP | kind::ANONYMOUS)
+    }
+
+    /// A group whose members are personas to each other ([`crate::shown`]).
+    /// Nothing in it may depend on what an account is to another one (a block,
+    /// a friendship, a setting): the difference would tell who a persona is.
+    pub fn is_anonymous(&self) -> bool {
+        self.kind == kind::ANONYMOUS
+    }
+
+    /// Whether lines in the conversation tell who came, went or got a role.
+    pub fn tells_of_members(&self) -> bool {
+        !self.members_hidden
     }
 
     pub fn is_direct(&self) -> bool {

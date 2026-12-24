@@ -71,7 +71,7 @@ const row = (text: string, kind = chat.ConversationKind.DIRECT) =>
         members: [yui],
         lastMessage: messageOf(text),
       })}
-      myId="me"
+      accountId="me"
       onLongPress={() => {}}
     />,
   );

@@ -198,9 +198,16 @@ impl MessageSubjects {
         } else {
             excerpt(&reported_text(&row), TITLE_CHARS)
         };
+        // What engagement holds back because of who owns it (the card of a link,
+        // from a blocked account) would tell who a persona is. A report goes to
+        // the account.
+        let owner_told = for_report
+            || access::find_conversation(&self.core, row.conversation_id)
+                .await?
+                .is_some_and(|conv| !conv.is_anonymous());
         Ok(Some(SubjectInfo {
             id: row.id,
-            owner_id: row.sender_id.unwrap_or(NO_OWNER),
+            owner_id: row.sender_id.filter(|_| owner_told).unwrap_or(NO_OWNER),
             title,
             path: format!("{}?message={}", notices::conversation_path(row.conversation_id), row.id),
             image_url: render::thumbnail_of(&self.core, &row, &Default::default()),
@@ -321,6 +328,12 @@ impl DataExporter for ChatExporter {
                         'state', state, 'requested_at', created_at, 'answered_at', answered_at, 'saved', saved_at IS NOT NULL)
                  FROM chat_pov_requests WHERE requester_id = $1 OR target_id = $1 ORDER BY id"
             ).await?,
+            // Who the user is in the anonymous groups they joined or asked to join.
+            "personas": section(
+                "SELECT jsonb_build_object('conversation_id', conversation_id, 'name', name, 'emoji', emoji, 'color', color,
+                        'created_at', created_at)
+                 FROM chat_personas WHERE user_id = $1 ORDER BY created_at, conversation_id"
+            ).await?,
             // Invites to groups the user made, and groups they asked to join.
             "group_invites": section(
                 "SELECT jsonb_build_object('conversation_id', conversation_id, 'code', code, 'max_uses', max_uses, 'use_count', use_count,
@@ -328,7 +341,7 @@ impl DataExporter for ChatExporter {
                  FROM chat_invites WHERE created_by = $1 ORDER BY id"
             ).await?,
             "group_join_requests": section(
-                "SELECT jsonb_build_object('conversation_id', conversation_id, 'requested_at', created_at)
+                "SELECT jsonb_build_object('conversation_id', conversation_id, 'message', message, 'requested_at', created_at)
                  FROM chat_join_requests WHERE user_id = $1 ORDER BY created_at, conversation_id"
             ).await?,
             "groups_joined_by_invite": section(

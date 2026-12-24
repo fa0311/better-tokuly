@@ -8,9 +8,10 @@ import {
   readConversation,
 } from "./conversation-cache";
 import { chatKeys } from "./keys";
-import { storeCreated, storeReaction, storeUpdated } from "./message-cache";
+import { storeCreated, storeReaction, storeRead, storeUpdated } from "./message-cache";
 import { countsAsUnread, laterSeq, mentionsUser } from "./model";
 import type { MessagePager } from "./pager";
+import { viewerIdIn } from "./shown";
 import type { Timeline } from "./timeline";
 import { pushArrival, pushReadState, pushUnsent } from "./unread";
 
@@ -21,7 +22,7 @@ import { pushArrival, pushReadState, pushUnsent } from "./unread";
  * outgoing messages) is for the app to keep, next to calling this.
  */
 
-/** Who is looking. */
+/** Who is looking: their account (who they are in a conversation is `viewerIdIn`'s to say). */
 export interface EventContext {
   myId: string;
 }
@@ -46,8 +47,9 @@ function onCreated(
   context: EventContext,
   sync: ChatSync,
 ): void {
-  const mine = message.sender?.id === context.myId;
   const before = readConversation(queryClient, message.conversationId);
+  const myId = viewerIdIn(before, context.myId);
+  const mine = message.sender?.id === myId;
   if (!before) {
     learn(queryClient, sync, message.conversationId);
     return;
@@ -61,7 +63,7 @@ function onCreated(
   pushArrival(queryClient, before, {
     seq: message.seq,
     mine,
-    mention: !mine && mentionsUser(message, context.myId),
+    mention: !mine && mentionsUser(message, myId),
   });
   // A hidden conversation comes back with its next message; where it lands is the server's call.
   if (!mine && before.viewer?.hidden) learn(queryClient, sync, message.conversationId);
@@ -143,11 +145,17 @@ export function applyChatEvent(
         emoji: event.value.emoji,
         added: event.value.added,
         count: event.value.count,
-        byMe: event.value.userId === context.myId,
+        byMe:
+          event.value.userId ===
+          viewerIdIn(readConversation(queryClient, event.value.conversationId), context.myId),
       });
       void queryClient.invalidateQueries({
         queryKey: ["chat", "reactions", event.value.messageId],
       });
+      break;
+    case "readReceipt":
+      // Somebody of an anonymous group, not told who; named readers are the app's to keep.
+      if (!event.value.userId) storeRead(queryClient, event.value, context.myId);
       break;
     case "messagesExpired":
       sync.messagesExpired(queryClient, event.value);
