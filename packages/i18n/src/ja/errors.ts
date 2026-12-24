@@ -259,6 +259,8 @@ export default {
   NOT_A_GROUP: "グループでしかできない操作だよ",
   JOIN_REQUEST_NOT_FOUND: "この参加リクエストはもうないみたい",
   REMOVED_BY_MANAGER: "前に外された人がいるよ。オーナーか管理者に追加してもらってね",
+  DISAPPEARING_NOT_ALLOWED: "このトークでは、消えるメッセージをオンにできないよ",
+  DISAPPEARING_TIME_INVALID: "この時間はここではえらべないよ",
   GROUP_BUSY: "いまメンバーが入れかわってるみたい。もう一度ためしてね",
   NOT_FRIENDS: "ともだちとしかできないよ",
   NO_ATTACHMENTS: "写真か動画をえらんでね",

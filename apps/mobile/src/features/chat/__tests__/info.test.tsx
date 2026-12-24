@@ -84,6 +84,7 @@ function server(
     leaveConversation: write("leaveConversation"),
     hideConversation: write("hideConversation"),
     updateGroup: write("updateGroup"),
+    setDisappearing: write("setDisappearing"),
   };
   const client = { service: () => service };
   jest.mocked(api).mockReturnValue(client as never);
@@ -277,5 +278,42 @@ describe("a change answered after an account switch", () => {
     await act(async () => {});
     expect(said).not.toHaveBeenCalled();
     expect(router.dismissTo).not.toHaveBeenCalled();
+  });
+});
+
+describe("disappearing messages", () => {
+  const lasting = (conversation: chat.Conversation, seconds: number) => ({
+    ...conversation,
+    disappearAfterSeconds: seconds,
+  });
+
+  it("are turned on for two people, an hour included, with what they do not do said beside it", async () => {
+    const sent = server(direct);
+    await show("d1");
+    expect(await screen.findByText(/スクリーンショット/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("info-disappearing"));
+    expect(await screen.findByTestId("info-disappearing-0")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("info-disappearing-3600"));
+    await waitFor(() =>
+      expect(sent).toEqual(['setDisappearing {"conversationId":"d1","afterSeconds":3600}']),
+    );
+  });
+
+  it("have no hour in a group, and the time that is set shown", async () => {
+    server(lasting(group(chat.MemberRole.ADMIN), 86_400));
+    await show("g1");
+    expect(await screen.findByText("24時間")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("info-disappearing"));
+    expect(await screen.findByTestId("info-disappearing-604800")).toBeTruthy();
+    expect(screen.queryByTestId("info-disappearing-3600")).toBeNull();
+  });
+
+  it("are only said to a plain member", async () => {
+    server(lasting(group(chat.MemberRole.MEMBER), 604_800));
+    await show("g1");
+    expect(await screen.findByText("7日")).toBeTruthy();
+    expect(screen.getByText("変えられるのはオーナーと管理者だよ")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("info-disappearing"));
+    expect(screen.queryByTestId("info-disappearing-0")).toBeNull();
   });
 });

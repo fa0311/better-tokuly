@@ -29,6 +29,7 @@ import {
   unreadQuery,
   unreadTotals,
 } from "@tokuly/core/chat";
+import { messagesExpired } from "@tokuly/core/chat/disappeared";
 import { journal } from "@tokuly/core/query";
 import { useEffect, useRef } from "react";
 import { api } from "#/lib/api";
@@ -81,7 +82,11 @@ export async function fetchConversation(
   return response.conversation!;
 }
 
-export const chatSync: ChatSync = { pager, fetchConversation };
+export const chatSync: ChatSync = {
+  pager,
+  fetchConversation,
+  messagesExpired: (queryClient, event) => messagesExpired(queryClient, event, chatSync),
+};
 
 export function useCapabilities() {
   return capabilitiesOf(useQuery(capabilitiesQuery(conversationClient)).data);

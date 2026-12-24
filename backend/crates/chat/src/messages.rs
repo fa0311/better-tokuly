@@ -40,6 +40,7 @@ struct MediaRow {
     position: i16,
     sender_id: Option<Uuid>,
     created_at: Time,
+    expires_at: Option<Time>,
     attachments: serde_json::Value,
 }
 
@@ -504,7 +505,7 @@ impl Chat {
 
     async fn messages_before(&self, access: &Access, before: i64, limit: i64) -> AppResult<Vec<MessageRow>> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {MSG} FROM chat_messages x WHERE x.conversation_id = $1 AND x.seq > $2 AND x.seq < $3 ORDER BY x.seq DESC LIMIT $4"
+            "SELECT {MSG} FROM chat_live_messages x WHERE x.conversation_id = $1 AND x.seq > $2 AND x.seq < $3 ORDER BY x.seq DESC LIMIT $4"
         )))
         .bind(access.conv.id)
         .bind(access.floor())
@@ -516,7 +517,7 @@ impl Chat {
 
     async fn messages_from(&self, access: &Access, from: i64, limit: i64) -> AppResult<Vec<MessageRow>> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {MSG} FROM chat_messages x WHERE x.conversation_id = $1 AND x.seq > $2 AND x.seq >= $3 ORDER BY x.seq LIMIT $4"
+            "SELECT {MSG} FROM chat_live_messages x WHERE x.conversation_id = $1 AND x.seq > $2 AND x.seq >= $3 ORDER BY x.seq LIMIT $4"
         )))
         .bind(access.conv.id)
         .bind(access.floor())
@@ -612,8 +613,8 @@ impl Chat {
         };
         let cursor: Option<(i64, i16)> = page.decode()?;
         let mut query = QueryBuilder::new(
-            "SELECT a.message_id, a.asset_id, a.seq, a.position, x.sender_id, x.created_at, x.attachments
-             FROM chat_message_assets a JOIN chat_messages x ON x.id = a.message_id
+            "SELECT a.message_id, a.asset_id, a.seq, a.position, x.sender_id, x.created_at, x.expires_at, x.attachments
+             FROM chat_message_assets a JOIN chat_live_messages x ON x.id = a.message_id
              WHERE x.deleted_at IS NULL AND a.conversation_id = ",
         );
         query.push_bind(access.conv.id).push(" AND a.seq > ").push_bind(access.floor());
@@ -644,6 +645,7 @@ impl Chat {
                 sender_id: row.sender_id.map(|id| id.to_string()).unwrap_or_default(),
                 attachment: attachment.into(),
                 created_at: ts(row.created_at),
+                expires_at: opt_ts(row.expires_at),
                 ..Default::default()
             });
         }

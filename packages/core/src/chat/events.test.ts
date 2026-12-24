@@ -30,6 +30,7 @@ function make<Schema extends DescMessage>(
 const sync: ChatSync = {
   pager: new MessagePager(() => Promise.reject(new Error("offline"))),
   fetchConversation: () => Promise.resolve(),
+  messagesExpired: () => {},
 };
 const user = (id: string) => ({ id, handle: id, displayName: id });
 

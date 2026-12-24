@@ -23,7 +23,8 @@ type AudienceField =
   | "footprintsVisibleTo"
   | "directMessagesFrom"
   | "callsFrom"
-  | "groupJoinsFrom";
+  | "groupJoinsFrom"
+  | "disappearingMessagesFrom";
 type SwitchField =
   | "nearbyDiscoverable"
   | "shareBattery"
@@ -42,6 +43,8 @@ const REQUEST_AUDIENCES: AudienceName[] = ["EVERYONE", "FRIENDS_OF_FRIENDS", "NO
 const DISCOVERY_AUDIENCES = REQUEST_AUDIENCES;
 /** A group whose link lets no friend in would have no use for one. */
 const GROUP_AUDIENCES: AudienceName[] = ["EVERYONE", "FRIENDS_OF_FRIENDS"];
+/** Whoever is in a chat already is in it: either they may, or only the person themselves. */
+const ANYONE_OR_NOBODY: AudienceName[] = ["EVERYONE", "NOBODY"];
 /** Who may see the birthday: friends of friends is not offered for it. */
 const BIRTHDAY_AUDIENCES: AudienceName[] = ["EVERYONE", "FRIENDS", "NOBODY"];
 
@@ -148,6 +151,7 @@ export function PrivacyScreen() {
         {audience("directMessagesFrom")}
         {audience("callsFrom")}
         {audience("groupJoinsFrom", GROUP_AUDIENCES)}
+        {audience("disappearingMessagesFrom", ANYONE_OR_NOBODY)}
         <AiMessageConsentSwitch />
       </Section>
 

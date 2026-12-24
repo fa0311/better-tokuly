@@ -97,6 +97,7 @@ impl MessageService for Chat {
                 newer_cursor: encode_cursor(&window.newer),
                 has_newer: window.has_newer,
                 read_cursors: self.read_cursors(access.conv.id).await?,
+                reached_seq: if window.has_newer { 0 } else { access.conv.last_seq },
                 ..Default::default()
             })
         })

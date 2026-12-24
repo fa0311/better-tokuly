@@ -531,7 +531,7 @@ impl Chat {
         // as its owner, who reads what it reads.)
         let bot = self.bot_id().await?;
         let people: Vec<Uuid> = members.iter().copied().filter(|id| *id != bot).collect();
-        let kept_apart = reach::kept_from_group(core, user_id, &people).await?;
+        let kept_apart = reach::kept_from_members(core, user_id, reach::Action::JoinGroup, &people).await?;
         Ok(!removed && !kept_apart && !answering.iter().any(|id| blocked.contains(id)))
     }
 

@@ -178,6 +178,19 @@ export default {
     day: "24 hours",
     forever: "Until I turn it back on",
   },
+  disappearing: {
+    title: "Disappearing messages",
+    lead: "Messages sent from now on disappear for everyone after the time you choose. The ones already here stay.",
+    caution:
+      "Someone can still copy or screenshot a message before it disappears. A message that is reported is kept for the moderators to look into.",
+    off: "Off",
+    hours_one: "{{count}} hour",
+    hours_other: "{{count}} hours",
+    days_one: "{{count}} day",
+    days_other: "{{count}} days",
+    badge: "Messages disappear after {{time}}",
+    managersOnly: "Only the owner and admins can change this",
+  },
   hide: {
     title: "Hide {{name}}?",
     lead: "It comes back to your list when the next message arrives.",
@@ -282,6 +295,9 @@ export default {
     adminRemoved: "{{actor}} removed {{targets}} as admin",
     pinned: "{{actor}} pinned a message",
     memberJoined: "{{actor}} joined by invite link",
+    disappearingOn: "{{actor}} set new messages to disappear after {{time}}",
+    disappearingOff: "{{actor}} turned off disappearing messages",
+    disappearingEnded: "Disappearing messages were turned off",
   },
   message: {
     report: "Report",

@@ -1,4 +1,5 @@
 import type { DehydratedState, Query, QueryKey } from "@tanstack/query-core";
+import { goneAt, heldWithout } from "../chat/expiry";
 
 /**
  * What of the query cache is kept on the device, the same in every app: which
@@ -223,7 +224,10 @@ export function encodeKept(client: KeptClient): string | undefined {
   return without.length <= KEPT_MAX_LENGTH ? without : undefined;
 }
 
-/** The copy read back, or `undefined` when it is not one (cut off, another version, too old). */
+/**
+ * The copy read back, or `undefined` when it is not one (cut off, another version, too old).
+ * Messages that disappeared since it was written are not in it.
+ */
 export function decodeKept(text: string, now = Date.now()): KeptClient | undefined {
   const client = fromKeptText(text) as KeptClient | undefined;
   if (!client || typeof client !== "object") return undefined;
@@ -231,5 +235,10 @@ export function decodeKept(text: string, now = Date.now()): KeptClient | undefin
     return undefined;
   if (typeof client.timestamp !== "number" || now - client.timestamp > KEPT_MAX_AGE_MS)
     return undefined;
-  return client;
+  const gone = goneAt(now);
+  const queries = client.clientState.queries.map((query) => {
+    const data = heldWithout(query.queryKey, query.state.data, gone);
+    return data === query.state.data ? query : { ...query, state: { ...query.state, data } };
+  });
+  return { ...client, clientState: { ...client.clientState, queries } };
 }

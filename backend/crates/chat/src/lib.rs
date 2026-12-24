@@ -53,6 +53,7 @@ mod calls;
 mod cleanup;
 mod conversation_svc;
 mod conversations;
+mod disappearing;
 mod extra_svc;
 mod invites;
 mod invites_svc;
@@ -126,6 +127,10 @@ impl Chat {
         anyhow::ensure!(
             !(core.cfg.is_production() && cfg.ai_allow_loopback),
             "TOKULY_AI_ALLOW_LOOPBACK must not be set in production"
+        );
+        anyhow::ensure!(
+            !(core.cfg.is_production() && cfg.disappear_test_seconds > 0),
+            "TOKULY_CHAT_DISAPPEAR_TEST_SECONDS must not be set in production"
         );
         subjects::register(&core, &identity);
         let chat = Self(Arc::new(ChatInner {

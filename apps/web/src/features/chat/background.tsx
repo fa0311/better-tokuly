@@ -7,7 +7,7 @@ import { useSessionStore } from "#/stores/session";
 import { callClient } from "./api";
 import { CallHost } from "./calls/call-host";
 import { useConversationList, useUnread } from "./conversations";
-import { applyChatEvent, resynchronize } from "./events";
+import { applyChatEvent, resynchronize, watchDisappearing } from "./events";
 import { useLive } from "./live";
 import { setChatRouter } from "./navigation";
 
@@ -58,7 +58,11 @@ export default function ChatBackground() {
       }
     });
     client.start();
-    return offFrame;
+    const unwatch = watchDisappearing(queryClient);
+    return () => {
+      offFrame();
+      unwatch();
+    };
   }, [queryClient, userId]);
 
   // A call that was already ringing or running when the app opened was announced before we listened: ask for it.

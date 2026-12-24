@@ -31,6 +31,8 @@ export interface ChatSync {
   pager: MessagePager;
   /** Fetches one conversation (with whatever extras the app keeps) and stores it. */
   fetchConversation(queryClient: QueryClient, conversationId: string): Promise<unknown>;
+  /** `messagesExpired` of `./disappeared`: an app may load that module only when it is needed. */
+  messagesExpired(queryClient: QueryClient, event: chat.MessagesExpired): void;
 }
 
 /** Fetches a conversation the client does not hold (a new one, or one that was hidden). */
@@ -146,6 +148,9 @@ export function applyChatEvent(
       void queryClient.invalidateQueries({
         queryKey: ["chat", "reactions", event.value.messageId],
       });
+      break;
+    case "messagesExpired":
+      sync.messagesExpired(queryClient, event.value);
       break;
     case "readState":
       if (event.value.state) pushReadState(queryClient, event.value.state);

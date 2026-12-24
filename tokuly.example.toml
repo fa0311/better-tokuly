@@ -1263,6 +1263,12 @@
 # (TOKULY_CHAT_MAX_GROUP_MEMBERS; console; restart: api, worker)
 # max_group_members = 100
 
+# Seconds after which every message of a conversation with disappearing messages on is gone,
+# whatever time was chosen there (to watch it in tests and development). 0: the time that was
+# chosen. Refused in production.
+# (TOKULY_CHAT_DISAPPEAR_TEST_SECONDS; restart: api, worker)
+# disappear_test_seconds = 0
+
 # Seconds after sending during which a message's text can be edited.
 # (TOKULY_CHAT_EDIT_WINDOW_SECONDS; console; restart: api, worker)
 # edit_window_seconds = 900

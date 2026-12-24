@@ -30,6 +30,7 @@ pub fn default_privacy() -> PrivacySettings {
         discoverable_to: Audience::AUDIENCE_EVERYONE.into(),
         follows_from: Audience::AUDIENCE_EVERYONE.into(),
         group_joins_from: Audience::AUDIENCE_EVERYONE.into(),
+        disappearing_messages_from: Audience::AUDIENCE_EVERYONE.into(),
         nearby_discoverable: true,
         share_battery: true,
         share_activity: true,
@@ -129,6 +130,7 @@ pub fn privacy_from_json(value: &serde_json::Value) -> PrivacySettings {
 ///   when off): on means everyone, off nobody.
 /// - `follows_from`: everyone could follow.
 /// - `group_joins_from`: groups had no links; everyone, as an account starts.
+/// - `disappearing_messages_from`: no message disappeared; everyone, as an account starts.
 fn with_later_settings(value: &serde_json::Value) -> serde_json::Value {
     let mut value = value.clone();
     if let Some(fields) = value.as_object_mut() {
@@ -137,7 +139,7 @@ fn with_later_settings(value: &serde_json::Value) -> serde_json::Value {
             let audience = if on { "AUDIENCE_EVERYONE" } else { "AUDIENCE_NOBODY" };
             fields.insert("discoverableTo".into(), audience.into());
         }
-        for later in ["followsFrom", "groupJoinsFrom"] {
+        for later in ["followsFrom", "groupJoinsFrom", "disappearingMessagesFrom"] {
             fields.entry(later).or_insert_with(|| "AUDIENCE_EVERYONE".into());
         }
     }
@@ -294,6 +296,7 @@ pub(crate) fn apply_privacy(settings: &mut PrivacySettings, change: PrivacyChang
         follows_from,
         group_joins_from,
         share_posts_on_map,
+        disappearing_messages_from,
         __buffa_unknown_fields: _,
     } = change;
     set_named!(settings:
@@ -318,6 +321,7 @@ pub(crate) fn apply_privacy(settings: &mut PrivacySettings, change: PrivacyChang
         follows_from,
         group_joins_from,
         share_posts_on_map,
+        disappearing_messages_from,
     );
 }
 

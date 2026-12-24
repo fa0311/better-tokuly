@@ -895,6 +895,10 @@ message PrivacySettings {
   // without a birthdate, who may turn it on. A birthdate corrected to a
   // minor's turns it off and removes what was recorded.
   bool share_posts_on_map = 22;
+  // Who may turn on disappearing messages in a conversation I am in
+  // (chat's SetDisappearing): AUDIENCE_EVERYONE or AUDIENCE_NOBODY (only I
+  // do). Whoever is refused is not told whose setting it was.
+  Audience disappearing_messages_from = 23;
 }
 
 message AppearanceSettings {
@@ -1130,6 +1134,15 @@ message PrivacyChange {
     (tokuly.common.v1.reason) = "SETTINGS_INVALID"
   ];
   optional bool share_posts_on_map = 22;
+  optional Audience disappearing_messages_from = 23 [
+    (buf.validate.field).enum = {
+      in: [
+        1,
+        4
+      ]
+    },
+    (tokuly.common.v1.reason) = "SETTINGS_INVALID"
+  ];
 }
 
 // The appearance settings to change, each as in `AppearanceSettings`: a

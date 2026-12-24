@@ -1,5 +1,6 @@
 import { chat, type common, toMillis } from "@tokuly/api";
 import type { ListFilter } from "./keys";
+import type { Timeline } from "./timeline";
 
 /** Pure reading helpers for the chat messages of the API. No state, no I/O. */
 
@@ -81,6 +82,11 @@ export function compareConversations(a: chat.Conversation, b: chat.Conversation)
 export function laterSeq(a: bigint, b: bigint): bigint {
   if (a > b) return a;
   return b;
+}
+
+/** The `seq` up to which nothing is missing at the end of a window of messages. */
+export function reachedSeq(timeline: Pick<Timeline, "messages" | "reachedSeq">): bigint {
+  return laterSeq(timeline.messages.at(-1)?.seq ?? 0n, timeline.reachedSeq ?? 0n);
 }
 
 /** Whether the viewer may write here at all. */

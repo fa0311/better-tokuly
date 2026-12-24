@@ -31,6 +31,7 @@ import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
 import type { ConversationDialog } from "./conversation-dialogs";
 import { useConversationMenu } from "./conversation-menu";
+import { DisappearingMark } from "./disappearing";
 import { useGroupActions } from "./group-actions";
 import type { PanelKind } from "./info-panel";
 import { useLive, useLiveCall, usePresent, useTyping } from "./live";
@@ -147,6 +148,7 @@ export function ConversationHeader({
                   <UserName user={peer} link={false} />
                 </span>
               )}
+              <DisappearingMark conversation={conversation} />
             </span>
             <span
               className={cn(

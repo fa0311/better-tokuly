@@ -28,6 +28,7 @@ import {
 const sync: ChatSync = {
   pager: new MessagePager(() => Promise.reject(new Error("offline"))),
   fetchConversation: () => Promise.resolve(),
+  messagesExpired: () => {},
 };
 
 const conversation = (

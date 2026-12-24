@@ -4,6 +4,7 @@ import { chat, common, errorReason, identity } from "@tokuly/api";
 import {
   abilitiesOf,
   canWrite,
+  isGone,
   isGroup,
   isSecret,
   peerOf,
@@ -82,6 +83,7 @@ import {
   useOpened,
   useUnreadOf,
 } from "./data";
+import { DisappearingMark } from "./disappearing";
 import { useGroupActions } from "./group-actions";
 import { useJump } from "./jump";
 import { useLive, usePersonOnline, usePresent, useTyping } from "./live";
@@ -240,17 +242,20 @@ function Header({
       >
         <ConversationAvatar conversation={conversation} myId={myId} size="sm" />
         <View className="min-w-0 flex-1">
-          {isGroup(conversation) ? (
-            <Text
-              testID="conversation-title"
-              numberOfLines={1}
-              className="shrink font-black text-ink"
-            >
-              {titleOf(conversation, myId)}
-            </Text>
-          ) : (
-            <UserName testID="conversation-title" user={peer} link={false} />
-          )}
+          <View className="flex-row items-center gap-1.5">
+            {isGroup(conversation) ? (
+              <Text
+                testID="conversation-title"
+                numberOfLines={1}
+                className="shrink font-black text-ink"
+              >
+                {titleOf(conversation, myId)}
+              </Text>
+            ) : (
+              <UserName testID="conversation-title" user={peer} link={false} />
+            )}
+            <DisappearingMark conversation={conversation} />
+          </View>
           {!online ? (
             <OfflineLine className="h-4" />
           ) : typing.length > 0 ? (
@@ -900,7 +905,8 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             <Composer
               conversationId={id}
               myId={me.id}
-              replyTo={replyTo}
+              // One that disappeared meanwhile is not answered any more.
+              replyTo={replyTo && isGone(replyTo) ? null : replyTo}
               editing={editing}
               requestLeft={viewer?.requestMessagesLeft ?? -1}
               group={isGroup(conversation)}

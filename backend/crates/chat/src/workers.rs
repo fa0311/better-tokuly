@@ -9,6 +9,7 @@
 //! | job `chat.ringing`: ends the ringing of a call nobody answered | when its ringing time is up |
 //! | job `chat.presence`: co-presence of members who went away silently | 10 s |
 //! | job `chat.calls`: calls that ring past their time, reconciliation of live calls with LiveKit | 30 s |
+//! | job `chat.disappear`: messages whose time is over ([`crate::disappearing`]) | 10 s |
 //! | job `chat.povs`: POV expiry (unanswered requests, unsaved answers) | 1 min |
 //! | job `chat.links`: link previews whose job was lost | 5 min |
 //! | job `chat.housekeeping`: texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions | 1 h |
@@ -26,7 +27,7 @@ use crate::{
     calls::{Ringing, RingingJob},
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, BIRTHDATE_GIVEN, CONTENT_REMOVED, FRIEND_ACCEPTED,
-        USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
+        MEMBER_JOINED, USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
     },
     send::{JOB_LINK_PREVIEW, LinkPreviewJob},
     server_notices::{JOB_NOTICES, NoticeBatch},
@@ -73,6 +74,14 @@ impl Kind for Housekeeping {
     const KIND: JobKind = JobKind::worker("chat.housekeeping");
 }
 
+/// Takes away the messages whose time is over (see [`crate::disappearing`]).
+struct Disappear;
+
+impl Kind for Disappear {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("chat.disappear");
+}
+
 impl Chat {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
@@ -107,6 +116,13 @@ impl Chat {
                 async move { chat.post_notice_batch(batch).await }
             },
         );
+
+        let chat = self.clone();
+        // Again after success: what is settled or erased is not due any more.
+        self.core.jobs.every(Disappear, Schedule::EverySeconds(10), move || {
+            let chat = chat.clone();
+            async move { chat.disappear().await.map(drop) }
+        });
 
         let chat = self.clone();
         // Again after success: the rows are gone.
@@ -186,6 +202,7 @@ impl Chat {
                     ASSET_FAILED,
                     ASSET_DELETED,
                     CONTENT_REMOVED,
+                    MEMBER_JOINED,
                 ],
                 // Removing a member of many groups takes a moment.
                 ConsumeOptions::default(),

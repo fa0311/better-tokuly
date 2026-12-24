@@ -15,7 +15,7 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Chat, access,
     assist::consent::message_use_answers,
-    invites,
+    disappearing, invites,
     model::{MessageRow, msg, removed, request},
     notices, render,
 };
@@ -147,7 +147,14 @@ pub(crate) fn report_title(versions: &[String], truncated: bool) -> String {
 impl MessageSubjects {
     async fn lookup(&self, id: &str, viewer: Option<Uuid>, for_report: bool) -> AppResult<Option<SubjectInfo>> {
         let (Ok(message_id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
-        let Some(row) = access::find_message(&self.core, message_id).await? else { return Ok(None) };
+        // A message that disappeared a moment ago can still be reported: whoever
+        // is writing the report had it on the screen.
+        let row = if for_report {
+            disappearing::find_for_report(&self.core, message_id).await?
+        } else {
+            access::find_message(&self.core, message_id).await?
+        };
+        let Some(row) = row else { return Ok(None) };
         // A notice another domain posted is the server's own wording: there
         // is nobody behind it to report.
         if row.system().is_some_and(|system| system.is_notice()) {
@@ -264,19 +271,20 @@ impl DataExporter for ChatExporter {
                 "SELECT jsonb_build_object('id', id, 'conversation_id', conversation_id, 'kind', kind, 'text', text, 'stamp_id', stamp_id,
                         'attachments', attachments, 'location', location, 'link_url', link_url, 'forwarded', forwarded,
                         'sent_at', created_at, 'edited_at', edited_at)
-                 FROM chat_messages WHERE sender_id = $1 AND deleted_at IS NULL ORDER BY id"
+                 FROM chat_live_messages WHERE sender_id = $1 AND deleted_at IS NULL ORDER BY id"
             ).await?,
             // What the user's messages said before they edited or unsent
             // them, while it is kept for reports.
             "removed_texts": section(
                 "SELECT jsonb_build_object('message_id', r.message_id, 'text', r.text,
                         'reason', CASE r.reason WHEN 1 THEN 'edited' ELSE 'deleted' END, 'removed_at', r.removed_at)
-                 FROM chat_removed_texts r JOIN chat_messages x ON x.id = r.message_id
+                 FROM chat_removed_texts r JOIN chat_live_messages x ON x.id = r.message_id
                  WHERE x.sender_id = $1 ORDER BY r.removed_at, r.id"
             ).await?,
             "reactions": section(
-                "SELECT jsonb_build_object('message_id', message_id, 'emoji', emoji, 'reacted_at', created_at)
-                 FROM chat_reactions WHERE user_id = $1 ORDER BY created_at, message_id"
+                "SELECT jsonb_build_object('message_id', r.message_id, 'emoji', r.emoji, 'reacted_at', r.created_at)
+                 FROM chat_reactions r JOIN chat_live_messages x ON x.id = r.message_id
+                 WHERE r.user_id = $1 ORDER BY r.created_at, r.message_id"
             ).await?,
             "calls": section(
                 "SELECT jsonb_build_object('call_id', k.id, 'conversation_id', k.conversation_id, 'video', k.video, 'started_by_me', k.started_by = $1,
@@ -284,7 +292,8 @@ impl DataExporter for ChatExporter {
                  FROM chat_call_participants p JOIN chat_calls k ON k.id = p.call_id WHERE p.user_id = $1 ORDER BY k.id"
             ).await?,
             "pov_requests": section(
-                "SELECT jsonb_build_object('id', id, 'conversation_id', conversation_id, 'requested_by_me', requester_id = $1, 'note', note,
+                "SELECT jsonb_build_object('id', id, 'conversation_id', conversation_id, 'requested_by_me', requester_id = $1,
+                        'note', CASE WHEN EXISTS (SELECT 1 FROM chat_live_messages x WHERE x.id = request_message_id) THEN note ELSE '' END,
                         'state', state, 'requested_at', created_at, 'answered_at', answered_at, 'saved', saved_at IS NOT NULL)
                  FROM chat_pov_requests WHERE requester_id = $1 OR target_id = $1 ORDER BY id"
             ).await?,
@@ -327,7 +336,7 @@ impl DataExporter for ChatExporter {
             // Which of the user's messages Tokuly Bot took up, and its answer.
             "bot_replies": section(
                 "SELECT jsonb_build_object('message_id', r.message_id, 'reply_message_id', r.reply_message_id, 'at', r.created_at)
-                 FROM chat_bot_replies r JOIN chat_messages x ON x.id = r.message_id WHERE x.sender_id = $1 ORDER BY r.message_id"
+                 FROM chat_bot_replies r JOIN chat_live_messages x ON x.id = r.message_id WHERE x.sender_id = $1 ORDER BY r.message_id"
             ).await?,
             "ai_own_keys": section(
                 "SELECT jsonb_build_object('provider', provider, 'last4', last4, 'set_at', created_at)

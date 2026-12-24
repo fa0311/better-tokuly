@@ -20,7 +20,7 @@ use crate::{
     conversations::delete_conversation,
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, AssetRef, BIRTHDATE_GIVEN, CONTENT_REMOVED,
-        ContentRemoved, FRIEND_ACCEPTED, USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
+        ContentRemoved, FRIEND_ACCEPTED, MEMBER_JOINED, USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
     },
     model::{MSG, MessageRow, kind, msg},
 };
@@ -50,6 +50,7 @@ impl Chat {
                 self.on_asset_processed(event.data::<AssetRef>()?.asset_id).await
             }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetRef>()?.asset_id).await,
+            MEMBER_JOINED => self.on_member_joined(event.data()?).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             _ => Ok(()),
         }

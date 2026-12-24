@@ -28,7 +28,7 @@ use tokuly_proto::{
 
 use crate::{
     content,
-    model::{ConversationRow, MessageRow, msg},
+    model::{ConversationRow, MessageRow, PovRow, msg},
 };
 
 pub(crate) const KIND_MESSAGE: &str = "chat.message";
@@ -164,11 +164,20 @@ pub(crate) fn message(
     if kind == KIND_REQUEST {
         return request;
     }
-    request = request.push_only();
+    request = while_it_stays(request.push_only(), row);
     if let Some(url) = image_url {
         request = request.image(url);
     }
     request
+}
+
+/// A push that quotes a message is not delivered once the message has
+/// disappeared, however long the phone was offline.
+fn while_it_stays(request: NotificationRequest, row: &MessageRow) -> NotificationRequest {
+    match row.expires_at {
+        Some(at) => request.ttl(u32::try_from((at - now()).num_seconds()).unwrap_or(0).max(1)),
+        None => request,
+    }
 }
 
 /// "A reacted to your message".
@@ -187,12 +196,13 @@ pub(crate) fn reaction(
         format!("{name}さんが{emoji}でリアクションしました: {}", said.ja),
         format!("{name} reacted {emoji} to: {}", said.en),
     );
-    NotificationRequest::new(recipient, KIND_REACTION, title, body, conversation_path(conv.id))
+    let request = NotificationRequest::new(recipient, KIND_REACTION, title, body, conversation_path(conv.id))
         .actor(reactor_id)
         .subject(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, row.id)
         .collapse(format!("chat-reaction:{}", row.id))
         .push_only()
-        .data(serde_json::json!({ "conversation_id": conv.id, "message_id": row.id, "emoji": emoji }))
+        .data(serde_json::json!({ "conversation_id": conv.id, "message_id": row.id, "emoji": emoji }));
+    while_it_stays(request, row)
 }
 
 /// Someone holding an invite asked to join a group that approves joiners.
@@ -372,10 +382,14 @@ pub(crate) fn pov(
     notice: PovNotice,
     actor: &UserSummary,
     actor_id: Uuid,
-    conversation_id: Uuid,
-    request_id: Uuid,
+    request: &PovRow,
 ) -> NotificationRequest {
     let name = name_of(actor);
+    let conversation_id = request.conversation_id;
+    let message_id = match notice {
+        PovNotice::Requested => request.request_message_id,
+        PovNotice::Answered | PovNotice::Saved => request.reply_message_id,
+    };
     let (body, what) = match notice {
         PovNotice::Requested => (
             Localized::new(
@@ -392,8 +406,14 @@ pub(crate) fn pov(
     };
     NotificationRequest::new(recipient, KIND_POV, Localized::same(name), body, conversation_path(conversation_id))
         .actor(actor_id)
-        .collapse(format!("chat-pov:{request_id}"))
-        .data(serde_json::json!({ "conversation_id": conversation_id, "pov_request_id": request_id, "event": what }))
+        .collapse(format!("chat-pov:{}", request.id))
+        // The message it is about, so that it goes with the message.
+        .data(serde_json::json!({
+            "conversation_id": conversation_id,
+            "pov_request_id": request.id,
+            "message_id": message_id,
+            "event": what,
+        }))
 }
 
 #[cfg(test)]
@@ -433,6 +453,7 @@ mod tests {
             mls_device_id: None,
             mls_ciphertext: None,
             mls_control: false,
+            expires_at: None,
         }
     }
 
@@ -452,6 +473,8 @@ mod tests {
             read_only: false,
             join_approval: false,
             members_can_invite: false,
+            disappear_after_seconds: 0,
+            disappear_set_by: None,
             created_at: now(),
         }
     }

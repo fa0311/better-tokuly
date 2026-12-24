@@ -94,7 +94,13 @@ the person sees is [identity](identity.md#behaviour)'s.
 **Evidence.** An unsend, edit or deletion by the owner does not take the evidence with it: a case holds its
 subject's uploads under the media holder `admin:case:<case id>` from the first report until the evidence retention
 has passed after resolution (a reopened case keeps them). The bridged `ReportEvidence` lookup supplies the uploads
-(chat messages, whose sender can take uploads back, and flagged uploads); what was unsent before the report cannot be held. A takedown
+(chat messages, whose sender can take uploads back, and flagged uploads); what was unsent before the report cannot be held.
+A chat message that [disappears](chat.md#behaviour) is no exception: reported while it is there, or within ten
+minutes after, its text is in the report and its uploads stay with the case as long as any evidence does, while it
+leaves everybody's conversation in its time. **Of a message that disappeared and was not reported staff see nothing**:
+no screen or RPC shows it, and once erased it is in no table; only database backups made before still hold it until they
+are replaced. If the server takes longer than ten minutes to work through reports, the uploads of a message that
+was erased meanwhile are lost to the case; its text is not. A takedown
 still deletes the uploads. `ReportCreated.reported_content` keeps every version of content edited or withdrawn
 since, from the latest report that carried it, shown like the reports (in `GetCase` only, not in a case about the
 caller).

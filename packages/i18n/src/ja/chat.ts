@@ -180,6 +180,19 @@ export default {
     day: "24時間",
     forever: "オンにするまでずっと",
   },
+  disappearing: {
+    title: "消えるメッセージ",
+    lead: "これから送られるメッセージが、えらんだ時間がたつとみんなの画面から消えるよ。いまあるメッセージは消えないよ。",
+    caution:
+      "消えるまえに、コピーやスクリーンショットをされることはあるよ。通報されたメッセージは、運営が確認するために残るよ。",
+    off: "オフ",
+    hours_one: "{{count}}時間",
+    hours_other: "{{count}}時間",
+    days_one: "{{count}}日",
+    days_other: "{{count}}日",
+    badge: "メッセージは{{time}}で消えるよ",
+    managersOnly: "変えられるのはオーナーと管理者だよ",
+  },
   hide: {
     title: "{{name}}を非表示にする？",
     lead: "つぎのメッセージが届くと、またリストに戻ってくるよ。",
@@ -279,6 +292,9 @@ export default {
     adminRemoved: "{{actor}}が{{targets}}を管理者から外したよ",
     pinned: "{{actor}}がメッセージをピン留めしたよ",
     memberJoined: "{{actor}}が招待リンクで参加したよ",
+    disappearingOn: "{{actor}}が、これからのメッセージを{{time}}で消えるようにしたよ",
+    disappearingOff: "{{actor}}が消えるメッセージをオフにしたよ",
+    disappearingEnded: "消えるメッセージがオフになったよ",
   },
   message: {
     report: "通報する",

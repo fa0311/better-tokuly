@@ -265,6 +265,18 @@ pub struct ChatConfig {
     )]
     pub max_group_members: i32,
 
+    /// Seconds after which every message of a conversation with disappearing
+    /// messages on is gone, whatever time was chosen there (to watch it in
+    /// tests and development). 0: the time that was chosen. Refused in
+    /// production.
+    #[arg(
+        id = "chat_disappear_test_seconds",
+        long = "chat-disappear-test-seconds",
+        env = "TOKULY_CHAT_DISAPPEAR_TEST_SECONDS",
+        default_value_t = 0
+    )]
+    pub disappear_test_seconds: u32,
+
     /// Seconds after sending during which a message's text can be edited.
     #[arg(
         id = "chat_edit_window_seconds",
@@ -362,6 +374,7 @@ impl Default for ChatConfig {
             bot_hourly_limit: 30,
             bot_conversation_hourly_limit: 60,
             max_group_members: 100,
+            disappear_test_seconds: 0,
             edit_window_seconds: 900,
             request_message_limit: 3,
             messages_per_minute: 120,

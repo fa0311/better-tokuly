@@ -1,7 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { chat, common, errorReason } from "@tokuly/api";
-import { buildRows, canWrite, isGroup, isSecret, peerOf } from "@tokuly/core/chat";
+import {
+  buildRows,
+  canWrite,
+  isGone,
+  isGroup,
+  isSecret,
+  peerOf,
+  reachedSeq,
+} from "@tokuly/core/chat";
 import {
   type DragEvent,
   type HTMLAttributes,
@@ -286,7 +294,7 @@ function OpenConversation({
   // ── New messages while scrolled away ──
   const newestSeq = messages.at(-1)?.seq;
   // A message that arrived while the first messages were still loading had nowhere to go: fetch it now.
-  const missing = loaded !== undefined && !hasNewer && (newestSeq ?? 0n) < conversation.lastSeq;
+  const missing = loaded !== undefined && !hasNewer && reachedSeq(loaded) < conversation.lastSeq;
   useEffect(() => {
     if (missing) void catchUp(queryClient, conversationId).catch(() => {});
   }, [missing, conversation.lastSeq, conversationId, queryClient]);
@@ -296,7 +304,7 @@ function OpenConversation({
     if (atEnd) {
       seenSeq.current = newestSeq;
       setArrived(0);
-    } else if (seenSeq.current !== undefined && newestSeq > seenSeq.current) {
+    } else if (seenSeq.current !== undefined) {
       setArrived(
         messages.filter((message) => message.seq > seenSeq.current! && message.sender?.id !== me.id)
           .length,
@@ -541,7 +549,8 @@ function OpenConversation({
               {/* Which buttons stand beside the box is the server's to say. */}
               <ShowTogether placeholder={null} waitFor={[capabilitiesRead]}>
                 <Composer
-                  replyTo={replyTo}
+                  // One that disappeared meanwhile is not answered any more.
+                  replyTo={replyTo && isGone(replyTo) ? undefined : replyTo}
                   onCancelReply={() => setReplyTo(undefined)}
                   editing={editing}
                   onCancelEdit={() => setEditing(undefined)}

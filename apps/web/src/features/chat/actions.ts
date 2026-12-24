@@ -61,6 +61,13 @@ export function useConversationActions() {
       update(conversation, { muted: false }, t("toast.unmuted")),
     setArchived: (conversation: chat.Conversation, archived: boolean) =>
       update(conversation, { archived }, archived ? t("toast.archived") : t("toast.unarchived")),
+    /** How long what is sent from now on stays (0: for good). */
+    setDisappearing: (conversation: chat.Conversation, afterSeconds: number) =>
+      attempt(async () => {
+        await putAnswer(queryClient, conversation.id, () =>
+          conversationClient().setDisappearing({ conversationId: conversation.id, afterSeconds }),
+        );
+      }),
     markRead: (conversation: chat.Conversation) =>
       attempt(() => markRead(queryClient, conversation.id)),
     markUnread: (conversation: chat.Conversation) =>

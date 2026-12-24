@@ -71,6 +71,7 @@ import { InviteBotButton } from "./bot";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { ConversationAvatar } from "./conversation-row";
 import { conversationClient, inviteClient, useCapabilities, useConversation } from "./data";
+import { DisappearingSection } from "./disappearing";
 import { useGroupActions } from "./group-actions";
 import { useMembers } from "./members";
 import { titleOf } from "./text";
@@ -161,6 +162,8 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
           />
         </Section>
       )}
+
+      <DisappearingSection conversation={conversation} />
 
       {group && <GroupDoor conversation={conversation} />}
 

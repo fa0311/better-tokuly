@@ -16,7 +16,9 @@ use crate::{
     content,
     events::{CONVERSATION_CREATED, ConversationCreated, MEMBER_JOINED, MemberJoined},
     invites,
-    model::{CONV, ConversationRow, MEMBER, MSG, MemberRow, MessageRow, SystemPayload, kind, request, role},
+    model::{
+        CONV, ConversationRow, MEMBER, MSG, MemberRow, MessageRow, SystemPayload, kind, request, role, unread_now,
+    },
     notices,
     reach::{self, Talk},
     render::View,
@@ -468,17 +470,39 @@ impl Chat {
         // of the other side of direct conversations.
         let mut last_messages: HashMap<Uuid, pb::Message> = HashMap::new();
         let mut other_states: HashMap<Uuid, i16> = HashMap::new();
+        let mut unread: HashMap<Uuid, (i32, i32)> = HashMap::new();
         if let Some((viewer_id, members)) = viewer {
-            let visible: Vec<Uuid> = convs
+            // Read after the members' rows, so never older than the
+            // `state_version` they are sent with.
+            let counts: Vec<(Uuid, i32, i32)> = sqlx::query_as(concat!(
+                "SELECT m.conversation_id, ",
+                unread_now!(),
+                " FROM chat_members m WHERE m.user_id = $1 AND m.conversation_id = ANY($2)"
+            ))
+            .bind(viewer_id)
+            .bind(&ids)
+            .fetch_all(&core.db)
+            .await?;
+            unread.extend(counts.into_iter().map(|(id, all, mentions)| (id, (all, mentions))));
+            let (visible, floors): (Vec<Uuid>, Vec<i64>) = convs
                 .iter()
-                .filter(|conv| members.get(&conv.id).is_some_and(|me| conv.last_seq > me.history_from_seq))
-                .filter_map(|conv| conv.last_message_id)
-                .collect();
+                .filter_map(|conv| Some((conv, members.get(&conv.id)?)))
+                .filter(|(conv, me)| conv.last_seq > me.history_from_seq)
+                .map(|(conv, me)| (conv.id, me.history_from_seq))
+                .unzip();
             if !visible.is_empty() {
+                // Looked for, not taken from `last_message_id`: the newest
+                // message may have disappeared.
                 let rows: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                    "SELECT {MSG} FROM chat_messages x WHERE x.id = ANY($1)"
+                    "SELECT {MSG} FROM unnest($1::uuid[], $2::bigint[]) AS s (conversation_id, floor_seq)
+                     CROSS JOIN LATERAL (
+                         SELECT * FROM chat_live_messages l
+                         WHERE l.conversation_id = s.conversation_id AND l.seq > s.floor_seq
+                         ORDER BY l.seq DESC LIMIT 1
+                     ) x"
                 )))
                 .bind(&visible)
+                .bind(&floors)
                 .fetch_all(&core.db)
                 .await?;
                 let view = View::user(viewer_id, members.values().map(|me| (me.conversation_id, me.history_from_seq)));
@@ -531,11 +555,12 @@ impl Chat {
                 let requesting =
                     conv.is_direct() && other_states.get(&conv.id).is_some_and(|state| *state != request::ACCEPTED);
                 let muted = me.muted_now();
+                let (unread_count, unread_mention_count) = unread.get(&conv.id).copied().unwrap_or_default();
                 pb::ViewerState {
                     role: i32::from(me.role).into(),
                     request_state: i32::from(me.request_state).into(),
-                    unread_count: me.unread_count,
-                    unread_mention_count: me.unread_mention_count,
+                    unread_count,
+                    unread_mention_count,
                     read_seq: me.read_seq,
                     pinned: me.pinned_at.is_some(),
                     muted,
@@ -570,6 +595,7 @@ impl Chat {
                 read_only: conv.read_only,
                 join_approval: conv.join_approval,
                 members_can_invite: conv.members_can_invite,
+                disappear_after_seconds: conv.disappear_after_seconds,
                 active_call_id: live_calls.get(&conv.id).map(|id| id.to_string()).unwrap_or_default(),
                 viewer: viewer_state.into(),
                 ..Default::default()
