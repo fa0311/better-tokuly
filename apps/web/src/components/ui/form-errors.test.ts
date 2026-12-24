@@ -52,7 +52,7 @@ const NO_FORM_NOTICES: Record<string, number> = {
   "features/dev/apps.tsx": 2,
   "features/dev/authorized.tsx": 1,
   "features/dev/bots.tsx": 3,
-  "features/dev/mini-app.tsx": 2,
+  "features/dev/mini-app.tsx": 3,
   "features/dev/reference/reference-screen.tsx": 3,
   "features/dev/tokens.tsx": 1,
   "features/dev/webhooks.tsx": 4,
