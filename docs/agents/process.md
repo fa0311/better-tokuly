@@ -95,9 +95,8 @@ completion does not wake them.
   reviewer delegate, as it does with its own) and merges it or returns it with the findings. Reason: a wrong
   audience or a wrong migration on `main` is found by the person it harmed, not by a test; a reader on every
   change near those areas made every change wait.
-- **A migration that deletes or clears what people entered waits for the owner**
-  ([`rules.md`](rules.md#talking-to-the-owner)): where a rule can be kept by withholding at read, nothing is
-  deleted.
+- **A migration that deletes or clears what people entered for a feature that stays waits for the owner**
+  ([`rules.md`](rules.md#talking-to-the-owner)). Data of a requirement that was removed is dropped with it.
 - **Everything else the author merges** as soon as the checks they chose pass:
   `tools/agent/merge-pr.sh <pr> --sha <head>`, after `gh pr diff <pr> --name-only` shows only their change (the
   tool refuses a pull request that puts files back to an older content of `main`). No review, no label and no

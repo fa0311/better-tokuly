@@ -15,9 +15,10 @@ This rule comes before every other rule and every requirement in this repository
   restructure, move or drop tables and columns, and proto fields may change or go. Two limits only: a migration
   already on `main` is never edited (every database has applied it), and a stable release freezes its
   migrations ([`release.md`](release.md#freezing-migrations)).
-- A breaking change still migrates: the new migration carries the existing data over to the new shape, so a
-  running server upgrades in place with nothing lost and no manual step for whoever deploys it. Wiping data or
-  asking for a fresh database is not a rebuild.
+- A breaking change still migrates, as far as it can: the new migration carries the existing data over to the
+  new shape, so a running server upgrades in place with no manual step for whoever deploys it. Wiping data or
+  asking for a fresh database is not a rebuild. What belonged to a requirement that is gone goes with it: its
+  tables, columns and rows are dropped by the same change, without asking.
 - Reason: a workaround that keeps a bad design costs more with every feature built on it than the rewrite
   costs once, and until a stable release there is nothing to keep compatible.
 - A brief, a review and a pull request apply it: a reviewer rejects a workaround, and a delegate that finds the
@@ -44,8 +45,8 @@ This rule comes before every other rule and every requirement in this repository
 - Design and product choices inside a task are the lead's to make: decide, build and say what was decided.
   The owner tries the result on a real device and objects afterwards, so a question that waits for an answer
   costs more than a choice that is later changed. For unity across screens, features may be merged, and small
-  ones removed or added. What still needs the owner first is what cannot be taken back (deleting people's
-  data, a migration that drops or clears what people entered included; releases; money).
+  ones removed or added. What still needs the owner first is what cannot be taken back: releases, money, and deleting what people
+  entered for a feature that stays. Dropping the data of a requirement that was removed needs no asking.
 - Before writing something that is not specific to Tokuly (parsing, previews, gestures, media handling, model
   serving, queues, editors, protocols), look for an open-source library or tool that already does it, and use
   it when its licence, upkeep and size fit (`backend/deny.toml` and the licence checks decide). Say in the pull

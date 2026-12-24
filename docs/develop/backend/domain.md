@@ -62,8 +62,9 @@ impl ChatService for Chat {
 `AppError::{invalid, not_found, already_exists, denied, unauthenticated, precondition, rate_limited,
 unavailable, unimplemented}(REASON, message)`, or `bail!(kind, "REASON", "text {x}")` and
 `ensure!(cond, kind, "REASON", "text")`. The reason reaches the client in `x-tokuly-error` and is listed in
-the RPC's proto comment ([proto](../proto.md)). Never leak whether something private exists: prefer
-`not_found`, and give the same answer whatever another account's state is.
+the RPC's proto comment ([proto](../proto.md)). Do not tell somebody that a private thing
+exists when they may not see it (`not_found`). Otherwise give the specific reason: a person needs to know why
+something did not work, and two errors are not made alike to hide an ordinary state.
 
 ## Authorization
 

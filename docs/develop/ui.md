@@ -147,11 +147,11 @@ profile and their conversation alike, and never asks again who is meant.
   reorders none. How many stand in front, and which the surface has a control of its own for, is `SURFACES`
   there; the rest is behind もっと見る.
 - **Absent or dimmed.** What this viewer never has with this thing, or what an app has no screen for yet, is not
-  there from the start, and nothing says why. What is refused for now (too far, not visible) keeps its place,
+  there from the start. What is refused for now (too far, not visible) keeps its place,
   dimmed, and says why when it is pressed. A slot never comes or goes while the thing is on screen.
 - **Whether somebody takes messages or calls is the server's answer** (`PersonReach`, beside the person in a
   profile, a friend list, a search, a direct conversation, a member list, who is free, streaks and shared free
-  periods), and a no has no reason beside it: a setting, an age and a block must look the same. Where a person is
+  periods), and a no says that the person does not take it now; a block is never named. Where a person is
   only named inside something else, `messageTo` there says whether they can be written to, by that answer alone; a
   picker of people to write to leaves out who cannot be. Calling again is `callAgain`.
 - **A person is the same everywhere.** Their card on the map, their profile, the head of a conversation with
@@ -207,8 +207,8 @@ written in a screen.
 
 ## Nothing moves once it is shown
 
-Owner (12/24): a menu that disappears, a control that changes place and a layout that shifts are faults, not
-polish.
+A menu that disappears, a control that changes place and a layout that shifts are faults, not polish (the
+owner's rule).
 
 - **What is on the screen stays where it is.** Content that arrives later (a picture, a count, a name, a banner,
   an error, the next page of a list) takes room that was kept for it: a fixed size or aspect ratio, a
@@ -359,12 +359,7 @@ an icon, a description or a third choice.
   gives up after a time. Nothing spins without an end. A composer opens without what it would like to know first:
   the server refuses what is not allowed.
 - **What an account may not do is not offered as the first choice**, by the rule in `packages/core` that mirrors the
-  server's. A choice that is missing says from when it can be made (the audiences under 16, who gets into a
-  community).
-- **What depends on the other person's age looks the same for everyone.** ともだちになる and フォロー are on every
-  profile and row, also where the server will refuse: a button missing or worded otherwise on some profiles would tell
-  an adult who is a minor. The refusal does not say why, and a friend request's (`friendRequestRefused`) opens
-  ともだちになるには: what works between people who know each other, a QR code or an invite link.
+  server's. A choice that is missing says why (who gets into a community).
 - **The sign that the phone is offline has a line the screen keeps for it** (the app's `OfflineLine`: under the
   header's title, `HeaderTitle`; a screen with a header of its own gives it a place there). It covers nothing and
   moves nothing when it comes and goes.

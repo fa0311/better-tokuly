@@ -4,7 +4,7 @@ What is tested at which level, how to run it, and which CI workflow runs it when
 
 | Level | Tool | Where | Runs |
 |---|---|---|---|
-| Backend unit and integration | `cargo test` with the testkit | `backend/crates/<domain>/tests`, next to the code | locally, CI on every pull request for the crates it touches |
+| Backend unit and integration | `cargo test` with the testkit | `backend/crates/<domain>/tests`, next to the code | locally, nightly |
 | Shared logic | Vitest | `packages/*`, `apps/web/src` | locally, CI |
 | Web components and logic | Vitest | `apps/web/src/**/*.test.ts(x)` | locally, CI |
 | Phone components | jest-expo, React Native Testing Library | `apps/mobile/src/**/__tests__` | locally, CI |
@@ -45,8 +45,10 @@ RPC is called in-process through the real authentication middleware.
 - A test that needs the whole process to itself (it breaks a connection every test shares, or runs
   a worker over everything there is) is a file next to that directory, a binary of its own, and its
   header says why. It reaches the shared helpers with `#[path = "<crate>/common/mod.rs"] mod common;`.
-- Cover every RPC: the happy path, authorization (someone else's data, anonymous) and each
-  validation error with its reason. Pure logic gets unit tests beside it.
+- Tests go where a wrong result harms someone or cannot be seen by looking
+  ([`process.md`](../agents/process.md#reviewing-and-merging)): authorization (someone else's data, anonymous),
+  money, two requests at once, deletion; not every validation error of every RPC. Pure logic gets unit tests
+  beside it.
 
 Everything a module's tests create on the shared infrastructure (a PostgreSQL and a ClickHouse
 database, NATS subjects and streams, buckets, search indexes, the Valkey database) is named
@@ -104,7 +106,7 @@ Component tests cover the screens that matter and mock only the edges: the netwo
 (`expo/fetch`), device modules and the clock. A test's query cache comes from
 `testQueryClient` (`src/testing/query.ts`), which never starts a garbage-collection timer, so jest
 exits when the tests are done. Anything that touches an account follows the rules in
-[`mobile.md`](mobile.md#accounts) and includes a test that switches accounts mid-request.
+[`mobile.md`](mobile.md#accounts).
 
 Maestro flows (`apps/mobile/maestro/flows`, one file per area) drive the real app against a
 real stack. With an emulator and the Compose stack:
