@@ -2,7 +2,7 @@ import { fromJson } from "@bufbuild/protobuf";
 import type { QueryClient } from "@tanstack/react-query";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequest, getRequestIP } from "@tanstack/react-start/server";
-import { identity } from "@tokuly/api";
+import { API_VERSION, API_VERSION_HEADER, identity } from "@tokuly/api";
 import { publicCard, serverApiUrl } from "#/lib/page-card";
 
 /** What the server offers someone signing in (`useAuthCapabilities`). */
@@ -25,7 +25,7 @@ async function capabilities(): Promise<identity.GetAuthCapabilitiesResponse | un
       `${serverApiUrl(process.env)}/tokuly.identity.v1.AuthService/GetAuthCapabilities`,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", [API_VERSION_HEADER]: API_VERSION },
         body: "{}",
         signal: AbortSignal.timeout(TIMEOUT_MS),
       },

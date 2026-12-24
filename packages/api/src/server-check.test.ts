@@ -2,6 +2,7 @@ import { create, toBinary } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { GetAuthCapabilitiesResponseSchema } from "./gen/tokuly/identity/v1/identity_pb.js";
 import { checkServer } from "./server-check.js";
+import { API_VERSION } from "./version.js";
 
 const answer = (body: BodyInit, contentType: string, status = 200) =>
   (async () =>
@@ -19,6 +20,17 @@ describe("checkServer", () => {
       );
       expect(init?.credentials).toBe("omit");
       return answer(body, "application/proto")(input, init);
+    }) as typeof globalThis.fetch;
+    await expect(checkServer("https://tokuly.example", { fetch })).resolves.toBe("ok");
+  });
+
+  it("knows a Tokuly server of another version by its refusal", async () => {
+    const fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get("tokuly-api-version")).toBe(API_VERSION);
+      return new Response(JSON.stringify({ code: "failed_precondition", message: "version" }), {
+        status: 400,
+        headers: { "content-type": "application/json", "x-tokuly-error": "SERVER_OUTDATED" },
+      });
     }) as typeof globalThis.fetch;
     await expect(checkServer("https://tokuly.example", { fetch })).resolves.toBe("ok");
   });

@@ -10,6 +10,7 @@ import {
   dragDown,
   expect,
   make,
+  OF_THE_WEB,
   PASSWORD,
   rpc,
   shareLocation,
@@ -1394,7 +1395,7 @@ async function signedInPage(
   const page = await context.newPage();
   const response = await page.request.post("/api/tokuly.identity.v1.AuthService/SignIn", {
     data: { identifier: account.handle, password: PASSWORD },
-    headers: { "content-type": "application/json", "x-tokuly-client": "web" },
+    headers: OF_THE_WEB,
   });
   expect(response.ok()).toBeTruthy();
   await page.addInitScript(() => window.localStorage.setItem("tokuly.signedIn", "1"));

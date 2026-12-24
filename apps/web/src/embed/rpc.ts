@@ -47,7 +47,8 @@ interface Methods {
 
 /**
  * Asks the API as a visitor without an account. No cookie goes along, also where the browser would send
- * one: whoever watches on another site is nobody here. `leaving`: the request outlives the page.
+ * one: whoever watches on another site is nobody here, and names no version of the API: a player in
+ * somebody's article is no page of ours that could load anew. `leaving`: the request outlives the page.
  */
 export async function rpc<M extends keyof Methods>(
   method: M,
@@ -58,7 +59,7 @@ export async function rpc<M extends keyof Methods>(
     method: "POST",
     credentials: "omit",
     keepalive: leaving,
-    headers: { "content-type": "application/json", "x-tokuly-client": "web" },
+    headers: { "content-type": "application/json" },
     body: JSON.stringify(ask),
   });
   if (!response.ok) throw new RpcError(response.status);

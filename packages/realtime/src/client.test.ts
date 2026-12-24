@@ -2,6 +2,7 @@ import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 // Not the barrel: it would load every domain's schemas, and this file holds chat's back.
 import * as common from "@tokuly/api/gen/tokuly/common/v1/common_pb.js";
 import * as realtime from "@tokuly/api/gen/tokuly/realtime/v1/realtime_pb.js";
+import { API_VERSION } from "@tokuly/api/version";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** What the client sent, decoded, and a way to answer as the gateway. */
@@ -83,7 +84,7 @@ async function nextHello(): Promise<realtime.ClientFrame & { body: { case: "hell
 }
 
 function welcome(replyTo: bigint): void {
-  serverSends({ replyTo, body: { case: "welcome", value: { protocolVersion: 2 } } });
+  serverSends({ replyTo, body: { case: "welcome", value: {} } });
 }
 
 async function connectedClient() {
@@ -632,5 +633,33 @@ describe("the order of frames", () => {
     presence();
     expect(seen).toEqual(["chat", "presence", "chat", "chat", "presence"]);
     client.stop();
+  });
+});
+
+describe("a gateway of another version of the API", () => {
+  it("hears this build's version, and is not asked again once it refused it", async () => {
+    wire.sent.length = 0;
+    const client = newClient();
+    const told = vi.fn();
+    client.onVersionMismatch(told);
+    client.start();
+    const hello = await nextHello();
+    expect(hello.body.value.apiVersion).toBe(API_VERSION);
+
+    serverSends({
+      replyTo: hello.id,
+      body: {
+        case: "error",
+        value: { code: "failed_precondition", message: "CLIENT_OUTDATED", fatal: true },
+      },
+    });
+    expect(told).toHaveBeenCalledExactlyOnceWith("CLIENT_OUTDATED");
+    expect(client.connectionStatus).toBe("idle");
+    // Neither the network's return nor the app's wakes it.
+    wire.sent.length = 0;
+    client.networkRestored();
+    client.setForeground(false);
+    client.setForeground(true);
+    expect(wire.sent).toHaveLength(0);
   });
 });

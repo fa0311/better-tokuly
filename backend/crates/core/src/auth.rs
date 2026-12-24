@@ -470,6 +470,11 @@ pub fn cookie_header(headers: &http::HeaderMap) -> String {
         .join("; ")
 }
 
+/// Whether a request says that it comes from a page of Tokuly's own web (`x-tokuly-client: web`).
+pub fn from_our_web(headers: &http::HeaderMap) -> bool {
+    headers.get("x-tokuly-client").is_some_and(|client| client.as_bytes().eq_ignore_ascii_case(b"web"))
+}
+
 /// Axum middleware: authenticates the request and records [`AuthState`] and
 /// [`ClientMeta`] for handlers.
 ///
@@ -500,7 +505,7 @@ pub async fn auth_middleware(
     let meta = ClientMeta {
         ip: address.map(|address| address.to_string()).unwrap_or_default(),
         user_agent: text("user-agent"),
-        is_web: text("x-tokuly-client").eq_ignore_ascii_case("web"),
+        is_web: from_our_web(headers),
         cookies: cookie_header(headers),
         language: preferred_language(&text("accept-language")),
     };

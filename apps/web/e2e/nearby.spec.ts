@@ -1,5 +1,14 @@
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
-import { type Account, befriend, createAccount, expect, PASSWORD, rpc, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  OF_THE_WEB,
+  PASSWORD,
+  rpc,
+  test,
+} from "./support";
 
 /**
  * Nearby discovery and bumps are only taken where the account's own latest
@@ -45,7 +54,7 @@ async function pageAt(
   const page = await context.newPage();
   const response = await page.request.post("/api/tokuly.identity.v1.AuthService/SignIn", {
     data: { identifier: account.handle, password: PASSWORD },
-    headers: { "content-type": "application/json", "x-tokuly-client": "web" },
+    headers: OF_THE_WEB,
   });
   expect(response.ok()).toBeTruthy();
   await page.addInitScript(() => window.localStorage.setItem("tokuly.signedIn", "1"));

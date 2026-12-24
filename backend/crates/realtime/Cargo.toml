@@ -16,6 +16,7 @@ workspace = true
 testing = ["dep:tokio-tungstenite"]
 
 [dependencies]
+tokuly-api-version.workspace = true
 tokuly-core.workspace = true
 # `geo`: location samples are checked before they enter the pipeline, and a
 # friend's position is the one event that may be dropped under pressure.

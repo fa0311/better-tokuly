@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { createAccount, expect, rpc, test } from "./support";
+import { createAccount, expect, OF_THE_WEB, rpc, test } from "./support";
 
 const AUTH = "tokuly.identity.v1.AuthService";
 const VERIFIER_HEADER = "x-tokuly-handoff-verifier";
@@ -80,7 +80,7 @@ test("a hand-off link followed by a browser signs nobody in", async ({ page, req
   await expect(page).toHaveURL(/\/login/);
   const signedIn = await page.request.post(`/api/${AUTH}/RefreshToken`, {
     data: {},
-    headers: { "content-type": "application/json", "x-tokuly-client": "web" },
+    headers: OF_THE_WEB,
   });
   expect(signedIn.ok()).toBe(false);
 });

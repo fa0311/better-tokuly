@@ -1,7 +1,7 @@
 import { toJsonString } from "@bufbuild/protobuf";
 import { create, shorts } from "@tokuly/api";
 import type { Stay } from "@tokuly/core/shorts";
-import { API_PATH, api } from "#/lib/api";
+import { callOnLeave } from "#/lib/leaving-call";
 import { feedClient } from "./api";
 
 export { type Stay, StayMeter } from "@tokuly/core/shorts";
@@ -56,7 +56,6 @@ export function reportStayOnLeave(
   source: shorts.PlaybackSource,
   stay: Stay,
 ): void {
-  const token = api().session.peekAccessToken();
   const body = toJsonString(
     shorts.ReportPlaybackRequestSchema,
     create(shorts.ReportPlaybackRequestSchema, {
@@ -65,18 +64,5 @@ export function reportStayOnLeave(
       ],
     }),
   );
-  void fetch(
-    `${window.location.origin}${API_PATH}/tokuly.shorts.v1.ShortFeedService/ReportPlayback`,
-    {
-      method: "POST",
-      keepalive: true,
-      credentials: "include",
-      headers: {
-        "content-type": "application/json",
-        "x-tokuly-client": "web",
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-      },
-      body,
-    },
-  ).catch(() => {});
+  callOnLeave("tokuly.shorts.v1.ShortFeedService/ReportPlayback", body);
 }

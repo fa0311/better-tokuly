@@ -15,8 +15,10 @@ not part of the gate: they run only when the SDKs are brought up to date.
 
 ## The server first
 
-A release is the server, which carries the web; the apps follow, never lead: a server ignores the request
-fields it does not know, so an app newer than its server may be told that something was saved which was not. The
+A release is the server, which carries the web; the apps follow, never lead: a server refuses an app built for a newer
+[API version](../develop/proto.md#the-apis-version) than its own. A release with another MAJOR than the last one says so in
+its notes: apps of the one before stop at a screen that asks for the update, so the new apps are out with the images,
+not days later. Mixed versions of servers and clients need no other word in the notes. The
 owner deploys the server by hand and waits for its images, so the time until the images are in the registry is
 what counts.
 

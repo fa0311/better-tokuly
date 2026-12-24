@@ -45,6 +45,8 @@ export default {
   ACCOUNT_TOO_YOUNG: "Sorry, you need to be 13 or older to use Tokuly",
   INVALID_CLIENT_REPORT: "The error report could not be sent",
   EMAIL_UNVERIFIED: "Confirm your email address first",
+  CLIENT_OUTDATED: "This version of Tokuly is too old. Please update it",
+  SERVER_OUTDATED: "This server hasn't been updated yet. Try again in a while",
   RATE_LIMITED: "Slow down a little and try again",
   TOKEN_INVALID: "This link is invalid or has expired",
   SIGN_IN_REQUIRED: "Please sign in",

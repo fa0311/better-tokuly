@@ -1,6 +1,8 @@
 import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
+import { errorReason } from "./errors.js";
 import { AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
+import { API_VERSION, API_VERSION_HEADER, versionMismatch } from "./version.js";
 
 /**
  * Whether `origin` is a Tokuly server, asked before an app saves it as the
@@ -20,6 +22,12 @@ export async function checkServer(
   const transport = createConnectTransport({
     baseUrl: `${origin}/api`,
     useBinaryFormat: true,
+    interceptors: [
+      (next) => (request) => {
+        request.header.set(API_VERSION_HEADER, API_VERSION);
+        return next(request);
+      },
+    ],
     fetch: async (input, init) => {
       const response = await baseFetch(input, { ...init, credentials: "omit" });
       answered = true;
@@ -32,7 +40,9 @@ export async function checkServer(
       { timeoutMs: options.timeoutMs ?? 10_000 },
     );
     return "ok";
-  } catch {
+  } catch (error) {
+    // Only a Tokuly server says that this app or itself has to be updated; the sign-in screen's calls say which.
+    if (versionMismatch(errorReason(error))) return "ok";
     return answered ? "notTokuly" : "unreachable";
   }
 }

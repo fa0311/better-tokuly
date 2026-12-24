@@ -1,5 +1,5 @@
 import { errorReason, video } from "@tokuly/api";
-import { API_PATH, api } from "#/lib/api";
+import { callOnLeave } from "#/lib/leaving-call";
 import { playbackClient } from "./api";
 import {
   type PlaybackCalls,
@@ -34,20 +34,8 @@ const CALLS: PlaybackCalls<video.TrafficSource> = {
   startPlayback: (request) => playbackClient().startPlayback(request),
   reportPlayback: (request) => playbackClient().reportPlayback(request),
   isSessionGone: (error) => errorReason(error) === "PLAYBACK_SESSION_NOT_FOUND",
-  reportOnLeave: (report) => {
-    const token = api().session.peekAccessToken();
-    void fetch(`${API_PATH}/tokuly.video.v1.PlaybackService/ReportPlayback`, {
-      method: "POST",
-      keepalive: true,
-      credentials: "include",
-      headers: {
-        "content-type": "application/json",
-        "x-tokuly-client": "web",
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(report),
-    }).catch(() => {});
-  },
+  reportOnLeave: (report) =>
+    callOnLeave("tokuly.video.v1.PlaybackService/ReportPlayback", JSON.stringify(report)),
 };
 
 /** Reports a video the app plays (`usePlaybackReports`). */

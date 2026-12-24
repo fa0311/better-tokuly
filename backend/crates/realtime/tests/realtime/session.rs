@@ -10,9 +10,9 @@ use tokuly_core::{
     session_state::{AccountRecord, SessionRecord, SessionSource},
 };
 use tokuly_proto::{
-    common::LatLng,
+    common::{LatLng, Platform},
     geo::{FriendLocation, GeoEvent, geo_event::Event as GeoEventKind},
-    realtime::server_frame::Body,
+    realtime::{Hello, client_frame::Body as ClientBody, server_frame::Body},
 };
 use tokuly_realtime::RealtimeConfig;
 use uuid::Uuid;
@@ -44,11 +44,43 @@ async fn anonymous_hello_is_welcomed() {
     assert!(Uuid::parse_str(&welcome.connection_id).is_ok());
     assert!(welcome.server_time.is_set());
     assert_eq!(welcome.ping_interval_seconds, 25);
-    assert_eq!(welcome.protocol_version, 2, "the version clients compare with the one they were built for");
+    assert_eq!(welcome.api_version, tokuly_api_version::API_VERSION.to_string());
     assert_eq!((welcome.moving_interval_seconds, welcome.stationary_interval_seconds), (5, 60));
 
     let stats = harness.gateway.stats();
     assert_eq!((stats.websocket_connections, stats.authenticated_connections, stats.user_subscriptions), (1, 0, 0));
+}
+
+fn hello_of(api_version: &str, token: &str) -> ClientBody {
+    let hello = Hello { access_token: token.to_owned(), api_version: api_version.to_owned(), ..Default::default() };
+    ClientBody::Hello(Box::new(hello))
+}
+
+/// The version is asked before the token: a client of another one is not told that its session ended.
+#[tokio::test]
+async fn a_client_of_another_version_is_refused_before_anything_else() {
+    let harness = Harness::start().await;
+    let own = tokuly_api_version::API_VERSION;
+    for (version, reason) in [
+        (format!("{}.0", own.major - 1), "CLIENT_OUTDATED"),
+        ("nonsense".to_owned(), "CLIENT_OUTDATED"),
+        (format!("{}.{}", own.major, own.minor + 1), "SERVER_OUTDATED"),
+    ] {
+        let mut client = harness.ws().await;
+        let answer = client.request(hello_of(&version, "not a token")).await;
+        let error = error_of(&answer);
+        assert_eq!((error.code.as_str(), error.message.as_str()), ("failed_precondition", reason), "{version}");
+        assert!(error.fatal);
+        assert!(client.closed().await.is_some());
+    }
+    // A page of Tokuly's web that names none is one from before pages did.
+    let mut client = harness.ws().await;
+    let page = Hello { platform: Platform::PLATFORM_WEB.into(), ..Default::default() };
+    assert_eq!(error_of(&client.request(ClientBody::Hello(Box::new(page))).await).message, "CLIENT_OUTDATED");
+
+    let mut client = harness.ws().await;
+    let welcomed = client.request(hello_of(&own.to_string(), "")).await;
+    assert!(matches!(welcomed.body, Some(Body::Welcome(_))));
 }
 
 /// A client that only listens for now has the answer to its refresh all the same.

@@ -44,6 +44,7 @@ use tower_http::{
 };
 
 use crate::{
+    api_version::{self, versioned},
     health,
     settings::{ApiConfig, ModelsConfig, WorkerConfig},
 };
@@ -385,9 +386,11 @@ fn cors_layer(core: &Core, extra_origins: Vec<String>) -> CorsLayer {
             HeaderName::from_static("x-grpc-web"),
             HeaderName::from_static("x-user-agent"),
             HeaderName::from_static("x-tokuly-client"),
+            api_version::HEADER_NAME,
         ])
         .expose_headers([
             HeaderName::from_static("x-tokuly-error"),
+            api_version::HEADER_NAME,
             HeaderName::from_static("grpc-status"),
             HeaderName::from_static("grpc-message"),
             HeaderName::from_static("grpc-status-details-bin"),
@@ -530,6 +533,7 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
         .merge(domains.spaces.http_routes())
         // The media server asking who may publish and watch a live stream:
         .nest("/hooks/live", domains.live.http_routes())
+        .layer(axum::middleware::from_fn(versioned))
         .layer(metrics)
         .layer(axum::middleware::from_fn(standard_methods))
         .layer(TraceLayer::new_for_http())
@@ -658,6 +662,83 @@ mod tests {
         assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(refused.headers()["x-tokuly-error"], "RATE_LIMITED");
         assert!(refused.headers().contains_key(header::RETRY_AFTER));
+    }
+
+    /// A client of another version is refused before anything of the API
+    /// runs: before its token is looked at, on what is open to everyone, and
+    /// on the routes beside the RPCs. A browser of another origin (the Studio)
+    /// may send its version, and read the refusal.
+    #[tokio::test]
+    async fn a_client_of_another_version_reaches_nothing() {
+        let app = TestApp::start(MIGRATIONS, |_, _, router| router).await;
+        let domains = Domains::new(app.core.clone(), Settings::parse_from(["tokuly"]).domains).expect("domains");
+        let router = api_router(app.core.clone(), &domains, &ApiConfig::default());
+        let ask = |method: Method, path: &'static str, headers: Vec<(&'static str, String)>| {
+            let router = router.clone();
+            async move {
+                let mut request = axum::http::Request::builder().method(method).uri(path);
+                for (name, value) in headers {
+                    request = request.header(name, value);
+                }
+                router.oneshot(request.body(axum::body::Body::from("{}")).unwrap()).await.unwrap()
+            }
+        };
+        let own = tokuly_api_version::API_VERSION;
+        let json = ("content-type", "application/json".to_owned());
+        const OPEN: &str = "/tokuly.identity.v1.AuthService/GetAuthCapabilities";
+        const OWN: &str = "/tokuly.identity.v1.AccountService/GetMe";
+        for (version, reason) in
+            [(format!("{}.9", own.major - 1), "CLIENT_OUTDATED"), (format!("{}.0", own.major + 1), "SERVER_OUTDATED")]
+        {
+            let version = ("tokuly-api-version", version);
+            for (method, path, more) in [
+                (Method::POST, OPEN, json.clone()),
+                (Method::POST, OWN, ("authorization", "Bearer nonsense".to_owned())),
+                (Method::GET, "/healthz", json.clone()),
+            ] {
+                let origin = ("origin", app.core.cfg.public_url().to_owned());
+                let refused = ask(method, path, vec![json.clone(), more, origin, version.clone()]).await;
+                assert_eq!(refused.status(), StatusCode::BAD_REQUEST, "{path}");
+                assert_eq!(refused.headers()["x-tokuly-error"], reason, "{path}");
+                let exposed = refused.headers()["access-control-expose-headers"].to_str().unwrap();
+                assert!(exposed.contains("tokuly-api-version") && exposed.contains("x-tokuly-error"), "{exposed}");
+            }
+        }
+        // Its own version, and a caller that names none.
+        for version in [vec![json.clone(), ("tokuly-api-version", own.to_string())], vec![json.clone()]] {
+            let served = ask(Method::POST, OPEN, version).await;
+            assert_eq!(served.status(), StatusCode::OK);
+            assert_eq!(served.headers()["tokuly-api-version"], own.to_string());
+        }
+        // A page of the web from before pages named theirs.
+        let page = ask(Method::POST, OPEN, vec![json.clone(), ("x-tokuly-client", "web".to_owned())]).await;
+        assert_eq!(page.headers()["x-tokuly-error"], "CLIENT_OUTDATED");
+        // Who is no client of ours names none, and what answers is the way in itself: other servers, applications
+        // and mini apps, the media servers' callbacks, players, checks of our own.
+        for (method, path) in [
+            (Method::POST, "/ap/inbox"),
+            (Method::GET, "/.well-known/webfinger?resource=acct:a@b"),
+            (Method::GET, "/.well-known/nodeinfo"),
+            (Method::POST, "/oauth/token"),
+            (Method::GET, "/.well-known/oauth-authorization-server"),
+            (Method::POST, tokuly_spaces::WEBHOOK_PATH),
+            (Method::POST, "/hooks/live/auth"),
+            (Method::GET, "/live/hls/nothing/index.m3u8"),
+            (Method::GET, "/healthz"),
+            (Method::GET, "/readyz"),
+        ] {
+            let served = ask(method, path, vec![json.clone()]).await;
+            let reason = served.headers().get("x-tokuly-error").map(|reason| reason.to_str().unwrap().to_owned());
+            assert!(!matches!(reason.as_deref(), Some("CLIENT_OUTDATED" | "SERVER_OUTDATED")), "{path}");
+        }
+        let preflight = vec![
+            ("origin", app.core.cfg.public_url().to_owned()),
+            ("access-control-request-method", "POST".to_owned()),
+            ("access-control-request-headers", "tokuly-api-version".to_owned()),
+        ];
+        let allowed = ask(Method::OPTIONS, OPEN, preflight).await;
+        let allowed = allowed.headers()["access-control-allow-headers"].to_str().unwrap().to_owned();
+        assert!(allowed.contains("tokuly-api-version"), "{allowed}");
     }
 
     /// The pictures of link previews are served by the API's router, behind

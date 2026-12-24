@@ -19,6 +19,7 @@ use buffa::Message as _;
 use chrono::Utc;
 use serde::Serialize;
 use tokio::time::Instant;
+use tokuly_api_version::API_VERSION;
 use tokuly_core::{
     auth::AuthState,
     presence::{
@@ -26,7 +27,10 @@ use tokuly_core::{
     },
     time::{now, ts},
 };
-use tokuly_proto::realtime::{ClientFrame, Hello, Welcome, client_frame::Body};
+use tokuly_proto::{
+    common::Platform,
+    realtime::{ClientFrame, Hello, Welcome, client_frame::Body},
+};
 use uuid::Uuid;
 
 use crate::{
@@ -371,6 +375,10 @@ impl<'g> Session<'g> {
     // ── Hello ──
 
     async fn on_hello(&mut self, id: u64, hello: Hello) -> Option<CloseReason> {
+        let our_web = hello.platform.as_known() == Some(Platform::PLATFORM_WEB);
+        if let Err(mismatch) = API_VERSION.serves_sent(Some(&hello.api_version), our_web) {
+            return Some(self.fatal(id, Rejection::new(Code::FailedPrecondition, mismatch.reason())));
+        }
         let claimed = match self.authenticate(&hello.access_token).await {
             Ok(claimed) => claimed,
             Err(rejection) => return Some(self.fatal(id, rejection)),
@@ -477,7 +485,7 @@ impl<'g> Session<'g> {
             transport: self.client.transport.as_str().to_owned(),
             moving_interval_seconds: seconds(cfg.moving_interval),
             stationary_interval_seconds: seconds(cfg.stationary_interval),
-            protocol_version: frames::PROTOCOL_VERSION,
+            api_version: API_VERSION.to_string(),
             ..Default::default()
         }
     }

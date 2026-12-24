@@ -2,7 +2,7 @@
 """Fails when a crate reaches past another domain's API.
 
 The domain table in backend/README.md says which crates each domain may
-depend on (besides core, proto and identity, which every crate may use), and
+depend on (besides core, proto, api-version and identity, which every crate may use), and
 docs/develop/backend/database.md whose tables a crate's SQL may name. This
 checks both:
 
@@ -35,7 +35,7 @@ import tomllib
 from pathlib import Path
 
 BACKEND = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / "backend").resolve()
-ALWAYS = {"core", "proto", "identity"}
+ALWAYS = {"core", "proto", "api-version", "identity"}
 
 # The foundation every domain stands on: its tables (the outbox, jobs, feature
 # flags, takedowns) are as open to a domain as its functions.

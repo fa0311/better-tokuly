@@ -4,6 +4,7 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  OF_THE_WEB,
   PASSWORD,
   rpc,
   test,
@@ -342,7 +343,7 @@ test("what was last seen stays when the server answers with errors", async ({
 async function signInOnce(page: Page, account: Account) {
   const response = await page.request.post("/api/tokuly.identity.v1.AuthService/SignIn", {
     data: { identifier: account.handle, password: PASSWORD },
-    headers: { "content-type": "application/json", "x-tokuly-client": "web" },
+    headers: OF_THE_WEB,
   });
   expect(response.ok()).toBeTruthy();
   await page.goto("/login");

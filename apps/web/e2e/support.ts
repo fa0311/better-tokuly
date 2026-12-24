@@ -7,6 +7,7 @@ import {
   type Page,
   type Route,
 } from "@playwright/test";
+import { API_VERSION } from "@tokuly/api/version";
 
 export { expect };
 
@@ -286,6 +287,13 @@ export function refusedForGuest(page: Page): string[] {
   return refused;
 }
 
+/** What a call sent as the web's own says: whoever says it is the web names its version of the API. */
+export const OF_THE_WEB = {
+  "content-type": "application/json",
+  "x-tokuly-client": "web",
+  "tokuly-api-version": API_VERSION,
+};
+
 /**
  * Signs the browser in as `account` without going through the login form:
  * the web sign-in call leaves the refresh cookie in the browser context, and
@@ -294,7 +302,7 @@ export function refusedForGuest(page: Page): string[] {
 export async function signInAs(page: Page, account: Account): Promise<void> {
   const response = await page.request.post("/api/tokuly.identity.v1.AuthService/SignIn", {
     data: { identifier: account.handle, password: PASSWORD },
-    headers: { "content-type": "application/json", "x-tokuly-client": "web" },
+    headers: OF_THE_WEB,
   });
   expect(response.ok(), `sign-in as ${account.handle}`).toBeTruthy();
   // The top frame only: a sandboxed frame (a mini app) has no storage to write to.

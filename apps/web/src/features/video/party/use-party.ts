@@ -15,7 +15,7 @@ import {
   withPartyPlayback,
 } from "@tokuly/core/video";
 import { useEffect, useRef } from "react";
-import { API_PATH, api } from "#/lib/api";
+import { callOnLeave } from "#/lib/leaving-call";
 import { realtime } from "#/lib/realtime";
 import { partyClient } from "../api";
 
@@ -128,18 +128,10 @@ export function usePartyRoom(initial: video.PartySession, guestToken: string) {
     const present = () => !latestState.current.exit;
     const onPageHide = () => {
       if (!present()) return;
-      const token = api().session.peekAccessToken();
-      void fetch(`${API_PATH}/tokuly.video.v1.WatchPartyService/LeaveParty`, {
-        method: "POST",
-        keepalive: true,
-        credentials: "include",
-        headers: {
-          "content-type": "application/json",
-          "x-tokuly-client": "web",
-          ...(token ? { authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ partyId, guestToken }),
-      }).catch(() => {});
+      callOnLeave(
+        "tokuly.video.v1.WatchPartyService/LeaveParty",
+        JSON.stringify({ partyId, guestToken }),
+      );
     };
     window.addEventListener("pagehide", onPageHide);
     return () => {
