@@ -205,7 +205,7 @@ test("somebody who takes no friend requests: the refusal leads to the way that w
   await expect(page).toHaveURL(/\/friends\?tab=invite/);
 });
 
-test("a minor's profile is one like any other: a stranger's request and follow reach them", async ({
+test("a minor's profile is one like any other: a stranger's request reaches them, and the follow is there at once", async ({
   page,
   me: _me,
   request,
@@ -215,19 +215,19 @@ test("a minor's profile is one like any other: a stranger's request and follow r
   await page.goto(`/u/${teen.handle}`);
   await page.getByTestId("friend-button").click();
   await expect(page.getByTestId("friend-button")).toContainText("申請中");
-  // A 15-year-old's account starts locked: the follow is asked for, and they are asked.
+  // Every age starts with the same settings: the account is not locked, so nobody is asked.
   await page.getByTestId("follow-button").click();
-  await expect(page.getByTestId("follow-button")).toContainText("申請中");
-  for (const [method, direction] of [
-    ["FriendService/ListFriendRequests", "FRIEND_REQUEST_DIRECTION_INCOMING"],
-    ["FollowService/ListFollowRequests", "FOLLOW_REQUEST_DIRECTION_INCOMING"],
-  ]) {
+  await expect(page.getByTestId("follow-button")).toContainText("フォロー中");
+  for (const [method, direction, count] of [
+    ["FriendService/ListFriendRequests", "FRIEND_REQUEST_DIRECTION_INCOMING", 1],
+    ["FollowService/ListFollowRequests", "FOLLOW_REQUEST_DIRECTION_INCOMING", 0],
+  ] as const) {
     const { requests } = await rpc<{ requests?: unknown[] }>(
       request,
       `tokuly.social.v1.${method}`,
       { direction },
       teen,
     );
-    expect(requests).toHaveLength(1);
+    expect(requests ?? []).toHaveLength(count);
   }
 });

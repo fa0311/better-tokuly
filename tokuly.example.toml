@@ -1673,6 +1673,12 @@
 # (TOKULY_QUEST_LIVE_RULE_DAYS; console; restart: api, worker)
 # live_rule_days = 14
 
+# Whether being active at a certain time earns a badge: an hour of the day, a date such as New
+# Year's Day, the player's birthday. Turn off only for automated tests of the apps, which would
+# otherwise find another badge, and its card over the screen, on some days and hours.
+# (TOKULY_QUEST_CLOCK_BADGES; restart: api, worker)
+# clock_badges = true
+
 # Seconds between two recomputations of badge rarity.
 # (TOKULY_QUEST_RARITY_INTERVAL_SECONDS; console; restart: api, worker)
 # rarity_interval_seconds = 3600

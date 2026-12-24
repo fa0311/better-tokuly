@@ -1,5 +1,12 @@
 import { type SampleServer, serveSample } from "../../miniapp-sample/serve";
-import { approvedMiniApp, directWith, frameOf, frameTakesInput, MINI_APPS } from "./mini-apps";
+import {
+  allowsLoopback,
+  approvedMiniApp,
+  directWith,
+  frameOf,
+  frameTakesInput,
+  MINI_APPS,
+} from "./mini-apps";
 import {
   adminAccount,
   befriend,
@@ -320,9 +327,12 @@ test.describe("mini apps", () => {
     await expect(open).toBeVisible();
     await page.getByTestId("developer-mode").scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("developer-mode.png") });
-    // A local address goes to no review.
+    // A local address goes to no review, but where TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK lets one be a mini app.
+    const reviewed = await allowsLoopback(request, sample);
+    const submitted = page.waitForResponse((response) => response.url().endsWith("/SubmitMiniApp"));
     await page.getByRole("button", { name: "審査に出す" }).click();
-    await expect(page.getByTestId("mini-app-state")).toHaveText("下書き");
+    expect((await submitted).ok()).toBe(reviewed);
+    await expect(page.getByTestId("mini-app-state")).toHaveText(reviewed ? "審査中" : "下書き");
 
     await open.click();
     await expect(page).toHaveURL(/draft=1&o=http/);

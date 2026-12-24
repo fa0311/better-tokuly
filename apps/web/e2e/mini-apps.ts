@@ -62,6 +62,40 @@ export async function approvedMiniApp(
   return app.id;
 }
 
+/**
+ * Whether the API runs with TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK: only then may a developer without
+ * developer mode name a page on this machine.
+ */
+export async function allowsLoopback(
+  request: APIRequestContext,
+  { origin }: { origin: string },
+): Promise<boolean> {
+  const developer = await createAccount(request, "dev");
+  const { app } = await rpc<{ app: { id: string } }>(
+    request,
+    "tokuly.dev.v1.AppService/CreateApp",
+    {
+      name: "ローカル",
+      redirectUris: ["https://example.com/callback"],
+      scopes: ["notes:read"],
+      clientType: "APP_CLIENT_TYPE_PUBLIC",
+    },
+    developer,
+  );
+  try {
+    await rpc(
+      request,
+      `${MINI_APPS}/SetMiniAppManifest`,
+      { appId: app.id, name: "ローカル", launchUrl: `${origin}/`, scopes: [] },
+      developer,
+    );
+    return true;
+  } catch (error) {
+    if (error instanceof RpcError && error.reason === "LAUNCH_URL_INVALID") return false;
+    throw error;
+  }
+}
+
 export async function directWith(request: APIRequestContext, as: Account, other: Account) {
   const { conversation } = await rpc<{ conversation: { id: string } }>(
     request,

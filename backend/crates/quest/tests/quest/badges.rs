@@ -753,6 +753,24 @@ async fn a_birthday_earns_its_secret_badge() {
 }
 
 #[tokio::test]
+async fn a_server_without_clock_badges_gives_none_for_the_day() {
+    let ctx = start_with(tokuly_quest::QuestConfig { clock_badges: false, ..Default::default() }).await;
+    let alice = ctx.app.user("alice").await;
+    let (month, day) = (chrono::Datelike::month(&today()), chrono::Datelike::day(&today()));
+    let born =
+        chrono::NaiveDate::from_ymd_opt(2008, month, day).expect("2008 was a leap year: every day of the year exists");
+    sqlx::query("UPDATE users SET birthdate = $2 WHERE id = $1")
+        .bind(alice.id)
+        .bind(born)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.send_stamps(&alice, 1).await;
+    ctx.flush(&[&alice]).await;
+    assert!(!ctx.badge_keys(&alice).await.contains(&"birthday".to_owned()));
+}
+
+#[tokio::test]
 async fn badges_a_player_already_qualifies_for_are_caught_up() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;

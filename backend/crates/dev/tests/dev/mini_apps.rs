@@ -199,6 +199,7 @@ async fn manifests_are_validated() {
             .launch_url,
         "http://127.0.0.1:5180/"
     );
+    submit(&loopback, &owner, &local.id).await.expect("with the setting on, a loopback page goes to review too");
 }
 
 #[tokio::test]
