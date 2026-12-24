@@ -28,13 +28,10 @@ beside rotating refresh tokens.
   lays them over the stored ones under a lock on the account's row
   (`settings::update`, also behind `birthdays::set_birthday_audience`), so
   devices with older copies undo nothing and two saves at once both land. Rules
-  about several settings hold for the result. A request that names nothing, or
-  in the binary encoding a field the server does not know, is refused
+  about several settings hold for the result. A request that names nothing is refused
   (`SETTINGS_INVALID`). `custom_colors` and `deck` are one setting each,
   replaced as a whole (no colours and an empty layout are values too);
-  `drop_custom_colors` takes single colours out. The clients check that the
-  answer has the change in it (`savedSettings` in `@tokuly/core/settings`): an
-  older server ignores what it does not know and answers with success.
+  `drop_custom_colors` takes single colours out.
 - **Bots** (made on the developer platform, see [dev](dev.md)) carry the bot
   flag and their owner (`users.bot_owner_id`, the only record of who owns a
   bot; a deleted bot keeps it until the developer platform's retention runs
@@ -136,8 +133,7 @@ beside rotating refresh tokens.
   challenge is signed with a key derived from the server's secret, lasts five
   minutes and is answered once. `challenge_work` is the most hashes a device
   computes. It makes each request cost time; it does not tell a person from a
-  program. An app older than the setting cannot answer, which is why it is
-  off until the operator turns it on. Another provider (a hosted widget) is
+  program. It is off until the operator turns it on. Another provider (a hosted widget) is
   an implementation of `challenge::ChallengeProvider`.
 - **A confirmed address first** (`require_verified_email`): where it holds, an
   account that has not opened the link of its verification mail signs in only

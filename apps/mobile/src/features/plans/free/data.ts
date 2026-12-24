@@ -80,7 +80,10 @@ async function roughPosition() {
   return position ? { lat: position.lat, lng: position.lng } : undefined;
 }
 
-/** Says ひま (or changes it): the board shows it at once, and the audience is kept for next time. */
+/**
+ * Says ひま (or changes it): the board shows it at once, and the audience is kept for next time. A
+ * refusal is the form's to say.
+ */
 export function useSetFree() {
   const { t, i18n } = useTranslation(["plans", "places"]);
   const zone = usePlanZone();
@@ -127,7 +130,6 @@ export function useSetFree() {
       if (choice.withArea && !area) toast.error(t("places:editor.noPosition"));
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: planKeys.free }),
-    onError: showPlanError,
   });
 }
 

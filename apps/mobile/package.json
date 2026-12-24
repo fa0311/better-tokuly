@@ -31,6 +31,7 @@
     "autolinking": {
       "ios": {
         "exclude": [
+          "react-native-nitro-hinge",
           "react-native-vision-camera-barcode-scanner"
         ]
       }
@@ -120,6 +121,7 @@
     "react-native-gesture-handler": "~3.3.0",
     "react-native-keyboard-controller": "1.25.1",
     "react-native-marked": "8.3.4",
+    "react-native-nitro-hinge": "2.1.0",
     "react-native-nitro-image": "0.15.2",
     "react-native-nitro-modules": "0.37.2",
     "react-native-pager-view": "9.0.7",

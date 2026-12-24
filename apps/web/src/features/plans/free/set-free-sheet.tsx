@@ -2,7 +2,13 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, fromDate, plans, toDate } from "@tokuly/api";
 import { freeClock } from "@tokuly/core/plans";
-import { FREE_AREA_MAX, FREE_NOTE_MAX, freeAreaRule, freeNoteRule } from "@tokuly/core/plans/rules";
+import {
+  FREE_AREA_MAX,
+  FREE_FIELD_OF_REASON,
+  FREE_NOTE_MAX,
+  freeAreaRule,
+  freeNoteRule,
+} from "@tokuly/core/plans/rules";
 import { CalendarClock, ChevronDown, Moon, PartyPopper, Sun, Zap } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -51,13 +57,6 @@ const EMPTY = {
   from: "",
   until: "",
 };
-
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = {
-  NOTE_TOO_LONG: "note",
-  AREA_NAME_TOO_LONG: "areaName",
-  WINDOW_INVALID: "until",
-} as const;
 
 /**
  * "ひま！" — the sheet that says so. The note and the audience are on top and
@@ -109,7 +108,7 @@ export function SetFreeSheet({
         });
         onOpenChange(false);
       } catch (error) {
-        showRefusal(formApi, error, FIELD_OF_REASON, "plans");
+        showRefusal(formApi, error, FREE_FIELD_OF_REASON, "plans");
       }
     },
   });

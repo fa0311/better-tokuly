@@ -22,6 +22,7 @@ import {
 } from "#/features/miniapps/card";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import { SERVER_URL } from "#/lib/config";
+import { useLayout } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import { Attachments, isVisual } from "./attachments";
 import { useCallAgain } from "./calls/call-again";
@@ -251,6 +252,7 @@ export function MessageBubble({
 }) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
+  const wide = useLayout().widthClass !== "compact";
   const { colors } = useTheme();
   if (message.kind === chat.MessageKind.CALL)
     return <CallCard message={message} myId={myId} canCall={canCall} canCallAgain={canCallAgain} />;
@@ -303,7 +305,9 @@ export function MessageBubble({
           {first && <UserFace testID="message-sender-face" user={message.sender} size="sm" />}
         </View>
       )}
-      <View className={`max-w-[78%] gap-1 ${mine ? "items-end" : "items-start"}`}>
+      <View
+        className={`${wide ? "max-w-[70%]" : "max-w-[78%]"} gap-1 ${mine ? "items-end" : "items-start"}`}
+      >
         {!mine && group && first && (
           <View className="flex-row items-center px-1">
             <UserName

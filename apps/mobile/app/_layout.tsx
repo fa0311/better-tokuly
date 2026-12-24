@@ -20,7 +20,7 @@ import { useClientErrorRoute, watchClientErrors } from "#/lib/client-errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { touchLogProps } from "#/lib/touch-log";
-import { useOrientationByWindow } from "#/platform/orientation";
+import { useOrientationByScreen } from "#/platform/orientation";
 
 void SplashScreen.preventAutoHideAsync();
 void startSession();
@@ -37,13 +37,13 @@ watchClientErrors();
  * A screen that throws while rendering shows `ScreenError` in its place: every
  * navigator under this stack inherits it, so the tabs and the other screens stay.
  * Every `Sheet` outside a modal screen is drawn at `SheetHost`, over all of it. The app stays
- * upright on phones and turns on large windows (`useOrientationByWindow`).
+ * upright on phones and turns on large windows (`useOrientationByScreen`).
  */
 export default function RootLayout() {
   const theme = useTheme();
   const { i18n: strings } = useTranslation("common", { i18n });
   const direction = languageDirection(normalizeLanguage(strings.language));
-  useOrientationByWindow();
+  useOrientationByScreen();
   useClientErrorRoute();
   const status = useSessionStore((s) => s.state.status);
   const generation = useSessionStore((s) => s.generation);

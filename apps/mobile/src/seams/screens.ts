@@ -1,6 +1,7 @@
 import type { Stack } from "expo-router";
 import type { ComponentProps } from "react";
 import screens from "#/generated/seams/screens";
+import type { PageWidth } from "#/lib/layout";
 
 /**
  * Screens pushed over the tabs: how each one is presented (its title, a
@@ -25,6 +26,17 @@ export interface ScreenEntry {
    */
   covers?: true;
   /**
+   * How wide its column gets on an unfolded phone or a tablet (`Column` of `#/lib/layout`). Without
+   * one a stage (what covers the tab bar) takes all of it and everything else is `narrow`, the width
+   * of what is read; `wide` is for a page that fills the room with columns.
+   */
+  width?: PageWidth;
+  /**
+   * Where a window has room for two panes it stands beside the list it is opened from, which it
+   * brings along: it takes the list's place without sliding over it.
+   */
+  beside?: true;
+  /**
    * Read on every render of the signed-in layout, so titles follow the language. A destination
    * of `@tokuly/core/navigation` (a hub entry, a sub-page) declares no title: the navigation
    * names it (`navLabelOf`).
@@ -39,6 +51,13 @@ export type ScreenOptions = Exclude<
 
 /** Every route with options of its own. */
 export const SCREENS: ScreenEntry[] = screens.flat();
+
+/** The width of a screen's column. */
+export function widthOf(screen: ScreenEntry | undefined): PageWidth {
+  if (screen?.width) return screen.width;
+  const stage = screen?.covers || screen?.options?.()?.presentation === "fullScreenModal";
+  return stage ? "full" : "narrow";
+}
 
 /** Whether a screen lies over the tab bar, or ends above it. */
 export function coversTabBar(screen: ScreenEntry): boolean {

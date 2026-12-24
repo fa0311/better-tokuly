@@ -1,6 +1,5 @@
 import { chat, toMillis } from "@tokuly/api";
 import { isGroup, isMuted, isSecret, isUnread, peerOf } from "@tokuly/core/chat";
-import { router } from "expo-router";
 import { ArrowUpToLine, BellOff, Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -11,6 +10,7 @@ import { useConversationActions } from "./actions";
 import { useUnreadOf } from "./data";
 import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
+import { useGoToChat, useIsBeside } from "./open-beside";
 import { listTime, previewText, titleOf } from "./text";
 
 /** The face of a conversation: the other person, or the group's icon (its name's initial without one). */
@@ -48,6 +48,8 @@ export function ConversationRow({
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const actions = useConversationActions();
+  const goTo = useGoToChat();
+  const beside = useIsBeside(conversation.id);
   const viewer = conversation.viewer;
   const unread = useUnreadOf(conversation);
   const muted = isMuted(viewer);
@@ -61,9 +63,10 @@ export function ConversationRow({
       accessibilityHint={
         unread.count > 0 ? String(unread.count) : unread.marked ? t("list.markedUnread") : undefined
       }
-      onPress={() => router.push({ pathname: "/chat/[id]", params: { id: conversation.id } })}
+      accessibilityState={{ selected: beside }}
+      onPress={() => goTo(conversation.id)}
       onLongPress={onLongPress}
-      className="flex-row items-center gap-3 bg-surface px-4 py-3"
+      className={`flex-row items-center gap-3 px-4 py-3 ${beside ? "bg-brand-soft" : "bg-surface"}`}
     >
       <ConversationAvatar conversation={conversation} myId={myId} />
       <View className="min-w-0 flex-1 gap-0.5">

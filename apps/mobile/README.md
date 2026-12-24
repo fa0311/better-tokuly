@@ -35,8 +35,8 @@ and map-asset paths to the dev API: on an Android device or emulator run `adb re
 app/                 Expo Router routes, thin: (auth) signed out, (app) signed in, (app)/(pages)/(tabs)
 src/features/<area>/ one folder per product area: screens, components, hooks, stores
 src/seams/           where features plug into the app (below)
-src/platform/        the device: secure storage, install ID, location and the background task, file transfers
-src/lib/             the API client, realtime, the query client, i18n, theme, config
+src/platform/        the device: secure storage, install ID, location and the background task, file transfers, the fold
+src/lib/             the API client, realtime, the query client, i18n, theme, config, the width of the window (layout.tsx)
 src/components/      the web's primitives under the same names (below), identity/ for people
 modules/             local Expo modules, native code of our own (each has a README)
 screens/             the screenshot gallery: every screen with its parameters, and the run that photographs them
@@ -146,7 +146,7 @@ comment shows one whole. It does what the web's does ([`apps/web/README.md`](../
 which rule a field gets, where a refusal goes, what is no form), and the logic of both is `@tokuly/core/form`.
 
 - **The fields** are `field.TextField`, `field.Birthdate`, `field.Select`, `field.Checkbox`, and `field.Field` around a
-  control of the feature's own; `field.Control` is for one that cannot be wrong. A field the server can refuse needs a
+  control of the feature's own (`field.Errors` is its line alone); `field.Control` is for one that cannot be wrong. A field the server can refuse needs a
   rule too: only a field with one keeps its line, and gives the refusal up once it is changed.
 - **A refusal** that is under no field is said by the screen: `refuseFields` gives its words for a `FormError`,
   `showRefusal` says them in a toast.

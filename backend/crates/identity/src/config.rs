@@ -32,7 +32,7 @@ pub struct IdentityConfig {
     /// What a client must answer before a sign-up, a password reset mail
     /// and a sign-in after repeated failures: `off`, or `pow`, a proof of
     /// work the device computes by itself (nobody is shown anything, no
-    /// third party is asked). Apps older than this setting cannot answer.
+    /// third party is asked).
     #[arg(long, env = "TOKULY_CHALLENGE", value_enum, default_value_t = Challenge::Off)]
     pub challenge: Challenge,
 

@@ -1,4 +1,5 @@
-import { formFromDraft, formProblem } from "@tokuly/core/plans";
+import { reasonOf } from "@tokuly/core/form";
+import { planTitleRule } from "@tokuly/core/plans/rules";
 import { i18nextPluralLocales } from "@tokuly/i18n/i18next";
 import { ALL_LANGUAGES, formatterLocale, SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
 import * as SecureStore from "expo-secure-store";
@@ -12,10 +13,9 @@ describe("what Hermes lacks of Intl", () => {
       ...new Intl.Segmenter("ja", { granularity: "grapheme" }).segment("家族👨‍👩‍👧"),
     ];
     expect(segments).toHaveLength(3);
-    // What the new-plan screen asks as it first draws: the rules count the title's graphemes.
-    const form = formFromDraft({ inviteeIds: [] }, [], "Asia/Tokyo");
-    expect(formProblem(form, "Asia/Tokyo")).toBe("title");
-    expect(formProblem({ ...form, title: "あ".repeat(81) }, "Asia/Tokyo")).toBe("title");
+    expect(reasonOf(planTitleRule, "")).toBe("TITLE_REQUIRED");
+    expect(reasonOf(planTitleRule, "👨‍👩‍👧".repeat(80))).toBeUndefined();
+    expect(reasonOf(planTitleRule, "あ".repeat(81))).toBe("TITLE_TOO_LONG");
   });
 });
 

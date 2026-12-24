@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fromDate, type plans, toDate } from "@tokuly/api";
 import {
@@ -8,23 +9,35 @@ import {
   slotText,
   todayYmd,
 } from "@tokuly/core/plans";
-import { POLL_DESCRIPTION_MAX, POLL_TITLE_MAX } from "@tokuly/core/plans/rules";
+import {
+  PLACE_NAME_MAX,
+  POLL_DESCRIPTION_MAX,
+  POLL_EDIT_FIELD_OF_REASON,
+  POLL_FINALIZE_FIELD_OF_REASON,
+  POLL_TITLE_MAX,
+  placeNameRule,
+  pollDeadlineRule,
+  pollDescriptionRule,
+  pollTitleRule,
+} from "@tokuly/core/plans/rules";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
+import { reasonOf, showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field } from "#/components/text-field";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { asPollViewer, showPlanError } from "../actions";
+import { asPollViewer } from "../actions";
 import { usePlanZone } from "../data";
 import { PLAN_EMOJI } from "../plan-form";
 import { DayPicker } from "./day-picker";
-import { DeadlineField } from "./poll-form";
+import { DeadlinePicker } from "./poll-form";
 
 /**
  * Decides the poll: a candidate (the best one to start with), and an emoji
@@ -36,12 +49,10 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
   const { colors } = useTheme();
   const zone = usePlanZone();
   const queryClient = useQueryClient();
-  const [slotId, setSlotId] = useState(poll.bestSlotId);
-  const [emoji, setEmoji] = useState("");
-  const [place, setPlace] = useState("");
+  const [startsWith] = useState(() => ({ slotId: poll.bestSlotId, emoji: "", place: "" }));
 
   const finalize = useMutation({
-    mutationFn: () =>
+    mutationFn: ({ slotId, emoji, place }: typeof startsWith) =>
       asPollViewer((service) =>
         answerPoll(
           queryClient,
@@ -62,12 +73,22 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
       onClose();
       if (response.plan) router.push(`/plans/${response.plan.id}`);
     },
-    onError: showPlanError,
   });
+  const form = useAppForm({
+    defaultValues: startsWith,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await finalize.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, POLL_FINALIZE_FIELD_OF_REASON, "plans");
+      }
+    },
+  });
+  const { slotId, emoji } = useStore(form.store, (state) => state.values);
 
   return (
     <Sheet visible onClose={onClose} dismissible={!finalize.isPending} testID="poll-finalize">
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-3 px-2 pb-2">
+      <FormScrollView contentContainerClassName="gap-3 px-2 pb-2">
         <Text className="text-lg font-black text-ink">{t("poll.finalizeTitle")}</Text>
         <Text className="text-sm text-ink-soft">{t("poll.finalizeLead")}</Text>
         <View
@@ -83,7 +104,7 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
                 testID={`poll-finalize-slot-${index}`}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: active }}
-                onPress={() => setSlotId(slot.id)}
+                onPress={() => form.setFieldValue("slotId", slot.id)}
                 className={`flex-row items-center gap-2 rounded-2xl border-2 px-3 py-2.5 ${active ? "border-ink bg-lime" : "border-line bg-surface"}`}
               >
                 <Text
@@ -114,7 +135,7 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
                 accessibilityRole="radio"
                 accessibilityLabel={choice}
                 accessibilityState={{ selected: chosen }}
-                onPress={() => setEmoji(chosen ? "" : choice)}
+                onPress={() => form.setFieldValue("emoji", chosen ? "" : choice)}
                 className={`size-11 items-center justify-center rounded-2xl ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
                 style={chosen ? sticker(colors, "sm") : undefined}
               >
@@ -123,26 +144,29 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
             );
           })}
         </View>
-        <TextField
-          testID="poll-finalize-place"
-          label={t("plan.form.place")}
-          placeholder={t("plan.form.placePlaceholder")}
-          value={place}
-          maxLength={80}
-          onChangeText={setPlace}
-        />
-        <Button
-          testID="poll-finalize-confirm"
-          variant="lime"
-          size="lg"
-          block
-          loading={finalize.isPending}
-          disabled={!slotId}
-          onPress={() => finalize.mutate()}
-        >
-          {t("poll.finalizeConfirm")}
-        </Button>
-      </ScrollView>
+        <form.AppField name="place" validators={{ onChange: placeNameRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="plans"
+              testID="poll-finalize-place"
+              label={t("plan.form.place")}
+              placeholder={t("plan.form.placePlaceholder")}
+              maxLength={PLACE_NAME_MAX}
+            />
+          )}
+        </form.AppField>
+        <form.AppForm>
+          <form.SubmitButton
+            testID="poll-finalize-confirm"
+            variant="lime"
+            size="lg"
+            block
+            disabled={!slotId}
+          >
+            {t("poll.finalizeConfirm")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
     </Sheet>
   );
 }
@@ -157,57 +181,75 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   // Mounted while open: the fields start from the poll as it is now.
-  const [title, setTitle] = useState(poll.title);
-  const [description, setDescription] = useState(poll.description);
-  const [openToFriends, setOpenToFriends] = useState(poll.openToFriends);
-  const [deadline, setDeadline] = useState(toDate(poll.deadline) ?? null);
-  const [added, setAdded] = useState<string[]>([]);
-  const [removed, setRemoved] = useState<string[]>([]);
+  const [startsWith] = useState(() => ({
+    title: poll.title,
+    description: poll.description,
+    openToFriends: poll.openToFriends,
+    deadline: toDate(poll.deadline) ?? null,
+    added: [] as string[],
+    removed: [] as string[],
+  }));
   // Whole days can be added; candidates with a time keep the times they were made with.
   const dayPoll = poll.slots.every((slot) => slot.start.case === "date");
-  const remaining = poll.slots.length - removed.length + added.length;
 
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (value: typeof startsWith) =>
       asPollViewer((service) =>
         answerPoll(
           queryClient,
           poll,
           service.updatePoll({
             pollId: poll.id,
-            title: title.trim(),
-            description: description.trim(),
-            openToFriends,
-            deadline: deadline ? fromDate(deadline) : undefined,
-            clearDeadline: !deadline,
-            addSlots: buildSlots(added, null, zone),
-            removeSlotIds: removed,
+            title: value.title.trim(),
+            description: value.description.trim(),
+            openToFriends: value.openToFriends,
+            deadline: value.deadline ? fromDate(value.deadline) : undefined,
+            clearDeadline: !value.deadline,
+            addSlots: buildSlots(value.added, null, zone),
+            removeSlotIds: value.removed,
           }),
         ),
       ),
     onSuccess: (response) => response && onClose(),
-    onError: showPlanError,
   });
+  const form = useAppForm({
+    defaultValues: startsWith,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, POLL_EDIT_FIELD_OF_REASON, "plans");
+      }
+    },
+  });
+  const { openToFriends, added, removed } = useStore(form.store, (state) => state.values);
+  const remaining = poll.slots.length - removed.length + added.length;
 
   return (
     <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="poll-edit">
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 px-2 pb-2">
+      <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
         <Text className="text-lg font-black text-ink">{t("plans:poll.editTitle")}</Text>
-        <TextField
-          testID="poll-edit-title"
-          label={t("plans:poll.form.title")}
-          value={title}
-          maxLength={POLL_TITLE_MAX}
-          onChangeText={setTitle}
-        />
-        <TextField
-          testID="poll-edit-description"
-          label={t("plans:poll.form.description")}
-          value={description}
-          maxLength={POLL_DESCRIPTION_MAX}
-          multiline
-          onChangeText={setDescription}
-        />
+        <form.AppField name="title" validators={{ onChange: pollTitleRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="plans"
+              testID="poll-edit-title"
+              label={t("plans:poll.form.title")}
+              maxLength={POLL_TITLE_MAX}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="description" validators={{ onChange: pollDescriptionRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="plans"
+              testID="poll-edit-description"
+              label={t("plans:poll.form.description")}
+              maxLength={POLL_DESCRIPTION_MAX}
+              multiline
+            />
+          )}
+        </form.AppField>
         <Field label={t("plans:poll.editSlots")}>
           {poll.slots.map((slot, index) => {
             const out = removed.includes(slot.id);
@@ -227,7 +269,10 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
                   variant="ghost"
                   size="sm"
                   onPress={() =>
-                    setRemoved(out ? removed.filter((id) => id !== slot.id) : [...removed, slot.id])
+                    form.setFieldValue(
+                      "removed",
+                      out ? removed.filter((id) => id !== slot.id) : [...removed, slot.id],
+                    )
                   }
                 >
                   {out ? t("plans:poll.keepSlot") : t("plans:poll.removeSlot")}
@@ -246,7 +291,7 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
                 value={added}
                 today={todayYmd(zone)}
                 taken={poll.slots.map((slot) => slotDay(slot, zone))}
-                onChange={setAdded}
+                onChange={(days) => form.setFieldValue("added", days)}
               />
             </Card>
           </Field>
@@ -256,21 +301,34 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
             testID="poll-edit-open"
             label={t("plans:poll.form.openToFriends")}
             value={openToFriends}
-            onChange={setOpenToFriends}
+            onChange={(next) => form.setFieldValue("openToFriends", next)}
           />
         </Section>
-        <DeadlineField value={deadline} onChange={setDeadline} />
-        <Button
-          testID="poll-edit-save"
-          size="lg"
-          block
-          loading={save.isPending}
-          disabled={!title.trim() || remaining < 1}
-          onPress={() => save.mutate()}
+        <form.AppField
+          name="deadline"
+          validators={{
+            onChange: ({ value }) => reasonOf(pollDeadlineRule(Date.now()), value?.getTime()),
+          }}
         >
-          {t("plans:plan.save")}
-        </Button>
-      </ScrollView>
+          {(field) => (
+            <field.Field
+              live
+              namespace="plans"
+              label={t("plans:poll.form.deadline")}
+              hint={t("plans:poll.form.deadlineHint")}
+            >
+              {(deadline: Date | null, change, wrong) => (
+                <DeadlinePicker value={deadline} onChange={change} wrong={wrong} />
+              )}
+            </field.Field>
+          )}
+        </form.AppField>
+        <form.AppForm>
+          <form.SubmitButton testID="poll-edit-save" size="lg" block disabled={remaining < 1}>
+            {t("plans:plan.save")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
     </Sheet>
   );
 }

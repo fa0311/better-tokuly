@@ -1,6 +1,7 @@
 import type { plans } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { draftFromFreeStatus, freeExpiry, freeWhen, type PlanDraft } from "@tokuly/core/plans";
+import { FREE_ANSWER_MAX } from "@tokuly/core/plans/rules";
 import { router } from "expo-router";
 import { CalendarPlus, MapPin, MessageCircle } from "lucide-react-native";
 import { useState } from "react";
@@ -100,7 +101,7 @@ export function FreeFriendSheet({
             placeholder={t("free.friend.messagePlaceholder")}
             value={message}
             onChangeText={setMessage}
-            maxLength={100}
+            maxLength={FREE_ANSWER_MAX}
           />
           <Button testID="free-send" variant="lime" block loading={answer.isPending} onPress={send}>
             {status.answeredByMe ? t("free.friend.again") : t("free.asobo")}

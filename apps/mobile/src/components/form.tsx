@@ -255,6 +255,20 @@ function FormField<Value>({
   );
 }
 
+/**
+ * What is wrong with the field in context, by itself, under a control that has no `Field` of its own
+ * or is too tall for one (a list of people): it is this line that is brought into view.
+ */
+function FormErrors(said: Said) {
+  const error = useFieldError(said);
+  const { frame } = useFieldPlace(error);
+  return (
+    <View ref={frame} collapsable={false}>
+      <FieldMessage error={error} />
+    </View>
+  );
+}
+
 /** A birthday, on the platform's date picker. */
 function FormBirthdate({
   live,
@@ -389,6 +403,7 @@ const hook = createFormHook({
   fieldComponents: {
     TextField: FormTextField,
     Field: FormField,
+    Errors: FormErrors,
     Birthdate: FormBirthdate,
     Select: FormSelect,
     Checkbox: FormCheckbox,

@@ -22,6 +22,10 @@ export function countdownParts(
   };
 }
 
+/** A one-off day must lie ahead; one that comes every year may be any day. */
+export const countdownDayPast = (date: string, yearly: boolean, today: string): boolean =>
+  date !== "" && !yearly && date < today;
+
 /** Starting points for a new countdown: an emoji and a title to build on. */
 export const COUNTDOWN_PRESETS = [
   { emoji: "📝", key: "exam" },

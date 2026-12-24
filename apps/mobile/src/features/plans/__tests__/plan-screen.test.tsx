@@ -254,7 +254,7 @@ describe("PlanNewScreen", () => {
 
     // Nothing is sent before the plan has a name.
     await act(() => fireEvent.press(screen.getByTestId("plan-create")));
-    expect(screen.getByText("なにをするか書いてね")).toBeOnTheScreen();
+    expect(screen.getByText("タイトルを書いてね")).toBeOnTheScreen();
     expect(sent).toEqual([]);
 
     await act(() => fireEvent.changeText(screen.getByTestId("plan-form-title"), "映画"));

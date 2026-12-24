@@ -45,6 +45,7 @@ import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserName } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
+import { ListRow } from "#/components/list-row";
 import { OfflineLine, useOnline } from "#/components/offline-note";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
@@ -940,6 +941,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                   // With the keyboard up, a press on a message is a press on it, not only "close the keyboard".
                   keyboardShouldPersistTaps="handled"
                   data={rows}
+                  CellRendererComponent={ListRow}
                   keyExtractor={(row) => row.key}
                   getItemType={(row) => row.type}
                   renderItem={renderRow}

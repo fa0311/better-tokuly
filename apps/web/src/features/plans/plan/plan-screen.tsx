@@ -13,7 +13,11 @@ import {
   toUpdateRequest,
   untilText,
 } from "@tokuly/core/plans";
-import { CANCEL_REASON_MAX, cancelReasonRule } from "@tokuly/core/plans/rules";
+import {
+  CANCEL_REASON_MAX,
+  cancelReasonRule,
+  PLAN_FIELD_OF_REASON,
+} from "@tokuly/core/plans/rules";
 import {
   BellRing,
   CalendarClock,
@@ -56,7 +60,7 @@ import { PlanEmoji } from "../parts";
 import { planOffers, planSubject, usePlanRuns } from "./actions";
 import { Checklist } from "./checklist";
 import { Participants } from "./participants";
-import { PLAN_FIELD_OF_REASON, PlanFields } from "./plan-form";
+import { PlanFields } from "./plan-form";
 import { RsvpCard } from "./rsvp";
 import { CostSplit } from "./split";
 

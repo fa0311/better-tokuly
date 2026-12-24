@@ -118,7 +118,7 @@ channel and a community.
   where they are from page to page.
 - **The primary items stay on screen** on every page a person scrolls or reads, and stay still while pages
   come and go; the keyboard covers them. Only a screen that needs the bottom edge for itself takes their place on
-  a phone: a conversation (its composer), a call, a room and a hangout, a live stream and its control room, a
+  a phone: a conversation (its composer; beside its list too), a call, a room and a hangout, a live stream and its control room, a
   watch party, a camera (ログ's, the day's vlog, scanning a friend's code), a short opened from elsewhere, a
   mini app, a viewer (a story, a photo, a video full screen), and a form that opens over the page (a modal in the
   app). The shorts feed is a page of みる and keeps them. In the app a screen that covers them says so in its
@@ -216,6 +216,35 @@ place holds more than a name (a conversation, a mini app), draws `ScreenHeader` 
 to its `fallback` when nothing is under the screen (it was opened by a link or a notification), and their
 controls are `IconButton`s with `look="bar"`. `apps/mobile/lint/no-hand-rolled-back.grit` fails a way back
 written in a screen.
+
+## Wide windows
+
+What a page looks like goes by the width of the window it is in, never by the device: half of a split screen is a
+phone, an unfolded phone is not. Only whether the app may be turned goes by the screen (`platform/orientation.ts`).
+
+- **A page is a column** in the middle of the window, as wide as what it holds is read well: `narrow` (672 px),
+  `medium` (1024), `wide` (1152) or `full`, the same names and widths in both apps. On the web it is `width` of
+  `Page`. In the app the navigator puts every screen in its column (`width` of `ScreenEntry` and `TabEntry`,
+  `narrow` when it says nothing), so no screen caps its own width; `own` is for a page that has the whole window and
+  arranges it itself (the map, the chat).
+- **The app has Android's three width classes**: `compact` below 600 dp, `medium` below 840, `expanded` from there
+  on. `useLayout()` of `lib/layout.tsx` is the one place that reads the window: it gives the class, the fold, and
+  the width the caller has, which in a column, a pane or a sheet is that one's. A window's width read anywhere else
+  fails the lint (`apps/mobile/lint/no-window-width.grit`). Tiles in a grid come from `tilesAcross`: a phone's
+  number, more where there is room.
+- **The chat has two panes** when the window is `expanded`: the list, as wide as on the web, beside the conversation.
+  The list opens another conversation in the same place; the way back is the list's.
+- **On the map a card stands at the left** from `medium` on, beside what it is about.
+- **The app's primary items stay the pill at the bottom** at every width: the navigator's own rail belongs to the
+  tabs alone and would go away on every page opened over them.
+- **Nothing lies across a hinge.** While the phone is held half open (or its hinge covers the screen) `useLayout().fold`
+  says where. Upright, a page, a sheet and the pill keep to one side and the chat puts a pane on each; lying,
+  sheets and the map's cards stay below it. The posture counts once it is held, so that opening or shutting the phone shows
+  no layout in between.
+- **A resize restarts nothing** (`configChanges` in `app.config.ts`): the page, what was typed, where it was scrolled
+  to, an open sheet and what plays stay. So a component is never another one, or under another `key`, at another
+  width, and a player's address does not depend on it. A list of one column takes `ListRow` as its
+  `CellRendererComponent`, or its rows keep the old width for a moment.
 
 ## Nothing moves once it is shown
 

@@ -12,7 +12,7 @@ import { router, Stack } from "expo-router";
 import { Clock, Crown, MoreHorizontal, Pencil, Send, Trash2, Undo2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
@@ -22,6 +22,7 @@ import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { errorMessage, notThere } from "#/lib/errors";
+import { tilesAcross, useLayout } from "#/lib/layout";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, usePack } from "../data";
 import { PackCover } from "../parts";
@@ -34,7 +35,8 @@ import { StampEditor } from "./stamp-editor";
 import { PackStats } from "./stats";
 
 const { PackStatus } = stamp;
-const COLUMNS = 4;
+/** Four in a row on a phone. */
+const TILES = { phone: 4, tile: 104 };
 
 /**
  * `/stamps/studio/<pack>`: one pack of the creator: its way through review, its listing, its
@@ -402,7 +404,7 @@ function Listing({ pack, summary, openAs }: PackProps) {
 function Stamps({ pack, summary, openAs }: PackProps) {
   const write = useStudioWrite();
   const { t } = useTranslation(NS);
-  const { width } = useWindowDimensions();
+  const { width } = useLayout();
   const queryClient = useQueryClient();
   const profile = useCreatorProfile().data;
   const [editing, setEditing] = useState<stamp.Stamp>();
@@ -431,7 +433,9 @@ function Stamps({ pack, summary, openAs }: PackProps) {
     },
   });
   // The page's margin and the panel's padding, on both sides, and the gaps between the columns.
-  const cell = Math.floor((width - 2 * (16 + 10) - (COLUMNS - 1) * 4) / COLUMNS);
+  const inside = width - 2 * (16 + 10);
+  const columns = tilesAcross(inside, TILES);
+  const cell = Math.floor((inside - (columns - 1) * 4) / columns);
   const hint = inReview
     ? "studio.pack.lockedInReview"
     : live && !canAdd
@@ -463,7 +467,7 @@ function Stamps({ pack, summary, openAs }: PackProps) {
             testID="studio-stamps"
             items={pack.stamps}
             getKey={(item) => item.stampRef?.id ?? ""}
-            columns={COLUMNS}
+            columns={columns}
             gap={4}
             disabled={!editable}
             onReorder={(ordered) => reorder.mutate(ordered)}

@@ -124,7 +124,8 @@ web-only paths open there too. A feature that becomes native leaves `features/we
 
 The app asks the server it belongs to which versions are current: `GET /app-stores.json`, answered by
 the web server (`apps/web/src/lib/app-links.ts`; how an operator sets it:
-[`operate/configuration.md`](../operate/configuration.md#the-app)). Every field may be `null`:
+[`operate/configuration.md`](../operate/configuration.md#the-app)). Every field may be `null`. An app of any
+version reads the file, also one the API refuses (it finds its update here), so a field keeps its name and meaning:
 
 ```json
 {
@@ -151,14 +152,12 @@ the web server (`apps/web/src/lib/app-links.ts`; how an operator sets it:
 ```
 
 - `latest` is the newest release, or the version the operator set (which may be a pre-release);
-  `prerelease` the newest pre-release; `minimum` the oldest version that still works with the
-  server. Which one an app is offered: `updateFor` in `@tokuly/core/server` (an app on a pre-release
-  the newer of the two, an app on a release only a newer release); older than `minimum`, the app
+  `prerelease` the newest pre-release; `minimum` the oldest version the operator still lets
+  in. Which one an app is offered: `updateFor` in `@tokuly/core/server` (an app on a pre-release the newer of the two, an app on a release only a newer release); older than `minimum`, the app
   blocks until updated.
 - `android` and `ios` are where the phone gets the app: the store page, else (Android) the release
   page of `latest`, or of `prerelease` while there is no release; `androidPrerelease` the same for
-  `prerelease`. Apps before `prerelease` read only `android`, `ios`, `latest` and `minimum`, which
-  keep their meaning.
+  `prerelease`.
 - `releases` are the official releases on GitHub on offer, for an app installed from GitHub's APK
   to update itself: `stable` the newest release, `prerelease` the newest pre-release; with a version
   set by the operator, only that one, in its channel (`null` when it is not an official release).

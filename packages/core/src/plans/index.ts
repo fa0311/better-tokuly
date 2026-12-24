@@ -40,7 +40,13 @@ export {
   otherChecklistKind,
   withMyChange,
 } from "./checklist";
-export { COUNTDOWN_PRESETS, countdownParts, tintIsLight, tintOf } from "./countdown";
+export {
+  COUNTDOWN_PRESETS,
+  countdownDayPast,
+  countdownParts,
+  tintIsLight,
+  tintOf,
+} from "./countdown";
 export {
   addDays,
   addMonths,
@@ -77,7 +83,6 @@ export {
   EMPTY_FORM,
   formFromDraft,
   formFromPlan,
-  formProblem,
   isHostLike,
   nameOf,
   PLAN_MAX_LENGTH_DAYS,
@@ -87,7 +92,7 @@ export {
   planDay,
   planStartRange,
   planTimeText,
-  REMINDER_MINUTES,
+  reminderChoices,
   rsvpKey,
   timeProblem,
   toCreateRequest,
@@ -104,7 +109,6 @@ export {
   deadlineText,
   EMPTY_POLL_FORM,
   type PollFormValue,
-  pollFormProblem,
   pollFormSlots,
   slotDay,
   slotLabel,
@@ -117,19 +121,19 @@ export { type PlanPage, type PollPage, planQueries } from "./queries";
 export {
   canEditExpense,
   type ExpenseDraft,
-  type ExpenseProblem,
   expenseCurrency,
   expenseDraft,
   expensePeople,
-  expenseProblem,
   hasRemainder,
   myNet,
   type ReadExpense,
   readExpense,
   SPLIT_METHODS,
   type SplitMethodKey,
+  type SplitProblem,
   sharePreview,
   splitMethodKey,
+  splitProblem,
   toExpenseInput,
 } from "./split";
 export { draftFromStart, type PlanStart, planStart } from "./start";

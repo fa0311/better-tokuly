@@ -296,23 +296,6 @@ impl StampLibraryService for Stamp {
         .await
     }
 
-    async fn cut_out_subject(
-        &self,
-        ctx: RequestContext,
-        request: ServiceRequest<'_, CutOutSubjectRequest>,
-    ) -> ServiceResult<CutOutSubjectResponse> {
-        handle(async {
-            let (_, user_id) = Viewer::signed_in(&ctx)?;
-            // Deprecated for `MediaService.CutOutSubject`: the same model, under the same limit.
-            let Some(media) = self.media.get() else {
-                return Err(AppError::unavailable("CUTOUT_UNAVAILABLE", "this server does not cut out pictures"));
-            };
-            let mask = media.cut_out(user_id, request.image.to_vec()).await?;
-            ok(CutOutSubjectResponse { mask, ..Default::default() })
-        })
-        .await
-    }
-
     async fn create_personal_stamp(
         &self,
         ctx: RequestContext,

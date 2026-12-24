@@ -1,20 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { plans } from "@tokuly/api";
-import {
-  answerPlan,
-  formFromPlan,
-  formProblem,
-  type PlanFormValue,
-  toUpdateRequest,
-} from "@tokuly/core/plans";
+import { answerPlan, formFromPlan, type PlanFormValue, toUpdateRequest } from "@tokuly/core/plans";
+import { PLAN_FIELD_OF_REASON } from "@tokuly/core/plans/rules";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
-import { asViewer, showPlanError } from "./actions";
+import { asViewer } from "./actions";
 import { usePlan, usePlanZone } from "./data";
-import { PlanForm } from "./plan-form";
+import { PlanFields } from "./plan-form";
 
 /**
  * Changes a plan (its host and co-hosts). Only what changed is sent; a new
@@ -34,11 +29,9 @@ function EditForm({ plan }: { plan: plans.Plan }) {
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   const [before] = useState(() => formFromPlan(plan, zone));
-  const [value, setValue] = useState<PlanFormValue>(before);
-  const problem = formProblem(value, zone);
 
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (value: PlanFormValue) =>
       asViewer((service) =>
         answerPlan(
           queryClient,
@@ -50,26 +43,26 @@ function EditForm({ plan }: { plan: plans.Plan }) {
       if (!response) return;
       router.back();
     },
-    onError: showPlanError,
+  });
+  const form = useAppForm({
+    defaultValues: before,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, PLAN_FIELD_OF_REASON, "plans");
+      }
+    },
   });
 
   return (
     <Page testID="plan-edit">
-      <PlanForm
-        value={value}
-        onChange={setValue}
-        problem={problem ? t(`plan.form.errors.${problem}`) : null}
-      />
-      <Button
-        testID="plan-save"
-        size="lg"
-        block
-        disabled={Boolean(problem)}
-        loading={save.isPending}
-        onPress={() => save.mutate()}
-      >
-        {t("plan.save")}
-      </Button>
+      <form.AppForm>
+        <PlanFields form={form} withInvitees={false} />
+        <form.SubmitButton testID="plan-save" size="lg" block>
+          {t("plan.save")}
+        </form.SubmitButton>
+      </form.AppForm>
     </Page>
   );
 }

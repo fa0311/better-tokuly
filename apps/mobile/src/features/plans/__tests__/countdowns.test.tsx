@@ -130,6 +130,18 @@ describe("countdowns", () => {
     expect(router.push).toHaveBeenCalledWith("/plans/countdowns/cd-new");
   });
 
+  it("says what is missing where it is missing, and sends nothing", async () => {
+    const { sent } = server();
+    await show(<CountdownList />);
+    await act(() => fireEvent.press(screen.getByTestId("countdowns-new")));
+    await act(() => fireEvent.press(screen.getByTestId("countdown-sharing-chosen")));
+    await act(() => fireEvent.press(screen.getByTestId("countdown-save")));
+    expect(sent).toEqual([]);
+    expect(screen.getByText("タイトルを書いてね")).toBeOnTheScreen();
+    expect(screen.getByText("日にちを見直してね")).toBeOnTheScreen();
+    expect(screen.getByText("共有するともだちをえらんでね")).toBeOnTheScreen();
+  });
+
   it("pins my countdown to the profile, and deletes it after asking", async () => {
     const { sent } = server();
     await show(<CountdownScreen countdownId="cd-1" />);

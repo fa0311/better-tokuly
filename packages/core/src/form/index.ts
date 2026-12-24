@@ -90,7 +90,7 @@ const sending = new WeakSet<object>();
 /** The button that was pressed in a form with two ways to send it: the field it answers, and its answer. */
 export interface Pressed {
   name: string;
-  value: string;
+  value: string | number;
 }
 
 /**

@@ -14,9 +14,10 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserFace, UserName } from "#/components/identity";
+import { useLayout } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import type { AudioRoute } from "#/platform/audio-route";
 import { useConversation } from "../data";
@@ -263,7 +264,7 @@ function Control({
   children: ReactNode;
 }) {
   // Five in a row: on the narrowest phones each is a little smaller.
-  const { width } = useWindowDimensions();
+  const { width } = useLayout();
   return (
     <Pressable
       testID={testID}

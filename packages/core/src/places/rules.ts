@@ -16,3 +16,7 @@ export const checkInMessageRule = textRule({
   max: CHECK_IN_MESSAGE_MAX,
   reason: "MESSAGE_TOO_LONG",
 });
+
+/** Which field a refusal of the server is about. */
+export const PLACE_FIELD_OF_REASON = { INVALID_NAME: "name" } as const;
+export const CHECK_IN_FIELD_OF_REASON = { MESSAGE_TOO_LONG: "message" } as const;

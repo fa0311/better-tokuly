@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import type { shorts } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { type FeedContext, searchOfContext } from "@tokuly/core/shorts";
@@ -5,11 +6,16 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { tilesAcross, useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 
-/** Tiles in a row of every grid of shorts. */
-export const COLUMNS = 3;
+/** How many shorts stand in a row of every grid of them, and how wide each is: three on a phone. */
+export function useShortTiles() {
+  const { width } = useLayout();
+  const columns = tilesAcross(width, { phone: 3, tile: 160 });
+  return { columns, size: (width - 4) / columns };
+}
 
 /** One tile: the cover, the views, and (for the creator's own list) the state. */
 export function ShortTile({
@@ -22,8 +28,7 @@ export function ShortTile({
   status?: string;
 }) {
   const { t, i18n } = useTranslation("shorts");
-  const { width } = useWindowDimensions();
-  const size = (width - 4) / COLUMNS;
+  const { size } = useShortTiles();
   const cover = pictureUrl(short.cover, size);
   return (
     <Pressable
@@ -75,10 +80,11 @@ export function ShortGrid({
   onPress(short: shorts.Short): void;
   statusOf?: (short: shorts.Short) => string | undefined;
 }) {
+  const { columns } = useShortTiles();
   return (
-    <FlatList
+    <FlashList
       data={items}
-      numColumns={COLUMNS}
+      numColumns={columns}
       keyExtractor={(short) => short.id}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}

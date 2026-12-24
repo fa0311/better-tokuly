@@ -1,5 +1,13 @@
+import { useStore } from "@tanstack/react-form";
 import { type common, plans } from "@tokuly/api";
 import { addDays, combine, formatDay, formatTime, timeOf, todayYmd, ymd } from "@tokuly/core/plans";
+import {
+  FREE_AREA_MAX,
+  FREE_FIELD_OF_REASON,
+  FREE_NOTE_MAX,
+  freeAreaRule,
+  freeNoteRule,
+} from "@tokuly/core/plans/rules";
 import {
   CalendarClock,
   ChevronDown,
@@ -14,17 +22,19 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
+import { showRefusal, submitForm, useAppForm, withForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { askPermission } from "#/components/permission";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field } from "#/components/text-field";
 import { useFriends } from "#/features/friends/data";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
 import { AvatarStack } from "../parts";
 import { DaySheet, TimeSheet } from "../when-sheets";
-import { rememberedAudience, useEndFree, useSetFree } from "./data";
+import { type FreeChoice, rememberedAudience, useEndFree, useSetFree } from "./data";
 
 const WINDOWS = [
   { key: "now", window: plans.FreeWindow.NOW, Icon: Zap, tint: "bg-lime" },
@@ -36,6 +46,21 @@ const WINDOWS = [
 /** What a window of one's own may be, as the server accepts it (`backend/crates/plans/src/free.rs`). */
 const MAX_AHEAD_DAYS = 30;
 const MAX_LENGTH_DAYS = 14;
+
+/** What the sheet holds: the window is the button that sends it. */
+const EMPTY: Omit<Required<FreeChoice>, "chosen"> & {
+  /** `null` until friends are chosen here: those of last time, once the list knows who they are. */
+  chosen: common.UserSummary[] | null;
+} = {
+  window: plans.FreeWindow.NOW,
+  note: "",
+  audience: plans.FreeAudience.FRIENDS,
+  chosen: null,
+  areaName: "",
+  withArea: false,
+  from: new Date(0),
+  until: new Date(0),
+};
 
 type Remembered = Awaited<ReturnType<typeof rememberedAudience>>;
 
@@ -69,12 +94,34 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
   const friends = useFriends("");
   const set = useSetFree();
   const end = useEndFree();
-  const [note, setNote] = useState(current?.note ?? "");
-  const [audience, setAudience] = useState(current?.audience || remembered.audience);
-  const [chosen, setChosen] = useState<common.UserSummary[] | null>(current?.chosen ?? null);
+  const [startsWith] = useState(() => {
+    const from = new Date(Math.ceil(Date.now() / 900_000) * 900_000);
+    return {
+      ...EMPTY,
+      note: current?.note ?? "",
+      audience: current?.audience || remembered.audience,
+      chosen: current?.chosen ?? null,
+      areaName: current?.areaName ?? "",
+      withArea: Boolean(current?.area),
+      from,
+      until: new Date(from.getTime() + 3 * 3_600_000),
+    };
+  });
+  const form = useAppForm({
+    defaultValues: startsWith,
+    onSubmit: async ({ value: { from, until, ...value }, formApi }) => {
+      const range = value.window === plans.FreeWindow.CUSTOM ? { from, until } : {};
+      try {
+        await set.mutateAsync({ ...value, ...range, chosen: people });
+        onClose();
+      } catch (error) {
+        showRefusal(formApi, error, FREE_FIELD_OF_REASON, "plans");
+      }
+    },
+  });
+  const { audience, chosen, window: picked } = useStore(form.store, (state) => state.values);
+  const sending = useStore(form.store, (state) => state.isSubmitting);
   const [picking, setPicking] = useState(false);
-  const [areaName, setAreaName] = useState(current?.areaName ?? "");
-  const [withArea, setWithArea] = useState(Boolean(current?.area));
   const [more, setMore] = useState(Boolean(current?.areaName || current?.area));
   const [custom, setCustom] = useState(false);
   // The friends chosen last time, once the friend list knows who they are.
@@ -84,28 +131,28 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
       user && remembered.chosenIds.includes(user.id) ? [user] : [],
     );
   const needsPeople = audience === plans.FreeAudience.CHOSEN && people.length === 0;
-  const pending = set.isPending ? set.variables.window : undefined;
-  const publish = (window: plans.FreeWindow, range?: { from: Date; until: Date }) =>
-    set.mutate(
-      { window, ...range, note, areaName, withArea, audience, chosen: people },
-      { onSuccess: onClose },
-    );
+  const pending = sending ? picked : undefined;
+  const publish = (window: plans.FreeWindow) =>
+    void submitForm(form, { name: "window", value: window });
 
   return (
     <Sheet visible onClose={onClose} testID="free-sheet">
-      <View className="gap-3 px-2 pt-1">
+      <FormScrollView contentContainerClassName="gap-3 px-2 pt-1">
         <Text accessibilityRole="header" className="text-lg font-black text-ink">
           {current ? t("free.sheet.editTitle") : t("free.sheet.title")}
         </Text>
         <Text className="text-sm text-ink-soft">{t("free.sheet.lead")}</Text>
-        <TextField
-          testID="free-note"
-          label={t("free.sheet.note")}
-          placeholder={t("free.sheet.notePlaceholder")}
-          value={note}
-          onChangeText={setNote}
-          maxLength={60}
-        />
+        <form.AppField name="note" validators={{ onChange: freeNoteRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="plans"
+              testID="free-note"
+              label={t("free.sheet.note")}
+              placeholder={t("free.sheet.notePlaceholder")}
+              maxLength={FREE_NOTE_MAX}
+            />
+          )}
+        </form.AppField>
         <Field
           label={t("free.sheet.audience")}
           error={needsPeople ? t("free.sheet.needPeople") : undefined}
@@ -115,7 +162,7 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
             label={t("free.sheet.audience")}
             value={audience}
             onChange={(value) => {
-              setAudience(value);
+              form.setFieldValue("audience", value);
               if (value === plans.FreeAudience.CHOSEN && people.length === 0) setPicking(true);
             }}
             options={[
@@ -153,34 +200,45 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
         />
         {more && (
           <View className="gap-2">
-            <TextField
-              testID="free-area-name"
-              label={t("free.sheet.areaName")}
-              placeholder={t("free.sheet.areaPlaceholder")}
-              value={areaName}
-              onChangeText={setAreaName}
-              maxLength={40}
-            />
+            <form.AppField name="areaName" validators={{ onChange: freeAreaRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="plans"
+                  testID="free-area-name"
+                  label={t("free.sheet.areaName")}
+                  placeholder={t("free.sheet.areaPlaceholder")}
+                  maxLength={FREE_AREA_MAX}
+                />
+              )}
+            </form.AppField>
             <View className="overflow-hidden rounded-2xl bg-surface-2">
-              <SwitchRow
-                testID="free-area"
-                label={t("free.sheet.area")}
-                hint={t("free.sheet.areaHint")}
-                value={withArea}
-                onChange={(on) => {
-                  if (!on) return setWithArea(false);
-                  void askPermission("location", { reason: t("free.sheet.areaHint") }).then(
-                    setWithArea,
-                  );
-                }}
-              />
+              <form.AppField name="withArea">
+                {(field) => (
+                  <field.Control>
+                    {(value: boolean, change) => (
+                      <SwitchRow
+                        testID="free-area"
+                        label={t("free.sheet.area")}
+                        hint={t("free.sheet.areaHint")}
+                        value={value}
+                        onChange={(on) => {
+                          if (!on) return change(false);
+                          void askPermission("location", {
+                            reason: t("free.sheet.areaHint"),
+                          }).then(change);
+                        }}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
             </View>
           </View>
         )}
         <Text className="text-sm font-bold text-ink-soft">{t("free.sheet.when")}</Text>
         <View className="-m-1 flex-row flex-wrap">
           {WINDOWS.map(({ key, window, Icon, tint }) => {
-            const disabled = set.isPending || needsPeople;
+            const disabled = sending || needsPeople;
             return (
               <View key={key} className="w-1/2 p-1">
                 <Pressable
@@ -214,9 +272,10 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
         />
         {custom && (
           <CustomWindow
+            form={form}
             loading={pending === plans.FreeWindow.CUSTOM}
-            disabled={set.isPending || needsPeople}
-            onPublish={(range) => publish(plans.FreeWindow.CUSTOM, range)}
+            disabled={sending || needsPeople}
+            onPublish={() => publish(plans.FreeWindow.CUSTOM)}
           />
         )}
         {current ? (
@@ -231,7 +290,7 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
         ) : (
           <Text className="text-xs text-ink-soft">⏳ {t("free.sheet.expires")}</Text>
         )}
-      </View>
+      </FormScrollView>
       <FriendPicker
         testID="plan-friend"
         visible={picking}
@@ -239,7 +298,7 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
         initial={people}
         confirmLabel={t("free.sheet.choose")}
         onConfirm={(users) => {
-          setChosen(users);
+          form.setFieldValue("chosen", users);
           setPicking(false);
         }}
         onClose={() => setPicking(false)}
@@ -283,98 +342,101 @@ function Disclosure({
 type Edge = "from" | "until";
 
 /** A window of one's own: from when until when, on the account's clock, and the button that says so. */
-function CustomWindow({
-  loading,
-  disabled,
-  onPublish,
-}: {
-  loading: boolean;
-  disabled: boolean;
-  onPublish(range: { from: Date; until: Date }): void;
-}) {
-  const { t, i18n } = useTranslation("plans");
-  const zone = usePlanZone();
-  const [range, setRange] = useState(() => {
-    const from = new Date(Math.ceil(Date.now() / 900_000) * 900_000);
-    return { from, until: new Date(from.getTime() + 3 * 3_600_000) };
-  });
-  const [picking, setPicking] = useState<{ edge: Edge; part: "day" | "time" } | null>(null);
-  const today = todayYmd(zone);
-  // A new start keeps the length; an end stays after the start.
-  const put = (edge: Edge, day: string, time: string) => {
-    const date = combine(day, time, zone);
-    if (!date) return;
-    setRange((now) =>
-      edge === "from"
-        ? {
-            from: date,
-            until: new Date(date.getTime() + now.until.getTime() - now.from.getTime()),
-          }
-        : { ...now, until: date },
-    );
-  };
-  const edge = picking?.edge ?? "from";
-  const value = range[edge];
-  const day = ymd(value, zone);
+const CustomWindow = withForm({
+  defaultValues: EMPTY,
+  props: { loading: false, disabled: false, onPublish: () => {} },
+  render: function CustomWindowRender({ form, loading, disabled, onPublish }) {
+    const { t, i18n } = useTranslation("plans");
+    const zone = usePlanZone();
+    const range = useStore(form.store, (state) => state.values);
+    const [picking, setPicking] = useState<{ edge: Edge; part: "day" | "time" } | null>(null);
+    const today = todayYmd(zone);
+    // A new start keeps the length; an end stays after the start.
+    const put = (edge: Edge, day: string, time: string) => {
+      const date = combine(day, time, zone);
+      if (!date) return;
+      const { from, until } = form.state.values;
+      if (edge === "from")
+        form.setFieldValue("until", new Date(date.getTime() + until.getTime() - from.getTime()));
+      form.setFieldValue(edge, date);
+    };
+    const edge = picking?.edge ?? "from";
+    const value = range[edge];
+    const day = ymd(value, zone);
 
-  return (
-    <View className="gap-3 rounded-2xl bg-surface-2 p-3">
-      {(["from", "until"] as const).map((item) => (
-        <View key={item} className="flex-row items-center gap-2">
-          <Text className="w-14 text-sm font-bold text-ink-soft">{t(`free.sheet.${item}`)}</Text>
-          {(["day", "time"] as const).map((part) => (
-            <Pressable
-              key={part}
-              testID={`free-${item}-${part}`}
-              accessibilityRole="button"
-              onPress={() => setPicking({ edge: item, part })}
-              className="min-h-11 flex-1 justify-center rounded-xl border-2 border-line bg-surface px-3"
-            >
-              <Text className="font-bold text-ink">
-                {part === "day"
-                  ? formatDay(ymd(range[item], zone), i18n.language, today)
-                  : formatTime(range[item], i18n.language, zone)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ))}
-      <Button
-        testID="free-publish-custom"
-        variant="lime"
-        block
-        loading={loading}
-        disabled={disabled}
-        onPress={() => onPublish(range)}
-      >
-        {t("free.sheet.publishCustom")}
-      </Button>
-      <DaySheet
-        visible={picking?.part === "day"}
-        title={t(`free.sheet.${edge}`)}
-        value={day}
-        today={today}
-        minDay={edge === "from" ? today : ymd(range.from, zone)}
-        maxDay={
-          edge === "from"
-            ? addDays(today, MAX_AHEAD_DAYS)
-            : addDays(ymd(range.from, zone), MAX_LENGTH_DAYS)
-        }
-        zone={zone}
-        confirmLabel={t("picker.confirm")}
-        onChange={(chosen) => put(edge, chosen, timeOf(value, zone))}
-        onClose={() => setPicking(null)}
-      />
-      <TimeSheet
-        visible={picking?.part === "time"}
-        title={t(`free.sheet.${edge}`)}
-        date={day}
-        value={timeOf(value, zone)}
-        zone={zone}
-        confirmLabel={t("picker.confirm")}
-        onChange={(time) => put(edge, day, time)}
-        onClose={() => setPicking(null)}
-      />
-    </View>
-  );
-}
+    return (
+      <View className="gap-3 rounded-2xl bg-surface-2 p-3">
+        {(["from", "until"] as const).map((item) => (
+          <View key={item} className="flex-row items-center gap-2">
+            <Text className="w-14 text-sm font-bold text-ink-soft">{t(`free.sheet.${item}`)}</Text>
+            {(["day", "time"] as const).map((part) => (
+              <Pressable
+                key={part}
+                testID={`free-${item}-${part}`}
+                accessibilityRole="button"
+                onPress={() => setPicking({ edge: item, part })}
+                className="min-h-11 flex-1 justify-center rounded-xl border-2 border-line bg-surface px-3"
+              >
+                <Text className="font-bold text-ink">
+                  {part === "day"
+                    ? formatDay(ymd(range[item], zone), i18n.language, today)
+                    : formatTime(range[item], i18n.language, zone)}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ))}
+        <form.AppField
+          name="until"
+          validators={{
+            // Only what is sent can be wrong: a window of the others leaves this one unread.
+            onChange: ({ value: until, fieldApi }) => {
+              const { window, from } = fieldApi.form.state.values;
+              return window === plans.FreeWindow.CUSTOM && until <= from
+                ? "WINDOW_INVALID"
+                : undefined;
+            },
+          }}
+        >
+          {(field) => <field.Errors live namespace="plans" />}
+        </form.AppField>
+        <Button
+          testID="free-publish-custom"
+          variant="lime"
+          block
+          loading={loading}
+          disabled={disabled}
+          onPress={onPublish}
+        >
+          {t("free.sheet.publishCustom")}
+        </Button>
+        <DaySheet
+          visible={picking?.part === "day"}
+          title={t(`free.sheet.${edge}`)}
+          value={day}
+          today={today}
+          minDay={edge === "from" ? today : ymd(range.from, zone)}
+          maxDay={
+            edge === "from"
+              ? addDays(today, MAX_AHEAD_DAYS)
+              : addDays(ymd(range.from, zone), MAX_LENGTH_DAYS)
+          }
+          zone={zone}
+          confirmLabel={t("picker.confirm")}
+          onChange={(chosen) => put(edge, chosen, timeOf(value, zone))}
+          onClose={() => setPicking(null)}
+        />
+        <TimeSheet
+          visible={picking?.part === "time"}
+          title={t(`free.sheet.${edge}`)}
+          date={day}
+          value={timeOf(value, zone)}
+          zone={zone}
+          confirmLabel={t("picker.confirm")}
+          onChange={(time) => put(edge, day, time)}
+          onClose={() => setPicking(null)}
+        />
+      </View>
+    );
+  },
+});

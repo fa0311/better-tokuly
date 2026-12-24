@@ -1,18 +1,31 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, plans } from "@tokuly/api";
-import { addDays, COUNTDOWN_PRESETS, formatDay, planKeys, todayYmd } from "@tokuly/core/plans";
+import {
+  addDays,
+  COUNTDOWN_PRESETS,
+  countdownDayPast,
+  formatDay,
+  planKeys,
+  todayYmd,
+} from "@tokuly/core/plans";
+import {
+  COUNTDOWN_FIELD_OF_REASON,
+  COUNTDOWN_TITLE_MAX,
+  countdownTitleRule,
+} from "@tokuly/core/plans/rules";
 import { profileKeys } from "@tokuly/core/profile";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { sticker, useTheme } from "#/lib/theme";
-import { asCountdownViewer, showPlanError } from "../actions";
+import { asCountdownViewer } from "../actions";
 import { usePlanZone } from "../data";
 import { PLAN_EMOJI } from "../plan-form";
 import { DaySheet } from "../when-sheets";
@@ -48,27 +61,28 @@ export function CountdownSheet({
   const zone = usePlanZone();
   const today = todayYmd(zone);
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState(countdown?.title ?? "");
-  const [emoji, setEmoji] = useState(countdown?.emoji ?? "");
-  const [date, setDate] = useState(countdown?.date ?? initialDate ?? "");
-  const [yearly, setYearly] = useState(countdown?.repeatsYearly ?? false);
-  const [sharing, setSharing] = useState(countdown?.sharing || plans.CountdownSharing.PRIVATE);
-  const [sharedWith, setSharedWith] = useState<common.UserSummary[]>(countdown?.sharedWith ?? []);
+  const [startsWith] = useState(() => ({
+    title: countdown?.title ?? "",
+    emoji: countdown?.emoji ?? "",
+    date: countdown?.date ?? initialDate ?? "",
+    yearly: countdown?.repeatsYearly ?? false,
+    sharing: countdown?.sharing || plans.CountdownSharing.PRIVATE,
+    sharedWith: countdown?.sharedWith ?? ([] as common.UserSummary[]),
+  }));
   const [picking, setPicking] = useState<"date" | "friends" | null>(null);
-  const needsPeople = sharing === plans.CountdownSharing.CHOSEN && sharedWith.length === 0;
-  // A one-off day must lie ahead; a yearly one may be any day.
-  const past = date !== "" && !yearly && date < today;
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: (value: typeof startsWith) => {
       const fields = {
-        title: title.trim(),
-        emoji,
-        date,
-        repeatsYearly: yearly,
-        sharing,
+        title: value.title.trim(),
+        emoji: value.emoji,
+        date: value.date,
+        repeatsYearly: value.yearly,
+        sharing: value.sharing,
         sharedWithIds:
-          sharing === plans.CountdownSharing.CHOSEN ? sharedWith.map((user) => user.id) : [],
+          value.sharing === plans.CountdownSharing.CHOSEN
+            ? value.sharedWith.map((user) => user.id)
+            : [],
       };
       return asCountdownViewer(
         async (service): Promise<{ countdown?: plans.Countdown }> =>
@@ -88,12 +102,25 @@ export function CountdownSheet({
       onClose();
       onSaved?.(saved);
     },
-    onError: showPlanError,
   });
+  const form = useAppForm({
+    defaultValues: startsWith,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, COUNTDOWN_FIELD_OF_REASON, "plans");
+      }
+    },
+  });
+  const { title, emoji, date, yearly, sharing, sharedWith } = useStore(
+    form.store,
+    (state) => state.values,
+  );
 
   return (
     <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="countdown-sheet">
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 px-2 pb-2">
+      <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
         <Text className="text-lg font-black text-ink">
           {countdown ? t("plans:countdown.editTitle") : t("plans:countdown.newTitle")}
         </Text>
@@ -109,14 +136,14 @@ export function CountdownSheet({
                 testID={`countdown-preset-${preset.key}`}
                 accessibilityRole="button"
                 onPress={() => {
-                  setEmoji(preset.emoji);
+                  form.setFieldValue("emoji", preset.emoji);
                   // A title typed by hand stays; one from another preset is replaced.
                   const fromPreset = COUNTDOWN_PRESETS.some(
                     (other) => t(`plans:countdown.presets.${other.key}`) === title,
                   );
                   if (!title.trim() || fromPreset)
-                    setTitle(t(`plans:countdown.presets.${preset.key}`));
-                  if (preset.key === "birthday") setYearly(true);
+                    form.setFieldValue("title", t(`plans:countdown.presets.${preset.key}`));
+                  if (preset.key === "birthday") form.setFieldValue("yearly", true);
                 }}
                 className="h-9 flex-row items-center gap-1 rounded-full border-2 border-line bg-surface px-3"
               >
@@ -137,7 +164,7 @@ export function CountdownSheet({
                 accessibilityRole="radio"
                 accessibilityLabel={choice}
                 accessibilityState={{ selected: chosen }}
-                onPress={() => setEmoji(chosen ? "" : choice)}
+                onPress={() => form.setFieldValue("emoji", chosen ? "" : choice)}
                 className={`size-11 items-center justify-center rounded-2xl ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
                 style={chosen ? sticker(colors, "sm") : undefined}
               >
@@ -146,37 +173,58 @@ export function CountdownSheet({
             );
           })}
         </View>
-        <TextField
-          testID="countdown-title"
-          label={t("plans:countdown.form.title")}
-          placeholder={t("plans:countdown.form.titlePlaceholder")}
-          value={title}
-          maxLength={60}
-          onChangeText={setTitle}
-        />
-        <Field
-          label={t("plans:countdown.form.date")}
-          error={past ? t("plans:countdown.form.past") : undefined}
+        <form.AppField name="title" validators={{ onChange: countdownTitleRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="plans"
+              testID="countdown-title"
+              label={t("plans:countdown.form.title")}
+              placeholder={t("plans:countdown.form.titlePlaceholder")}
+              maxLength={COUNTDOWN_TITLE_MAX}
+            />
+          )}
+        </form.AppField>
+        <form.AppField
+          name="date"
+          validators={{
+            onChangeListenTo: ["yearly"],
+            onChange: ({ value, fieldApi }) => {
+              if (!value) return "DATE_INVALID";
+              return countdownDayPast(value, fieldApi.form.state.values.yearly, today)
+                ? t("plans:countdown.form.past")
+                : undefined;
+            },
+          }}
         >
-          <Pressable
-            testID="countdown-date"
-            accessibilityRole="button"
-            onPress={() => setPicking("date")}
-            className={`min-h-12 justify-center rounded-2xl border-2 bg-surface px-4 ${past ? "border-danger" : "border-line"}`}
-          >
-            <Text className={`text-base font-bold ${date ? "text-ink" : "text-ink-faint"}`}>
-              {date ? formatDay(date, i18n.language, today) : t("mobile:plans.choose")}
-            </Text>
-          </Pressable>
-        </Field>
+          {(field) => (
+            <field.Field live namespace="plans" label={t("plans:countdown.form.date")}>
+              {(_: string, __, wrong) => (
+                <Pressable
+                  testID="countdown-date"
+                  accessibilityRole="button"
+                  onPress={() => setPicking("date")}
+                  className={`min-h-12 justify-center rounded-2xl border-2 bg-surface px-4 ${wrong ? "border-danger" : "border-line"}`}
+                >
+                  <Text className={`text-base font-bold ${date ? "text-ink" : "text-ink-faint"}`}>
+                    {date ? formatDay(date, i18n.language, today) : t("mobile:plans.choose")}
+                  </Text>
+                </Pressable>
+              )}
+            </field.Field>
+          )}
+        </form.AppField>
         <Section>
-          <SwitchRow
-            testID="countdown-yearly"
-            label={t("plans:countdown.form.yearly")}
-            hint={t("plans:countdown.form.yearlyHint")}
-            value={yearly}
-            onChange={setYearly}
-          />
+          <form.AppField name="yearly">
+            {(field) => (
+              <SwitchRow
+                testID="countdown-yearly"
+                label={t("plans:countdown.form.yearly")}
+                hint={t("plans:countdown.form.yearlyHint")}
+                value={yearly}
+                onChange={(next) => field.handleChange(next)}
+              />
+            )}
+          </form.AppField>
         </Section>
         <View className="gap-2">
           <Text className="px-1 text-sm font-bold text-ink-soft">
@@ -192,7 +240,7 @@ export function CountdownSheet({
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
                   onPress={() => {
-                    setSharing(choice.value);
+                    form.setFieldValue("sharing", choice.value);
                     if (choice.value === plans.CountdownSharing.CHOSEN) setPicking("friends");
                   }}
                   className={`rounded-full px-3 py-2 ${selected ? "bg-brand" : "bg-surface-2"}`}
@@ -211,18 +259,23 @@ export function CountdownSheet({
               {t("plans:countdown.form.profileHint")}
             </Text>
           )}
+          {sharing === plans.CountdownSharing.CHOSEN && (
+            <form.AppField
+              name="sharedWith"
+              validators={{
+                onChange: ({ value }) => (value.length ? undefined : "SHARED_WITH_REQUIRED"),
+              }}
+            >
+              {(field) => <field.Errors namespace="plans" />}
+            </form.AppField>
+          )}
         </View>
-        <Button
-          testID="countdown-save"
-          size="lg"
-          block
-          loading={save.isPending}
-          disabled={!title.trim() || !date || needsPeople || past}
-          onPress={() => save.mutate()}
-        >
-          {countdown ? t("plans:plan.save") : t("plans:countdown.create")}
-        </Button>
-      </ScrollView>
+        <form.AppForm>
+          <form.SubmitButton testID="countdown-save" size="lg" block>
+            {countdown ? t("plans:plan.save") : t("plans:countdown.create")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
       <DaySheet
         visible={picking === "date"}
         title={t("plans:countdown.form.date")}
@@ -234,7 +287,7 @@ export function CountdownSheet({
         zone={zone}
         confirmLabel={t("plans:picker.confirm")}
         // iOS reports every turn of the wheel; the picker closes on its own.
-        onChange={setDate}
+        onChange={(day) => form.setFieldValue("date", day)}
         onClose={() => setPicking(null)}
       />
       <FriendPicker
@@ -244,7 +297,7 @@ export function CountdownSheet({
         initial={sharedWith}
         confirmLabel={t("plans:picker.confirm")}
         onConfirm={(users) => {
-          setSharedWith(users);
+          form.setFieldValue("sharedWith", users);
           setPicking(null);
         }}
         onClose={() => setPicking(null)}

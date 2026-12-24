@@ -78,14 +78,14 @@ export interface AppStores {
   ios: string | null;
   /**
    * The newest release of the app (`0.3.0`), or the version set by hand (which may be a
-   * pre-release): an older app offers updating. Apps before pre-release channels read only this.
+   * pre-release): an older app offers updating.
    */
   latest: string | null;
   /** The newest pre-release (`0.3.0-rc.8`): offered only to an app on a pre-release itself. */
   prerelease: string | null;
   /** Where Android gets `prerelease`: the store page, else its official release page. */
   androidPrerelease: string | null;
-  /** The oldest version that still works with this server: an older one only offers updating. */
+  /** The oldest version the operator still lets in: an older one only offers updating. */
   minimum: string | null;
   /**
    * The official releases on offer, for an app installed from GitHub's APK to update itself:
@@ -316,7 +316,7 @@ export function forgetReleases(): void {
  *   TOKULY_ANDROID_STORE_URL     the Play Store (or another store's) page of the app
  *   TOKULY_IOS_STORE_URL         the App Store page of the app
  *   TOKULY_APP_LATEST_VERSION    the newest app version people should have, instead of GitHub's
- *   TOKULY_APP_MINIMUM_VERSION   the oldest app version that still works here
+ *   TOKULY_APP_MINIMUM_VERSION   the oldest app version let in
  *
  * Unless a latest version is set, the versions are `found`'s: the newest official release and
  * pre-release on GitHub (`lookUpReleases`). Only `https` addresses and `x.y.z[-pre]` versions

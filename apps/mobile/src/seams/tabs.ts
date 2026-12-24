@@ -1,5 +1,6 @@
 import { PRIMARY_ITEMS, type PrimaryId, type PrimaryItem } from "@tokuly/core/navigation";
 import tabs from "#/generated/seams/tabs";
+import type { PageWidth } from "#/lib/layout";
 
 /**
  * Tabs: the primary items of `@tokuly/core/navigation`, one tap away at the bottom of every
@@ -21,6 +22,8 @@ export interface TabEntry {
   primary: PrimaryId;
   /** The screen fills the whole height itself (the map, a feed): no header above it. */
   noHeader?: boolean;
+  /** How wide its column gets, as a screen's (`ScreenEntry.width`): `narrow` without one. */
+  width?: PageWidth;
   /** A counter of the app's own instead of the item's (`#/seams/badges`). */
   badge?: string;
 }

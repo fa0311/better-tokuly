@@ -611,7 +611,7 @@ async fn settings_saved_at_once_on_several_devices_all_land() {
 }
 
 #[tokio::test]
-async fn a_settings_save_that_names_nothing_or_something_unknown_is_refused() {
+async fn a_settings_save_that_names_nothing_is_refused() {
     let app = app().await;
     let user = app.user("nameless").await;
     let before = settings_of(&app, &user).await;
@@ -627,21 +627,8 @@ async fn a_settings_save_that_names_nothing_or_something_unknown_is_refused() {
         ..Default::default()
     })
     .await;
-    // A whole group, as clients once sent it, in both encodings.
-    let group = serde_json::json!({ "privacy": { "discoverableTo": "AUDIENCE_NOBODY" } });
-    let err = app.call::<_, UpdateSettingsResponse>(path, Some(&user), &group).await.unwrap_err();
-    assert_eq!(err.reason, "SETTINGS_INVALID");
-    // `share_battery` off inside: field 1, field 3 (`privacy_change`) with a field 99 beside it.
-    for bytes in [&[0x0a, 2, 0x30, 0][..], &[0x1a, 5, 0x30, 0, 0x98, 0x06, 1]] {
-        let err = app.call_bytes(path, Some(&user), bytes).await.unwrap_err();
-        assert_eq!(err.reason, "SETTINGS_INVALID", "{bytes:?}");
-    }
-
     assert_eq!(settings_of(&app, &user).await, before);
     assert!(app.events_by("identity.user.privacy_changed", user.id).await.is_empty());
-    // The same without the unknown field is taken.
-    app.call_bytes(path, Some(&user), &[0x1a, 2, 0x30, 0]).await.unwrap();
-    assert!(!settings_of(&app, &user).await.privacy.as_option().unwrap().share_battery);
 }
 
 #[tokio::test]

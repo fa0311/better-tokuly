@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildSlots,
   EMPTY_POLL_FORM,
-  pollFormProblem,
   slotDay,
   slotText,
   takesAnswers,
@@ -53,22 +52,7 @@ describe("date polls", () => {
 
 describe("the new-poll form", () => {
   const zone = "Asia/Tokyo";
-  const now = Date.UTC(2026, 11, 1, 3);
   const filled = { ...EMPTY_POLL_FORM, title: " 打ち上げ ", days: ["2026-12-05", "2026-12-06"] };
-
-  it("says what the server would refuse, first problem first", () => {
-    expect(pollFormProblem(EMPTY_POLL_FORM, zone, now)).toBe("TITLE_REQUIRED");
-    expect(pollFormProblem({ ...filled, days: [] }, zone, now)).toBe("SLOTS_REQUIRED");
-    const month = Array.from(
-      { length: 31 },
-      (_, day) => `2027-01-${String(day + 1).padStart(2, "0")}`,
-    );
-    expect(pollFormProblem({ ...filled, days: month }, zone, now)).toBe("TOO_MANY_SLOTS");
-    expect(pollFormProblem({ ...filled, deadline: new Date(now - 1) }, zone, now)).toBe(
-      "DEADLINE_INVALID",
-    );
-    expect(pollFormProblem(filled, zone, now)).toBeNull();
-  });
 
   it("makes whole days, or each day at each time", () => {
     expect(toCreatePollRequest(filled, zone)).toMatchObject({

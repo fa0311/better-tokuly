@@ -21,9 +21,7 @@ reactions.
 - **Creator studio**: create and edit packs, add stamps from uploaded assets
   (`ASSET_PURPOSE_STAMP`), reorder, rename, submit, unpublish, per-pack
   statistics (installs, sends). The stamp maker removes a photo's background
-  with the media domain's `MediaService.CutOutSubject`; this domain's own
-  `CutOutSubject` is deprecated and answers from the same model and limit
-  (`Stamp::serve_cutout_with`). A pack cover is
+  with the media domain's `MediaService.CutOutSubject`. A pack cover is
   always the picture of one of its stamps and is recomputed when they change.
 - **Store**: featured, new, popular (installs and sends), search, by
   creator, pack detail with previews. **Library**: install and uninstall,

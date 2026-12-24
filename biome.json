@@ -152,6 +152,15 @@
       "includes": [
         "apps/mobile/src/**",
         "apps/mobile/app/**",
+        "!apps/mobile/src/**/__tests__/**",
+        "!apps/mobile/src/lib/layout.tsx"
+      ],
+      "plugins": ["./apps/mobile/lint/no-window-width.grit"]
+    },
+    {
+      "includes": [
+        "apps/mobile/src/**",
+        "apps/mobile/app/**",
         "!apps/mobile/src/components/screen-header.tsx",
         "!apps/mobile/src/**/__tests__/**"
       ],

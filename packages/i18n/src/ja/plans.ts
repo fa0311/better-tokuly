@@ -209,11 +209,9 @@ export default {
       capacityPlaceholder: "なし",
       currency: "割り勘の通貨",
       errors: {
-        title: "なにをするか書いてね",
         date: "日にちをえらんでね",
         time: "時間をえらんでね",
         end: "おわりは、はじまりより後で、31日以内にしてね",
-        capacity: "定員は1〜10,000人にしてね",
       },
     },
   },

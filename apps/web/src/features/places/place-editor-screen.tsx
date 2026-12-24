@@ -21,7 +21,7 @@ import {
   visibilityKey,
   withLabel,
 } from "@tokuly/core/places";
-import { PLACE_NAME_MAX, placeNameRule } from "@tokuly/core/places/rules";
+import { PLACE_FIELD_OF_REASON, PLACE_NAME_MAX, placeNameRule } from "@tokuly/core/places/rules";
 import { Crosshair, ImagePlus, LocateFixed, SmilePlus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -137,7 +137,7 @@ function PlaceEditor({
         if (place)
           await navigate({ to: "/places/$placeId", params: { placeId: place.id }, replace: true });
       } catch (error) {
-        showRefusal(formApi, error, { INVALID_NAME: "name" }, "places");
+        showRefusal(formApi, error, PLACE_FIELD_OF_REASON, "places");
       }
     },
   });
