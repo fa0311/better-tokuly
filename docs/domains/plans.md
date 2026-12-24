@@ -30,7 +30,7 @@ and a calendar view of the month.
   user's best friends), served from social's cache. The best-friends audience is checked one pair at a time, so such
   a status is pushed only to friends who opted in to alerts (at most the 100 most recent requests are checked), and an
   answer can lag a changed ranking by a few minutes (cached).
-- **Birthdays** are identity's (`users.birthdate`, `birthday_visible_to`, `birthday_show_year`), read through
+- **Birthdays** are identity's (`users.birthdate`, `birthday_visible_to`), read through
   `tokuly_identity::birthdays::shared_birthdays`. `AnniversaryService.UpdatePlansSettings` (`share_birthday`) is the
   switch on this domain's screen and writes identity's setting (on: friends, or everyone when it already was; off:
   nobody). Only month and day are returned here.

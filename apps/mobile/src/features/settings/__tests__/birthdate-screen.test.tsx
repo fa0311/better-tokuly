@@ -28,7 +28,7 @@ async function open(
         route,
         limits:
           route === REQUEST
-            ? identity.BirthdateLimits.UNDER_16
+            ? identity.BirthdateLimits.UNDER_18
             : identity.BirthdateLimits.UNSPECIFIED,
       }),
     changeBirthdate: async (request: { birthdate: string; reason: string }) => {
@@ -83,17 +83,16 @@ describe("the birthdate screen", () => {
 
   it("asks for the reason of a request, names the limits, and shows that it waits", async () => {
     const { sent } = await open({ birthdate: "2000-01-01" }, REQUEST);
-    await chooseBirthday("birthdate-new", "2011-02-03");
+    await chooseBirthday("birthdate-new", "2009-02-03");
     await fireEvent.press(screen.getByTestId("birthdate-check"));
     await screen.findByText(/18歳未満を守る制限がすぐにかかるよ/);
-    expect(screen.getByText(/みんなに公開できなくなるよ/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("birthdate-confirm-ok"));
     expect(sent).toEqual([]);
 
     await fireEvent.changeText(screen.getByTestId("birthdate-reason"), " まちがえた ");
     await fireEvent.press(screen.getByTestId("birthdate-confirm-ok"));
     await screen.findByTestId("birthdate-waiting");
-    expect(sent).toEqual([{ birthdate: "2011-02-03", reason: "まちがえた" }]);
+    expect(sent).toEqual([{ birthdate: "2009-02-03", reason: "まちがえた" }]);
     expect(screen.queryByTestId("birthdate-new")).toBeNull();
   });
 

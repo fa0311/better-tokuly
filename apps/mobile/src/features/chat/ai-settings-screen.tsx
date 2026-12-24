@@ -187,11 +187,7 @@ function BotSection({ settings }: { settings: chat.AssistSettings }) {
       <SwitchRow
         testID="ai-bot"
         label={t("bot.enabled")}
-        hint={
-          settings.botEnabledIsDefault
-            ? `${t("bot.enabledHint")} ${t("bot.defaultNote")}`
-            : t("bot.enabledHint")
-        }
+        hint={t("bot.enabledHint")}
         value={settings.botEnabled ? !off.isPending : on.isPending}
         disabled={on.isPending || off.isPending}
         onChange={(enabled) => (enabled ? on : off).mutate(undefined)}

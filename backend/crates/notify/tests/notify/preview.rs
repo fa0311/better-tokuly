@@ -1,9 +1,6 @@
 //! What pushes show on the lock screen (「通知に内容を表示」): the choice,
-//! its default by age, and that left-out text never enters the payload.
-use tokuly_notify::{
-    consumer::{PushDecision, RequestOutcome},
-    events::{BIRTHDATE_GIVEN_TOPIC, USER_CREATED_TOPIC},
-};
+//! and that left-out text never enters the payload.
+use tokuly_notify::consumer::{PushDecision, RequestOutcome};
 use tokuly_proto::notify::*;
 use tokuly_testkit::TestUser;
 
@@ -21,38 +18,6 @@ async fn preview_of(ctx: &Ctx, user: &TestUser) -> PushPreview {
 async fn choose(ctx: &Ctx, user: &TestUser, preview: PushPreview) {
     update_preferences(ctx, user, UpdatePreferencesRequest { push_preview: preview.into(), ..Default::default() })
         .await;
-}
-
-/// `identity.user.created` as sent before it carried `minor`.
-async fn created(ctx: &Ctx, user: &TestUser) {
-    let event =
-        event(USER_CREATED_TOPIC, serde_json::json!({ "user_id": user.id, "handle": user.handle, "invite_code": "" }));
-    ctx.notify.handle_event(event).await.unwrap();
-}
-
-/// `identity.user.created` with the age group of the sign-up day.
-async fn created_as(ctx: &Ctx, user: &TestUser, minor: bool) {
-    let payload = serde_json::json!({ "user_id": user.id, "handle": user.handle, "invite_code": "", "minor": minor });
-    ctx.notify.handle_event(event(USER_CREATED_TOPIC, payload)).await.unwrap();
-}
-
-/// The account was made `years_ago`.
-async fn signed_up(ctx: &Ctx, user: &TestUser, years_ago: i32) {
-    sqlx::query("UPDATE users SET created_at = now() - make_interval(years => $2) WHERE id = $1")
-        .bind(user.id)
-        .bind(years_ago)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-}
-
-async fn set_birthdate(ctx: &Ctx, user: &TestUser, years_ago: i32) {
-    sqlx::query("UPDATE users SET birthdate = (current_date - make_interval(years => $2))::date + 30 WHERE id = $1")
-        .bind(user.id)
-        .bind(years_ago)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
 }
 
 /// Delivers a chat message from `from` to `to`'s browser and returns the
@@ -163,69 +128,14 @@ async fn a_change_applies_to_pushes_still_waiting() {
 }
 
 #[tokio::test]
-async fn the_default_is_decided_by_age_when_the_account_is_created() {
+async fn pushes_start_by_showing_the_text_at_every_age() {
     let ctx = start().await;
-    let (adult, minor) = (ctx.app.user("adult").await, ctx.app.user("minor").await);
-    set_birthdate(&ctx, &minor, 15).await;
-    created(&ctx, &adult).await;
-    created(&ctx, &minor).await;
-    assert_eq!(preview_of(&ctx, &adult).await, PushPreview::PUSH_PREVIEW_FULL);
-    assert_eq!(preview_of(&ctx, &minor).await, PushPreview::PUSH_PREVIEW_SENDER_ONLY);
-
-    // Stored, not recomputed: turning 18 changes nothing, nor does the
-    // event arriving again.
-    set_birthdate(&ctx, &minor, 20).await;
-    created(&ctx, &minor).await;
-    assert_eq!(preview_of(&ctx, &minor).await, PushPreview::PUSH_PREVIEW_SENDER_ONLY);
-
-    // The owner's choice wins, even one made before the event was handled.
-    choose(&ctx, &minor, PushPreview::PUSH_PREVIEW_FULL).await;
-    assert_eq!(preview_of(&ctx, &minor).await, PushPreview::PUSH_PREVIEW_FULL);
-    let early = ctx.app.user("early").await;
-    set_birthdate(&ctx, &early, 14).await;
-    choose(&ctx, &early, PushPreview::PUSH_PREVIEW_HIDDEN).await;
-    created(&ctx, &early).await;
-    assert_eq!(preview_of(&ctx, &early).await, PushPreview::PUSH_PREVIEW_HIDDEN);
-    // Changing quiet hours first does not count as a choice.
-    let quiet = ctx.app.user("quiet").await;
-    set_birthdate(&ctx, &quiet, 16).await;
-    let hours = QuietHours { enabled: true, start_minute: 1320, end_minute: 420, ..Default::default() };
-    update_preferences(&ctx, &quiet, UpdatePreferencesRequest { quiet_hours: hours.into(), ..Default::default() })
-        .await;
-    created(&ctx, &quiet).await;
-    assert_eq!(preview_of(&ctx, &quiet).await, PushPreview::PUSH_PREVIEW_SENDER_ONLY);
-}
-
-/// The event can be handled late (retries, a redrive) — after an 18th
-/// birthday, even. The age group is the one identity sent: the sign-up day's.
-#[tokio::test]
-async fn a_late_sign_up_event_keeps_the_age_of_the_sign_up_day() {
-    let ctx = start().await;
-    let (late, adult) = (ctx.app.user("late").await, ctx.app.user("adult").await);
-    // Signed up two years ago, under 17; 18 by the time the event is handled.
-    signed_up(&ctx, &late, 2).await;
-    set_birthdate(&ctx, &late, 19).await;
-    created_as(&ctx, &late, true).await;
-    created_as(&ctx, &adult, false).await;
-    assert_eq!(preview_of(&ctx, &late).await, PushPreview::PUSH_PREVIEW_SENDER_ONLY);
-    assert_eq!(preview_of(&ctx, &adult).await, PushPreview::PUSH_PREVIEW_FULL);
-}
-
-/// Without the event (a first push before it, or one given up on) and for an
-/// event from before it carried `minor`, the same rule: the age on the
-/// sign-up day.
-#[tokio::test]
-async fn without_the_age_group_the_sign_up_day_decides() {
-    let ctx = start_insecure().await;
-    let (first_push, old_event) = (ctx.app.user("first").await, ctx.app.user("old").await);
-    for user in [&first_push, &old_event] {
-        // Signed up at 16 years and 11 months, two years ago.
-        signed_up(&ctx, user, 2).await;
-        set_birthdate(&ctx, user, 19).await;
+    for years in [Some(13), Some(16), Some(18), None] {
+        let user = ctx.app.user_aged("any", years).await;
+        assert_eq!(preview_of(&ctx, &user).await, PushPreview::PUSH_PREVIEW_FULL, "{years:?}");
+        choose(&ctx, &user, PushPreview::PUSH_PREVIEW_HIDDEN).await;
+        assert_eq!(preview_of(&ctx, &user).await, PushPreview::PUSH_PREVIEW_HIDDEN, "{years:?}");
     }
-    created(&ctx, &old_event).await;
-    assert_eq!(preview_of(&ctx, &first_push).await, PushPreview::PUSH_PREVIEW_SENDER_ONLY);
-    assert_eq!(preview_of(&ctx, &old_event).await, PushPreview::PUSH_PREVIEW_SENDER_ONLY);
 }
 
 #[tokio::test]
@@ -246,93 +156,6 @@ async fn unknown_choices_are_refused_and_unspecified_keeps_the_choice() {
         .await
         .unwrap_err();
     assert_eq!(err.reason, "PUSH_PREVIEW_INVALID");
-}
-
-#[tokio::test]
-async fn a_minor_whose_sign_up_event_never_arrived_still_gets_sender_only() {
-    let ctx = start_insecure().await;
-    let stub = Stub::accepting().await;
-    let aoi = ctx.app.user("あおい").await;
-    // identity.user.created was never handled (dropped after its retries).
-    let minor = ctx.app.user("minor").await;
-    set_birthdate(&ctx, &minor, 15).await;
-    let (message, _) = pushed(&ctx, &minor, &aoi, &stub, "/push/minor-first").await;
-    assert_eq!(message["notification"]["body"], "あおいさんからメッセージが届いたよ");
-    assert!(!message.to_string().contains("やっほー"));
-    // Decided once and stored: the 18th birthday changes nothing.
-    set_birthdate(&ctx, &minor, 20).await;
-    assert_eq!(preview_of(&ctx, &minor).await, PushPreview::PUSH_PREVIEW_SENDER_ONLY);
-
-    // An adult in the same situation sees everything, and it is stored too.
-    let adult = ctx.app.user("adult").await;
-    assert_eq!(preview_of(&ctx, &adult).await, PushPreview::PUSH_PREVIEW_FULL);
-    set_birthdate(&ctx, &adult, 15).await;
-    assert_eq!(preview_of(&ctx, &adult).await, PushPreview::PUSH_PREVIEW_FULL);
-}
-
-/// No birthdate counts as a minor (`tokuly_identity::age`), at sign-up as
-/// everywhere else.
-#[tokio::test]
-async fn an_account_without_a_birthdate_starts_with_sender_only() {
-    let ctx = start_insecure().await;
-    let unknown = ctx.app.user("unknown").await;
-    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1")
-        .bind(unknown.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    created(&ctx, &unknown).await;
-    assert_eq!(preview_of(&ctx, &unknown).await, PushPreview::PUSH_PREVIEW_SENDER_ONLY);
-}
-
-async fn birthdate_given(ctx: &Ctx, user: &TestUser, minor: bool) {
-    let event = event(BIRTHDATE_GIVEN_TOPIC, serde_json::json!({ "user_id": user.id, "minor": minor }));
-    ctx.notify.handle_event(event).await.unwrap();
-}
-
-/// What an account from before the birthdate question has stored: full, by
-/// the rule of its day.
-async fn stored_full(ctx: &Ctx, user: &TestUser) {
-    sqlx::query("INSERT INTO notify_settings (user_id, push_preview) VALUES ($1, 1)")
-        .bind(user.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-}
-
-/// A minor who gives the birthdate later gets the minors' default then,
-/// unless they chose; it only narrows, and a redelivery changes nothing.
-#[tokio::test]
-async fn a_minor_giving_the_birthdate_later_gets_sender_only_unless_they_chose() {
-    let ctx = start_insecure().await;
-    let (teen, chose, hid, adult, fresh) = (
-        ctx.app.user("teen").await,
-        ctx.app.user("chose").await,
-        ctx.app.user("hid").await,
-        ctx.app.user("adult").await,
-        ctx.app.user("fresh").await,
-    );
-    for user in [&teen, &adult] {
-        stored_full(&ctx, user).await;
-    }
-    choose(&ctx, &chose, PushPreview::PUSH_PREVIEW_FULL).await;
-    choose(&ctx, &hid, PushPreview::PUSH_PREVIEW_HIDDEN).await;
-
-    for _ in 0..2 {
-        for user in [&teen, &chose, &hid, &fresh] {
-            birthdate_given(&ctx, user, true).await;
-        }
-        birthdate_given(&ctx, &adult, false).await;
-    }
-    assert_eq!(
-        preview_of(&ctx, &teen).await,
-        PushPreview::PUSH_PREVIEW_SENDER_ONLY,
-        "a full stored before choices were told apart counts as not chosen",
-    );
-    assert_eq!(preview_of(&ctx, &fresh).await, PushPreview::PUSH_PREVIEW_SENDER_ONLY, "nothing stored yet");
-    assert_eq!(preview_of(&ctx, &chose).await, PushPreview::PUSH_PREVIEW_FULL, "their own choice stays");
-    assert_eq!(preview_of(&ctx, &hid).await, PushPreview::PUSH_PREVIEW_HIDDEN, "only narrows");
-    assert_eq!(preview_of(&ctx, &adult).await, PushPreview::PUSH_PREVIEW_FULL);
 }
 
 #[tokio::test]

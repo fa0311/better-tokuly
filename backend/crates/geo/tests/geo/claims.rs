@@ -40,6 +40,13 @@ fn nearby_at(spot: Point) -> DiscoverNearbyRequest {
     DiscoverNearbyRequest { location: lat_lng(spot).into(), accuracy_meters: 5.0, ..Default::default() }
 }
 
+/// Someone who let people nearby find them.
+async fn discoverable(ctx: &Ctx, name: &str) -> TestUser {
+    let user = ctx.app.user(name).await;
+    ctx.set_privacy(&user, |p| p.nearby_discoverable = Some(true)).await;
+    user
+}
+
 async fn open_nearby(ctx: &Ctx, user: &TestUser, spot: Point) -> Result<Vec<DiscoverNearbyResponse>, RpcError> {
     ctx.app
         .stream::<_, DiscoverNearbyResponse>(NEARBY, Some(user), &nearby_at(spot), 1, std::time::Duration::from_secs(3))
@@ -86,7 +93,7 @@ async fn walk(ctx: &Ctx, user: &TestUser, from: Point, to: Point) {
 #[tokio::test]
 async fn claims_follow_the_accounts_own_real_fixes() {
     let ctx = start().await;
-    let aoi = ctx.app.user("aoi").await;
+    let aoi = discoverable(&ctx, "aoi").await;
     let spot = somewhere();
 
     assert_eq!(claims_pass(&ctx, &aoi, spot).await, (false, false), "no fix at all");
@@ -118,7 +125,7 @@ async fn claims_follow_the_accounts_own_real_fixes() {
     assert_eq!(claims_pass(&ctx, &aoi, spot).await, (false, false), "400 m back is too far");
 
     // Approximate location only: told apart, so the app can ask for precise location.
-    let ren = ctx.app.user("ren").await;
+    let ren = discoverable(&ctx, "ren").await;
     let elsewhere = somewhere();
     let coarse = LocationSample { accuracy_meters: 800.0, ..sample(elsewhere, next_fix_time(ren.id)) };
     ctx.report(&ren, vec![coarse]).await;
@@ -128,7 +135,7 @@ async fn claims_follow_the_accounts_own_real_fixes() {
     assert_eq!(claims_pass(&ctx, &ren, elsewhere).await, (true, true), "precise again");
 
     // In a backlog upload only the newest sample is the present.
-    let kai = ctx.app.user("kai").await;
+    let kai = discoverable(&ctx, "kai").await;
     let (then, now) = (somewhere(), somewhere());
     ctx.report(&kai, vec![sample(then, minutes_ago(30)), sample(now, seconds_ago(1))]).await;
     assert_eq!(claims_pass(&ctx, &kai, then).await, (false, false), "a fix from half an hour ago");
@@ -138,7 +145,7 @@ async fn claims_follow_the_accounts_own_real_fixes() {
 #[tokio::test]
 async fn a_slow_device_clock_does_not_lock_anyone_out() {
     let ctx = start().await;
-    let aoi = ctx.app.user("aoi").await;
+    let aoi = discoverable(&ctx, "aoi").await;
     let spot = somewhere();
     // The phone's clock is six minutes behind: every fix it sends looks six minutes old.
     ctx.report(&aoi, vec![sample(spot, minutes_ago(6))]).await;
@@ -152,7 +159,7 @@ async fn a_slow_device_clock_does_not_lock_anyone_out() {
 async fn claims_are_checked_against_the_latest_fix_not_the_pin_shown_to_friends() {
     // A frozen pin is what Ren sees; Aoi's claims are checked against where she is.
     let ctx = start().await;
-    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    let (aoi, ren) = (discoverable(&ctx, "aoi").await, discoverable(&ctx, "ren").await);
     ctx.befriend(&aoi, &ren).await;
     let frozen_at = somewhere();
     let now_at = offset(frozen_at, 90.0, 400.0);
@@ -203,7 +210,7 @@ struct World {
 
 impl World {
     async fn run(ctx: &Ctx, plan: Plan, world: usize) -> (World, Vec<(String, Value)>) {
-        let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+        let (aoi, ren) = (discoverable(ctx, "aoi").await, discoverable(ctx, "ren").await);
         let claim = somewhere();
         let ren_at = offset(claim, plan.ren_bearing, 8.0);
         let (bearing, meters) = plan.aoi_truth[world];

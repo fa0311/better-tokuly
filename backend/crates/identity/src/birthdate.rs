@@ -27,9 +27,8 @@ use crate::{
     Identity,
     age::{self, AgeBand},
     answers,
-    maintenance::{BirthdateGiven, UserRef},
+    maintenance::BirthdateGiven,
     session_source::AccountChanged,
-    settings,
 };
 
 /// A person asked for another birthdate, which a moderator has to decide
@@ -56,7 +55,6 @@ struct Account {
     /// The date on record.
     birthdate_shown: Option<NaiveDate>,
     birthdate_asked: Option<NaiveDate>,
-    privacy: serde_json::Value,
     bot: bool,
     time_zone: String,
     created_at: Time,
@@ -155,9 +153,7 @@ fn limits_begun(identity: &Identity, account: &Account, strict: NaiveDate) -> Bi
     let (before, after) = (AgeBand::on(account.birthdate, today), AgeBand::on(Some(strict), today));
     if young(Some(strict)) && !young(account.birthdate) {
         BirthdateLimits::BIRTHDATE_LIMITS_TOO_YOUNG
-    } else if after == AgeBand::Child13To15 && matches!(before, AgeBand::Teen16To17 | AgeBand::Adult) {
-        BirthdateLimits::BIRTHDATE_LIMITS_UNDER_16
-    } else if after == AgeBand::Teen16To17 && before == AgeBand::Adult {
+    } else if after.is_minor() && !before.is_minor() {
         BirthdateLimits::BIRTHDATE_LIMITS_UNDER_18
     } else {
         BirthdateLimits::BIRTHDATE_LIMITS_UNSPECIFIED
@@ -353,10 +349,8 @@ impl Identity {
 
     /// Replaces the birthdate of an account with what `moderator` found it to
     /// be (`note` says from what), on the caller's transaction, so that the
-    /// caller records it there too. The limits follow the new age at once, and
-    /// an account that turns out to be a minor's gets the defaults of one; a
-    /// correction to an adult's age opens nothing ([`BirthdateGiven::replaces`]),
-    /// and a date under the minimum age holds the account as too young: once
+    /// caller records it there too. The limits follow the new age at once, no
+    /// setting changes, and a date under the minimum age holds the account as too young: once
     /// the transaction has committed, hand [`StoredBirthdate::changed`] to
     /// [`Identity::account_changed`]. The same date again changes nothing and
     /// tells nobody. What the person answered before they were old enough by
@@ -444,21 +438,6 @@ impl Identity {
         let strict = dates.strict();
         let band = AgeBand::on(Some(strict), today);
         let before = AgeBand::on(account.birthdate, today);
-        // The defaults of a minor, as at sign-up, for whoever starts as one or
-        // turns out to be in the youngest band: their settings so far were
-        // chosen with wider defaults in place. A minor who stays one keeps
-        // what they chose.
-        let starts = match before {
-            AgeBand::Adult | AgeBand::Unknown => band.is_minor(),
-            _ => band == AgeBand::Child13To15 && before != band,
-        };
-        let privacy = match starts {
-            true => Some(
-                serde_json::to_value(settings::minor_defaults(settings::privacy_from_json(&account.privacy)))
-                    .map_err(|e| AppError::internal(anyhow::anyhow!("settings encode: {e}")))?,
-            ),
-            false => None,
-        };
         let (on_record, asked, void) = match dates {
             // The date on record is replaced: what was answered while too
             // young by it stays void.
@@ -479,14 +458,13 @@ impl Identity {
         // (`GREATEST` passes over NULL: an earlier correction's stays.)
         sqlx::query(
             "UPDATE users SET birthdate = $2, birthdate_on_record = $3, birthdate_asked = $4,
-                privacy = COALESCE($5, privacy), answers_void_before = GREATEST(answers_void_before, $6)
+                answers_void_before = GREATEST(answers_void_before, $5)
              WHERE id = $1",
         )
         .bind(user_id)
         .bind(strict)
         .bind(on_record)
         .bind(asked)
-        .bind(&privacy)
         .bind(void)
         .execute(&mut *conn)
         .await?;
@@ -499,23 +477,13 @@ impl Identity {
             &BirthdateGiven { user_id, minor: band.is_minor(), band: Some(band), replaces },
         )
         .await?;
-        // What applies changed either way: a minor got the defaults, an
-        // adult is out of the limits an account without a birthdate has.
-        events::emit(
-            &mut *conn,
-            "identity.user.privacy_changed",
-            Key::of("user", user_id),
-            Some(user_id),
-            &UserRef { user_id },
-        )
-        .await?;
         Ok(AccountChanged::of(user_id))
     }
 }
 
 async fn lock(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Account> {
     sqlx::query_as(
-        "SELECT birthdate, birthdate_shown, birthdate_asked, privacy, bot, time_zone, created_at FROM users
+        "SELECT birthdate, birthdate_shown, birthdate_asked, bot, time_zone, created_at FROM users
          WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
     )
     .bind(user_id)

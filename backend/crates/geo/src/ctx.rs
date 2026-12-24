@@ -11,11 +11,10 @@ use std::{collections::HashMap, time::Duration};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
-    calendar::day_of,
     geoindex::{self, Sight, SightRule},
     prelude::*,
 };
-use tokuly_identity::{age, settings};
+use tokuly_identity::settings;
 use tokuly_proto::identity::Status;
 
 use crate::{Geo, state::Pin};
@@ -90,7 +89,7 @@ impl StatusLite {
 
 /// What the viewer of a FROZEN rule was left with: the copy of the pin, and
 /// how it was shown when it froze. A rule without it leaves nothing at all
-/// (the default a minor starts with).
+/// (what an account starts with).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FrozenPin {
     /// `None`: no position was known then.
@@ -121,13 +120,13 @@ impl GhostRule {
 pub struct GhostConfig {
     /// The default for everyone the person chose.
     pub everyone: Option<GhostRule>,
-    /// What a minor's account starts with: friends see nothing (FROZEN
-    /// without a position). In force whenever no chosen default is, until the
-    /// person makes a lasting choice. `None` once they did, and for adults.
+    /// What an account starts with: friends see nothing (FROZEN without a
+    /// position). In force whenever no chosen default is, until the person
+    /// makes a lasting choice (turning sharing on is one); `None` once they did.
     /// Required when read back: a context cached by a version that did not
     /// know it is loaded again instead of passing for "no such default".
     #[serde(deserialize_with = "Option::deserialize")]
-    pub age_default: Option<GhostRule>,
+    pub start: Option<GhostRule>,
     pub overrides: HashMap<Uuid, GhostRule>,
     /// What a timed, non-precise override turns into when it ends while the
     /// default is not precise either (see [`GhostConfig::lapse`]): the
@@ -158,8 +157,7 @@ impl GhostConfig {
     /// this makes it true from the first millisecond.
     pub fn lapse(&mut self) {
         self.lapsed.clear();
-        let Some(default) = self.everyone.as_ref().or(self.age_default.as_ref()).filter(|rule| rule.mode != PRECISE)
-        else {
+        let Some(default) = self.everyone.as_ref().or(self.start.as_ref()).filter(|rule| rule.mode != PRECISE) else {
             return;
         };
         for (viewer, rule) in &self.overrides {
@@ -172,16 +170,16 @@ impl GhostConfig {
         }
     }
 
-    /// The default rule that applies now: the one chosen, else the one a
-    /// minor starts with.
+    /// The default rule that applies now: the one chosen, else the one an
+    /// account starts with.
     pub fn default_rule(&self, now_ms: i64) -> Option<&GhostRule> {
-        self.everyone.as_ref().filter(|rule| rule.active(now_ms)).or(self.age_default.as_ref())
+        self.everyone.as_ref().filter(|rule| rule.active(now_ms)).or(self.start.as_ref())
     }
 
-    /// Whether what everyone sees now is the default a minor starts with, not
-    /// a rule the person chose.
-    pub fn is_age_default(&self, now_ms: i64) -> bool {
-        self.age_default.is_some() && !self.everyone.as_ref().is_some_and(|rule| rule.active(now_ms))
+    /// Whether what everyone sees now is what an account starts with, not a rule
+    /// the person chose.
+    pub fn is_start(&self, now_ms: i64) -> bool {
+        self.start.is_some() && !self.everyone.as_ref().is_some_and(|rule| rule.active(now_ms))
     }
 
     /// Whether a rule hides the owner from everybody, or from some friend, now.
@@ -197,8 +195,8 @@ impl GhostConfig {
 const PRECISE: i32 = tokuly_proto::geo::GhostMode::GHOST_MODE_PRECISE as i32;
 const FROZEN: i32 = tokuly_proto::geo::GhostMode::GHOST_MODE_FROZEN as i32;
 
-/// The default a minor starts with: nothing is shown.
-fn age_default(since: DateTime<Utc>) -> GhostRule {
+/// What an account starts with: nothing is shown.
+fn start_rule(since: DateTime<Utc>) -> GhostRule {
     GhostRule { mode: FROZEN, since_ms: millis(since), until_ms: None, frozen: None }
 }
 
@@ -281,8 +279,8 @@ pub struct OwnerCtx {
     pub time_zone: String,
     pub status: Option<StatusLite>,
     pub ghost: GhostConfig,
-    /// A minor for whom nothing is stored about a default for everyone yet
-    /// ([`Geo::settle_age_default`] stores it before their live state is).
+    /// No default for everyone is stored yet ([`Geo::settle_start`] stores
+    /// it before the first live state is).
     #[serde(default)]
     pub unsettled: bool,
     pub places: Vec<OwnPlace>,
@@ -308,10 +306,10 @@ impl OwnerCtx {
         }
         let rule = |rule: &GhostRule| SightRule { precise: rule.mode == PRECISE, until_ms: rule.until_ms };
         Sight {
-            everyone: self.ghost.everyone.as_ref().or(self.ghost.age_default.as_ref()).map(rule),
+            everyone: self.ghost.everyone.as_ref().or(self.ghost.start.as_ref()).map(rule),
             overrides: self.ghost.overrides.iter().map(|(viewer, ghost)| (*viewer, rule(ghost))).collect(),
             alerted: self.sos.as_ref().map(|sos| sos.notify.clone()).unwrap_or_default(),
-            hidden_by_default: self.ghost.age_default.is_some(),
+            hidden_by_default: self.ghost.start.is_some(),
         }
     }
 
@@ -321,7 +319,7 @@ impl OwnerCtx {
         ghost
             .everyone
             .iter()
-            .chain(&ghost.age_default)
+            .chain(&ghost.start)
             .chain(ghost.overrides.values())
             .chain(ghost.lapsed.values())
             .filter_map(|rule| rule.frozen.as_ref()?.pin.as_ref())
@@ -357,8 +355,6 @@ struct UserBits {
     status_expires_at: Option<DateTime<Utc>>,
     active: bool,
     created_at: DateTime<Utc>,
-    /// A bot's is its owner's (as in `tokuly_identity::age`).
-    birthdate: Option<chrono::NaiveDate>,
     /// A default for everyone is stored.
     settled: bool,
 }
@@ -503,36 +499,13 @@ impl Geo {
         let users: Vec<UserBits> = sqlx::query_as(
             "SELECT u.id, u.privacy, u.locale, u.time_zone, u.status_emoji, u.status_text, u.status_set_at, u.status_expires_at,
                     (u.deleted_at IS NULL AND u.banned_at IS NULL) AS active, u.created_at,
-                    CASE WHEN u.bot THEN o.birthdate ELSE u.birthdate END AS birthdate,
                     EXISTS (SELECT 1 FROM geo_ghost_rules r WHERE r.owner_id = u.id AND r.viewer_id = $2) AS settled
-             FROM users u LEFT JOIN users o ON o.id = u.bot_owner_id WHERE u.id = ANY($1)",
+             FROM users u WHERE u.id = ANY($1)",
         )
         .bind(user_ids)
         .bind(Uuid::nil())
         .fetch_all(db)
         .await?;
-        // Minors nothing is stored for: friends see nothing of them. Only who
-        // was sharing before that rule goes on; they have a position in their
-        // live state (one without is what a stop leaves of someone who never
-        // shared), and everyone since had their default stored before their
-        // first state was (`save_state_locked`). So the states are read
-        // before the rules: a state that appeared meanwhile comes with the
-        // rule stored for it.
-        let now = Utc::now();
-        let mut unsettled: HashMap<Uuid, DateTime<Utc>> = users
-            .iter()
-            .filter(|user| !user.settled && age::minor_on(user.birthdate, day_of(now, age::zone_of(&user.time_zone))))
-            .map(|user| (user.id, user.created_at))
-            .collect();
-        let ids: Vec<Uuid> = unsettled.keys().copied().collect();
-        let shared: Vec<bool> = self
-            .load_states(&ids)
-            .await?
-            .iter()
-            .map(|state| state.as_ref().is_some_and(crate::state::LiveState::located))
-            .collect();
-        let shared: HashMap<Uuid, bool> = ids.into_iter().zip(shared).collect();
-
         for user in users {
             let status = (!user.status_emoji.is_empty() || !user.status_text.is_empty()).then(|| StatusLite {
                 emoji: user.status_emoji,
@@ -540,9 +513,13 @@ impl Geo {
                 set_ms: user.status_set_at.map(millis),
                 expires_ms: user.status_expires_at.map(millis),
             });
+            // Until a default for everyone is stored, what an account starts with.
+            let start = (!user.settled).then(|| start_rule(user.created_at));
             out.insert(
                 user.id,
                 OwnerCtx {
+                    unsettled: start.is_some(),
+                    ghost: GhostConfig { start, ..Default::default() },
                     active: user.active,
                     privacy: Privacy::from(&settings::privacy_from_json(&user.privacy)),
                     ja: user.locale.to_ascii_lowercase().starts_with("ja"),
@@ -568,19 +545,12 @@ impl Geo {
                 frozen: row.frozen.and_then(|value| serde_json::from_value(value).ok()),
             };
             if row.viewer_id.is_nil() {
-                unsettled.remove(&row.owner_id);
-                // A timed rule chosen over the default a minor starts with ends back in it.
-                ctx.ghost.age_default = row.by_default.then(|| age_default(row.since));
+                // A timed rule chosen over what an account starts with ends back in it.
+                ctx.unsettled = false;
+                ctx.ghost.start = row.by_default.then(|| start_rule(row.since));
                 ctx.ghost.everyone = (!row.by_default || rule.until_ms.is_some()).then_some(rule);
             } else {
                 ctx.ghost.overrides.insert(row.viewer_id, rule);
-            }
-        }
-        for (user_id, created_at) in unsettled {
-            let Some(ctx) = out.get_mut(&user_id) else { continue };
-            ctx.unsettled = true;
-            if !shared.get(&user_id).is_some_and(|shared| *shared) {
-                ctx.ghost.age_default = Some(age_default(created_at));
             }
         }
         for ctx in out.values_mut() {

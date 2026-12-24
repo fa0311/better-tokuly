@@ -198,14 +198,6 @@ export function PrivacyScreen() {
             hint: t(`privacy.birthdayVisibleTo.options.${name}`),
           }))}
         />
-        <SwitchRow
-          testID="privacy-birthdayShowYear"
-          label={t("privacy.birthdayShowYear.label")}
-          hint={t("privacy.birthdayShowYear.hint")}
-          value={privacy.birthdayShowYear}
-          disabled={birthdayAudience === "NOBODY"}
-          onChange={(value) => change({ birthdayShowYear: value })}
-        />
       </Section>
 
       <Section title={t("privacy.groups.other.title")}>
@@ -217,9 +209,9 @@ export function PrivacyScreen() {
           value={
             NOTE_VISIBILITIES.includes(noteVisibility)
               ? noteVisibility
-              : // Unset is the server's default (public); an audience this app does not know reads as private.
+              : // Unset is the server's default (followers); an audience this app does not know reads as private.
                 privacy.defaultNoteVisibility === common.Visibility.UNSPECIFIED
-                ? "PUBLIC"
+                ? "FOLLOWERS"
                 : "PRIVATE"
           }
           onChange={(next) => change({ defaultNoteVisibility: common.Visibility[next] })}

@@ -918,7 +918,6 @@ export default {
   BIRTHDATE_REQUEST_WAITING: "いま運営が確認しているよ。結果を待ってね",
   BIRTHDATE_REQUEST_TOO_SOON: "この前のお願いから30日たつまでは、もう一度お願いできないよ",
   BOT_HAS_NO_BIRTHDATE: "Botの年齢は持ち主の生年月日で決まるよ",
-  BIRTHDAY_YEAR_RESTRICTED: "18歳未満は、生まれた年を「だれでも」には見せられないよ",
   CONNECTION_EXPIRED: "時間切れだよ。もう一度つないでみてね",
   CONNECTION_OF_ANOTHER_ACCOUNT: "べつのアカウントで始めた連携だよ",
   EMAIL_ALREADY_VERIFIED: "メールアドレスはもう確認済みだよ",

@@ -226,26 +226,6 @@ async fn nothing_is_recorded_that_is_switched_off_or_not_known() {
 }
 
 #[tokio::test]
-async fn a_minor_starts_without_it_and_a_corrected_age_takes_it_back() {
-    let (ctx, aoi, ren, _, _) = three().await;
-    let note = ctx.note(&aoi).await;
-    assert_eq!(ctx.on_map(&ren).await, [note]);
-    // A moderator found out that Aoi is 15 (identity turns the setting off).
-    show_posts(&ctx, &aoi, false).await;
-    let corrected = json!({ "user_id": aoi.id, "minor": true, "replaces": "adult" });
-    let event = tokuly_core::events::Event {
-        id: Uuid::now_v7(),
-        topic: "identity.user.birthdate_given".into(),
-        actor_id: Some(aoi.id),
-        occurred_at: Utc::now() + Duration::seconds(1),
-        data: corrected,
-    };
-    ctx.geo.handle_event(&event).await.unwrap();
-    assert_eq!(wheres_of(&ctx, &aoi).await, 0);
-    assert!(ctx.on_map(&ren).await.is_empty() && !placed(&ctx, &aoi, &aoi, note).await);
-}
-
-#[tokio::test]
 async fn the_owner_takes_a_place_back_and_a_deleted_thing_takes_its_place_along() {
     let (ctx, aoi, ren, _, _) = three().await;
     let (first, second, third) = (ctx.note(&aoi).await, ctx.note(&aoi).await, ctx.note(&aoi).await);

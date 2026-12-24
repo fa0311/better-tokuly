@@ -235,7 +235,7 @@ export const useSharing = createStore<SharingStore>((set, get) => ({
       stopFailed: false,
       delivery: NOTHING_DELIVERED,
     }));
-    // The yes is the consent a minor's account waits for: friends see them from now on.
+    // Until the yes, friends see nothing: from now on they do.
     void liftSharingDefault(locationClient(), queryClient).catch((error: unknown) =>
       toast.error(errorMessage(error, { namespace: "map" })),
     );

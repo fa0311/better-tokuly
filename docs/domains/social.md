@@ -19,9 +19,8 @@ Three relationships, none of which implies another:
   communities); it gives no access to location. A **locked** account
   approves its followers (declining is silent; after an unlock the job
   `social.approve_waiting` approves, a batch at a time, the requests still
-  waiting that the reach policy lets through; locking again stops it). Accounts of 13–15-year-olds are created locked, by
-  their age on the day the birthdate was given; 16–17 start unlocked, and a
-  birthday changes nothing. Who may follow, or ask to, is the reach policy's
+  waiting that the reach policy lets through; locking again stops it). An account starts
+  unlocked. Who may follow, or ask to, is the reach policy's
   (`reach::Action::Follow`): the person's own setting `follows_from` (everyone by default). Whom it leaves out is
   refused (`FOLLOW_NOT_ALLOWED`), by a locked account too, and the person hears nothing of it; a friend request
   likewise (`friend_requests_from`, `FRIEND_REQUESTS_RESTRICTED`). Refused attempts count toward the limits: follows 200
@@ -225,15 +224,10 @@ Emitted:
 
 Consumed (durable consumer `social`, every handler idempotent):
 
-- `identity.user.created` — stores locked follow settings for someone 13–15
-  by `band` (or `minor` in an older event; unless settings exist). With an `invite_code` of someone: records the intro,
+- `identity.user.created` — with an `invite_code` of someone: records the intro,
   suggests the two to each other and sends a friend request from the
   newcomer to the inviter (source `INVITE_LINK`; the inviter's request
   audience does not apply, since they handed out the link).
-- `identity.user.birthdate_given` — locked follow settings for 13–15, as
-  above (unless settings exist); `social.follow.settings_changed` with it, so
-  that what an account corrected to that age had listed comes off the lists.
-  Follows and requests stay.
 - `identity.user.deleted` — deletes every row about the user (friendships,
   requests, blocks, intros, bumps, map reactions and views, follows and
   requests, settings, their circles and memberships in others'), drops cached

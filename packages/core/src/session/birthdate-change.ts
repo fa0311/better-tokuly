@@ -8,8 +8,6 @@ export type BirthdateEffect =
   | "unchanged"
   | "under18"
   | "otherServers"
-  | "defaults"
-  | "under16"
   | "tooYoung"
   | "private";
 
@@ -20,15 +18,12 @@ export function birthdateEffects(
 ): BirthdateEffect[] {
   const effects: BirthdateEffect[] =
     route === identity.BirthdateChangeRoute.CORRECTION ? [] : ["asked"];
-  const { UNSPECIFIED, UNDER_16, TOO_YOUNG } = identity.BirthdateLimits;
+  const { UNSPECIFIED, TOO_YOUNG } = identity.BirthdateLimits;
   if (limits === UNSPECIFIED) effects.push("unchanged");
   else {
     // The strictest first; who was an adult until now also gets all that is a minor's.
     if (limits === TOO_YOUNG) effects.push("tooYoung");
-    if (!me.minor) effects.push("under18");
-    if (limits === UNDER_16) effects.push("under16");
-    effects.push("defaults");
-    if (!me.minor) effects.push("otherServers");
+    if (!me.minor) effects.push("under18", "otherServers");
   }
   return [...effects, "private"];
 }

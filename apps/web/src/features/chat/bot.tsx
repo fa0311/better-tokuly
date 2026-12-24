@@ -187,11 +187,7 @@ export function BotSettingsSection({
       <div className="-mx-2 mt-2">
         <SwitchRow
           label={t("bot.enabled")}
-          hint={
-            settings.botEnabledIsDefault
-              ? `${t("bot.enabledHint")} ${t("bot.defaultNote")}`
-              : t("bot.enabledHint")
-          }
+          hint={t("bot.enabledHint")}
           checked={settings.botEnabled}
           disabled={on.isPending || off.isPending}
           onChange={(enabled) => (enabled ? void on.enable() : off.mutate(undefined))}

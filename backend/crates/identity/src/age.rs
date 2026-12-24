@@ -1,17 +1,9 @@
 //! Who counts as a minor, for every domain.
 //!
-//! Two questions, kept apart:
-//!
-//! - **Defaults** (the privacy settings of [`crate::settings::minor_defaults`],
-//!   a locked account, anything else a domain starts a minor with) are decided
-//!   once, by the age on the day the birthdate is given — at sign-up, or later
-//!   through `SetBirthdate` — and stored. They are never recomputed from
-//!   today's date: whoever turns 18 keeps them until they change them.
-//!   `identity.user.created` and `identity.user.birthdate_given` say which
-//!   age group that was ([`crate::maintenance::BirthdateGiven`]).
-//! - **Limits** (what nobody under 18 may do or choose) follow the age today:
-//!   [`is_minor`], [`minors_among`]. An account that has not given its
-//!   birthdate yet counts as a minor until it does; a bot goes by its owner.
+//! An account's settings never start or change by its age. What the age still
+//! decides (`docs/product.md`, "One Tokuly for every age") follows the age
+//! today: [`is_minor`], [`minors_among`]. An account that has not given its
+//! birthdate yet counts as a minor until it does; a bot goes by its owner.
 //!
 //! Neither says who reaches whom: that is everybody's same rule, whatever the
 //! two ages (`tokuly_social::reach`). The [`AgeBand`] today (13–15, 16–17, 18

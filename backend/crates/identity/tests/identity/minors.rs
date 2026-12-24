@@ -1,5 +1,5 @@
-//! Accounts under 18: the defaults they start with, the limits while they are
-//! minors, and accounts that give their birthdate after sign-up.
+//! Accounts by age: the same settings to start with, what is limited under 18,
+//! and accounts that give their birthdate after sign-up.
 use chrono::{Months, NaiveDate, Utc};
 use tokuly_core::calendar::{day_of, start_of_day};
 use tokuly_identity::{age::zone_of, maintenance::BirthdateGiven};
@@ -73,50 +73,16 @@ async fn set_birthdate(app: &TestApp, user: &TestUser, birthdate: &str) -> Resul
 const FOF: Audience = Audience::AUDIENCE_FRIENDS_OF_FRIENDS;
 
 #[tokio::test]
-async fn an_account_signed_up_under_18_starts_with_the_defaults_for_minors() {
+async fn every_account_starts_with_the_same_settings_whatever_the_age() {
     let app = app().await;
-    for years in [13, 15, 17] {
-        let teen = sign_up(&app, born(years)).await;
-        let p = privacy(&app, &teen).await;
-        // Who reaches them is the reach policy's (social): other minors, and
-        // adults as friends of friends.
-        assert_eq!(p.discoverable_to, Audience::AUDIENCE_EVERYONE, "{years}");
-        assert_eq!(p.friend_requests_from, Audience::AUDIENCE_EVERYONE, "{years}");
-        assert_eq!(p.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS, "{years}");
-        assert!(!p.nearby_discoverable, "{years}: off until they turn it on");
-        assert!(p.share_battery && p.record_history, "{years}: the other defaults stay");
-        assert!(me(&app, &teen).await.minor);
-        let created = app.events_by("identity.user.created", teen.id).await;
-        assert_eq!(created[0].data["minor"], true);
-        let band = if years < 16 { "child13_to15" } else { "teen16_to17" };
-        assert_eq!(created[0].data["band"], band, "{years}");
+    for years in [13, 15, 16, 17, 18, 30] {
+        let user = sign_up(&app, born(years)).await;
+        assert_eq!(privacy(&app, &user).await, tokuly_identity::settings::default_privacy(), "{years}");
+        assert_eq!(me(&app, &user).await.minor, years < 18);
     }
-    for years in [18, 30] {
-        let adult = sign_up(&app, born(years)).await;
-        let p = privacy(&app, &adult).await;
-        assert_eq!(p.discoverable_to, Audience::AUDIENCE_EVERYONE, "{years}");
-        assert_eq!(p.friend_requests_from, Audience::AUDIENCE_EVERYONE, "{years}");
-        assert_eq!(p.default_note_visibility, Visibility::VISIBILITY_PUBLIC, "{years}");
-        assert!(p.nearby_discoverable, "{years}");
-        assert!(!me(&app, &adult).await.minor);
-        assert_eq!(app.events_by("identity.user.created", adult.id).await[0].data["minor"], false);
-    }
-}
-
-#[tokio::test]
-async fn the_defaults_stay_when_a_minor_comes_of_age() {
-    let app = app().await;
-    let teen = sign_up(&app, born(17)).await;
-    sqlx::query("UPDATE users SET birthdate = $2 WHERE id = $1")
-        .bind(teen.id)
-        .bind(born(19))
-        .execute(&app.core.db)
-        .await
-        .unwrap();
-    let p = privacy(&app, &teen).await;
-    assert!(!me(&app, &teen).await.minor);
+    let p = privacy(&app, &app.user("any").await).await;
     assert_eq!(p.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
-    assert!(!p.nearby_discoverable);
+    assert!(p.share_posts_on_map && !p.nearby_discoverable);
 }
 
 #[tokio::test]
@@ -185,40 +151,28 @@ async fn an_account_without_a_birthdate_counts_as_a_minor_until_it_gives_one() {
     // account like the youngest band meanwhile.
     let p = privacy(&app, &old).await;
     assert_eq!(p.discoverable_to, Audience::AUDIENCE_EVERYONE);
-    assert_eq!(
-        p.default_note_visibility,
-        Visibility::VISIBILITY_PUBLIC,
-        "defaults are decided when the birthdate is given"
-    );
     assert!(tokuly_identity::age::is_minor(&app.core, old.id).await.unwrap());
 }
 
 #[tokio::test]
-async fn a_minor_giving_the_birthdate_gets_the_defaults_for_minors_then() {
+async fn giving_the_birthdate_changes_no_setting() {
     let app = app().await;
     let old = without_birthdate(&app).await;
-    // Settings chosen while the account had the defaults for adults.
     let chosen = PrivacyChange {
         share_battery: Some(false),
-        discoverable_to: Some(FOF.into()),
-        birthday_visible_to: Some(Audience::AUDIENCE_EVERYONE.into()),
-        birthday_show_year: Some(true),
+        nearby_discoverable: Some(true),
+        default_note_visibility: Some(Visibility::VISIBILITY_PUBLIC.into()),
         ..Default::default()
     };
-    update_privacy(&app, &old, chosen).await.unwrap();
+    let before = update_privacy(&app, &old, chosen).await.unwrap();
 
     let birthdate = born(14);
     let response = set_birthdate(&app, &old, &birthdate.to_string()).await.unwrap();
     let me = response.me.as_option().unwrap();
     assert_eq!(me.birthdate, birthdate.to_string());
     assert!(me.minor);
-    let p = response.settings.as_option().unwrap().privacy.as_option().unwrap().clone();
-    assert_eq!(p.discoverable_to, FOF, "what they chose stays");
-    assert_eq!(p.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
-    assert!(!p.nearby_discoverable);
-    assert!(!p.birthday_show_year, "the year of a minor is not shown to everyone");
-    assert!(!p.share_battery, "their own choices stay");
-    assert_eq!(privacy(&app, &old).await, p, "stored");
+    assert_eq!(response.settings.as_option().unwrap().privacy.as_option().unwrap(), &before);
+    assert_eq!(privacy(&app, &old).await, before);
 
     let given = app.events_by("identity.user.birthdate_given", old.id).await;
     assert_eq!(given.len(), 1);
@@ -227,35 +181,13 @@ async fn a_minor_giving_the_birthdate_gets_the_defaults_for_minors_then() {
     assert_eq!(given.band, Some(tokuly_identity::age::AgeBand::Child13To15));
     assert_eq!(
         app.events_by("identity.user.privacy_changed", old.id).await.len(),
-        2,
-        "the change above, then the defaults"
+        1,
+        "the change above, and none by the age"
     );
 
     let again = set_birthdate(&app, &old, "2000-01-01").await.unwrap_err();
     assert_eq!((again.code.as_str(), again.reason.as_str()), ("failed_precondition", "BIRTHDATE_ALREADY_SET"));
     assert_eq!(me_birthdate(&app, &old).await, birthdate.to_string(), "a first answer is given once");
-}
-
-/// The defaults for minors only narrow: what the account already keeps
-/// tighter than them stays.
-#[tokio::test]
-async fn a_minor_giving_the_birthdate_keeps_what_was_narrower_than_the_defaults() {
-    let app = app().await;
-    let old = without_birthdate(&app).await;
-    let chosen = PrivacyChange {
-        discoverable_to: Some(Audience::AUDIENCE_NOBODY.into()),
-        friend_requests_from: Some(Audience::AUDIENCE_NOBODY.into()),
-        default_note_visibility: Some(Visibility::VISIBILITY_FRIENDS.into()),
-        ..Default::default()
-    };
-    update_privacy(&app, &old, chosen).await.unwrap();
-
-    let response = set_birthdate(&app, &old, &born(14).to_string()).await.unwrap();
-    let p = response.settings.as_option().unwrap().privacy.as_option().unwrap().clone();
-    assert_eq!(p.discoverable_to, Audience::AUDIENCE_NOBODY, "found by nobody stays");
-    assert_eq!(p.friend_requests_from, Audience::AUDIENCE_NOBODY, "requests from nobody stay");
-    assert_eq!(p.default_note_visibility, Visibility::VISIBILITY_FRIENDS, "notes for friends stay");
-    assert!(!p.nearby_discoverable);
 }
 
 async fn me_birthdate(app: &TestApp, user: &TestUser) -> String {
@@ -279,11 +211,7 @@ async fn an_adult_giving_the_birthdate_keeps_the_settings() {
     assert!(!p.share_battery);
     let given: BirthdateGiven = app.events_by("identity.user.birthdate_given", old.id).await[0].data().unwrap();
     assert!(!given.minor);
-    assert_eq!(
-        app.events_by("identity.user.privacy_changed", old.id).await.len(),
-        1,
-        "what applies changed (the limits are lifted): search and the others read the settings again"
-    );
+    assert!(app.events_by("identity.user.privacy_changed", old.id).await.is_empty());
 }
 
 #[tokio::test]
@@ -322,7 +250,7 @@ async fn an_answer_under_the_minimum_age_makes_the_account_too_young() {
     assert!(answered.too_young && answered.minor);
     assert_eq!(answered.birthdate, born(12).to_string());
     let given: BirthdateGiven = app.events_by("identity.user.birthdate_given", child.id).await[0].data().unwrap();
-    assert!(given.minor, "the defaults for minors, as for any minor");
+    assert!(given.minor);
 
     // The token the answer was given with is no way around it, nor is
     // another device's: they reach what a too-young account may, at once.
@@ -338,7 +266,7 @@ async fn an_answer_under_the_minimum_age_makes_the_account_too_young() {
             .unwrap_err();
         assert_eq!(refused.reason, "ACCOUNT_TOO_YOUNG");
     }
-    assert!(privacy(&app, &bystander).await.nearby_discoverable, "nobody else is held");
+    assert!(!me(&app, &bystander).await.too_young, "nobody else is held");
 
     // So is a session signed in later.
     let child = app.sign_in(child.id).await;

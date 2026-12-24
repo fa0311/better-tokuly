@@ -283,6 +283,19 @@ impl TestApp {
         .fetch_one(&self.core.db)
         .await
         .expect("testkit: insert user");
+        // Friends see nobody's location before it is turned on: here it is, where the database has locations.
+        let located: bool = sqlx::query_scalar("SELECT to_regclass('geo_ghost_rules') IS NOT NULL")
+            .fetch_one(&self.core.db)
+            .await
+            .expect("testkit: look for the location tables");
+        if located {
+            sqlx::query("INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode) VALUES ($1, $2, 1)")
+                .bind(id)
+                .bind(Uuid::nil())
+                .execute(&self.core.db)
+                .await
+                .expect("testkit: turn sharing on");
+        }
         self.sign_in(id).await
     }
 

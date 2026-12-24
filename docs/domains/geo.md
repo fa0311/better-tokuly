@@ -1,6 +1,6 @@
 # geo — location, ghost mode, footprints
 
-Crate `tokuly-geo`, migrations `0300_geo.sql` to `0308_geo_place_visit_count.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
+Crate `tokuly-geo`, migrations `0300_geo.sql` to `0309_geo_sharing_written_down.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
 API `tokuly.geo.v1` (`LocationService`, `PlaceService`, `WhereService`, `HistoryService`, `FootprintService`, `TripService`,
 `SafetyService`, `ImportService`; realtime `GeoEvent`). Depends on `identity`, `social` and `media`.
 
@@ -88,19 +88,15 @@ observe is the same whether Aoi stays put or goes anywhere. What a person puts o
 | FROZEN | the pin as it was when freezing began, with its original `recorded_at` and battery, the same message a phone that stopped reporting would produce; nothing is pushed. What is computed for the viewer afterwards (distance, directions, a trip towards the person) is answered from that copy |
 | SOS active | the people alerted get the precise live pin with nothing withheld |
 
-Rules are a default for everyone plus per-friend overrides, optionally timed. A minor (no birthdate counts as one; a bot
-goes by its owner) starts with friends seeing nothing even when the device reports: FROZEN without a position. That is
-the server's answer whenever no choice of theirs is stored (`load_ctx`, `GhostConfig::age_default`), whichever client
-reports and whether or not an event about the account was handled. It is not the person's choice:
-`GetGhostSettings.everyone_by_default` says so, and turning location sharing on in the web or the app (the first run
-asks) sets PRECISE for everyone (`@tokuly/core/map` `liftSharingDefault`), which is stored like any other default: no
-row means "never chose". A timed default over it ends back in it.
-
-It is also stored (`by_default`), so that turning 18 lifts nothing: before the first live state is
-(`save_state_locked`), when the identity event is handled, and by the daily pass for accounts older than the rule. An
-adult birthdate given after sign-up without one removes it. An account that shared before the rule keeps sharing:
-migration 0302 wrote PRECISE down for minors with footprints or visits from a device, and a live state with a position but
-no stored default can only be from before (it is stored first), so those get PRECISE too. An override saying PRECISE is
+Rules are a default for everyone plus per-friend overrides, optionally timed. An account starts
+with friends seeing nothing even when the device reports: FROZEN without a position. That is the server's answer
+whenever no choice of theirs is stored (`load_ctx`, `GhostConfig::start`), whichever client reports and whether or not
+an event about the account was handled. It is not the person's choice: `GetGhostSettings.everyone_by_default` says so,
+and turning location sharing on in the web or the app (the first run asks) sets PRECISE for everyone (`@tokuly/core/map`
+`liftSharingDefault`), which is stored like any other default. A timed default over it ends back in it. It is stored
+too (`by_default`), with the account and before its first live state (`save_state_locked`), for the footprints and
+rankings that read the rules. Migration 0309 wrote PRECISE down for the adults of its day, who shared without a row.
+An override saying PRECISE is
 kept as an exception while the default is not PRECISE. What follows, path by path:
 
 - Proximity, companions, gatherings: two friends are near each other only while each sees the other precisely. Visit
@@ -175,8 +171,8 @@ Everyone else gets the thing without a word that a position exists. Recording no
   `geo_trip_points` only while the trip runs.
 - **Kept** as long as the thing it is on, or its activity entry; a recap as long as its trip. Friends' feeds and
   profiles list recaps of the last 30 days.
-- **Removal** deletes: `RemoveWhere`, `DeleteHistory` (own positions of the time and recaps), the thing's own deletion,
-  the account's, and a birthdate corrected to a minor's (all own positions, and the setting goes off). Turning the
+- **Removal** deletes: `RemoveWhere`, `DeleteHistory` (own positions of the time and recaps), the thing's own deletion
+  and the account's. Turning the
   setting off stops recording and leaves what is there.
 
 ### What leaves a map says so
@@ -191,7 +187,7 @@ remembers which map was given what, and a client ignores an ID it does not know.
 
 | Cause | Event |
 |---|---|
-| the friendship ended, a block between friends (both ways), the account suspended or deleted, a birthdate corrected to a minor's | `gone_user_id` |
+| the friendship ended, a block between friends (both ways), the account suspended or deleted | `gone_user_id` |
 | the live position hidden (blurred or frozen, by a rule or because an SOS or a timed exception ends) | `gone_where_id` for each thing Tokuly recorded by itself in the last 31 days; what the person posted stays |
 | `RemoveWhere`, `DeleteHistory`, the post or its entry deleted, taken down, expired or for fewer people | `gone_where_id` |
 | what a short was made from closed, became age-restricted, or its owner was suspended or is in a block with the viewer | `gone_where_id` |
@@ -294,8 +290,7 @@ its card closes, and nothing offers the way to it any more: at once on an open a
 The author sees their own things and takes them off the map there (`RemoveWhere`): a post on its card, anything else in
 its line's menu; the thing itself stays. Every composer
 has the same switch, `OnTheMapSwitch`, right above its post button (`features/settings/on-the-map.tsx` of each client).
-It is absent while the setting `share_posts_on_map` is off, which is what the server gives minors, and starts on, but off
-while the author hides their position from everybody (a rule for everyone, no friend excepted): then they turn it on for
+It is absent while the setting `share_posts_on_map` is off, and starts on, but off while the author hides their position from everybody (a rule for everyone, no friend excepted): then they turn it on for
 the thing. `GetMyLocationResponse.posted_place` says which (`POSTED_PLACE_STARTS_OFF`), and whether the server has a
 fresh position at all, from the check that decides it at the post (`postable`); without one the choice is dimmed and
 says why.
@@ -378,11 +373,7 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 - `identity.user.privacy_changed` — rebuilds the cached context, mirrors `footprints_visible_to`, closes the open visit
   and drops pending distance when `record_history` was switched off, and re-pushes the pin to friends.
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
-- `identity.user.created`, `identity.user.birthdate_given` — stores a minor's default for everyone where
-  nothing is stored (above; what friends see does not wait for it), an adult loses one. A correction by a moderator
-  (`replaces`): an adult found to be a minor gets that default too unless they chose one, although they were sharing,
-  and friends lose the pin, and their `Where`s of their own position are deleted; one found to be an adult keeps what
-  is stored.
+- `identity.user.created` — stores that friends see nothing yet (above; what they see does not wait for it).
 - `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, off the geoindex, out of
   gatherings, samples ignored; unbanned: the pin is pushed again.
 - `social.friend.accepted` — each gets the other's pin at once.
@@ -475,10 +466,9 @@ Search documents: kind `place` for public places.
   shares, place alerts that waited too long, abandoned or overlong trips, and gathering members silent too long.
 - Stuck-import sweep — fails imports queued or reading for hours (their job was dead-lettered) and deletes their
   uploads.
-- Daily pass (`enforce_retention`, `settle_age_defaults`, `prune`, `count_visits`) — stores the sharing default of minors who have none
-  stored; deletes raw points older than each user's `location_history_days`
-  (0 = keep), ended alerts, shares, gatherings, SOS and trips after their retention; counts the visits search ranks
-  places by.
+- Daily pass (`enforce_retention`, `prune`, `count_visits`) — deletes raw points older than each user's
+  `location_history_days` (0 = keep), ended alerts, shares, gatherings, SOS and trips after their retention; counts the
+  visits search ranks places by.
 
 ## Registrations
 

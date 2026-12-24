@@ -243,9 +243,10 @@ impl Ctx {
             self.app.call("tokuly.social.v1.FriendService/BlockUser", Some(blocker), &request).await.expect("block");
     }
 
-    /// Posts a note built by `fill` and returns it.
+    /// Posts a note for everyone, as changed by `fill`, and returns it.
     pub async fn post_with(&self, user: &TestUser, text: &str, fill: impl FnOnce(&mut CreateNoteRequest)) -> Note {
-        let mut request = CreateNoteRequest { text: text.to_owned(), ..Default::default() };
+        let visibility = Visibility::VISIBILITY_PUBLIC.into();
+        let mut request = CreateNoteRequest { text: text.to_owned(), visibility, ..Default::default() };
         fill(&mut request);
         let response: CreateNoteResponse = self
             .note("CreateNote", Some(user), &request)
@@ -254,7 +255,7 @@ impl Ctx {
         response.note.as_option().cloned().expect("the posted note")
     }
 
-    /// Posts a plain note with the author's default visibility (public).
+    /// Posts a plain note for everyone.
     pub async fn post(&self, user: &TestUser, text: &str) -> Note {
         self.post_with(user, text, |_| {}).await
     }

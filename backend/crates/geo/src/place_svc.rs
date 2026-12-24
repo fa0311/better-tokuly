@@ -159,17 +159,16 @@ impl Geo {
             .collect();
         let ctx = self.ctx_of(user_id).await?;
         // Students get "school" where others get "work".
-        let (age, school): (Option<i32>, String) =
-            sqlx::query_as("SELECT date_part('year', age(birthdate))::int, school_name FROM users WHERE id = $1")
-                .bind(user_id)
-                .fetch_optional(&self.core.db)
-                .await?
-                .unwrap_or_default();
+        let school: String = sqlx::query_scalar("SELECT school_name FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(&self.core.db)
+            .await?
+            .unwrap_or_default();
         let rules = suggest::Rules {
             has_home: ctx.labelled_place(PlaceLabel::PLACE_LABEL_HOME as i32).is_some(),
             has_work: ctx.labelled_place(PlaceLabel::PLACE_LABEL_WORK as i32).is_some(),
             has_school: ctx.labelled_place(PlaceLabel::PLACE_LABEL_SCHOOL as i32).is_some(),
-            student: age.is_some_and(|age| age < 19) || (!school.is_empty() && age.is_none_or(|age| age < 23)),
+            student: !school.is_empty(),
             home_nights: self.cfg.home_nights as usize,
         };
         Ok(suggest::suggestions(&stays, rules, Geo::zone_at, 10))

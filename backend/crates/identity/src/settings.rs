@@ -5,12 +5,10 @@
 //! A group stored before a setting came lacks that one: where its zero value is
 //! not the default, [`with_later_settings`] says what it means.
 //!
-//! Accounts under 18 start with [`minor_defaults`] (stored, see
-//! [`crate::age`]). The settings are what the person chose; how far they
-//! reach toward whom, age included, is decided by the reach policy
+//! Everybody starts with the same defaults, whatever their age. How far a
+//! setting reaches toward whom is decided by the reach policy
 //! (`tokuly_social::reach`), never by reading an audience here alone.
 use buffa::Message as _;
-use chrono::{NaiveDate, Utc};
 use tokuly_core::{events, prelude::*};
 use tokuly_proto::{
     common::Visibility,
@@ -22,6 +20,10 @@ use tokuly_proto::{
 
 use crate::maintenance::UserRef;
 
+/// What an account starts with, chosen for a high-school student using Tokuly
+/// with friends. A default that changes here comes with a migration that writes
+/// the earlier one down for the accounts there are (an empty object means "the
+/// defaults"), as `0115` did.
 pub fn default_privacy() -> PrivacySettings {
     PrivacySettings {
         friend_requests_from: Audience::AUDIENCE_EVERYONE.into(),
@@ -31,7 +33,7 @@ pub fn default_privacy() -> PrivacySettings {
         follows_from: Audience::AUDIENCE_EVERYONE.into(),
         group_joins_from: Audience::AUDIENCE_EVERYONE.into(),
         disappearing_messages_from: Audience::AUDIENCE_EVERYONE.into(),
-        nearby_discoverable: true,
+        nearby_discoverable: false,
         share_battery: true,
         share_activity: true,
         share_online_status: true,
@@ -42,46 +44,11 @@ pub fn default_privacy() -> PrivacySettings {
         share_views: true,
         direct_messages_from: Audience::AUDIENCE_FRIENDS.into(),
         calls_from: Audience::AUDIENCE_FRIENDS.into(),
-        default_note_visibility: Visibility::VISIBILITY_PUBLIC.into(),
+        default_note_visibility: Visibility::VISIBILITY_FOLLOWERS.into(),
         birthday_visible_to: Audience::AUDIENCE_NOBODY.into(),
-        birthday_show_year: false,
         share_posts_on_map: true,
         ..Default::default()
     }
-}
-
-/// `privacy` with the defaults of an account under 18 in place: notes for
-/// followers at most, not discoverable by strangers nearby until they turn
-/// it on; where they are not put on what they post; the year of the birthday
-/// not shown to everyone. Discovery and
-/// friend requests stay as they are: the reach policy lets other minors in
-/// and keeps adults to friends of friends. The defaults only narrow: what
-/// `privacy` already keeps tighter stays.
-pub fn minor_defaults(privacy: PrivacySettings) -> PrivacySettings {
-    let birthday_show_year =
-        privacy.birthday_show_year && crate::birthdays::audience_of(&privacy) != Audience::AUDIENCE_EVERYONE;
-    let default_note_visibility = match privacy.default_note_visibility.as_known() {
-        Some(Visibility::VISIBILITY_FRIENDS | Visibility::VISIBILITY_PRIVATE) => privacy.default_note_visibility,
-        _ => Visibility::VISIBILITY_FOLLOWERS.into(),
-    };
-    PrivacySettings {
-        birthday_show_year,
-        default_note_visibility,
-        nearby_discoverable: false,
-        share_posts_on_map: false,
-        ..privacy
-    }
-}
-
-/// The privacy settings an account signs up with: the defaults, or for a
-/// minor (by the age on the day of sign-up) [`minor_defaults`], stored as-is
-/// so they stay when the account comes of age. An empty object (adults)
-/// means "the defaults".
-pub fn sign_up_privacy(minor: bool) -> serde_json::Value {
-    if !minor {
-        return serde_json::json!({});
-    }
-    serde_json::to_value(minor_defaults(default_privacy())).unwrap_or_else(|_| serde_json::json!({}))
 }
 
 /// The account lets anyone find it (`discoverable_to` everyone). Whether a
@@ -203,13 +170,12 @@ pub(crate) async fn update(
     edit: impl FnOnce(&mut StoredSettings),
 ) -> AppResult<StoredSettings> {
     let mut tx = core.db.begin().await?;
-    let row: Option<(serde_json::Value, serde_json::Value, Option<NaiveDate>)> = sqlx::query_as(
-        "SELECT privacy, appearance, birthdate FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
-    )
-    .bind(user_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let (privacy, appearance, birthdate) = row.or_not_found("USER_NOT_FOUND", "user not found")?;
+    let row: Option<(serde_json::Value, serde_json::Value)> =
+        sqlx::query_as("SELECT privacy, appearance FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE")
+            .bind(user_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (privacy, appearance) = row.or_not_found("USER_NOT_FOUND", "user not found")?;
     let before = StoredSettings { privacy: privacy_from_json(&privacy), appearance: appearance_from_json(&appearance) };
     let mut after = before.clone();
     edit(&mut after);
@@ -218,7 +184,6 @@ pub(crate) async fn update(
     }
     let encode = |e: serde_json::Error| AppError::internal(anyhow::anyhow!("settings encode: {e}"));
     if after.privacy != before.privacy {
-        crate::birthdays::check_year_rule(&after.privacy, birthdate, Utc::now().date_naive())?;
         sqlx::query("UPDATE users SET privacy = $2 WHERE id = $1")
             .bind(user_id)
             .bind(serde_json::to_value(&after.privacy).map_err(encode)?)
@@ -291,7 +256,6 @@ pub(crate) fn apply_privacy(settings: &mut PrivacySettings, change: PrivacyChang
         calls_from,
         default_note_visibility,
         birthday_visible_to,
-        birthday_show_year,
         discoverable_to,
         follows_from,
         group_joins_from,
@@ -316,7 +280,6 @@ pub(crate) fn apply_privacy(settings: &mut PrivacySettings, change: PrivacyChang
         calls_from,
         default_note_visibility,
         birthday_visible_to,
-        birthday_show_year,
         discoverable_to,
         follows_from,
         group_joins_from,
@@ -414,24 +377,8 @@ mod tests {
         assert_eq!(off.group_joins_from, Audience::AUDIENCE_EVERYONE);
         let closed = privacy_from_json(&serde_json::json!({ "followsFrom": "AUDIENCE_NOBODY" }));
         assert_eq!(closed.follows_from, Audience::AUDIENCE_NOBODY);
-        let stored = serde_json::to_value(minor_defaults(default_privacy())).unwrap();
+        let stored = serde_json::to_value(default_privacy()).unwrap();
         assert!(stored.get("discoverableTo").is_some(), "the JSON name the shim looks for: {stored}");
         assert_eq!(privacy_from_json(&stored).discoverable_to, Audience::AUDIENCE_EVERYONE);
-    }
-
-    #[test]
-    fn minor_defaults_leave_discovery_to_the_reach_policy() {
-        let defaults = minor_defaults(default_privacy());
-        assert_eq!(defaults.discoverable_to, Audience::AUDIENCE_EVERYONE);
-        assert_eq!(defaults.friend_requests_from, Audience::AUDIENCE_EVERYONE);
-        assert_eq!(defaults.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
-        assert!(!defaults.nearby_discoverable);
-        assert!(!defaults.share_posts_on_map && default_privacy().share_posts_on_map);
-        let mut narrow = default_privacy();
-        narrow.discoverable_to = Audience::AUDIENCE_NOBODY.into();
-        narrow.default_note_visibility = Visibility::VISIBILITY_PRIVATE.into();
-        let kept = minor_defaults(narrow);
-        assert_eq!(kept.discoverable_to, Audience::AUDIENCE_NOBODY, "narrower stays");
-        assert_eq!(kept.default_note_visibility, Visibility::VISIBILITY_PRIVATE);
     }
 }

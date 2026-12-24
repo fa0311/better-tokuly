@@ -242,7 +242,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   // The audience: what was chosen here, else the account's default; a reply is never wider than
   // the note it answers (and a reply to close friends, a circle or named people goes back directly).
   const fallback: Audience = {
-    visibility: settings.data?.privacy?.defaultNoteVisibility || common.Visibility.PUBLIC,
+    visibility: settings.data?.privacy?.defaultNoteVisibility || common.Visibility.FOLLOWERS,
   };
   const wanted = chosenAudience ?? fallback;
   const answered = context.replyTo ? noteAudience(context.replyTo) : undefined;

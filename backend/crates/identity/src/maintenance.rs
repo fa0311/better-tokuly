@@ -30,15 +30,6 @@ pub struct UserCreated {
     pub handle: String,
     /// Invite code entered at sign-up; empty when none.
     pub invite_code: String,
-    /// Under 18 on the day of sign-up: start the account with the defaults
-    /// for minors (`crate::age`). Absent in events from before the field.
-    #[serde(default)]
-    pub minor: bool,
-    /// The age band on the day of sign-up, for defaults that differ between
-    /// the bands (a locked account for 13–15). Absent in events from before
-    /// the field: go by `minor`, as the youngest band.
-    #[serde(default)]
-    pub band: Option<crate::age::AgeBand>,
 }
 
 /// An account made before sign-up asked for a birthdate has given one, or

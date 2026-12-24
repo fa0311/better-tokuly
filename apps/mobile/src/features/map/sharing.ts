@@ -201,7 +201,7 @@ export async function turnOn(queryClient: QueryClient): Promise<void> {
   // Sharing again: a stop the server never heard of is void, and one on its way is not told again.
   await setStopOwed(userId, null);
   await setChoice(userId, "on");
-  // The yes is the consent a minor's account waits for: friends see them from now on. It is said
+  // Until the yes, friends see nothing: from now on they do. It is said
   // as the account that was asked, never as one that took over while the prompt was open.
   if (api() !== account) return;
   try {

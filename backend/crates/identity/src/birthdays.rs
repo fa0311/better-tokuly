@@ -2,16 +2,15 @@
 //!
 //! The birthday is the account's (`users.birthdate_shown`, given at sign-up for
 //! the minimum-age check). Whether anyone else sees it is a privacy setting
-//! (`PrivacySettings.birthday_visible_to` / `birthday_show_year`): nobody
-//! (the default), friends or everyone, the month and day or the full date.
-//! An account under 18 cannot show the year to everyone: it gives the age
-//! away. Every place that shows a birthday — the profile, friends'
+//! (`PrivacySettings.birthday_visible_to`): nobody (the default), friends or
+//! everyone, always the month and day only. The year is the owner's alone: it
+//! is their age (`docs/product.md`). Every place that shows a birthday — the profile, friends'
 //! calendars and reminders in the plans domain — reads it through
 //! [`shared_birthdays`] or [`crate::Identity::visible_birthdays`], so the one
 //! setting holds everywhere.
 use std::collections::HashMap;
 
-use chrono::{Datelike as _, NaiveDate, Utc};
+use chrono::{Datelike as _, NaiveDate};
 use tokuly_core::prelude::*;
 use tokuly_proto::identity::{Audience, PrivacySettings, Relationship};
 
@@ -23,7 +22,7 @@ pub struct SharedBirthday {
     pub user_id: Uuid,
     pub month: u32,
     pub day: u32,
-    /// Only when the owner shows the year to this viewer.
+    /// Only for the owner.
     pub year: Option<i32>,
 }
 
@@ -45,12 +44,10 @@ pub fn audience_of(privacy: &PrivacySettings) -> Audience {
 }
 
 /// The birthday of one owner as a viewer of the given closeness sees it:
-/// `birthdate` is the one shown (`users.birthdate_shown`), `limits_by` the one
-/// the rule for the year goes by (`users.birthdate`).
+/// `birthdate` is the one shown (`users.birthdate_shown`).
 pub fn share(
     user_id: Uuid,
     birthdate: NaiveDate,
-    limits_by: NaiveDate,
     privacy: &PrivacySettings,
     closeness: Closeness,
 ) -> Option<SharedBirthday> {
@@ -62,10 +59,7 @@ pub fn share(
     if !visible {
         return None;
     }
-    // The rule of `check_year_rule` again, for what is stored regardless.
-    let year_allowed = check_year_rule(privacy, Some(limits_by), Utc::now().date_naive()).is_ok();
-    let year =
-        (closeness == Closeness::Owner || (privacy.birthday_show_year && year_allowed)).then(|| birthdate.year());
+    let year = (closeness == Closeness::Owner).then(|| birthdate.year());
     Some(SharedBirthday { user_id, month: birthdate.month(), day: birthdate.day(), year })
 }
 
@@ -82,8 +76,8 @@ pub async fn shared_birthdays(
     if owners.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows: Vec<(Uuid, NaiveDate, NaiveDate, serde_json::Value)> = sqlx::query_as(
-        "SELECT id, birthdate_shown, birthdate, privacy FROM users
+    let rows: Vec<(Uuid, NaiveDate, serde_json::Value)> = sqlx::query_as(
+        "SELECT id, birthdate_shown, privacy FROM users
          WHERE id = ANY($1) AND birthdate IS NOT NULL AND deleted_at IS NULL AND banned_at IS NULL",
     )
     .bind(owners)
@@ -91,22 +85,16 @@ pub async fn shared_birthdays(
     .await?;
     Ok(rows
         .into_iter()
-        .filter_map(|(id, birthdate, limits_by, privacy)| {
-            share(id, birthdate, limits_by, &settings::privacy_from_json(&privacy), closeness(id)).map(|b| (id, b))
+        .filter_map(|(id, birthdate, privacy)| {
+            share(id, birthdate, &settings::privacy_from_json(&privacy), closeness(id)).map(|b| (id, b))
         })
         .collect())
 }
 
 /// Changes who sees `user_id`'s birthday, for a domain that offers the
-/// switch on its own screen (the plans calendar). `show_year` of `None`
-/// keeps the stored choice. Emits `identity.user.privacy_changed` when
+/// switch on its own screen (the plans calendar). Emits `identity.user.privacy_changed` when
 /// something changed.
-pub async fn set_birthday_audience(
-    core: &Core,
-    user_id: Uuid,
-    audience: Audience,
-    show_year: Option<bool>,
-) -> AppResult<()> {
+pub async fn set_birthday_audience(core: &Core, user_id: Uuid, audience: Audience) -> AppResult<()> {
     ensure!(
         matches!(audience, Audience::AUDIENCE_EVERYONE | Audience::AUDIENCE_FRIENDS | Audience::AUDIENCE_NOBODY),
         invalid,
@@ -115,27 +103,8 @@ pub async fn set_birthday_audience(
     );
     settings::update(core, user_id, |settings| {
         settings.privacy.birthday_visible_to = audience.into();
-        if let Some(show_year) = show_year {
-            settings.privacy.birthday_show_year = show_year;
-        }
     })
     .await?;
-    Ok(())
-}
-
-/// The year of a minor's birthday (under [`crate::age::ADULT_AGE`]) is not shown to everyone.
-pub(crate) fn check_year_rule(
-    privacy: &PrivacySettings,
-    birthdate: Option<NaiveDate>,
-    today: NaiveDate,
-) -> AppResult<()> {
-    let minor = birthdate.is_some() && crate::age::minor_on(birthdate, today);
-    ensure!(
-        !(minor && privacy.birthday_show_year && audience_of(privacy) == Audience::AUDIENCE_EVERYONE),
-        invalid,
-        "BIRTHDAY_YEAR_RESTRICTED",
-        "under 18 the year of your birthday is shown to friends at most"
-    );
     Ok(())
 }
 
@@ -170,60 +139,24 @@ impl Identity {
 mod tests {
     use super::*;
 
-    fn privacy(audience: Audience, show_year: bool) -> PrivacySettings {
-        PrivacySettings {
-            birthday_visible_to: audience.into(),
-            birthday_show_year: show_year,
-            ..settings::default_privacy()
-        }
+    fn privacy(audience: Audience) -> PrivacySettings {
+        PrivacySettings { birthday_visible_to: audience.into(), ..settings::default_privacy() }
     }
 
     #[test]
-    fn birthdays_follow_audience_and_year_choice() {
+    fn a_birthday_follows_its_audience_and_never_tells_the_year() {
         let id = Uuid::now_v7();
         let date = NaiveDate::from_ymd_opt(2008, 7, 7).unwrap();
-        let friends = privacy(Audience::AUDIENCE_FRIENDS, false);
-        assert_eq!(share(id, date, date, &friends, Closeness::Other), None);
-        assert_eq!(share(id, date, date, &friends, Closeness::Friend).unwrap().year, None);
-        assert_eq!(share(id, date, date, &friends, Closeness::Owner).unwrap().year, Some(2008));
-        let everyone = privacy(Audience::AUDIENCE_EVERYONE, true);
-        let seen = share(id, date, date, &everyone, Closeness::Other).unwrap();
-        assert_eq!((seen.month, seen.day, seen.year), (7, 7, Some(2008)));
+        let friends = privacy(Audience::AUDIENCE_FRIENDS);
+        assert_eq!(share(id, date, &friends, Closeness::Other), None);
+        assert_eq!(share(id, date, &friends, Closeness::Friend).unwrap().year, None);
+        assert_eq!(share(id, date, &friends, Closeness::Owner).unwrap().year, Some(2008));
+        let seen = share(id, date, &privacy(Audience::AUDIENCE_EVERYONE), Closeness::Other).unwrap();
+        assert_eq!((seen.month, seen.day, seen.year), (7, 7, None));
         // Never set, or set to something that is not offered, is nobody.
         let unset =
             PrivacySettings { birthday_visible_to: Audience::AUDIENCE_UNSPECIFIED.into(), ..Default::default() };
-        assert_eq!(share(id, date, date, &unset, Closeness::Friend), None);
-        let fof = privacy(Audience::AUDIENCE_FRIENDS_OF_FRIENDS, false);
-        assert_eq!(share(id, date, date, &fof, Closeness::Friend), None);
-    }
-
-    /// Whatever is stored (a save that raced `SetBirthdate`, settings from
-    /// before the rule), nobody but the owner reads a minor's year off a
-    /// birthday shown to everyone.
-    #[test]
-    fn a_stored_year_of_a_minor_is_not_shown_to_everyone() {
-        let id = Uuid::now_v7();
-        let today = Utc::now().date_naive();
-        let fifteen = today.checked_sub_months(chrono::Months::new(12 * 15)).unwrap();
-        let open = privacy(Audience::AUDIENCE_EVERYONE, true);
-        for closeness in [Closeness::Other, Closeness::Friend] {
-            let seen = share(id, fifteen, fifteen, &open, closeness).unwrap();
-            assert_eq!((seen.month, seen.day, seen.year), (fifteen.month(), fifteen.day(), None));
-        }
-        assert_eq!(share(id, fifteen, fifteen, &open, Closeness::Owner).unwrap().year, Some(fifteen.year()));
-        let friends = privacy(Audience::AUDIENCE_FRIENDS, true);
-        assert_eq!(share(id, fifteen, fifteen, &friends, Closeness::Friend).unwrap().year, Some(fifteen.year()));
-    }
-
-    #[test]
-    fn minors_do_not_show_the_year_to_everyone() {
-        let today = NaiveDate::from_ymd_opt(2026, 11, 25).unwrap();
-        let minor = Some(NaiveDate::from_ymd_opt(2010, 1, 1).unwrap());
-        let adult = Some(NaiveDate::from_ymd_opt(2000, 1, 1).unwrap());
-        let open = privacy(Audience::AUDIENCE_EVERYONE, true);
-        assert_eq!(check_year_rule(&open, minor, today).unwrap_err().reason, "BIRTHDAY_YEAR_RESTRICTED");
-        assert!(check_year_rule(&open, adult, today).is_ok());
-        assert!(check_year_rule(&privacy(Audience::AUDIENCE_FRIENDS, true), minor, today).is_ok());
-        assert!(check_year_rule(&privacy(Audience::AUDIENCE_EVERYONE, false), minor, today).is_ok());
+        assert_eq!(share(id, date, &unset, Closeness::Friend), None);
+        assert_eq!(share(id, date, &privacy(Audience::AUDIENCE_FRIENDS_OF_FRIENDS), Closeness::Friend), None);
     }
 }

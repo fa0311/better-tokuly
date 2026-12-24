@@ -1119,13 +1119,10 @@ async fn birthdays_follow_the_one_setting_everywhere() {
     assert_eq!((birthday.month, birthday.day, birthday.year), (1, 1, 0));
     assert!(profile(&ext, Some(&stranger), &owner).await.unwrap().birthday.as_option().is_none());
 
-    set_privacy(&ext, &owner, |p| {
-        p.birthday_visible_to = Some(Audience::AUDIENCE_EVERYONE.into());
-        p.birthday_show_year = Some(true);
-    })
-    .await
-    .unwrap();
-    assert_eq!(profile(&ext, None, &owner).await.unwrap().birthday.as_option().unwrap().year, 2000);
+    set_privacy(&ext, &owner, |p| p.birthday_visible_to = Some(Audience::AUDIENCE_EVERYONE.into())).await.unwrap();
+    let seen = profile(&ext, None, &owner).await.unwrap();
+    let birthday = seen.birthday.as_option().unwrap();
+    assert_eq!((birthday.month, birthday.day, birthday.year), (1, 1, 0), "nobody else gets the year");
     for refused in [Audience::AUDIENCE_UNSPECIFIED, Audience::AUDIENCE_FRIENDS_OF_FRIENDS] {
         let err = set_privacy(&ext, &owner, |p| p.birthday_visible_to = Some(refused.into())).await.unwrap_err();
         assert_eq!(err.reason, "SETTINGS_INVALID");
@@ -1137,51 +1134,6 @@ async fn birthdays_follow_the_one_setting_everywhere() {
     ext.social.block(stranger.id, owner.id);
     assert!(ext.identity.visible_birthdays(Some(stranger.id), &[owner.id]).await.unwrap().is_empty());
     assert!(!ext.app.events_by("identity.user.privacy_changed", owner.id).await.is_empty());
-
-    // Under 18 the year is not shown to everyone.
-    let minor = ext.app.user("Kid").await;
-    let born = chrono::Utc::now().date_naive() - chrono::Duration::days(15 * 365);
-    sqlx::query("UPDATE users SET birthdate = $2 WHERE id = $1")
-        .bind(minor.id)
-        .bind(born)
-        .execute(&ext.app.core.db)
-        .await
-        .unwrap();
-    let err = set_privacy(&ext, &minor, |p| {
-        p.birthday_visible_to = Some(Audience::AUDIENCE_EVERYONE.into());
-        p.birthday_show_year = Some(true);
-    })
-    .await
-    .unwrap_err();
-    assert_eq!(err.reason, "BIRTHDAY_YEAR_RESTRICTED");
-    // Nor by naming one of the two settings at a time: the rule is about what would be stored.
-    set_privacy(&ext, &minor, |p| p.birthday_show_year = Some(true)).await.unwrap();
-    let err = set_privacy(&ext, &minor, |p| p.birthday_visible_to = Some(Audience::AUDIENCE_EVERYONE.into()))
-        .await
-        .unwrap_err();
-    assert_eq!(err.reason, "BIRTHDAY_YEAR_RESTRICTED");
-    let stored = tokuly_identity::settings::privacy_of(&ext.app.core, minor.id).await.unwrap();
-    assert_eq!(stored.birthday_visible_to, Audience::AUDIENCE_NOBODY, "a refused change stores nothing");
-    set_privacy(&ext, &minor, |p| {
-        p.birthday_visible_to = Some(Audience::AUDIENCE_EVERYONE.into());
-        p.birthday_show_year = Some(false);
-    })
-    .await
-    .unwrap();
-    let err = set_privacy(&ext, &minor, |p| p.birthday_show_year = Some(true)).await.unwrap_err();
-    assert_eq!(err.reason, "BIRTHDAY_YEAR_RESTRICTED");
-    let err = tokuly_identity::birthdays::set_birthday_audience(
-        &ext.app.core,
-        minor.id,
-        Audience::AUDIENCE_EVERYONE,
-        Some(true),
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(err.reason, "BIRTHDAY_YEAR_RESTRICTED");
-    tokuly_identity::birthdays::set_birthday_audience(&ext.app.core, minor.id, Audience::AUDIENCE_FRIENDS, Some(true))
-        .await
-        .unwrap();
 }
 
 #[tokio::test]

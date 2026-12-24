@@ -702,8 +702,7 @@ export default {
     title: "Tokuly Bot",
     lead: "An AI that answers when you message it, or mention @tokuly_bot in a group. Your message and the conversation before it (only from people who allow it) go to your AI assistant's recipient.",
     enabled: "Talk with Tokuly Bot",
-    enabledHint: "When off, it won't answer you. Off at first under 18, on at first for adults.",
-    defaultNote: "This is the default for your age",
+    enabledHint: "When off, it won't answer you",
     plansTool: "Let it see my plans",
     plansToolHint:
       'When on, ask in your DM with Tokuly Bot things like "where are we meeting tomorrow?" and it looks at your plans (title, time, place, your answer) to reply. It never sees who else is going or the notes, and never uses them in groups.',

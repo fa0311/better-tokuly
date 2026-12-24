@@ -352,9 +352,6 @@ Consumed by durable consumer `chat`, every handler idempotent:
   (the sender renders as a deleted user). Direct conversations turn read-only for the other side (a live call fails,
   a POV request is cancelled) and are deleted once both accounts are erased. Groups lose the member with the usual
   system message; a group nobody is left in is deleted and its uploads released.
-- `identity.user.created` — stores the Tokuly Bot default by age (off for minors; see Behaviour).
-- `identity.user.birthdate_given` — for a minor, turns Tokuly Bot off unless the owner chose. Conversations, message
-  requests and disappearing messages stay as they are.
 - `social.user.blocked` / `social.user.unblocked` — the direct conversation turns read-only / writable again.
 - `social.friend.accepted` — a waiting message request between the two is accepted.
 - `media.asset.playable` / `.ready` / `.failed` — messages showing the upload are pushed again with the video as it is

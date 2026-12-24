@@ -264,7 +264,7 @@ async fn the_bot_answers_in_its_direct_conversation() {
     let bot = settings.bot.as_option().expect("the bot").clone();
     assert!(bot.bot, "shown with the bot badge");
     assert_eq!((bot.handle.as_str(), bot.display_name.as_str()), ("tokuly_bot", "Tokuly Bot"));
-    assert!(settings.bot_enabled && settings.bot_enabled_is_default, "on for an adult");
+    assert!(settings.bot_enabled, "on until they switch it off");
 
     let direct = open_bot(&ctx, &taro).await;
     assert_eq!(open_bot(&ctx, &taro).await.id, direct.id, "one conversation");
@@ -386,11 +386,11 @@ async fn in_a_group_the_bot_answers_mentions_with_the_messages_of_people_who_all
     assert_eq!(stub.count(), 2);
     assert!(stub.last_prompt().contains("asker: 土曜は駅前に10時で！"), "labels follow the asker");
 
-    // The minor, whose bot is off by default, gets no answer and cannot bring it anywhere.
+    // Whoever has not agreed to who receives their text gets no answer.
     ask(&ctx, minor, &group.id, "@tokuly_bot ねえねえ").await;
     assert_eq!(stub.count(), 2);
 
-    // Once they switch it on it answers them, but their consent is still
+    // Once they agree it answers them, but their consent is still
     // off: neither their question nor the answer to it goes into anyone
     // else's request.
     agree(&ctx, minor).await;
@@ -496,53 +496,30 @@ async fn a_forwarded_message_follows_its_original_author_in_the_bots_context() {
 }
 
 #[tokio::test]
-async fn the_bot_is_off_for_minors_until_they_switch_it_on() {
+async fn the_bot_starts_on_at_every_age_and_answers_nobody_who_switched_it_off() {
     let (ctx, stub) = start_with_stub(|_| {}).await;
+    for years in [Some(13), Some(17), Some(30), None] {
+        let user = ctx.app.user_aged("any", years).await;
+        let settings = settings_of(&ctx, &user).await;
+        assert!(settings.bot_enabled && !settings.bot_recipient_agreed, "{years:?}: on, and nothing is sent yet");
+    }
     let (teen, friend) = ctx.friends("teen", "friend").await;
-    make_minor(&ctx, &teen).await;
-    let settings = settings_of(&ctx, &teen).await;
-    assert!(!settings.bot_enabled && settings.bot_enabled_is_default);
+    let bot = bot_id(&ctx, &teen).await;
+    let direct = open_bot(&ctx, &teen).await;
+    ask(&ctx, &teen, &direct.id, "宿題てつだって").await;
+    assert_eq!(stub.count(), 1);
+
+    // Switched off: the bot stays silent in the conversation that is already there and joins no group.
+    set_bot_enabled(&ctx, &teen, false).await;
+    ask(&ctx, &teen, &direct.id, "まだいる？").await;
+    assert_eq!(stub.count(), 1);
+    assert_eq!(answers(&ctx, &teen, &direct.id, bot).await.len(), 1);
     assert_eq!(
         ctx.reason("Assist", "OpenBotConversation", &teen, &OpenBotConversationRequest::default()).await,
         "BOT_TURNED_OFF"
     );
     let group = ctx.group(&teen, "クラス", &[&friend]).await;
-    let bot = bot_id(&ctx, &teen).await;
     assert_eq!(add_members(&ctx, &teen, &group.id, &[bot]).await.unwrap_err(), "BOT_TURNED_OFF");
-
-    // Their own choice, which a later birthdate event does not undo.
-    let chosen = set_bot_enabled(&ctx, &teen, true).await;
-    assert!(chosen.bot_enabled && !chosen.bot_enabled_is_default);
-    let given = tokuly_core::events::Event {
-        id: Uuid::now_v7(),
-        topic: "identity.user.birthdate_given".into(),
-        actor_id: Some(teen.id),
-        occurred_at: chrono::Utc::now(),
-        data: serde_json::json!({ "user_id": teen.id, "minor": true }),
-    };
-    ctx.chat.handle_event(&given).await.unwrap();
-    assert!(settings_of(&ctx, &teen).await.bot_enabled);
-    let direct = open_bot(&ctx, &teen).await;
-    ask(&ctx, &teen, &direct.id, "宿題てつだって").await;
-    assert_eq!(stub.count(), 1);
-
-    // A minor who never chose gets the minors' default from a late birthdate.
-    let late = ctx.app.user("late").await;
-    assert!(settings_of(&ctx, &late).await.bot_enabled);
-    ctx.chat
-        .handle_event(&tokuly_core::events::Event {
-            data: serde_json::json!({ "user_id": late.id, "minor": true }),
-            ..given.clone()
-        })
-        .await
-        .unwrap();
-    assert!(!settings_of(&ctx, &late).await.bot_enabled);
-
-    // Switched off: the bot stays silent in the conversation that is already there.
-    set_bot_enabled(&ctx, &teen, false).await;
-    ask(&ctx, &teen, &direct.id, "まだいる？").await;
-    assert_eq!(stub.count(), 1);
-    assert_eq!(answers(&ctx, &teen, &direct.id, bot).await.len(), 1);
 }
 
 #[tokio::test]
