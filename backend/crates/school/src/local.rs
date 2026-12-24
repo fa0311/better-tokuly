@@ -1,8 +1,8 @@
 //! Calendar dates and local time: everything "per day" in this domain is
 //! judged in the user's time zone (`users.time_zone`, Asia/Tokyo by default).
-use chrono::{DateTime, Datelike as _, Duration, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone as _};
+use chrono::{Datelike as _, Duration, NaiveDate, NaiveTime};
 use chrono_tz::Tz;
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar::instant_of, prelude::*};
 
 pub(crate) const DEFAULT_TIME_ZONE: Tz = chrono_tz::Asia::Tokyo;
 
@@ -45,34 +45,9 @@ pub(crate) fn parse_time_zone(name: Option<&str>) -> Tz {
     name.and_then(|name| name.parse().ok()).unwrap_or(DEFAULT_TIME_ZONE)
 }
 
-/// The calendar date it is at `at` in `tz`.
-pub(crate) fn local_date(at: Time, tz: Tz) -> NaiveDate {
-    at.with_timezone(&tz).date_naive()
-}
-
-/// The instant of a local wall-clock time. A time skipped by a clock change
-/// resolves to the first valid instant after it; an ambiguous one to the earlier.
-pub(crate) fn local_instant(local: NaiveDateTime, tz: Tz) -> Time {
-    let mut local = local;
-    // Clock changes skip at most a couple of hours; step in quarter hours.
-    for _ in 0..16 {
-        match tz.from_local_datetime(&local) {
-            LocalResult::Single(at) => return at.to_utc(),
-            LocalResult::Ambiguous(earlier, _) => return earlier.to_utc(),
-            LocalResult::None => local += Duration::minutes(15),
-        }
-    }
-    DateTime::from_naive_utc_and_offset(local, chrono::Utc)
-}
-
-/// Local midnight at the start of `date`.
-pub(crate) fn day_start(date: NaiveDate, tz: Tz) -> Time {
-    local_instant(date.and_time(NaiveTime::MIN), tz)
-}
-
-/// `minute` minutes after local midnight on `date` (1440 = the next midnight).
+/// `minute` minutes after midnight on the clocks of `date` (1440 = the next midnight).
 pub(crate) fn at_minute(date: NaiveDate, minute: i32, tz: Tz) -> Time {
-    local_instant(date.and_time(NaiveTime::MIN) + Duration::minutes(minute as i64), tz)
+    instant_of(date.and_time(NaiveTime::MIN) + Duration::minutes(minute as i64), tz)
 }
 
 /// 1 = Monday ... 7 = Sunday, as in `tokuly.school.v1.Weekday`.
@@ -99,10 +74,6 @@ pub(crate) fn next_month_start(date: NaiveDate) -> NaiveDate {
 mod tests {
     use super::*;
 
-    fn tokyo(y: i32, m: u32, d: u32, h: u32, min: u32) -> Time {
-        chrono_tz::Asia::Tokyo.with_ymd_and_hms(y, m, d, h, min, 0).unwrap().to_utc()
-    }
-
     fn date(y: i32, m: u32, d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, d).unwrap()
     }
@@ -117,28 +88,13 @@ mod tests {
     }
 
     #[test]
-    fn local_dates_follow_the_time_zone() {
-        // 23:30 UTC on the 7th is already the 8th in Tokyo and still the 7th in New York.
-        let at = chrono::Utc.with_ymd_and_hms(2026, 4, 7, 23, 30, 0).unwrap();
-        assert_eq!(local_date(at, chrono_tz::Asia::Tokyo), date(2026, 4, 8));
-        assert_eq!(local_date(at, chrono_tz::America::New_York), date(2026, 4, 7));
-        assert_eq!(
-            day_start(date(2026, 4, 8), chrono_tz::Asia::Tokyo),
-            chrono::Utc.with_ymd_and_hms(2026, 4, 7, 15, 0, 0).unwrap()
-        );
-        assert_eq!(at_minute(date(2026, 4, 8), 530, chrono_tz::Asia::Tokyo), tokyo(2026, 4, 8, 8, 50));
-        assert_eq!(at_minute(date(2026, 4, 8), 1440, chrono_tz::Asia::Tokyo), tokyo(2026, 4, 9, 0, 0));
-    }
-
-    #[test]
-    fn skipped_and_repeated_local_times_resolve() {
+    fn minutes_are_counted_on_the_clocks() {
+        let tokyo = chrono_tz::Asia::Tokyo;
+        assert_eq!(at_minute(date(2026, 4, 8), 530, tokyo).to_rfc3339(), "2026-04-07T23:50:00+00:00");
+        assert_eq!(at_minute(date(2026, 4, 8), 1440, tokyo).to_rfc3339(), "2026-04-08T15:00:00+00:00");
+        // The clocks go from 02:00 to 03:00 that night: 08:50 is still 08:50.
         let new_york = chrono_tz::America::New_York;
-        // 02:30 does not exist on 2026-03-08 in New York: the clock jumps from 02:00 to 03:00.
-        let skipped = local_instant(date(2026, 3, 8).and_hms_opt(2, 30, 0).unwrap(), new_york);
-        assert_eq!(skipped, chrono::Utc.with_ymd_and_hms(2026, 3, 8, 7, 0, 0).unwrap());
-        // 01:30 happens twice on 2026-11-01: the earlier one (daylight time) is used.
-        let repeated = local_instant(date(2026, 11, 1).and_hms_opt(1, 30, 0).unwrap(), new_york);
-        assert_eq!(repeated, chrono::Utc.with_ymd_and_hms(2026, 11, 1, 5, 30, 0).unwrap());
+        assert_eq!(at_minute(date(2026, 3, 8), 530, new_york).to_rfc3339(), "2026-03-08T12:50:00+00:00");
     }
 
     #[test]
@@ -150,13 +106,5 @@ mod tests {
         assert_eq!(month_start(date(2026, 12, 31)), date(2026, 12, 1));
         assert_eq!(next_month_start(date(2026, 12, 31)), date(2027, 1, 1));
         assert_eq!(next_month_start(date(2026, 1, 31)), date(2026, 2, 1));
-    }
-
-    #[test]
-    fn a_day_with_a_clock_change_is_23_hours_long() {
-        let new_york = chrono_tz::America::New_York;
-        let start = day_start(date(2026, 3, 8), new_york);
-        let end = day_start(date(2026, 3, 9), new_york);
-        assert_eq!((end - start).num_hours(), 23);
     }
 }

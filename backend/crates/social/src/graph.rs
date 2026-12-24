@@ -673,7 +673,7 @@ async fn record_night_minutes(
     let time_zone: Option<String> =
         sqlx::query_scalar("SELECT time_zone FROM users WHERE id = $1").bind(reporter).fetch_optional(&core.db).await?;
     let time_zone: chrono_tz::Tz = time_zone.and_then(|tz| tz.parse().ok()).unwrap_or(chrono_tz::Asia::Tokyo);
-    let local = at.with_timezone(&time_zone);
+    let local = tokuly_core::calendar::clocks_at(at, time_zone);
     if !ranking::is_night(local.time()) {
         return Ok(());
     }
@@ -685,7 +685,7 @@ async fn record_night_minutes(
     .bind(pair.hi)
     .fetch_one(&mut *tx)
     .await?;
-    let progress = ranking::night_progress(previous, local.date_naive(), minutes);
+    let progress = ranking::night_progress(previous, local.date(), minutes);
     sqlx::query(
         "UPDATE friend_pairs SET night_minutes = $3, night_date = $4, nights_together = nights_together + $5
          WHERE user_lo = $1 AND user_hi = $2",

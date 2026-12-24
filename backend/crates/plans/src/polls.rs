@@ -18,7 +18,7 @@ use chrono::{Duration, NaiveDate};
 use chrono_tz::Tz;
 use sqlx::PgConnection;
 use tokuly_core::{
-    events as bus,
+    calendar, events as bus,
     ids::{Ref, new_short_id},
     outbound::{self, NotificationRequest},
     prelude::*,
@@ -113,7 +113,7 @@ impl Candidate {
     fn sort_at(&self, zone: Tz) -> Time {
         match self {
             Self::At { start, .. } => *start,
-            Self::On(date) => dates::day_start(*date, zone),
+            Self::On(date) => calendar::start_of_day(*date, zone),
         }
     }
 }

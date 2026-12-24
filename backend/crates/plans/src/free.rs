@@ -15,7 +15,7 @@ use buffa::Enumeration as _;
 use chrono::{Datelike as _, Duration};
 use chrono_tz::Tz;
 use tokuly_core::{
-    events as bus,
+    calendar, events as bus,
     outbound::{self, NotificationRequest},
     prelude::*,
 };
@@ -111,20 +111,20 @@ pub(crate) fn resolve_window(
     zone: Tz,
     now_hours: i64,
 ) -> AppResult<(Time, Time)> {
-    let today = dates::day_in(zone, now);
-    let midnight = dates::day_end(today, zone);
+    let today = calendar::day_of(now, zone);
+    let midnight = calendar::end_of_day(today, zone);
     match window {
         FreeWindow::FREE_WINDOW_UNSPECIFIED => bail!(invalid, "WINDOW_REQUIRED", "say for how long you are free"),
         FreeWindow::FREE_WINDOW_NOW => Ok((now, now + Duration::hours(now_hours))),
         FreeWindow::FREE_WINDOW_TODAY => Ok((now, midnight)),
-        FreeWindow::FREE_WINDOW_TONIGHT => Ok((now.max(dates::local_instant(today, TONIGHT_HOUR, zone)), midnight)),
+        FreeWindow::FREE_WINDOW_TONIGHT => Ok((now.max(calendar::at_hour(today, TONIGHT_HOUR, zone)), midnight)),
         FreeWindow::FREE_WINDOW_WEEKEND => {
             // Monday = 0 ... Saturday = 5, Sunday = 6 (whose Saturday was yesterday).
             let weekday = today.weekday().num_days_from_monday() as i64;
             let saturday = today + Duration::days(5 - weekday);
             let sunday = saturday + Duration::days(1);
-            let start = if weekday >= 5 { now } else { dates::day_start(saturday, zone) };
-            Ok((start, dates::day_end(sunday, zone)))
+            let start = if weekday >= 5 { now } else { calendar::start_of_day(saturday, zone) };
+            Ok((start, calendar::end_of_day(sunday, zone)))
         }
         FreeWindow::FREE_WINDOW_CUSTOM => {
             let Some(end) = ends_at else { bail!(invalid, "WINDOW_INVALID", "a custom window needs an end") };

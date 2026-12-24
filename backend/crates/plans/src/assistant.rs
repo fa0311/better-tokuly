@@ -15,7 +15,7 @@
 //! about the block, where one whose words are held back reads like any author
 //! who did not say yes.
 use chrono::{DateTime, NaiveDate, Utc};
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 
 use crate::Plans;
 
@@ -46,10 +46,10 @@ impl PlanWhen {
             },
             Self::At { start, end, time_zone } => {
                 let zone: chrono_tz::Tz = time_zone.parse().unwrap_or(chrono_tz::UTC);
-                let start = start.with_timezone(&zone);
-                let end = end.map(|end| end.with_timezone(&zone));
+                let start = calendar::clocks_at(*start, zone);
+                let end = end.map(|end| calendar::clocks_at(end, zone));
                 let until = match end {
-                    Some(end) if end.date_naive() == start.date_naive() => format!("–{}", end.format("%H:%M")),
+                    Some(end) if end.date() == start.date() => format!("–{}", end.format("%H:%M")),
                     Some(end) => format!("–{}", end.format("%Y-%m-%d %H:%M")),
                     None => String::new(),
                 };

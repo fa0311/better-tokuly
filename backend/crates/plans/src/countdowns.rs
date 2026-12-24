@@ -14,6 +14,7 @@ use chrono::{Datelike as _, NaiveDate};
 use chrono_tz::Tz;
 use sqlx::PgConnection;
 use tokuly_core::{
+    calendar,
     outbound::{self, NotificationRequest},
     page::encode_cursor,
     prelude::*,
@@ -82,12 +83,12 @@ impl CountdownRow {
     /// When the owner is next told "today is the day": the morning of the
     /// next occurrence that still lies ahead of `now`.
     fn notify_due(&self, zone: Tz, now: Time, morning_hour: u32) -> Option<Time> {
-        let today = dates::day_in(zone, now);
-        let next = dates::local_instant(self.next_date(today), morning_hour, zone);
+        let today = calendar::day_of(now, zone);
+        let next = calendar::at_hour(self.next_date(today), morning_hour, zone);
         if next > now {
             Some(next)
         } else if self.repeats_yearly {
-            Some(dates::local_instant(self.next_date(dates::next_day(today)), morning_hour, zone))
+            Some(calendar::at_hour(self.next_date(dates::next_day(today)), morning_hour, zone))
         } else {
             None
         }
@@ -188,7 +189,7 @@ impl Plans {
     async fn countdown_for_owner(&self, row: &CountdownRow, zone: Tz) -> AppResult<Countdown> {
         let core = &self.core;
         let mut countdown =
-            row.to_proto(tokuly_identity::summary(core, row.user_id).await?, dates::day_in(zone, now()));
+            row.to_proto(tokuly_identity::summary(core, row.user_id).await?, calendar::day_of(now(), zone));
         countdown.sharing = row.sharing().into();
         countdown.shared_with = tokuly_identity::summaries_ordered(core, &row.shared_ids).await?;
         Ok(countdown)
@@ -204,7 +205,7 @@ impl Plans {
         let target_date = input::date(&req.date, "DATE_INVALID")?;
         // A one-off day that has passed is nothing to count down to.
         ensure!(
-            req.repeats_yearly || target_date >= dates::day_in(zone, now),
+            req.repeats_yearly || target_date >= calendar::day_of(now, zone),
             invalid,
             "DATE_INVALID",
             "the day has already passed"
@@ -289,7 +290,7 @@ impl Plans {
         }
         if (row.target_date, row.repeats_yearly) != (old_date, old_repeats) {
             ensure!(
-                row.repeats_yearly || row.target_date >= dates::day_in(zone, now),
+                row.repeats_yearly || row.target_date >= calendar::day_of(now, zone),
                 invalid,
                 "DATE_INVALID",
                 "the day has already passed"
@@ -360,7 +361,7 @@ impl Plans {
             "COUNTDOWN_NOT_FOUND",
             "countdown not found"
         );
-        Ok(row.to_proto(tokuly_identity::summary(core, row.user_id).await?, dates::day_in(zone, now())))
+        Ok(row.to_proto(tokuly_identity::summary(core, row.user_id).await?, calendar::day_of(now(), zone)))
     }
 
     /// `user_id`'s own countdowns and the ones friends shared with them.
@@ -392,7 +393,7 @@ impl Plans {
         let zones = dates::zones_of(core, &owners).await?;
         let summaries = tokuly_identity::summaries(core, &owners).await?;
         let now = now();
-        let today_of = |owner: Uuid| dates::day_in(zones.get(&owner).copied().unwrap_or(dates::FALLBACK_ZONE), now);
+        let today_of = |owner: Uuid| calendar::day_of(now, zones.get(&owner).copied().unwrap_or(dates::FALLBACK_ZONE));
 
         let mut listed: Vec<(i32, CountdownRow)> = rows
             .into_iter()
@@ -447,7 +448,7 @@ impl Plans {
         if rows.is_empty() {
             return Ok(Vec::new());
         }
-        let today = dates::day_in(dates::zone_of(core, owner).await?, now());
+        let today = calendar::day_of(now(), dates::zone_of(core, owner).await?);
         let mut pinned: Vec<(CountdownRow, i32)> = rows
             .into_iter()
             .map(|row| {
@@ -478,7 +479,7 @@ impl Plans {
         let now = now();
         for row in &due {
             let zone = locals.get(&row.user_id).map(|local| local.zone).unwrap_or(dates::FALLBACK_ZONE);
-            let today = dates::day_in(zone, now);
+            let today = calendar::day_of(now, zone);
             // After a long pause of the worker the day may be over: say nothing then.
             if row.next_date(today) == today {
                 let text = copy::countdown_today(&copy::plan_name(&row.emoji, &row.title));

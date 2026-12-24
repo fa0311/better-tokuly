@@ -21,7 +21,7 @@ use std::collections::HashSet;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use sqlx::PgConnection;
-use tokuly_core::{analytics::AnalyticsEvent, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, calendar, prelude::*};
 use tokuly_proto::quest::{self as pb, MissionDifficulty, MissionPeriod, MissionState};
 use tokuly_social::graph;
 use tokuly_wallet::ledger;
@@ -85,7 +85,7 @@ impl MissionRow {
 
     /// When the mission's period is over for a player living in `zone`.
     fn ends_at(&self, zone: Tz) -> DateTime<Utc> {
-        clock::end_of_day(self.last_day(), zone)
+        calendar::end_of_day(self.last_day(), zone)
     }
 
     fn state(&self, zone: Tz, now: DateTime<Utc>) -> MissionState {
@@ -344,7 +344,7 @@ impl Quest {
 
     /// The player's missions for `today`, drawn if needed.
     pub(crate) async fn mission_board(&self, user_id: Uuid, zone: Tz, now: DateTime<Utc>) -> AppResult<MissionBoard> {
-        let today = clock::local_date(now, zone);
+        let today = calendar::day_of(now, zone);
         let week = clock::week_start(today);
         let completed = self.ensure_missions(user_id, today).await?;
         if !completed.is_empty() {
@@ -397,7 +397,7 @@ impl Quest {
         zone: Tz,
         now: DateTime<Utc>,
     ) -> AppResult<Claim> {
-        let today = clock::local_date(now, zone);
+        let today = calendar::day_of(now, zone);
         let mut tx = self.core.db.begin().await?;
         let mut profile = lock_profile(&mut tx, user_id).await?;
         let mission: Option<MissionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -634,7 +634,7 @@ impl Quest {
         zone: Tz,
         now: DateTime<Utc>,
     ) -> AppResult<(MissionRow, i32)> {
-        let today = clock::local_date(now, zone);
+        let today = calendar::day_of(now, zone);
         let player = self.player_for_draw(user_id).await?;
         let mut tx = self.core.db.begin().await?;
         lock_profile(&mut tx, user_id).await?;

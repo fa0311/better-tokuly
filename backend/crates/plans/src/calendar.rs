@@ -4,7 +4,7 @@ use buffa::Enumeration as _;
 use chrono::{Datelike as _, Months, NaiveDate};
 use chrono_tz::Tz;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{outbound::Localized, prelude::*};
+use tokuly_core::{calendar, outbound::Localized, prelude::*};
 use tokuly_proto::{common::LocalizedText, plans::*};
 
 use crate::{
@@ -64,7 +64,7 @@ impl Plans {
         let core = &self.core;
         let (first, last) = month_range(month)?;
         let zone: Tz = input::zone(time_zone, dates::zone_of(core, user_id).await?)?;
-        let (from, until) = (dates::day_start(first, zone), dates::day_end(last, zone));
+        let (from, until) = (calendar::start_of_day(first, zone), calendar::end_of_day(last, zone));
         let in_month = |date: &NaiveDate| (first..=last).contains(date);
         let mut entries: Vec<Entry> = Vec::new();
 
@@ -83,7 +83,7 @@ impl Plans {
         .fetch_all(&core.db)
         .await?;
         for (id, title, emoji, start_at, start_date, rsvp) in plans {
-            let Some(date) = start_at.map(|at| dates::day_in(zone, at)).or(start_date) else { continue };
+            let Some(date) = start_at.map(|at| calendar::day_of(at, zone)).or(start_date) else { continue };
             entries.push(Entry {
                 start_at,
                 title,
@@ -113,7 +113,7 @@ impl Plans {
                 ref_id: Some(id),
                 label: constant(copy::POLL_DEADLINE_LABEL),
                 path: format!("/plans/polls/{short_id}"),
-                ..Entry::new(CalendarEntryKind::CALENDAR_ENTRY_KIND_POLL_DEADLINE, dates::day_in(zone, deadline))
+                ..Entry::new(CalendarEntryKind::CALENDAR_ENTRY_KIND_POLL_DEADLINE, calendar::day_of(deadline, zone))
             });
         }
 

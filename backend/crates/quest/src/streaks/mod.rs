@@ -21,6 +21,7 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use sqlx::PgConnection;
 use tokuly_core::{
     analytics::AnalyticsEvent,
+    calendar,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -311,7 +312,7 @@ impl Quest {
         for (user, zone) in [(row.user_lo, zones.lo), (row.user_hi, zones.hi)] {
             let mut profile = lock_profile(tx, user).await?;
             let mut effects = Effects::starting_from(&profile);
-            let day = clock::local_date(at, zone);
+            let day = calendar::day_of(at, zone);
             for length in &completed {
                 let earned_today: i64 = sqlx::query_scalar("SELECT COALESCE(sum(xp), 0)::bigint FROM quest_xp_days WHERE user_id = $1 AND day = $2 AND source = $3")
                     .bind(user)

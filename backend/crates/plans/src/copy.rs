@@ -2,7 +2,7 @@
 //! and bodies, activity summaries, calendar and profile labels), in Japanese
 //! and English, in one place.
 use chrono_tz::Tz;
-use tokuly_core::{outbound::Localized, prelude::*};
+use tokuly_core::{calendar, outbound::Localized, prelude::*};
 use tokuly_proto::plans::{FreeWindow, Rsvp};
 
 use crate::{dates, milestones::Mark};
@@ -28,8 +28,8 @@ pub(crate) fn plan_name(emoji: &str, title: &str) -> String {
 
 /// "11/24(火) 18:00" / "Tue, Nov 24 18:00": an instant on the clocks of `zone`.
 pub(crate) fn time_text(at: Time, zone: Tz) -> (String, String) {
-    let local = at.with_timezone(&zone);
-    let (ja, en) = dates::day_text(local.date_naive());
+    let local = calendar::clocks_at(at, zone);
+    let (ja, en) = dates::day_text(local.date());
     let clock = local.format("%H:%M");
     (format!("{ja} {clock}"), format!("{en} {clock}"))
 }

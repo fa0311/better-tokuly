@@ -5,7 +5,7 @@ use std::{collections::HashMap, time::Duration};
 use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 use tokuly_proto::quest::*;
 use tokuly_social::graph;
 
@@ -32,7 +32,7 @@ impl Quest {
     /// Where the player stands: level, today's XP per source, caps.
     pub(crate) async fn progress(&self, user_id: Uuid, zone: Tz, now: DateTime<Utc>) -> AppResult<Progress> {
         let profile = self.profile(user_id).await?;
-        let today = clock::local_date(now, zone);
+        let today = calendar::day_of(now, zone);
         let earned: Vec<(String, i32)> =
             sqlx::query_as("SELECT source, xp FROM quest_xp_days WHERE user_id = $1 AND day = $2")
                 .bind(user_id)
@@ -64,7 +64,7 @@ impl Quest {
             sources,
             today: clock::date_text(today),
             time_zone: zone.name().to_owned(),
-            day_resets_at: ts(clock::end_of_day(today, zone)),
+            day_resets_at: ts(calendar::end_of_day(today, zone)),
             title: profile.title().into(),
             badge_count: self.badge_count(user_id).await?,
             active_days: active_days.unwrap_or(0) as i32,

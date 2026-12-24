@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{Duration, NaiveDate};
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 use tokuly_proto::{
     common::PageInfo,
     school::{
@@ -289,7 +289,7 @@ impl School {
             "free periods are searched over 1 to {MAX_FREE_DAYS} days"
         );
         let tz = local::time_zone(core, viewer).await?;
-        let start = local::parse_opt_date(&request.start_date)?.unwrap_or_else(|| local::local_date(at, tz));
+        let start = local::parse_opt_date(&request.start_date)?.unwrap_or_else(|| calendar::day_of(at, tz));
         let end = start + Duration::days(days as i64 - 1);
         let mine =
             Calendar::load(core, viewer, viewer, start, end).await?.expect("one's own timetable is always visible");
@@ -360,8 +360,8 @@ impl School {
 /// Whether the calendar's owner has no class between two instants, on days
 /// their timetable says something about (out of term, nobody knows).
 fn is_free(calendar: &Calendar, from: Time, to: Time) -> bool {
-    let first: NaiveDate = local::local_date(from, calendar.tz);
-    let last: NaiveDate = local::local_date(to - Duration::milliseconds(1), calendar.tz);
+    let first: NaiveDate = calendar::day_of(from, calendar.tz);
+    let last: NaiveDate = calendar::day_of(to - Duration::milliseconds(1), calendar.tz);
     resolve::dates(first, last).all(|date| {
         let (_, day) = calendar.resolve(date);
         day.kind != DayKind::DAY_KIND_OUT_OF_TERM

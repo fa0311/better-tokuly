@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use chrono::{Duration, NaiveDate};
 use chrono_tz::Tz;
 use sqlx::PgConnection;
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 use tokuly_proto::school::{
     DayTotal, GetStudyHeatmapResponse, GetStudyRankingResponse, GetStudySummaryResponse, RankingEntry, StatsPeriod,
     StudyProgress, SubjectTotal,
@@ -39,31 +39,33 @@ pub(crate) async fn day_totals(
     from: NaiveDate,
     to: NaiveDate,
 ) -> AppResult<BTreeMap<NaiveDate, i64>> {
-    let rows: Vec<(NaiveDate, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT day::date, floor(sum(seconds))::bigint
-         FROM (
-             SELECT d AS day,
-                    EXTRACT(EPOCH FROM LEAST(s.ended_at, (d + interval '1 day') AT TIME ZONE $2) - GREATEST(s.started_at, d AT TIME ZONE $2)) AS seconds
-             FROM school_study_segments s
-             CROSS JOIN LATERAL generate_series(
-                 date_trunc('day', s.started_at AT TIME ZONE $2),
-                 date_trunc('day', (s.ended_at - interval '1 microsecond') AT TIME ZONE $2),
-                 interval '1 day') AS d
-             WHERE s.user_id = $1 AND s.started_at >= $3::timestamptz - {SEGMENT_REACH} AND s.started_at < $4
-         ) per_day
-         WHERE day::date BETWEEN $5 AND $6
-         GROUP BY day
-         HAVING floor(sum(seconds)) > 0"
+    let segments: Vec<(Time, Time)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT started_at, ended_at FROM school_study_segments
+         WHERE user_id = $1 AND started_at >= $2::timestamptz - {SEGMENT_REACH} AND started_at < $3"
     )))
     .bind(user_id)
-    .bind(tz.name())
-    .bind(local::day_start(from, tz))
-    .bind(local::day_start(to + Duration::days(1), tz))
-    .bind(from)
-    .bind(to)
+    .bind(calendar::start_of_day(from, tz))
+    .bind(calendar::end_of_day(to, tz))
     .fetch_all(conn)
     .await?;
-    Ok(rows.into_iter().collect())
+    let mut totals = cut_into_days(&segments, tz);
+    totals.retain(|day, seconds| (from..=to).contains(day) && *seconds > 0);
+    Ok(totals)
+}
+
+/// The seconds of `segments` on each day of `tz`: one across midnight counts
+/// towards both days.
+fn cut_into_days(segments: &[(Time, Time)], tz: Tz) -> BTreeMap<NaiveDate, i64> {
+    let mut totals: BTreeMap<NaiveDate, Duration> = BTreeMap::new();
+    for &(started_at, ended_at) in segments {
+        let (mut day, mut from) = (calendar::day_of(started_at, tz), started_at);
+        while from < ended_at {
+            let until = calendar::end_of_day(day, tz).clamp(from, ended_at);
+            *totals.entry(day).or_default() += until - from;
+            (day, from) = (day + Duration::days(1), until);
+        }
+    }
+    totals.into_iter().map(|(day, time)| (day, time.num_seconds())).collect()
 }
 
 /// Which study time a total is about.
@@ -157,7 +159,7 @@ pub(crate) async fn progress(
     settings: &SettingsRow,
     at: Time,
 ) -> AppResult<StudyProgress> {
-    let today = local::local_date(at, tz);
+    let today = calendar::day_of(at, tz);
     let earliest = NaiveDate::from_ymd_opt(2000, 1, 1).expect("a valid date");
     let totals = day_totals(conn, user_id, tz, earliest, today).await?;
     let goal_seconds = settings.daily_goal_minutes as i64 * 60;
@@ -211,11 +213,10 @@ impl School {
     ) -> AppResult<GetStudySummaryResponse> {
         let core = &self.core;
         let tz = local::time_zone(core, user_id).await?;
-        let anchor = local::parse_opt_date(anchor_date)?.unwrap_or_else(|| local::local_date(self.now(), tz));
+        let anchor = local::parse_opt_date(anchor_date)?.unwrap_or_else(|| calendar::day_of(self.now(), tz));
         let ((start, end), (previous_start, previous_end)) = period_range(period, anchor)?;
-        let window = |first: NaiveDate, last: NaiveDate| {
-            (local::day_start(first, tz), local::day_start(last + Duration::days(1), tz))
-        };
+        let window =
+            |first: NaiveDate, last: NaiveDate| (calendar::start_of_day(first, tz), calendar::end_of_day(last, tz));
 
         let mut conn = core.db.acquire().await?;
         let totals = day_totals(&mut conn, user_id, tz, start, end).await?;
@@ -280,7 +281,7 @@ impl School {
         );
         // The owner's days, as the owner counts them.
         let tz = local::time_zone(core, owner).await?;
-        let end = local::parse_opt_date(end_date)?.unwrap_or_else(|| local::local_date(self.now(), tz));
+        let end = local::parse_opt_date(end_date)?.unwrap_or_else(|| calendar::day_of(self.now(), tz));
         let start = end - Duration::days(days as i64 - 1);
         let totals = day_totals(&mut *core.db.acquire().await?, owner, tz, start, end).await?;
         Ok(GetStudyHeatmapResponse {
@@ -298,7 +299,7 @@ impl School {
     pub(crate) async fn study_ranking(&self, viewer: Uuid, anchor_date: &str) -> AppResult<GetStudyRankingResponse> {
         let core = &self.core;
         let tz = local::time_zone(core, viewer).await?;
-        let anchor = local::parse_opt_date(anchor_date)?.unwrap_or_else(|| local::local_date(self.now(), tz));
+        let anchor = local::parse_opt_date(anchor_date)?.unwrap_or_else(|| calendar::day_of(self.now(), tz));
         let start = local::week_start(anchor);
         let end = start + Duration::days(6);
         let mut response = GetStudyRankingResponse {
@@ -321,8 +322,8 @@ impl School {
         let totals = window_totals(
             &mut *core.db.acquire().await?,
             &participants,
-            local::day_start(start, tz),
-            local::day_start(end + Duration::days(1), tz),
+            calendar::start_of_day(start, tz),
+            calendar::end_of_day(end, tz),
             Counted::ServerTimed,
         )
         .await?;
@@ -360,6 +361,29 @@ impl School {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_segment_counts_towards_every_day_it_is_in() {
+        let cut = |from: &str, until: &str, tz: Tz| {
+            let days = cut_into_days(&[(from.parse().unwrap(), until.parse().unwrap())], tz);
+            days.into_iter().map(|(day, seconds)| (day.to_string(), seconds / 60)).collect::<Vec<_>>()
+        };
+        let day = |day: &str, minutes: i64| (day.to_owned(), minutes);
+        // 23:00 to 00:30 in Tokyo.
+        let tokyo = chrono_tz::Asia::Tokyo;
+        let expected = [day("2026-04-08", 60), day("2026-04-09", 30)];
+        assert_eq!(cut("2026-04-08T14:00:00Z", "2026-04-08T15:30:00Z", tokyo), expected);
+        assert_eq!(
+            cut("2026-04-08T14:00:00Z", "2026-04-08T15:00:00Z", tokyo),
+            [day("2026-04-08", 60)],
+            "until midnight"
+        );
+        // Havana's clocks went from 01:00 back to midnight: the first hour of the day belongs to it too.
+        let havana = chrono_tz::America::Havana;
+        assert_eq!(cut("2025-11-02T04:10:00Z", "2025-11-02T04:50:00Z", havana), [day("2025-11-02", 40)]);
+        let expected = [day("2025-11-01", 30), day("2025-11-02", 90)];
+        assert_eq!(cut("2025-11-02T03:30:00Z", "2025-11-02T05:30:00Z", havana), expected);
+    }
 
     fn date(month: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, month, day).unwrap()

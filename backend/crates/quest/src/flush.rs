@@ -14,10 +14,10 @@ use std::{collections::BTreeMap, time::Duration};
 
 use chrono::NaiveDate;
 use futures::StreamExt as _;
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 
 use crate::{
-    Quest, badges, clock,
+    Quest, badges,
     earnings::{Earned, Effects},
     metrics::Metric,
     profile::lock_profile,
@@ -102,7 +102,7 @@ impl Quest {
             }
             return Ok(());
         };
-        let today = clock::local_date(now(), zone);
+        let today = calendar::day_of(now(), zone);
         // Today's missions exist before today's progress is counted, so a
         // completion can be pushed to a player who has not opened them yet.
         let mut completed_on_draw = Vec::new();

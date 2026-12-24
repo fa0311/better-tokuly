@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::PgConnection;
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 use tokuly_proto::{common::Timestamps, school::*};
 
 use crate::{
@@ -157,7 +157,7 @@ fn subject_exists(error: sqlx::Error) -> AppError {
 
 impl School {
     async fn today_of(&self, user_id: Uuid) -> AppResult<NaiveDate> {
-        Ok(local::local_date(self.now(), local::time_zone(&self.core, user_id).await?))
+        Ok(calendar::day_of(self.now(), local::time_zone(&self.core, user_id).await?))
     }
 
     /// Exams as the API returns them, each with its subjects.

@@ -1,12 +1,12 @@
 //! Calendar days and time zones.
 //!
 //! A plan "on the 24th", a countdown to a festival and an anniversary are
-//! days, not instants: which instant they mean depends on a time zone. The
-//! helpers here convert between the two, and answer "what day is it for this
-//! user".
+//! days, not instants: which instant they mean depends on a time zone
+//! ([`tokuly_core::calendar`] converts between the two). The helpers here say
+//! whose zone counts, and do the arithmetic on dates.
 use std::collections::HashMap;
 
-use chrono::{Datelike as _, Duration, NaiveDate, NaiveDateTime, TimeZone as _, Utc};
+use chrono::{Datelike as _, NaiveDate};
 use chrono_tz::Tz;
 use tokuly_core::prelude::*;
 
@@ -32,35 +32,8 @@ pub(crate) async fn zones_of(core: &Core, user_ids: &[Uuid]) -> AppResult<HashMa
     Ok(rows.into_iter().map(|(id, name)| (id, zone(&name))).collect())
 }
 
-/// The instant at which the clocks in `zone` show `hour` o'clock on `date`.
-/// When that time is skipped (clocks jumping forward) the hour after is
-/// taken; when it happens twice, the first time.
-pub(crate) fn local_instant(date: NaiveDate, hour: u32, zone: Tz) -> Time {
-    let wall_clock = date.and_hms_opt(hour.min(23), 0, 0).expect("an hour of the day");
-    let resolve =
-        |time: NaiveDateTime| zone.from_local_datetime(&time).earliest().map(|local| local.with_timezone(&Utc));
-    resolve(wall_clock)
-        .or_else(|| resolve(wall_clock + Duration::hours(1)))
-        .unwrap_or_else(|| Utc.from_utc_datetime(&wall_clock))
-}
-
-/// The instant `date` begins in `zone`.
-pub(crate) fn day_start(date: NaiveDate, zone: Tz) -> Time {
-    local_instant(date, 0, zone)
-}
-
-/// The instant `date` ends in `zone` (the beginning of the next day).
-pub(crate) fn day_end(date: NaiveDate, zone: Tz) -> Time {
-    day_start(next_day(date), zone)
-}
-
 pub(crate) fn next_day(date: NaiveDate) -> NaiveDate {
     date.succ_opt().unwrap_or(date)
-}
-
-/// The calendar day it is in `zone` at `at`.
-pub(crate) fn day_in(zone: Tz, at: Time) -> NaiveDate {
-    at.with_timezone(&zone).date_naive()
 }
 
 /// Parses `YYYY-MM-DD`. Years far from the present are rejected so that day
@@ -102,33 +75,10 @@ pub(crate) fn day_text(date: NaiveDate) -> (String, String) {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Timelike as _;
-
     use super::*;
 
     fn date(text: &str) -> NaiveDate {
         parse_date(text).unwrap()
-    }
-
-    #[test]
-    fn days_begin_at_local_midnight() {
-        let tokyo = chrono_tz::Asia::Tokyo;
-        assert_eq!(day_start(date("2026-11-24"), tokyo).to_rfc3339(), "2026-11-23T15:00:00+00:00");
-        assert_eq!(day_end(date("2026-11-24"), tokyo).to_rfc3339(), "2026-11-24T15:00:00+00:00");
-        assert_eq!(local_instant(date("2026-11-24"), 18, tokyo).to_rfc3339(), "2026-11-24T09:00:00+00:00");
-        assert_eq!(day_in(tokyo, day_start(date("2026-11-24"), tokyo)), date("2026-11-24"));
-        assert_eq!(day_in(tokyo, day_start(date("2026-11-24"), tokyo) - Duration::seconds(1)), date("2026-11-23"));
-    }
-
-    #[test]
-    fn skipped_and_repeated_hours_still_give_an_instant() {
-        let new_york = chrono_tz::America::New_York;
-        // 2026-03-08 02:00 does not exist there (clocks jump to 03:00).
-        let skipped = local_instant(date("2026-03-08"), 2, new_york);
-        assert_eq!(skipped.with_timezone(&new_york).hour(), 3);
-        // 2026-11-01 01:00 happens twice; the first one (still daylight time) is taken.
-        let repeated = local_instant(date("2026-11-01"), 1, new_york);
-        assert_eq!(repeated.to_rfc3339(), "2026-11-01T05:00:00+00:00");
     }
 
     #[test]

@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 use tokuly_proto::quest::*;
 use tokuly_social::graph;
 
@@ -189,7 +189,7 @@ impl LeaderboardService for Quest {
             let limit = if request.limit <= 0 { DEFAULT_ROWS } else { (request.limit as usize).min(MAX_ROWS) };
 
             let zone = self.caller_zone(user_id).await?;
-            let today = clock::local_date(now(), zone);
+            let today = calendar::day_of(now(), zone);
             let range = match period {
                 WEEK => Some((clock::week_start(today), clock::week_end(today))),
                 SEASON => Some((clock::month_start(today), clock::month_end(today))),
