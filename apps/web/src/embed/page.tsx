@@ -183,13 +183,13 @@ function Stage({
               aria-label={i18n.t("video:player.play")}
               className="group absolute inset-0 grid size-full place-items-center"
             >
-              <span className="pressable sticker grid size-16 place-items-center rounded-full bg-brand text-on-brand">
+              <span className="pressable sticker grid size-16 place-items-center rounded-full bg-brand text-on-brand [@media(max-height:8rem)]:size-11">
                 <Play className="size-7 translate-x-0.5 fill-current group-aria-busy:hidden" />
                 <Spinner className="hidden size-7 group-aria-busy:block" />
               </span>
             </button>
             {embed.state === "live" && (
-              <span className="absolute bottom-3 left-3 flex h-7 items-center gap-1.5 rounded-full bg-live px-2.5 text-xs font-black tracking-wide">
+              <span className="pointer-events-none absolute bottom-3 left-3 flex h-7 items-center gap-1.5 rounded-full bg-live px-2.5 text-xs font-black tracking-wide [@media(max-height:8rem)]:bottom-1.5 [@media(max-height:8rem)]:left-1.5">
                 <Radio className="size-3.5" />
                 {i18n.t("live:player.live")}
               </span>

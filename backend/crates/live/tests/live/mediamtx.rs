@@ -104,6 +104,36 @@ fn encoder(url: &str, seconds: u32) -> Command {
     command
 }
 
+/// An encoder whose picture grows on air, as a browser's does: `first` until
+/// `grows_after` seconds, then `then`. Made ahead and sent as it is, over SRT,
+/// whose container lets the size change.
+fn growing_encoder(dir: &std::path::Path, url: &str, first: &str, grows_after: u32, then: &str) -> Command {
+    let part = |name: &str, size: &str, from: u32, seconds: u32| {
+        let file = dir.join(name);
+        let made = Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i"])
+            .arg(format!("testsrc2=size={size}:rate=30"))
+            .args(["-f", "lavfi", "-i", "sine", "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency"])
+            .args(["-g", "30", "-c:a", "aac", "-t", &seconds.to_string()])
+            .args(["-output_ts_offset", &from.to_string(), "-muxdelay", "0", "-f", "mpegts"])
+            .arg(&file)
+            .stdin(Stdio::null())
+            .status();
+        assert!(made.unwrap().success(), "a part of the growing stream was not made");
+        file.display().to_string()
+    };
+    let parts = [part("small.ts", first, 0, grows_after), part("large.ts", then, grows_after, 60)];
+    let mut command = Command::new("ffmpeg");
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-re", "-i"])
+        .arg(format!("concat:{}", parts.join("|")))
+        .args(["-map", "0:v", "-map", "0:a", "-c", "copy", "-f", "mpegts", url])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    command
+}
+
 /// Tries `check` until it says yes or `seconds` have passed.
 async fn eventually<F, Fut>(seconds: u64, mut check: F) -> bool
 where
@@ -566,6 +596,68 @@ async fn a_stream_is_played_in_lower_qualities() {
         .await
         .unwrap();
     assert_eq!(left, None);
+}
+
+/// A picture that grows on air gets the qualities it now has room for beside
+/// the one that is being watched, which goes on without a break.
+#[tokio::test]
+async fn a_growing_picture_does_not_cut_off_who_watches_a_lower_quality() {
+    let Some(stack) = stack(&["240:350", "180:200"]).await else { return };
+    let Stack { ctx, http, recordings, .. } = &stack;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "育つch").await;
+    let stream = ctx.stream(&alice, &channel, "育つ画面").await;
+    let request = GetIngestInfoRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
+    let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
+    let url = info.ingest.as_option().unwrap().srt_url.clone();
+    let dir = recordings.path().to_owned();
+    let publisher = tokio::task::spawn_blocking(move || growing_encoder(&dir, &url, "426x240", 15, "640x360").spawn());
+    let _publisher = Process(publisher.await.unwrap().expect("ffmpeg starts"));
+    let on_air = eventually(30, || async {
+        ctx.live.reconcile().await.unwrap();
+        ctx.row(&stream).await.is_live()
+    });
+    assert!(on_air.await, "the stream did not go on air");
+    let row = ctx.row(&stream).await;
+    let live = ctx.live.clone();
+    let making = tokio::spawn(async move { live.make_ladder(LadderJob { stream_id: row.id }).await });
+
+    let base = format!("http://127.0.0.1:{http}/live/hls/{}", row.short_id);
+    let client = reqwest::Client::new();
+    let get = async |url: String| {
+        let answer = client.get(url).send().await.unwrap();
+        (answer.status().as_u16(), answer.text().await.unwrap_or_default())
+    };
+    let mut first = String::new();
+    while !first.contains("/180p/") {
+        assert!(!making.is_finished(), "nobody makes the lower qualities");
+        first = get(format!("{base}/index.m3u8")).await.1;
+    }
+    assert!(!first.contains("/240p/"), "the picture has not grown yet: {first}");
+
+    // The viewer of the 180p reads its playlist as a player does, while the picture grows.
+    let watched = format!("{base}/{}", first.lines().find(|line| line.contains("/180p/")).unwrap());
+    let newest = |playlist: &str| -> u64 {
+        let first = playlist.lines().find_map(|line| line.strip_prefix("#EXT-X-MEDIA-SEQUENCE:")).unwrap();
+        first.parse::<u64>().unwrap() + playlist.matches("#EXTINF").count() as u64
+    };
+    let mut seen = 0;
+    let grown = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            let (status, playlist) = get(watched.clone()).await;
+            assert_eq!(status, 200, "the quality that is being watched went away");
+            assert!(newest(&playlist) >= seen, "it began again");
+            seen = newest(&playlist);
+            if get(format!("{base}/index.m3u8")).await.1.contains("/240p/") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    });
+    grown.await.expect("the picture grew and nobody made the quality it has room for");
+    let (status, playlist) = get(watched).await;
+    assert!(status == 200 && newest(&playlist) >= seen);
+    making.abort();
 }
 
 /// The date a media playlist gives a segment, and the timestamp that segment begins with.

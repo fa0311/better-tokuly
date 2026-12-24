@@ -66,6 +66,8 @@ const WITH_POINTER =
 const LIVE_EDGE_SECONDS = 4;
 /** How long a stream in one quality may stand still before its qualities are read again. */
 const STILL_ALONE_MS = 6000;
+/** How long after a quality failed the player goes back to what the viewer chose and its size asks for. */
+const USUAL_AGAIN_MS = 4000;
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
 
@@ -153,6 +155,7 @@ export function LivePlayer({
     let retry: ReturnType<typeof setTimeout> | undefined;
     let latencyTimer: ReturnType<typeof setInterval> | undefined;
     let watchTimer: ReturnType<typeof setInterval> | undefined;
+    let usualTimer: ReturnType<typeof setTimeout> | undefined;
     const urls = latest.current.playback;
     setWaiting(true);
     setLatency(null);
@@ -260,11 +263,13 @@ export function LivePlayer({
               })),
               player.loadLevel,
             );
+          const playChosen = () => {
+            const level = offered().find(({ height }) => height === chosenNow.current);
+            if (level && player.autoLevelEnabled) player.loadLevel = level.index;
+          };
           player.on(HlsPlayer.Events.MANIFEST_PARSED, () => {
-            const parsed = offered();
-            setLevels(parsed);
-            const level = parsed.find(({ height }) => height === chosenNow.current);
-            if (level) player.loadLevel = level.index;
+            setLevels(offered());
+            playChosen();
             start();
           });
           player.on(HlsPlayer.Events.LEVEL_SWITCHED, (_event, { level }) => setPlayingLevel(level));
@@ -273,7 +278,27 @@ export function LivePlayer({
             // the stream made private). The page reads the stream again to find out.
             const status = data.response?.code ?? 0;
             const refused = status === 401 || status === 403;
-            if (!data.fatal && !refused) return;
+            const { LEVEL_LOAD_ERROR, LEVEL_LOAD_TIMEOUT } = HlsPlayer.ErrorDetails;
+            // No other quality is as small as this player: a larger one rather than none.
+            const unfitting =
+              data.fatal &&
+              (data.details === LEVEL_LOAD_ERROR || data.details === LEVEL_LOAD_TIMEOUT) &&
+              player.capLevelToPlayerSize &&
+              player.levels.length > 1;
+            if (!refused && (!data.fatal || unfitting)) {
+              if (unfitting) {
+                player.capLevelToPlayerSize = false;
+                player.startLoad();
+              }
+              // hls.js goes on in another quality and chooses by itself from then on (its
+              // `preserveManualLevelOnError` would let the picture stand still instead).
+              clearTimeout(usualTimer);
+              usualTimer = setTimeout(() => {
+                player.capLevelToPlayerSize = true;
+                playChosen();
+              }, USUAL_AGAIN_MS);
+              return;
+            }
             player.destroy();
             hls = null;
             // The playlist of a stream that just went on air takes a moment to exist: a plain
@@ -296,10 +321,9 @@ export function LivePlayer({
       clearTimeout(retry);
       clearInterval(latencyTimer);
       clearInterval(watchTimer);
+      clearTimeout(usualTimer);
       hlsPlayer.current = null;
-      setLevels([]);
       setPlayingLevel(-1);
-      setChoosing(false);
       session?.close();
       hls?.destroy();
       element.srcObject = null;
@@ -307,6 +331,15 @@ export function LivePlayer({
       element.load();
     };
   }, [transport, rewindFromMs, attempt]);
+
+  // The qualities, and an open menu of them, stay through a session that opens again: the control keeps
+  // its place and names what the viewer chose. They go with what has none.
+  const hasQualities = transport === "hls" && rewindFromMs === null;
+  useEffect(() => {
+    if (hasQualities) return;
+    setLevels([]);
+    setChoosing(false);
+  }, [hasQualities]);
 
   useEffect(() => {
     const element = video.current;
@@ -337,17 +370,13 @@ export function LivePlayer({
   // The playlist is read once, and the server may not have had the lower qualities yet. A picture that
   // stands still for want of one asks again.
   const alone =
-    waiting &&
-    !paused &&
-    transport === "hls" &&
-    rewindFromMs === null &&
-    playback.hasLowerQualities &&
-    levels.length === 1;
+    waiting && !paused && hasQualities && playback.hasLowerQualities && levels.length === 1;
+  // Counted again for every session.
   useEffect(() => {
     if (!alone) return;
     const timer = setTimeout(() => setAttempt((value) => value + 1), STILL_ALONE_MS);
     return () => clearTimeout(timer);
-  }, [alone]);
+  }, [alone, attempt]);
 
   /** Seconds the picture on screen lies behind the live edge. */
   const behind = () => {
@@ -508,9 +537,9 @@ export function LivePlayer({
             </ControlButton>
           )}
           {atLive ? (
-            <span className="ml-1 flex h-7 items-center gap-1.5 rounded-full bg-live px-2.5 text-xs font-black tracking-wide">
+            <span className="ml-1 flex h-7 items-center gap-1.5 rounded-full bg-live px-2.5 text-xs font-black tracking-wide @max-[10rem]:hidden">
               <Radio className="size-3.5" />
-              <span className="@max-[13rem]:sr-only">{t("player.live")}</span>
+              <span className="@max-[20.5rem]:sr-only">{t("player.live")}</span>
             </span>
           ) : (
             <button
@@ -523,7 +552,7 @@ export function LivePlayer({
             </button>
           )}
           <span
-            className="ml-1 min-w-0 truncate text-xs font-bold text-white/85"
+            className="ml-1 min-w-0 truncate text-xs font-bold text-white/85 @max-[13rem]:sr-only"
             data-testid="live-latency"
           >
             {latencyText}
@@ -558,7 +587,7 @@ export function LivePlayer({
               title={t("player.lowLatencyToggle")}
               onClick={() => setTransport(transport === "webrtc" ? "hls" : "webrtc")}
               className={cn(
-                "flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-black whitespace-nowrap @max-[18rem]:hidden",
+                "flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-black whitespace-nowrap @max-[20.5rem]:hidden",
                 transport === "webrtc" ? "bg-lime text-[#17122b]" : "bg-white/15 hover:bg-white/25",
               )}
             >

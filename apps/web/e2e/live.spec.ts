@@ -218,6 +218,54 @@ test("a stream on air plays in a lower quality the viewer picks, and nothing mov
   await viewer.context().close();
 });
 
+test("a quality that is away for a moment stays the viewer's choice", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me, { lowLatency: false });
+  await goLiveFromBrowser(page, request, me, stream);
+
+  const watcher = await createAccount(request, "watcher");
+  const viewer = await browserOf(browser, testInfo, watcher);
+  const player = viewer.getByTestId("live-player");
+  const settings = player.getByRole("button", { name: "設定" });
+  await expect(async () => {
+    await viewer.goto(`/live/${stream.shortId}`);
+    await expect(settings).toBeVisible();
+  }).toPass({ timeout: 90_000 });
+  const pictureHeight = () =>
+    player.locator("video").evaluate((video: HTMLVideoElement) => video.videoHeight);
+  await player.hover();
+  await settings.click();
+  await viewer.getByRole("menuitem", { name: "画質" }).click();
+  await viewer.getByRole("menuitemradio", { name: "240p" }).click();
+  await expect.poll(pictureHeight).toBe(240);
+  const place = await settings.boundingBox();
+
+  // Whoever makes the lower qualities begins again: for some seconds the server has none of 240p.
+  const away = /\/live\/hls\/.*\/240p\//;
+  await viewer.route(away, (route) => route.fulfill({ status: 404 }));
+  // The picture goes on in another quality, and the control says what was chosen.
+  await expect.poll(pictureHeight).toBeGreaterThan(240);
+  await expect(player).toHaveAttribute("data-playing", "true");
+  await player.hover();
+  expect(await settings.boundingBox()).toEqual(place);
+  await settings.click();
+  await expect(viewer.getByRole("menuitem", { name: "画質" })).toContainText("240p");
+  await viewer.keyboard.press("Escape");
+  await viewer.unroute(away);
+
+  await expect.poll(pictureHeight).toBe(240);
+  await expect(player).toHaveAttribute("data-quality", "240");
+  await expect(player).toHaveAttribute("data-playing", "true");
+
+  await endStream(page);
+  await viewer.context().close();
+});
+
 test("a new stream opens on the camera's picture and is made when it goes on air", async ({
   page,
   request,

@@ -443,6 +443,19 @@ test("a stream in a frame says when it starts, plays while it is on air, and say
     await expect(stage(frame)).toHaveAttribute("data-state", "live");
     await expect(frame.getByText("LIVE")).toBeVisible();
     await shot(viewer, "live-before");
+    // Nothing else lies over the middle of the play button, however small the frame.
+    const resize = (width: number, height: number) =>
+      viewer.locator("iframe").evaluate(
+        (element: HTMLIFrameElement, size) => {
+          element.width = String(size.width);
+          element.height = String(size.height);
+        },
+        { width, height },
+      );
+    await resize(160, 90);
+    await shot(viewer, "live-before-160");
+    await frame.locator("#play").click({ trial: true });
+    await resize(640, 360);
     await pressPlay(frame);
     await plays(frame);
     await shot(viewer, "live-playing");
@@ -461,23 +474,23 @@ test("a stream in a frame says when it starts, plays while it is on air, and say
     }).toPass({ timeout: 90_000 });
     // Every control that shows stays in the picture, also in a small frame.
     for (const [width, height] of [
+      [160, 90],
       [200, 113],
       [280, 158],
       [320, 180],
     ] as const) {
-      await viewer.locator("iframe").evaluate(
-        (element: HTMLIFrameElement, size) => {
-          element.width = String(size.width);
-          element.height = String(size.height);
-        },
-        { width, height },
-      );
+      await resize(width, height);
       await player.hover();
       await expect(player.getByRole("button", { name: "全画面" })).toBeInViewport({ ratio: 1 });
       for (const button of await player.getByRole("button").filter({ visible: true }).all())
         await expect(button).toBeInViewport({ ratio: 1 });
       await shot(viewer, `live-${width}`);
     }
+    // The delay can be read, not only its first letter.
+    const cut = await player
+      .getByTestId("live-latency")
+      .evaluate((text) => text.scrollWidth - text.clientWidth);
+    check(cut).toBeLessThanOrEqual(0);
     await settings.click();
     await frame.getByRole("menuitem", { name: "画質" }).click();
     await shot(viewer, "live-small-quality");

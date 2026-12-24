@@ -4,11 +4,11 @@
 //! When an encoder connects, the job `live.ladder` (media role) is queued. It
 //! reads the stream from the media server, makes the qualities of
 //! `TOKULY_LIVE_LADDER` that are smaller than the stream's picture
-//! ([`rungs`]; nothing is enlarged) with one ffmpeg, and publishes each to the
-//! path `ladder/<short_id>/<height>p` of the same media server. Players get
-//! them with the source in one playlist ([`crate::hls`]). They are pictures
-//! only: the sound is the source's in every quality, so it does not change
-//! with the picture.
+//! ([`rungs`]; nothing is enlarged) and publishes each to the path
+//! `ladder/<short_id>/<height>p` of the same media server. Players get them
+//! with the source in one playlist ([`crate::hls`]). They are pictures only:
+//! the sound is the source's in every quality, so it does not change with the
+//! picture.
 //!
 //! The stream itself, `live/<short_id>`, is not touched: its recording, and
 //! with it rewinding, clips and the archive, and WebRTC playback have the
@@ -26,8 +26,9 @@
 //! `TOKULY_LIVE_LADDER_STREAMS` is how many runs a media worker does at once.
 //! The job of a further stream waits in the queue, and its viewers have the
 //! source alone until it is its turn.
-use std::time::Duration;
+use std::{convert::Infallible, time::Duration};
 
+use futures::{StreamExt, stream::FuturesUnordered};
 use tokio::time::Instant;
 use tokuly_core::{
     jobs::{self, EnqueueOptions},
@@ -40,11 +41,14 @@ use crate::{
     Live,
     config::Quality,
     events::{Ladder, LadderJob},
-    streams,
+    streams::{self, StreamRow},
 };
 
-/// How often a run says that it is alive, and looks at the stream.
+/// How often a run says that it is alive.
 const RENEW_EVERY: Duration = Duration::from_secs(10);
+/// How often a run looks whether the picture has grown: a browser's does so in
+/// steps over its first half minute.
+const LOOK_EVERY: Duration = Duration::from_secs(2);
 /// A run not heard of for this long is taken for dead.
 const LAPSES_SECONDS: i64 = 30;
 /// When to look again at a stream that is no larger than the smallest quality.
@@ -88,17 +92,6 @@ fn rungs(qualities: &[Quality], (width, height): (u32, u32)) -> Vec<(Quality, u3
             (*quality, scaled(width), scaled(height))
         })
         .collect()
-}
-
-/// Why ffmpeg was stopped or stopped.
-enum Outcome {
-    /// The source ended.
-    Ended,
-    /// The picture has grown: there is room for more qualities.
-    Grown,
-    /// The run lost the stream.
-    LetGo,
-    Broke(AppError),
 }
 
 impl Live {
@@ -181,88 +174,88 @@ impl Live {
         Ok(renewed.rows_affected() == 1)
     }
 
-    /// Keeps ffmpeg at the stream. Returns when to look again when the stream
-    /// has no smaller quality yet, `None` when there is nothing left to do.
+    /// Has every quality made that the stream's picture has room for. Returns
+    /// when to look again when it has no smaller quality yet, `None` when
+    /// there is nothing left to do.
+    ///
+    /// A picture that grows gets the qualities it now has room for beside
+    /// those it has, each time from an ffmpeg of their own: whoever watches one
+    /// that is being made is not cut off.
     async fn follow(&self, stream_id: Uuid, run: Uuid, qualities: &[Quality]) -> AppResult<Option<Duration>> {
         let Some(stream) = streams::find_by_id(&self.core, stream_id).await? else { return Ok(None) };
         let path = stream.media_path();
-        let rtmp = self.cfg.internal_rtmp_url();
-        let source = format!("{rtmp}/{path}?token={run}");
-        let ffmpeg = self.media.ffmpeg();
         // The largest picture seen: what is made for it fits a smaller one too.
         let mut size = (0, 0);
-        let mut pause = PAUSE;
-        while self.renew_ladder(stream_id, run).await? {
-            let Some(seen) = self.media_path(&path).await?.filter(|path| path.online) else {
-                // Away for a moment; when it stays away the reconciler says so.
-                tokio::time::sleep(PAUSE).await;
-                continue;
-            };
-            size = larger(size, seen.size.unwrap_or_default());
-            let wanted = rungs(qualities, size);
-            if wanted.is_empty() {
-                return Ok(Some(LOOK_AGAIN));
+        let mut made: Vec<Quality> = Vec::new();
+        let mut making = FuturesUnordered::new();
+        let mut renewed = Instant::now();
+        if !self.renew_ladder(stream_id, run).await? {
+            return Ok(None);
+        }
+        loop {
+            // A media server that does not answer now has not grown the picture either.
+            if let Some(seen) = self.media_path(&path).await.ok().flatten().filter(|path| path.online) {
+                size = larger(size, seen.size.unwrap_or_default());
+                let mut new = rungs(qualities, size);
+                new.retain(|(quality, ..)| !made.contains(quality));
+                if made.is_empty() && new.is_empty() {
+                    return Ok(Some(LOOK_AGAIN));
+                }
+                if !new.is_empty() {
+                    made.extend(new.iter().map(|(quality, ..)| *quality));
+                    making.push(self.keep_making(&stream, run, new));
+                }
             }
-            let outputs: Vec<LiveRung> = wanted
-                .iter()
-                .map(|(quality, width, height)| LiveRung {
-                    width: *width,
-                    height: *height,
-                    max_bitrate_kbps: quality.max_kbps,
-                    url: format!("{rtmp}/{}?token={run}", quality_path(&stream.short_id, &quality_name(*quality))),
-                })
-                .collect();
+            tokio::select! {
+                () = tokio::time::sleep(LOOK_EVERY) => {}
+                Some(never) = making.next() => match never {},
+            }
+            if renewed.elapsed() >= RENEW_EVERY {
+                renewed = Instant::now();
+                if !self.renew_ladder(stream_id, run).await? {
+                    return Ok(None);
+                }
+            }
+        }
+    }
+
+    /// Keeps one ffmpeg at the stream that makes `rungs`, until it is dropped.
+    async fn keep_making(&self, stream: &StreamRow, run: Uuid, rungs: Vec<(Quality, u32, u32)>) -> Infallible {
+        let path = stream.media_path();
+        let rtmp = self.cfg.internal_rtmp_url();
+        let source = format!("{rtmp}/{path}?token={run}");
+        let outputs: Vec<LiveRung> = rungs
+            .into_iter()
+            .map(|(quality, width, height)| LiveRung {
+                width,
+                height,
+                max_bitrate_kbps: quality.max_kbps,
+                url: format!("{rtmp}/{}?token={run}", quality_path(&stream.short_id, &quality_name(quality))),
+            })
+            .collect();
+        let limit = Duration::from_secs(self.cfg.max_hours.max(1) as u64 * 3600);
+        let online = async || self.media_path(&path).await.map(|path| path.is_some_and(|path| path.online));
+        let mut pause = PAUSE;
+        loop {
+            // Away for a moment; when it stays away the reconciler says so.
+            while !online().await.unwrap_or(false) {
+                tokio::time::sleep(PAUSE).await;
+            }
             let began = Instant::now();
-            let limit = Duration::from_secs(self.cfg.max_hours.max(1) as u64 * 3600);
-            let outcome = tokio::select! {
-                encoded = ffmpeg.encode_live(&source, &outputs, limit) => match encoded {
-                    Ok(()) => Outcome::Ended,
-                    Err(error) => Outcome::Broke(error),
-                },
-                watched = self.watch_ladder(stream_id, run, &path, size, qualities) => watched?,
-            };
+            let encoded = self.media.ffmpeg().encode_live(&source, &outputs, limit).await;
             if began.elapsed() >= GOOD_RUN {
                 pause = PAUSE;
             }
-            match outcome {
-                Outcome::LetGo => return Ok(None),
-                Outcome::Grown => continue,
-                // Reconnected, or gone: the next look says which.
-                Outcome::Ended => {}
-                // An encoder that leaves can cut ffmpeg off in the middle of a picture.
-                Outcome::Broke(_) if matches!(self.media_path(&path).await, Ok(seen) if !seen.as_ref().is_some_and(|path| path.online)) =>
-                    {}
-                Outcome::Broke(error) => {
-                    // Its addresses carry the run's ID.
-                    let error = format!("{error:?}").replace(&run.to_string(), "…");
-                    tracing::warn!(%stream_id, error, "the lower qualities of a stream broke off: trying again");
-                }
+            // An encoder that leaves can cut ffmpeg off in the middle of a picture.
+            if let Err(error) = encoded
+                && online().await.unwrap_or(true)
+            {
+                // Its addresses carry the run's ID.
+                let error = format!("{error:?}").replace(&run.to_string(), "…");
+                tracing::warn!(stream_id = %stream.id, error, "lower qualities of a stream broke off: trying again");
             }
             tokio::time::sleep(pause).await;
             pause = (pause * 2).min(LONGEST_PAUSE);
-        }
-        Ok(None)
-    }
-
-    /// Renews the claim while ffmpeg works, until it has to stop.
-    async fn watch_ladder(
-        &self,
-        stream_id: Uuid,
-        run: Uuid,
-        path: &str,
-        size: (u32, u32),
-        qualities: &[Quality],
-    ) -> AppResult<Outcome> {
-        loop {
-            tokio::time::sleep(RENEW_EVERY).await;
-            if !self.renew_ladder(stream_id, run).await? {
-                return Ok(Outcome::LetGo);
-            }
-            // A media server that does not answer now has not grown the picture either.
-            let seen = self.media_path(path).await.ok().flatten().and_then(|path| path.size).unwrap_or_default();
-            if rungs(qualities, larger(size, seen)).len() > rungs(qualities, size).len() {
-                return Ok(Outcome::Grown);
-            }
         }
     }
 
