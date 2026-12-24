@@ -7,8 +7,10 @@
 #              during the review is not merged unseen)
 #     --merge  a merge commit (for fix PRs into a feature branch)
 #     --allow-revert  the PR means to put files back to an older content of main
-# Fails without touching anything when the PR conflicts, moved since it was read, or has a check that
-# failed; checks still running are not waited for.
+# Fails without touching anything when the PR conflicts, moved since it was read, has a check that
+# failed, or leaves a section of the description's template empty (what was checked, which libraries
+# and standards were looked at, how the rules were kept: docs/agents/rules.md#rules-are-kept); checks
+# still running are not waited for.
 set -euo pipefail
 pr=$1; shift; method=squash; reviewed=; allow_revert=
 while [ $# -gt 0 ]; do
@@ -34,6 +36,13 @@ read -r state draft mergeable head branch fork < <(gh pr view "$pr" --repo "$rep
 if [ -n "$reviewed" ] && [ "${head#"$reviewed"}" = "$head" ]; then
   echo "#$pr moved to ${head:0:8} since the review of ${reviewed:0:8}: look at the new commits first; nothing was changed" >&2
   exit 1
+fi
+# The description says how the rules were kept; one that does not is not merged. Outside people's and
+# bots' pull requests are read by a maintainer instead (CONTRIBUTING.md).
+here=$(dirname "$(readlink -f "$0")")
+if [ "$fork" != true ] && [ "$(gh pr view "$pr" --repo "$repo" --json author --jq .author.is_bot)" != true ]; then
+  gh pr view "$pr" --repo "$repo" --json body --jq .body | "$here/../ci/pr-body.sh" >&2 || {
+    echo "#$pr: fill them in (gh pr edit $pr --body-file …) with what is true, then merge; nothing was changed" >&2; exit 1; }
 fi
 [ "$draft" = true ] && gh pr ready "$pr" --repo "$repo" >/dev/null
 for _ in 1 2 3 4 5; do   # GitHub computes mergeability lazily

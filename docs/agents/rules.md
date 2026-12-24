@@ -24,6 +24,29 @@ This rule comes before every other rule and every requirement in this repository
 - A brief, a review and a pull request apply it: a reviewer rejects a workaround, and a delegate that finds the
   design in the way rebuilds it and says so in its pull request.
 
+## Rules are kept
+
+A rule in this repository is kept every time, by every agent. Keeping them comes before speed and before the
+cost of a longer brief or a longer context: a brief that grows by the rules' full text is the price, and it is paid.
+
+- **Every brief begins with the rules themselves**, whole: the output of `tools/agent/brief.sh <linux|mac>`
+  (this file, [`delegate-brief.md`](delegate-brief.md) and the environment's section), never a link to them and
+  never a summary. The task follows, with what that task needs of them named again: the libraries and standards
+  to look at, the places the rule reaches.
+- **The lead keeps them first**: it reads this file, [`process.md`](process.md) and
+  [`delegate-brief.md`](delegate-brief.md) again whenever its context was summarised and before it writes a
+  design, and what binds a delegate binds a design the lead writes (the search for libraries and standards
+  above all).
+- **A pull request says how they were kept**, in the sections of its template (what was checked, the libraries
+  and standards looked at, the rules kept). `tools/agent/merge-pr.sh` refuses one that leaves a section empty,
+  and whoever reads a pull request checks that what the sections say is true
+  ([`review.md`](review.md#what-to-look-for-in-this-order)).
+- **A rule that cannot be kept is changed, not skipped**: say which rule and why to the lead, and the lead to
+  the owner; until the rule's file says otherwise, the rule holds. A rule nobody can check by a tool or a
+  section of the pull request gets one.
+- Reason: a rule that is followed when remembered is not a rule. Work that skipped one comes back as findings
+  and costs more than the tokens the rules' text takes.
+
 ## Where the other rules are
 
 | Topic | File |
@@ -48,9 +71,12 @@ This rule comes before every other rule and every requirement in this repository
   ones removed or added. What still needs the owner first is what cannot be taken back: releases, money, and deleting what people
   entered for a feature that stays. Dropping the data of a requirement that was removed needs no asking.
 - Before writing something that is not specific to Tokuly (parsing, previews, gestures, media handling, model
-  serving, queues, editors, protocols), look for an open-source library or tool that already does it, and use
-  it when its licence, upkeep and size fit (`backend/deny.toml` and the licence checks decide). Say in the pull
-  request what was looked at and why it was taken or not; code of our own is the answer only when nothing fits.
+  serving, queues, editors, protocols), look for an open-source library or tool that already does it, and for
+  the RFC or published standard that already says how it is done, and use them when licence, upkeep and size
+  fit (`backend/deny.toml` and the licence checks decide): following a standard is less work than a design of
+  our own and other products already speak it. The search comes before the design, the lead's included. Say in
+  the pull request what was looked at and why it was taken or not; code of our own is the answer only when
+  nothing fits.
   The same holds for code that exists: a hand-written piece that a well-kept library does better is replaced
   by it when someone works there.
 - The SDKs in `sdk/` are brought up to date only when the owner asks for it: a change to `proto/` leaves `sdk/`

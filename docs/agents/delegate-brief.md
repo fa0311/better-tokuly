@@ -1,9 +1,10 @@
 # What every delegated agent is told
 
-Put this, the issue and the decisions already made in the brief, and keep the brief short. Copy the first rule
-and the delegate section of the environment's file (on Linux,
-[`environments/linux.md`](environments/linux.md#every-agent-on-this-box)) into the brief word for word: a link
-is not enough, agents forget it.
+Every brief begins with the whole output of `tools/agent/brief.sh <linux|mac>`: [`rules.md`](rules.md), this
+file and the environment's section, word for word ([`rules.md`](rules.md#rules-are-kept)). A link is not enough
+and neither is a summary: agents keep what stands in their own brief. After it come the issue, what the lead
+found in the code, the decisions already made, and the points of this list that the task meets most, named
+again with their specifics (which libraries and standards to look at, which places the rule reaches).
 
 - **Foreground only, never end your turn before the report**: never `run_in_background`; nothing wakes you
   after your turn ends. Split anything longer than ten minutes into calls of at most 600000 ms; to wait for
@@ -38,9 +39,11 @@ is not enough, agents forget it.
   changed checksum. Add a new file in the domain's band
   ([`database.md`](../develop/backend/database.md#after-a-release)).
 - **Web and mobile in the same pull request** as the backend change they need.
-- **Libraries first**, however thin the feature
-  ([`docs/develop/backend/domain.md`](../develop/backend/domain.md)): name the search and the reason in the
-  pull request when you write it yourself.
+- **Libraries and standards first**, however thin the feature ([`rules.md`](rules.md#talking-to-the-owner),
+  [`docs/develop/backend/domain.md`](../develop/backend/domain.md)): before you design or write a part that is
+  not specific to Tokuly, search for the maintained library or tool and for the RFC or published standard that
+  covers it, and take them when they fit. The pull request's "Libraries and standards looked at" names what
+  you searched and why each was taken or not, also when you found nothing.
 - **Fixing a bug**: look for the same pattern elsewhere and fix it there too, or list where. Client state built
   from a snapshot plus realtime pushes follows
   [`docs/domains/realtime.md`](../domains/realtime.md#client-contract); extend the contract rather than patching
@@ -66,7 +69,8 @@ is not enough, agents forget it.
   what a person can do and see there (actions, menu entries, loading, empty, error and offline states), and
   put the list in the pull request, each line done or with its reason. A thinner copy is a gap, not a port.
 - **Pull request**: with `agent:*` and area labels, as [`CONTRIBUTING.md`](../../CONTRIBUTING.md#pull-requests)
-  says. Small issues of your area share one (a section and `Closes #n` each). When your checks pass, merge it
+  says, and with every section of the template filled with what is true (what you checked, the libraries and
+  standards looked at, the rules kept): `merge-pr.sh` refuses it otherwise. Small issues of your area share one (a section and `Closes #n` each). When your checks pass, merge it
   yourself with `tools/agent/merge-pr.sh`, unless it changes a decision in a risky area (the server's rules for who
   sees what, sign-in and permission checks, money, a migration that rewrites or removes stored rows; a screen
   that only draws what those rules answer is not one): that one stands alone, says that it waits for a read, and is merged by whoever reads it
