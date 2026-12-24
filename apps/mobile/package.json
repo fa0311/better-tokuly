@@ -115,6 +115,7 @@
     "react-dom": "catalog:",
     "react-i18next": "catalog:",
     "react-native": "0.88.2",
+    "react-native-android-widget": "0.26.1",
     "react-native-calendars": "1.1314.0",
     "react-native-callkeep": "4.6.1",
     "react-native-css-interop": "0.2.7",

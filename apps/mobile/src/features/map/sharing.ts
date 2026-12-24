@@ -171,8 +171,26 @@ async function tellServerStopped(userId: string, account: Api): Promise<boolean>
 }
 
 /** Whether this device shares right now: the account said yes, the OS allows it, and it is not leaving. */
-function sharesNow({ choice, access, leaving }: SharingStore): boolean {
+function sharesNow({
+  choice,
+  access,
+  leaving,
+}: Pick<SharingStore, "choice" | "access" | "leaving">): boolean {
   return choice === "on" && access?.foreground === "granted" && access.servicesEnabled && !leaving;
+}
+
+/** Whether the account shares from this device, for what follows it; `null` while that is not known. */
+export function sharesHere(state: SharingStore): boolean | null {
+  return state.loaded && state.access && !state.leaving ? sharesNow(state) : null;
+}
+
+/** The same for `userId` when nothing may be on screen: from what the device keeps where the store does not say. */
+export async function sharesFromHere(userId: string): Promise<boolean> {
+  const state = useSharing.getState();
+  const known = state.userId === userId ? sharesHere(state) : null;
+  if (known !== null) return known;
+  const [choice, access] = await Promise.all([readSecure(choiceKey(userId)), readLocationAccess()]);
+  return sharesNow({ choice: choice === "on" ? "on" : null, access, leaving: false });
 }
 
 /** The account that shares from this device right now, or `null`. */

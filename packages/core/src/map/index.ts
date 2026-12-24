@@ -43,7 +43,7 @@ export {
   PRECISE_ENOUGH_METERS,
 } from "./bump";
 export { type GhostClient, liftSharingDefault } from "./consent";
-export { friendPinTold, mapFriendsQuery } from "./friends";
+export { friendPinTold, mapFriendsQuery, readFriends } from "./friends";
 export { gatheringEnded, gatheringsQuery, gatheringTold } from "./gatherings";
 export type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "./geojson";
 export {
@@ -56,6 +56,7 @@ export {
   ghostRows,
   nextGhostEnd,
 } from "./ghost";
+export { distanceBetween, friendsAtAGlance, type Glance } from "./glance";
 export { hereOnMap } from "./here";
 export { mapKeys } from "./keys";
 export {
@@ -96,6 +97,7 @@ export {
   type MapWords,
   tripDestinationName,
 } from "./news";
+export { type PlaceWords, placeText, placeWords } from "./place-text";
 export {
   type OnTheMapChoice,
   onTheMapChoice,

@@ -44,7 +44,9 @@ export const words: MapWords = {
   nameOf: (user) => nameOf({ user }),
 };
 
-const useAllFriends = () => useQuery(mapFriendsQuery(friendClient));
+/** Every friend of the account, as the map reads them. */
+export const useAllFriends = (enabled = true) =>
+  useQuery({ ...mapFriendsQuery(friendClient), enabled });
 
 /** Whether the friends have been read: until then nobody is known not to be one. */
 export const useFriendsKnown = (): boolean => useAllFriends().data !== undefined;

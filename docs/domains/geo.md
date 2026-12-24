@@ -49,6 +49,9 @@ their ghost rule.
   ones through `@tokuly/core/map` (`sosTold`: a pushed one shows from what was pushed, without a second request) and
   give an SOS the first place: its own line on the map, a pin that is never stacked and says nothing else. Its push
   opens `/map?sos=<id>`.
+- On Android a home-screen widget shows up to four friends as the map draws them (favourites first, then the closest),
+  and nobody while the viewer does not share from the phone; a tap opens the friend on the map
+  ([`apps/mobile/README.md`](../../apps/mobile/README.md#the-home-screen-widget)).
 - The map's address names what it opens on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`,
   `?reel=<user id>` (what a friend, or oneself, did lately, played), `?group=<conversation id>` (the viewer's friends
   in a group chat: the list of them, with the map around those who have a pin; nothing is said of its other members), `?post=<kind>:<id>` (something posted, where it happened; the address

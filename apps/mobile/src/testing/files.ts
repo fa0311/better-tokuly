@@ -62,6 +62,9 @@ class File {
   async text() {
     return files.get(this.path) ?? "";
   }
+  textSync() {
+    return files.get(this.path) ?? "";
+  }
   writeSync(text: string) {
     files.set(this.path, text);
   }

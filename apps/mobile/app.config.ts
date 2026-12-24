@@ -123,9 +123,14 @@ const withDensityKept: ConfigPlugin = (config) =>
     return config;
   });
 
+/** What the launcher's picker says of the home-screen widget, in the phone's language. */
+const { withWidgetWords } = require("./scripts/widget-words.js") as {
+  withWidgetWords: ConfigPlugin;
+};
+
 /** What the build needs beyond the plugins' own work. */
 const withBuildFixes: ConfigPlugin = (config) =>
-  withOpenSsl(withDensityKept(withLegacyBluetooth(config)));
+  withWidgetWords(withOpenSsl(withDensityKept(withLegacyBluetooth(config))));
 
 /**
  * The native projects are generated (`expo prebuild`, Continuous Native
@@ -306,6 +311,28 @@ export default ({ config }: ConfigContext): ExpoConfig =>
             singleShareMimeTypes: ["text/plain", "image/*", "video/*", "audio/*", "application/*"],
             multipleShareMimeTypes: ["image/*", "video/*"],
           },
+        },
+      ],
+      // The friends on the map as a home-screen widget (`src/features/widget`).
+      [
+        "react-native-android-widget",
+        {
+          widgets: [
+            {
+              name: "Friends",
+              label: "@string/friends_widget_title",
+              description: "@string/friends_widget_words",
+              // Three cells by one at the least: a face, a name and a place.
+              minWidth: "180dp",
+              minHeight: "40dp",
+              targetCellWidth: 4,
+              targetCellHeight: 2,
+              resizeMode: "horizontal|vertical",
+              previewImage: "./assets/widget-preview-en.png",
+              // The least Android allows.
+              updatePeriodMillis: 30 * 60_000,
+            },
+          ],
         },
       ],
       [

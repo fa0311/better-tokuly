@@ -157,7 +157,9 @@ export function decodePolyline(encoded: string): [number, number][] {
 
 /** Order for the friend list: nearest first, people without a known distance last. */
 export function byDistance<T extends { distance: number | null }>(a: T, b: T): number {
-  return (a.distance ?? Number.POSITIVE_INFINITY) - (b.distance ?? Number.POSITIVE_INFINITY);
+  if (a.distance === null || b.distance === null)
+    return Number(a.distance === null) - Number(b.distance === null);
+  return a.distance - b.distance;
 }
 
 /** Distance between me and a pin, only when it means something (a precise pin). */
