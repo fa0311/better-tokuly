@@ -85,9 +85,8 @@ service ConversationService {
   // conversation, the owner and admins of a group. Adds a line all members
   // see (DISAPPEARING_CHANGED) and holds for what is sent from then on: a
   // message keeps the time it was sent with. Turning it on needs everyone
-  // else here to allow it (`PrivacySettings.disappearing_messages_from`, and
-  // the rules for minors); the refusal does not say who does not. Turning it
-  // off is always possible.
+  // else here to allow it (`PrivacySettings.disappearing_messages_from`); the
+  // refusal does not say who does not. Turning it off is always possible.
   // Errors: CONVERSATION_NOT_FOUND, NOT_IN_SECRET_TALK, REQUEST_PENDING,
   // CONVERSATION_READ_ONLY, NOT_ALLOWED, DISAPPEARING_TIME_INVALID,
   // DISAPPEARING_NOT_ALLOWED.

@@ -11,7 +11,7 @@ import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { useFriends } from "#/features/friends/data";
 import { useTheme } from "#/lib/theme";
-import { type dev, localized, useUnshareable } from "./api";
+import { type dev, localized } from "./api";
 import { useArmed } from "./armed";
 import { AppIcon } from "./parts";
 
@@ -129,10 +129,7 @@ export function ConsentSheet({
   );
 }
 
-/**
- * The person picks up to `max` friends; only those are handed to the mini
- * app. Friends who cannot be (minors) are listed, but not offered.
- */
+/** The person picks up to `max` friends; only those are handed to the mini app. */
 export function FriendsSheet({
   visible,
   miniAppName,
@@ -159,10 +156,6 @@ export function FriendsSheet({
   const friends = useFriends(query.trim());
   const people = (friends.data?.friends ?? []).flatMap((friend) =>
     friend.user ? [friend.user] : [],
-  );
-  const unshareable = useUnshareable(
-    people.map((user) => user.id),
-    visible,
   );
   const full = picked.length >= max;
   const toggle = (user: common.UserSummary) =>
@@ -208,8 +201,6 @@ export function FriendsSheet({
         ) : (
           people.map((user) => {
             const selected = picked.some((other) => other.id === user.id);
-            const held = unshareable.data?.has(user.id) ?? false;
-            const disabled = held || (!selected && full);
             return (
               <UserRow
                 key={user.id}
@@ -218,8 +209,7 @@ export function FriendsSheet({
                 size="sm"
                 choice="checkbox"
                 selected={selected}
-                disabled={disabled}
-                note={held ? t("miniApps.friends.unavailable") : undefined}
+                disabled={!selected && full}
                 onPress={() => toggle(user)}
               >
                 {selected && <Check size={20} color={colors.brand} />}

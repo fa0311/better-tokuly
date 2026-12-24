@@ -46,7 +46,7 @@ const ORIGIN = "https://warikan.example";
 const CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const ME = { id: "me", handle: "me", displayName: "わたし" };
 const YUI = { id: "yui", handle: "yui", displayName: "ゆい" };
-const KID = { id: "kid", handle: "kid", displayName: "こども" };
+const REN = { id: "ren", handle: "ren", displayName: "れん" };
 
 const MINI_APP = create(dev.MiniAppSchema, {
   appId: "0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b",
@@ -86,8 +86,7 @@ function signIn({
         avatarUrl: "",
       })),
     })),
-    checkMiniAppFriends: async () => ({ unshareableUserIds: [KID.id] }),
-    listFriends: async () => ({ friends: [{ user: YUI }, { user: KID }] }),
+    listFriends: async () => ({ friends: [{ user: YUI }, { user: REN }] }),
     getConversation: async () => ({
       conversation: create(chat.ConversationSchema, {
         id: "c1",
@@ -375,12 +374,11 @@ describe("MiniAppScreen", () => {
     expect(answerTo("2")?.error?.code).toBe("BUSY");
   });
 
-  it("offers friends who may be handed over, and hands over only those picked", async () => {
+  it("hands over only the friends picked", async () => {
     const sent = signIn({ granted: ["profile", "friends"] });
     await open();
     await ask("1", { method: "pickFriends", max: 3 });
-    expect(await screen.findByText("このともだちはミニアプリにわたせないよ")).toBeOnTheScreen();
-    expect(screen.getByTestId("mini-app-friend-kid")).toBeDisabled();
+    expect(await screen.findByTestId("mini-app-friend-ren")).toBeOnTheScreen();
     await act(() => fireEvent.press(screen.getByTestId("mini-app-friend-yui")));
     await pressArmed("mini-app-give");
     await waitFor(() => expect(answerTo("1")).toBeDefined());
