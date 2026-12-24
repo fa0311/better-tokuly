@@ -44,7 +44,7 @@ pictures and videos as media assets.
   | Step | Makes | Then |
   |---|---|---|
   | first | one rung (720p, or the source's own size if that is smaller), the sound, the poster in its final size, the storyboard, whose frames screening looks at, a master playlist with that rung | screening where it comes first, then `PLAYABLE` |
-  | second | the other rungs, AV1, the preview, the MP4, the loudness, and last the master playlist with everything | `READY` |
+  | second | the other rungs, the preview, the MP4, the loudness, and last the master playlist with everything | `READY` |
 
   `PLAYABLE` is shown and used like `READY`; `READY` says that nothing more comes. The second step only adds: it writes
   no object of the first again but the master playlist. A failure clears nothing and is tried again; after the last try
@@ -68,7 +68,7 @@ pictures and videos as media assets.
   (`DAILY_TRANSCODE_LIMIT_EXCEEDED`); media the server makes itself (live
   archives, clips) is not booked.
 - **Video encoding** is decided in one module (`crates/media/src/process/encode.rs`) for every video the
-  server encodes: the ladder of an upload, its AV1 rendition, the cut of a live clip. At its start the media
+  server encodes: the ladder of an upload, its AV1 ladder, the cut of a live clip. At its start the media
   role (`tokuly media`) tries the hardware encoders its ffmpeg lists with a trial encode (NVENC, then Quick Sync, then VAAPI) and
   uses the first that works; without one, or with `TOKULY_MEDIA_VIDEO_ENCODER=cpu`, libx264 encodes. The
   output is the same either way: the same rungs, H.264 High, a keyframe on every segment boundary.
@@ -82,13 +82,28 @@ pictures and videos as media assets.
   cannot: AV1 on a card without an AV1 encoder (libsvtav1), and frames smaller than 146 × 50. One job holds
   at most its share of the sessions (all of them divided by `TOKULY_MEDIA_VIDEO_CONCURRENCY`), so jobs side by
   side never wait for each other; a ladder with more rungs is encoded in passes. ([Hardware](../operate/hardware.md#video-encoding) has the setup and the metrics.)
+- **AV1 for large videos.** A video whose best rendition is above 1080p (`TOKULY_MEDIA_AV1_ABOVE`) also gets every
+  rung in AV1, for about 60% of the bytes (`TOKULY_MEDIA_AV1`, on by default). H.264 stays, first in the master playlist: a player picks by the
+  `CODECS` of each variant, and nothing asks what device it is. Every rung, not only the large ones, because players
+  choose a codec when they start and keep to it: hls.js never leaves the codec it began with, so AV1 above 1080p alone would never
+  be played, or would leave nothing smaller to fall back to. The web's quality menu lists a size once, in the codec
+  that plays. The AV1 ladder never holds up a video: it is made after `READY`, as a remake.
+- **Remaking a video** (`crates/media/src/remake.rs`): its AV1 ladder, or all its renditions when an operator asks
+  (`tokuly reprocess`) and they are of an older ladder (`media_assets.ladder_version`; raise
+  `process::ladder::VERSION` when the ladder changes). What waits is on the row (`remake_since`), and takes its turn
+  behind every upload, at most `TOKULY_MEDIA_LONG_TRANSCODES` at once. One that runs stops, and starts over later, when an
+  upload has waited for a transcoder for ten seconds; that costs none of its three tries. The asset stays `READY`, no event
+  is sent, and the original, the poster, the storyboard, the screening, the holders, the quota and the budget of minutes
+  are not touched. New renditions lie in a directory of their own (`hls/<remake>/…`); then the master playlist, the MP4
+  and the preview are replaced at their addresses, each with one write. The renditions they replace go on answering for a day
+  (`media.old_renditions`). When it cannot be done the video keeps what it has, with an error in the log.
 - **The ladder** has the source's own size at the top, never more, and 1440p, 1080p, 720p, 480p, 360p and
   240p below it. Stories, shorts and the videos of notes, chats and moments go up to 1080p, long-form videos and
   live archives up to 2160p (1080p where the CPU encodes), avatar videos up to 480p; no rung is longer than 4096
   pixels, which is what decoders take. 60 frames a second are kept from 720p up, 2160p included: a player that cannot
   decode that rung skips it by its codec string. Quality is constant (`TOKULY_MEDIA_VIDEO_CRF`) under a ceiling
   (`TOKULY_MEDIA_VIDEO_MAX_KBPS` at 1080p). Settings apply to what is uploaded after them: existing videos keep
-  their renditions.
+  their renditions until they are remade.
 - **Where playback starts.** hls.js (the web) and the app's players choose the first segment by the screen and
   the connection, by one rule (`packages/core/src/media/playback.ts`): the web gives hls.js the throughput it
   measured last, or what the browser estimates; the app limits its player to what the screen shows, and to 1080p on
@@ -461,14 +476,14 @@ None. The domains that own the content notify about it.
 
 ### Caches and CDNs
 
-Keys in the media bucket never change their content, with one exception, but any can be
+Keys in the media bucket never change their content, but for the master playlist and what a remake replaces, but any can be
 **removed**, and a removed object must stop being served at once, so nothing
 is cached as immutable:
 
 | File | `Cache-Control` | Why |
 |---|---|---|
-| `hls/master.m3u8` | `public, no-cache` | the exception: it gains rungs once. Kept, but asked about before every use (an `ETag`, a 304), so nobody starts a video with the one-rung list after the others are there. Its address never changes |
-| everything else: a rung's own playlist, segments, the MP4, sprites, pictures | `public, max-age=300, s-maxage=0, must-revalidate` | written once; five minutes in a browser, asked about by a CDN, so that a removal counts |
+| `hls/master.m3u8` | `public, no-cache` | it gains rungs once, and changes with a remake. Kept, but asked about before every use (an `ETag`, a 304), so nobody starts a video with the one-rung list after the others are there. Its address never changes |
+| everything else: a rung's own playlist, segments, the MP4, sprites, pictures | `public, max-age=300, s-maxage=0, must-revalidate` | written once (a remake also replaces the MP4 and the preview, whole); five minutes in a browser, asked about by a CDN, so that a removal counts |
 
 A player that fetched the short list goes on playing its rung and finds the others the next time it loads the video.
 
@@ -497,7 +512,7 @@ and unattached lifetimes (`TOKULY_MEDIA_UNATTACHED_TTL_HOURS=0` switches
 collection off), per-account quotas, job concurrency, per-account transcode
 concurrency and daily minutes, the video encoder (`TOKULY_MEDIA_VIDEO_ENCODER`: `auto` or `cpu`), the GPU's
 encode sessions and the VAAPI device, the best resolutions, quality and bitrate ceiling of videos, the x264
-preset, AV1, the size and quality of photos, the longest long-form video, ffmpeg paths and scratch space, and where the cut-out runs
+preset, AV1 and the videos that get it, the size and quality of photos, the longest long-form video, ffmpeg paths and scratch space, and where the cut-out runs
 (`TOKULY_MEDIA_CUTOUT_DEVICE`: `gpu`, `cpu` or `off`), its ONNX Runtime library
 and the directory of its weights. Screening has the same three (`TOKULY_MEDIA_SCREENING_DEVICE`: `auto`, `gpu`, `cpu` or
 `off`, which switches all of it off) and its four thresholds, which the console can change. Defaults are in `tokuly.example.toml`.

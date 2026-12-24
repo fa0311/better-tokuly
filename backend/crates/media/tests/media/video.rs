@@ -405,18 +405,19 @@ async fn a_hardware_encoder_keeps_portrait_recordings_upright() {
 }
 
 #[tokio::test]
-async fn av1_rendition_is_added_when_enabled() {
+async fn av1_ladder_is_real_av1_beside_h264() {
     let encoders =
         tokio::process::Command::new("ffmpeg").args(["-hide_banner", "-encoders"]).output().await.expect("ffmpeg");
     if !String::from_utf8_lossy(&encoders.stdout).contains("libsvtav1") {
         eprintln!("skipped: this ffmpeg build has no libsvtav1");
         return;
     }
-    let h = start_with(MediaConfig { av1: true, ..Default::default() }).await;
+    let h = start_with(MediaConfig { av1_above: 0, ..Default::default() }).await;
     let alice = h.app.user("alice").await;
     let dir = fixture_dir();
-    let source = video(dir.path(), "small.mp4", VideoSpec { size: "320x240", seconds: 2, rate: 15, audio: true }).await;
+    let source = video(dir.path(), "small.mp4", VideoSpec { size: "320x240", seconds: 6, rate: 15, audio: true }).await;
     let uploaded = upload_video(&h, &alice, AssetPurpose::ASSET_PURPOSE_VIDEO, &source).await;
+    // The upload, and then its AV1 ladder.
     h.media.process_now(asset_id(&uploaded)).await.unwrap();
     let asset = h.get_asset(&alice, &uploaded.id).await.unwrap();
     assert_eq!(asset.status, AssetStatus::ASSET_STATUS_READY, "{}", asset.error);
@@ -426,13 +427,15 @@ async fn av1_rendition_is_added_when_enabled() {
     assert_eq!(renditions, vec![("240p", "h264"), ("240p-av1", "av1"), ("audio", "aac")]);
     let master = text(&h, &info.hls_url).await;
     let listed = variants(&master);
-    assert_eq!(
-        listed.iter().map(|(uri, _)| uri.as_str()).collect::<Vec<_>>(),
-        vec!["240p/index.m3u8", "240p-av1/index.m3u8"]
-    );
+    assert_eq!(listed.len(), 2, "{master}");
+    assert_eq!(listed[0].0, "240p/index.m3u8", "H.264, which everything plays, comes first");
     assert!(listed[1].1.contains("CODECS=\"av01.0.") && listed[1].1.contains("AUDIO=\"audio\""), "{}", listed[1].1);
-    let (init, _) = check_media_playlist(&h, &sibling(&info.hls_url, "240p-av1/index.m3u8")).await;
+    let av1 = sibling(&info.hls_url, &listed[1].0);
+    assert_eq!(av1, info.renditions[1].url);
+    let (init, segments) = check_media_playlist(&h, &av1).await;
     assert!(contains(&init, b"av01"), "the rendition really is AV1");
+    let (_, of_h264) = check_media_playlist(&h, &info.renditions[0].url).await;
+    assert_eq!((segments, of_h264), (2, 2), "cut at the same places");
 }
 
 #[tokio::test]

@@ -117,6 +117,9 @@ pub struct Progress {
     asset: AssetRow,
     /// Last reported percent and when it was reported.
     last: Mutex<(i32, Instant)>,
+    /// Of a job that makes room for uploads: the limits that say which could
+    /// start (`lifecycle::upload_waits`).
+    yields: Option<(i64, i64)>,
 }
 
 /// What the name of a job's scratch directory starts with; the asset's ID follows.
@@ -128,8 +131,17 @@ const SCRATCH_ABANDONED_AFTER_SECONDS: i64 = 600;
 const PROGRESS_MIN_INTERVAL: Duration = Duration::from_secs(1);
 
 impl Progress {
+    /// From here on a remake only stores what it made, which it finishes.
+    const KEEPS_ON_FROM: i32 = 80;
+
     pub fn new(core: &Core, asset: &AssetRow) -> Self {
-        Self { core: core.clone(), asset: asset.clone(), last: Mutex::new((-1, Instant::now())) }
+        Self { core: core.clone(), asset: asset.clone(), last: Mutex::new((-1, Instant::now())), yields: None }
+    }
+
+    /// The progress of a remake, which is also cancelled when an upload waits
+    /// for a transcoder and none is free.
+    pub(crate) fn of_remake(core: &Core, asset: &AssetRow, per_account: i64, long_at_once: i64) -> Self {
+        Self { yields: Some((per_account, long_at_once)), ..Self::new(core, asset) }
     }
 
     /// Records `percent`. Fails with [`ProcessError::Cancelled`] when the
@@ -145,11 +157,17 @@ impl Progress {
             }
             // A video that is shown already can be withheld at any moment, and what is
             // written after that lies in the public bucket until the job stops: a second
-            // step asks every time, also when it got no further.
-            if percent <= last_percent && !self.asset.has_status(AssetStatus::ASSET_STATUS_PLAYABLE) {
+            // step and a remake ask every time, also when they got no further.
+            if percent <= last_percent && !self.asset.is_playable() {
                 return Ok(());
             }
             *last = (percent.max(last_percent), Instant::now());
+        }
+        if let Some((per_account, long_at_once)) = self.yields
+            && percent < Self::KEEPS_ON_FROM
+            && lifecycle::upload_waits(&self.core, per_account, long_at_once).await?
+        {
+            return Err(ProcessError::Cancelled);
         }
         self.report(percent).await
     }
@@ -162,7 +180,7 @@ impl Progress {
 
     /// What came of a step. One that failed because its asset was deleted under
     /// it (what it reads is gone then) has nothing to try again.
-    async fn ended<T>(&self, result: ProcessResult<T>) -> ProcessResult<T> {
+    pub(crate) async fn ended<T>(&self, result: ProcessResult<T>) -> ProcessResult<T> {
         if matches!(result, Err(ProcessError::Transient(_)))
             && let Err(ProcessError::Cancelled) = self.report(0).await
         {
@@ -190,14 +208,14 @@ impl Progress {
 /// away and the janitor can tell a slow job from a dead one. When it is
 /// dropped, so is the claim if the job still has it: one cut short because its
 /// process is told to stop goes on in another at once, not when the claim lapses.
-struct Heartbeat {
+pub(crate) struct Heartbeat {
     core: Core,
     asset: AssetRow,
     beats: tokio::task::JoinHandle<()>,
 }
 
 impl Heartbeat {
-    fn start(core: &Core, asset: &AssetRow) -> Self {
+    pub(crate) fn start(core: &Core, asset: &AssetRow) -> Self {
         let mine = (core.clone(), asset.clone());
         let beats = tokio::spawn(async move {
             let (core, asset) = mine;
@@ -228,7 +246,7 @@ impl Drop for Heartbeat {
 
 /// What went wrong around an asset is tried again as often as the asset allows,
 /// whatever kind of error it is: the job must not end sooner.
-fn again(error: AppError) -> AppError {
+pub(crate) fn again(error: AppError) -> AppError {
     if error.is_permanent() { AppError::internal(anyhow::anyhow!("{error}")) } else { error }
 }
 
@@ -277,6 +295,9 @@ impl Media {
         let core = &self.core;
         if asset.has_status(AssetStatus::ASSET_STATUS_PLAYABLE) {
             return self.work_on_rest(asset).await;
+        }
+        if asset.is_ready() {
+            return self.work_on_remake(asset).await;
         }
         if asset.attempts > MAX_ATTEMPTS {
             tracing::error!(asset_id = %asset.id, attempts = asset.attempts, "asset gave up after repeated processing failures");
@@ -381,7 +402,7 @@ impl Media {
 
     /// Removes whatever a job wrote for an asset that was deleted while it
     /// ran: the delete's own purge may have run before our last write.
-    async fn discard_output(&self, asset: &AssetRow) {
+    pub(crate) async fn discard_output(&self, asset: &AssetRow) {
         match crate::assets::load(&self.core, asset.id).await {
             Ok(None) => {
                 if let Err(e) = lifecycle::remove_objects(&self.core, asset).await {
