@@ -18,7 +18,8 @@ import { callClient, chatKeys, useCapabilities } from "../api";
 import { readConversation } from "../conversations";
 import { titleOf } from "../people";
 import { dateTime, playTime } from "../text";
-import { joinCall, startCall } from "./session";
+import { CallAgain } from "./call-again";
+import { joinCall } from "./session";
 
 type Filter = "all" | "missed";
 
@@ -135,21 +136,23 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
           </span>
         </span>
       </Link>
-      {capabilities.callsEnabled &&
-        (live ? (
+      {live ? (
+        capabilities.callsEnabled && (
           <Button size="sm" variant="lime" onClick={() => void joinCall(queryClient, call)}>
             {t("call.join")}
           </Button>
-        ) : (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("call.callBack", { name })}
-            onClick={() => void startCall(queryClient, call.conversationId, call.video)}
-          >
-            {call.video ? <Video className="size-5" /> : <Phone className="size-5" />}
-          </Button>
-        ))}
+        )
+      ) : (
+        <CallAgain
+          conversationId={call.conversationId}
+          video={call.video}
+          may={call.canCallAgain}
+          size="icon-sm"
+          label={t("call.callBack", { name })}
+        >
+          {call.video ? <Video className="size-5" /> : <Phone className="size-5" />}
+        </CallAgain>
+      )}
     </div>
   );
 }

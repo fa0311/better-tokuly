@@ -175,6 +175,8 @@ export default {
     placeHint: "いまいる場所に、すきな名前をつけてタグづけできるよ。",
     placeSave: "タグづけ",
     placeWhy: "ノートにつける場所を、いまいるところから決めるのに使うよ。",
+    pickPlace: "マップの場所からえらぶ",
+    placeWithheld: "みんなに見えるノートには場所をつけられないよ。{{place}}はつかないよ",
     placeNoLocation: "位置情報が取れなかった…設定を確認してね",
     sensitive: "センシティブな内容としてかくす",
     draftSaved: "下書きに保存したよ",

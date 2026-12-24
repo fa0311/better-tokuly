@@ -27,6 +27,7 @@ jest.mock("#/features/chat/data", () => ({
 
 const running = create(quest.StreakSchema, {
   friend: { id: "u1", handle: "aoi", displayName: "あおい" },
+  reach: { messages: true, calls: true },
   days: 5,
   bestDays: 12,
   state: quest.StreakState.ACTIVE,
@@ -87,6 +88,13 @@ describe("streaks", () => {
     await fireEvent.press(screen.getByText("送ってつなぐ"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/chat/c1"));
     expect(mockOpenDirect).toHaveBeenCalledWith({ userId: "u1" });
+  });
+
+  it("offers no chat with a friend who takes no messages, and says nothing of it", async () => {
+    streaksOf([{ ...running, reach: undefined }]);
+    await show(<StreaksScreen />);
+    expect(await screen.findByText("🔥5")).toBeTruthy();
+    expect(screen.queryByText("送ってつなぐ")).toBeNull();
   });
 
   it("brings a lost streak back for coins once confirmed", async () => {

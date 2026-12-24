@@ -49,6 +49,7 @@ import {
   placeClient,
   placeKeys,
   toLatLng,
+  useSavePlace,
 } from "./api";
 import { CheckInDialog } from "./check-in-dialog";
 import { GazetteerCredit } from "./credit";
@@ -91,22 +92,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
     enabled: Boolean(place),
   });
 
-  const setSaved = useMutation({
-    mutationFn: async (saved: boolean) => {
-      await (saved ? placeClient().savePlace({ placeId }) : placeClient().unsavePlace({ placeId }));
-    },
-    onMutate: (saved) => {
-      // The button flips at once; the server's answer settles it.
-      queryClient.setQueryData(
-        placeKeys.place(placeId),
-        (current: geo.GetPlaceResponse | undefined) =>
-          current?.place ? { ...current, place: { ...current.place, saved } } : current,
-      );
-    },
-    onSuccess: (_, saved) => toast.success(saved ? t("place.savedToast") : t("place.unsavedToast")),
-    onError: (error) => toast.error(errorMessage(error, { namespace: "places" })),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: placeKeys.all }),
-  });
+  const setSaved = useSavePlace(placeId);
   const remove = useMutation({
     mutationFn: () => placeClient().deletePlace({ placeId }),
     onSuccess: async () => {

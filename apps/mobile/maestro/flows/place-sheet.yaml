@@ -1,0 +1,96 @@
+appId: app.tokuly.mobile
+name: A place's sheet on the map - check in there, and a friend finds it under what happened here
+env:
+  PASSWORD: tokuly-e2e-pass
+  PREFIX: ${PREFIX || ''}
+---
+- runScript: ../scripts/place-sheet.js
+- runFlow: ../subflows/launch.yaml
+- setLocation:
+    latitude: 35.6595
+    longitude: 139.7005
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# Checking in needs to know where I am: sharing, with the OS permission granted at launch.
+- tapOn: { id: "sharing-status-needsConsent" }
+- tapOn: { id: "sharing-turn-on" }
+- extendedWaitUntil:
+    visible: { id: "sharing-sharing" }
+    timeout: 30000
+- tapOn: { id: "map-sheet-close" }
+
+# The link opens the sheet: nothing has happened there yet.
+- openLink: "tokuly://map?place=${output.place}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "place-spot" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: place-sheet-01-quiet
+- tapOn: { id: "action-checkIn" }
+- extendedWaitUntil:
+    visible: { id: "check-in-message" }
+    timeout: 15000
+- tapOn: { id: "check-in-message" }
+- inputText: "e2e check-in"
+- hideKeyboard
+- tapOn: { id: "check-in-submit" }
+# Back on the map, in the sheet that is still open.
+- extendedWaitUntil:
+    visible: { id: "happening-row" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: place-sheet-02-checked-in
+
+# A note from here has the place on it already.
+- tapOn: { id: "action-note" }
+- runFlow:
+    when:
+      visible: { id: "note-rules-agree" }
+    commands:
+      - tapOn: { id: "note-rules-agree" }
+- extendedWaitUntil:
+    visible: { id: "note-place" }
+    timeout: 15000
+- takeScreenshot: place-sheet-03-note
+- hideKeyboard
+- runFlow: ../subflows/back.yaml
+
+# A point: the same sheet, and closing it leaves the map.
+- openLink: "tokuly://map?at=${output.at}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "point-spot" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: place-sheet-04-point
+- tapOn: { id: "map-sheet-close" }
+- assertNotVisible: { id: "map-sheet" }
+# A long press on the map opens the point under the finger.
+- longPressOn: { point: "40%, 55%" }
+- extendedWaitUntil:
+    visible: { id: "point-spot" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: place-sheet-05-pressed
+
+# The friend, on the same phone: my check-in is what happened there.
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.friend}
+      PASSWORD: ${PASSWORD}
+- openLink: "tokuly://map?place=${output.place}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "happening-row" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: place-sheet-06-friend

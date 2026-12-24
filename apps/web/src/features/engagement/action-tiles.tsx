@@ -58,7 +58,7 @@ const TILE =
 
 /**
  * What `offers` of `@tokuly/core/actions` gives a card: four tiles a row, the last one 「もっと」
- * when there are more than fit. A dimmed tile stays where it is and says why when it is pressed.
+ * when there are more than fit. One that is on (a saved place) is filled. A dimmed tile stays where it is and says why when it is pressed.
  */
 export function ActionTiles({
   offers: { front, more },
@@ -79,7 +79,11 @@ export function ActionTiles({
     const look = {
       icon: <ActionIcon name={slot.icon} className="size-5" />,
       label: t(slot.label),
-      className: index === 0 ? "bg-brand text-on-brand" : "bg-surface",
+      className: slot.on
+        ? "bg-lime text-[#17122b]"
+        : index === 0
+          ? "bg-brand text-on-brand"
+          : "bg-surface",
     };
     if (reason)
       return (
@@ -101,7 +105,7 @@ export function ActionTiles({
       );
     if (Array.isArray(run))
       return <Menu key={slot.id} title={look.label} actions={run} trigger={<Tile {...look} />} />;
-    return <Tile key={slot.id} {...look} onClick={run} />;
+    return <Tile key={slot.id} {...look} aria-pressed={slot.on} onClick={run} />;
   };
 
   return (

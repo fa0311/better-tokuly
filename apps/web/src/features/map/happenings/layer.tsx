@@ -1,16 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   arrivals,
-  countdown,
   type Drawn,
-  type Happening,
   mayTakeOff,
   nextLayer,
   pinnedChanged,
   pinnedReader,
 } from "@tokuly/core/happenings";
 import { sosUserIds } from "@tokuly/core/map";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nameOf } from "#/components/identity";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
@@ -25,6 +23,7 @@ import { HappeningsCanvas } from "./canvas";
 import { Flights } from "./flights";
 import { useOpenHappening } from "./open";
 import { useHappeningSources } from "./sources";
+import { useUntil } from "./until";
 
 /**
  * What friends do, drawn on the map at their pin or at the place
@@ -99,20 +98,6 @@ function LayerCanvas() {
   );
 
   return <DrawnList drawn={drawn} onOpen={open} />;
-}
-
-/** How long until a planned thing begins ("あと2時間"), again each minute. */
-export function useUntil(): (thing: Happening) => string | undefined {
-  const { t } = useTranslation("map");
-  const now = useNow(60_000);
-  return useCallback(
-    (thing) => {
-      if (thing.kind !== "plan") return undefined;
-      const { unit, count } = countdown(thing, Math.max(now, serverNow()));
-      return t(`happenings.until.${unit}`, { count });
-    },
-    [t, now],
-  );
 }
 
 /** What the canvas shows, for a keyboard and a screen reader. */

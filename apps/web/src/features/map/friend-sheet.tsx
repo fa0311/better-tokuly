@@ -9,6 +9,7 @@ import {
   pinState,
   seeEachOther,
   stayMillis,
+  travelTime,
 } from "@tokuly/core/map";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -45,17 +46,6 @@ import { ReactionBar } from "./reaction-bar";
 import { Fact, MapSheet, SheetSection } from "./sheet";
 import { TRAVEL_MODES } from "./trips";
 import { useMapUi } from "./ui-store";
-
-/** "8分" / "1時間20分" for a travel time. */
-export function formatTravelTime(seconds: number, language: string): string {
-  const minutes = Math.max(1, Math.round(seconds / 60));
-  const ja = language.startsWith("ja");
-  if (minutes < 60) return ja ? `${minutes}分` : `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (ja) return rest ? `${hours}時間${rest}分` : `${hours}時間`;
-  return rest ? `${hours} h ${rest} min` : `${hours} h`;
-}
 
 /** Where someone is, in words: the badge for home/work/school, a shared place, or the area. */
 export function usePlaceText(): (location: geo.FriendLocation | undefined) => string {
@@ -219,9 +209,9 @@ export function FriendSheet({ userId }: { userId: string }) {
                     <>
                       {directions.data.provider === "estimate"
                         ? t("travel.about", {
-                            time: formatTravelTime(directions.data.durationSeconds, i18n.language),
+                            time: travelTime(directions.data.durationSeconds, i18n.language),
                           })
-                        : formatTravelTime(directions.data.durationSeconds, i18n.language)}
+                        : travelTime(directions.data.durationSeconds, i18n.language)}
                       <span className="ml-1.5 font-bold text-ink-soft">
                         {formatDistance(directions.data.distanceMeters)}
                       </span>

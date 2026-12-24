@@ -329,6 +329,7 @@ export function NoteBody({
         <p className="flex max-w-full text-sm">
           <PlaceLink
             placeId={note.place.placeId}
+            location={note.place.location}
             icon={<MapPin className="size-3.5 shrink-0 text-coral" />}
           >
             <span className="truncate">{note.place.name}</span>

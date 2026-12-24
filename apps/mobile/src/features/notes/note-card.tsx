@@ -193,6 +193,7 @@ export function NoteBody({ note }: { note: notes.Note }) {
       {note.place?.name && (
         <PlaceLink
           placeId={note.place.placeId}
+          location={note.place.location}
           icon="📍 "
           name={note.place.name}
           className="text-xs font-bold text-ink-soft"

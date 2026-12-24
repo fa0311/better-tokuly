@@ -10,6 +10,8 @@ import {
   ACTIONS,
   AFTER,
   type Client,
+  callAgain,
+  messageTo,
   nextStep,
   offers,
   type Said,
@@ -69,8 +71,8 @@ const MEMBER = viewer(community.MembershipStatus.MEMBER);
 /** Each subject with everything it can have, and answers that allow as much as they can. */
 const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
   friend: { subject: friend, said },
-  place: { subject: { id: "s1" }, said: {} },
-  point: { subject: { ...HERE, name: "駅" }, said: {} },
+  place: { subject: { id: "s1" }, said: { named: true, shared: true, own: HERE } },
+  point: { subject: { ...HERE, name: "駅" }, said: { own: HERE } },
   me: { subject: {}, said: {} },
   post: { subject: post("note"), said: { mine: false, comments: true } },
   plan: {
@@ -183,7 +185,7 @@ describe("what waits", () => {
       for (const { waits, subject, action } of leads(client))
         if (waits !== undefined)
           expect(
-            [2140, 2141, 2212, 2223, 2224, 2225, 2226, 2228, 2229],
+            [2140, 2141, 2212, 2223, 2225, 2226, 2228, 2229],
             `${subject} ${action}`,
           ).toContain(waits);
   });
@@ -314,6 +316,31 @@ describe("offers", () => {
     ).toBeUndefined();
   });
 
+  it("lets somebody named inside something else be written to, by their reach alone", () => {
+    for (const client of CLIENTS) {
+      const to = (reach: Said["friend"]["reach"]) => messageTo(friend, reach, client);
+      expect(to({ messages: true, calls: false })).toMatchObject({ id: "message" });
+      // Refused, or not said: the same nothing.
+      expect(to({ messages: false, calls: false })).toBeUndefined();
+      expect(to(undefined)).toBeUndefined();
+      expect(messageTo(undefined, { messages: true, calls: true }, client)).toBeUndefined();
+    }
+    expect(all("friend", "aside").slots.map((slot) => slot.id)).toEqual(["message"]);
+  });
+
+  it("calls again only where a call may start, dimmed while the viewer is in another", () => {
+    for (const client of CLIENTS) {
+      expect(callAgain("c1", { may: false, inCall: false }, client)).toBeUndefined();
+      expect(callAgain("c1", { may: false, inCall: true }, client)).toBeUndefined();
+      const free = callAgain("c1", { may: true, inCall: false }, client);
+      expect(free).toMatchObject({ id: "call" });
+      expect(free?.dimmed).toBeUndefined();
+      expect(callAgain("c1", { may: true, inCall: true }, client)?.dimmed).toEqual({
+        key: "chat:call.toast.busy",
+      });
+    }
+  });
+
   it("puts the same first actions of a friend in front wherever they are met", () => {
     const front = (surface: Surface) => all("friend", surface).front.map((slot) => slot.id);
     expect(front("mapCard").slice(0, 3)).toEqual(["message", "call", "wayThere"]);
@@ -402,12 +429,53 @@ describe("offers", () => {
     expect(group({ full: true }).slots.at(-1)?.dimmed?.key).toBe("errors:TOO_MANY_MEMBERS");
   });
 
-  it("offers no plan at a place that may not be named to others", () => {
-    const { slots } = all("place", "page", "web", {
-      subject: { id: "s1" },
-      said: { named: false },
+  describe("at a place and at a point of the map", () => {
+    const place = (said: Said["place"] = {}, client: Client = "web") =>
+      all("place", "mapCard", client, { subject: { id: "s1" }, said });
+    const ids = (slots: readonly { id: string }[]) => slots.map((slot) => slot.id);
+
+    it("are all in front, the same in both apps", () => {
+      for (const client of CLIENTS) {
+        const { front, more, own } = place({}, client);
+        expect(ids(front)).toEqual(["checkIn", "note", "plan", "wayThere", "save", "share"]);
+        expect(more).toEqual([]);
+        expect(ids(own)).toEqual(["happened"]);
+        expect(ids(all("point", "mapCard", client).slots)).toEqual([
+          "note",
+          "plan",
+          "wayThere",
+          "share",
+          "addPlace",
+        ]);
+      }
     });
-    expect(slots.map((slot) => slot.id)).not.toContain("plan");
+
+    it("name no place to others that may not be, and share none that nobody else sees", () => {
+      const hidden = ids(place({ named: false }).slots);
+      expect(hidden).not.toContain("plan");
+      expect(hidden).not.toContain("note");
+      expect(ids(place({ shared: false }).slots)).not.toContain("share");
+    });
+
+    it("save what is not the viewer's own, and say what is saved", () => {
+      const save = (said: Said["place"]) => place(said).slots.find(({ id }) => id === "save");
+      expect(save({ mine: true })).toBeUndefined();
+      expect(save({ saved: false })?.on).toBe(false);
+      expect(save({ saved: true })?.on).toBe(true);
+    });
+
+    it("keep in their place, dimmed, what needs the viewer's own position", () => {
+      const dimmed = (slots: readonly { id: string; dimmed?: object }[]) =>
+        ids(slots.filter((slot) => slot.dimmed));
+      expect(ids(place({ own: null }).slots)).toEqual(ids(place({ own: HERE }).slots));
+      expect(dimmed(place({ own: null }).slots)).toEqual(["checkIn", "wayThere"]);
+      expect(dimmed(place({ own: HERE }).slots)).toEqual([]);
+      const point = all("point", "mapCard", "app", { subject: HERE, said: { own: null } });
+      expect(dimmed(point.slots)).toEqual(["wayThere"]);
+      expect(point.slots.find(({ id }) => id === "wayThere")?.dimmed).toEqual({
+        key: "map:rules.needLocation",
+      });
+    });
   });
 
   it("dims a member's actions while they are timed out", () => {
@@ -443,6 +511,17 @@ describe("next steps", () => {
     expect(nextStep(ABOUT["geo.sos"], { friend: { ...friend, sosId: "x1" } }, "web")?.path).toBe(
       "/map?friend=u1&sos=x1",
     );
+  });
+
+  it("show a check-in where it was made", () => {
+    for (const client of CLIENTS) {
+      expect(nextStep(AFTER.checkedIn, { place: { id: "s1" } }, client)?.path).toBe(
+        "/map?place=s1",
+      );
+      expect(nextStep(AFTER.checkedIn, { point: HERE }, client)?.path).toBe(
+        "/map?at=35.68%2C139.76",
+      );
+    }
   });
 
   it("fall back to what the thing at hand has", () => {

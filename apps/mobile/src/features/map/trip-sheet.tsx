@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type common, geo, toMillis } from "@tokuly/api";
+import { geo, toMillis } from "@tokuly/api";
 import { mapKeys } from "@tokuly/core/map";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { useState } from "react";
@@ -25,29 +25,41 @@ const MODES = [
   { mode: geo.TravelMode.TRANSIT, key: "transit" },
 ] as const;
 
+/** Where to: a friend, a place of the directory, or a point. */
+export type TripTarget =
+  | Extract<NonNullable<geo.Destination["target"]>, { case: "userId" | "placeId" }>
+  | { case: "position"; value: { lat: number; lng: number } };
+
+const isTo = (trip: geo.Trip, to: TripTarget): boolean => {
+  const target = trip.destination?.target;
+  if (target?.case === "position" && to.case === "position")
+    return target.value.lat === to.value.lat && target.value.lng === to.value.lng;
+  return target?.case === to.case && target?.value === to.value;
+};
+
 /**
- * On my way to a friend, as the web's `StartTripDialog`: how I go, whether arriving is told, off.
- * While I am on my way to them it says when I will be there, and ends it.
+ * On my way to a friend, a place or a point, as the web's `StartTripDialog`: how I go, whether arriving is told, off.
+ * While I am on my way there it says when I will arrive, and ends it.
  */
 export function TripSheet({
   visible,
   onClose,
-  user,
+  to,
   name,
 }: {
   visible: boolean;
   onClose(): void;
-  user: common.UserSummary;
+  to: TripTarget;
   name: string;
 }) {
   return (
     <Sheet visible={visible} onClose={onClose} testID="trip-sheet">
-      {visible && <Trip user={user} name={name} onDone={onClose} />}
+      {visible && <Trip to={to} name={name} onDone={onClose} />}
     </Sheet>
   );
 }
 
-function Trip({ user, name, onDone }: { user: common.UserSummary; name: string; onDone(): void }) {
+function Trip({ to, name, onDone }: { to: TripTarget; name: string; onDone(): void }) {
   const { t, i18n } = useTranslation("map");
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
@@ -60,12 +72,7 @@ function Trip({ user, name, onDone }: { user: common.UserSummary; name: string; 
     queryFn: async () => (await tripClient().listActiveTrips({})).trips,
     staleTime: 0,
   });
-  const running = trips.data?.find(
-    (trip) =>
-      trip.user?.id === myId &&
-      trip.destination?.target.case === "userId" &&
-      trip.destination.target.value === user.id,
-  );
+  const running = trips.data?.find((trip) => trip.user?.id === myId && isTo(trip, to));
 
   const change = useMutation({
     mutationFn: () =>
@@ -73,7 +80,7 @@ function Trip({ user, name, onDone }: { user: common.UserSummary; name: string; 
         if (running) await tripClient().endTrip({ tripId: running.id });
         else
           await tripClient().startTrip({
-            destination: { target: { case: "userId", value: user.id }, name },
+            destination: { target: to, name },
             mode,
             notifyOnArrival: notify,
           });
@@ -141,7 +148,7 @@ function Trip({ user, name, onDone }: { user: common.UserSummary; name: string; 
         size="lg"
         block
         variant={running ? "secondary" : "primary"}
-        // Whether a trip to them is under way is not known yet: the button waits for it.
+        // Whether a trip there is under way is not known yet: the button waits for it.
         loading={change.isPending || trips.isPending}
         onPress={() => change.mutate()}
       >

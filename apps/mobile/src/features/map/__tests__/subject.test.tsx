@@ -133,11 +133,11 @@ describe("a link to the map", () => {
     expect(router.push).toHaveBeenCalledWith("/places/p1");
   });
 
-  it("marks a point and opens nothing over it", async () => {
+  it("opens a point's sheet where it is", async () => {
     await openWith({ at: "35.5,139.5" });
-    await waitFor(() => expect(screen.getByTestId("linked-point")).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByTestId("point-spot")).toBeOnTheScreen());
+    expect(screen.getByTestId("linked-point")).toBeOnTheScreen();
     expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.5, 35.5] }));
-    expect(screen.queryByTestId("map-sheet")).toBeNull();
   });
 
   it.each([{ friend: "blocked" }, { gathering: "g1" }, { place: "p1" }, { sos: "s1" }])(

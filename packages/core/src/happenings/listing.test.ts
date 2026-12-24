@@ -3,6 +3,7 @@ import { create, feed, moments } from "@tokuly/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mapKeys } from "../map/keys";
 import { momentKeys } from "../moments/keys";
+import { happenedQuery } from "./here";
 import {
   applyFeedEvent,
   areaOf,
@@ -133,6 +134,17 @@ describe("what an app holds", () => {
     expect(held("anywhere")).toEqual(["m"]);
     expect(reel(queryClient)).toEqual([]);
     expect(placed()).toEqual(["2"]);
+  });
+
+  it("loses it in what happened at a place too", () => {
+    const { queryClient } = setUp();
+    const { queryKey } = happenedQuery(() => ({}) as never, { lat: 1, lng: 2 });
+    const held = () => ids(queryClient.getQueryData<Listing>(queryKey))?.flat();
+    queryClient.setQueryData(queryKey, [happening("a"), happening("b"), happening("m", "mei")]);
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "a" });
+    expect(held()).toEqual(["b", "m"]);
+    applyFeedEvent(queryClient, { case: "goneUserId", value: "aoi" });
+    expect(held()).toEqual(["m"]);
   });
 
   it("ignores what it does not know", () => {

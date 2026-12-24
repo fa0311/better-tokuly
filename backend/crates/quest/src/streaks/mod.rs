@@ -24,7 +24,10 @@ use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
-use tokuly_proto::quest::{self as pb, StreakChange, StreakState, StreakTurn, quest_event::Event as Push};
+use tokuly_proto::{
+    common::PersonReach,
+    quest::{self as pb, StreakChange, StreakState, StreakTurn, quest_event::Event as Push},
+};
 use tokuly_social::graph;
 use tokuly_wallet::ledger_tx;
 
@@ -384,7 +387,9 @@ impl Quest {
         let now = now();
         for user in [row.user_lo, row.user_hi] {
             let friend = tokuly_identity::users::pick(&summaries, row.other(user));
-            let streak = view(days, row.side_of(user), friend, zones, self.streak_limits(), now);
+            let mut streak = view(days, row.side_of(user), friend, zones, self.streak_limits(), now);
+            // Without an answer nothing is offered; the streak is told all the same.
+            streak.reach = self.reach_of_friend(user, row.other(user)).await.ok().into();
             self.push(
                 user,
                 Push::StreakChanged(Box::new(pb::StreakChanged {
@@ -395,6 +400,17 @@ impl Quest {
             )
             .await;
         }
+    }
+
+    async fn reach_of_friend(&self, viewer: Uuid, friend: Uuid) -> AppResult<PersonReach> {
+        Ok(self.identity.reach_of(viewer, &[friend]).await?.remove(&friend).unwrap_or_default())
+    }
+
+    /// [`Self::streak_between`] with what the viewer may start with the friend.
+    pub(crate) async fn streak_for(&self, viewer: Uuid, friend: Uuid) -> AppResult<pb::Streak> {
+        let mut streak = self.streak_between(viewer, friend).await?;
+        streak.reach = self.reach_of_friend(viewer, friend).await?.into();
+        Ok(streak)
     }
 
     /// The streak between `viewer` and `friend` as the viewer sees it.
@@ -447,11 +463,12 @@ impl Quest {
         let info = page.finish(&mut rows, |listed| (listed.running, listed.row.user_lo, listed.row.user_hi));
         let friends: Vec<Uuid> = rows.iter().map(|listed| listed.row.other(user_id)).collect();
         let summaries = tokuly_identity::summaries(&self.core, &friends).await?;
+        let mut reach = self.identity.reach_of(user_id, &friends).await?;
         let now = now();
         let mut streaks = Vec::with_capacity(rows.len());
         for ListedStreak { row, .. } in &rows {
             let Some(zones) = self.zones_of(row.user_lo, row.user_hi).await? else { continue };
-            let streak = view(
+            let mut streak = view(
                 &row.days(),
                 row.side_of(user_id),
                 tokuly_identity::users::pick(&summaries, row.other(user_id)),
@@ -461,6 +478,7 @@ impl Quest {
             );
             // A streak that ended too long ago to be restored is not worth a row.
             if streak.state != StreakState::STREAK_STATE_NONE {
+                streak.reach = reach.remove(&row.other(user_id)).into();
                 streaks.push(streak);
             }
         }
@@ -576,7 +594,7 @@ impl Quest {
                 Settled::Restored { paid: now_paid } => paid += now_paid,
                 Settled::Undeliverable => {
                     // Somebody was faster (the friend restored it): nothing was charged.
-                    let streak = self.streak_between(user_id, friend).await?;
+                    let streak = self.streak_for(user_id, friend).await?;
                     ensure!(streak.days > 0, precondition, "STREAK_NOT_LOST", "there is no lost streak to restore");
                     return Ok((streak, paid));
                 }
@@ -597,7 +615,7 @@ impl Quest {
                 }
             }
         }
-        Ok((self.streak_between(user_id, friend).await?, paid))
+        Ok((self.streak_for(user_id, friend).await?, paid))
     }
 
     /// Finishes a placed order, in one transaction: charges the wallet and

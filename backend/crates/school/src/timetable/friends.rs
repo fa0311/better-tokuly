@@ -314,8 +314,8 @@ impl School {
                 None => not_shared_user_ids.push(friend.to_string()),
             }
         }
-        let users =
-            tokuly_identity::summaries(core, &theirs.iter().map(|calendar| calendar.owner).collect::<Vec<_>>()).await?;
+        let owners: Vec<Uuid> = theirs.iter().map(|calendar| calendar.owner).collect();
+        let users = tokuly_identity::summaries(core, &owners).await?;
 
         let mut periods = Vec::new();
         for date in resolve::dates(start, end) {
@@ -346,7 +346,14 @@ impl School {
                 });
             }
         }
-        Ok(FindCommonFreePeriodsResponse { periods, not_shared_user_ids, ..Default::default() })
+        let shown: Vec<Uuid> = {
+            let named: HashSet<&str> =
+                periods.iter().flat_map(|period| &period.free_friends).map(|user| user.id.as_str()).collect();
+            owners.into_iter().filter(|id| named.contains(id.to_string().as_str())).collect()
+        };
+        let reach = self.identity.reach_of(viewer, &shown).await?;
+        let reach = reach.into_iter().map(|(id, reach)| (id.to_string(), reach)).collect();
+        Ok(FindCommonFreePeriodsResponse { periods, not_shared_user_ids, reach, ..Default::default() })
     }
 }
 

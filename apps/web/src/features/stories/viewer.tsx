@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, type notes, toMillis } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { QUICK_COUNT } from "@tokuly/core/emoji";
 import {
   reelStart,
@@ -35,6 +36,7 @@ import { Spinner } from "#/components/ui/spinner";
 import { recordEmojiUse } from "#/features/emoji";
 import { useQuickEmoji } from "#/features/emoji/quick";
 import { EmojiPicker, ReportDialog, useBurst } from "#/features/engagement";
+import { useFriendsById } from "#/features/map/data";
 import { isVideo, useAttachedVideo } from "#/features/notes";
 import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
@@ -118,6 +120,7 @@ export function StoryViewer({
   const segments = segmentsOf(reel).filter((segment) => !removed.has(segment.story.id));
   const segment = segments[Math.min(position.segment, segments.length - 1)];
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
+  const owner = useFriendsById()[reel.user?.id ?? ""];
   const words = reply.storyId === segment?.story.id ? reply.text : "";
   const writing = typing || words !== "";
   const paused = holding || writing || sheet !== undefined || pickerOpen || hidden || !ready;
@@ -522,42 +525,52 @@ export function StoryViewer({
                   onReact={(emoji) => void react(emoji)}
                   onPickerChange={setPickerOpen}
                 />
-                <form
-                  method="post"
-                  className="mt-2.5 flex items-center gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void sendReply();
-                  }}
-                >
-                  <input
-                    ref={replyField}
-                    value={words}
-                    onChange={(event) => setReply({ storyId: story.id, text: event.target.value })}
-                    onFocus={() => setTyping(true)}
-                    onBlur={() => setTyping(false)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && isInputMethodKey(event)) event.preventDefault();
-                    }}
-                    maxLength={STORY_REPLY_MAX}
-                    enterKeyHint="send"
-                    aria-label={t("viewer.replyPlaceholder", { name: nameOf({ user: reel.user }) })}
-                    placeholder={t("viewer.replyPlaceholder", {
-                      name: nameOf({ user: reel.user }),
-                    })}
-                    className="h-11 min-w-0 flex-1 rounded-full border-2 border-white/40 bg-black/35 px-4 text-base outline-none placeholder:text-white/70 focus:border-white"
-                    data-testid="story-reply-input"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!words.trim()}
-                    aria-label={t("viewer.replySend")}
-                    className="grid size-11 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-50"
-                    data-testid="story-reply-send"
-                  >
-                    <Send className="size-5" />
-                  </button>
-                </form>
+                {/* A reply is a message: its room stays where the owner takes none. */}
+                <div className="mt-2.5 min-h-11">
+                  {messageTo(reel.user, owner?.reach, "web") && (
+                    <form
+                      method="post"
+                      className="flex items-center gap-2"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void sendReply();
+                      }}
+                    >
+                      <input
+                        ref={replyField}
+                        value={words}
+                        onChange={(event) =>
+                          setReply({ storyId: story.id, text: event.target.value })
+                        }
+                        onFocus={() => setTyping(true)}
+                        onBlur={() => setTyping(false)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" && isInputMethodKey(event))
+                            event.preventDefault();
+                        }}
+                        maxLength={STORY_REPLY_MAX}
+                        enterKeyHint="send"
+                        aria-label={t("viewer.replyPlaceholder", {
+                          name: nameOf({ user: reel.user }),
+                        })}
+                        placeholder={t("viewer.replyPlaceholder", {
+                          name: nameOf({ user: reel.user }),
+                        })}
+                        className="h-11 min-w-0 flex-1 rounded-full border-2 border-white/40 bg-black/35 px-4 text-base outline-none placeholder:text-white/70 focus:border-white"
+                        data-testid="story-reply-input"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!words.trim()}
+                        aria-label={t("viewer.replySend")}
+                        className="grid size-11 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-50"
+                        data-testid="story-reply-send"
+                      >
+                        <Send className="size-5" />
+                      </button>
+                    </form>
+                  )}
+                </div>
               </>
             )}
           </div>

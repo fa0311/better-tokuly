@@ -335,6 +335,8 @@ message Member {
   google.protobuf.Timestamp timeout_until = 4;
   // Shown to the staff and to the member.
   string timeout_reason = 5;
+  // Whether the caller may message and call this member.
+  tokuly.common.v1.PersonReach reach = 6;
 }
 
 // An answer to one of the community's join questions.

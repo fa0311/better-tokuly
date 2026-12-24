@@ -20,9 +20,9 @@ const clients = {
 /**
  * Opens what the address is about, once: the friend's sheet with the map on
  * their pin, for an SOS the person in need, for one's own the panel that ends it,
- * a gathering's or a place's sheet, or just a mark on the point.
- * The address is the plain map again afterwards (`onTaken`), so that the same
- * link opens it again. What is over, or not this account's to see, is one line.
+ * a gathering's, a place's or a point's sheet.
+ * The page's address is the plain map again afterwards (`onTaken`), so that the same
+ * link opens it again; a sheet with an address of its own (`MapSheet`) says it while it is open. What is over, or not this account's to see, is one line.
  */
 export function OpenSubject({ subject, onTaken }: { subject: MapSubject | null; onTaken(): void }) {
   const { t } = useTranslation("map");
@@ -45,7 +45,7 @@ export function OpenSubject({ subject, onTaken }: { subject: MapSubject | null; 
     void findSubject(queryClient, clients, subject, myId).then(
       (found) => {
         if (asked.current !== subject) return;
-        const { open, showPoint } = useMapUi.getState();
+        const { open } = useMapUi.getState();
         switch (found?.kind) {
           case undefined:
             toast(t("subject.gone"));
@@ -70,7 +70,7 @@ export function OpenSubject({ subject, onTaken }: { subject: MapSubject | null; 
             break;
           }
           case "at":
-            showPoint(found.point);
+            open({ kind: "point", point: found.point });
             flyTo(found.point.lng, found.point.lat, 16);
         }
       },

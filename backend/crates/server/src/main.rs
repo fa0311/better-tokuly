@@ -36,7 +36,11 @@ use tokuly_core::{
 mod app;
 mod bridges;
 mod healthcheck;
+#[cfg(test)]
+mod person_reach;
 mod settings;
+#[cfg(test)]
+mod testing;
 
 #[derive(Parser)]
 #[command(name = "tokuly", version, about = "Tokuly backend")]

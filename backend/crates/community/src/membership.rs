@@ -1,6 +1,6 @@
 //! Membership: joining and leaving, join requests, invites, the member
 //! directory, roles and each member's own settings.
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{db, events as core_events, ids::random_base62, outbound, prelude::*};
@@ -485,8 +485,7 @@ impl Community {
         self.push_membership(community, request.user_id).await;
         self.push_community_changed(community.id).await;
         let member = self.member(community.id, request.user_id).await?.ok_or_else(member_not_found)?;
-        let user = tokuly_identity::summary(&self.core, request.user_id).await?;
-        Ok(Some(member.to_proto(user, true)))
+        Ok(Some(self.member_for(Some(actor), &member, true).await?))
     }
 
     /// The member directory: staff first, then by join date. Members only.
@@ -542,18 +541,34 @@ impl Community {
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |row| (row.role, row.joined_at, row.user_id));
+        let staff = access.is_staff() || access.site_moderator;
+        Ok((self.members_for(access.user_id, &rows, staff).await?, info))
+    }
+
+    /// Members as `viewer` sees them: who they are and what the viewer may
+    /// start with them. The timeouts of others are for the staff (`staff`).
+    async fn members_for(&self, viewer: Option<Uuid>, rows: &[MemberRow], staff: bool) -> AppResult<Vec<pb::Member>> {
         let user_ids: Vec<Uuid> = rows.iter().map(|row| row.user_id).collect();
         let users = tokuly_identity::summaries(&self.core, &user_ids).await?;
-        let staff = access.is_staff() || access.site_moderator;
-        Ok((
-            rows.iter()
-                .map(|row| {
-                    let with_timeout = staff || access.user_id == Some(row.user_id);
-                    row.to_proto(tokuly_identity::users::pick(&users, row.user_id), with_timeout)
-                })
-                .collect(),
-            info,
-        ))
+        let mut reach = match viewer {
+            Some(viewer) => self.identity.reach_of(viewer, &user_ids).await?,
+            None => HashMap::new(),
+        };
+        Ok(rows
+            .iter()
+            .map(|row| {
+                let user = tokuly_identity::users::pick(&users, row.user_id);
+                let mut member = row.to_proto(user, staff || viewer == Some(row.user_id));
+                member.reach = reach.remove(&row.user_id).into();
+                member
+            })
+            .collect())
+    }
+
+    /// [`Self::members_for`] for one.
+    pub(crate) async fn member_for(&self, viewer: Option<Uuid>, row: &MemberRow, staff: bool) -> AppResult<pb::Member> {
+        let mut members = self.members_for(viewer, std::slice::from_ref(row), staff).await?;
+        members.pop().ok_or_else(member_not_found)
     }
 
     /// One member, as the caller (a member) may see them.
@@ -565,9 +580,7 @@ impl Community {
             return Err(member_not_found());
         }
         let member = self.member(access.community.id, user_id).await?.ok_or_else(member_not_found)?;
-        let user = tokuly_identity::summary(&self.core, user_id).await?;
-        let with_timeout = access.is_staff() || access.site_moderator || access.user_id == Some(user_id);
-        Ok(member.to_proto(user, with_timeout))
+        self.member_for(access.user_id, &member, access.is_staff() || access.site_moderator).await
     }
 
     /// The member `user_id`, who must rank below the caller for the caller
@@ -643,8 +656,7 @@ impl Community {
         }
         tx.commit().await?;
         self.push_membership(community, user_id).await;
-        let user = tokuly_identity::summary(&self.core, user_id).await?;
-        Ok(updated.to_proto(user, true))
+        self.member_for(Some(actor.user_id), &updated, true).await
     }
 
     /// The caller's own settings in a community.

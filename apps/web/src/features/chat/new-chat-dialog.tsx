@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { GROUP_NAME_MAX, groupMembersRule, groupNameRule } from "@tokuly/core/chat/rules";
 import { ChevronRight, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -89,10 +90,12 @@ function StartDirect({
   }, [query]);
 
   const friends = useFriends(debounced);
-  const friendUsers = (friends.data?.friends ?? []).flatMap((friend) =>
-    friend.user ? [friend.user] : [],
+  const friendsFound = friends.data?.friends ?? [];
+  // Who takes no message from the viewer is not somebody to start a chat with.
+  const friendUsers = friendsFound.flatMap(({ user, reach }) =>
+    user && messageTo(user, reach, "web") ? [user] : [],
   );
-  // Anyone can be found by handle; whether they can be written to is up to their privacy settings.
+  // Anyone can be found by handle.
   const others = useQuery({
     queryKey: ["identity", "search", debounced],
     queryFn: () => profileClient().searchUsers({ query: debounced }),
@@ -101,6 +104,7 @@ function StartDirect({
   const strangers = (others.data?.results ?? []).flatMap((result) =>
     result.user &&
     result.user.id !== me?.user?.id &&
+    messageTo(result.user, result.reach, "web") &&
     !friendUsers.some((friend) => friend.id === result.user!.id)
       ? [result.user]
       : [],
@@ -169,13 +173,17 @@ function StartDirect({
               ))}
             </div>
           )}
-          {friendUsers.length === 0 && strangers.length === 0 && !others.isFetching && (
-            <EmptyState
-              emoji={debounced ? "🔍" : "🫶"}
-              title={debounced ? t("new.noMatch") : t("new.noFriends")}
-              body={debounced ? t("new.noMatchBody") : t("new.noFriendsBody")}
-            />
-          )}
+          {/* With friends of whom none takes messages, "no friends yet" would be wrong. */}
+          {friendUsers.length === 0 &&
+            strangers.length === 0 &&
+            !others.isFetching &&
+            (debounced || friendsFound.length === 0) && (
+              <EmptyState
+                emoji={debounced ? "🔍" : "🫶"}
+                title={debounced ? t("new.noMatch") : t("new.noFriends")}
+                body={debounced ? t("new.noMatchBody") : t("new.noFriendsBody")}
+              />
+            )}
         </>
       )}
     </div>

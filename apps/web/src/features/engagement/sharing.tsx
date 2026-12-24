@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { engagement } from "@tokuly/api";
 import {
+  LINK_SURFACES,
   SHARE_TARGET,
   type ShareSurface,
   type Subject,
@@ -45,7 +46,7 @@ export function appLink(path: string): string {
  *   …{ label: t("engagement:share.chat"), onSelect: toChat.open }…
  *   {toChat.sheet}
  */
-export function useShareToChat(subject: Subject, title?: string, path?: string) {
+export function useShareToChat(subject: Subject | undefined, title?: string, path?: string) {
   const [open, setOpen] = useState(false);
   // Kept mounted after the first opening, so the sheet can animate out.
   const [used, setUsed] = useState(false);
@@ -59,12 +60,18 @@ export function useShareToChat(subject: Subject, title?: string, path?: string) 
         <ShareToChat
           open={open}
           onOpenChange={setOpen}
-          share={path ? { subject, url: appLink(path) } : { subject }}
+          share={shareOf(subject, path)}
           title={title}
         />
       </Suspense>
     ) : null,
   };
+}
+
+/** What the chat sheet sends: a thing, whose share is counted, or an address that is nothing else. */
+function shareOf(subject: Subject | undefined, path: string | undefined) {
+  if (!subject) return { url: appLink(path ?? "/") };
+  return path ? { subject, url: appLink(path) } : { subject };
 }
 
 /**
@@ -91,6 +98,43 @@ export function useCopySubjectLink(subject: Subject, path?: string): () => Promi
       const url = await recordShare(queryClient, subject, engagement.ShareTarget.LINK_COPY);
       return path ? appLink(path) : url;
     }, t);
+}
+
+/** Not every browser has a share sheet of its own. */
+const canGo = (surface: ShareSurface) =>
+  surface !== "system" ||
+  (typeof navigator !== "undefined" && typeof navigator.share === "function");
+
+const entries = (
+  surfaces: readonly ShareSurface[],
+  go: Partial<Record<ShareSurface, () => void>>,
+  t: TFunction<"engagement">,
+) =>
+  surfaces.map((surface): MenuAction => {
+    const Icon = ICONS[surface];
+    return { label: t(LABELS[surface]), icon: <Icon />, onSelect: () => go[surface]?.() };
+  });
+
+/** Closing the device's share sheet is not an error worth a toast. */
+const shareOut = (data: ShareData) =>
+  navigator.share(data).catch((error: unknown) => {
+    if (!(error instanceof DOMException && error.name === "AbortError"))
+      toast.error(errorMessage(error, { namespace: "engagement" }));
+  });
+
+/** {@link useShareEntries} for a page of this app that is no thing of the server's: a point of the map. */
+export function useShareLink(
+  path: string,
+  title: string,
+): { actions: MenuAction[]; sheets: ReactNode } {
+  const { t } = useTranslation("engagement");
+  const toChat = useShareToChat(undefined, title, path);
+  const go = {
+    chat: toChat.open,
+    copy: () => void copyLink(async () => appLink(path), t),
+    system: () => void shareOut({ url: appLink(path), title }),
+  };
+  return { actions: entries(LINK_SURFACES.filter(canGo), go, t), sheets: toChat.sheet };
 }
 
 /** A way a share goes (`@tokuly/core/engagement`'s surfaces): what `record` is told. */
@@ -167,24 +211,12 @@ export function useShareEntries(
     copy: () => void copyLink(() => link("copy"), t),
     system: () =>
       void link("system")
-        .then((url) => navigator.share({ url, title }))
-        .catch((error) => {
-          // Closing the share sheet is not an error worth a toast.
-          if (!(error instanceof DOMException && error.name === "AbortError")) complain(error);
-        }),
+        .then((url) => shareOut({ url, title }))
+        .catch(complain),
   };
 
-  const canShareOut = typeof navigator !== "undefined" && typeof navigator.share === "function";
-  const actions = shareSurfaces(
-    subjectTypeKey(subject.type),
-    (surface) => surface !== "system" || canShareOut,
-  ).map((surface): MenuAction => {
-    const Icon = ICONS[surface];
-    return { label: t(LABELS[surface]), icon: <Icon />, onSelect: go[surface] };
-  });
-
   return {
-    actions,
+    actions: entries(shareSurfaces(subjectTypeKey(subject.type), canGo), go, t),
     sheets: (
       <>
         {toChat.sheet}

@@ -329,6 +329,7 @@ function Find({
                     <FriendButton
                       user={result.user}
                       relationship={result.relationship}
+                      reach={result.reach}
                       source={social.FriendSource.HANDLE}
                       size="sm"
                     />
