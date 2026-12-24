@@ -10,6 +10,7 @@ export const mapKeys = {
   positions: ["geo", "positions"] as const,
   /** Whether what the viewer posts now goes on the map. */
   postedPlace: ["geo", "postedPlace"] as const,
+  postingFix: ["geo", "postingFix"] as const,
   gatherings: ["geo", "gatherings"] as const,
   trips: ["geo", "trips"] as const,
   sos: ["geo", "sos"] as const,

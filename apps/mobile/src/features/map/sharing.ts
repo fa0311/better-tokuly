@@ -175,6 +175,12 @@ function sharesNow({ choice, access, leaving }: SharingStore): boolean {
   return choice === "on" && access?.foreground === "granted" && access.servicesEnabled && !leaving;
 }
 
+/** The account that shares from this device right now, or `null`. */
+export function sharingAccount(): string | null {
+  const state = useSharing.getState();
+  return state.loaded && sharesNow(state) ? state.userId : null;
+}
+
 async function setChoice(userId: string, choice: SharingChoice): Promise<void> {
   // In memory first: a fix already on its way checks the store, not the storage.
   if (useSharing.getState().userId === userId)

@@ -7,9 +7,7 @@ import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
-import { currentPosition } from "#/platform/location";
-import { useLocations } from "./locations-store";
-import { sendFix, useSharing } from "./sharing";
+import { reportFreshFix } from "./fresh-fix";
 
 /**
  * What is thrown at a friend's pin: reactions, a buzz, knocks, and the bump of two phones in one
@@ -53,19 +51,6 @@ export const knock = ({ user, name }: Whom, count = 1) =>
     t("nudge.knockSent", { name, count }),
   );
 
-/** A fix this recent stands for where the phone is now. */
-const FRESH_FIX_MS = 10_000;
-
-/** Where the phone is now, once the server has it too: a bump counts only there. */
-async function freshFix() {
-  const { userId } = useSharing.getState();
-  const known = useLocations.getState().own;
-  if (!userId || !known) return null;
-  const position =
-    Date.now() - known.recordedAt <= FRESH_FIX_MS ? known : ((await currentPosition()) ?? known);
-  return (await sendFix(position, userId)) === null ? null : position;
-}
-
 let bumping = false;
 
 /** One bump: this phone shakes here and now, and somebody beside it does the same within seconds. */
@@ -76,7 +61,7 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
   const owner = currentAccount();
   const waiting = toast.loading(t("bump.waiting"));
   try {
-    const own = await freshFix();
+    const own = await reportFreshFix();
     if (!own) return void toast.error(t("bump.needLocation"));
     // An approximate position is refused anyway: said without asking.
     if (own.accuracyMeters > PRECISE_ENOUGH_METERS)

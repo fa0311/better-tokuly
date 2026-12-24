@@ -21,6 +21,7 @@ export default {
     label: "On the map",
     hint: "Friends who can see this see where you are",
     later: "Not for what is posted later",
+    looking: "Looking for where you are…",
     noPosition: "Your position has not arrived",
     hidden: "Off, because you're in ghost mode",
   },
