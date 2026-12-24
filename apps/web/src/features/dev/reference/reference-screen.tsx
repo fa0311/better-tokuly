@@ -12,6 +12,7 @@ import { API_PATH } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { WithWords } from "#/lib/words";
 import { dev, eventTypesQuery, localized, scopesQuery } from "../api";
 import { CopyButton, Notice } from "../parts";
 import { splitScopes } from "../scopes";
@@ -42,32 +43,34 @@ import { TryIt } from "./try-it";
 export function ReferenceLayout() {
   const { t } = useTranslation("dev");
   return (
-    <div className="flex h-dvh flex-col bg-bg">
-      <header className="glass z-20 flex h-16 shrink-0 items-center gap-3 border-b-2 border-line px-4">
-        <Link to="/docs/api" className="flex min-w-0 items-center gap-2 text-lg font-black">
-          <LogoMark className="size-8 shrink-0" />
-          <span className="truncate">{t("reference.title")}</span>
-        </Link>
-        <span className="flex-1" />
-        <Link
-          to="/developers"
-          className="pressable sticker-sm shrink-0 rounded-full bg-surface px-3.5 py-1.5 text-sm font-bold"
-        >
-          {t("reference.toConsole")}
-        </Link>
-      </header>
-      <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-80 shrink-0 flex-col border-r-2 border-line lg:flex">
-          <ServiceBrowser className="min-h-0 flex-1 overflow-y-auto p-3" />
-        </aside>
-        {/* The page itself: the landmark a screen reader jumps to, past the list of services. */}
-        <main className="min-w-0 flex-1 overflow-hidden">
-          <Scroller>
-            <Outlet />
-          </Scroller>
-        </main>
+    <WithWords>
+      <div className="flex h-dvh flex-col bg-bg">
+        <header className="glass z-20 flex h-16 shrink-0 items-center gap-3 border-b-2 border-line px-4">
+          <Link to="/docs/api" className="flex min-w-0 items-center gap-2 text-lg font-black">
+            <LogoMark className="size-8 shrink-0" />
+            <span className="truncate">{t("reference.title")}</span>
+          </Link>
+          <span className="flex-1" />
+          <Link
+            to="/developers"
+            className="pressable sticker-sm shrink-0 rounded-full bg-surface px-3.5 py-1.5 text-sm font-bold"
+          >
+            {t("reference.toConsole")}
+          </Link>
+        </header>
+        <div className="flex min-h-0 flex-1">
+          <aside className="hidden w-80 shrink-0 flex-col border-r-2 border-line lg:flex">
+            <ServiceBrowser className="min-h-0 flex-1 overflow-y-auto p-3" />
+          </aside>
+          {/* The page itself: the landmark a screen reader jumps to, past the list of services. */}
+          <main className="min-w-0 flex-1 overflow-hidden">
+            <Scroller>
+              <Outlet />
+            </Scroller>
+          </main>
+        </div>
       </div>
-    </div>
+    </WithWords>
   );
 }
 
