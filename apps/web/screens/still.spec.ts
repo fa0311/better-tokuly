@@ -17,8 +17,8 @@ import { asAccount, renewals } from "./world";
  * leaves its number, what moved and two pictures (while it loads, and loaded) in the run's `still/`.
  */
 
-/** Below what a person can see: a line of text one pixel off on a phone is about this much. */
-const BOUND = 0.001;
+/** Between what nobody sees and a visible jump: the examples are in docs/develop/testing.md. */
+const BOUND = 0.002;
 
 const dir = runDir();
 const seeded = readJson<World>(join(dir, "world.json"));

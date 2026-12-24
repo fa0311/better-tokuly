@@ -224,7 +224,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
 
   if (isPending) {
     return (
-      <SchoolPage back="/school/rooms" title={t("rooms.one")}>
+      <SchoolPage back="/school/rooms" title={t("rooms.one")} wide>
         <Skeleton className="h-80" />
       </SchoolPage>
     );

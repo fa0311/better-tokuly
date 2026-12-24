@@ -22,6 +22,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
@@ -57,6 +58,7 @@ export function RoomsScreen() {
       <p className="mb-4 rounded-card bg-surface-2 px-4 py-3 text-sm text-ink-soft">
         {t("rooms.lead")}
       </p>
+      {mine.isLoading && <Held />}
       {(mine.data ?? []).length > 0 && (
         <Block title={t("rooms.mine")}>
           <ul className="flex flex-col gap-3">
@@ -79,7 +81,7 @@ export function RoomsScreen() {
           />
         }
       >
-        {rooms.isPending ? (
+        {rooms.isPending || mine.isLoading ? (
           <RowsSkeleton rows={2} className="h-28" />
         ) : others.length === 0 ? (
           <EmptyState

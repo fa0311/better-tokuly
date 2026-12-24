@@ -308,7 +308,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
 
   if (channelsQuery.isPending) {
     return (
-      <Page title={t("create.title")} back="/shorts">
+      <Page title={t("create.title")} back="/shorts" wide>
         <Skeleton className="h-72 rounded-card" />
       </Page>
     );

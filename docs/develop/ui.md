@@ -114,8 +114,8 @@ channel and a community.
   page's header.
 - **One bar on every page**: the way back, the title and the page's controls have one height, one size and one
   place, whatever the page is (a list, a conversation, a room, a studio, a staff page). A page without a bar (a
-  profile under its banner, a player) has the way back at the same spot, laid over it. Moving between pages
-  never moves them by a pixel.
+  profile under its banner, a player) has the way back at the same spot, laid over it. They stay
+  where they are from page to page.
 - **The primary items stay on screen** on every page a person scrolls or reads, and stay still while pages
   come and go; the keyboard covers them. Only a screen that needs the bottom edge for itself takes their place on
   a phone: a conversation (its composer), a call, a room and a hangout, a live stream and its control room, a
@@ -209,61 +209,30 @@ written in a screen.
 
 ## Nothing moves once it is shown
 
-A menu that disappears, a control that changes place and a layout that shifts are faults, not polish (the
-owner's rule).
+A menu that disappears, a control that changes its place and content that shifts are faults (the owner's rule):
+what someone is reading or about to press never moves. How a page loads is free as long as that holds; a shift
+nobody can see is not worth work.
 
-- **What is on the screen stays where it is.** Content that arrives later (a picture, a count, a name, a banner,
-  an error, the next page of a list) takes room that was kept for it: a fixed size or aspect ratio, a
-  placeholder of the final size, a line that is always there and empty until needed. Nothing already shown is
-  pushed down, sideways or out from under the finger.
-- **A control keeps its place and its size in every state**: idle, loading, disabled, done and failed. A button
-  does not shrink to its spinner, a label that changes keeps the button's width, and a row of actions has the
-  same entries in the same order whoever looks; an entry that does not apply is absent from the start, not
-  removed after the answer comes.
-- **A menu, sheet or dialog stays open and in place until the person closes it or its answer arrives.** A
-  reread of the data behind it, an event from the server, a rotation or the keyboard does not close it, move
-  its anchor or reorder its entries. If the thing it is about is gone, it says so inside itself. One exception: what
-  the server takes off the viewer's map closes at once with what is open on it
-  ([`geo.md`](../domains/geo.md#the-happenings-layer-what-friends-do-on-the-live-map)), since it says where somebody was.
-- **Answers that come at different times have sections of their own.** The search shows areas and settings,
-  people, places, communities, posts and 「…」で検索 in this order, each with room for its lines from the first
-  letter (`typedSuggestions` of `@tokuly/core/search`); an answer fills its section and pushes no other.
-- **A list keeps its order and its scroll position** across a reread; new entries appear where the rule of the
-  list puts them without moving the row being read or pressed.
-- **On the web a page shows its first screenful together.** `<Page>`, `<SettingsPage>`, `<NotesPage>`, a profile
-  and the comments stand behind a placeholder until the reads that decide their layout are there (4 s at most),
-  with `<ShowTogether>` (`#/components/ui/show-together`). A component inside whose size, or whether it is there
-  at all, only its answer tells calls `useHold(query)` (`#/lib/hold`); the component that renders the page
-  itself names its queries in the page's `waitFor`, each of a chain of them. What takes the same room whatever
-  comes needs neither.
-- **A page the server draws is whole in its HTML.** The sign-in and sign-up forms are read and typed into before
-  their code is there, so what decides which parts they have is asked by the server while it draws them
-  (`apps/web/src/lib/sign-in-answers.ts`), never by the browser afterwards. What only the browser can ask (the
-  accounts it still holds) stands at the end of the page, `after` of `AuthLayout`, whose card hangs from the top.
-- **A button that changes its words names all of them** in `labels` (both apps' `Button`): it is as wide as the
-  widest from the start. An icon that comes with one of them is its `trailing`.
-- **A text that changes in place** (processing, then being checked) is a `<SteadyText others={…}>`
-  (`#/components/ui/steady-text` on the web, `#/components/steady-text` in the app): it has the room of the longest
-  it may become.
-- **The owner of an upload reads that it is being checked**, never an error or an endless spinner, and the same
-  words whether it waits or is withheld ([media](../domains/media.md#screening)). On both clients:
-  - a form that takes a picture sends it with `usePictureUpload` (`#/components/picture-upload` on the web,
-    `#/features/media/picture-upload` in the app; `usePictureUploads` for several, on the web) and draws its
-    `veil` over the picture's box, an `UploadVeil`; the form is not saved while it is `busy`;
-  - a picture in use whose owner may be looking is an `OwnPicture`, a face or an icon an `OwnFace`, and on the
-    web a background an `OwnBackdrop` (`#/components/being-checked`): `BeingChecked` stands in its box while
-    the server withholds it. Where none of them fits, `useOwnPicture` (`#/lib/withheld`) tells;
-  - in the app a post on its way says so in its pill (`PostsPill`). A picture that can go to chosen people only says so on
-    itself while the note is for everyone (`NotForEveryone`), and the post button stays usable.
-- **Nothing starts by itself under the person's hands.** While someone writes a comment or has a sheet, a menu or
-  a dialog open, the next video waits (`@tokuly/core/attention`: overlays say so by themselves, a composer with
-  `useAttention`).
-- **Work in the background takes no room from the page**: an upload is a pill over the foot of its screen in the
-  app (`PostsPill`), and says that it is done in a toast.
-- **Checked by looking, on both clients**: a changed screen is photographed with the screenshot gallery
-  ([`testing.md`](testing.md#screenshot-gallery), `--only` its area) before and after, in its loading, empty,
-  loaded and failed states, and the shots are compared; on the web `screens --still` for the area says whether
-  anything moved while it loaded.
+- **A page shows what it has, and keeps room for the rest.** Each part appears when its data is there, in room of
+  its real size: a skeleton of that size, a fixed aspect ratio, a line that is empty until needed. A page is not
+  held back for its slowest answer.
+- **A part whose size nobody knows yet holds back what is under it**, and only that: a card only some people get, a
+  text of any length. On the web it renders `<Held>` (`#/components/ui/held`) in its place meanwhile, around its
+  skeleton if it has one; what follows it in a `fills-down` column (every `Page`, a profile, the comments) is out of
+  sight until then, and a second column that stands beside it on wide screens is `beside-lg`. In the app it calls
+  `useHeld(query)`, and what is under it is a `HeldBack` (`#/components/held`).
+- **A control keeps its place and size in every state**: idle, loading, disabled, done, failed. A `Button` whose
+  words change names all of them in `labels`; a text that changes in place is a `SteadyText`. A row of actions has
+  its entries from the start.
+- **A menu, sheet or dialog stays open and in place** until the person closes it or its answer arrives, whatever is
+  read again behind it; if what it is about is gone, it says so inside itself. One exception: what the server takes
+  off the viewer's map closes at once ([`geo.md`](../domains/geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).
+- **A list keeps its order and its place** across a reread.
+- **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
+  the next video waits (`@tokuly/core/attention`; a composer says so with `useAttention`).
+- **Looked at, on both clients**: a changed screen is photographed before and after with the gallery
+  ([`testing.md`](testing.md#screenshot-gallery)), loading, empty, loaded and failed; on the web `screens --still`
+  measures what moved while it loaded.
 
 ## Scroll
 

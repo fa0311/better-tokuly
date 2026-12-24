@@ -409,5 +409,9 @@ export function CheersDialog({ sessionId, onClose }: { sessionId: string; onClos
 
 /** Stands in for the card until it is known whether a session runs: the page waits for as long. */
 function TimerSkeleton() {
-  return <Skeleton className="h-80" />;
+  return (
+    <Held>
+      <Skeleton className="h-80" />
+    </Held>
+  );
 }

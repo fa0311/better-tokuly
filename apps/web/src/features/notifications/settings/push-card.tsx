@@ -40,7 +40,11 @@ export function PushCard() {
         <div className="min-w-0 flex-1">
           <h2 className="flex flex-wrap items-center gap-2 text-lg font-black leading-snug">
             {t("push.title")}
-            {push.status !== "loading" && (
+            {push.status === "loading" ? (
+              <Chip aria-hidden className="invisible">
+                {t(`push.status.${push.blocked ? "denied" : "off"}`)}
+              </Chip>
+            ) : (
               <Chip className={cn(on && "bg-lime text-[#17122b]")}>
                 {t(`push.status.${push.status}`)}
               </Chip>

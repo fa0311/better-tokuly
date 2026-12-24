@@ -41,7 +41,7 @@ export function StudyScreen() {
             <Ranking />
           </Block>
         </div>
-        <div className="min-w-0">
+        <div className="beside-lg min-w-0">
           <Block title={t("study.totals")} className="lg:mt-0">
             <Summary />
           </Block>

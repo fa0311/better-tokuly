@@ -61,7 +61,9 @@ export function EarningsScreen() {
               requestsLoaded={!payouts.isPending}
             />
           ) : (
-            <Skeleton className="h-72 rounded-card" />
+            <Held>
+              <Skeleton className="h-72 rounded-card" />
+            </Held>
           )}
           <section>
             <SectionTitle>{t("earnings.requests")}</SectionTitle>
@@ -92,7 +94,7 @@ export function EarningsScreen() {
           </section>
         </div>
 
-        <section className="min-w-0">
+        <section className="beside-lg min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="px-1 text-sm font-black text-ink-soft">{t("earnings.period")}</h2>
             <Tabs<EarningsRange>
@@ -187,6 +189,7 @@ function EarningsHero({
           {t("earnings.request")}
         </Button>
         {/* Why the button is off, in words; never a dead button without a reason. */}
+        {!requestsLoaded && <Held />}
         {open ? (
           <p className="mt-2 text-center text-sm font-bold text-ink-soft">
             {t("earnings.blockedOpen")}

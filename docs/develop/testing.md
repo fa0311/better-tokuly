@@ -183,8 +183,11 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
   server). A screen that forbids screenshots (the two-step sign-in's secret) is listed without a picture.
 - **`--still` measures instead of photographing** (`apps/web/screens/still.spec.ts`): each screen of the
   catalogue is opened with every API answer held back by 0.3 to 1.5 s, always the same for one method, and the
-  browser's `layout-shift` entries are summed. A screen fails at 0.001 and more (a line of text one pixel off on a
-  phone); its number, what moved from where to where, and a picture while it loads and one loaded are in the
+  browser's `layout-shift` entries are summed; `--answers fast`, `reversed` (the slowest first) or `failed` (half of
+  the reads fail) asks the same of another order. A screen fails at 0.002 and more, between what nobody sees and a
+  jump. On a phone and on a desktop: everything on the screen 1 or 2 px lower scores 0 (Chrome does not count it) and
+  one row 8 px lower 0.0007 and 0.0005; one row a line (24 px) lower scores 0.0027 and 0.0019, the lower half of the
+  screen a line lower 0.014 and 0.009, a card coming in above everything (48 px) 0.057 and 0.038. Its number, what moved from where to where, and a picture while it loads and one loaded are in the
   run's `still/`. The whole catalogue takes about half an hour for one project on the development box, one area one to five
   minutes, so it is run for the areas a change touched (`--run <name> --only`, in the world of that run) and
   belongs to no test run. The app has no such number: its component tests compare what is there before and

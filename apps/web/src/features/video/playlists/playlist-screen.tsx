@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -262,11 +263,13 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
 
       <div className="mt-5">
         {items.isPending ? (
-          <div className="flex flex-col gap-3">
-            {[0, 1, 2].map((row) => (
-              <VideoCardSkeleton key={row} layout="row" />
-            ))}
-          </div>
+          <Held>
+            <div className="flex flex-col gap-3">
+              {[0, 1, 2].map((row) => (
+                <VideoCardSkeleton key={row} layout="row" />
+              ))}
+            </div>
+          </Held>
         ) : items.isError ? (
           <LoadFailed error={items.error} retry={() => void items.refetch()} namespace="video" />
         ) : rows.length === 0 ? (

@@ -18,8 +18,8 @@ import {
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
+import { useHeld } from "#/components/held";
 import { nameOf } from "#/components/identity";
-import { useHold } from "#/components/show-together";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -61,7 +61,7 @@ export function useFriendsById(): Record<string, social.Friend> {
  */
 export function useFriendReach(userId: string | undefined): common.PersonReach | undefined {
   const friends = useQuery({ ...mapFriendsQuery(friendClient), enabled: Boolean(userId) });
-  useHold(friends);
+  useHeld(friends);
   return userId ? friends.data?.find(({ user }) => user?.id === userId)?.reach : undefined;
 }
 

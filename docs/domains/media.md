@@ -314,6 +314,15 @@ sent anywhere.
   before or after it was ready. For anyone else such an upload is absent (`ASSET_NOT_FOUND`). On the screen these two
   are one state, `beingChecked` of `@tokuly/core/media`; a screen that does not show it is refused a withheld upload
   (`waitForAsset`), so it does not wait for a moderator without a word.
+- **How the owner's screens show it**, on both clients. A form that takes a picture sends it with `usePictureUpload`
+  (`#/components/picture-upload` on the web, `#/features/media/picture-upload` in the app; `usePictureUploads` for
+  several, on the web) and draws its `veil`, an `UploadVeil`, over the picture's box; the form is not saved while it
+  is `busy`. A picture in use whose owner may be looking is an `OwnPicture`, a face or an icon an `OwnFace`, on the web
+  a background an `OwnBackdrop` (`#/components/being-checked`): `BeingChecked` stands in its box while the server
+  withholds it. Where none of them fits, `useOwnPicture` (`#/lib/withheld`) tells. In the app a post on its way is a
+  pill over the foot of the screen (`PostsPill`), which says it too, and says when it is done. A picture that can go
+  to chosen people only says so on itself while the note is for everyone (`NotForEveryone`); the post button stays
+  usable.
 - **The same picture let go once.** Someone who uploads again exactly what a moderator gave back to them is not
   stopped again by the score.
 - **Once decided**, screening does not bring the same upload up again, unless a hash is known later that was not

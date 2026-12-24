@@ -51,7 +51,7 @@ export function NotificationSettingsScreen() {
             preferences.isPending && <Awaited />
           )}
         </div>
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="beside-lg flex min-w-0 flex-col gap-5">
           {preferences.data ? (
             <CategoriesCard preferences={preferences.data} />
           ) : preferences.isPending ? (

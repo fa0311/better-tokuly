@@ -111,6 +111,9 @@ beside rotating refresh tokens.
   shows the pages of one public thing without a session. A guest gets a profile (`GetProfile`) only
   where a stranger's search would find the account (`users::findable_by_anyone_among`), never a
   minor's: the answer is `USER_NOT_FOUND`, as for nobody.
+- **The sign-in and sign-up pages are whole in their HTML.** They are read and typed into before their code is there,
+  so the web server asks which parts they have while it draws them (`apps/web/src/lib/sign-in-answers.ts`). What only
+  the browser can ask (the accounts it still holds) stands at the end of the page, `after` of `AuthLayout`.
 - **A challenge** (`challenge`, off by default): `pow` puts a proof of work in
   front of `SignUp`, `RequestPasswordReset` and a `SignIn` after three failures
   from one address or for one account within fifteen minutes. Those answer
