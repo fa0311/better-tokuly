@@ -591,14 +591,32 @@ pub async fn refresh_attachments_until(
     Ok(())
 }
 
+/// Moves of files that requests of this process wait for at once. Each has a
+/// database connection to itself while the storage copies, and the pool is everybody's.
+static SETTLING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+
+/// How long a request waits for its files; a long video is thousands of objects.
+const SETTLE_LIMIT: Duration = Duration::from_secs(5);
+
 /// Has the files of `asset_ids` be where they belong now: call it after the
-/// commit that attached uploads with an end, or without one what was only shown until an end
-/// ([`attach_until`]). They are there when this returns. An event does the same if this process does not get to it.
+/// commit that attached without an end what was only shown until one
+/// ([`attach_until`]), before its public addresses are handed out. They are there when
+/// this returns, unless that takes more than a few seconds: the event of the
+/// hold, which does the same in a worker, finishes it then.
 pub async fn settle_files(core: &Core, asset_ids: &[Uuid]) {
-    for asset_id in asset_ids {
-        if let Err(error) = crate::screening::placement::place_now(core, *asset_id).await {
-            tracing::warn!(%asset_id, %error, "the files of an upload are moved a little later");
+    if asset_ids.is_empty() {
+        return;
+    }
+    let settle = async {
+        let _turn = SETTLING.acquire().await;
+        for asset_id in asset_ids {
+            if let Err(error) = crate::screening::placement::place_now(core, *asset_id).await {
+                tracing::warn!(%asset_id, %error, "the files of an upload are moved a little later");
+            }
         }
+    };
+    if tokio::time::timeout(SETTLE_LIMIT, settle).await.is_err() {
+        tracing::info!(?asset_ids, "the files of an upload take long to move; a worker finishes it");
     }
 }
 

@@ -199,16 +199,25 @@ asking anybody. So:
 
 - The holder says until when it shows the asset (`attach_until`, `media_asset_holders.ends_at`). While everything that
   shows an asset has an end, the asset is *timed* (`media_assets.timed`, kept by a trigger on the holders) and its
-  objects are put away under `held/`. The process that stored the content moves them right away (`settle_files`); the event
-  and the job `media.screening` do it if that process did not get to it. Something else that shows it without an end brings
-  them back. `settle_files` waits for a move that is under way, and the route looks in both places, so nobody misses a
-  file on its way.
+  objects are put away under `held/`. A worker moves them within seconds, by the event of the hold, and the job
+  `media.screening` if that failed; until then the route finds them in the public bucket. A move copies, then deletes,
+  and only then writes down that it is done: one that is cut off is begun again, and no file is ever in neither place.
+  Something else that shows the asset without an end brings its objects back. Whoever hands out their public addresses
+  then calls `settle_files`, which waits for that move, five seconds at most and three at a time in a process.
 - What shows it hands out addresses that carry the end, `…/media/until/{end}/{signature}/{key}`
   (`crates/media/src/timed.rs`), instead of the stored URLs: `refresh_attachments_until` for attachments,
   `address_until` for a single picture. The route asks the database each time whether the end is ahead and something
   still shows the asset, so a withdrawn or held one answers nothing either. The signature covers the asset and the end;
   a player finds what a playlist lists beside it. Browsers keep a file for five minutes at most and never past the end;
   shared caches keep nothing.
+- An address is given only to who may read the message, and then works for whoever has it, a member who left included,
+  until the end or until the message is unsent. That is the rule of every upload in a chat (a public URL has no end at
+  all, a file's presigned one an hour), and never more than it. Whatever is wrong with an address, and whatever was there
+  before, the answer is the same 404.
+- The bytes pass through the API process, one short database query per request and no connection while they stream. A process
+  has 40 of them open at once, 12 for one address (`crate::paced`); who finds no room waits up to 10 seconds, then gets
+  `503`. A reader that takes nothing for 30 seconds is cut off, and a player goes on with a range. The storage has to serve
+  more reads than all API processes open together: RustFS refuses the ones beyond its limit.
 - The uploader is given such addresses too. Whoever else asks for the asset by its ID gets nothing.
 - Files (`ASSET_KIND_FILE`) are never public. Their presigned addresses are signed for no longer than the content has
   left.
@@ -468,6 +477,9 @@ A player that fetched the short list goes on playing its rung and finds the othe
 - The edge (`infra/caddy/Caddyfile`) serves `/media/*` with these headers and tags
   every object of an asset with `Cache-Tag` and `Surrogate-Key`
   `asset-<asset_id>`.
+
+Uploads [with an end](#uploads-with-an-end) are under `/api/media/until/`, `private`: no CDN may keep them, so a rule that
+caches by file extension or ignores `Cache-Control` has to leave `/api/` out.
 
 A CDN that honours these headers needs nothing else. One that caches
 `/media/*` for longer, or pulls straight from the bucket, keeps serving

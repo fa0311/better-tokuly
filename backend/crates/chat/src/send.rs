@@ -465,23 +465,16 @@ impl Chat {
         }
     }
 
-    /// Has the uploads of a new message be where its addresses lead. Out of
-    /// the public bucket, for one that disappears, takes a while for a video, and
-    /// nobody waits for it; a forward that stays has them back before it is shown.
+    /// Has the uploads of a forward that stays back in the public bucket before
+    /// it is shown: what it forwards may disappear. Those of a message that
+    /// disappears leave it by the event of their hold; its addresses lead to
+    /// them wherever they are.
     async fn settle_files(&self, row: &MessageRow) {
-        if row.expires_at.is_none() && !row.forwarded {
+        if row.expires_at.is_some() || !row.forwarded {
             return;
         }
         let ids: Vec<Uuid> = row.attachments().iter().filter_map(|a| Uuid::parse_str(&a.asset_id).ok()).collect();
-        if ids.is_empty() {
-            return;
-        }
-        if row.expires_at.is_some() {
-            let core = self.core.clone();
-            tokio::spawn(async move { assets::settle_files(&core, &ids).await });
-        } else {
-            assets::settle_files(&self.core, &ids).await;
-        }
+        assets::settle_files(&self.core, &ids).await;
     }
 
     /// The side effects of a message outside the chat domain.

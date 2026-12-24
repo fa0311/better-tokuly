@@ -578,13 +578,14 @@ async fn its_pictures_end_by_the_clock_too() {
     for address in &shown {
         assert_eq!(answers(address).await, 200, "{address}");
     }
-    for _ in 0..200 {
-        if !is_public().await {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    // What the message announced, handled: they answer as before.
+    for event in ctx.app.events("media.asset.hold_changed").await {
+        media.on_hold_event(event).await.unwrap();
     }
-    assert!(!is_public().await, "the sender's process moves them right after it stored the message");
+    assert!(!is_public().await);
+    for address in &shown {
+        assert_eq!(answers(address).await, 200, "{address}");
+    }
 
     // Forwarded to where nothing disappears, it is an ordinary upload there.
     let forward = ForwardMessagesRequest {

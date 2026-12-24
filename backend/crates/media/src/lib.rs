@@ -52,6 +52,7 @@ mod ingest;
 mod janitor;
 mod lifecycle;
 pub mod link_preview;
+mod paced;
 mod process;
 mod recipe;
 pub mod remote_av;
@@ -109,6 +110,8 @@ pub struct MediaInner {
     pub(crate) ffmpeg: Arc<Ffmpeg>,
     pub(crate) previews: Previews,
     pub(crate) streams: remote_av::Streams,
+    /// Uploads with an end that are being read through this process (`timed`).
+    pub(crate) paced: paced::Paced,
     /// Animations are decoded into memory frame by frame; processing one at
     /// a time keeps a burst of large GIFs from exhausting the process.
     pub(crate) animation_slot: tokio::sync::Semaphore,
@@ -156,6 +159,7 @@ impl Media {
             ffmpeg,
             previews,
             streams,
+            paced: Default::default(),
             animation_slot: tokio::sync::Semaphore::new(1),
             screening_slot: tokio::sync::Semaphore::new(1),
             cutout,

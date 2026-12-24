@@ -21,8 +21,7 @@
 //! removed before. The files of private files are not served here: their
 //! presigned URLs run out by themselves.
 use axum::{
-    Router,
-    body::Body,
+    Extension, Router,
     extract::{Path, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
@@ -30,8 +29,8 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use headers::HeaderMapExt as _;
-use tokio_util::io::ReaderStream;
 use tokuly_core::{
+    auth::ClientMeta,
     keys,
     prelude::*,
     storage::{Bucket, OpenObject},
@@ -41,7 +40,10 @@ use tokuly_proto::{
     media::{Attachment, VideoInfo},
 };
 
-use crate::{Media, assets::AssetRow, remote_av::single_range, screening::placement::held_key, store};
+use crate::{
+    Media, assets::AssetRow, link_preview::image_proxy::client_key, remote_av::single_range,
+    screening::placement::held_key, store,
+};
 
 /// Where the route is mounted, below the API's own root.
 const ROUTE: &str = "/media/until";
@@ -149,9 +151,11 @@ pub(crate) fn routes(media: Media) -> Router {
 async fn serve(
     State(media): State<Media>,
     Path((end_ms, signed, key)): Path<(i64, String, String)>,
+    client: Option<Extension<ClientMeta>>,
     request: HeaderMap,
 ) -> Response {
-    match media.open_until(end_ms, &signed, &key, &request).await {
+    let client = client.and_then(|Extension(meta)| client_key(&meta.ip));
+    match media.open_until(end_ms, &signed, &key, client, &request).await {
         Ok(Some(response)) => response,
         Ok(None) => (StatusCode::NOT_FOUND, [(header::CACHE_CONTROL, "no-store")]).into_response(),
         Err(error) => {
@@ -168,6 +172,7 @@ impl Media {
         end_ms: i64,
         signed: &str,
         key: &str,
+        client: Option<String>,
         request: &HeaderMap,
     ) -> AppResult<Option<Response>> {
         let core = &self.core;
@@ -179,6 +184,11 @@ impl Media {
         if !ours {
             return Ok(None);
         }
+        // Before the clock is asked: there may be a wait.
+        let Some(room) = self.paced.room(client).await else {
+            let busy = [(header::CACHE_CONTROL, "no-store"), (header::RETRY_AFTER, "10")];
+            return Ok(Some((StatusCode::SERVICE_UNAVAILABLE, busy).into_response()));
+        };
         // The seconds left, by the clock that says when content is over.
         let left: Option<f64> = sqlx::query_scalar(
             "SELECT extract(epoch FROM to_timestamp($2::float8 / 1000) - now())::float8 FROM media_assets a
@@ -232,7 +242,7 @@ impl Media {
         if let Some(content_range) = content_range {
             response = response.header(header::CONTENT_RANGE, content_range);
         }
-        let response = response.body(Body::from_stream(ReaderStream::new(body)));
+        let response = response.body(room.body(body));
         response.map(Some).map_err(|e| AppError::internal(anyhow::anyhow!("response headers: {e}")))
     }
 }

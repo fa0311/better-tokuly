@@ -93,7 +93,8 @@ writing assistant and Tokuly Bot.
     case that keeps them can open them.
   - **Its notifications.** The event stream keeps requests for notifications for 7 days and queued or failed jobs stay up to 14.
     A push about such a message says there that there is a message, and no more (`quoting`): its words and picture are read
-    when it is sent, and nothing is sent once the message is gone.
+    when it is sent, and nothing is sent once the message is gone. What a push service or a phone was already given
+    cannot be taken back, and the setting says so.
   - The ten minutes are for reports: whoever had it on the screen when it went can still report it. The report carries
     its text in full and takes hold of the uploads in the transaction it is stored in, under a lock on the message's row
     that the erasing waits for (`SubjectResolver::hold_for_report`): so either the report has everything, however late a
