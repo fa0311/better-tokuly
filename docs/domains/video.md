@@ -1,6 +1,6 @@
 # video — 動画
 
-Crate `tokuly-video`, migration `0800_video.sql`, API `tokuly.video.v1`
+Crate `tokuly-video`, migrations `0800_video.sql` to `0811_video_draft_uploads.sql`, API `tokuly.video.v1`
 (`ChannelService`, `VideoService`, `PlaybackService`, `PlaylistService`,
 `VideoFeedService`, `WatchPartyService`, `StudioAnalyticsService`, realtime
 `VideoEvent`). Depends on `identity`, `social` and `media`.
@@ -17,6 +17,11 @@ that `live` and `shorts` build on.
   schedule or when processing ends. Its status (`DRAFT`, `SCHEDULED`,
   `PUBLISHED`) is separate from the processing state of its upload
   (`PROCESSING`, `READY`, `FAILED`); a deleted upload deletes the video.
+- **A draft shows its uploads to nobody but its owner**, whatever its visibility says (`VideoRow::shown_to`). They pass
+  the [gate](media.md#screening) when publication is asked for, at once or for a set time: whoever asks is told, and
+  what the check finds before the time comes withholds the video like a published one. Taking a video back to a draft
+  is a [narrowing](media.md#narrowed-assets): its files, thumbnail and subtitles, and the file replaced a moment ago,
+  leave the addresses everyone had. Every change of status or visibility goes through `videos::show_uploads_in`.
 - **A draft may have no title**; publishing or scheduling it needs one (`TITLE_INVALID`). The name of the file is
   never taken as the title: a client may offer one a person wrote (`titleFromFile` in `packages/core`).
 - **Uploading in the clients** (`packages/core/src/video/upload.ts`): the file goes up as soon as it is picked and its
@@ -201,7 +206,7 @@ Consumed (durable consumer `video`, every handler idempotent):
   upload or a replaced file is only forgotten); a custom thumbnail
   falls back to the poster; channel art is cleared (forced deletions only,
   holds prevent the rest).
-- `media.asset.put_away` — when the video is only for chosen people now, its subtitles get [new
+- `media.asset.put_away` — when the video is only for chosen people now, or a draft again, its subtitles get [new
   addresses](media.md#narrowed-assets) like its file.
 - `identity.user.deleted` — channels with all content, playlists,
   subscriptions, ratings, history, settings, "not interested" marks and party

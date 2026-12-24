@@ -152,11 +152,12 @@ impl VideoService for Video {
                 }
             };
 
-            let viewers = assets::Audience::with_visibility(visibility.unwrap_or(video.visibility));
-            if visibility.is_some() {
+            // Nobody else sees a draft: its uploads pass the gate when it is published.
+            if let Some(visibility) = visibility.filter(|_| !video.is_draft()) {
                 let leaving = thumbnail.as_ref().and(video.thumbnail_asset_id);
-                assets::admit_held_by(core, &videos::holder(video.id), leaving.as_slice(), viewers).await?;
+                videos::admit_published(core, &video, visibility, leaving.as_slice()).await?;
             }
+            let viewers = videos::shown_to(video.status, visibility.unwrap_or(video.visibility));
             let new_thumbnail = thumbnail.as_ref().and_then(Option::as_ref).map(|(asset_id, _)| *asset_id);
             assets::admit(core, new_thumbnail.as_slice(), viewers).await?;
 
@@ -191,7 +192,7 @@ impl VideoService for Video {
             .bind(circle_id.flatten())
             .execute(&mut *tx)
             .await?;
-            let viewers = assets::Audience::with_visibility(visibility.unwrap_or(video.visibility));
+            let viewers = videos::shown_to(video.status, visibility.unwrap_or(video.visibility));
             let shown = assets::Shown::as_admitted(viewers);
             if let Some(change) = thumbnail {
                 let holder = videos::holder(video.id);
@@ -218,10 +219,10 @@ impl VideoService for Video {
                     }
                 }
             }
-            if visibility.is_some() {
-                assets::set_shown(&mut tx, &videos::holder(video.id), shown).await?;
-            }
             let row = videos::find_in(&mut tx, video.id).await?.ok_or_else(video_not_found)?;
+            if visibility.is_some() {
+                videos::show_uploads_in(&mut tx, &row).await?;
+            }
             let row = videos::after_visible_change_in(core, &mut tx, video.is_public(), row, false).await?;
             if let Some((_, _, planned)) = &audience {
                 videos::announce_visibility_in(&mut tx, &video, &row, planned).await?;
@@ -254,13 +255,8 @@ impl VideoService for Video {
             let visibility = req.visibility.map(explicit_visibility).transpose()?;
             let audience = requested_audience(core, &video, visibility, &req.circle_id, None).await?;
             let publish_at = req.publish_at.as_option().map(from_ts);
-            let shown = match &audience {
-                Some((visibility, _, _)) => {
-                    let viewers = assets::Audience::with_visibility(*visibility);
-                    Some(assets::admit_held_by(core, &videos::holder(video.id), &[], viewers).await?)
-                }
-                None => None,
-            };
+            let visibility = audience.as_ref().map_or(video.visibility, |(visibility, _, _)| *visibility);
+            videos::admit_published(core, &video, visibility, &[]).await?;
             // What goes out later, on its own, says nothing of where its owner is.
             let at_once = publish_at.is_none_or(|at| at <= now());
             let spot = core.wheres.here(user_id, now(), req.on_map && at_once).await?;
@@ -284,13 +280,11 @@ impl VideoService for Video {
                 .execute(&mut *tx)
                 .await?;
             }
-            if let Some(shown) = shown {
-                assets::set_shown(&mut tx, &videos::holder(video.id), shown).await?;
-            }
             let row = videos::find_in(&mut tx, video.id).await?.ok_or_else(video_not_found)?;
             let narrowed = videos::narrowed(&video, &row);
             if row.is_published() {
                 // Already live: only the visibility may have changed.
+                videos::show_uploads_in(&mut tx, &row).await?;
                 let row = videos::after_visible_change_in(core, &mut tx, video.is_public(), row, false).await?;
                 if let Some((_, _, planned)) = &audience {
                     videos::announce_visibility_in(&mut tx, &video, &row, planned).await?;

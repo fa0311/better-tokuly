@@ -5,6 +5,7 @@ mod audiences;
 mod captioned;
 mod channels;
 mod common;
+mod drafts;
 mod feeds;
 mod parties;
 mod pipeline;
