@@ -371,7 +371,11 @@ an icon, a description or a third choice.
   header's title, the web's `PageHeader` and the app's `HeaderTitle`; a screen with a header of its own gives it a
   place there). It covers nothing and moves nothing when it comes and goes. It may take the place of a second
   line that can wait (who is online, how many watch, the map's region): on the web `OfflineInstead`, which keeps
-  that line's room.
+  that line's room. The same line says that the page or the server has to be updated first, with a toast that offers
+  the reload.
+- **A page loads a new build by itself only while nobody would lose anything**: text in a field, an open sheet or
+  composer, an unsaved editor, an upload, a call (`apps/web/src/lib/page-held.ts`). Work that is not text in a field
+  says so with `useHoldPage`.
 - **A write made without a network fails at once and says "You're offline"** (`errorMessage` knows), where its
   other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
   taken back (`apps/mobile/README.md`, "What waits for the network").

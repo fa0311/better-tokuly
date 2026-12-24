@@ -1,3 +1,4 @@
+import { API_MAJOR } from "@tokuly/api/version";
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 
 /**
@@ -7,6 +8,9 @@ import { type DBSchema, type IDBPDatabase, openDB } from "idb";
  * It holds at most one account's data, and both records carry its session: `active` is who it is,
  * `queries` the last lists. Whoever writes looks at `active` in the same transaction, so nothing
  * of an account comes back after it left, also not from another tab.
+ *
+ * Both records hold messages of the API, so the database's version is the API's MAJOR: a page of
+ * another one starts with nothing kept.
  */
 export interface KeptRecord {
   sessionId: string;
@@ -28,8 +32,11 @@ const forget = () => {
 
 // Async: without any storage `openDB` throws where it is called.
 const open = async () =>
-  openDB<KeptSchema>(KEPT_DB, 1, {
-    upgrade: (db) => void db.createObjectStore("kept"),
+  openDB<KeptSchema>(KEPT_DB, API_MAJOR, {
+    upgrade: (db) => {
+      if (db.objectStoreNames.contains("kept")) db.deleteObjectStore("kept");
+      db.createObjectStore("kept");
+    },
     // Another tab removes or upgrades it: this one lets go and opens it again when needed.
     blocking: (_current, _next, event) => {
       (event.target as IDBDatabase).close();

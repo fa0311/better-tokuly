@@ -39,6 +39,7 @@ import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
 import { realtime } from "#/lib/realtime";
 import { takeShared } from "#/lib/shared-in";
+import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
 import { AssistButton, SuggestedReplies } from "./assist";
 import { describeFile, type OutgoingFile, releaseFiles } from "./attachments";
@@ -107,6 +108,7 @@ export function Composer({
   const [text, setText] = useState(() => loadDraft(me.id, conversation.id));
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<OutgoingFile[]>([]);
+  useHoldPage(files.length > 0);
   const [onceChosen, setOnceChosen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [sharingPlace, setSharingPlace] = useState(false);

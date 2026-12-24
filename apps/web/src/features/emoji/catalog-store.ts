@@ -1,3 +1,4 @@
+import { API_MAJOR } from "@tokuly/api/version";
 import { type IDBPDatabase, openDB } from "idb";
 
 /**
@@ -26,8 +27,8 @@ export interface CatalogStore<Emoji, Category> {
 }
 
 const DB_NAME = "tokuly.emoji";
-/** Goes up whenever `CatalogEmoji` gains or changes a field. */
-const SHAPE = 2;
+/** The catalogue is a message of the API: the last digits go up when the kept part of it changes. */
+const SHAPE = API_MAJOR * 100 + 2;
 const STORE = "catalog";
 const RECORD = "approved";
 /** How long the database gets to open, and a read or write to finish. */

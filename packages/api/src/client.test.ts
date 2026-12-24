@@ -3,6 +3,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "./client.js";
+import { errorReason } from "./errors.js";
 import { AuthResponseSchema } from "./gen/tokuly/identity/v1/identity_pb.js";
 import { MediaService } from "./gen/tokuly/media/v1/media_pb.js";
 import { API_VERSION } from "./version.js";
@@ -182,5 +183,58 @@ describe("a call nobody answers, with an answer limit", () => {
     expect(ended).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1_000);
     expect(ended).toMatchObject({ code: Code.DeadlineExceeded });
+  });
+});
+
+describe("a server that refuses the version", () => {
+  /** Refuses every call with `reason` until told otherwise. */
+  function refusing(reason: string) {
+    const fake = { reason: reason as string | undefined, sent: 0 };
+    const { fetch } = server();
+    const answer = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      fake.sent++;
+      if (!fake.reason) return fetch(input, init);
+      return new Response(JSON.stringify({ code: "failed_precondition", message: "version" }), {
+        status: 400,
+        headers: { "content-type": "application/json", "x-tokuly-error": fake.reason },
+      });
+    }) as typeof globalThis.fetch;
+    const api = createApi({ baseUrl: "https://tokuly.test", client: "web", fetch: answer });
+    return { fake, api };
+  }
+
+  it("is asked once: later calls fail with the same reason and none goes out", async () => {
+    const { fake, api } = refusing("CLIENT_OUTDATED");
+    const told = vi.fn();
+    api.versionGate.subscribe(told);
+    const call = () => api.service(MediaService).getAsset({ assetId: "a" });
+    api.session.assumeSignedOut();
+    await call().catch(() => {});
+    const later = await call().catch((error: unknown) => error);
+    expect(errorReason(later)).toBe("CLIENT_OUTDATED");
+    expect(fake.sent).toBe(1);
+    expect(told).toHaveBeenCalledOnce();
+    expect(api.versionGate.mismatch).toBe("CLIENT_OUTDATED");
+  });
+
+  it("does not end the session, and is asked again when the gate is opened", async () => {
+    const { fake, api } = refusing("SERVER_OUTDATED");
+    expect(await api.session.restore()).toBe(false);
+    expect(api.session.state).toEqual({ status: "signedOut", resumable: true });
+    fake.reason = undefined;
+    expect(await api.session.refresh()).toBe(false);
+    expect(fake.sent).toBe(1);
+    api.versionGate.open();
+    expect(await api.session.refresh()).toBe(true);
+  });
+
+  it("leaves other refusals alone", async () => {
+    const { api } = refusing("NOT_FOUND");
+    api.session.assumeSignedOut();
+    await api
+      .service(MediaService)
+      .getAsset({ assetId: "a" })
+      .catch(() => {});
+    expect(api.versionGate.mismatch).toBeUndefined();
   });
 });

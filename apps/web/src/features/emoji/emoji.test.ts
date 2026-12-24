@@ -116,7 +116,7 @@ describe("the stored catalogue copy", () => {
     // Opening a later version elsewhere finishes only once this store has closed its connection.
     const newer = await withTimeoutForTest(
       new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("tokuly.emoji", 99);
+        const request = indexedDB.open("tokuly.emoji", 99_999);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       }),

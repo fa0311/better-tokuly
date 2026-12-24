@@ -15,7 +15,9 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { I18nextProvider } from "react-i18next";
 import { PermissionHost } from "#/components/permission-host";
 import { Toaster } from "#/components/ui/toaster";
+import { VersionToast } from "#/components/update-toast";
 import { PWA_LINKS, PWA_META } from "#/features/pwa/head";
+import { api } from "#/lib/api";
 import { BOOT_SCRIPT } from "#/lib/appearance";
 import { watchClientErrors } from "#/lib/client-errors";
 import { watchForRedeploy } from "#/lib/deploy";
@@ -165,7 +167,7 @@ function RootComponent() {
   useEffect(() => {
     startSession({ handedOff });
     const stopReports = watchClientErrors(() => router.state.matches.at(-1)?.routeId ?? "");
-    const stopRedeploy = watchForRedeploy();
+    const stopRedeploy = watchForRedeploy(api().versionGate);
     return () => {
       stopReports();
       stopRedeploy();
@@ -176,6 +178,7 @@ function RootComponent() {
       <Outlet />
       <PermissionHost />
       <Toaster />
+      <VersionToast />
     </>
   );
 }

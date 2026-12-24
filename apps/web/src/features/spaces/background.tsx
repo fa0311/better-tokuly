@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { realtime } from "#/lib/realtime";
+import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 
@@ -29,6 +30,8 @@ export default function SpacesBackground() {
   const activeSpaceId = useAudioSession((state) =>
     state.active?.kind === "space" ? state.active.id : undefined,
   );
+  // A reload would put the person out of the room.
+  useHoldPage(useAudioSession((state) => state.active !== null));
   // The room keeps being followed while the person is elsewhere in the app.
   useSpaceTopic(activeSpaceId);
 

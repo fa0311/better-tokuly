@@ -1,6 +1,7 @@
 import { useBlocker } from "@tanstack/react-router";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
 
 export interface LeaveGuard {
@@ -20,6 +21,7 @@ export interface LeaveGuard {
  */
 export function useLeaveGuard(unsaved: boolean): LeaveGuard {
   const { t } = useTranslation("common");
+  useHoldPage(unsaved);
   const latest = useRef(unsaved);
   useLayoutEffect(() => {
     latest.current = unsaved;

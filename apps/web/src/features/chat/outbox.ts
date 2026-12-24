@@ -11,6 +11,7 @@ import {
 } from "@tokuly/core/chat";
 import { create as createStore } from "zustand";
 import { loadNow } from "#/lib/load-module";
+import { holdPage } from "#/lib/page-held";
 import { realtime } from "#/lib/realtime";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
 import { messageClient, povClient } from "./api";
@@ -34,6 +35,16 @@ interface OutboxStore {
 }
 
 export const useOutbox = createStore<OutboxStore>(() => ({ items: {} }));
+
+/** While a message is here only, the page does not reload by itself. */
+let held: (() => void) | undefined;
+useOutbox.subscribe(({ items }) => {
+  if (Object.values(items).some((list) => list.length > 0)) held ??= holdPage();
+  else {
+    held?.();
+    held = undefined;
+  }
+});
 
 const NONE: Outgoing[] = [];
 
