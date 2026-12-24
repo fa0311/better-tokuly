@@ -454,9 +454,13 @@ impl Video {
         if takedown::put_back(&mut tx, restored.action_id, "video", &[]).await? == 0 {
             return Ok(());
         }
-        // The owner may have been suspended, or let back in, meanwhile.
+        // The owner may have been suspended, or let back in, meanwhile, and
+        // whoever rated it may have erased their account.
         sqlx::query(
-            "UPDATE videos v SET suspended = c.suspended FROM channels c WHERE v.id = $1 AND c.id = v.channel_id",
+            "UPDATE videos v SET suspended = c.suspended,
+                 like_count = (SELECT count(*) FROM video_reactions WHERE video_id = v.id AND rating = 2),
+                 dislike_count = (SELECT count(*) FROM video_reactions WHERE video_id = v.id AND rating = 3)
+             FROM channels c WHERE v.id = $1 AND c.id = v.channel_id",
         )
         .bind(restored.subject_id)
         .execute(&mut *tx)

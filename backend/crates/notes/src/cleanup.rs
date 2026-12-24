@@ -201,6 +201,17 @@ impl Notes {
         let mut tx = self.core.db.begin().await?;
         let with = if locked { unlisted.as_slice() } else { &[] };
         let back = takedown::put_back(&mut tx, restored.action_id, "notes", with).await?;
+        if back > 0 && restored.subject_type == SubjectType::SUBJECT_TYPE_STORY as i32 {
+            // Without those whose account was erased meanwhile.
+            sqlx::query(
+                "UPDATE stories s SET view_count = (SELECT count(*) FROM story_views WHERE story_id = s.id),
+                        reaction_count = (SELECT count(*) FROM story_views WHERE story_id = s.id AND reaction <> '')
+                 WHERE s.id = $1",
+            )
+            .bind(restored.subject_id)
+            .execute(&mut *tx)
+            .await?;
+        }
         if back == 0 || restored.subject_type != SubjectType::SUBJECT_TYPE_NOTE as i32 {
             tx.commit().await?;
             return Ok(());

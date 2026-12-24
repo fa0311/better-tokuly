@@ -10,10 +10,14 @@ use std::{collections::HashMap, time::Duration};
 
 use sqlx::PgConnection;
 use tokuly_core::prelude::*;
-use tokuly_proto::engagement::{CountersChanged, EmojiCount, EngagementEvent, ReactionSummary};
+use tokuly_proto::{
+    common::SubjectType,
+    engagement::{CountersChanged, EmojiCount, EngagementEvent, ReactionSummary},
+};
 
 use crate::{
     Engagement,
+    comments::status,
     reactions::{self, Pictures, Stored},
     subjects::SubjectKey,
 };
@@ -157,6 +161,99 @@ pub(crate) async fn add_emoji(conn: &mut PgConnection, key: SubjectKey, emoji: &
         .await?;
     }
     Ok(())
+}
+
+/// Counts the numbers of `keys` again from the rows there are, comments with
+/// the replies and votes on their own row included: what came back from a
+/// takedown may miss somebody who was counted then. Shares have no rows and
+/// keep their number. Locks in the order every change follows ([`reactions`]).
+pub(crate) async fn recount(conn: &mut PgConnection, keys: &[SubjectKey]) -> AppResult<()> {
+    let comment_ids: Vec<Uuid> = keys.iter().filter(|key| key.is_comment()).map(|key| key.id).collect();
+    sqlx::query("SELECT id FROM comments WHERE id = ANY($1) ORDER BY id FOR UPDATE")
+        .bind(&comment_ids)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "UPDATE comments c SET
+             reply_count = (SELECT count(*) FROM comments r WHERE r.parent_id = c.id AND r.status = $2),
+             like_count = (SELECT count(*) FROM reactions r
+                           WHERE r.subject_type = $3 AND r.subject_id = c.id AND r.kind = $4),
+             dislike_count = (SELECT count(*) FROM reactions r
+                              WHERE r.subject_type = $3 AND r.subject_id = c.id AND r.kind = $5)
+         WHERE c.id = ANY($1)",
+    )
+    .bind(&comment_ids)
+    .bind(status::PUBLISHED)
+    .bind(SubjectType::SUBJECT_TYPE_COMMENT as i32)
+    .bind(reactions::LIKE)
+    .bind(reactions::DISLIKE)
+    .execute(&mut *conn)
+    .await?;
+
+    let (kinds, ids) = split(keys);
+    for sql in [
+        "SELECT emoji FROM reaction_emoji_counts
+         WHERE (subject_type, subject_id) IN (SELECT * FROM unnest($1::integer[], $2::uuid[])) AND $3 > 0
+         ORDER BY subject_type, subject_id, emoji FOR UPDATE",
+        "UPDATE reaction_emoji_counts c SET count = (
+             SELECT count(*) FROM reactions r
+             WHERE r.subject_type = c.subject_type AND r.subject_id = c.subject_id AND r.kind = $3 AND r.emoji = c.emoji)
+         WHERE (subject_type, subject_id) IN (SELECT * FROM unnest($1::integer[], $2::uuid[]))",
+        "DELETE FROM reaction_emoji_counts
+         WHERE (subject_type, subject_id) IN (SELECT * FROM unnest($1::integer[], $2::uuid[])) AND $3 > 0 AND count <= 0",
+    ] {
+        sqlx::query(sql).bind(&kinds).bind(&ids).bind(reactions::EMOJI).execute(&mut *conn).await?;
+    }
+
+    sqlx::query(
+        "SELECT subject_id FROM subject_stats
+         WHERE (subject_type, subject_id) IN (SELECT * FROM unnest($1::integer[], $2::uuid[]))
+         ORDER BY subject_type, subject_id FOR UPDATE",
+    )
+    .bind(&kinds)
+    .bind(&ids)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE subject_stats s SET
+             like_count = r.likes, dislike_count = r.dislikes, emoji_count = r.emoji,
+             comment_count = (
+                 SELECT count(*) FROM comments c LEFT JOIN comments p ON p.id = c.parent_id
+                 WHERE c.subject_type = s.subject_type AND c.subject_id = s.subject_id
+                   AND c.status = $6 AND (c.parent_id IS NULL OR p.status = $6)),
+             bookmark_count = (
+                 SELECT count(*) FROM bookmarks b JOIN bookmark_collections c ON c.id = b.collection_id
+                 WHERE b.subject_type = s.subject_type AND b.subject_id = s.subject_id AND c.is_default)
+         FROM (
+             SELECT k.kind, k.id, count(*) FILTER (WHERE r.kind = $3) AS likes,
+                    count(*) FILTER (WHERE r.kind = $4) AS dislikes, count(*) FILTER (WHERE r.kind = $5) AS emoji
+             FROM unnest($1::integer[], $2::uuid[]) AS k(kind, id)
+             LEFT JOIN reactions r ON r.subject_type = k.kind AND r.subject_id = k.id
+             GROUP BY k.kind, k.id
+         ) r
+         WHERE s.subject_type = r.kind AND s.subject_id = r.id",
+    )
+    .bind(&kinds)
+    .bind(&ids)
+    .bind(reactions::LIKE)
+    .bind(reactions::DISLIKE)
+    .bind(reactions::EMOJI)
+    .bind(status::PUBLISHED)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The likes and the comments in public view of a subject.
+pub(crate) async fn likes_and_comments(conn: &mut PgConnection, key: SubjectKey) -> AppResult<(i64, i64)> {
+    let row: Option<(i64, i64)> = sqlx::query_as(
+        "SELECT like_count, comment_count FROM subject_stats WHERE subject_type = $1 AND subject_id = $2",
+    )
+    .bind(key.kind)
+    .bind(key.id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.unwrap_or_default())
 }
 
 #[derive(Debug, Clone, Default, sqlx::FromRow)]
@@ -346,8 +443,6 @@ impl Engagement {
 
 #[cfg(test)]
 mod tests {
-    use tokuly_proto::common::SubjectType;
-
     use super::*;
 
     #[test]

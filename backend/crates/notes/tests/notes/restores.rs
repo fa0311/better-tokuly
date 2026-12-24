@@ -143,6 +143,31 @@ async fn a_story_comes_back_with_its_viewers_and_reactions() {
     assert_eq!(ctx.get_story(&friend, &story.id).await.unwrap(), seen);
 }
 
+#[tokio::test]
+async fn a_story_comes_back_without_the_views_of_who_was_erased_meanwhile() {
+    let ctx = start().await;
+    let (alice, friend, gone) = (ctx.member("alice").await, ctx.member("friend").await, ctx.member("gone").await);
+    let story = {
+        ctx.befriend(&alice, &friend).await;
+        ctx.befriend(&alice, &gone).await;
+        ctx.post_story(&alice, "海").await
+    };
+    for viewer in [&friend, &gone] {
+        ctx.watch(viewer, &story).await;
+        let reaction = ReactToStoryRequest { story_id: story.id.clone(), emoji: "🎉".into(), ..Default::default() };
+        let _: ReactToStoryResponse = ctx.story("ReactToStory", Some(viewer), &reaction).await.unwrap();
+    }
+    let takedown = ctx.take_down(SubjectType::SUBJECT_TYPE_STORY, &story.id).await;
+    ctx.app.erase_from_takedowns(gone.id).await;
+    ctx.give_back(&takedown).await;
+    let numbers: (i32, i32) = sqlx::query_as("SELECT view_count, reaction_count FROM stories WHERE id = $1")
+        .bind(id(&story.id))
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(numbers, (1, 1));
+}
+
 /// A block takes the blocked person off the chosen friends of a story for good:
 /// also of one that a moderator had taken down at the time.
 #[tokio::test]

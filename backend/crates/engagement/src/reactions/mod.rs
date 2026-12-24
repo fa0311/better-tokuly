@@ -48,9 +48,9 @@ const CHANGES_PER_MINUTE: u32 = 120;
 /// How long reacting to the same subject again sends its owner no second notification.
 const LIKE_NOTICE_WINDOW: Duration = Duration::from_secs(24 * 3600);
 
-const LIKE: i32 = ReactionKind::REACTION_KIND_LIKE as i32;
-const DISLIKE: i32 = ReactionKind::REACTION_KIND_DISLIKE as i32;
-const EMOJI: i32 = ReactionKind::REACTION_KIND_EMOJI as i32;
+pub(crate) const LIKE: i32 = ReactionKind::REACTION_KIND_LIKE as i32;
+pub(crate) const DISLIKE: i32 = ReactionKind::REACTION_KIND_DISLIKE as i32;
+pub(crate) const EMOJI: i32 = ReactionKind::REACTION_KIND_EMOJI as i32;
 
 const _: () = {
     // The migration's CHECK constraints use these numbers.

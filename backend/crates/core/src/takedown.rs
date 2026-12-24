@@ -546,6 +546,45 @@ pub async fn values(conn: &mut PgConnection, action_id: Uuid, table: &str, colum
     .await?)
 }
 
+/// The rows kept of `table`, as they were when they were taken down.
+pub async fn kept_rows(conn: &mut PgConnection, action_id: Uuid, table: &str) -> AppResult<Vec<serde_json::Value>> {
+    Ok(sqlx::query_scalar(
+        "SELECT data FROM content_takedown_rows WHERE action_id = $1 AND table_name = $2 AND NOT is_link ORDER BY id",
+    )
+    .bind(action_id)
+    .bind(table)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Moves a number on the row (its `id` the subject's) that a reversed takedown has yet
+/// to put back. For a number that another domain counts and may count again
+/// before the content's own domain has handled [`RESTORED_TOPIC`]: `false` when
+/// there is no such row, and when it came back while this waited for it.
+pub async fn move_kept_count<'e, E: sqlx::PgExecutor<'e>>(
+    executor: E,
+    table: &str,
+    subject: (SubjectType, Uuid),
+    column: &str,
+    delta: i64,
+) -> AppResult<bool> {
+    let moved = sqlx::query(
+        "UPDATE content_takedown_rows k
+         SET data = jsonb_set(k.data, ARRAY[$3], to_jsonb(GREATEST((k.data ->> $3)::bigint + $4, 0)))
+         FROM content_takedowns t
+         WHERE t.subject_type = $5 AND t.subject_id = $2 AND t.restored_at IS NOT NULL AND k.action_id = t.action_id
+           AND k.table_name = $1 AND NOT k.is_link AND k.data ->> 'id' = $2::text",
+    )
+    .bind(table)
+    .bind(subject.1)
+    .bind(column)
+    .bind(delta)
+    .bind(subject.0 as i32)
+    .execute(executor)
+    .await?;
+    Ok(moved.rows_affected() > 0)
+}
+
 /// For content that a takedown only marks ([`Kept::marked`]): the row as it was
 /// when it was taken down, the first time its domain asks after the takedown
 /// was reversed. The domain then takes its mark off, unless the row says that

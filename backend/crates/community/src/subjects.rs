@@ -244,9 +244,9 @@ impl Community {
         let db = &self.core.db;
         match kind {
             SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => {
+                // A deleted one too: a takedown may be reversed here after it is there.
                 sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "UPDATE community_threads SET {column} = greatest({column} + $2, 0)
-                     WHERE id = $1 AND deleted_at IS NULL"
+                    "UPDATE community_threads SET {column} = greatest({column} + $2, 0) WHERE id = $1"
                 )))
                 .bind(id)
                 .bind(delta)
@@ -256,7 +256,7 @@ impl Community {
                 sqlx::query(
                     "UPDATE community_threads SET hot_score = community_hot_score(
                          reply_count, like_count, comment_count, created_at, last_activity_at, now())
-                     WHERE id = $1 AND deleted_at IS NULL",
+                     WHERE id = $1",
                 )
                 .bind(id)
                 .execute(db)

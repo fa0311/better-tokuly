@@ -509,7 +509,8 @@ impl Shorts {
         let uncounted = [("shorts", serde_json::json!({ "listed": false }))];
         let mut tx = self.core.db.begin().await?;
         if takedown::put_back(&mut tx, restored.action_id, "shorts", &uncounted).await? > 0 {
-            // Without the saves that ended meanwhile (a block, an erased account).
+            // Without the saves that ended meanwhile (a block, an erased account). The likes and
+            // comments are the engagement domain's to count again (`counter_changed`).
             sqlx::query(
                 "UPDATE shorts SET save_count = (SELECT count(*) FROM short_saves WHERE short_id = $1) WHERE id = $1",
             )
