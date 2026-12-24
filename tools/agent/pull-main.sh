@@ -12,7 +12,10 @@
 #     change of proto/, buf.yaml, buf.lock or packages/api/buf.gen.yaml;
 #   - `pnpm --filter @tokuly/mobile run generated` (the app's ignored src/generated: seams, licences,
 #     the cut-out page) after a change of apps/mobile, packages or the lock file. Metro writes them
-#     only when it starts, and the shared one keeps running across pulls.
+#     only when it starts, and the shared one keeps running across pulls;
+#   - a restart of the shared Metro (`dev.sh metro`) after a change of pnpm-lock.yaml: the running one
+#     knows packages by the folders it started with, and a package whose folder is new is then in the
+#     bundle twice (two copies of expo: no `import()` in the app loads any more).
 # None may leave the checkout dirty: when a tracked file changed, the script says which and
 # exits with status 1 (nothing is reverted).
 #   pull-main.sh [--wait <seconds>] [<git pull arguments>]
@@ -56,6 +59,11 @@ refresh() {
   if [ -n "$(git diff --name-only "$old" HEAD -- apps/mobile packages pnpm-lock.yaml)" ]; then
     echo "pull-main: the app or a package changed: pnpm --filter @tokuly/mobile run generated" >&2
     pnpm --filter @tokuly/mobile run generated >&2 || { echo "pull-main: the app's generated files failed" >&2; return 1; }
+  fi
+  if serves_metro && [ -n "$(git diff --name-only "$old" HEAD -- pnpm-lock.yaml)" ]; then
+    echo "pull-main: dependencies changed: the shared Metro starts again" >&2
+    # Without the emulator's lock: Metro would hold it for as long as it runs.
+    tools/agent/machine/dev.sh metro 9>&- >&2 || { echo "pull-main: Metro did not start" >&2; return 1; }
   fi
   dirty_after=$(git status --porcelain --untracked-files=no)
   if [ "$dirty_before" != "$dirty_after" ]; then

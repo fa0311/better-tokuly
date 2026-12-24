@@ -1,0 +1,79 @@
+appId: app.tokuly.mobile
+name: What a friend does shows on a map that is already open
+env:
+  PASSWORD: tokuly-e2e-pass
+  PREFIX: ${PREFIX || ''}
+---
+- runScript:
+    file: ../scripts/friend-on-map.js
+    env: { STEP: accounts }
+- runFlow: ../subflows/launch.yaml
+- setLocation:
+    latitude: 35.6580
+    longitude: 139.7016
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# The map has been open once. Friends now, with somebody who shares nothing yet.
+- runScript:
+    file: ../scripts/friend-on-map.js
+    env: { STEP: asks }
+- runFlow:
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: friends }
+- tapOn: { id: "friends-tab-requests" }
+- tapOn: { id: "${'accept-' + output.friend}" }
+- extendedWaitUntil:
+    notVisible: { id: "${'accept-' + output.friend}" }
+    timeout: 15000
+- runFlow: ../subflows/back.yaml
+- tapOn: { id: "tab-map" }
+- assertNotVisible: { id: "${'map-carousel-friend-' + output.friend}" }
+
+# They start to share: there, without the map being opened again.
+- runScript:
+    file: ../scripts/friend-on-map.js
+    env: { STEP: shares }
+- extendedWaitUntil:
+    visible: { id: "${'map-carousel-friend-' + output.friend}" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: friend-on-map-01-shares
+
+# A note where they are comes onto the map (the picture shows it: a sticker is not in the hierarchy).
+# The card that is open about it goes when the note does, and their pin stays.
+- runScript:
+    file: ../scripts/friend-on-map.js
+    env: { STEP: note }
+- waitForAnimationToEnd
+- takeScreenshot: friend-on-map-02-note
+- openLink: "tokuly://map?post=note:${output.note}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "post-card" }
+    timeout: 20000
+- runScript:
+    file: ../scripts/friend-on-map.js
+    env: { STEP: deletes }
+- extendedWaitUntil:
+    notVisible: { id: "post-card" }
+    timeout: 10000
+- extendedWaitUntil:
+    visible: { id: "${'map-carousel-friend-' + output.friend}" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: friend-on-map-03-note-gone
+
+# No friend any more: off the map at once.
+- runScript:
+    file: ../scripts/friend-on-map.js
+    env: { STEP: leaves }
+- extendedWaitUntil:
+    notVisible: { id: "${'map-carousel-friend-' + output.friend}" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: friend-on-map-04-left

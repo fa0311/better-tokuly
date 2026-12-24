@@ -18,7 +18,10 @@ export interface LiveLocations {
    * snapshot asked for before the removal arrived (see `asked`).
    */
   removed: Record<string, Mark>;
-  /** Who a numbered pin showed while a snapshot was on its way, marked the same way. */
+  /**
+   * Whose pin was pushed, marked the same way (0: the pin had no number, as a friend's first
+   * position has none). A snapshot on its way then may have been read before it.
+   */
   appeared: Record<string, Mark>;
   /**
    * Who was pushed coming online or going offline, and the last snapshot asked
@@ -75,7 +78,9 @@ export function askedForSnapshot(live: LiveLocations): LiveLocations {
  * answer to a snapshot asked for later, which is newer and stands. Otherwise
  * a pin already held stays when it is newer than the snapshot's; someone
  * removed after the snapshot was read does not come back; and someone who
- * appeared after it was read stays. Marks from before the snapshot was asked
+ * appeared after it was read stays, as does someone whose pin came without a
+ * number while it was on its way: if they left again before it was read, the
+ * push of their removal takes them off. Marks from before the snapshot was asked
  * for are in it, so they are dropped, even when the server's count started
  * over since.
  */
@@ -92,6 +97,7 @@ export function withSnapshot(
   const presence = pending(live.presence, ticket);
   const after = (marks: Record<string, Mark>, userId: string) =>
     (marks[userId]?.sequence ?? 0n) > since;
+  const shown = (userId: string) => appeared[userId]?.sequence === 0n || after(appeared, userId);
   // Pushed while this snapshot was on its way: newer than what it says.
   const pushed = (userId: string) => presence[userId]?.online;
   const held = (location: geo.FriendLocation) => ({
@@ -109,7 +115,7 @@ export function withSnapshot(
           : { location, online: pushed(location.userId) ?? location.online };
       }),
     ...Object.values(live.friends)
-      .filter((pin) => !listed.has(pin.userId) && after(appeared, pin.userId))
+      .filter((pin) => !listed.has(pin.userId) && shown(pin.userId))
       .map(held),
   ];
   return {
@@ -161,10 +167,10 @@ export function withLocation(
     friends: { ...live.friends, [location.userId]: location },
     removed,
     kept,
-    appeared:
-      removalSequence > 0n
-        ? { ...live.appeared, [location.userId]: { sequence: removalSequence, after: live.asked } }
-        : live.appeared,
+    appeared: {
+      ...live.appeared,
+      [location.userId]: { sequence: removalSequence, after: live.asked },
+    },
   };
 }
 

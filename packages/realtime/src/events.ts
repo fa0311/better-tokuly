@@ -11,122 +11,45 @@
  *       if (frame.body.case === "wallet") applyWalletEvent(frame.body.value); // a WalletEvent
  *     });
  *
- * A domain's schemas are loaded with the first event of that domain, not at
- * startup: together they are most of the generated code. Until they are there,
- * that frame and every frame after it wait in a {@link ServerFrameReader}, so
- * listeners still see them in the order they came.
+ * In a browser a domain's schemas are loaded with the first event of that
+ * domain, not at startup: together they are most of the generated code. Until
+ * they are there, that frame and every frame after it wait in a
+ * {@link ServerFrameReader}, so listeners still see them in the order they
+ * came. The phone has them in its bundle (`./schemas.native.ts`).
  */
 import { type DescMessage, fromBinary, type MessageShape } from "@bufbuild/protobuf";
 import * as realtime from "@tokuly/api/gen/tokuly/realtime/v1/realtime_pb.js";
+import { SCHEMAS } from "./schemas.js";
 
 /**
- * The events the gateway carries, by the `case` listeners see them under:
- * the full name of the message and where its schema is. A domain that starts
- * pushing events gets a line here (and one in the list in `realtime.proto`).
- * The imports are plain strings, so every bundler (Metro too) can follow them.
+ * The events the gateway carries, by the `case` listeners see them under: the full name of the
+ * message. A domain that starts pushing events gets a line here, one in `./schemas.ts` and
+ * `./schemas.native.ts`, and one in the list in `realtime.proto`.
  */
 const EVENTS = {
-  geo: {
-    type: "tokuly.geo.v1.GeoEvent",
-    schema: () => import("@tokuly/api/gen/tokuly/geo/v1/geo_pb.js").then((f) => f.GeoEventSchema),
-  },
-  social: {
-    type: "tokuly.social.v1.SocialEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/social/v1/social_pb.js").then((f) => f.SocialEventSchema),
-  },
-  chat: {
-    type: "tokuly.chat.v1.ChatEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/chat/v1/chat_pb.js").then((f) => f.ChatEventSchema),
-  },
-  notify: {
-    type: "tokuly.notify.v1.NotifyEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/notify/v1/notify_pb.js").then((f) => f.NotifyEventSchema),
-  },
-  live: {
-    type: "tokuly.live.v1.LiveEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/live/v1/live_pb.js").then((f) => f.LiveEventSchema),
-  },
-  video: {
-    type: "tokuly.video.v1.VideoEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/video/v1/video_pb.js").then((f) => f.VideoEventSchema),
-  },
-  notes: {
-    type: "tokuly.notes.v1.NotesEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/notes/v1/notes_pb.js").then((f) => f.NotesEventSchema),
-  },
-  media: {
-    type: "tokuly.media.v1.MediaEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/media/v1/media_pb.js").then((f) => f.MediaEventSchema),
-  },
-  wallet: {
-    type: "tokuly.wallet.v1.WalletEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/wallet/v1/wallet_pb.js").then((f) => f.WalletEventSchema),
-  },
-  engagement: {
-    type: "tokuly.engagement.v1.EngagementEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/engagement/v1/engagement_pb.js").then(
-        (f) => f.EngagementEventSchema,
-      ),
-  },
-  quest: {
-    type: "tokuly.quest.v1.QuestEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/quest/v1/quest_pb.js").then((f) => f.QuestEventSchema),
-  },
-  plans: {
-    type: "tokuly.plans.v1.PlansEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/plans/v1/plans_pb.js").then((f) => f.PlansEventSchema),
-  },
-  school: {
-    type: "tokuly.school.v1.SchoolEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/school/v1/school_pb.js").then((f) => f.SchoolEventSchema),
-  },
-  spaces: {
-    type: "tokuly.spaces.v1.SpacesEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/spaces/v1/spaces_pb.js").then((f) => f.SpacesEventSchema),
-  },
-  community: {
-    type: "tokuly.community.v1.CommunityEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/community/v1/community_pb.js").then(
-        (f) => f.CommunityEventSchema,
-      ),
-  },
-  ask: {
-    type: "tokuly.ask.v1.AskEvent",
-    schema: () => import("@tokuly/api/gen/tokuly/ask/v1/ask_pb.js").then((f) => f.AskEventSchema),
-  },
-  emoji: {
-    type: "tokuly.emoji.v1.EmojiEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/emoji/v1/emoji_pb.js").then((f) => f.EmojiEventSchema),
-  },
-  moments: {
-    type: "tokuly.moments.v1.MomentsEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/moments/v1/moments_pb.js").then((f) => f.MomentsEventSchema),
-  },
-  feed: {
-    type: "tokuly.feed.v1.FeedEvent",
-    schema: () =>
-      import("@tokuly/api/gen/tokuly/feed/v1/feed_pb.js").then((f) => f.FeedEventSchema),
-  },
-} as const;
+  geo: "tokuly.geo.v1.GeoEvent",
+  social: "tokuly.social.v1.SocialEvent",
+  chat: "tokuly.chat.v1.ChatEvent",
+  notify: "tokuly.notify.v1.NotifyEvent",
+  live: "tokuly.live.v1.LiveEvent",
+  video: "tokuly.video.v1.VideoEvent",
+  notes: "tokuly.notes.v1.NotesEvent",
+  media: "tokuly.media.v1.MediaEvent",
+  wallet: "tokuly.wallet.v1.WalletEvent",
+  engagement: "tokuly.engagement.v1.EngagementEvent",
+  quest: "tokuly.quest.v1.QuestEvent",
+  plans: "tokuly.plans.v1.PlansEvent",
+  school: "tokuly.school.v1.SchoolEvent",
+  spaces: "tokuly.spaces.v1.SpacesEvent",
+  community: "tokuly.community.v1.CommunityEvent",
+  ask: "tokuly.ask.v1.AskEvent",
+  emoji: "tokuly.emoji.v1.EmojiEvent",
+  moments: "tokuly.moments.v1.MomentsEvent",
+  feed: "tokuly.feed.v1.FeedEvent",
+} as const satisfies Record<keyof typeof SCHEMAS, string>;
 
 type EventCase = keyof typeof EVENTS;
-type EventSchema<Case extends EventCase> = Awaited<ReturnType<(typeof EVENTS)[Case]["schema"]>>;
+type EventSchema<Case extends EventCase> = Awaited<ReturnType<(typeof SCHEMAS)[Case]>>;
 
 /** A domain's event: `{ case: "wallet", value: WalletEvent }` and so on. */
 type EventBody = {
@@ -149,7 +72,7 @@ export interface ServerFrame {
 
 /** Message full name (`tokuly.wallet.v1.WalletEvent`) → the case it is delivered as. */
 const CASE_BY_TYPE = new Map<string, EventCase>(
-  (Object.keys(EVENTS) as EventCase[]).map((eventCase) => [EVENTS[eventCase].type, eventCase]),
+  (Object.keys(EVENTS) as EventCase[]).map((eventCase) => [EVENTS[eventCase], eventCase]),
 );
 
 /** The full names of the event messages this client understands. */
@@ -159,20 +82,23 @@ export const KNOWN_EVENT_TYPES: readonly string[] = [...CASE_BY_TYPE.keys()];
 const schemas = new Map<EventCase, DescMessage | Promise<DescMessage>>();
 
 function schemaOf(eventCase: EventCase): DescMessage | Promise<DescMessage> {
-  let schema = schemas.get(eventCase);
-  if (!schema) {
-    schema = EVENTS[eventCase].schema().then(
-      (loaded) => {
-        schemas.set(eventCase, loaded);
-        return loaded;
-      },
-      (error: unknown) => {
-        schemas.delete(eventCase);
-        throw error;
-      },
-    );
-    schemas.set(eventCase, schema);
-  }
+  const known = schemas.get(eventCase);
+  if (known) return known;
+  const found: DescMessage | Promise<DescMessage> = SCHEMAS[eventCase]();
+  const schema =
+    found instanceof Promise
+      ? found.then(
+          (loaded) => {
+            schemas.set(eventCase, loaded);
+            return loaded;
+          },
+          (error: unknown) => {
+            schemas.delete(eventCase);
+            throw error;
+          },
+        )
+      : found;
+  schemas.set(eventCase, schema);
   return schema;
 }
 
@@ -205,8 +131,11 @@ function readServerFrame(bytes: Uint8Array): Read {
   if (!(schema instanceof Promise)) return withEvent(decodeEvent(eventCase, schema, payload));
   return schema.then(
     (loaded) => withEvent(decodeEvent(eventCase, loaded, payload)),
-    // Offline, or the app was updated and the old chunk is gone: this one event is lost.
-    () => null,
+    // Offline, or the site was updated and the old chunk is gone: this one event is lost, and said.
+    (error: unknown) => {
+      console.error(`realtime: the schema of ${eventCase} did not load, its event is lost`, error);
+      return null;
+    },
   );
 }
 

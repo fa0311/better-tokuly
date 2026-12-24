@@ -152,6 +152,19 @@ describe("live locations", () => {
     expect(late.online).toEqual({ aoi: true, ren: true });
   });
 
+  it("keeps a friend whose first position was pushed while a snapshot was on its way", () => {
+    // A friend already: their first position has no number.
+    const asking = askedForSnapshot(answer(EMPTY, snapshot([location("ren", true)], 4n)));
+    const pushed = withLocation(asking, location("aoi", true));
+    const late = withSnapshot(pushed, snapshot([location("ren", true)], 4n), asking.asked);
+    expect(Object.keys(late.friends).sort()).toEqual(["aoi", "ren"]);
+    // Taken off after it, they are gone; and a snapshot asked for later has the last word.
+    expect(Object.keys(withoutFriend(late, "aoi", 5n).friends)).toEqual(["ren"]);
+    expect(Object.keys(answer(late, snapshot([location("ren", true)], 4n)).friends)).toEqual([
+      "ren",
+    ]);
+  });
+
   it("drops a friend who appeared when the snapshot, read after that, lacks them", () => {
     const asking = askedForSnapshot(EMPTY);
     const accepted = withLocation(asking, location("aoi", true), 5n);

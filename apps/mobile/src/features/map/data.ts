@@ -4,9 +4,10 @@ import { reelTrayQuery } from "@tokuly/core/happenings";
 import {
   activeSosQuery,
   activeTripsQuery,
-  friendPinTold,
+  friendsTold,
   gatheringsQuery,
   geoEventTold,
+  keepSnapshots,
   liveSharesQuery,
   type MapNews,
   type MapWords,
@@ -14,8 +15,9 @@ import {
   mapKeys,
   nextGhostEnd,
   placeAlertsQuery,
+  readPositions,
 } from "@tokuly/core/map";
-import { reread, rereadOnWelcome } from "@tokuly/core/query";
+import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { useHeld } from "#/components/held";
@@ -142,8 +144,6 @@ export function useMapSync(): void {
   useGhostExpiryRefetch();
   useEffect(() => {
     const client = realtime();
-    let cancelled = false;
-    const locations = useLocations.getState();
 
     // Where friends were last seen is on the device (`mapKeys.lastPins`, a kept query): shown
     // until the first snapshot answers, and at all without the network. What the map holds is
@@ -155,20 +155,6 @@ export function useMapSync(): void {
         queryClient.setQueryData(mapKeys.lastPins, Object.values(state.friends));
     });
 
-    const loadSnapshot = async () => {
-      const ticket = useLocations.getState().askSnapshot();
-      try {
-        const response = await locationClient().listFriendLocations({});
-        if (!cancelled) useLocations.getState().setSnapshot(response, ticket);
-      } catch {
-        // The live stream still delivers updates; the next reconnect retries.
-      }
-    };
-    const forget = (userId: string, removalSequence: bigint) => {
-      useLocations.getState().remove(userId, removalSequence);
-      void reread(queryClient, [mapKeys.friends]);
-    };
-
     // The ghost settings may have changed on another device before the connection was up, or while it was
     // down; an SOS sent then must not wait for a refetch.
     const offWelcome = rereadOnWelcome(queryClient, client, [
@@ -179,47 +165,21 @@ export function useMapSync(): void {
       mapKeys.alerts,
     ]);
     const offFrame = client.onFrame((frame) => {
-      if (frame.topic) return; // Topic-scoped frames belong to whoever subscribed.
-      const body = frame.body;
-      if (body.case === "welcome") void loadSnapshot();
-      else if (body.case === "presence") {
-        locations.setOnline(body.value.userId, body.value.online);
-      } else if (body.case === "geo") {
-        const { event, removalSequence } = body.value;
-        if (event.case === "location") {
-          useLocations.getState().upsert(event.value, removalSequence);
-          friendPinTold(queryClient, event.value.userId, removalSequence);
-        } else if (event.case === "locationRemovedUserId") forget(event.value, removalSequence);
-        const news = geoEventTold(queryClient, body.value, myId, words);
-        if (news) announce(news);
-      } else if (body.case === "social" && body.value.event.case === "friendRequestAccepted") {
-        void queryClient.invalidateQueries({ queryKey: mapKeys.friends });
-      } else if (body.case === "social" && body.value.event.case === "mapView") {
-        void queryClient.invalidateQueries({ queryKey: mapKeys.mapViews });
-      }
+      friendsTold(queryClient, useLocations.getState(), frame);
+      if (frame.topic || frame.body.case !== "geo") return;
+      const news = geoEventTold(queryClient, frame.body.value, myId, words);
+      if (news) announce(news);
     });
-    // A new friend (whichever side accepted, from whichever screen): their pin may be there to see.
-    let known: Set<string> | null = null;
-    const offCache = queryClient.getQueryCache().subscribe((event) => {
-      if (event.type !== "updated" || event.action.type !== "success") return;
-      if (event.query.queryHash !== JSON.stringify(mapKeys.friends)) return;
-      const ids = new Set((event.query.state.data as social.Friend[]).map((f) => f.user?.id ?? ""));
-      const added = known !== null && [...ids].some((id) => !known?.has(id));
-      known = ids;
-      if (added) void loadSnapshot();
-    });
-    // Friends' pins are pushed only while the app is in front: back, look again.
-    const offForeground = client.onForeground(() => void loadSnapshot());
     client.start();
-    void loadSnapshot();
+    const offSnapshots = keepSnapshots(client, (cancelled) =>
+      readPositions(locationClient, useLocations.getState(), cancelled),
+    );
     return () => {
-      cancelled = true;
       // First: emptying the map for the next account is not what the device keeps of this one.
       offPins();
       offFrame();
       offWelcome();
-      offForeground();
-      offCache();
+      offSnapshots();
       useLocations.getState().clear();
     };
   }, [queryClient, myId]);

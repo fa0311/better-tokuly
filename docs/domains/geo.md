@@ -425,7 +425,10 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
 
 A removal and the `location` of someone who just became visible change who is on the recipient's map. Each is numbered
 per recipient (`removal_sequence`) when their app watches, and a snapshot carries the count it was read at, so a
-snapshot that answers after such a push neither brings back the removed user nor drops the new one.
+snapshot that answers after such a push neither brings back the removed user nor drops the new one. Any other pin (a
+friend's first position too) has no number: a client keeps it against a snapshot that was on its way when it came.
+What these pushes do to a map is `friendsTold` and `keepSnapshots` (`packages/core/src/map/sync.ts`), in both apps.
+A friend who stops sharing is pushed as a pin that says so, where they were last seen; freezing pushes nothing.
 
 Topic `share:<token>` is deliberately unguarded: the 32-character token is the capability, and the kind is declared
 open to anyone (`TopicGuards::open_to_anyone`), so its viewers follow it on servers that keep guests out too. When a share ends

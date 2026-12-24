@@ -25,7 +25,10 @@ that message, encoded.
 - `@tokuly/realtime` decodes `Event` by a table from type name to message
   (`packages/realtime/src/events.ts`) and hands listeners
   `frame.body.case === "chat"` with the `ChatEvent` as `value`. A domain's
-  schemas load with its first event; the frames behind it wait, in order.
+  schemas load with its first event in a browser (`schemas.ts`); the frames
+  behind it wait, in order. The phone has them all in its bundle
+  (`schemas.native.ts`): nothing is loaded there, so no event is lost to a load
+  that fails.
 - Clients skip events whose type they do not know, so a server may send a
   new type before every client understands it.
 - Upwards, `ClientFrame.location` carries an encoded `tokuly.geo.v1.LocationSample`
