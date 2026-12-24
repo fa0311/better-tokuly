@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use tokuly_core::prelude::*;
 use tokuly_federation::{
-    Federation, FederationConfig, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline,
+    Federation, FederationConfig, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline,
     html::Inline,
     keys::SigningKey,
     signatures::{self, SignedRequest},
@@ -47,10 +47,11 @@ fn public(note: tokuly_notes::listed::ListedNote) -> PublicNote {
     PublicNote {
         id: note.id,
         author_id: note.author_id,
-        text: note.text,
+        body: note.body,
         content_warning: note.content_warning,
         language: note.language,
         reply_to_id: note.reply_to_id,
+        media: note.media.iter().map(|(shown, details)| PublicMedia::of(shown, details)).collect(),
         created_at: note.created_at,
         edited_at: note.edited_at,
     }

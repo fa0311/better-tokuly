@@ -6,7 +6,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{db, prelude::*};
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{
-    common::{PersonReach, UserSummary},
+    common::{Image, PersonReach, UserSummary},
     identity::*,
 };
 
@@ -14,6 +14,15 @@ use crate::{
     Identity, birthdays, extras, settings,
     users::{self, UserRow},
 };
+
+/// See [`Identity::public_face`].
+#[derive(Debug, Clone)]
+pub struct PublicFace {
+    pub bio: String,
+    pub banner: Option<Image>,
+    pub joined_at: DateTime<Utc>,
+    pub links: Vec<ProfileLink>,
+}
 
 impl Identity {
     /// Whether `viewer` may see `owner` at all, per every registered domain.
@@ -137,6 +146,24 @@ impl Identity {
             }
         }
         Ok(profile)
+    }
+
+    /// What someone without an account sees of the words and pictures of a
+    /// profile: for publishing it outside the app (the federation domain).
+    /// `None` when they may not find the account (`users::findable_by_anyone_among`).
+    pub async fn public_face(&self, user_id: Uuid) -> AppResult<Option<PublicFace>> {
+        if !users::findable_by_anyone_among(&self.core, &[user_id]).await?.contains(&user_id) {
+            return Ok(None);
+        }
+        let user = users::get(&self.core, user_id).await?;
+        let book = extras::Extras::load(&self.core, user.id, None).await?;
+        let viewer = self.audience_viewer(None, user.id, &book.card_circles(), None).await?;
+        Ok(Some(PublicFace {
+            banner: image_from_json(user.banner.as_ref()),
+            joined_at: user.created_at,
+            bio: user.bio,
+            links: book.view(&viewer).links,
+        }))
     }
 
     /// What `viewer` is to `owner` for the audiences of the プロフ帳, from the

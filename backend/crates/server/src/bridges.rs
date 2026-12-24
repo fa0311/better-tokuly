@@ -17,7 +17,7 @@ use tokuly_community::Community;
 use tokuly_core::{outbound::Localized, prelude::*, subject::SubjectInfo};
 use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
-use tokuly_federation::{PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
+use tokuly_federation::{PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
 use tokuly_media::{
     Media, assets,
     shown::{holders_showing, shown_by},
@@ -64,10 +64,11 @@ fn public_note(note: tokuly_notes::listed::ListedNote) -> PublicNote {
     PublicNote {
         id: note.id,
         author_id: note.author_id,
-        text: note.text,
+        body: note.body,
         content_warning: note.content_warning,
         language: note.language,
         reply_to_id: note.reply_to_id,
+        media: note.media.iter().map(|(shown, details)| PublicMedia::of(shown, details)).collect(),
         created_at: note.created_at,
         edited_at: note.edited_at,
     }

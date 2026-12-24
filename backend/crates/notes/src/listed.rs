@@ -5,10 +5,17 @@
 //! the same [`sees_note`] condition for an anonymous [`Viewer`], so public
 //! notes of authors who are not locked, suspended or deleted. Nothing here
 //! decides visibility on its own.
+use std::collections::HashMap;
+
 use tokuly_core::prelude::*;
+use tokuly_media::assets;
+use tokuly_proto::{
+    media::Attachment,
+    notes::{AttachmentDetails, RichText, text_inline::Inline},
+};
 
 use crate::{
-    Notes,
+    Notes, markup,
     model::{NOTE_COLUMNS, NoteRow},
     visibility::{Viewer, sees_note},
 };
@@ -18,24 +25,48 @@ use crate::{
 pub struct ListedNote {
     pub id: Uuid,
     pub author_id: Uuid,
-    pub text: String,
+    /// The text as a tree, each mention with the account it names.
+    pub body: RichText,
     /// The content warning's line, when the note is folded behind one.
     pub content_warning: Option<String>,
     /// `ja`, `en`, or empty when it cannot be told.
     pub language: String,
     /// The note it answers, when that note is listed too.
     pub reply_to_id: Option<Uuid>,
+    /// Its pictures and videos as they are now, with their descriptions.
+    pub media: Vec<(Attachment, AttachmentDetails)>,
     pub created_at: Time,
     pub edited_at: Option<Time>,
 }
 
 impl ListedNote {
-    fn from_row(row: NoteRow, reply_listed: bool) -> Self {
+    fn from_row(row: NoteRow, reply_listed: bool, attachments: Vec<Attachment>) -> Self {
+        let mentions = row.mentions();
+        let mut body = row.body();
+        markup::for_each_inline(&mut body, &mut |node| {
+            if let Some(Inline::Mention(mention)) = &mut node.inline {
+                mention.user_id = mentions
+                    .iter()
+                    .find(|known| known.handle == mention.handle)
+                    .map(|known| known.user_id.clone())
+                    .unwrap_or_default();
+            }
+        });
+        let mut details: HashMap<String, AttachmentDetails> =
+            row.attachment_details().into_iter().map(|details| (details.asset_id.clone(), details)).collect();
+        let media = attachments
+            .into_iter()
+            .map(|attachment| {
+                let details = details.remove(&attachment.asset_id).unwrap_or_default();
+                (attachment, details)
+            })
+            .collect();
         Self {
             id: row.id,
             author_id: row.author_id,
             content_warning: row.content_warning.then(|| row.content_warning_text.clone()),
-            text: row.text,
+            body,
+            media,
             language: row.language,
             reply_to_id: row.reply_to_id.filter(|_| reply_listed),
             created_at: row.created_at,
@@ -53,7 +84,9 @@ impl Notes {
             Some(parent) => self.find_note(&viewer, parent).await?.is_some(),
             None => false,
         };
-        Ok(Some(ListedNote::from_row(row, reply_listed)))
+        let mut attachments = row.attachments();
+        assets::refresh_attachments(&self.core, &mut attachments).await?;
+        Ok(Some(ListedNote::from_row(row, reply_listed, attachments)))
     }
 
     /// The author's notes everyone may see, newest first: up to `limit`
@@ -81,11 +114,14 @@ impl Notes {
         viewer.drop_newly_locked(&self.core, &mut rows, |row| row).await?;
         let parents: Vec<Uuid> = rows.iter().filter_map(|row| row.reply_to_id).collect();
         let listed_parents = self.visible_notes(&viewer, &parents).await?;
+        let mut attachments: Vec<Vec<Attachment>> = rows.iter().map(NoteRow::attachments).collect();
+        assets::refresh_attachments(&self.core, attachments.iter_mut().flatten()).await?;
         Ok(rows
             .into_iter()
-            .map(|row| {
+            .zip(attachments)
+            .map(|(row, attachments)| {
                 let reply_listed = row.reply_to_id.is_some_and(|parent| listed_parents.contains_key(&parent));
-                ListedNote::from_row(row, reply_listed)
+                ListedNote::from_row(row, reply_listed, attachments)
             })
             .collect())
     }

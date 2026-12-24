@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2608_federation_server_deliveries.sql`, API `tokuly.federation.v1`
+`2612_federation_note_mentions.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -19,9 +19,26 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   account that federates is `@handle@host` elsewhere: WebFinger, an actor with
   its own rotatable key, an outbox of the notes everyone may see. Turning it off
   removes the account from other servers.
+- The actor shows what someone signed out sees of the profile
+  (`Identity::public_face`): name, avatar, header (`image`), bio (`summary`), the
+  links open to everyone (`attachment`, `PropertyValue`, with `rel="me"`) and the
+  day it was made (`published`). An account someone signed out may not find shows its name and
+  avatar only. A change is sent to the followers' servers (`Update(Person)`) half a
+  minute after the last one, if the document reads otherwise than the one last sent
+  (`federation_accounts.announced`).
 - New public notes go to the followers' servers as signed deliveries with
-  retries; edits follow, deletions and narrowed audiences are withdrawn. People
-  elsewhere follow it (accepted at once); the owner can remove or block them.
+  retries; edits follow, deletions and narrowed audiences are withdrawn. A note
+  carries its markup as HTML, its hashtags (`Hashtag`), its pictures (WebP) and
+  videos (MP4) with their descriptions, and whom it names (`Mention`): accounts
+  here that federate, and accounts elsewhere written `@name@host`, ten at most.
+  Those are looked up when the note goes out, counted against its author, and are sent
+  it with its edits and its deletion, followers or not; not when either blocked the other. An
+  address that is not found stays text until an edit looks again.
+- Other servers take a post's files once, when it arrives, so a note whose video
+  is still being made goes out when the file is there, or after six hours without
+  it. A video that is only a stream (over a minute) is a link to the note, as is a note
+  of nothing but a stamp or a poll. Quotes, stamps, polls and places are not sent.
+- People elsewhere follow it (accepted at once); the owner can remove or block them.
 - It follows accounts elsewhere, found by address: their public posts reach its
   following timeline as read-only text, marked as remote and reportable, their
   pictures through this server's image proxy. Accounts elsewhere can be reported;
@@ -71,7 +88,7 @@ Emitted:
   `edited_at` the post's `updated` (never later than its arrival).
 
 Consumed (durable consumers `federation-notes`, `federation-accounts`,
-`federation-moderation`, `federation-reports`; every handler reads the note or
+`federation-profiles`, `federation-moderation`, `federation-reports`; every handler reads the note or
 account as it is now, so a repeated or late event changes nothing; withdrawals
 are handled while the server's switch is off too, publications are not):
 
@@ -88,6 +105,9 @@ are handled while the server's switch is off too, publications are not):
   now, its key, publications and deliveries once nothing is left to deliver.
 - `identity.user.banned` — the same farewell; the account stays off after the
   suspension is lifted until its owner turns it on.
+- `identity.user.updated`, `identity.user.privacy_changed`,
+  `social.follow.settings_changed` — what a profile shows someone signed out may
+  read otherwise: `federation.announce_profile` is queued if the account federates.
 - `admin.content.removed` — `SUBJECT_TYPE_REMOTE_ACCOUNT` only: the account
   elsewhere is suspended here (follows both ways and its posts go; it is no
   longer heard, looked up or followed).
@@ -129,10 +149,14 @@ hidden.
   five minutes later; the activity has the same ID, by which the other server knows it.
   Mastodon and Misskey do not look at the ID of a report (Flag): one sent twice is two
   reports to their moderators. Everything else finds its first effect there and changes nothing.
+- Job `federation.publish_note` (`{ note_id, author_id, publication, until }`), one a
+  note — looks every 20 seconds whether the note's video has its file, then sends it.
+- Job `federation.announce_profile` (`{ user_id }`), one an account — sends the actor to
+  its followers' servers if it changed.
 - Timer `federation.measure`, every minute — how many deliveries wait.
 - Timer `federation.housekeeping`, hourly — drops settled deliveries, turned-off accounts (their keys) a day
-  after nothing is left to deliver, and remote actors that nobody here follows or
-  is followed by.
+  after nothing is left to deliver, and remote actors that nobody here follows,
+  is followed by or names in a published note.
 - Metric `tokuly.federation.posts_dropped` (attribute `cap`: `minute`, `day`).
 
 ## Registrations

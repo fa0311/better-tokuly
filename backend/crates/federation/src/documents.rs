@@ -4,18 +4,30 @@
 //! Everything lives under `<public url>/ap/`, next to WebFinger at
 //! `<public url>/.well-known/webfinger`; actors are named by the account's
 //! actor ID — never its account ID, which no other server learns — so a new
-//! handle keeps the followers. Functions that take an `actor` take that ID. What an actor shows is the account's
-//! public face (handle, name, avatar); notes carry their text, content
-//! warning, language and the note they answer, nothing else.
+//! handle keeps the followers. Functions that take an `actor` take that ID.
+//!
+//! What an actor shows is what someone signed out sees of the profile: handle,
+//! name, avatar, header, bio, links and the day it was made. A note carries its
+//! text ([`crate::rich_text`]) with its hashtags and mentions, its pictures and
+//! videos, content warning, language and the note it answers. A stamp, a poll, a
+//! place or a quoted note is not sent.
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
 use tokuly_core::{links, prelude::*};
 use webfinger_rs::{Link, Rel, WebFingerResponse};
 
-use crate::notes::PublicNote;
+use crate::{
+    notes::{PublicFile, PublicNote},
+    rich_text,
+};
 
 pub const ACTIVITY_STREAMS: &str = "https://www.w3.org/ns/activitystreams";
 pub const SECURITY: &str = "https://w3id.org/security/v1";
 pub const PUBLIC: &str = "https://www.w3.org/ns/activitystreams#Public";
+/// The terms Mastodon defined, and schema.org's it uses for profile fields.
+const MASTODON: &str = "http://joinmastodon.org/ns#";
+const SCHEMA: &str = "http://schema.org#";
 /// The media type of every ActivityPub document.
 pub const ACTIVITY_JSON: &str = "application/activity+json";
 /// What requests for documents of other servers ask for.
@@ -124,6 +136,20 @@ impl Urls {
         format!("{}/activities/{kind}-{suffix}", self.actor(actor))
     }
 
+    /// The page of the notes with a hashtag (`tag` as the notes domain
+    /// normalizes it).
+    pub fn hashtag_page(&self, tag: &str) -> String {
+        match url::Url::parse(&format!("{}/notes/tags/", self.base)) {
+            Ok(mut page) => {
+                if let Ok(mut path) = page.path_segments_mut() {
+                    path.pop_if_empty().push(tag);
+                }
+                page.into()
+            }
+            Err(_) => self.base.clone(),
+        }
+    }
+
     /// The web pages people open.
     pub fn profile_page(&self, handle: &str) -> String {
         format!("{}/u/{handle}", self.base)
@@ -165,11 +191,50 @@ pub struct LocalActor {
     pub public_key_pem: String,
 }
 
-pub fn actor(urls: &Urls, account: &LocalActor) -> Value {
+/// What the profile page shows someone signed out, beyond name and avatar;
+/// an account they may not find has none.
+#[derive(Debug, Clone)]
+pub struct Face {
+    pub bio: String,
+    pub header_url: Option<String>,
+    /// Title and address.
+    pub links: Vec<(String, String)>,
+    pub joined_at: Time,
+}
+
+/// `@context` of a document that holds an actor.
+fn actor_context() -> Value {
+    json!([ACTIVITY_STREAMS, SECURITY, {
+        "manuallyApprovesFollowers": "as:manuallyApprovesFollowers",
+        "toot": MASTODON,
+        "discoverable": "toot:discoverable",
+        "indexable": "toot:indexable",
+        "schema": SCHEMA,
+        "PropertyValue": "schema:PropertyValue",
+        "value": "schema:value",
+    }])
+}
+
+/// `@context` of a document that holds a note.
+fn note_context() -> Value {
+    json!([ACTIVITY_STREAMS, { "Hashtag": "as:Hashtag", "sensitive": "as:sensitive" }])
+}
+
+/// The media type of one of this server's own pictures, by its name: they are
+/// all kept as WebP. An avatar can be a picture of another kind.
+fn picture(url: &str) -> Value {
+    let mut picture = json!({ "type": "Image", "url": url });
+    if url.split(['?', '#']).next().is_some_and(|path| path.ends_with(".webp")) {
+        picture["mediaType"] = json!("image/webp");
+    }
+    picture
+}
+
+pub fn actor(urls: &Urls, account: &LocalActor, face: Option<&Face>) -> Value {
     let actor = account.actor_id;
     let id = urls.actor(actor);
     let mut actor = json!({
-        "@context": [ACTIVITY_STREAMS, SECURITY],
+        "@context": actor_context(),
         "id": id,
         "type": if account.bot { "Service" } else { "Person" },
         "preferredUsername": account.handle,
@@ -188,7 +253,28 @@ pub fn actor(urls: &Urls, account: &LocalActor) -> Value {
         "publicKey": { "id": urls.key_id(actor), "owner": id, "publicKeyPem": account.public_key_pem },
     });
     if let Some(url) = &account.avatar_url {
-        actor["icon"] = json!({ "type": "Image", "url": url });
+        actor["icon"] = picture(url);
+    }
+    if let Some(face) = face {
+        if !face.bio.is_empty() {
+            actor["summary"] = json!(content_html(&face.bio));
+        }
+        if let Some(url) = &face.header_url {
+            actor["image"] = picture(url);
+        }
+        // The day, as Mastodon shows it; the hour is nobody's business.
+        actor["published"] = json!(face.joined_at.format("%Y-%m-%dT00:00:00Z").to_string());
+        actor["attachment"] = face
+            .links
+            .iter()
+            .filter_map(|(title, url)| {
+                let mut value = String::new();
+                rich_text::push_link(&mut value, url, "me nofollow noopener noreferrer", |html| {
+                    rich_text::push_text(html, url);
+                })
+                .then(|| json!({ "type": "PropertyValue", "name": title, "value": value }))
+            })
+            .collect();
     }
     actor
 }
@@ -243,21 +329,84 @@ fn rfc3339(time: Time) -> String {
     time.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
-/// A note of `actor`'s as other servers store it. Always public, cc the followers.
-pub fn note(urls: &Urls, actor: Uuid, note: &PublicNote) -> Value {
-    let html = content_html(&note.text);
+/// The accounts a note names that other servers know, by how its text names them.
+#[derive(Debug, Clone, Default)]
+pub struct Mentioned {
+    /// Accounts here that federate, by their account ID.
+    pub local: HashMap<Uuid, Named>,
+    /// Accounts elsewhere, by their address as [`address_key`] writes it.
+    pub remote: HashMap<String, Named>,
+}
+
+/// An account a note names, as its `Mention` says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    /// Its actor.
+    pub actor: String,
+    /// Its profile page.
+    pub page: String,
+    /// `@name@host`.
+    pub address: String,
+}
+
+/// A note of `actor`'s as other servers store it. Always public, cc the
+/// followers and everyone it names.
+fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentioned) -> Value {
+    let page = urls.note_page(note.id);
+    let mut written = rich_text::html(urls, &note.body, mentioned);
+    let attachments: Vec<Value> = note
+        .media
+        .iter()
+        .filter_map(|item| {
+            let (url, media_type) = match &item.file {
+                PublicFile::Picture(url) => (url, "image/webp"),
+                PublicFile::Video(url) => (url, "video/mp4"),
+                PublicFile::BeingMade | PublicFile::None => return None,
+            };
+            let mut document = json!({ "type": "Document", "mediaType": media_type, "url": url });
+            if !item.alt.is_empty() {
+                document["name"] = json!(item.alt);
+            }
+            if item.width > 0 && item.height > 0 {
+                document["width"] = json!(item.width);
+                document["height"] = json!(item.height);
+            }
+            if item.sensitive {
+                document["sensitive"] = json!(true);
+            }
+            Some(document)
+        })
+        .collect();
+    // What cannot be sent, or a note of nothing but such things, is a link to it here.
+    if attachments.len() < note.media.len() || (written.html.is_empty() && attachments.is_empty()) {
+        written.html.push_str("<p>");
+        rich_text::push_link(&mut written.html, &page, rich_text::REL, |html| rich_text::push_text(html, &page));
+        written.html.push_str("</p>");
+    }
+    let mut tags: Vec<Value> = Vec::new();
+    let mut cc = vec![urls.followers(actor)];
+    for named in written.mentions {
+        tags.push(json!({ "type": "Mention", "href": named.actor, "name": named.address }));
+        cc.push(named.actor);
+    }
+    for tag in written.hashtags {
+        tags.push(json!({ "type": "Hashtag", "href": urls.hashtag_page(&tag), "name": format!("#{tag}") }));
+    }
+    let html = written.html;
     let mut object = json!({
         "id": urls.note(note.id),
         "type": "Note",
         "attributedTo": urls.actor(actor),
         "content": html,
         "published": rfc3339(note.created_at),
-        "url": urls.note_page(note.id),
+        "url": page,
         "to": [PUBLIC],
-        "cc": [urls.followers(actor)],
-        "sensitive": note.content_warning.is_some(),
+        "cc": cc,
+        "sensitive": note.content_warning.is_some() || note.media.iter().any(|item| item.sensitive),
         "summary": note.content_warning.as_deref().filter(|line| !line.is_empty()),
         "inReplyTo": note.reply_to_id.map(|id| urls.note(id)),
+        "attachment": attachments,
+        "tag": tags,
     });
     if !note.language.is_empty() {
         object["contentMap"] = json!({ note.language.clone(): html });
@@ -266,6 +415,22 @@ pub fn note(urls: &Urls, actor: Uuid, note: &PublicNote) -> Value {
         object["updated"] = json!(rfc3339(edited));
     }
     object
+}
+
+/// The document at a note's own address.
+pub fn note(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentioned) -> Value {
+    let mut document = note_object(urls, actor, note, mentioned);
+    document["@context"] = note_context();
+    document
+}
+
+/// An activity that carries a note: addressed like it.
+fn note_activity(urls: &Urls, id: String, kind: &str, actor: Uuid, note: Value) -> Value {
+    let cc = note["cc"].clone();
+    let mut activity = activity(urls, id, kind, actor, note);
+    activity["@context"] = note_context();
+    activity["cc"] = cc;
+    activity
 }
 
 fn activity(urls: &Urls, id: String, kind: &str, actor: Uuid, object: Value) -> Value {
@@ -281,26 +446,32 @@ fn activity(urls: &Urls, id: String, kind: &str, actor: Uuid, object: Value) -> 
 }
 
 /// `Create(Note)`, the `generation`-th publication of the note.
-pub fn create(urls: &Urls, actor: Uuid, public: &PublicNote, generation: i32) -> Value {
-    let mut create = activity(
+pub fn create(urls: &Urls, actor: Uuid, public: &PublicNote, mentioned: &Mentioned, generation: i32) -> Value {
+    let mut create = note_activity(
         urls,
         urls.activity(actor, &format!("create-{}", public.id), generation),
         "Create",
         actor,
-        note(urls, actor, public),
+        note_object(urls, actor, public, mentioned),
     );
     create["published"] = json!(rfc3339(public.created_at));
     create
 }
 
 /// `Update(Note)` after an edit (`stamp` tells edits apart).
-pub fn update(urls: &Urls, actor: Uuid, public: &PublicNote, stamp: impl std::fmt::Display) -> Value {
-    activity(
+pub fn update(
+    urls: &Urls,
+    actor: Uuid,
+    public: &PublicNote,
+    mentioned: &Mentioned,
+    stamp: impl std::fmt::Display,
+) -> Value {
+    note_activity(
         urls,
         urls.activity(actor, &format!("update-{}", public.id), stamp),
         "Update",
         actor,
-        note(urls, actor, public),
+        note_object(urls, actor, public, mentioned),
     )
 }
 
@@ -364,11 +535,13 @@ pub fn undo_follow(urls: &Urls, actor: Uuid, follow_id: &str, target: &str, suff
     })
 }
 
-/// `Update(Person)`: the actor changed (a new key).
-pub fn update_actor(urls: &Urls, account: &LocalActor, suffix: Uuid) -> Value {
-    let id = account.actor_id;
-    let mut update = activity(urls, urls.activity(id, "update-actor", suffix), "Update", id, actor(urls, account));
-    update["@context"] = json!([ACTIVITY_STREAMS, SECURITY]);
+/// `Update(Person)`: the actor changed (its profile, a new key).
+/// `person` is its [`actor`] document.
+pub fn update_actor(urls: &Urls, id: Uuid, mut person: Value, suffix: Uuid) -> Value {
+    // Said once, for the whole document.
+    let context = person.as_object_mut().and_then(|person| person.remove("@context"));
+    let mut update = activity(urls, urls.activity(id, "update-actor", suffix), "Update", id, person);
+    update["@context"] = context.unwrap_or_else(actor_context);
     update
 }
 
@@ -389,14 +562,25 @@ pub fn outbox(urls: &Urls, actor: Uuid, total: i64) -> Value {
 }
 
 /// A page of the outbox: `Create(Note)` for each note, newest first.
-pub fn outbox_page(urls: &Urls, actor: Uuid, page_id: &str, notes: &[(PublicNote, i32)], next: Option<Uuid>) -> Value {
+pub fn outbox_page(
+    urls: &Urls,
+    actor: Uuid,
+    page_id: &str,
+    notes: &[(PublicNote, Mentioned, i32)],
+    next: Option<Uuid>,
+) -> Value {
     let outbox = urls.outbox(actor);
     let mut page = json!({
-        "@context": ACTIVITY_STREAMS,
+        "@context": note_context(),
         "id": page_id,
         "type": "OrderedCollectionPage",
         "partOf": outbox,
-        "orderedItems": notes.iter().map(|(note, generation)| create(urls, actor, note, *generation)).collect::<Vec<_>>(),
+        "orderedItems": notes.iter().map(|(note, mentioned, generation)| {
+            let mut create = create(urls, actor, note, mentioned, *generation);
+            // The page's own covers them.
+            create.as_object_mut().and_then(|create| create.remove("@context"));
+            create
+        }).collect::<Vec<_>>(),
     });
     if let Some(before) = next {
         page["next"] = json!(format!("{outbox}?page=true&before={before}"));
@@ -409,38 +593,24 @@ pub fn counted_collection(id: String, total: i64) -> Value {
     json!({ "@context": ACTIVITY_STREAMS, "id": id, "type": "OrderedCollection", "totalItems": total, "orderedItems": [] })
 }
 
-/// A note's text as the HTML other servers show: escaped, one paragraph,
-/// line breaks kept, `http(s)` links made links. Markup, mentions and
-/// hashtags stay plain text.
+/// Plain text (a bio) as the HTML other servers show: escaped, one paragraph,
+/// line breaks kept, `http(s)` links made links.
 pub fn content_html(text: &str) -> String {
     let mut html = String::from("<p>");
     let mut written = 0;
     for link in links::http_links(text) {
-        let Ok(url) = url::Url::parse(&text[link.clone()]) else { continue };
-        if url.host_str().is_none() {
-            continue;
+        let label = &text[link.clone()];
+        let before = html.len();
+        rich_text::push_text(&mut html, &text[written..link.start]);
+        if rich_text::push_link(&mut html, label, rich_text::REL, |html| rich_text::push_text(html, label)) {
+            written = link.end;
+        } else {
+            html.truncate(before);
         }
-        push_text(&mut html, &text[written..link.start]);
-        html.push_str("<a href=\"");
-        html_escape::encode_double_quoted_attribute_to_string(url.as_str(), &mut html);
-        html.push_str("\" rel=\"nofollow noopener noreferrer\" target=\"_blank\">");
-        push_text(&mut html, &text[link.clone()]);
-        html.push_str("</a>");
-        written = link.end;
     }
-    push_text(&mut html, &text[written..]);
+    rich_text::push_text(&mut html, &text[written..]);
     html.push_str("</p>");
     html
-}
-
-/// Escaped text with its line breaks as `<br>`.
-fn push_text(html: &mut String, text: &str) {
-    for (index, line) in text.split('\n').enumerate() {
-        if index > 0 {
-            html.push_str("<br>");
-        }
-        html_escape::encode_quoted_attribute_to_string(line.replace('\r', ""), html);
-    }
 }
 
 #[cfg(test)]
@@ -483,38 +653,141 @@ mod tests {
         );
     }
 
+    fn public_note(text: &str) -> PublicNote {
+        PublicNote {
+            id: Uuid::now_v7(),
+            author_id: Uuid::nil(),
+            body: tokuly_notes::markup::parse(text),
+            content_warning: None,
+            language: "ja".into(),
+            reply_to_id: None,
+            media: Vec::new(),
+            created_at: chrono::Utc::now(),
+            edited_at: None,
+        }
+    }
+
     #[test]
     fn a_note_is_public_and_says_what_it_answers() {
         let urls = Urls::new("https://tokuly.example");
-        let note_id = Uuid::now_v7();
         let parent = Uuid::now_v7();
         let public = PublicNote {
-            id: note_id,
-            author_id: Uuid::nil(),
-            text: "こんにちは".into(),
             content_warning: Some("ネタバレ".into()),
-            language: "ja".into(),
             reply_to_id: Some(parent),
-            created_at: chrono::Utc::now(),
-            edited_at: None,
+            ..public_note("こんにちは")
         };
-        let create = create(&urls, Uuid::nil(), &public, 1);
+        let nobody = Mentioned::default();
+        let create = create(&urls, Uuid::nil(), &public, &nobody, 1);
         assert_eq!(create["type"], "Create");
         assert_eq!(create["to"][0], PUBLIC);
-        assert_eq!(create["object"]["id"], urls.note(note_id));
+        assert_eq!(create["object"]["id"], urls.note(public.id));
         assert_eq!(create["object"]["inReplyTo"], urls.note(parent));
         assert_eq!(create["object"]["summary"], "ネタバレ");
         assert_eq!(create["object"]["sensitive"], true);
         assert_eq!(create["object"]["contentMap"]["ja"], "<p>こんにちは</p>");
         // Every publication has an ID of its own.
-        assert_ne!(create["id"], super::create(&urls, Uuid::nil(), &public, 2)["id"]);
+        assert_ne!(create["id"], super::create(&urls, Uuid::nil(), &public, &nobody, 2)["id"]);
+        // The context is said once, on the document.
+        assert!(create["object"].get("@context").is_none());
+        let served = note(&urls, Uuid::nil(), &public, &nobody);
+        assert_eq!(served["@context"], create["@context"]);
         // What we send passes what we ask of others (`as2`).
-        let edit = update(&urls, Uuid::nil(), &public, 2);
-        let deleted = delete(&urls, Uuid::nil(), note_id, 1);
-        let page =
-            outbox_page(&urls, Uuid::nil(), "https://tokuly.example/ap/users/x/outbox?page=true", &[(public, 1)], None);
-        for document in [&create, &edit, &deleted, &page, &outbox(&urls, Uuid::nil(), 1), &tombstone(&urls, note_id)] {
+        let edit = update(&urls, Uuid::nil(), &public, &nobody, 2);
+        let deleted = delete(&urls, Uuid::nil(), public.id, 1);
+        let gone = tombstone(&urls, public.id);
+        let page_id = "https://tokuly.example/ap/users/x/outbox?page=true";
+        let page = outbox_page(&urls, Uuid::nil(), page_id, &[(public, nobody, 1)], None);
+        for document in [&create, &served, &edit, &deleted, &page, &outbox(&urls, Uuid::nil(), 1), &gone] {
             assert_eq!(crate::as2::check(document), Ok(()), "{document}");
         }
+    }
+
+    #[test]
+    fn a_note_carries_its_media_hashtags_and_who_it_names() {
+        let urls = Urls::new("https://tokuly.example");
+        let shown = |file, alt: &str, sensitive| crate::PublicMedia {
+            file,
+            alt: alt.into(),
+            width: 1200,
+            height: 800,
+            sensitive,
+        };
+        let bob = Named {
+            actor: "https://m.example/users/bob".into(),
+            page: "https://m.example/@bob".into(),
+            address: "@bob@m.example".into(),
+        };
+        let mentioned =
+            Mentioned { remote: HashMap::from([("@bob@m.example".into(), bob.clone())]), ..Default::default() };
+        let mut public = public_note("#夏 @Bob@M.example #夏");
+        public.media = vec![
+            shown(PublicFile::Picture("https://cdn.example/a.webp".into()), "海", false),
+            shown(PublicFile::Video("https://cdn.example/b.mp4".into()), "", true),
+        ];
+        let object = create(&urls, Uuid::nil(), &public, &mentioned, 1)["object"].clone();
+        assert_eq!(
+            object["attachment"],
+            json!([
+                { "type": "Document", "mediaType": "image/webp", "url": "https://cdn.example/a.webp", "name": "海", "width": 1200, "height": 800 },
+                { "type": "Document", "mediaType": "video/mp4", "url": "https://cdn.example/b.mp4", "width": 1200, "height": 800, "sensitive": true },
+            ])
+        );
+        assert_eq!(object["sensitive"], true, "a sensitive picture blurs the post, as Mastodon does it");
+        assert_eq!(
+            object["tag"],
+            json!([
+                { "type": "Mention", "href": bob.actor, "name": "@bob@m.example" },
+                { "type": "Hashtag", "href": "https://tokuly.example/notes/tags/%E5%A4%8F", "name": "#夏" },
+            ])
+        );
+        assert_eq!(object["cc"], json!([urls.followers(Uuid::nil()), bob.actor]));
+        assert_eq!(create(&urls, Uuid::nil(), &public, &mentioned, 1)["cc"], object["cc"]);
+
+        // A video with no file to take is a link to the note.
+        public.media[1].file = PublicFile::None;
+        let object = create(&urls, Uuid::nil(), &public, &mentioned, 1)["object"].clone();
+        assert_eq!(object["attachment"].as_array().unwrap().len(), 1);
+        assert!(object["content"].as_str().unwrap().contains(&format!("href=\"{}\"", urls.note_page(public.id))));
+    }
+
+    #[test]
+    fn an_actor_shows_the_profile_someone_signed_out_sees() {
+        let urls = Urls::new("https://tokuly.example");
+        let account = LocalActor {
+            id: Uuid::now_v7(),
+            actor_id: Uuid::now_v7(),
+            handle: "yui".into(),
+            display_name: "ゆい".into(),
+            bot: false,
+            avatar_url: Some("https://cdn.example/a.webp".into()),
+            public_key_pem: String::new(),
+        };
+        let bare = actor(&urls, &account, None);
+        assert_eq!((&bare["summary"], bare.get("image"), bare.get("published")), (&json!(""), None, None));
+        let face = Face {
+            bio: "写真<3\nhttps://y.example".into(),
+            header_url: Some("https://cdn.example/h.webp".into()),
+            links: vec![
+                ("ブログ".into(), "https://y.example/?a=\"b".into()),
+                ("悪".into(), "javascript:alert(1)".into()),
+            ],
+            joined_at: "2026-03-04T15:16:17Z".parse().unwrap(),
+        };
+        let shown = actor(&urls, &account, Some(&face));
+        assert_eq!(crate::as2::check(&shown), Ok(()));
+        assert!(shown["summary"].as_str().unwrap().starts_with("<p>写真&lt;3<br><a href=\"https://y.example/\""));
+        assert_eq!(
+            shown["image"],
+            json!({ "type": "Image", "url": "https://cdn.example/h.webp", "mediaType": "image/webp" })
+        );
+        assert_eq!(shown["published"], "2026-03-04T00:00:00Z", "the day, not the hour");
+        let fields = shown["attachment"].as_array().unwrap();
+        assert_eq!(fields.len(), 1, "only web pages");
+        assert_eq!((&fields[0]["type"], &fields[0]["name"]), (&json!("PropertyValue"), &json!("ブログ")));
+        let value = fields[0]["value"].as_str().unwrap();
+        assert!(value.contains("rel=\"me ") && value.contains("?a=%22b\""), "{value}");
+        let update = update_actor(&urls, account.actor_id, shown.clone(), Uuid::nil());
+        assert_eq!(update["@context"], shown["@context"]);
+        assert!(update["object"].get("@context").is_none());
     }
 }

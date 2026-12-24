@@ -1,4 +1,5 @@
-//! From the notes domain's events to deliveries for the followers.
+//! From the notes domain's events to deliveries for the followers and the
+//! accounts elsewhere a note names ([`crate::mentions`]).
 //!
 //! A note is published (`Create`) when it is posted by an account that
 //! federates and everyone may see it; edited publications are sent again
@@ -7,16 +8,25 @@
 //! and published again if it becomes everyone's once more. Notes older than
 //! the opt-in are never sent, only listed in the outbox.
 //!
+//! Other servers take a post's files once, when it arrives. A note whose video
+//! is still being made therefore waits for its file ([`Publish`]), for
+//! [`VIDEO_WAIT`] at most; then it goes out with a link in the video's place.
+//!
 //! Every handler reads the note as it is now through [`crate::PublicNotes`]
 //! and moves `federation_notes` with one conditional statement, so an event
 //! that comes twice, late, or after the note is gone changes nothing.
-use serde::Deserialize;
-use tokuly_core::{events::Event, prelude::*};
+use serde::{Deserialize, Serialize};
+use tokuly_core::{
+    events::Event,
+    jobs::{self, EnqueueOptions, JobKind, Kind},
+    prelude::*,
+};
 
 use crate::{
     Federation,
     delivery::{self, Outgoing},
-    documents,
+    documents, mentions,
+    notes::PublicNote,
 };
 
 /// The notes events this domain follows.
@@ -29,6 +39,45 @@ struct NoteEvent {
     author_id: Uuid,
     #[serde(default)]
     version: Option<i32>,
+}
+
+/// How long a note waits for its video's file, and how often it is looked at.
+/// A clip is made in minutes; the queue before it can be long.
+const VIDEO_WAIT: chrono::Duration = chrono::Duration::hours(6);
+const VIDEO_LOOK: chrono::Duration = chrono::Duration::seconds(20);
+
+/// How a note goes out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Publication {
+    /// For the first time.
+    First,
+    /// Everyone's again after it was withdrawn.
+    Again,
+    /// Its text or pictures changed; the version tells edits apart.
+    Edit { version: i32 },
+}
+
+/// The job that publishes a note once its video's file is there. A note has one
+/// at a time; what it says is read when it goes out.
+pub(crate) struct Publish;
+
+impl Kind for Publish {
+    type Payload = PublishJob;
+    const KIND: JobKind = JobKind::worker("federation.publish_note");
+
+    fn key(job: &PublishJob) -> Option<String> {
+        Some(job.note_id.to_string())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct PublishJob {
+    pub note_id: Uuid,
+    pub author_id: Uuid,
+    pub publication: Publication,
+    /// Until when it waits.
+    pub until: Time,
 }
 
 impl Federation {
@@ -53,73 +102,103 @@ impl Federation {
 
     /// A new note: published if the author federates and everyone may see it.
     pub async fn note_posted(&self, note_id: Uuid, author_id: Uuid) -> AppResult<()> {
-        let Some(actor) = self.federating(author_id).await? else { return Ok(()) };
-        let Some(note) = self.notes().note(note_id).await?.filter(|note| note.author_id == author_id) else {
-            return Ok(());
-        };
-        let mut tx = self.core.db.begin().await?;
-        let published: Option<i32> = sqlx::query_scalar(
-            "INSERT INTO federation_notes (note_id, author_id, state) VALUES ($1, $2, 'published')
-             ON CONFLICT (note_id) DO NOTHING RETURNING generation",
-        )
-        .bind(note_id)
-        .bind(author_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let Some(generation) = published else { return Ok(()) };
-        let create = documents::create(&self.urls, actor.actor_id, &note, generation);
-        self.queue_for_followers(&mut tx, author_id, "create", &create, Some((note_id, generation))).await?;
-        tx.commit().await?;
-        Ok(())
+        self.publish(note_id, author_id, Publication::First, None).await
     }
 
     /// Who may see the note changed: withdrawn if it was published and is
     /// no longer everyone's, published again if it was withdrawn and is.
     pub async fn note_reach_changed(&self, note_id: Uuid, author_id: Uuid) -> AppResult<()> {
-        let note = self.notes().note(note_id).await?.filter(|note| note.author_id == author_id);
-        match note {
-            None => self.withdraw_note(note_id, author_id, false).await,
-            Some(note) => {
-                let Some(actor) = self.federating(author_id).await? else { return Ok(()) };
-                let mut tx = self.core.db.begin().await?;
-                let republished: Option<i32> = sqlx::query_scalar(
-                    "UPDATE federation_notes SET state = 'published', generation = generation + 1
-                     WHERE note_id = $1 AND author_id = $2 AND state = 'withdrawn' AND NOT deleted
-                       AND EXISTS (SELECT 1 FROM federation_accounts WHERE user_id = $2 AND enabled)
-                     RETURNING generation",
-                )
-                .bind(note_id)
-                .bind(author_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-                let Some(generation) = republished else { return Ok(()) };
-                let create = documents::create(&self.urls, actor.actor_id, &note, generation);
-                self.queue_for_followers(&mut tx, author_id, "create", &create, Some((note_id, generation))).await?;
-                tx.commit().await?;
-                Ok(())
-            }
+        if self.everyones_note(note_id, author_id).await?.is_none() {
+            return self.withdraw_note(note_id, author_id, false).await;
         }
+        self.publish(note_id, author_id, Publication::Again, None).await
     }
 
     /// An edit of a published note goes out as an Update.
     pub async fn note_edited(&self, note_id: Uuid, author_id: Uuid, version: Option<i32>) -> AppResult<()> {
+        self.publish(note_id, author_id, Publication::Edit { version: version.unwrap_or_default() }, None).await
+    }
+
+    /// The body of the `federation.publish_note` job.
+    pub(crate) async fn publish_waiting(&self, job: PublishJob) -> AppResult<()> {
+        self.publish(job.note_id, job.author_id, job.publication, Some(job.until)).await
+    }
+
+    async fn everyones_note(&self, note_id: Uuid, author_id: Uuid) -> AppResult<Option<PublicNote>> {
+        Ok(self.notes().note(note_id).await?.filter(|note| note.author_id == author_id))
+    }
+
+    /// Sends the note as it is now, if this publication is due: for the first
+    /// time to nobody who had it, again only what was withdrawn, an edit only of
+    /// what stands. `waited_until`: it waited for its video, until then at most.
+    async fn publish(
+        &self,
+        note_id: Uuid,
+        author_id: Uuid,
+        publication: Publication,
+        waited_until: Option<Time>,
+    ) -> AppResult<()> {
         let Some(actor) = self.federating(author_id).await? else { return Ok(()) };
-        let Some(note) = self.notes().note(note_id).await?.filter(|note| note.author_id == author_id) else {
-            return Ok(());
+        let state: Option<String> = sqlx::query_scalar("SELECT state FROM federation_notes WHERE note_id = $1")
+            .bind(note_id)
+            .fetch_optional(&self.core.db)
+            .await?;
+        let due = match publication {
+            Publication::First => state.is_none(),
+            Publication::Again => state.as_deref() == Some("withdrawn"),
+            Publication::Edit { .. } => state.as_deref() == Some("published"),
         };
+        if !due {
+            return Ok(());
+        }
+        let Some(note) = self.everyones_note(note_id, author_id).await? else { return Ok(()) };
+        let until = waited_until.unwrap_or_else(|| chrono::Utc::now() + VIDEO_WAIT);
+        if note.is_being_made() && chrono::Utc::now() < until {
+            let mut tx = self.core.db.begin().await?;
+            let job = PublishJob { note_id, author_id, publication, until };
+            let later = EnqueueOptions { run_at: Some(chrono::Utc::now() + VIDEO_LOOK) };
+            jobs::enqueue(&mut tx, Publish, &job, later).await?;
+            tx.commit().await?;
+            return Ok(());
+        }
+        // Other servers may be asked who is named: before the transaction.
+        let (mentioned, found) = self.find_mentioned(&note).await?;
         let mut tx = self.core.db.begin().await?;
-        let generation: Option<i32> = sqlx::query_scalar(
-            "SELECT generation FROM federation_notes WHERE note_id = $1 AND author_id = $2 AND state = 'published' FOR SHARE",
-        )
+        // Decided by one conditional statement, whatever came in between.
+        let generation: Option<i32> = sqlx::query_scalar(match publication {
+            Publication::First => {
+                "INSERT INTO federation_notes (note_id, author_id, state)
+                 SELECT $1, $2, 'published' WHERE EXISTS (SELECT 1 FROM federation_accounts WHERE user_id = $2 AND enabled)
+                 ON CONFLICT (note_id) DO NOTHING RETURNING generation"
+            }
+            Publication::Again => {
+                "UPDATE federation_notes SET state = 'published', generation = generation + 1
+                 WHERE note_id = $1 AND author_id = $2 AND state = 'withdrawn' AND NOT deleted
+                   AND EXISTS (SELECT 1 FROM federation_accounts WHERE user_id = $2 AND enabled)
+                 RETURNING generation"
+            }
+            Publication::Edit { .. } => {
+                "SELECT generation FROM federation_notes
+                 WHERE note_id = $1 AND author_id = $2 AND state = 'published' FOR SHARE"
+            }
+        })
         .bind(note_id)
         .bind(author_id)
         .fetch_optional(&mut *tx)
         .await?;
         let Some(generation) = generation else { return Ok(()) };
-        // One Update per edit and publication, however often the event comes.
-        let stamp = format!("{generation}.{}", version.unwrap_or_default());
-        let update = documents::update(&self.urls, actor.actor_id, &note, stamp);
-        self.queue_for_followers(&mut tx, author_id, "update", &update, Some((note_id, generation))).await?;
+        mentions::remember(&mut tx, note_id, &found).await?;
+        let (kind, activity) = match publication {
+            Publication::Edit { version } => {
+                // One Update per edit and publication, however often the event comes.
+                let stamp = format!("{generation}.{version}");
+                ("update", documents::update(&self.urls, actor.actor_id, &note, &mentioned, stamp))
+            }
+            _ => ("create", documents::create(&self.urls, actor.actor_id, &note, &mentioned, generation)),
+        };
+        let inboxes = delivery::note_inboxes(&mut tx, author_id, note_id, false).await?;
+        let out = Outgoing { user_id: author_id, kind, activity: &activity, note: Some((note_id, generation)) };
+        delivery::queue(&mut tx, &out, &inboxes).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -127,10 +206,12 @@ impl Federation {
     /// The note is gone for good, and so is what other servers did to it.
     pub async fn note_deleted(&self, note_id: Uuid, author_id: Uuid) -> AppResult<()> {
         self.withdraw_note(note_id, author_id, true).await?;
-        sqlx::query("DELETE FROM federation_interactions WHERE note_id = $1")
-            .bind(note_id)
-            .execute(&self.core.db)
-            .await?;
+        for sql in [
+            "DELETE FROM federation_interactions WHERE note_id = $1",
+            "DELETE FROM federation_note_mentions WHERE note_id = $1",
+        ] {
+            sqlx::query(sql).bind(note_id).execute(&self.core.db).await?;
+        }
         Ok(())
     }
 
@@ -164,21 +245,11 @@ impl Federation {
                 .await?;
         if let Some((true, actor_id)) = account {
             let delete = documents::delete(&self.urls, actor_id, note_id, generation);
-            self.queue_for_followers(&mut tx, author_id, "delete", &delete, None).await?;
+            let inboxes = delivery::note_inboxes(&mut tx, author_id, note_id, true).await?;
+            let out = Outgoing { user_id: author_id, kind: "delete", activity: &delete, note: None };
+            delivery::queue(&mut tx, &out, &inboxes).await?;
         }
         tx.commit().await?;
         Ok(())
-    }
-
-    async fn queue_for_followers(
-        &self,
-        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-        user_id: Uuid,
-        kind: &'static str,
-        activity: &serde_json::Value,
-        note: Option<(Uuid, i32)>,
-    ) -> AppResult<()> {
-        let inboxes = delivery::follower_inboxes(tx, user_id).await?;
-        delivery::queue(tx, &Outgoing { user_id, kind, activity, note }, &inboxes).await
     }
 }

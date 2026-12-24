@@ -185,7 +185,10 @@ async fn actor(
         return response;
     }
     match account(&federation, &id).await {
-        Ok(account) => activity_json(&documents::actor(&federation.urls, &account)),
+        Ok(account) => match federation.actor_document(&account).await {
+            Ok(document) => activity_json(&document),
+            Err(e) => failed(e),
+        },
         Err(response) => response,
     }
 }
@@ -228,13 +231,21 @@ async fn outbox(
         Err(e) => return failed(e),
     };
     let next = if more { page.last().map(|note| note.id) } else { None };
+    let mut mentioned = match federation.mentioned_in(&page).await {
+        Ok(mentioned) => mentioned,
+        Err(e) => return failed(e),
+    };
     // A note withdrawn from other servers (its account was turned off since) is not offered again.
     let items: Vec<_> = page
         .into_iter()
-        .filter_map(|note| match generations.get(&note.id) {
-            Some((_, false)) => None,
-            Some((generation, true)) => Some((note, *generation)),
-            None => Some((note, 1)),
+        .filter_map(|note| {
+            let generation = match generations.get(&note.id) {
+                Some((_, false)) => return None,
+                Some((generation, true)) => *generation,
+                None => 1,
+            };
+            let mentioned = mentioned.remove(&note.id).unwrap_or_default();
+            Some((note, mentioned, generation))
         })
         .collect();
     let mut page_id = format!("{}?page=true", federation.urls.outbox(actor));
@@ -322,9 +333,16 @@ async fn note(
         (Ok(None), None) => return not_found(),
     };
     // Everyone may see it: served while its author federates.
-    match federation.federating(public.author_id).await {
-        Ok(Some(account)) => activity_json(&documents::note(&federation.urls, account.actor_id, &public)),
-        Ok(None) => not_found(),
+    let account = match federation.federating(public.author_id).await {
+        Ok(Some(account)) => account,
+        Ok(None) => return not_found(),
+        Err(e) => return failed(e),
+    };
+    match federation.mentioned_in([&public]).await {
+        Ok(mut mentioned) => {
+            let mentioned = mentioned.remove(&public.id).unwrap_or_default();
+            activity_json(&documents::note(&federation.urls, account.actor_id, &public, &mentioned))
+        }
         Err(e) => failed(e),
     }
 }
