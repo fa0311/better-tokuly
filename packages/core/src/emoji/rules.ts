@@ -1,3 +1,6 @@
+import * as v from "valibot";
+import { cleanLine, cleanText, codePoints, textRule } from "../text-rules";
+
 /** What someone may send in as a custom emoji: the server's rules, for forms that check while typing. */
 
 /** The longest name, in characters. */
@@ -32,9 +35,68 @@ export function emojiNameInput(typed: string): string {
 
 /** The search words in what was typed or pasted, added to the ones already there (each once, `max` at most). */
 export function addAliases(aliases: readonly string[], typed: string, max: number): string[] {
-  const words = typed
-    .split(/[\s,、，]+/)
-    .map((word) => word.trim().toLowerCase().slice(0, ALIAS_MAX))
-    .filter(Boolean);
+  const words = aliasWords(typed).map((word) => word.slice(0, ALIAS_MAX));
   return [...new Set([...aliases, ...words])].slice(0, max);
 }
+
+// ───────────── The fields of the forms, with the server's reasons (emoji `validate.rs`) ─────────────
+
+export const emojiNameRule = v.pipe(v.string(), v.check(isEmojiName, "NAME_INVALID"));
+
+/** The picture of an emoji: one there is already, or an upload that has arrived. */
+export interface EmojiPicture {
+  /** The upload it comes from; unset while it is the emoji's current picture. */
+  assetId?: string;
+  /** What to show: a local file's address, or the emoji's current picture. */
+  url?: string;
+}
+export const emojiPictureRule = v.pipe(
+  v.custom<EmojiPicture>(() => true),
+  v.check((picture) => Boolean(picture.url), "ASSET_NOT_IMAGE"),
+);
+
+export const emojiLicenseRule = textRule({
+  max: EMOJI_LICENSE_MAX,
+  reason: "LICENSE_TOO_LONG",
+  stored: cleanText,
+});
+
+export const EMOJI_CATEGORY_MAX = 32;
+/** A category's name: one line that does not start or end with `/`. */
+export const emojiCategoryRule = (required = true) =>
+  textRule({
+    max: EMOJI_CATEGORY_MAX,
+    reason: "CATEGORY_NAME_INVALID",
+    required,
+    stored: (text) => cleanLine(text.normalize("NFKC")),
+    pattern: /^(?:[^/](?:.*[^/])?)?$/su,
+  });
+
+/** What the author of an emoji is told when it is declined or taken out. */
+export const EMOJI_REASON_MAX = 500;
+export const emojiReasonRule = textRule({
+  max: EMOJI_REASON_MAX,
+  reason: "REASON_INVALID",
+  required: true,
+  stored: cleanText,
+});
+
+/** The search words in a text: separated by spaces or commas, also the Japanese ones. */
+export const aliasWords = (typed: string) =>
+  typed
+    .split(/[\s,、，]+/)
+    .map((word) => word.trim().toLowerCase())
+    .filter(Boolean);
+
+/** Search words typed into one field: at least one, none too long. */
+export const emojiAliasesRule = v.pipe(
+  v.string(),
+  v.transform(aliasWords),
+  v.check(
+    (words) =>
+      words.length > 0 &&
+      words.length <= DEFAULT_MAX_ALIASES &&
+      words.every((word) => codePoints(word) <= ALIAS_MAX && !word.includes(":")),
+    "ALIASES_INVALID",
+  ),
+);

@@ -4,8 +4,12 @@ import {
   appDescriptionRule,
   appNameRule,
   eventTypesRule,
+  launchUrlRule,
+  miniAppDescriptionRule,
+  miniAppNameRule,
   pageUrlRule,
   redirectUrisRule,
+  reviewNoteRule,
   scopesRule,
   tokenNameRule,
   webhookDescriptionRule,
@@ -90,5 +94,38 @@ describe("the application rules", () => {
     expect(reason(scopesRule, [])).toBe("SCOPES_REQUIRED");
     expect(reason(tokenNameRule, " ci ")).toBeUndefined();
     expect(reason(tokenNameRule, "")).toBe("TOKEN_NAME_INVALID");
+  });
+});
+
+describe("the mini-app rules", () => {
+  it("take an https address on a named host, or the own machine", () => {
+    for (const ok of [
+      "https://warikan.example/app?x=1",
+      " https://a.example:8443/ ",
+      "http://127.0.0.1:5180/",
+      "http://localhost:5180/",
+    ])
+      expect(reason(launchUrlRule, ok), ok).toBeUndefined();
+    for (const bad of [
+      "",
+      "http://warikan.example/",
+      "https://user:pw@warikan.example/",
+      "https://warikan.example/#start",
+      "https://tokuly.app./",
+      "https://warikan_.example/",
+      "https://203.0.113.5/",
+      "javascript:alert(1)",
+      "/relative",
+    ])
+      expect(reason(launchUrlRule, bad), bad).toBe("LAUNCH_URL_INVALID");
+  });
+
+  it("name it and note its review", () => {
+    expect(reason(miniAppNameRule, "あ".repeat(31))).toBe("MINI_APP_NAME_INVALID");
+    expect(reason(miniAppNameRule, " ")).toBe("MINI_APP_NAME_INVALID");
+    expect(reason(miniAppDescriptionRule, "")).toBeUndefined();
+    expect(reason(miniAppDescriptionRule, "あ".repeat(201))).toBe("MINI_APP_DESCRIPTION_TOO_LONG");
+    expect(reason(reviewNoteRule, "")).toBeUndefined();
+    expect(reason(reviewNoteRule, "a".repeat(501))).toBe("REVIEW_NOTE_TOO_LONG");
   });
 });

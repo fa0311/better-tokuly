@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
@@ -17,25 +17,13 @@ import { useTranslation } from "#/lib/use-translation";
 import { dev, localized, miniAppClient } from "./api";
 import { ImageField } from "./image-field";
 import { Fact, Notice, Section, When } from "./parts";
-
-interface ManifestDraft {
-  name: string;
-  description: string;
-  launchUrl: string;
-  scopes: string[];
-  adultsOnly: boolean;
-  /** `undefined` keeps the saved icon, `""` removes it. */
-  iconAssetId: string | undefined;
-}
-
-const draftOf = (manifest: dev.MiniAppManifest | undefined, appName: string): ManifestDraft => ({
-  name: manifest?.name ?? appName.slice(0, 30),
-  description: manifest?.description ?? "",
-  launchUrl: manifest?.launchUrl ?? "",
-  scopes: manifest?.scopes ?? [],
-  adultsOnly: manifest?.adultsOnly ?? false,
-  iconAssetId: undefined,
-});
+import {
+  launchUrlRule,
+  MINI_APP_DESCRIPTION_MAX,
+  MINI_APP_NAME_MAX,
+  miniAppDescriptionRule,
+  miniAppNameRule,
+} from "./rules";
 
 const STATE_TONE: Record<dev.MiniAppReviewState, string> = {
   [dev.MiniAppReviewState.UNSPECIFIED]: "",
@@ -113,12 +101,9 @@ function DraftLink({ appId, draft }: { appId: string; draft: dev.MiniAppManifest
 function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppReview | undefined }) {
   const { t } = useTranslation("dev");
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState(() => draftOf(review?.draft, app.name));
   const [sharing, setSharing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const scopes = useQuery(miniAppQueries.scopes(miniAppClient));
-  const set = <K extends keyof ManifestDraft>(key: K, value: ManifestDraft[K]) =>
-    setDraft({ ...draft, [key]: value });
   const store = (next: dev.MiniAppReview | undefined | null) => {
     queryClient.setQueryData(miniAppKeys.review(app.id), next ?? null);
     void queryClient.invalidateQueries({ queryKey: miniAppKeys.copies(app.id) });
@@ -135,22 +120,43 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
     },
     onError,
   });
-  const save = useMutation({
-    mutationFn: () =>
-      miniAppClient().setMiniAppManifest({
-        appId: app.id,
-        name: draft.name.trim(),
-        description: draft.description.trim(),
-        launchUrl: draft.launchUrl.trim(),
-        scopes: draft.scopes,
-        adultsOnly: draft.adultsOnly,
-        iconAssetId: draft.iconAssetId,
-      }),
-    onSuccess: (response) => {
-      store(response.review);
-      toast.success(t("miniApp.saved"));
+  const manifest = review?.draft;
+  const form = useAppForm({
+    defaultValues: {
+      name: manifest?.name ?? app.name.slice(0, MINI_APP_NAME_MAX),
+      description: manifest?.description ?? "",
+      launchUrl: manifest?.launchUrl ?? "",
+      scopes: [...(manifest?.scopes ?? [])],
+      adultsOnly: manifest?.adultsOnly ?? false,
+      /** `undefined` keeps the saved icon, `""` removes it. */
+      iconAssetId: undefined as string | undefined,
     },
-    onError,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await miniAppClient().setMiniAppManifest({
+          appId: app.id,
+          name: value.name.trim(),
+          description: value.description.trim(),
+          launchUrl: value.launchUrl.trim(),
+          scopes: value.scopes,
+          adultsOnly: value.adultsOnly,
+          iconAssetId: value.iconAssetId,
+        });
+        store(response.review);
+        toast.success(t("miniApp.saved"));
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          {
+            MINI_APP_NAME_INVALID: "name",
+            MINI_APP_DESCRIPTION_TOO_LONG: "description",
+            LAUNCH_URL_INVALID: "launchUrl",
+          },
+          "dev",
+        );
+      }
+    },
   });
   const submit = useMutation({
     mutationFn: () => miniAppClient().submitMiniApp({ appId: app.id }),
@@ -173,15 +179,6 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
   const state = review?.state ?? dev.MiniAppReviewState.DRAFT;
   const live = review?.live;
   const liveOrigin = live ? new URL(live.launchUrl).origin : "";
-  const [uploading, setUploading] = useState(false);
-  const ready = !uploading && draft.name.trim().length > 0 && draft.launchUrl.trim().length > 0;
-  const toggle = (scope: string) =>
-    set(
-      "scopes",
-      draft.scopes.includes(scope)
-        ? draft.scopes.filter((chosen) => chosen !== scope)
-        : [...draft.scopes, scope],
-    );
 
   return (
     <>
@@ -241,110 +238,136 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
         <DraftLink appId={app.id} draft={mode.data ? review?.draft : undefined} />
       </div>
 
-      <form
-        method="post"
-        className="flex flex-col gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (ready) save.mutate();
-        }}
-      >
-        <ImageField
-          label={t("miniApp.icon")}
-          name={draft.name}
-          current={review?.draft?.icon}
-          purpose={media.AssetPurpose.CHANNEL_ICON}
-          value={draft.iconAssetId}
-          onChange={(assetId) => set("iconAssetId", assetId)}
-          onBusy={setUploading}
-        />
-        <TextField
-          label={t("miniApp.name")}
-          hint={t("miniApp.nameHint")}
-          value={draft.name}
-          onChange={(event) => set("name", event.target.value)}
-          maxLength={30}
-          autoComplete="off"
-          required
-        />
-        <TextArea
-          label={t("miniApp.description")}
-          hint={t("miniApp.descriptionHint")}
-          value={draft.description}
-          onChange={(event) => set("description", event.target.value)}
-          maxLength={200}
-        />
-        <TextField
-          label={t("miniApp.launchUrl")}
-          hint={t("miniApp.launchUrlHint")}
-          value={draft.launchUrl}
-          onChange={(event) => set("launchUrl", event.target.value)}
-          placeholder="https://"
-          inputMode="url"
-          autoCapitalize="none"
-          spellCheck={false}
-          required
-        />
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 px-1 text-sm font-bold text-ink-soft">
-            {t("miniApp.scopes")}
-          </legend>
-          {(scopes.data ?? []).map((scope) => (
-            <label
-              key={scope.scope}
-              className="flex items-start gap-3 rounded-2xl border-2 border-line px-3 py-2.5"
-            >
-              <input
-                type="checkbox"
-                checked={draft.scopes.includes(scope.scope)}
-                onChange={() => toggle(scope.scope)}
-                className="mt-1 size-4 accent-brand"
-              />
-              <span className="min-w-0">
-                <span className="block font-mono text-xs font-bold">{scope.scope}</span>
-                <span className="block text-sm text-ink-soft">{localized(scope.description)}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        <div className="rounded-2xl border-2 border-line">
-          <SwitchRow
-            label={t("miniApp.adultsOnly")}
-            hint={t(
-              review?.markedAdultsOnly ? "miniApp.adultsOnlyMarked" : "miniApp.adultsOnlyHint",
+      <form.AppForm>
+        <form.Form className="flex flex-col gap-4">
+          <form.Subscribe selector={(state) => state.values.name}>
+            {(name) => (
+              <form.AppField name="iconAssetId">
+                {(field) => (
+                  <ImageField
+                    label={t("miniApp.icon")}
+                    name={name}
+                    current={manifest?.icon}
+                    purpose={media.AssetPurpose.CHANNEL_ICON}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                )}
+              </form.AppField>
             )}
-            checked={draft.adultsOnly || (review?.markedAdultsOnly ?? false)}
-            disabled={review?.markedAdultsOnly}
-            onChange={(on) => set("adultsOnly", on)}
-          />
-        </div>
-        <p className="px-1 text-xs leading-relaxed text-ink-faint">{t("miniApp.reviewHint")}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" loading={save.isPending} disabled={!ready}>
-            {t("miniApp.save")}
-          </Button>
-          {review && state === dev.MiniAppReviewState.DRAFT && (
-            <Button
-              type="button"
-              variant="secondary"
-              loading={submit.isPending}
-              onClick={() => submit.mutate()}
-            >
-              {t("miniApp.submit")}
-            </Button>
-          )}
-          {review && (
-            <Button
-              type="button"
-              variant="ghost"
-              icon={<Trash2 className="size-4" />}
-              onClick={() => setDeleting(true)}
-            >
-              {t("miniApp.delete")}
-            </Button>
-          )}
-        </div>
-      </form>
+          </form.Subscribe>
+          <form.AppField name="name" validators={{ onChange: miniAppNameRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="dev"
+                label={t("miniApp.name")}
+                hint={t("miniApp.nameHint")}
+                maxLength={MINI_APP_NAME_MAX}
+                autoComplete="off"
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="description" validators={{ onChange: miniAppDescriptionRule }}>
+            {(field) => (
+              <field.TextArea
+                namespace="dev"
+                label={t("miniApp.description")}
+                hint={t("miniApp.descriptionHint")}
+                maxLength={MINI_APP_DESCRIPTION_MAX}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="launchUrl" validators={{ onChange: launchUrlRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="dev"
+                label={t("miniApp.launchUrl")}
+                hint={t("miniApp.launchUrlHint")}
+                placeholder="https://"
+                inputMode="url"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            )}
+          </form.AppField>
+
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1.5 px-1 text-sm font-bold text-ink-soft">
+              {t("miniApp.scopes")}
+            </legend>
+            <form.AppField name="scopes">
+              {(field) =>
+                (scopes.data ?? []).map((scope) => (
+                  <label
+                    key={scope.scope}
+                    className="flex items-start gap-3 rounded-2xl border-2 border-line px-3 py-2.5"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={field.state.value.includes(scope.scope)}
+                      onChange={() =>
+                        field.handleChange((chosen) =>
+                          chosen.includes(scope.scope)
+                            ? chosen.filter((one) => one !== scope.scope)
+                            : [...chosen, scope.scope],
+                        )
+                      }
+                      className="mt-1 size-4 accent-brand"
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-mono text-xs font-bold">{scope.scope}</span>
+                      <span className="block text-sm text-ink-soft">
+                        {localized(scope.description)}
+                      </span>
+                    </span>
+                  </label>
+                ))
+              }
+            </form.AppField>
+          </fieldset>
+          <div className="rounded-2xl border-2 border-line">
+            <form.AppField name="adultsOnly">
+              {(field) => (
+                <SwitchRow
+                  label={t("miniApp.adultsOnly")}
+                  hint={t(
+                    review?.markedAdultsOnly
+                      ? "miniApp.adultsOnlyMarked"
+                      : "miniApp.adultsOnlyHint",
+                  )}
+                  checked={field.state.value || (review?.markedAdultsOnly ?? false)}
+                  disabled={review?.markedAdultsOnly}
+                  onChange={field.handleChange}
+                />
+              )}
+            </form.AppField>
+          </div>
+          <p className="px-1 text-xs leading-relaxed text-ink-faint">{t("miniApp.reviewHint")}</p>
+          <div className="flex flex-wrap gap-2">
+            <form.SubmitButton>{t("miniApp.save")}</form.SubmitButton>
+            {review && state === dev.MiniAppReviewState.DRAFT && (
+              <Button
+                type="button"
+                variant="secondary"
+                loading={submit.isPending}
+                onClick={() => submit.mutate()}
+              >
+                {t("miniApp.submit")}
+              </Button>
+            )}
+            {review && (
+              <Button
+                type="button"
+                variant="ghost"
+                icon={<Trash2 className="size-4" />}
+                onClick={() => setDeleting(true)}
+              >
+                {t("miniApp.delete")}
+              </Button>
+            )}
+          </div>
+        </form.Form>
+      </form.AppForm>
 
       {live && (
         <ShareToChat

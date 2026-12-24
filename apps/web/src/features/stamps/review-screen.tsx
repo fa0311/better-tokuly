@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, stamp, toDate } from "@tokuly/api";
 import { patchPack, stampKeys } from "@tokuly/core/stamps";
+import { PACK_REJECTION_MAX, packRejectionRule } from "@tokuly/core/stamps/rules";
 import {
   BadgeCheck,
   Check,
@@ -19,7 +20,8 @@ import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextArea } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -144,7 +146,6 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
   const trusted = pack.review ? !pack.review.needsReview : false;
 
   const [rejecting, setRejecting] = useState(false);
-  const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<stamp.Stamp | null>(null);
 
   const decided = () =>
@@ -165,14 +166,20 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
     },
     onError,
   });
-  const reject = useMutation({
-    mutationFn: () => reviewClient().rejectPack({ packId: summary.id, reason: reason.trim() }),
-    onSuccess: () => {
+  const rejection = useAppForm({
+    defaultValues: { reason: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await reviewClient().rejectPack({ packId: summary.id, reason: value.reason.trim() });
+      } catch (error) {
+        showRefusal(formApi, error, { REASON_REQUIRED: "reason" }, "stamps");
+        // Someone else may have decided meanwhile: show the queue as it is.
+        return queryClient.invalidateQueries({ queryKey: stampKeys.review });
+      }
       setRejecting(false);
       toast.success(t("toast.rejected", { name: summary.name }));
-      return decided();
+      await decided();
     },
-    onError,
   });
   const trust = useTrust();
 
@@ -307,28 +314,30 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
         </div>
       </div>
 
-      <ConfirmDialog
-        open={rejecting}
-        onOpenChange={setRejecting}
-        title={t("review.rejectTitle", { name: summary.name })}
-        description={t("review.rejectBody")}
-        confirmLabel={t("review.reject")}
-        danger
-        loading={reject.isPending}
-        onConfirm={() =>
-          reason.trim() ? reject.mutate() : toast.error(t("review.reasonRequired"))
-        }
-      >
-        <TextArea
-          label={t("review.reason")}
-          placeholder={t("review.reasonPlaceholder")}
-          value={reason}
-          maxLength={500}
-          rows={3}
-          autoFocus
-          onChange={(event) => setReason(event.target.value)}
-        />
-      </ConfirmDialog>
+      <rejection.AppForm>
+        <FormDialog
+          open={rejecting}
+          onOpenChange={setRejecting}
+          title={t("review.rejectTitle", { name: summary.name })}
+          description={t("review.rejectBody")}
+          submitLabel={t("review.reject")}
+          danger
+          keepTyped
+        >
+          <rejection.AppField name="reason" validators={{ onChange: packRejectionRule }}>
+            {(field) => (
+              <field.TextArea
+                namespace="stamps"
+                label={t("review.reason")}
+                placeholder={t("review.reasonPlaceholder")}
+                maxLength={PACK_REJECTION_MAX}
+                rows={3}
+                autoFocus
+              />
+            )}
+          </rejection.AppField>
+        </FormDialog>
+      </rejection.AppForm>
       <Dialog
         open={preview !== null}
         onOpenChange={(open) => !open && setPreview(null)}

@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { requiredRule } from "@tokuly/core/text-rules";
 import { ArrowRightLeft } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -161,31 +162,27 @@ export function HandOverSection({ bot }: { bot: dev.Bot }) {
   const { t } = useTranslation("dev");
   const refresh = useRefresh();
   const botId = bot.user?.id ?? "";
-  const [handle, setHandle] = useState("");
   const transfers = useBotTransfers();
   const open = transfers.data?.outgoing.find((transfer) => transfer.bot?.id === botId);
   const withdraw = useCancel("bots.transfer.withdrawn");
-  const send = useMutation({
-    mutationFn: async () => {
-      const value = handle.trim().replace(/^@/, "");
+  const form = useAppForm({
+    defaultValues: { handle: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const handle = value.handle.trim().replace(/^@/, "");
       // A handle nobody has reads as someone this bot cannot go to, like the server's answer.
       const person = await profileClient()
-        .getProfile({ by: { case: "handle", value } })
+        .getProfile({ by: { case: "handle", value: handle } })
         .catch(() => undefined);
-      const userId = person?.profile?.user?.id ?? "";
-      return botClient().offerBotTransfer({ botId, userId });
-    },
-    onSuccess: async () => {
-      setHandle("");
+      try {
+        await botClient().offerBotTransfer({ botId, userId: person?.profile?.user?.id ?? "" });
+      } catch (error) {
+        return showRefusal(formApi, error, { RECIPIENT_NOT_FOUND: "handle" }, "dev");
+      }
+      formApi.reset();
       toast.success(t("bots.transfer.sent"));
       await refresh();
     },
-    onError,
   });
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    send.mutate();
-  };
 
   return (
     <Section title={t("bots.transfer.title")}>
@@ -207,28 +204,37 @@ export function HandOverSection({ bot }: { bot: dev.Bot }) {
             </Button>
           </div>
         ) : (
-          <form method="post" onSubmit={submit} className="flex flex-col gap-3">
-            <TextField
-              label={t("bots.transfer.to")}
-              hint={t("bots.transfer.toHint")}
-              value={handle}
-              onChange={(event) => setHandle(event.target.value)}
-              maxLength={25}
-              autoCapitalize="none"
-              autoComplete="off"
-              spellCheck={false}
-              required
-            />
-            <Button
-              type="submit"
-              variant="secondary"
-              icon={<ArrowRightLeft className="size-4" />}
-              loading={send.isPending}
-              disabled={!handle.trim() || bot.suspended}
-            >
-              {t("bots.transfer.send")}
-            </Button>
-          </form>
+          <form.AppForm>
+            <form.Form className="flex flex-col gap-3">
+              <form.AppField
+                name="handle"
+                validators={{ onChange: requiredRule("RECIPIENT_NOT_FOUND") }}
+              >
+                {(field) => (
+                  <field.TextField
+                    namespace="dev"
+                    label={t("bots.transfer.to")}
+                    hint={t("bots.transfer.toHint")}
+                    maxLength={25}
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                )}
+              </form.AppField>
+              <form.Subscribe selector={(state) => state.values.handle.trim() === ""}>
+                {(empty) => (
+                  <form.SubmitButton
+                    variant="secondary"
+                    icon={<ArrowRightLeft className="size-4" />}
+                    disabled={empty || bot.suspended}
+                  >
+                    {t("bots.transfer.send")}
+                  </form.SubmitButton>
+                )}
+              </form.Subscribe>
+            </form.Form>
+          </form.AppForm>
         )}
       </Card>
     </Section>
