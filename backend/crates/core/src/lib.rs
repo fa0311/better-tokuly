@@ -17,6 +17,7 @@ pub mod auth;
 pub mod backlog;
 pub mod bus;
 pub mod cache;
+pub mod calendar;
 pub mod color;
 pub mod config;
 mod core;

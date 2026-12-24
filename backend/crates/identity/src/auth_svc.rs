@@ -418,7 +418,7 @@ impl AuthService for Identity {
             .and_then(|c| users::validate_time_zone(&c.time_zone).ok())
             .unwrap_or_else(|| "Asia/Tokyo".to_owned());
         // Old enough by the date where the account is, as `Identity::too_young` counts.
-        let today = crate::age::date_in(&time_zone, Utc::now());
+        let today = tokuly_core::calendar::day_of(Utc::now(), crate::age::zone_of(&time_zone));
         let birthdate = users::validate_birthdate(&req.birthdate, self.cfg.min_age, today)?;
         let minor = crate::age::minor_on(Some(birthdate), Utc::now().date_naive());
         let band = crate::age::AgeBand::on(Some(birthdate), Utc::now().date_naive());

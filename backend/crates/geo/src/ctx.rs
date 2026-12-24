@@ -11,6 +11,7 @@ use std::{collections::HashMap, time::Duration};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
+    calendar::day_of,
     geoindex::{self, Sight, SightRule},
     prelude::*,
 };
@@ -520,7 +521,7 @@ impl Geo {
         let now = Utc::now();
         let mut unsettled: HashMap<Uuid, DateTime<Utc>> = users
             .iter()
-            .filter(|user| !user.settled && age::minor_on(user.birthdate, age::date_in(&user.time_zone, now)))
+            .filter(|user| !user.settled && age::minor_on(user.birthdate, day_of(now, age::zone_of(&user.time_zone))))
             .map(|user| (user.id, user.created_at))
             .collect();
         let ids: Vec<Uuid> = unsettled.keys().copied().collect();

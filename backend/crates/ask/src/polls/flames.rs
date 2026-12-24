@@ -12,9 +12,12 @@
 //! anyone who heard about the suspension.
 use std::collections::HashMap;
 
-use chrono::{DateTime, Datelike as _, Duration, TimeZone as _, Utc};
+use chrono::{DateTime, Utc, Weekday};
 use chrono_tz::Asia::Tokyo;
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    calendar::{day_of, start_of_day},
+    prelude::*,
+};
 use tokuly_proto::{
     ask::{Flame, FlameSummary, Hint, QuestionCount, TopFlameEntry},
     common::PageInfo,
@@ -80,14 +83,7 @@ impl FlameRow {
 
 /// Monday 00:00 in Japan of the week `now` falls in.
 pub(crate) fn week_start(now: DateTime<Utc>) -> DateTime<Utc> {
-    let local = now.with_timezone(&Tokyo);
-    let monday = local.date_naive() - Duration::days(i64::from(local.weekday().num_days_from_monday()));
-    // Japan has no daylight saving time, so midnight always exists once.
-    Tokyo
-        .from_local_datetime(&monday.and_hms_opt(0, 0, 0).unwrap_or_default())
-        .single()
-        .map(|start| start.with_timezone(&Utc))
-        .unwrap_or(now)
+    start_of_day(day_of(now, Tokyo).week(Weekday::Mon).first_day(), Tokyo)
 }
 
 impl Ask {
@@ -282,7 +278,7 @@ fn rank(mut counts: Vec<(Uuid, i64)>, limit: usize) -> Vec<(Uuid, i32, i32)> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Weekday;
+    use chrono::{Datelike as _, Duration, TimeZone as _};
 
     use super::*;
 

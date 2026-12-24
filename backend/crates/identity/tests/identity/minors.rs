@@ -1,10 +1,8 @@
 //! Accounts under 18: the defaults they start with, the limits while they are
 //! minors, and accounts that give their birthdate after sign-up.
 use chrono::{Months, NaiveDate, Utc};
-use tokuly_identity::{
-    age::{date_in, start_of_day},
-    maintenance::BirthdateGiven,
-};
+use tokuly_core::calendar::{day_of, start_of_day};
+use tokuly_identity::{age::zone_of, maintenance::BirthdateGiven};
 use tokuly_proto::{common::Visibility, identity::*};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 
@@ -472,8 +470,10 @@ async fn the_birthday_is_the_one_in_the_account_s_time_zone() {
     // Somewhere it is already tomorrow or still yesterday, whatever the hour.
     let (zone, there) = ["Pacific/Kiritimati", "Pacific/Pago_Pago"]
         .into_iter()
-        .map(|zone| (zone, date_in(zone, now)))
-        .find(|&(zone, there)| there != utc_today && date_in(zone, now + chrono::Duration::minutes(10)) == there)
+        .map(|zone| (zone, day_of(now, zone_of(zone))))
+        .find(|&(zone, there)| {
+            there != utc_today && day_of(now + chrono::Duration::minutes(10), zone_of(zone)) == there
+        })
         .unwrap();
     // The 13th birthday is today in the later of the two: there it has begun,
     // in the other it has not.
@@ -488,12 +488,12 @@ async fn the_birthday_is_the_one_in_the_account_s_time_zone() {
     };
     for time_zone in [zone, "UTC"] {
         place(time_zone).await.unwrap();
-        let today = date_in(time_zone, now);
+        let today = day_of(now, zone_of(time_zone));
         let held = me(&app, &child).await;
         assert_eq!(held.too_young, today < birthday, "{time_zone}");
         if held.too_young {
             let until = held.too_young_until.as_option().unwrap();
-            assert_eq!(until.seconds, start_of_day(birthday, time_zone).timestamp(), "{time_zone}");
+            assert_eq!(until.seconds, start_of_day(birthday, zone_of(time_zone)).timestamp(), "{time_zone}");
         }
     }
 }

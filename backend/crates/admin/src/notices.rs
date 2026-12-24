@@ -369,7 +369,7 @@ fn is_japanese(locale: &str) -> bool {
 /// `expires_at` in the user's time zone, e.g. `2026-12-01 09:00 (Asia/Tokyo)`.
 fn local_time(at: DateTime<Utc>, time_zone: &str) -> String {
     match time_zone.parse::<chrono_tz::Tz>() {
-        Ok(tz) => format!("{} ({time_zone})", at.with_timezone(&tz).format("%Y-%m-%d %H:%M")),
+        Ok(tz) => format!("{} ({time_zone})", tokuly_core::calendar::clocks_at(at, tz).format("%Y-%m-%d %H:%M")),
         Err(_) => format!("{} (UTC)", at.format("%Y-%m-%d %H:%M")),
     }
 }

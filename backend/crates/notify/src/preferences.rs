@@ -86,7 +86,7 @@ pub fn is_paused(paused: bool, until: Option<Time>, now: Time) -> bool {
 /// minutes after midnight in `time_zone`.
 pub fn in_quiet_hours(time_zone: &str, start_minute: i16, end_minute: i16, now: Time) -> bool {
     let zone: chrono_tz::Tz = time_zone.parse().unwrap_or(FALLBACK_TIME_ZONE);
-    let local = now.with_timezone(&zone);
+    let local = tokuly_core::calendar::clocks_at(now, zone);
     window_contains(start_minute as i32, end_minute as i32, (local.hour() * 60 + local.minute()) as i32)
 }
 
