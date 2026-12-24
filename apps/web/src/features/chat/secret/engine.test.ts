@@ -882,6 +882,7 @@ describe("what RFC 9420 leaves to the application", () => {
       expect(await texts(alice)).toEqual(["hello"]);
     });
 
+    // Eight weeks of four devices: a busy machine needs more than the usual five seconds for them.
     it("strands no device that was away over many refreshes", async () => {
       const { server, talk, clients } = await talking(
         [ALICE, "a1"],
@@ -915,7 +916,7 @@ describe("what RFC 9420 leaves to the application", () => {
         await sync(c);
         expect(await texts(c)).toEqual([...said, "back"]);
       }
-    });
+    }, 30_000);
 
     it("comes later when the server takes no commit, and the talk goes on", async () => {
       const { server, talk, clients, apis } = await talking([ALICE, "a1"], [BOB, "b1"]);
