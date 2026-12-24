@@ -363,8 +363,9 @@ message ListMapStoriesRequest {
 
 message ListMapStoriesResponse {
   repeated MapStoryReel reels = 1;
-  // The caller's own reel as their friends see it; unset when empty. Its
-  // items are never counted as unseen.
+  // The caller's own reel as their friends see it: what at least one of them
+  // may have on the map; unset when empty. Its items are never counted as
+  // unseen.
   MapStoryReel my_reel = 2;
   // How far back map stories reach, in hours.
   int32 window_hours = 3;

@@ -203,9 +203,28 @@ impl Feed {
             limit: BATCH,
         };
         let mut items = self.happened(reader, query, limit).await?;
-        // The reader's own reel is what friends see of it.
         items.retain(|item| item.row.audience > AUDIENCE_PRIVATE);
+        self.keep_seen_by_friends(reader, &mut items).await?;
         Ok(items)
+    }
+
+    /// The reader's own reel is what friends see of it: without what no friend may have (posted while
+    /// nobody saw them, a place they may not tag for everyone).
+    async fn keep_seen_by_friends(&self, reader: &Reader, items: &mut Vec<OnMap>) -> AppResult<()> {
+        let Some(viewer) = reader.viewer else { return Ok(()) };
+        let mine: Vec<Uuid> =
+            items.iter().filter(|item| item.row.user_id == viewer).map(|item| item.place.id).collect();
+        if mine.is_empty() {
+            return Ok(());
+        }
+        let friends = graph::friend_ids(&self.core, viewer).await?;
+        let had = self.geo.had_by_any(viewer, &mine, &friends).await?;
+        let taggers = reach::public_place_taggers_among(&self.core, &[viewer]).await?;
+        items.retain(|item| {
+            item.row.user_id != viewer
+                || (had.contains(&item.place.id) && shown_to_friends(&item.row, &item.place, &taggers))
+        });
+        Ok(())
     }
 
     /// Tells the open maps of those who may have it that something happened:
@@ -285,10 +304,12 @@ impl MapLayer for Feed {
 /// may see only while its author may tag one publicly (the reach policy,
 /// from 18). The author always has their own.
 pub(crate) fn shown_on(row: &ActivityRow, place: &Where, viewer: Uuid, public_taggers: &HashSet<Uuid>) -> bool {
-    place.source != Source::NamedPlace
-        || row.audience != AUDIENCE_PUBLIC
-        || row.user_id == viewer
-        || public_taggers.contains(&row.user_id)
+    row.user_id == viewer || shown_to_friends(row, place, public_taggers)
+}
+
+/// [`shown_on`] for everyone but the author.
+fn shown_to_friends(row: &ActivityRow, place: &Where, public_taggers: &HashSet<Uuid>) -> bool {
+    place.source != Source::NamedPlace || row.audience != AUDIENCE_PUBLIC || public_taggers.contains(&row.user_id)
 }
 
 #[protovalidate_buffa::connect_impl]

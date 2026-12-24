@@ -16,6 +16,8 @@ export default {
     label: "On the map",
     hint: "Only friends who see exactly where you are",
     later: "Not for what is posted later",
+    noPosition: "Your position has not arrived",
+    hidden: "Ghost mode is hiding you right now",
   },
   nav: {
     map: "Map",

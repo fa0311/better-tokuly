@@ -8,6 +8,8 @@ export const mapKeys = {
   lastPins: ["geo", "lastPins"] as const,
   /** That where friends are was read; the positions themselves are the store's. */
   positions: ["geo", "positions"] as const,
+  /** Whether what the viewer posts now goes on the map. */
+  postedPlace: ["geo", "postedPlace"] as const,
   gatherings: ["geo", "gatherings"] as const,
   trips: ["geo", "trips"] as const,
   sos: ["geo", "sos"] as const,
