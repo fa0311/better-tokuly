@@ -421,7 +421,10 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
 
 - `location` — each friend, in their own view (FROZEN viewers skipped): when an accepted sample changed the pin, on a
   heartbeat, and at once after a change to ghost rules, privacy, status, a trip, an SOS or a new friendship. On topic
-  `share:<token>`: the sharer's pin in its public view (position and movement only).
+  `share:<token>`: the sharer's pin in its public view (position and movement only). The pin of somebody a client does
+  not have among its friends is news of a friendship (`social.friend_request_accepted` goes to the side that asked
+  alone, not to the other devices of the one who accepted): it reads the friends again (`friendPinTold` in
+  `@tokuly/core/map`).
 - `FeedEvent.gone_user_id` — with a pin that is removed, hidden or blurred
   ([what leaves a map](#what-leaves-a-map-says-so)).
 - `location_removed_user_id` — unfriended, blocked, banned (also when an account is deleted); on `share:<token>` the

@@ -2,6 +2,7 @@ import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-quer
 import { type common, geo, social, toMillis } from "@tokuly/api";
 import {
   activeSosQuery,
+  friendPinTold,
   gatheringEnded,
   gatheringsQuery,
   gatheringTold,
@@ -358,8 +359,10 @@ export function useFriendPositionsHousekeeping(): void {
       if (frame.topic) return;
       if (frame.body.case === "geo") {
         const { event, removalSequence } = frame.body.value;
-        if (event.case === "location") useLocations.getState().upsert(event.value, removalSequence);
-        else if (event.case === "locationRemovedUserId") forget(event.value, removalSequence);
+        if (event.case === "location") {
+          useLocations.getState().upsert(event.value, removalSequence);
+          friendPinTold(queryClient, event.value.userId, removalSequence);
+        } else if (event.case === "locationRemovedUserId") forget(event.value, removalSequence);
       }
     });
     const offWelcome = rereadOnWelcome(queryClient, client, [mapKeys.positions]);

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { geo, social } from "@tokuly/api";
 import {
   activeSosQuery,
+  friendPinTold,
   gatheringEnded,
   gatheringsQuery,
   gatheringTold,
@@ -117,11 +118,11 @@ export function useMapSync(): void {
       else if (body.case === "presence") {
         locations.setOnline(body.value.userId, body.value.online);
       } else if (body.case === "geo") {
-        const event = body.value.event;
-        if (event.case === "location")
-          useLocations.getState().upsert(event.value, body.value.removalSequence);
-        else if (event.case === "locationRemovedUserId")
-          forget(event.value, body.value.removalSequence);
+        const { event, removalSequence } = body.value;
+        if (event.case === "location") {
+          useLocations.getState().upsert(event.value, removalSequence);
+          friendPinTold(queryClient, event.value.userId, removalSequence);
+        } else if (event.case === "locationRemovedUserId") forget(event.value, removalSequence);
         else if (event.case === "sosUpdated") {
           sosTold(queryClient, event.value, myId);
           if (event.value.user?.id !== myId) announceSos(event.value);
