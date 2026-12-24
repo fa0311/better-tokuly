@@ -2,7 +2,13 @@ import i18n from "#/lib/i18n";
 import type { ScreenEntry } from "#/seams/screens";
 
 export default [
-  { name: "chat/[id]/index", covers: true, options: () => ({ headerShown: false }) },
+  {
+    name: "chat/[id]/index",
+    covers: true,
+    width: "own",
+    beside: true,
+    options: () => ({ headerShown: false }),
+  },
   { name: "chat/[id]/info", options: () => ({ title: i18n.t("chat:panel.info") }) },
   { name: "chat/[id]/invites/index", options: () => ({ title: i18n.t("chat:invite.title") }) },
   { name: "chat/[id]/invites/[invite]", options: () => ({ title: i18n.t("chat:invite.title") }) },

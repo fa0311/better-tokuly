@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import type { common, stamp } from "@tokuly/api";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -12,13 +13,15 @@ import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { mediaUrl } from "#/lib/config";
+import { tilesAcross, useLayout } from "#/lib/layout";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, useFavorites, useLibrary, useLibrarySearch, usePack, usePersonal } from "./data";
 import { usePersonalStampMaker } from "./personal";
 import { StampImage } from "./stamp-image";
 import { StampSheet } from "./stamp-sheet";
 
-const COLUMNS = 4;
+/** Four in a row on a phone. */
+const TILES = { phone: 4, tile: 104 };
 const TAB = 44;
 
 type Shelf = "recents" | "favorites" | "personal" | `pack:${string}`;
@@ -354,14 +357,19 @@ function SearchShelf({ query, grid }: { query: string; grid: GridActions }) {
   );
 }
 
-const useCell = () => Math.floor((useWindowDimensions().width - 24) / COLUMNS);
+/** How many stand in a row, and how large each is, in the room the grid has (the panel's, the page's). */
+function useCells() {
+  const width = useLayout().width - 24;
+  const columns = tilesAcross(width, TILES);
+  return { columns, cell: Math.floor(width / columns) };
+}
 
 /** A grid's first load. */
 export function GridSkeleton() {
-  const cell = useCell();
+  const { columns, cell } = useCells();
   return (
     <View className="flex-row flex-wrap px-3 py-2">
-      {Array.from({ length: COLUMNS * 3 }, (_, index) => (
+      {Array.from({ length: columns * 3 }, (_, index) => (
         <View key={index} style={{ width: cell, height: cell }} className="p-1.5">
           <Skeleton className="h-full w-full rounded-2xl" />
         </View>
@@ -388,7 +396,7 @@ interface StampGridProps {
   onEndReached?(): void;
 }
 
-/** Stamps in rows of four. */
+/** Stamps in rows, as many in each as the room has. */
 export function StampGrid({
   stamps,
   onPress,
@@ -402,13 +410,13 @@ export function StampGrid({
   onEndReached,
 }: StampGridProps) {
   const { t } = useTranslation(NS);
-  const cell = useCell();
+  const { columns, cell } = useCells();
   const tiles: (stamp.Stamp | "lead")[] =
     lead && stamps.length > 0 ? ["lead" as const, ...stamps] : stamps;
   return (
-    <FlatList
+    <FlashList
       data={tiles}
-      numColumns={COLUMNS}
+      numColumns={columns}
       keyExtractor={(item, index) => (item === "lead" ? "lead" : (item.stampRef?.id ?? `${index}`))}
       contentContainerClassName="px-3 py-2"
       keyboardShouldPersistTaps="handled"

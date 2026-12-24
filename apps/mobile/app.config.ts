@@ -109,8 +109,23 @@ const withOpenSsl: ConfigPlugin = (config) =>
     return config;
   });
 
+/**
+ * A foldable's two screens may differ in density, and so may the screens a window is moved between:
+ * without `density` Android starts the activity over at such a change, and the page, what was typed
+ * and a playing video are lost. Expo's template lists every other change that a fold, a turn or a
+ * split screen brings.
+ */
+const withDensityKept: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (config) => {
+    const activity = AndroidConfig.Manifest.getMainActivityOrThrow(config.modResults).$;
+    const kept = new Set((activity["android:configChanges"] ?? "").split("|").filter(Boolean));
+    activity["android:configChanges"] = [...kept.add("density")].join("|");
+    return config;
+  });
+
 /** What the build needs beyond the plugins' own work. */
-const withBuildFixes: ConfigPlugin = (config) => withOpenSsl(withLegacyBluetooth(config));
+const withBuildFixes: ConfigPlugin = (config) =>
+  withOpenSsl(withDensityKept(withLegacyBluetooth(config)));
 
 /**
  * The native projects are generated (`expo prebuild`, Continuous Native

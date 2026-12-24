@@ -7,6 +7,7 @@ import { create } from "zustand";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { showMessage } from "./data";
+import { useGoToChat } from "./open-beside";
 
 /** A message to bring on screen in its conversation, asked from a screen over it (search, pins, media) or the chat list. */
 interface JumpStore {
@@ -61,8 +62,7 @@ export function useOpenInChat(conversationId: string) {
 /** From outside the conversation (the chat list's search): it opens at the message, and back returns here. */
 export function useOpenAtMessage() {
   const show = useShowMessage();
+  const goTo = useGoToChat();
   return (conversationId: string, messageId: string) =>
-    show(conversationId, messageId, () =>
-      router.push({ pathname: "/chat/[id]", params: { id: conversationId } }),
-    );
+    show(conversationId, messageId, () => goTo(conversationId));
 }

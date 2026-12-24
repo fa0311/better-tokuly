@@ -17,7 +17,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { Ellipsis, Eye, Send, Share2, Volume2, VolumeX, X } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Keyboard, Pressable, Text, TextInput, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -42,6 +42,7 @@ import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { useLayout } from "#/lib/layout";
 import { useRenditionLimit } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import {
@@ -234,7 +235,7 @@ function Player({
   const queryClient = useQueryClient();
   const { colors } = useTheme();
   const me = useMe();
-  const { width } = useWindowDimensions();
+  const { width } = useLayout();
   const [position, setPosition] = useState(() => {
     const stories = reels[startReel]?.stories ?? [];
     const at = startStory

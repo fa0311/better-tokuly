@@ -11,7 +11,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useShortList } from "./data";
-import { COLUMNS, ShortTile, watch } from "./grid";
+import { ShortTile, useShortTiles, watch } from "./grid";
 
 /** A list as rows of `size`. */
 function chunk<T>(list: readonly T[], size: number): T[][] {
@@ -37,8 +37,9 @@ function ProfileShorts({ user, isSelf }: ProfileSectionProps) {
     () => pages?.flatMap((page) => page.entries.map((entry) => entry.short)) ?? [],
     [pages],
   );
-  // Three tiles a row, as the grid: the page's list draws rows, not tiles.
-  const rows = useMemo(() => chunk(list, COLUMNS), [list]);
+  // As many tiles a row as the grid: the page's list draws rows, not tiles.
+  const { columns } = useShortTiles();
+  const rows = useMemo(() => chunk(list, columns), [list, columns]);
   if (query.isPending) return <Spinner />;
   if (query.isLoadingError)
     return <LoadFailed error={query.error} namespace="shorts" retry={() => void query.refetch()} />;

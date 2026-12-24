@@ -1,7 +1,7 @@
 import { languageDirection, normalizeLanguage } from "@tokuly/i18n/language";
 import { type Href, router } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { useWindowDimensions, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
@@ -54,6 +54,9 @@ export function BackButton({
   );
 }
 
+/** The page a header leads back to stands beside it on this window: that pane has the way back. */
+export const BackBeside = createContext(false);
+
 /**
  * The header of a screen that cannot use the native one, since what stands in the title's place
  * is more than a name (a conversation's face and state, a mini app's icon and maker): the way
@@ -73,12 +76,13 @@ export function ScreenHeader({
   children: ReactNode;
 }) {
   const { fontScale } = useWindowDimensions();
+  const beside = useContext(BackBeside);
   return (
     <View
       style={{ height: Math.max(56, 40 * fontScale + 8) }}
-      className="flex-row items-center gap-1 border-b border-line bg-bg px-1"
+      className={`flex-row items-center gap-1 border-b border-line bg-bg ${beside ? "pr-1 pl-3" : "px-1"}`}
     >
-      <BackButton fallback={fallback} testID={backTestID} />
+      {!beside && <BackButton fallback={fallback} testID={backTestID} />}
       <View className="min-w-0 flex-1 flex-row items-center gap-2">{children}</View>
       {actions}
     </View>

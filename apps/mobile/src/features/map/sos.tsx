@@ -31,6 +31,7 @@ import { ActionMain } from "#/features/engagement/action-tiles";
 import { useFriendActions } from "#/features/friends/actions";
 import { useHaptics } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
+import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import { friendName, safetyClient, useActiveSos } from "./data";
 import { countTo, endCountdown, startCountdown, useCountdown } from "./sos-store";
@@ -293,7 +294,8 @@ export function SosLine({
   onLayout(event: LayoutChangeEvent): void;
 }) {
   const { data } = useActiveSos();
-  const { width, fontScale } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
+  const { width } = useLayout();
   // Three lines of text and what is around them; beside the round buttons, with the next one peeking in.
   const box = { width: Math.min(width - 104, 420), height: 8 + Math.ceil(52 * fontScale) };
   return (

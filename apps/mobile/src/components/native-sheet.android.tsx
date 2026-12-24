@@ -8,7 +8,8 @@ import {
   RNHostView,
 } from "@expo/ui/jetpack-compose";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
+import { Room, useSheetPlace } from "#/lib/layout";
 import type { NativeSheetProps } from "./native-sheet";
 
 // The sheet moves by itself; what holds it only comes and goes.
@@ -30,7 +31,7 @@ export function NativeSheet({
   onDismiss,
   children,
 }: NativeSheetProps) {
-  const { width } = useWindowDimensions();
+  const place = useSheetPlace();
   const native = useRef<ModalBottomSheetRef>(null);
   const [open, setOpen] = useState(shown);
   const isOpen = useRef(shown);
@@ -60,7 +61,10 @@ export function NativeSheet({
 
   return (
     // Fills its parent, so that a zero-height host is not detached (`removeClippedSubviews`).
-    <Host style={{ position: "absolute", top: 0, bottom: 0, width }} pointerEvents="none">
+    <Host
+      style={{ position: "absolute", top: 0, bottom: 0, width: place.window }}
+      pointerEvents="none"
+    >
       <AnimatedVisibility visible={open} enterTransition={AT_ONCE_IN} exitTransition={AT_ONCE_OUT}>
         <ModalBottomSheet
           ref={native}
@@ -74,7 +78,11 @@ export function NativeSheet({
           }}
         >
           <RNHostView matchContents>
-            <View style={{ width }}>{children}</View>
+            <View style={{ width: place.sheet, paddingLeft: place.left }}>
+              <View style={{ width: place.width }}>
+                <Room width={place.width}>{children}</Room>
+              </View>
+            </View>
           </RNHostView>
         </ModalBottomSheet>
       </AnimatedVisibility>

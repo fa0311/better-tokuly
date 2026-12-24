@@ -7,13 +7,14 @@ import { type Href, router, useLocalSearchParams, useNavigation } from "expo-rou
 import { MapPin } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePostActions } from "#/features/engagement/post-actions";
 import { PhotoViewer } from "#/features/notes/media";
+import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { useMoment, useMomentToday } from "./data";
@@ -200,7 +201,7 @@ function MomentPhoto({
   onOpen(): void;
 }) {
   // Two side by side, a little taller than wide.
-  const url = pictureUrl(image, useWindowDimensions().width / 1.5);
+  const url = pictureUrl(image, useLayout().width / 1.5);
   return (
     <Pressable
       accessibilityRole="imagebutton"
