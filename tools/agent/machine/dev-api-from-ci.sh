@@ -28,12 +28,15 @@ if [ -z "$sha" ]; then
   sha=$newest
   echo "note: no CI image includes ${last:0:8} yet; using ${sha:0:8}, $(git -C "$repo" rev-list --count "$sha..$last") commits behind" >&2
 fi
+# Its own name in the VM, which everyone uses.
+file=tokuly-ci-$$
 image="ghcr.io/$owner/$name/ci-backend:sha-$sha"
-"$vm" "docker pull -q $image >/dev/null && c=\$(docker create $image) && docker cp \$c:/usr/local/bin/tokuly /tmp/tokuly-ci; docker rm \$c >/dev/null"
+"$vm" "docker pull -q $image >/dev/null && c=\$(docker create $image) && docker cp \$c:/usr/local/bin/tokuly /tmp/$file; docker rm \$c >/dev/null"
 mkdir -p "$home/target/main/debug"
 scp -q -i "$home/vm/id_vm" -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-  dev@127.0.0.1:/tmp/tokuly-ci "$home/target/main/debug/tokuly.new"
-chmod +x "$home/target/main/debug/tokuly.new"
-mv -f "$home/target/main/debug/tokuly.new" "$home/target/main/debug/tokuly"
+  "dev@127.0.0.1:/tmp/$file" "$home/target/main/debug/tokuly.$file"
+"$vm" "rm -f /tmp/$file"
+chmod +x "$home/target/main/debug/tokuly.$file"
+mv -f "$home/target/main/debug/tokuly.$file" "$home/target/main/debug/tokuly"
 "$repo/tools/agent/machine/dev.sh" api
 echo "dev API now runs CI's build of ${sha:0:8}"

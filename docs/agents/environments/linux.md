@@ -48,8 +48,13 @@ iOS and images belong to the Mac ([`mac.md`](mac.md)); Linux lanes wire finished
 
 Copy this section into each delegate's brief.
 
-- A worktree and a build directory of your own, `CARGO_TARGET_DIR=$TOKULY_DEV_HOME/target/<name>`, and
-  delete the directory when done (incremental builds are off in the workspace's profile, and the disk guard
+- Start every shell command that needs settings with `eval "$(tools/agent/scratch.sh env)"`: it sets the
+  checkout's own build directory (`CARGO_TARGET_DIR`), its own folder for temporary files (`$TOKULY_SCRATCH`:
+  logs, notes, scripts, pictures) and the addresses of the services, the mail and the database. The places
+  come from the checkout, so no two agents have the same; `scratch.sh name` prints the name to give
+  `dev.sh …-here` and `build-box.sh`. The tools refuse a build directory or a server name that another
+  checkout has. `scratch.sh drop` deletes the folder and the build directory when the work is done
+  (incremental builds are off in the workspace's profile, and the disk guard
   removes a crate's earlier builds as you edit); never `cargo clean` anything
   else. A big compilation waits for memory in `rustc-gate` by itself (`rustc-gate: … waits for memory`): no wait
   loops of your own.
@@ -70,9 +75,8 @@ Copy this section into each delegate's brief.
 - Browser tests from a worktree run against its production build, as CI's do:
   `dev.sh web-build-here <name> <port> [<api port>]` (stop: `dev.sh web-here-stop <name>`). The development
   server (`dev.sh web-here`) is for looking at changes; its first page load is often slower than tests wait.
-- Specs and the screenshot gallery that read the mail or the database find the shared API's with
-  `TOKULY_MAILPIT_URL=http://127.0.0.1:8025 TOKULY_E2E_DATABASE_URL=postgres://tokuly@127.0.0.1:5432/tokuly_dev`;
-  their defaults are the Compose stack's.
+- Specs and the screenshot gallery that read the mail or the database find the shared API's through
+  `scratch.sh env` (`TOKULY_MAILPIT_URL`, `TOKULY_E2E_DATABASE_URL`); their defaults are the Compose stack's.
 - A browser test run waits for one of two machine-wide slots (`apps/web/e2e/machine-gate.ts`, through the
   config: `waiting for one` names the holders) and runs with three workers, two while the emulator runs; `--workers` lowers that. Budget the
   wait in the `timeout` around it, and run only the specs your change touches. Production builds take turns too.
@@ -185,7 +189,7 @@ worktree runs the `pnpm install … generate` line once of its own: without the 
 | Memory: the container's 36 GiB (the kernel's OOM killer takes the largest process, shared services included; every process starts at `oom_score_adj` 800 and cannot lower it, so the order is made by raising: compilations 900, test browsers and the browser scripts 1000) | `memguard.sh` counts the headroom as limit minus anonymous, shared and unreclaimable kernel memory (page cache is not used memory) and below 2.5 GB stops a test browser, then a worktree's extra web server, then a compiler, never a shared service; compilations wait for 3.5 GB of headroom before they start (`rustc-gate`), the big ones one at a time with 5 GB left after their peak, at most 8 compilations at once; the kernel's counters `oom` and `oom_kill` are in `run/memory.prom` and `logs/oom-counters.tsv`, `env-check.sh` fails when `oom_kill` rose in the last hour |
 | Type checks (`tsc`, 2.6 GB each) piling up beside the emulator | `tsc-gate` (pnpm's `scriptShell`, set by `setup-build.sh`): two at a time, each waits for 5.5 GB of headroom, and runs at `oom_score_adj` 900 |
 | The same crates rebuilt per agent | sccache behind the gate, shared across worktrees (needs `CARGO_INCREMENTAL=0`) |
-| Disk: build directories grow fast | one `CARGO_TARGET_DIR` per agent, deleted when its PR merges; `diskguard.sh` removes stale outputs; the watchdog names oversized directories |
+| Disk: build directories grow fast | one `CARGO_TARGET_DIR` per checkout (`scratch.sh env`; `rustc-gate` refuses another checkout's), deleted when its PR merges (`scratch.sh drop`); `diskguard.sh` removes stale outputs; the watchdog names oversized directories |
 | Disk on a virtual machine (WSL2): `df /` shows the virtual disk's limit, not what the host's drive has left, and a deleted file's space does not go back to the host until the virtual disk is compacted with the machine stopped; a full host drive stops the whole machine | `~/tokuly-dev/diskguard.env` names the host's drive (`DISKGUARD_HOST_PATH=/mnt/<letter>`), the free space to keep (`DISKGUARD_THRESHOLD_GB`) and a limit for all build directories together (`DISKGUARD_TARGETS_MAX_GB`); before a large build look at `df -h` of the host's drive, not of `/`; write nothing large that is only deleted again |
 | One Android emulator for everyone | `machine/emulator-lock` wraps adb and maestro: installs, `adb reverse` and Maestro runs wait for the lock |
 | Gradle builds | `one-android-build.gradle` (in `init.d` of the Gradle home `android.sh env` names) runs one at a time |
@@ -249,8 +253,8 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   areas a change touched):
 
   ```sh
-  export TOKULY_DEV_HOME=$HOME/tokuly-dev TOKULY_WEB_URL=http://localhost:<a production build> \
-    TOKULY_MAILPIT_URL=http://127.0.0.1:8025 TOKULY_E2E_DATABASE_URL=postgres://tokuly@127.0.0.1:5432/tokuly_dev \
+  eval "$(tools/agent/scratch.sh env)"
+  export TOKULY_WEB_URL=http://localhost:<a production build> \
     DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085'
   pnpm --filter @tokuly/web screens --run <name> --only chat,notes
   tools/agent/android.sh use pnpm --filter @tokuly/mobile screens --run <name> --only chat,notes

@@ -13,9 +13,10 @@ who merges: `docs/agents/collaboration.md`; the machine's rules: `docs/agents/en
 |---|---|
 | What needs attention: open PRs, new issues and comments with their authors, CI on main, services, the machine | `tools/agent/watchdog.sh` |
 | Unread discussion notifications of this repository only | `tools/agent/github-inbox.sh` |
+| The checkout's own places: build directory, folder for temporary files, services' addresses; its name for `dev.sh …-here` | `eval "$(tools/agent/scratch.sh env)"`, `tools/agent/scratch.sh`, `scratch.sh name`, `scratch.sh drop` |
 | Merge a PR: ready, mergeable, squash at the reviewed head, then delete the branch | `tools/agent/merge-pr.sh <pr> --sha <reviewed head>` (`--merge` for a fix PR into a feature branch) |
 | Android emulator | `tools/agent/android.sh start\|stop\|status\|env\|locale <ja-JP\|en-US>\|shot <png>`; installs and Maestro runs only through `android.sh use <command…>`, or `small`/`fold <command…>` on other screens |
-| Every screen of the web photographed in a seeded world, as one gallery to review (`$TOKULY_DEV_HOME/screens/<run>/index.html`) | `TOKULY_WEB_URL=<a production build> pnpm --filter @tokuly/web screens [--only <areas>] [--run <name>]` (docs/develop/testing.md#screenshot-gallery) |
+| Every screen of the web photographed in a seeded world, as one gallery to review (`$TOKULY_DEV_HOME/screens/<checkout>/<run>/index.html`) | `TOKULY_WEB_URL=<a production build> pnpm --filter @tokuly/web screens [--only <areas>] [--run <name>]` (docs/develop/testing.md#screenshot-gallery) |
 | The app's screens on the emulator, into the same gallery beside the web's | `tools/agent/android.sh use pnpm --filter @tokuly/mobile screens --run <name> [--only <areas>]` (the environment it needs: docs/agents/environments/linux.md#emulator-vm-gpu) |
 | Images in a PR (optional, test data only) | `gh pr create --attach <png>` when opening; later `tools/agent/pr-images.sh <pr> <png>...` |
 

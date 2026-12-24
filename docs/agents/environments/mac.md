@@ -74,7 +74,8 @@ streams also need `TOKULY_DEV_MEDIAMTX=1` in the first command.
 ### What is different here
 
 - **Open files**: a shell starts with a limit of 256, at which database tests and Metro fail. An agent's shell does
-  not always read `~/.zshrc`: set `ulimit -n 65536` and `PATH` in it first.
+  not always read `~/.zshrc`: `eval "$(tools/agent/scratch.sh env)"` raises the limit with the checkout's other
+  settings ([`linux.md`](linux.md#every-agent-on-this-box)); set `PATH` yourself.
 - **bash** is version 3.2 (`/bin/bash`). A script for both systems does without `declare -A`, `mapfile`, `${x,,}` and
   `exec {fd}>`, guards an empty array under `set -u` (`${a[@]+"${a[@]}"}`), and uses no option only GNU's or only
   BSD's tools have.
