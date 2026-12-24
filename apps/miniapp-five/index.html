@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ぴったり5秒</title>
+    <style>
+      :root { color-scheme: light; font-family: system-ui, sans-serif; color: #17122b; }
+      body { margin: 0; background: #fff1f4; }
+      main { max-width: 26rem; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 14px; }
+      h1 { margin: 0; font-size: 26px; overflow-wrap: anywhere; }
+      p { margin: 0; }
+      section { background: #fff; border: 2px solid #17122b; border-radius: 20px; padding: 14px; display: grid; gap: 10px; }
+      button { font: inherit; font-weight: 800; padding: 12px 16px; border-radius: 999px; border: 2px solid #17122b; background: #fff; color: #17122b; cursor: pointer; }
+      button.main { background: #7c5cff; color: #fff; }
+      button:disabled { opacity: 0.5; }
+      #status { min-height: 1.5em; font-size: 14px; }
+      main { text-align: center; }
+      #rule { min-height: 3em; }
+      #clock { font-size: 72px; font-weight: 900; font-variant-numeric: tabular-nums; }
+      #verdict { min-height: 1.5em; font-weight: 700; }
+      #go { background: #ff4f79; color: #fff; font-size: 24px; padding: 20px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="heading">⏱</h1>
+      <p id="rule"></p>
+      <section>
+        <p id="clock">0.00</p>
+        <p id="verdict" role="status"></p>
+        <button type="button" id="go" disabled>…</button>
+      </section>
+      <button type="button" class="main" id="share" disabled>…</button>
+      <p id="status" role="status"></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

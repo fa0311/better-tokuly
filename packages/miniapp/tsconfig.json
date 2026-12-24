@@ -3,7 +3,8 @@
   "compilerOptions": {
     // The sample's server serves these files to browsers as they are, types stripped.
     "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true
+    "erasableSyntaxOnly": true,
+    "types": ["node"]
   },
-  "include": ["src"]
+  "include": ["src", "scripts"]
 }

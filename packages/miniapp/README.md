@@ -1,0 +1,43 @@
+# @tokuly/miniapp
+
+The SDK for mini apps: web pages that open inside Tokuly from a card in a chat.
+
+```sh
+npm install @tokuly/miniapp
+```
+
+```ts
+import { connect } from "@tokuly/miniapp";
+
+// The Tokuly your mini app opens in.
+const tokuly = await connect({ hostOrigins: ["https://tokuly.example"] });
+
+const me = await tokuly.getProfile(); // asks the person once
+const friends = await tokuly.pickFriends({ max: 5 }); // they pick, each time
+await tokuly.shareCard({ title: "Lunch", text: "1,200 yen each", path: "/?total=3600" });
+```
+
+- `tokuly.launch` says at which `path` you were opened (a card's `path`), the person's `language`, and
+  `inConversation`: whether a card can be shared.
+- `getProfile` needs the `profile` scope of your manifest, `pickFriends` needs `friends`, `requestSignIn` needs
+  `account`. A person's `id` is theirs in your mini app only.
+- A refused call throws a `BridgeError` with a `code`: `CANCELLED` when the person closed the sheet,
+  `CONSENT_DENIED` when they said no, `NOT_IN_TOKULY` when the page is open in an ordinary browser tab.
+- The limits (a card's title, text and path) are `LIMITS` in `@tokuly/miniapp/protocol`.
+
+## While you build
+
+1. Register an application on Tokuly's developer page and turn on developer mode there.
+2. Save your development server's address as the launch URL, `http://127.0.0.1:5173/` for example, and open the draft.
+
+Tokuly frames your page without an origin of its own, so your server has to answer with
+`Access-Control-Allow-Origin: *`, and there are no cookies and no `localStorage`. With Vite:
+
+```ts
+export default defineConfig({ server: { cors: { origin: "*" } } });
+```
+
+Two complete mini apps to start from:
+[find a date](https://github.com/fa0311/better-tokuly/tree/main/apps/miniapp-dates) and
+[a small game](https://github.com/fa0311/better-tokuly/tree/main/apps/miniapp-five). How it all works:
+[mini apps](https://github.com/fa0311/better-tokuly/blob/main/docs/develop/miniapps.md).

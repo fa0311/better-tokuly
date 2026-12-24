@@ -446,7 +446,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-js
-      - run: pnpm --filter "./packages/*" run --if-present test
+      - run: pnpm --filter "./packages/*" --filter "./apps/miniapp-*" run --if-present test
 
   packages-typecheck:
     name: "Client packages: type check"
@@ -459,7 +459,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-js
-      - run: pnpm --filter "./packages/*" run --if-present typecheck
+      - run: pnpm --filter "./packages/*" --filter "./apps/miniapp-*" run --if-present typecheck
 
   # ── SDK ─────────────────────────────────────────────────────────────────────
   sdk-typescript:
