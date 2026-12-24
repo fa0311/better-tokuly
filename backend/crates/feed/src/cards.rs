@@ -118,6 +118,8 @@ impl Feed {
         }
         if self.cfg.burst_minutes > 0 {
             // Not a head: a newer entry of the same person and kind follows within the window.
+            // (`OFFSET 0`: asked of each entry on the way to a full page, through the index. As a join the planner
+            // reads everything the person ever logged first, for every friend.)
             query.push(
                 " AND NOT EXISTS (SELECT 1 FROM activities n WHERE n.user_id = a.user_id AND n.kind = a.kind AND n.audience >= 2
                       AND (n.occurred_at, n.id) > (a.occurred_at, a.id) AND n.occurred_at <= a.occurred_at + make_interval(mins => ",
@@ -125,7 +127,7 @@ impl Feed {
             query.push_bind(self.cfg.burst_minutes as i32).push(")");
             push_not_involving(&mut query, "n", reader);
             push_place_known(&mut query, "n", q.sighted);
-            query.push(")");
+            query.push(" OFFSET 0)");
         }
         if q.home {
             self.push_home_rules(&mut query, reader, q);
