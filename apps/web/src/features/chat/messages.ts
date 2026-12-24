@@ -128,7 +128,10 @@ export function useMessageActions() {
       );
       if (message.encrypted)
         void loadNow(() => import("./secret/talk"))
-          .then((talk) => talk.secretMessageChanged({ ...message, deleted: true }))
+          .then((talk) => {
+            const myId = talk.currentUserId();
+            if (myId) talk.secretMessageChanged({ ...message, deleted: true }, myId);
+          })
           .catch(() => {});
     },
     pin: async (message: chat.Message, pinned: boolean) => {

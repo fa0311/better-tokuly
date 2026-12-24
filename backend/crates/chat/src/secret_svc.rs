@@ -247,4 +247,22 @@ impl SecretTalkService for Chat {
         })
         .await
     }
+    async fn list_unsent(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListUnsentRequest>,
+    ) -> ServiceResult<ListUnsentResponse> {
+        handle(async {
+            let auth = session(&ctx)?;
+            let (unsent, has_more) =
+                self.list_unsent(auth.user_id, parse_id(request.conversation_id)?, request.after).await?;
+            ok(ListUnsentResponse {
+                last: unsent.last().map_or(request.after, |(number, _)| *number),
+                message_ids: unsent.iter().map(|(_, message_id)| message_id.to_string()).collect(),
+                has_more,
+                ..Default::default()
+            })
+        })
+        .await
+    }
 }

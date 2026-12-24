@@ -2088,6 +2088,12 @@ service SecretTalkService {
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK, DEVICE_NOT_FOUND,
   // STALE_EPOCH, REQUEST_PENDING, CONVERSATION_READ_ONLY, RATE_LIMITED.
   rpc SendEncrypted(SendEncryptedRequest) returns (SendEncryptedResponse);
+  // The messages of a secret talk that were unsent, in the order that
+  // happened, from the one after number `after` on. A device keeps what it
+  // decrypted, so it asks this whenever it brings a talk up to date and
+  // drops what those messages said, however long ago it read them.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK.
+  rpc ListUnsent(ListUnsentRequest) returns (ListUnsentResponse);
 }
 
 message StartSecretTalkRequest {
@@ -2377,6 +2383,27 @@ message SendEncryptedResponse {
   bool duplicate = 2;
 }
 
+message ListUnsentRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // `ListUnsentResponse.last` of the answer before; 0 for all of them.
+  int64 after = 2 [
+    (buf.validate.field).int64.gte = 0,
+    (tokuly.common.v1.reason) = "INVALID_CURSOR"
+  ];
+}
+
+message ListUnsentResponse {
+  // Ids of unsent messages, at most 500.
+  repeated string message_ids = 1;
+  // Where to go on: the number of the last one, or `after` when there is none.
+  int64 last = 2;
+  // There are more after `last`.
+  bool has_more = 3;
+}
+
 // ───────────────────────────── Realtime ─────────────────────────────
 
 // Pushed over the realtime gateway (as a tokuly.realtime.v1.Event) to
@@ -2518,8 +2545,8 @@ message CallChanged {
 }
 
 // The MLS group of a secret talk moved on (a commit was accepted), or the
-// devices that belong in it changed (a member's device was registered or
-// removed). Clients bring their copy of the group up to date
+// devices that belong in it changed (a member's device was registered, can
+// be added now that it has KeyPackages, or was removed). Clients bring their copy of the group up to date
 // (SecretTalkService.GetGroup, ListCommits, ListWelcomes).
 message SecretTalkChanged {
   string conversation_id = 1;
