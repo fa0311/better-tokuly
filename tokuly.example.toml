@@ -1062,6 +1062,13 @@
 # (TOKULY_ADMIN_CLIENT_ERROR_REPORTS; console; restart: api, worker)
 # client_error_reports = true
 
+# DSN of the operator's own error tracker, one that takes Sentry's protocol: GlitchTip or Sentry,
+# self-hosted or not (`https://<key>@<host>/<project>`). The errors the web and the apps report then
+# go there too, from this server, cleaned: never an account, a text, a position or a person's
+# address. Empty: nothing is sent anywhere.
+# (TOKULY_ADMIN_ERROR_TRACKER_DSN; secret; restart: api, worker)
+# error_tracker_dsn = ""
+
 # Where the published Tokuly releases are listed (GitHub's API format). Once a day a worker reads
 # it, and the staff console says when a newer version is out; admins are notified of a security
 # release. The request says nothing about this server. Not asked while the public address is one
@@ -1565,9 +1572,9 @@
 # (TOKULY_ASK_HINT_PRICES; empty is a value; restart: api, worker)
 # hint_prices = "30,60"
 
-# Days a deleted, withdrawn or dropped question is kept for moderators before it is erased.
-# Unanswered questions leave the sender's "asked" list after the same time, so the erasure itself
-# tells the sender nothing.
+# Days a deleted or withdrawn question is kept for moderators before it is erased. Unanswered
+# questions leave the sender's "asked" list after the same time, so the erasure itself tells the
+# sender nothing.
 # (TOKULY_ASK_RETENTION_DAYS; console; restart: api, worker)
 # retention_days = 180
 

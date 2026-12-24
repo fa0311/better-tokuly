@@ -36,8 +36,11 @@ askama.workspace = true
 opentelemetry.workspace = true
 sha2.workspace = true
 hex.workspace = true
+regex.workspace = true
+sentry-types.workspace = true
 
 [dev-dependencies]
+axum.workspace = true
 base64.workspace = true
 insta.workspace = true
 tokuly-testkit.workspace = true

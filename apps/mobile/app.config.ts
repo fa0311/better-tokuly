@@ -284,7 +284,17 @@ export default ({ config }: ConfigContext): ExpoConfig =>
             },
           },
         ],
-        ["expo-build-properties", { android: { usesCleartextTraffic: plainHttpBuild } }],
+        [
+          "expo-build-properties",
+          {
+            android: {
+              usesCleartextTraffic: plainHttpBuild,
+              // R8 shrinks but renames nothing: a crash's frames name their class and function
+              // (modules/tokuly-crash-log), and the source is public anyway.
+              extraProguardRules: "-dontobfuscate",
+            },
+          },
+        ],
       ],
       experiments: { reactCompiler: true },
     }),

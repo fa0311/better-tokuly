@@ -33,13 +33,14 @@ monitoring, take the profile and the three addresses out.
   `originals`, `video`, `img`, …). The staff console's dashboard shows the same numbers with each kind's growth per
   day. Live recordings in progress and backups are files on the host: their disks are in the Disks row, the last
   backup's size beside the media kinds.
-- **Web and apps.** An uncaught error or a failed render in the web or the app is reported to this server and to
-  nobody else (`tokuly_client_errors_total` by platform, kind, release and route pattern). The stack is in the
-  server's log, one line `client error` each with a `fingerprint` that is the same for the same failure: with the
-  `observability` profile `{service_name="tokuly"} |= "client error"` in Loki, otherwise
-  `docker compose logs api | grep 'client error'`. The web's stack names the built files (no source maps are
-  published). No account, address or written text is in a report; `[admin] client_error_reports = false` takes none,
-  and each person can turn theirs off under Settings, Privacy.
+- **Web and apps.** An uncaught error, an unhandled promise or a failed render in the web or the app, and a crash of
+  the Android app below JavaScript, is reported to this server (`tokuly_client_errors_total` by platform, kind, release
+  and route pattern). The stack is in the server's log, one line `client error` each with a `fingerprint` that is the
+  same for the same failure: with the `observability` profile `{service_name="tokuly"} |= "client error"` in Loki,
+  otherwise `docker compose logs api | grep 'client error'`. It names the built files; with an
+  [error tracker](#an-error-tracker-of-your-own) it names the source. No account, address or written text is in a
+  report ([what is](../domains/admin.md#behaviour)); `[admin] client_error_reports = false` takes none, and each person
+  can turn theirs off under Settings, Privacy.
 - **Exposure.** Grafana and Alertmanager listen on `127.0.0.1` only. Grafana is read-only: dashboards come from the
   files in [`infra/grafana`](../../infra/grafana), edits in the UI are not kept. Prometheus and the exporters publish
   no ports. cAdvisor runs privileged and node-exporter sees the host's filesystem read-only: both need it to measure
@@ -51,6 +52,27 @@ monitoring, take the profile and the three addresses out.
 
 The `observability` profile is a different thing: a Grafana with traces, logs and metrics (Loki, Tempo, Prometheus) at
 http://localhost:3001. It needs `TOKULY_OTLP_ENDPOINT=http://observability:4317`.
+
+## An error tracker of your own
+
+The reports can also go to an error tracker that takes Sentry's protocol, such as a
+[GlitchTip](https://glitchtip.com) you host, which groups them and shows where in the source each one happened. The
+browsers and phones keep talking to your Tokuly server only, and the server hands the cleaned report on. With
+`TOKULY_ADMIN_ERROR_TRACKER_DSN` unset nothing is sent anywhere.
+
+1. Make an organisation and a project (platform: JavaScript) in the tracker and put the project's DSN into `.env`:
+   `TOKULY_ADMIN_ERROR_TRACKER_DSN=https://<key>@errors.example.com/1`. Then `docker compose up -d`.
+2. Make a token there that may write releases (`project:releases`, `project:write`) and put it into `.env` with the
+   three names below.
+3. After every update run `tools/upload-source-maps.sh`. It takes the web's source maps out of the `web` image, which
+   does not serve them, and the app's from the release (`tokuly-<version>-app-source-maps.tar.gz`), and gives both to
+   your tracker. People with an older app: `tools/upload-source-maps.sh app <version>`. An app you built yourself:
+   `apps/mobile/scripts/source-maps.sh` packs its maps, and `upload-source-maps.sh app <file>` takes the archive.
+
+GlitchTip needs up to a minute to unpack an upload; an error that arrives before then keeps the names of the built
+files. A crash of the Android app below JavaScript needs no upload: it names class and function, and of native code
+the signal only (`SIGSEGV`). A tracker that does not answer costs only its copy: the log and the metric have every report. Name the tracker
+in your [privacy policy](configuration.md#terms-privacy-policy-and-community-rules) when somebody else runs it.
 
 ## Alerts
 
@@ -67,6 +89,7 @@ people are affected now, `warning` that they will be unless someone acts.
 | `ContainerNearMemoryLimit` | a container is above 92% of its limit for 15 minutes | warning |
 | `ApiErrorRate` | more than 5% of the API's requests answer 5xx for 10 minutes | critical |
 | `ApiSlow` | the API's 95th percentile is above 2 seconds for 15 minutes | warning |
+| `ClientErrorsRising` | the web, or one of the apps, reports more than 30 errors in 15 minutes and more than five times what the day before had, for 5 minutes: often a new release | warning |
 | `OutboxStuck` | the oldest event not yet published is older than 5 minutes | critical |
 | `EventBlocked` | an event more than 10 minutes old keeps failing in a consumer because something it needs does not answer (or its handler hangs), and the later events of its partition wait for it | warning |
 | `QueueBacklog` | a consumer has more than 500 messages waiting and has not caught up for 30 minutes | warning |
@@ -126,3 +149,5 @@ dashboard, which asks Alertmanager (`TOKULY_ADMIN_ALERTMANAGER_URL`).
 | `TOKULY_OTLP_METRICS_ENDPOINT` | none | where the backend sends metrics (OTLP/HTTP, full URL); unset, they go with the traces to `TOKULY_OTLP_ENDPOINT` |
 | `TOKULY_STORAGE_METRICS_ENDPOINT` | none | where the storage service sends metrics (OTLP/HTTP) |
 | `TOKULY_ADMIN_ALERTMANAGER_URL` | none | where the backend asks for the alerts the staff console shows |
+| `TOKULY_ADMIN_ERROR_TRACKER_DSN` | none | the error tracker the reports of the web and the apps are handed on to |
+| `SENTRY_URL`, `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | none | that tracker's address, organisation, project and token, for `tools/upload-source-maps.sh` only |

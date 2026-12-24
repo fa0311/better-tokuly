@@ -168,6 +168,7 @@ jobs:
             -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
           mkdir -p "$RUNNER_TEMP/app"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app/tokuly-$VERSION-android.apk"
+          ../scripts/source-maps.sh "$VERSION" "$RUNNER_TEMP/app/tokuly-$VERSION-app-source-maps.tar.gz"
       # Updates install only over the same key: a release APK is signed by the release key itself
       # (its certificate pinned above, so a replaced secret cannot ship), a dry run's by its own key.
       - name: Signed with the right key
@@ -192,7 +193,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-android
-          path: ${{ runner.temp }}/app/*.apk
+          path: |
+            ${{ runner.temp }}/app/*.apk
+            ${{ runner.temp }}/app/*-app-source-maps.tar.gz
           retention-days: ${{ needs.version.outputs.dry-run == 'true' && 1 || 7 }}
 
   # The studio's bundles, built by Tauri's own action. Unsigned for now (the release notes say so).
@@ -305,14 +308,14 @@ jobs:
           cp compose.yaml compose.small.yaml compose.gpu.yaml compose.vaapi.yaml LICENSE tokuly.example.toml docs/operate/third-party.md "$notices" "dist/$kit/"
           cp config/README.md "dist/$kit/config/"
           sed "s/^TOKULY_VERSION=.*/TOKULY_VERSION=$VERSION/" .env.example > "dist/$kit/.env.example"
-          cp tools/init-env.sh tools/backup.sh tools/restore.sh tools/data-dir.sh tools/alert-test.sh "dist/$kit/tools/"
+          cp tools/init-env.sh tools/backup.sh tools/restore.sh tools/data-dir.sh tools/alert-test.sh tools/upload-source-maps.sh "dist/$kit/tools/"
           # Everything compose.yaml mounts from infra/ (the images are pulled, so no build contexts).
           cp -r infra/caddy infra/livekit infra/mediamtx infra/clickhouse infra/prometheus infra/grafana infra/alertmanager infra/blackbox "dist/$kit/infra/"
           tar -C dist -czf "dist/$kit.tar.gz" "$kit" && rm -r "dist/$kit"
-          # The apps, under names without spaces (Tauri names its bundles after "Tokuly Studio").
+          # The apps and the Android app's source maps, under names without spaces (Tauri names its bundles after "Tokuly Studio").
           mkdir -p apps # none was built: the Release still carries the server
           find apps -type f \( -name '*.apk' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
-            -o -name '*.exe' -o -name '*.dmg' \) | while read -r file; do
+            -o -name '*.exe' -o -name '*.dmg' -o -name '*-app-source-maps.tar.gz' \) | while read -r file; do
             name=$(basename "$file"); cp "$file" "dist/${name// /-}"
           done
           (cd dist && sha256sum ./* > SHA256SUMS)
@@ -352,3 +355,30 @@ jobs:
           flags=(--title "Tokuly $VERSION" --notes-file notes.md --generate-notes)
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" dist/* "${flags[@]}"
+
+  # The source maps for the project's own error tracker, when it has one: the secret
+  # SENTRY_AUTH_TOKEN and the variables SENTRY_URL, SENTRY_ORG and SENTRY_PROJECT of the environment
+  # `release`. Everybody else's operators do the same for theirs with the same script
+  # (docs/operate/monitoring.md). After the Release, which it never holds up.
+  source-maps:
+    name: Source maps for the error tracker
+    needs: [version, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Upload, where a tracker is configured
+        env:
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          TOKULY_IMAGES: ghcr.io/${{ github.repository }}
+          TOKULY_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ]; then echo "No error tracker is configured: nothing to upload."; exit 0; fi
+          tools/upload-source-maps.sh

@@ -81,6 +81,9 @@ what counts.
   the serde default of `Backfill::run` (`media/src/screening/job.rs`), and the tests that put jobs on the bus. Jobs the
   releases before gave up on lie in the stream `DEAD` and can be sent round again only while the bridge is there: before
   that update, `tokuly dead-letters list job-`, and `redrive job-` for what is still wanted.
+- The first release with an error tracker's setting: its notes name `TOKULY_ADMIN_ERROR_TRACKER_DSN` (nothing is sent
+  without it) and the alert `ClientErrorsRising`, and say that crashes below JavaScript are reported from this version of
+  the Android app on.
 - `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
   job failed is run again and its file added: `gh release upload <tag> <file>`, then `SHA256SUMS` again.
 
@@ -120,10 +123,14 @@ notify their admins (`backend/crates/admin/src/releases.rs`), so it is never use
 ## What a release carries
 
 The server images in the GitHub Container Registry, the self-host kit, and the apps people install: the
-Android APK and Tokuly Studio for Linux, Windows and macOS. The server comes first: the images are published
+Android APK with its source maps and Tokuly Studio for Linux, Windows and macOS. The server comes first: the images are published
 and the Release is made even when an app's build fails; run that job again and add its file with
 `gh release upload` (and `SHA256SUMS` again). The repository variable `APP_SERVER_URL`, when
 set, is the server the apps offer at first launch (https only).
+
+The last job, `source-maps`, gives the maps of the web and the app to the project's own
+[error tracker](../operate/monitoring.md#an-error-tracker-of-your-own): the secret `SENTRY_AUTH_TOKEN` and the variables
+`SENTRY_URL`, `SENTRY_ORG` and `SENTRY_PROJECT` of the environment `release`. Without the token it does nothing.
 
 ## The Android release key
 

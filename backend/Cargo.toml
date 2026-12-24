@@ -154,6 +154,8 @@ iprfc = "1.0"
 percent-encoding = "2.3"
 crc32fast = "1.5"
 regex = "1.13"
+# Sentry's protocol, which the operator's error tracker takes (GlitchTip, Sentry): types only, no client.
+sentry-types = { version = "0.49", default-features = false, features = ["protocol"] }
 unicode-segmentation = "1.13"
 # HTML parsing (the spec's algorithm, html5ever) and the tree it builds.
 scraper = { version = "0.29", default-features = false }

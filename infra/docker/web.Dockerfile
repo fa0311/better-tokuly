@@ -39,6 +39,8 @@ LABEL org.opencontainers.image.source="https://github.com/fa0311/better-tokuly" 
       org.opencontainers.image.description="The Tokuly web app (TanStack Start server)."
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
 WORKDIR /app
+# For the operator's error tracker (tools/upload-source-maps.sh); the server hands out `public` only.
+COPY --from=build /src/apps/web/.source-maps ./source-maps
 COPY --from=build /src/apps/web/.output ./
 USER node
 EXPOSE 3000
