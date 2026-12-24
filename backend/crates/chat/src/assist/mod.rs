@@ -41,6 +41,7 @@ use crate::{
 pub(crate) mod agent;
 pub(crate) mod bot;
 pub(crate) mod consent;
+pub(crate) mod instructions;
 pub(crate) mod settings;
 mod svc;
 pub(crate) mod tools;

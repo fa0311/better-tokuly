@@ -461,6 +461,21 @@ impl Chat {
         .into_iter()
         .collect();
 
+        // Where Tokuly Bot is in it.
+        let with_bot: HashSet<Uuid> = match self.bot_if_there().await? {
+            Some(bot) => {
+                let found: Vec<Uuid> = sqlx::query_scalar(
+                    "SELECT conversation_id FROM chat_members WHERE user_id = $1 AND conversation_id = ANY($2)",
+                )
+                .bind(bot)
+                .bind(&ids)
+                .fetch_all(&core.db)
+                .await?;
+                found.into_iter().collect()
+            }
+            None => HashSet::new(),
+        };
+
         // Per-viewer parts: the latest visible message and the request state
         // of the other side of direct conversations.
         let mut last_messages: HashMap<Uuid, pb::Message> = HashMap::new();
@@ -591,6 +606,7 @@ impl Chat {
                 join_approval: conv.join_approval,
                 members_can_invite: conv.members_can_invite,
                 disappear_after_seconds: conv.disappear_after_seconds,
+                bot_member: with_bot.contains(&conv.id),
                 active_call_id: live_calls.get(&conv.id).map(|id| id.to_string()).unwrap_or_default(),
                 viewer: viewer_state.into(),
                 ..Default::default()

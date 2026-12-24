@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0627`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0628`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -240,6 +240,22 @@ writing assistant and Tokuly Bot.
     says that it looks such things up in its own conversation only, in the same words for every asker.
   - What a tool returns is material for the answer, like the messages; the server acts on nothing in it, and the bot can
     do nothing but look and answer.
+
+- What a conversation asks of the bot (`assist/instructions.rs`, `chat_bot_instructions`): one text of up to 1000
+  characters where the bot is a member (`Conversation.bot_member`), that every member who accepted the conversation sees
+  and may change (`GetBotInstructions`, `SetBotInstructions`), and that goes along with each question it answers there.
+  - **It opens nothing.** It is people's text: the model gets it in the prompt between tags of its own, never in the
+    system prompt, and nothing on the server reads it. Which tools a run has is decided from the asker's switches and
+    the place alone.
+  - **It is its authors' words**, sent like their messages (above): with the yes of everyone who wrote it but the asker,
+    and of nobody in a block with them. Whoever changes a text adds to it, so all since it was last empty are its
+    authors, and they are among the sources of the answers. When it is left out the asker is told and the authors are
+    asked, as for messages. In a group only somebody who said yes can write it, or it would do nothing when others ask;
+    in the bot's own conversation the only author is the asker.
+  - A change adds a line to the conversation (`BOT_INSTRUCTIONS_CHANGED`) that does not repeat the text. A change made
+    over another text than the one there is refused (`revision`).
+  - It stays while the bot is away from a group and goes with the conversation. A text an erased account had a part in
+    is emptied whole, since its part cannot be told from the others'.
 
 ## Secret talk
 

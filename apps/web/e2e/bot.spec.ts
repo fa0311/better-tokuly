@@ -417,3 +417,91 @@ test("with the person's leave, Tokuly Bot says where friends are who let AI serv
       expect(sent).not.toContain(kept);
   });
 });
+
+test("a chat's members tell Tokuly Bot how to answer there, and see what the others wrote", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  await withBot(request, async (stub) => {
+    const aoi = await createAccount(request, "aoi");
+    await befriend(request, me, aoi);
+    const { conversation } = await rpc<{ conversation: { id: string } }>(
+      request,
+      `${CONVERSATIONS}/CreateGroup`,
+      { name: "軽音部", memberIds: [aoi.userId] },
+      me,
+    );
+    const { settings } = await rpc<{ settings: { bot: { id: string }; recipient: object } }>(
+      request,
+      `${ASSIST}/GetAssistSettings`,
+      {},
+      me,
+    );
+    await rpc(
+      request,
+      `${ASSIST}/SetBotEnabled`,
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 2 },
+      me,
+    );
+    const info = page.getByRole("button", { name: "軽音部のトーク情報" });
+    const row = page.getByTestId("bot-instructions");
+    await page.goto(`/chat/${conversation.id}`);
+    await info.click();
+    await expect(page.getByTestId("member-row").first()).toBeVisible();
+    await expect(row).toBeHidden();
+    await rpc(
+      request,
+      `${CONVERSATIONS}/AddMembers`,
+      { conversationId: conversation.id, userIds: [settings.bot.id] },
+      me,
+    );
+
+    // In a group, what the person writes goes along when others ask too: they are asked first,
+    // and the answer moves neither the field nor the button.
+    await row.click();
+    const dialog = page.getByRole("dialog", { name: "Tokuly Bot への指示" });
+    const field = dialog.getByRole("textbox", { name: "指示" });
+    const save = dialog.getByRole("button", { name: "保存" });
+    await field.fill("短めに答えて。わたしたちは軽音部だよ");
+    await expect(save).toBeDisabled();
+    await page.screenshot({ path: testInfo.outputPath("instructions-asked.png") });
+    const yes = dialog.getByRole("button", { name: "いいよ" });
+    await yes.scrollIntoViewIfNeeded();
+    const before = await field.boundingBox();
+    await yes.click();
+    await expect(save).toBeEnabled();
+    expect((await field.boundingBox())?.y).toBe(before?.y);
+    await page.screenshot({ path: testInfo.outputPath("instructions-answered.png") });
+
+    // Aoi saved first: theirs is shown, and what the person wrote stays.
+    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 3 }, aoi);
+    await rpc(
+      request,
+      `${ASSIST}/SetBotInstructions`,
+      { conversationId: conversation.id, text: "関西弁で", revision: "0" },
+      aoi,
+    );
+    await save.click();
+    const changed = page.getByRole("dialog", { name: "ほかの人が先に変えたよ" });
+    await expect(changed.getByTestId("bot-instructions-now")).toHaveText("関西弁で");
+    await page.screenshot({ path: testInfo.outputPath("instructions-changed.png") });
+    await changed.getByRole("button", { name: "キャンセル" }).click();
+    await expect(field).toHaveValue("短めに答えて。わたしたちは軽音部だよ");
+    await field.fill("関西弁で短めに答えて。わたしたちは軽音部だよ");
+    await save.click();
+    await expect(dialog).toBeHidden();
+    await page.screenshot({ path: testInfo.outputPath("instructions-row.png") });
+
+    // The chat says so without repeating it, and the bot gets it with the next question.
+    await page.goto(`/chat/${conversation.id}`);
+    await expect(page.getByText("Tokuly Botへの指示を変えたよ").last()).toBeVisible();
+    await expect(page.getByText("関西弁で短めに")).toHaveCount(0);
+    await send(page, "@tokuly_bot 放課後どこ行く？");
+    await expect(page.getByTestId("message").filter({ hasText: BOT_ANSWER })).toBeVisible();
+    expect(JSON.stringify(stub.requests.at(-1)?.body ?? {})).toContain(
+      "関西弁で短めに答えて。わたしたちは軽音部だよ",
+    );
+    await page.screenshot({ path: testInfo.outputPath("instructions-line.png") });
+  });
+});

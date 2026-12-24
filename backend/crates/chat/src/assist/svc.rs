@@ -191,6 +191,39 @@ impl AssistService for Chat {
         .await
     }
 
+    async fn get_bot_instructions(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetBotInstructionsRequest>,
+    ) -> ServiceResult<GetBotInstructionsResponse> {
+        handle(async {
+            let instructions = self.bot_instructions(ctx.user_id()?, parse_id(request.conversation_id)?).await?;
+            ok(GetBotInstructionsResponse {
+                instructions: self.show_instructions(instructions).await?.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn set_bot_instructions(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, SetBotInstructionsRequest>,
+    ) -> ServiceResult<SetBotInstructionsResponse> {
+        handle(async {
+            let conversation_id = parse_id(request.conversation_id)?;
+            let instructions =
+                Chat::set_bot_instructions(self, ctx.user_id()?, conversation_id, request.text, request.revision)
+                    .await?;
+            ok(SetBotInstructionsResponse {
+                instructions: self.show_instructions(instructions).await?.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
     async fn open_bot_conversation(
         &self,
         ctx: RequestContext,

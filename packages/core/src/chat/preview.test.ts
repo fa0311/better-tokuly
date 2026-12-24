@@ -115,6 +115,9 @@ describe("system notices", () => {
     expect(systemText(event(chat.SystemEventType.MEMBER_LEFT, { actor: user(ME) }), ME)).toBe(
       "あなたが退出したよ",
     );
+    expect(systemText(event(chat.SystemEventType.BOT_INSTRUCTIONS_CHANGED), ME)).toBe(
+      "あおいがTokuly Botへの指示を変えたよ",
+    );
   });
 
   it("tells a hand-over from an inherited ownership", () => {

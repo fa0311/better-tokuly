@@ -319,6 +319,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // A minors' default, like the consent.
         ("SetBotEnabled", Session, SignedIn),
         ("SetBotToolAllowed", Session, SignedIn),
+        ("GetBotInstructions", Read, SignedIn),
+        ("SetBotInstructions", Write, SignedIn),
     ]),
     // A device and its keys belong to a session: a token has none, and one
     // that could register devices would read every later secret message.

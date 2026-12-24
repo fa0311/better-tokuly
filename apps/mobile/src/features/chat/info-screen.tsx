@@ -70,6 +70,7 @@ import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { useAddMembers } from "./add-members";
 import { InviteBotButton } from "./bot";
+import { BotInstructionsSection } from "./bot-instructions";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { ConversationAvatar } from "./conversation-row";
 import { conversationClient, inviteClient, useCapabilities, useConversation } from "./data";
@@ -166,6 +167,8 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
       )}
 
       <DisappearingSection conversation={conversation} />
+
+      {accepted && <BotInstructionsSection conversation={conversation} />}
 
       {group && <GroupDoor conversation={conversation} />}
 

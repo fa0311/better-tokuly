@@ -1,5 +1,5 @@
 //! Migration 0611: whoever chose whether others may use their messages with an AI
-//! keeps that choice, and a value stored by age is nobody's answer. A module
+//! keeps that choice as an answer to the first wording, and a value stored by age is nobody's answer. A module
 //! of its own: the migration changes the tables of the whole database.
 use crate::common::*;
 use tokuly_proto::chat::*;
@@ -72,14 +72,17 @@ async fn choices_are_carried_over_and_defaults_by_age_count_for_nothing() {
         let response: GetAssistSettingsResponse =
             ctx.call("Assist", "GetAssistSettings", user, &GetAssistSettingsRequest::default()).await.unwrap();
         let settings = response.settings.into_option().unwrap();
-        assert_eq!(settings.message_use_answered, *chosen);
-        assert_eq!(settings.allow_message_use, *chosen && *allow == Some(true));
-        let kept: Option<bool> =
-            sqlx::query_scalar("SELECT allow_message_use FROM chat_ai_user_settings WHERE user_id = $1")
-                .bind(user.id)
-                .fetch_one(&ctx.app.core.db)
-                .await
-                .unwrap();
-        assert_eq!(kept, *allow, "nothing stored is changed");
+        // What was chosen answered the first wording: the no goes on counting, and whoever said yes is asked again,
+        // since the question names more by now.
+        assert_eq!(settings.message_use_answered, *chosen && *allow == Some(false));
+        assert!(!settings.allow_message_use);
+        let kept: (Option<bool>, Option<i16>) = sqlx::query_as(
+            "SELECT allow_message_use, message_use_wording FROM chat_ai_user_settings WHERE user_id = $1",
+        )
+        .bind(user.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+        assert_eq!(kept, (*allow, chosen.then_some(1)), "nothing stored is changed");
     }
 }

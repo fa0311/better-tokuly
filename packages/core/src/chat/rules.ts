@@ -46,6 +46,14 @@ export const apiKeyRule = v.pipe(
   v.regex(/^[!-~]*$/, "API_KEY_INVALID"),
 );
 
+export const BOT_INSTRUCTIONS_MAX = 1000;
+
+/** What a conversation asks of Tokuly Bot: up to 1000 characters once trimmed; empty takes it away. */
+export const botInstructionsRule = textRule({
+  max: BOT_INSTRUCTIONS_MAX,
+  reason: "BOT_INSTRUCTIONS_TOO_LONG",
+});
+
 /**
  * The people to add to a group: at least one, and no more than `room` (the
  * places left: `max_group_members` less the members it has, or less the
