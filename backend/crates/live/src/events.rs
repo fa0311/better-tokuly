@@ -233,6 +233,18 @@ impl Kind for CutClip {
     }
 }
 
+/// Makes the lower qualities of a stream on air ([`crate::ladder`]).
+pub struct Ladder;
+
+impl Kind for Ladder {
+    type Payload = LadderJob;
+    const KIND: JobKind = JobKind::media("live.ladder");
+
+    fn key(job: &LadderJob) -> Option<String> {
+        Some(job.stream_id.to_string())
+    }
+}
+
 /// Whom a `live.announce` job is telling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -259,6 +271,11 @@ pub struct AnnounceJob {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArchiveJob {
+    pub stream_id: Uuid,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LadderJob {
     pub stream_id: Uuid,
 }
 

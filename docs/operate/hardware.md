@@ -174,6 +174,37 @@ container switches to libx264 until it is restarted and logs one error
 | `tokuly.media.gpu_encode.wait_duration` | how long encodes waited for one |
 | `tokuly.media.video_encodes` | hardware encodes by `outcome`: `ok`, `retried` (succeeded after waiting or another try), `failed` |
 
+### Live streams
+
+While a stream is on air, `media` makes lower qualities of it (720p, 480p and 240p of a 1080p stream) for viewers whose
+connection is too slow for what the streamer sends. It uses the encoder chosen above. Each is made once, however many watch.
+
+What one 1080p stream costs with all three, measured on a busy machine with 20 cores and an RTX 5080 (water and
+leaves at 6 Mbps, a hard picture):
+
+| | CPU | RAM | On the card |
+|---|---|---|---|
+| On the GPU, 30 fps | 0.4 of a core (decoding and scaling) | 450 MB | 3 encode sessions, about 0.6 GB |
+| On the GPU, 60 fps | 0.8 of a core | 450 MB | the same |
+| On the CPU, 30 fps | 0.7 of a core | 140 MB | |
+| On the CPU, 60 fps | 1 core | 140 MB | |
+
+Ten 30 fps streams at once on that machine's CPU, seven cores in all, kept up. The lower qualities reach the viewer 0.1 seconds
+after the source would, and take up to 3.6 Mbps between `media` and `mediamtx`.
+
+| Setting | Default | `compose.small.yaml` | |
+|---|---|---|---|
+| `TOKULY_LIVE_LADDER_STREAMS` | 2 | 0 | streams at once in each `media` container; further ones have their own quality alone until one ends. 0 turns it off |
+| `TOKULY_LIVE_LADDER` | `720:2200,480:1000,240:350` | the same | the qualities, `<height>:<kbps>`; those as high as the stream or higher are left out |
+
+- On a GPU, live streams use the sessions `TOKULY_MEDIA_GPU_ENCODE_SESSIONS` leaves beside one upload: 4 of the default
+  8. One 1080p stream fits; the next is made on the CPU. Raise the number on a card without the driver's limit.
+- Uploads and live streams share the CPU of `media`. A machine of 4 cores that broadcasts often sets
+  `TOKULY_LIVE_LADDER_STREAMS` to 1, or keeps it at 0.
+- With it on, HLS passes through `api`, which then carries what viewers watch; with 0 it goes from `mediamtx` to
+  the viewer directly.
+- The stream itself is not touched: the recording, clips and WebRTC have the quality the streamer sends.
+
 ### Encoding quality
 
 The defaults make videos and photos look as good as people know them from other services on a current phone, and

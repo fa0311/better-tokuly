@@ -351,6 +351,20 @@ impl<R: AsyncRead + Unpin> Positions<R> {
     }
 }
 
+/// Reads to the end and keeps the last of it: an ffmpeg that follows a live
+/// stream writes for a day.
+async fn read_tail(reader: &mut (impl AsyncRead + Unpin)) -> Vec<u8> {
+    let mut kept = Vec::new();
+    let mut chunk = [0u8; STDERR_TAIL];
+    while let Ok(read) = reader.read(&mut chunk).await
+        && read > 0
+    {
+        kept.extend_from_slice(&chunk[..read]);
+        kept.drain(..kept.len().saturating_sub(STDERR_TAIL));
+    }
+    kept
+}
+
 fn tail(mut bytes: Vec<u8>) -> String {
     if bytes.len() > STDERR_TAIL {
         bytes.drain(..bytes.len() - STDERR_TAIL);
@@ -465,11 +479,7 @@ impl Ffmpeg {
         let stdout = child.stdout.take().expect("stdout is piped");
         let mut stderr = child.stderr.take().expect("stderr is piped");
         // Drain stderr concurrently so a talkative ffmpeg never blocks on a full pipe.
-        let stderr_task = tokio::spawn(async move {
-            let mut buffer = Vec::new();
-            let _ = stderr.read_to_end(&mut buffer).await;
-            buffer
-        });
+        let stderr_task = tokio::spawn(async move { read_tail(&mut stderr).await });
 
         let run = async {
             let mut written = 0.0;
@@ -504,11 +514,7 @@ impl Ffmpeg {
         let mut child = self.command(args).spawn().map_err(|e| Self::spawn_error(&self.ffmpeg, e))?;
         let mut stdout = child.stdout.take().expect("stdout is piped");
         let mut stderr = child.stderr.take().expect("stderr is piped");
-        let stderr_task = tokio::spawn(async move {
-            let mut buffer = Vec::new();
-            let _ = stderr.read_to_end(&mut buffer).await;
-            buffer
-        });
+        let stderr_task = tokio::spawn(async move { read_tail(&mut stderr).await });
         let run = async {
             let mut buffer = vec![0u8; 64 * 1024];
             loop {
@@ -754,6 +760,14 @@ mod tests {
         ],
         "format": {"duration": "12.533000"}
     }"#;
+
+    #[tokio::test]
+    async fn only_the_end_of_what_ffmpeg_says_is_kept() {
+        let said = format!("{}the reason", "x".repeat(3 * STDERR_TAIL));
+        let kept = read_tail(&mut said.as_bytes()).await;
+        assert_eq!(kept.len(), STDERR_TAIL);
+        assert!(kept.ends_with(b"the reason"));
+    }
 
     #[test]
     fn probe_reports_display_geometry() {

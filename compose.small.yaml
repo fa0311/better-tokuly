@@ -25,6 +25,11 @@ x-small-media: &small-media
   TOKULY_MEDIA_DAILY_UPLOAD_GB: ${TOKULY_MEDIA_DAILY_UPLOAD_GB:-50}
   TOKULY_MEDIA_MAX_UNUSED_GB: ${TOKULY_MEDIA_MAX_UNUSED_GB:-100}
 
+# No lower qualities of live streams: making them takes a CPU core or more per stream
+# (docs/operate/hardware.md, "Live streams"). Everything that starts or offers them has to agree.
+x-small-live: &small-live
+  TOKULY_LIVE_LADDER_STREAMS: ${TOKULY_LIVE_LADDER_STREAMS:-0}
+
 services:
   edge:
     mem_limit: ${EDGE_MEM_LIMIT:-128m}
@@ -32,14 +37,17 @@ services:
     mem_limit: ${WEB_MEM_LIMIT:-256m}
   api:
     mem_limit: ${API_MEM_LIMIT:-384m}
-    environment: *small-media
+    environment:
+      <<: [*small-media, *small-live]
   realtime:
     mem_limit: ${REALTIME_MEM_LIMIT:-256m}
   worker:
     mem_limit: ${WORKER_MEM_LIMIT:-512m}
+    environment: *small-live
   media:
     mem_limit: ${MEDIA_MEM_LIMIT:-2g}
-    environment: *small-media
+    environment:
+      <<: [*small-media, *small-live]
   models:
     # Without a GPU it screens uploads and loads nothing else; compose.gpu.yaml, named after this
     # file, gives it more.

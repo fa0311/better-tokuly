@@ -2,8 +2,9 @@
 //! with and how.
 //!
 //! Every video the server encodes goes through here: the H.264 ladder and
-//! the AV1 ladder of an upload ([`super::video`]) and the re-encoded cut
-//! of a live clip (`tokuly_live::clips`). The encoder, its arguments and
+//! the AV1 ladder of an upload ([`super::video`]), the re-encoded cut
+//! of a live clip (`tokuly_live::clips`) and the lower qualities of a stream
+//! on air (`tokuly_live::ladder`). The encoder, its arguments and
 //! what happens when an encode fails are decided in this module only; no
 //! other module or crate names a video encoder
 //! (`tools/ci/domain-boundaries.py` checks it).
@@ -44,6 +45,11 @@
 //!   log (an error) and in the metric. The upload it failed on starts over
 //!   with the ladder of a CPU ([`Ffmpeg::encode_ladder`]), which has no rung
 //!   the machine lacks the memory and the time for.
+//!
+//! A stream on air is the exception ([`Ffmpeg::encode_live`]): its viewers
+//! cannot wait, so it takes the GPU when sessions are free and the CPU
+//! otherwise. All streams together leave one job's share of the sessions
+//! alone, so that an upload never waits for a stream to end.
 //!
 //! The CPU encodes on a server without a usable hardware encoder, when the
 //! setting forces it, for a codec the card cannot encode (AV1 on most), and
@@ -91,6 +97,18 @@ const VBR_TARGET_PERCENT: u32 = 70;
 /// AV1 needs about this share of H.264's bitrate for the same picture.
 const AV1_BITRATE_PERCENT: u32 = 60;
 
+/// Quality of a stream's lower qualities, as an x264 CRF below their ceiling.
+const LIVE_CRF: u32 = 23;
+/// Threads that decode a stream on air, and that encode one quality of it on
+/// the CPU. Few: ffmpeg holds back a picture per decoding thread, and one
+/// stream must not take the machine.
+const LIVE_DECODE_THREADS: u32 = 3;
+const LIVE_ENCODE_THREADS: u32 = 2;
+/// The most pictures a second a lower quality of a stream has.
+const LIVE_MAX_FRAME_RATE: u32 = 60;
+/// A stream that sends nothing for this long is given up on.
+const LIVE_SILENCE: Duration = Duration::from_secs(15);
+
 /// How long a trial encode may take.
 const TRIAL_TIMEOUT: Duration = Duration::from_secs(30);
 /// Tries of one encode on the GPU while the encoder itself still works.
@@ -121,6 +139,11 @@ impl EncodeSettings {
     /// The sessions one job may hold.
     fn sessions_per_job(&self) -> usize {
         (self.gpu_sessions / self.jobs.max(1)).max(1)
+    }
+
+    /// The sessions the streams on air may hold together: all but one job's share.
+    fn live_sessions(&self) -> usize {
+        self.gpu_sessions.saturating_sub(self.sessions_per_job())
     }
 }
 
@@ -248,6 +271,8 @@ pub(super) struct Encoding {
     gave_up: AtomicBool,
     /// Encode sessions on the GPU.
     sessions: Semaphore,
+    /// Those of them streams on air may hold.
+    live_sessions: Semaphore,
     /// [`RETRY_PAUSE`] and [`BUSY_PAUSE`]; tests do not wait.
     retry_pause: Duration,
     busy_pause: Duration,
@@ -256,11 +281,13 @@ pub(super) struct Encoding {
 impl Encoding {
     pub(super) fn new(settings: EncodeSettings) -> Self {
         let sessions = Semaphore::new(settings.gpu_sessions.max(1));
+        let live_sessions = Semaphore::new(settings.live_sessions());
         Self {
             settings,
             detected: OnceCell::new(),
             gave_up: AtomicBool::new(false),
             sessions,
+            live_sessions,
             retry_pause: RETRY_PAUSE,
             busy_pause: BUSY_PAUSE,
         }
@@ -568,6 +595,88 @@ fn cut_args(input: Args, encoder: &Encoder, out: &Path) -> Args {
         .arg(out)
 }
 
+/// One lower quality of a stream on air.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveRung {
+    pub width: u32,
+    pub height: u32,
+    /// The most it may take.
+    pub max_bitrate_kbps: u32,
+    /// Where it is published (RTMP).
+    pub url: String,
+}
+
+/// Follows the stream at `source` and publishes each of `rungs`, pictures
+/// only. The timestamps are the source's and so are the key frames
+/// (`-copyts`, `-force_key_frames source`): a player that changes the quality
+/// goes on at the same picture, beside the source's own sound.
+fn live_args(source: &str, rungs: &[LiveRung], encoder: &Encoder) -> Args {
+    let hardware = match encoder {
+        Encoder::Hardware(hardware) => Some(hardware),
+        Encoder::Software => None,
+    };
+    let sink = hardware.map_or("format=yuv420p", Hardware::sink);
+    let mut args = Args::new()
+        .args(hardware.map(Hardware::device_args).unwrap_or_default())
+        .args(["-copyts", "-fflags", "nobuffer", "-analyzeduration", "1000000", "-rw_timeout"])
+        .arg(LIVE_SILENCE.as_micros().to_string())
+        .arg("-threads")
+        .arg(LIVE_DECODE_THREADS.to_string())
+        .arg("-i")
+        .arg(source);
+    for rung in rungs {
+        let LiveRung { width, height, max_bitrate_kbps, url } = rung;
+        // An encoder that changes its picture's shape on air (a phone that is
+        // turned, a browser that saves bandwidth) keeps its proportions.
+        let filter = format!(
+            "scale={width}:{height}:force_original_aspect_ratio=decrease:flags=bicubic,\
+             pad={width}:{height}:-1:-1,setsar=1,{sink}"
+        );
+        args = args.args(["-map", "0:v:0", "-an", "-vf"]).arg(filter).args(live_codec_args(encoder, *max_bitrate_kbps));
+        // Without end between two key frames of the source.
+        args = args.args(["-g", "600", "-force_key_frames", "source", "-fpsmax"]).arg(LIVE_MAX_FRAME_RATE.to_string());
+        args = args.args(["-f", "flv"]).arg(url);
+    }
+    args
+}
+
+/// The encoder of one lower quality of a stream: nothing that looks ahead or
+/// holds pictures back.
+fn live_codec_args(encoder: &Encoder, max_bitrate_kbps: u32) -> Vec<String> {
+    let owned = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+    let mut args = match encoder {
+        Encoder::Software => {
+            let mut args = owned(&["-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency"]);
+            args.extend(["-crf".to_owned(), LIVE_CRF.to_string()]);
+            args.extend(["-threads".to_owned(), LIVE_ENCODE_THREADS.to_string()]);
+            args
+        }
+        Encoder::Hardware(hardware) => {
+            let mut args = owned(&["-c:v", hardware.encoder_name(Codec::H264), "-bf", "0"]);
+            let target = format!("{}k", max_bitrate_kbps * VBR_TARGET_PERCENT / 100);
+            match hardware {
+                Hardware::Nvenc { .. } => {
+                    args.extend(owned(&["-preset", "p4", "-tune", "ll", "-zerolatency", "1", "-delay", "0"]));
+                    args.extend(owned(&["-forced-idr", "1", "-rc", "vbr", "-b:v", "0"]));
+                    args.extend(["-cq".to_owned(), (LIVE_CRF + NVENC_CQ_OFFSET).to_string()]);
+                }
+                Hardware::Qsv => {
+                    args.extend(owned(&["-preset", "veryfast", "-forced_idr", "1", "-async_depth", "1", "-b:v"]));
+                    args.push(target);
+                }
+                Hardware::Vaapi { .. } => {
+                    args.extend(owned(&["-rc_mode", "VBR", "-async_depth", "1", "-b:v"]));
+                    args.push(target);
+                }
+            }
+            args
+        }
+    };
+    args.extend(["-maxrate".to_owned(), format!("{max_bitrate_kbps}k")]);
+    args.extend(["-bufsize".to_owned(), format!("{max_bitrate_kbps}k")]);
+    args
+}
+
 /// A few frames of a test picture through the arguments real encodes use.
 fn trial_args(hardware: &Hardware, codec: Codec) -> Args {
     let encoder = Encoder::Hardware(hardware.clone());
@@ -869,6 +978,50 @@ impl Ffmpeg {
     }
 }
 
+impl Ffmpeg {
+    /// Makes the lower qualities of the stream at `source` until it ends
+    /// (`Ok`) or something breaks: the caller, who knows whether the stream is
+    /// still on air, starts it again. Dropping the future ends it.
+    pub async fn encode_live(&self, source: &str, rungs: &[LiveRung], limit: Duration) -> AppResult<()> {
+        let fits = rungs.iter().all(|rung| rung.width >= HARDWARE_MIN_WIDTH && rung.height >= HARDWARE_MIN_HEIGHT);
+        let sessions = rungs.len() as u32;
+        let encoder = self.encoder_for(Codec::H264, fits).await;
+        let slots = match &encoder {
+            // The streams' own limit first: what is left of the card is no use without it.
+            Encoder::Hardware(_) => self
+                .encoding
+                .live_sessions
+                .try_acquire_many(sessions)
+                .and_then(|live| Ok((live, self.encoding.sessions.try_acquire_many(sessions)?)))
+                .ok(),
+            Encoder::Software => None,
+        };
+        let encoder = if slots.is_some() { encoder } else { Encoder::Software };
+        let label = if let Encoder::Hardware(hardware) = &encoder { hardware.label() } else { "cpu" };
+        tracing::info!(encoder = label, qualities = rungs.len(), "making the lower qualities of a stream");
+        let failed = match self.run(live_args(source, rungs, &encoder), None, limit).await {
+            Ok(_) => return Ok(()),
+            Err(error) => error,
+        };
+        let Encoder::Hardware(hardware) = &encoder else { return Err(failed.into_app_error()) };
+        // Whose fault it was: a card that is full or broken is not asked again for this run.
+        let verdict =
+            if card_is_busy(&format!("{failed:?}")) { Trial::Busy } else { self.trial(hardware, Codec::H264).await };
+        match verdict {
+            Trial::Works => return Err(failed.into_app_error()),
+            Trial::Busy => {
+                tracing::warn!(encoder = label, "the GPU has no room for a stream: the CPU makes its qualities")
+            }
+            Trial::Broken(error) => self.give_up_hardware(hardware, &error),
+        }
+        drop(slots);
+        self.run(live_args(source, rungs, &Encoder::Software), None, limit)
+            .await
+            .map(drop)
+            .map_err(ProcessError::into_app_error)
+    }
+}
+
 /// The last line of an error text: what ffmpeg said last.
 fn last_line(text: &str) -> String {
     text.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("").trim().chars().take(300).collect()
@@ -994,6 +1147,31 @@ mod tests {
 
     fn joined(args: Args) -> String {
         args.to_strings().join(" ")
+    }
+
+    #[test]
+    fn a_stream_keeps_its_clock_and_its_key_frames_in_every_quality() {
+        let rung = |height: u32, max_bitrate_kbps: u32| LiveRung {
+            width: height * 16 / 9,
+            height,
+            max_bitrate_kbps,
+            url: format!("rtmp://media/ladder/x/{height}p"),
+        };
+        let rungs = [rung(720, 2200), rung(360, 700)];
+        let cpu = joined(live_args("rtmp://media/live/x", &rungs, &Encoder::Software));
+        assert!(cpu.starts_with("-copyts "), "{cpu}");
+        assert_eq!(cpu.matches("-force_key_frames source").count(), 2, "{cpu}");
+        assert_eq!(cpu.matches(" -an ").count(), 2, "the sound is the source's: {cpu}");
+        assert!(cpu.contains("-crf 23 -threads 2 -maxrate 2200k -bufsize 2200k"), "{cpu}");
+        assert!(cpu.contains("-maxrate 700k") && cpu.ends_with("-f flv rtmp://media/ladder/x/360p"), "{cpu}");
+        let gpu = joined(live_args("rtmp://media/live/x", &rungs, &nvenc()));
+        assert!(gpu.contains("-c:v h264_nvenc -bf 0") && gpu.contains("-forced-idr 1 -rc vbr -b:v 0 -cq 27"), "{gpu}");
+    }
+
+    #[test]
+    fn streams_leave_one_job_its_share_of_the_gpu() {
+        let share = |gpu_sessions, jobs| EncodeSettings { gpu_sessions, jobs, ..Default::default() }.live_sessions();
+        assert_eq!((share(8, 2), share(12, 3), share(1, 2), share(8, 1)), (4, 8, 0, 0));
     }
 
     #[test]

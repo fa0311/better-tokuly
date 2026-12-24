@@ -75,7 +75,7 @@ pub use lifecycle::{ProcessAsset, ProcessJob, TranscodeTurn};
 pub use link_preview::link_preview;
 pub use process::{
     ProcessError, ProcessResult,
-    encode::{EncodeSettings, Hardware, VideoEncoders},
+    encode::{EncodeSettings, Hardware, LiveRung, VideoEncoders},
     ffmpeg::{self, Ffmpeg},
 };
 pub use withdrawing::{KeptPage, WithdrawKept};

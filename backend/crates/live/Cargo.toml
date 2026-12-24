@@ -43,13 +43,16 @@ unicode-segmentation.workspace = true
 # The control API of the media server.
 reqwest.workspace = true
 hex.workspace = true
+# HLS playback in several qualities.
+futures.workspace = true
+m3u8-rs.workspace = true
+moka.workspace = true
 
 [dev-dependencies]
 # A gateway and a WebSocket client, to see subscriptions end.
 tokuly-realtime = { workspace = true, features = ["testing"] }
 tokuly-proto = { workspace = true, features = ["realtime", "social", "stamp", "wallet"] }
 tokuly-testkit.workspace = true
-futures.workspace = true
 tower.workspace = true
 http.workspace = true
 http-body-util.workspace = true

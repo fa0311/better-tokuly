@@ -520,6 +520,9 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
                 .with_deadline_policy(api.deadlines()),
         )
         .layer(axum::middleware::from_fn_with_state(core.auth_layer.clone(), auth_middleware))
+        // Live streams in several qualities: several requests a second from every viewer, each with a
+        // playback session of its own, so nothing here asks who is signed in.
+        .nest("/live/hls", domains.live.playback_routes())
         // Our own infrastructure calling in. Both prove who they are in
         // `Authorization` with something that is not a token of ours, so they
         // stay outside the auth middleware; the edge does not pass them on.
@@ -709,7 +712,7 @@ mod tests {
             let kinds = app.core.jobs.declared().into_iter().filter(|kind| kind.role() == role);
             kinds.map(|kind| kind.name()).collect::<std::collections::BTreeSet<_>>()
         };
-        let media = ["live.archive", "live.clip", "media.process", "media.transcode", "shorts.cover"];
+        let media = ["live.archive", "live.clip", "live.ladder", "media.process", "media.transcode", "shorts.cover"];
         assert_eq!(of(Process::Media), media.into());
         assert_eq!(of(Process::Models), ["media.screen", "media.screen_backfill"].into(), "only it loads a model");
         let worker = of(Process::Worker);

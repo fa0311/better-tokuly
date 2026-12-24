@@ -8,7 +8,7 @@
 //! | RTMP ingest | `<rtmp>/live/<short_id>?token=<stream key>` |
 //! | SRT ingest | `<srt>?streamid=publish:live/<short_id>:tokuly:<stream key>` |
 //! | WHIP ingest | `<whip>/live/<short_id>/whip`, `Authorization: Bearer <stream key>` |
-//! | LL-HLS playback | `<hls>/live/<short_id>/index.m3u8[?t=<playback token>]` |
+//! | LL-HLS playback | `<hls>/live/<short_id>/index.m3u8[?t=<playback token>]`; with lower qualities [`crate::hls`]'s address |
 //! | WHEP playback | `<whep>/live/<short_id>/whep[?t=<playback token>]` |
 //! | DVR | `<playback>/list?path=live/<short_id>` and `/get?path=…&start=…&duration=…` |
 //!
@@ -24,8 +24,10 @@
 //! The control API is called with its own secret as basic-auth password
 //! (`TOKULY_MEDIAMTX_API_SECRET`, not the hook's), which the media server
 //! in turn has checked by the hook (action `api`).
+use std::collections::HashSet;
+
 use chrono::Duration;
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use tokuly_core::{
     keys::{b64url, b64url_decode},
     prelude::*,
@@ -34,6 +36,7 @@ use tokuly_proto::live::{IngestInfo, Playback};
 
 use crate::{
     Live,
+    hooks::Holder,
     streams::{self, StreamRow},
 };
 
@@ -73,6 +76,8 @@ pub struct MediaPath {
     pub readers: i64,
     /// Those connections as `(type, ID)`, for cutting them.
     pub reader_ids: Vec<(String, String)>,
+    /// Width and height of the picture, once the media server knows them.
+    pub size: Option<(u32, u32)>,
 }
 
 impl MediaPath {
@@ -105,11 +110,19 @@ fn kick_endpoint(source_type: &str) -> Option<&'static str> {
 }
 
 #[derive(Deserialize)]
-struct PathList {
+struct Listed<T> {
     #[serde(default, rename = "pageCount")]
     page_count: usize,
-    #[serde(default)]
-    items: Vec<PathItem>,
+    #[serde(default = "Vec::new")]
+    items: Vec<T>,
+}
+
+#[derive(Deserialize)]
+struct HlsSession {
+    id: String,
+    /// It asks with the CDN secret, which is this server (`crate::hls`).
+    #[serde(default, rename = "isCDN")]
+    is_cdn: bool,
 }
 
 #[derive(Deserialize)]
@@ -121,6 +134,22 @@ struct PathItem {
     source: Option<PathSource>,
     #[serde(default)]
     readers: Vec<PathSource>,
+    #[serde(default)]
+    tracks2: Option<Vec<Track>>,
+}
+
+#[derive(Deserialize)]
+struct Track {
+    #[serde(default, rename = "codecProps")]
+    props: Option<TrackProps>,
+}
+
+#[derive(Deserialize)]
+struct TrackProps {
+    #[serde(default)]
+    width: u32,
+    #[serde(default)]
+    height: u32,
 }
 
 #[derive(Deserialize)]
@@ -136,6 +165,8 @@ impl From<PathItem> for MediaPath {
         let (source_type, source_id) = item.source.map(|s| (s.kind, s.id)).unwrap_or_default();
         let reader_ids: Vec<(String, String)> =
             item.readers.into_iter().map(|reader| (reader.kind, reader.id)).collect();
+        let props = item.tracks2.into_iter().flatten().filter_map(|track| track.props);
+        let size = props.map(|props| (props.width, props.height)).find(|(width, height)| *width > 0 && *height > 0);
         Self {
             name: item.name,
             online: item.online,
@@ -143,6 +174,7 @@ impl From<PathItem> for MediaPath {
             source_id,
             readers: reader_ids.len() as i64,
             reader_ids,
+            size,
         }
     }
 }
@@ -168,31 +200,61 @@ impl Live {
         format!("{}/v3/{}", self.cfg.mediamtx_api_url.trim_end_matches('/'), path)
     }
 
-    /// Every path the media server knows, with who publishes and how many read.
-    pub async fn media_paths(&self) -> AppResult<Vec<MediaPath>> {
+    /// Everything `endpoint` of the control API lists.
+    async fn media_list<T: DeserializeOwned>(&self, endpoint: &str) -> AppResult<Vec<T>> {
         self.require_media_server()?;
-        let mut paths = Vec::new();
+        let mut items = Vec::new();
         let mut page = 0;
         loop {
             let response = self
                 .core
                 .http
-                .get(self.api_url("paths/list"))
+                .get(self.api_url(endpoint))
                 .query(&[("page", page.to_string()), ("itemsPerPage", PAGE_SIZE.to_string())])
                 .basic_auth(API_USER, Some(&self.cfg.mediamtx_api_secret))
                 .send()
                 .await
                 .map_err(unreachable)?;
             if !response.status().is_success() {
-                return Err(unreachable(format!("paths/list answered {}", response.status())));
+                return Err(unreachable(format!("{endpoint} answered {}", response.status())));
             }
-            let list: PathList = response.json().await.map_err(unreachable)?;
-            paths.extend(list.items.into_iter().map(MediaPath::from));
+            let list: Listed<T> = response.json().await.map_err(unreachable)?;
+            items.extend(list.items);
             page += 1;
             if page >= list.page_count {
-                return Ok(paths);
+                return Ok(items);
             }
         }
+    }
+
+    /// Takes the HLS session with which this server reads for its own players
+    /// off the readers of `paths`: those players are counted and cut by
+    /// [`crate::hls`].
+    async fn without_our_own(&self, mut paths: Vec<MediaPath>) -> Vec<MediaPath> {
+        if self.cfg.qualities().is_empty() || paths.iter().all(|path| path.reader_ids.is_empty()) {
+            return paths;
+        }
+        // Who is on air does not depend on it: at worst this server counts as a viewer for a moment.
+        let sessions: Vec<HlsSession> = match self.media_list("hls/sessions/list").await {
+            Ok(sessions) => sessions,
+            Err(error) => {
+                tracing::warn!(%error, "could not tell this server's own HLS sessions from the viewers'");
+                return paths;
+            }
+        };
+        let own: HashSet<String> =
+            sessions.into_iter().filter(|session| session.is_cdn).map(|session| session.id).collect();
+        for path in &mut paths {
+            path.reader_ids.retain(|(_, id)| !own.contains(id));
+            path.readers = path.reader_ids.len() as i64;
+        }
+        paths
+    }
+
+    /// Every path the media server knows, with who publishes and how many read.
+    pub async fn media_paths(&self) -> AppResult<Vec<MediaPath>> {
+        let items: Vec<PathItem> = self.media_list("paths/list").await?;
+        Ok(self.without_our_own(items.into_iter().map(MediaPath::from).collect()).await)
     }
 
     /// One path, or `None` when the media server does not have it.
@@ -213,7 +275,7 @@ impl Live {
             return Err(unreachable(format!("paths/get answered {}", response.status())));
         }
         let item: PathItem = response.json().await.map_err(unreachable)?;
-        Ok(Some(item.into()))
+        Ok(self.without_our_own(vec![item.into()]).await.pop())
     }
 
     /// Disconnects whoever publishes to a path. Returns whether there was
@@ -314,8 +376,9 @@ impl Live {
         for (kind, id) in &path.reader_ids {
             let may_stay = match sessions.get(id) {
                 None => !cut_unknown,
-                Some(None) => false,
-                Some(Some(viewer_id)) => match allowed.get(viewer_id) {
+                Some(Holder::Server) => true,
+                Some(Holder::Anyone) => false,
+                Some(Holder::Viewer(viewer_id)) => match allowed.get(viewer_id) {
                     Some(known) => *known,
                     None => {
                         let may = self.may_watch(stream, *viewer_id).await?;
@@ -374,8 +437,14 @@ impl Live {
         let (first, more) =
             if restricted { (format!("?t={token}"), format!("&t={token}")) } else { (String::new(), String::new()) };
         let dvr = stream.dvr_enabled;
+        let lower = !cfg.qualities().is_empty();
         Playback {
-            hls_url: format!("{}/{path}/index.m3u8{first}", cfg.hls_url.trim_end_matches('/')),
+            hls_url: if lower {
+                format!("{}{first}", self.playlist_url(stream))
+            } else {
+                format!("{}{first}", self.direct_hls_url(stream))
+            },
+            has_lower_qualities: lower,
             whep_url: format!("{}/{path}/whep{first}", cfg.whep_url.trim_end_matches('/')),
             dvr_list_url: if dvr {
                 format!("{}/list?path={path}{more}", cfg.playback_url.trim_end_matches('/'))
@@ -394,12 +463,20 @@ impl Live {
         }
     }
 
-    /// How many readers of a stream's path are viewers: all but the
-    /// streamer's own players (their sessions are known by their token).
+    /// The stream's own quality, from the media server itself.
+    pub(crate) fn direct_hls_url(&self, stream: &StreamRow) -> String {
+        format!("{}/{}/index.m3u8", self.cfg.hls_url.trim_end_matches('/'), stream.media_path())
+    }
+
+    /// How many watch a stream over the media server: the readers of its path
+    /// but the streamer's own players (their sessions are known by their
+    /// token) and the maker of its lower qualities, and the players this
+    /// server passes the stream on to.
     pub(crate) async fn viewing_readers(&self, stream: &StreamRow, path: &MediaPath) -> AppResult<i64> {
         let sessions = self.known_sessions(stream.id).await?;
-        let own = path.reader_ids.iter().filter(|(_, id)| sessions.get(id) == Some(&Some(stream.owner_id))).count();
-        Ok(path.readers - own as i64)
+        let no_viewer = [Holder::Server, Holder::Viewer(stream.owner_id)];
+        let own = path.reader_ids.iter().filter(|(_, id)| sessions.get(id).is_some_and(|who| no_viewer.contains(who)));
+        Ok(path.readers - own.count() as i64 + self.passed_on_to(stream).await?)
     }
 
     /// Where and with which key a stream's encoder publishes.
@@ -448,8 +525,10 @@ mod tests {
         let body = r#"{"itemCount":1,"pageCount":1,"items":[{"name":"live/abcDEF12345","confName":"~^live/","ready":true,
             "available":true,"online":true,"onlineTime":"2026-11-22T09:33:39.869412656+09:00",
             "source":{"type":"rtmpConn","id":"c9c1d7cc-bc9d-45c4-ba63-82e071bfb7c6"},"tracks":["H264","MPEG-4 Audio"],
+            "tracks2":[{"codec":"H264","codecProps":{"width":1920,"height":1080,"profile":"High","level":"4"}},
+                       {"codec":"MPEG-4 Audio","codecProps":null}],
             "readers":[{"type":"hlsSession","id":"47a5231d"},{"type":"rtmpConn","id":"d796abc0"}],"inboundBytes":1026793}]}"#;
-        let list: PathList = serde_json::from_str(body).unwrap();
+        let list: Listed<PathItem> = serde_json::from_str(body).unwrap();
         assert_eq!(list.page_count, 1);
         let path = MediaPath::from(list.items.into_iter().next().unwrap());
         assert_eq!(path.name, "live/abcDEF12345");
@@ -458,6 +537,7 @@ mod tests {
             (path.protocol(), path.source_id.as_str(), path.readers),
             ("rtmp", "c9c1d7cc-bc9d-45c4-ba63-82e071bfb7c6", 2)
         );
+        assert_eq!(path.size, Some((1920, 1080)));
         // A path without a publisher.
         let idle: PathItem =
             serde_json::from_str(r#"{"name":"live/abcDEF12345","online":false,"source":null,"readers":[]}"#).unwrap();

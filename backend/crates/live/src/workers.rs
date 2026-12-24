@@ -39,9 +39,9 @@ use crate::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, Archive, ArchiveJob,
         CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CONTENT_REMOVED, CircleChanged,
         ClipJob, ContentRemoved, CutClip, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved,
-        FriendRemoved, GIFT_SENT, GiftSent, OWNER_SUSPENDED, OwnerSuspended, STREAM_ENDED, STREAM_STARTED, StreamEvent,
-        USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED, VIDEO_PUBLISHED,
-        VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
+        FriendRemoved, GIFT_SENT, GiftSent, Ladder, LadderJob, OWNER_SUSPENDED, OwnerSuspended, STREAM_ENDED,
+        STREAM_STARTED, StreamEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef,
+        VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
     },
     overlays, search,
     streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, ARCHIVE_PENDING, Aftermath, StreamRow, stream_columns},
@@ -102,6 +102,18 @@ impl Live {
         self.core.jobs.serve(CutClip, options, move |job: ClipJob| {
             let live = live.clone();
             async move { live.cut_clip(job).await }
+        });
+
+        let live = self.clone();
+        // As long as a stream is on air. Again after success, or twice at once:
+        // one run holds the stream, and one whose encoder is gone does nothing.
+        let options = ServeOptions {
+            concurrency: self.cfg.ladder_streams.max(1),
+            time_limit: Duration::from_secs((self.cfg.max_hours.max(1) as u64 + 1) * 3600),
+        };
+        self.core.jobs.serve(Ladder, options, move |job: LadderJob| {
+            let live = live.clone();
+            async move { live.make_ladder(job).await }
         });
 
         let live = self.clone();

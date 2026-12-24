@@ -366,6 +366,7 @@ impl Live {
         .bind(protocol)
         .execute(&mut *tx)
         .await?;
+        self.queue_ladder(&mut tx, stream.id).await?;
         tx.commit().await?;
         self.push_encoder_state(stream, true, protocol).await;
         if stream.is_upcoming() && stream.auto_start {

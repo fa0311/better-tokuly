@@ -8,6 +8,36 @@ import { RATES } from "./shortcuts";
 /** The value of "no subtitles" among the tracks' ids. */
 const OFF = "";
 
+/** The choice of the quality, automatic (`level` -1) or one of `levels`, for the gear menu of a player. */
+export function useQualitySetting({
+  levels,
+  level,
+  playingLevel,
+  onLevel,
+}: Pick<MediaState, "levels" | "level" | "playingLevel"> & {
+  onLevel(index: number): void;
+}): MenuSetting {
+  const { t } = useTranslation("video");
+  const quality = (height: number) => `${height}p`;
+  const playing = levels.find(({ index }) => index === playingLevel);
+  return menuSetting({
+    key: "quality",
+    label: t("player.quality"),
+    value: level,
+    now:
+      level === -1 && playing
+        ? t("player.autoAt", { quality: quality(playing.height) })
+        : undefined,
+    choices: [
+      { value: -1, label: t("player.auto") },
+      ...[...levels]
+        .sort((a, b) => b.height - a.height)
+        .map(({ index, height }) => ({ value: index, label: quality(height) })),
+    ],
+    onChange: onLevel,
+  });
+}
+
 /** The gear menu: speed, quality and subtitles. */
 export function PlayerSettings({
   state,
@@ -35,8 +65,7 @@ export function PlayerSettings({
   container?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation("video");
-  const quality = (height: number) => `${height}p`;
-  const playing = state.levels.find((level) => level.index === state.playingLevel);
+  const quality = useQualitySetting({ ...state, onLevel });
   const settings: MenuSetting[] = [
     menuSetting({
       key: "speed",
@@ -51,25 +80,7 @@ export function PlayerSettings({
       onChange: onRate,
     }),
   ];
-  if (state.levels.length > 0)
-    settings.push(
-      menuSetting({
-        key: "quality",
-        label: t("player.quality"),
-        value: state.level,
-        now:
-          state.level === -1 && playing
-            ? t("player.autoAt", { quality: quality(playing.height) })
-            : undefined,
-        choices: [
-          { value: -1, label: t("player.auto") },
-          ...[...state.levels]
-            .sort((a, b) => b.height - a.height)
-            .map((level) => ({ value: level.index, label: quality(level.height) })),
-        ],
-        onChange: onLevel,
-      }),
-    );
+  if (state.levels.length > 0) settings.push(quality);
   if (subtitles.length > 0)
     settings.push(
       menuSetting({

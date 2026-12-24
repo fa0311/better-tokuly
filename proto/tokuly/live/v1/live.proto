@@ -275,6 +275,10 @@ message Playback {
   // ReportWatching returns the next one.
   string token = 6;
   google.protobuf.Timestamp expires_at = 7;
+  // The HLS playlist lists lower qualities beside the stream's own (as long
+  // as the server has room to make them), so a player whose connection is too
+  // slow for the stream keeps playing there. WebRTC has the stream's own only.
+  bool has_lower_qualities = 8;
 }
 
 // The caller's relation to a stream (signed-in callers only).

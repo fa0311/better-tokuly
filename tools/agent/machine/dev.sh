@@ -48,6 +48,7 @@ pair_mediamtx() { # name port
   stop_one "mediamtx-$1"; pair_media_urls "$2"; mkdir -p "$recordings"
   export TOKULY_LIVE_RECORDINGS_DIR="$recordings"
   MTX_AUTHHTTPADDRESS="http://mediamtx:$TOKULY_LIVE_HOOK_SECRET@127.0.0.1:$2/hooks/live/auth" \
+    MTX_HLSCDNSECRET="$TOKULY_LIVE_HOOK_SECRET" \
     MTX_HLSADDRESS="127.0.0.1:$(($2 + 3))" MTX_WEBRTCADDRESS="127.0.0.1:$(($2 + 4))" \
     MTX_WEBRTCLOCALUDPADDRESS="127.0.0.1:$(($2 + 5))" MTX_APIADDRESS="127.0.0.1:$(($2 + 6))" \
     MTX_PLAYBACKADDRESS="127.0.0.1:$(($2 + 7))" MTX_RTMPADDRESS="127.0.0.1:$(($2 + 8))" \

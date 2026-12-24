@@ -83,6 +83,10 @@ hlsSegmentDuration: 1s
 hlsPartDuration: 200ms
 hlsSegmentMaxSize: 50M
 hlsMuxerCloseAfter: 60s
+# With this secret the API reads playlists and segments to pass them on to players in several
+# qualities (`backend/crates/live/src/hls.rs`), without a session of its own per player: set
+# MTX_HLSCDNSECRET to TOKULY_LIVE_HOOK_SECRET. Without it players get the stream's own quality only.
+hlsCDNSecret: ""
 
 # WebRTC: publishing from the browser (WHIP) and sub-second playback (WHEP).
 #   http://<host>:8889/live/<stream>/whip   Authorization: Bearer <stream key>
@@ -102,7 +106,8 @@ webrtcTrackGatherTimeout: 10s
 moq: no
 
 ###############################################
-# Paths: every stream is `live/<stream short ID>`
+# Paths: every stream is `live/<stream short ID>`, and each lower quality the
+# media worker makes of it `ladder/<stream short ID>/<height>p`
 
 pathDefaults:
   source: publisher
@@ -125,3 +130,6 @@ pathDefaults:
 paths:
   # Only stream paths exist; anything else is refused before the API is asked.
   "~^live/[0-9A-Za-z]{11}$":
+  # Made from the stream, which is recorded itself.
+  "~^ladder/[0-9A-Za-z]{11}/[0-9]+p$":
+    record: no

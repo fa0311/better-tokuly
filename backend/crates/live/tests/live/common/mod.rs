@@ -70,9 +70,10 @@ pub struct Ctx {
     pub wallet: Wallet,
 }
 
-/// The defaults: no media server configured.
+/// The defaults: no media server configured. A test that names one plays from it
+/// directly unless it asks for lower qualities.
 pub fn test_config() -> LiveConfig {
-    LiveConfig::default()
+    LiveConfig { ladder: Vec::new(), ..LiveConfig::default() }
 }
 
 pub async fn start() -> Ctx {
@@ -168,6 +169,7 @@ pub fn online_path(short_id: &str, readers: i64) -> MediaPath {
         source_id: Uuid::now_v7().to_string(),
         readers,
         reader_ids: (0..readers).map(|i| ("hlsSession".to_owned(), format!("reader-{i}"))).collect(),
+        size: Some((1920, 1080)),
     }
 }
 
