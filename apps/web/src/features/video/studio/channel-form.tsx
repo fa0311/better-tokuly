@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, media, video } from "@tokuly/api";
+import type { HandleCheck } from "@tokuly/core/profile/rules";
 import {
   CHANNEL_LINKS_MAX,
   CHANNEL_NAME_MAX,
@@ -16,7 +17,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type * as v from "valibot";
 import { OwnPicture } from "#/components/being-checked";
-import { type HandleCheck, HandleField, useHandleValidators } from "#/components/handle-field";
+import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";

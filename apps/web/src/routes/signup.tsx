@@ -119,7 +119,7 @@ function SignUp() {
       <form.AppForm>
         <form.Form className="flex flex-col gap-4">
           {invited && (
-            <form.AppField name="inviteCode">
+            <form.AppField name="inviteCode" validators={{ onChange: rules.inviteCode }}>
               {(field) => (
                 <field.TextField
                   label={t("signUp.inviteCode")}

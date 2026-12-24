@@ -22,10 +22,10 @@ import {
   ruleBodyRule,
   ruleTitleRule,
 } from "@tokuly/core/community/rules";
-import { SCHOOL_NAME_MAX, schoolNameRule } from "@tokuly/core/profile/rules";
+import { type HandleCheck, SCHOOL_NAME_MAX, schoolNameRule } from "@tokuly/core/profile/rules";
 import { Plus, Trash2 } from "lucide-react";
 import { OwnPicture } from "#/components/being-checked";
-import { type HandleCheck, HandleField, useHandleValidators } from "#/components/handle-field";
+import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { withForm } from "#/components/ui/form";

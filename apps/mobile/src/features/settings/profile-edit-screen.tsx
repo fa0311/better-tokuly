@@ -1,18 +1,26 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorReason, identity, media } from "@tokuly/api";
+import { identity, media } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
+import {
+  BIO_MAX,
+  bioRule,
+  displayNameRule,
+  PROFILE_FIELD_OF_REASON,
+  schoolNameRule,
+} from "@tokuly/core/profile/rules";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { ChevronRight, NotebookPen } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { BeingChecked, OwnFace, UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { showRefusal, useAppForm } from "#/components/form";
 import { Page, Row, Section } from "#/components/page";
-import { Field, TextField } from "#/components/text-field";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
@@ -24,7 +32,7 @@ import {
   ensureActive,
   isActive,
 } from "#/features/session/account";
-import { useHandleCheck } from "#/features/session/handle-check";
+import { HandleField, useHandleValidators } from "#/features/session/handle-field";
 import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
@@ -33,10 +41,6 @@ import { useTheme } from "#/lib/theme";
 import { uploadAndProcess } from "#/lib/upload";
 import { useOwnPicture } from "#/lib/withheld";
 import { AVATAR_FRAME, BANNER_FRAME, fitToFrame } from "./profile-image";
-
-const MAX_NAME = 40;
-const MAX_BIO = 300;
-const MAX_SCHOOL = 60;
 
 /**
  * Puts the account the server answered with into the session, while it is
@@ -224,15 +228,29 @@ export function ProfileImages({ me }: { me: identity.Me }) {
   );
 }
 
-/** Which field an API reason belongs under. */
-const FIELD_OF_REASON: Record<string, "displayName" | "handle" | "bio" | "school"> = {
-  DISPLAY_NAME_INVALID: "displayName",
-  HANDLE_INVALID: "handle",
-  HANDLE_RESERVED: "handle",
-  HANDLE_TAKEN: "handle",
-  BIO_TOO_LONG: "bio",
-  SCHOOL_NAME_INVALID: "school",
-};
+/** What is typed in the form of the profile. */
+interface ProfileValues {
+  displayName: string;
+  handle: string;
+  bio: string;
+  schoolName: string;
+}
+
+/** What differs from the saved profile, trimmed as the server stores it. */
+function changesOf(
+  value: ProfileValues,
+  me: identity.Me,
+  savedSchool: string,
+  schoolEdited: boolean,
+): Partial<ProfileValues> {
+  const differs = (text: string, saved: string) => (text !== saved ? text : undefined);
+  return {
+    displayName: differs(value.displayName.trim(), me.user?.displayName ?? ""),
+    handle: differs(value.handle, me.user?.handle ?? ""),
+    bio: differs(value.bio.trim(), me.bio),
+    schoolName: schoolEdited ? differs(value.schoolName.trim(), savedSchool) : undefined,
+  };
+}
 
 /** Name, handle, bio and school: the text on the profile. */
 function ProfileForm({ me }: { me: identity.Me }) {
@@ -249,164 +267,132 @@ function ProfileForm({ me }: { me: identity.Me }) {
     enabled: currentHandle !== "",
   });
   const savedSchool = profile.data?.profile?.schoolName ?? "";
-
-  const [displayName, setDisplayName] = useState(user?.displayName ?? "");
-  const [handle, setHandle] = useState(currentHandle);
-  const [bio, setBio] = useState(me.bio);
-  // `null` until edited, because the saved value arrives after the form is shown.
-  const [schoolDraft, setSchoolDraft] = useState<string | null>(null);
-  const school = schoolDraft ?? savedSchool;
-  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
-  const handleCheck = useHandleCheck(handle, currentHandle);
-
-  const changes = {
-    displayName: displayName.trim() !== (user?.displayName ?? "") ? displayName.trim() : undefined,
-    handle: handle !== currentHandle ? handle : undefined,
-    bio: bio.trim() !== me.bio ? bio.trim() : undefined,
-    schoolName:
-      schoolDraft !== null && schoolDraft.trim() !== savedSchool ? schoolDraft.trim() : undefined,
-  };
-  const dirty = Object.values(changes).some((value) => value !== undefined);
-  const lengths = {
-    name: graphemes(displayName.trim()).length,
-    bio: graphemes(bio.trim()).length,
-    school: graphemes(school.trim()).length,
-  };
-  const invalid =
-    lengths.name < 1 ||
-    lengths.name > MAX_NAME ||
-    lengths.bio > MAX_BIO ||
-    lengths.school > MAX_SCHOOL ||
-    handleCheck.status === "unavailable";
+  const handle = useHandleValidators(currentHandle);
 
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (changes: Partial<ProfileValues>) => {
       const account = currentAccount();
       if (!account) return undefined;
       const response = await account.api.service(identity.AccountService).updateProfile(changes);
       return adopt(account, response.me) ? response.me : undefined;
     },
-    onSuccess: (saved) => {
+    onSuccess: (saved, changes) => {
       if (!saved) return;
-      // Show what the server stored (it trims), and stop treating the school as edited.
-      setDisplayName(saved.user?.displayName ?? "");
-      setHandle(saved.user?.handle ?? "");
-      setBio(saved.bio);
-      setSchoolDraft(null);
-      setFieldError(null);
+      // Show what the server stored (it trims); the form starts clean from there.
+      form.reset({
+        displayName: saved.user?.displayName ?? "",
+        handle: saved.user?.handle ?? "",
+        bio: saved.bio,
+        schoolName: changes.schoolName ?? savedSchool,
+      });
       void query.invalidateQueries({ queryKey: profileKeys.profiles });
       toast.success(t("settings:profile.saved"));
     },
-    onError: (error) => {
-      const field = FIELD_OF_REASON[errorReason(error) ?? ""];
-      const message = errorMessage(error, { namespace: "settings" });
-      if (field) setFieldError({ field, message });
-      else toast(message);
+  });
+  const form = useAppForm({
+    defaultValues: {
+      displayName: user?.displayName ?? "",
+      handle: currentHandle,
+      bio: me.bio,
+      // Until the profile arrives; an untouched form takes the saved one then.
+      schoolName: savedSchool,
+    },
+    onSubmit: async ({ value, formApi }) => {
+      // The school counts as changed only once edited: it may have arrived after the form was touched.
+      const schoolEdited = formApi.getFieldMeta("schoolName")?.isDirty === true;
+      try {
+        await save.mutateAsync(changesOf(value, me, savedSchool, schoolEdited));
+      } catch (error) {
+        showRefusal(formApi, error, PROFILE_FIELD_OF_REASON, "settings");
+      }
     },
   });
-  const errorFor = (field: string) =>
-    fieldError?.field === field ? fieldError.message : undefined;
-
-  const handleProblem =
-    handleCheck.status === "unavailable"
-      ? t(`settings:profile.handle.reasons.${handleCheck.reason}`, {
-          defaultValue: t("settings:profile.handle.reasons.INVALID_FORMAT"),
-        })
-      : errorFor("handle");
+  const changed = useStore(form.store, ({ values, fieldMeta }) =>
+    Object.values(changesOf(values, me, savedSchool, fieldMeta.schoolName?.isDirty === true)).some(
+      (value) => value !== undefined,
+    ),
+  );
+  const bio = useStore(form.store, ({ values }) => graphemes(values.bio.trim()).length);
   const birthdateText = me.birthdate
     ? new Date(`${me.birthdate}T00:00:00`).toLocaleDateString(i18n.language, { dateStyle: "long" })
     : "";
 
   return (
     <Section title={t("settings:profile.about.title")}>
-      <View className="gap-4 p-4">
-        <TextField
-          testID="profile-display-name"
-          label={t("settings:profile.displayName.label")}
-          hint={t("settings:profile.displayName.hint")}
-          error={
-            lengths.name > MAX_NAME
-              ? t("settings:profile.tooLong", { max: MAX_NAME })
-              : errorFor("displayName")
-          }
-          value={displayName}
-          onChangeText={setDisplayName}
-          autoComplete="nickname"
-        />
-        <TextField
-          testID="profile-handle"
-          label={t("settings:profile.handle.label")}
-          hint={
-            handleCheck.status === "available"
-              ? t("settings:profile.handle.available")
-              : t("settings:profile.handle.hint")
-          }
-          otherHints={[t("settings:profile.handle.available"), t("settings:profile.handle.hint")]}
-          error={handleProblem}
-          value={handle}
-          onChangeText={(value) => setHandle(value.toLowerCase().replace(/[^a-z0-9_-]/g, ""))}
-          autoCapitalize="none"
-          autoCorrect={false}
-          maxLength={24}
-        />
-        <TextField
-          testID="profile-bio"
-          label={t("settings:profile.bio.label")}
-          placeholder={t("settings:profile.bio.placeholder")}
-          hint={`${lengths.bio} / ${MAX_BIO}`}
-          error={
-            lengths.bio > MAX_BIO
-              ? t("settings:profile.tooLong", { max: MAX_BIO })
-              : errorFor("bio")
-          }
-          value={bio}
-          onChangeText={setBio}
-          multiline
-        />
-        <TextField
-          testID="profile-school"
-          label={t("settings:profile.school.label")}
-          placeholder={t("settings:profile.school.placeholder")}
-          hint={t("settings:profile.school.hint")}
-          error={
-            lengths.school > MAX_SCHOOL
-              ? t("settings:profile.tooLong", { max: MAX_SCHOOL })
-              : errorFor("school")
-          }
-          value={school}
-          editable={!profile.isPending}
-          onChangeText={setSchoolDraft}
-        />
-        {birthdateText && (
-          <Field
-            label={t("settings:profile.birthdate.label")}
-            hint={t("settings:profile.birthdate.hint")}
-          >
-            <Pressable
-              testID="profile-birthdate"
-              accessibilityRole="link"
-              accessibilityLabel={t("settings:birthdate.change.title")}
-              accessibilityValue={{ text: birthdateText }}
-              onPress={() => router.push("/settings/birthdate")}
-              className="min-h-12 flex-row items-center gap-3 rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
+      <form.AppForm>
+        <View className="gap-4 p-4">
+          <form.AppField name="displayName" validators={{ onChange: displayNameRule }}>
+            {(field) => (
+              <field.TextField
+                live
+                namespace="settings"
+                testID="profile-display-name"
+                label={t("settings:profile.displayName.label")}
+                hint={t("settings:profile.displayName.hint")}
+                autoComplete="nickname"
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="handle" validators={handle.validators}>
+            {() => (
+              <HandleField
+                testID="profile-handle"
+                label={t("settings:profile.handle.label")}
+                hint={t("settings:profile.handle.hint")}
+                availableHint={t("settings:profile.handle.available")}
+                available={handle.available}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="bio" validators={{ onChange: bioRule }}>
+            {(field) => (
+              <field.TextField
+                live
+                namespace="settings"
+                testID="profile-bio"
+                label={t("settings:profile.bio.label")}
+                placeholder={t("settings:profile.bio.placeholder")}
+                hint={`${bio} / ${BIO_MAX}`}
+                multiline
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="schoolName" validators={{ onChange: schoolNameRule }}>
+            {(field) => (
+              <field.TextField
+                live
+                namespace="settings"
+                testID="profile-school"
+                label={t("settings:profile.school.label")}
+                placeholder={t("settings:profile.school.placeholder")}
+                hint={t("settings:profile.school.hint")}
+                editable={!profile.isPending}
+              />
+            )}
+          </form.AppField>
+          {birthdateText && (
+            <Field
+              label={t("settings:profile.birthdate.label")}
+              hint={t("settings:profile.birthdate.hint")}
             >
-              <Text className="flex-1 text-base text-ink">{birthdateText}</Text>
-              <ChevronRight size={18} color={colors["ink-faint"]} />
-            </Pressable>
-          </Field>
-        )}
-        <Button
-          testID="profile-save"
-          loading={save.isPending}
-          disabled={!dirty || invalid || handleCheck.status === "checking"}
-          onPress={() => {
-            setFieldError(null);
-            save.mutate();
-          }}
-        >
-          {t("common:actions.save")}
-        </Button>
-      </View>
+              <Pressable
+                testID="profile-birthdate"
+                accessibilityRole="link"
+                accessibilityLabel={t("settings:birthdate.change.title")}
+                accessibilityValue={{ text: birthdateText }}
+                onPress={() => router.push("/settings/birthdate")}
+                className="min-h-12 flex-row items-center gap-3 rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
+              >
+                <Text className="flex-1 text-base text-ink">{birthdateText}</Text>
+                <ChevronRight size={18} color={colors["ink-faint"]} />
+              </Pressable>
+            </Field>
+          )}
+          <form.SubmitButton testID="profile-save" disabled={!changed}>
+            {t("common:actions.save")}
+          </form.SubmitButton>
+        </View>
+      </form.AppForm>
     </Section>
   );
 }

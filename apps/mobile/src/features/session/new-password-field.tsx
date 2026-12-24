@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import {
   loadPasswordScore,
   type PasswordOwner,
@@ -5,26 +6,24 @@ import {
   passwordStrength,
 } from "@tokuly/core/session/password-strength";
 import { newPasswordRule } from "@tokuly/core/session/rules";
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as v from "valibot";
-import { TextField, type TextFieldProps } from "#/components/text-field";
+import { FormTextField, useFieldContext } from "#/components/form";
 import { reasonText } from "#/lib/errors";
 import { useAuthCapabilities } from "./auth-capabilities";
 
 /**
- * A field for a new password. Under it stands its length, then, while it is typed, whether it is
+ * A form's field for a new password. Under it stands its length, then, while it is typed, whether it is
  * easy to guess; help only, the server's answer decides. `owner` is what the form knows about the
  * person.
  */
 export function NewPasswordField({
   owner,
-  value,
   ...props
-}: Omit<TextFieldProps, "hint" | "otherHints" | "value"> & {
-  value: string;
-  owner: PasswordOwner;
-}) {
+}: Omit<ComponentProps<typeof FormTextField>, "hint" | "otherHints"> & { owner: PasswordOwner }) {
+  const field = useFieldContext<string>();
+  const value = useStore(field.store, (state) => state.value);
   const { t } = useTranslation("common");
   const least = useAuthCapabilities()?.passwordMinScore ?? 0;
   const [score, setScore] = useState<PasswordScore>();
@@ -48,10 +47,9 @@ export function NewPasswordField({
   const strong = t("newPassword.strong");
   const weak = reasonText("PASSWORD_TOO_WEAK") ?? "";
   return (
-    <TextField
+    <FormTextField
       hint={strength === "weak" ? weak : strength === "strong" ? strong : plain}
       otherHints={[plain, strong, weak]}
-      value={value}
       secureTextEntry
       autoCapitalize="none"
       autoComplete="new-password"

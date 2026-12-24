@@ -2,14 +2,18 @@ import {
   type AnyFieldMeta,
   createFormHook,
   createFormHookContexts,
-  defaultValidationLogic,
   useStore,
-  type ValidationLogicFn,
 } from "@tanstack/react-form";
-import { errorReason } from "@tokuly/api";
+import {
+  FORM_OPTIONS,
+  isBroken,
+  type RefusableForm,
+  refusedField,
+  shownProblem,
+  submitOnce,
+} from "@tokuly/core/form";
 import { type FormEvent, type ReactNode, useContext, useEffect, useId, useRef } from "react";
 import { toast } from "sonner";
-import * as v from "valibot";
 import { createStore, type StoreApi, useStore as useHolds } from "zustand";
 import { cn } from "#/lib/cn";
 import { formIsLive } from "#/lib/early-submit";
@@ -59,20 +63,10 @@ import { NeedsScript } from "./needs-script";
 
 const { fieldContext, formContext, useFieldContext, useFormContext } = createFormHookContexts();
 
+export { reasonOf, refuseField } from "@tokuly/core/form";
+
 /** The i18n namespace a form's reasons are looked up in first (`errors.<REASON>` there). */
 type Namespaced = { namespace?: string };
-
-/** The text of a field error: a reason from a schema or the server, or a text as it is. */
-function errorTextOf(error: unknown, namespace: string | undefined): string | undefined {
-  const message =
-    typeof error === "string"
-      ? error
-      : typeof error === "object" && error !== null && "message" in error
-        ? String(error.message)
-        : undefined;
-  if (!message) return undefined;
-  return reasonText(message, { namespace }) ?? message;
-}
 
 /** The first error of the field in context, once it is time to show it (see above). */
 function useFieldError(live: boolean, namespace: string | undefined): string | undefined {
@@ -80,14 +74,8 @@ function useFieldError(live: boolean, namespace: string | undefined): string | u
   const tried = useStore(field.form.store, (state) => state.submissionAttempts > 0);
   // Subscribed, not read off `field.state`: a render must follow every change of the field.
   const meta: AnyFieldMeta = useStore(field.store, (state) => state.meta);
-  // A refusal of the server or an async check is news whenever it comes.
-  const shown = live || tried || meta.isBlurred || meta.errorMap.onServer !== undefined;
-  if (!shown) return undefined;
-  for (const error of meta.errors.flat()) {
-    const text = errorTextOf(error, namespace);
-    if (text) return text;
-  }
-  return undefined;
+  const problem = shownProblem(meta, { live, tried });
+  return problem && (reasonText(problem, { namespace }) ?? problem);
 }
 
 /**
@@ -297,23 +285,18 @@ function Form({
   children: ReactNode;
 }) {
   const form = useFormContext();
-  const sending = useRef(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    // One press at a time: a second one while the first is on its way is that press again.
-    if (sending.current) return;
-    sending.current = true;
     const before = document.activeElement;
     // The button pressed is part of what is sent (HTML's form data set): `name` and `value`.
     const { submitter } = event.nativeEvent as SubmitEvent;
-    if (submitter instanceof HTMLButtonElement && submitter.name)
-      form.setFieldValue(submitter.name as never, submitter.value as never);
-    try {
-      await form.handleSubmit();
-    } finally {
-      sending.current = false;
-    }
+    const pressed =
+      submitter instanceof HTMLButtonElement && submitter.name
+        ? { name: submitter.name, value: submitter.value }
+        : undefined;
+    // One press at a time: a second one while the first is on its way is that press again.
+    if (!(await submitOnce(form, pressed))) return;
     // Once what is wrong is on the page.
     requestAnimationFrame(() => element.current && focusAfterSubmit(element.current, before));
   };
@@ -366,16 +349,6 @@ export function useHoldSubmit(hold: boolean): void {
 
 /** Whether something on its way keeps `form` from being sent (`useHoldSubmit`). */
 export const useHeld = (form: object) => useHolds(holdsOf(form)) > 0;
-
-/** Whether a rule of the form is broken; a refusal of the server (`onServer`) is not one. */
-const isBroken = (state: {
-  isFormValid: boolean;
-  fieldMeta: Partial<Record<string, AnyFieldMeta>>;
-}): boolean =>
-  !state.isFormValid ||
-  Object.values(state.fieldMeta).some((meta) =>
-    Object.entries(meta?.errorMap ?? {}).some(([cause, error]) => error && cause !== "onServer"),
-  );
 
 /**
  * In a form with two ways to send it (approve, decline) each button carries the field it answers and
@@ -443,31 +416,8 @@ const hook = createFormHook({
   formComponents: { Form, SubmitButton },
 });
 
-/**
- * form-core's own order of checks, except that leaving a field keeps a
- * server's refusal (`refuseFields`, its `onServer` error): form-core 1.33.5
- * clears it on a blur as on a change, so the refusal would go before
- * anything was fixed.
- */
-export const refusalsStay: ValidationLogicFn = (props) =>
-  defaultValidationLogic({
-    ...props,
-    runValidation: (run) =>
-      props.runValidation(
-        props.event.type === "blur"
-          ? { ...run, validators: run.validators.filter((each) => each?.cause !== "server") }
-          : run,
-      ),
-  });
-
 export const useAppForm: typeof hook.useAppForm = (options) =>
-  hook.useAppForm({
-    validationLogic: refusalsStay,
-    // Every press runs every rule, so it says everything that is wrong, and is not dropped while a
-    // check (a handle asked about a moment ago) runs. `SubmitButton` turns off by itself.
-    canSubmitWhenInvalid: true,
-    ...options,
-  });
+  hook.useAppForm({ ...FORM_OPTIONS, ...options });
 export const { withForm } = hook;
 
 export {
@@ -481,32 +431,8 @@ export {
 };
 
 /**
- * The reason a rule refuses `value` with, for a validator that picks its
- * rule from another field (`onChangeListenTo`).
- */
-export function reasonOf(rule: v.GenericSchema, value: unknown): string | undefined {
-  return v.safeParse(rule, value).issues?.[0]?.message;
-}
-
-/** A form whose fields can be marked refused (`refuseFields`). */
-interface RefusableForm<Name extends string> {
-  /** `never`: a form's type says it has no server errors, as it has no server action of TanStack Start. */
-  setErrorMap(errors: never): void;
-  getFieldInfo(name: Name): { instance: unknown };
-}
-
-/**
- * Puts a refusal of the server under the field it is about (`fieldOf`
- * reason → field), where it stays until that field's value changes (or the
- * form is sent again, which asks the server anew). Returns the text to show
- * for the whole form instead when no field takes the reason, or the field
- * is not on screen (folded away: form-core keeps no errors of a field that
- * is not mounted, so the refusal would show nowhere).
- *
- * It is the field's `onServer` error, which form-core clears on a change and
- * a submit of a field with a rule (`fieldOf` names only such fields);
- * `refusalsStay` keeps it on a blur. (An `onSubmit` one would go on a blur
- * too.)
+ * `refusedField` with the words: the text to show for the whole form when the refusal belongs under
+ * no field that is on screen.
  */
 export function refuseFields<Name extends string>(
   form: RefusableForm<Name>,
@@ -514,21 +440,7 @@ export function refuseFields<Name extends string>(
   fieldOf: Partial<Record<string, Name>>,
   namespace?: string,
 ): string | undefined {
-  const reason = errorReason(error);
-  const field = reason ? fieldOf[reason] : undefined;
-  if (!field || !reason || !form.getFieldInfo(field).instance)
-    return errorMessage(error, { namespace });
-  refuseField(form, field, reason);
-  return undefined;
-}
-
-/** Marks one field refused with `reason`, for an answer of the server that is no error. */
-export function refuseField<Name extends string>(
-  form: RefusableForm<Name>,
-  field: Name,
-  reason: string,
-): void {
-  form.setErrorMap({ onServer: { fields: { [field]: reason } } } as never);
+  return refusedField(form, error, fieldOf) ? undefined : errorMessage(error, { namespace });
 }
 
 /** `refuseFields`, with the text for the whole form said in a toast. */

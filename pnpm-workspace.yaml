@@ -73,6 +73,8 @@ catalog:
   "@tanstack/query-core": 5.108.7
   "@tanstack/query-persist-client-core": 5.108.7
   "@tanstack/react-virtual": 3.14.34
+  "@tanstack/react-form": 1.33.6
+  "@tanstack/form-core": 1.33.6
 
   # --- ui ---
   tailwindcss: 4.3.5

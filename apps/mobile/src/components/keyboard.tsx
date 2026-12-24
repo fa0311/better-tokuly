@@ -1,10 +1,11 @@
 import { cssInterop } from "nativewind";
-import type { ComponentProps } from "react";
+import { type ComponentProps, type ComponentRef, useRef } from "react";
 import {
   KeyboardAvoidingView as AvoidingView,
   KeyboardAwareScrollView as AwareScrollView,
   useKeyboardState,
 } from "react-native-keyboard-controller";
+import { Reveal, useReveal } from "#/components/reveal";
 
 /**
  * The soft keyboard, for every screen, through react-native-keyboard-controller (its
@@ -38,9 +39,23 @@ type AwareProps = ComponentProps<typeof AwareScrollView> & {
   contentContainerClassName?: string;
 };
 
-/** A scrolling form: the field being typed in is scrolled above the keyboard, with room under it. */
-export function KeyboardAwareScrollView(props: AwareProps) {
-  return <AwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" {...props} />;
+/**
+ * A scrolling form: the field being typed in is scrolled above the keyboard, with room under it,
+ * and the first field that is wrong into view (`Reveal`).
+ */
+export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
+  const scroller = useRef<ComponentRef<typeof AwareScrollView>>(null);
+  const reveal = useReveal(scroller);
+  return (
+    <Reveal value={reveal}>
+      <AwareScrollView
+        ref={scroller}
+        bottomOffset={24}
+        keyboardShouldPersistTaps="handled"
+        {...props}
+      />
+    </Reveal>
+  );
 }
 
 /** Whether the soft keyboard is up. */
