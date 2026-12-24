@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { chatKeys } from "./keys";
 import { readTimeline } from "./message-cache";
 import { type FetchPage, MessagePager, type Position } from "./pager";
+import { opensBehind, type Timeline, timelineOf } from "./timeline";
 
 const message = (seq: number) =>
   create(chat.MessageSchema, {
@@ -114,6 +115,116 @@ describe("message pager", () => {
     await behind.catchUp(queryClient, "c");
     expect(seqs(queryClient)?.at(-1)).toBe(100);
     expect(seqs(queryClient)?.[0]).toBe(91);
+  });
+
+  describe("a window from before, read again", () => {
+    const heldUpTo = (to: number) => timelineOf({ ...page(to - 19, to), hasNewer: false });
+
+    it("takes the newest messages where they join it, as far back as it goes", async () => {
+      const { pager: again, fetchPage } = pager();
+      const next = await again.first("c", undefined, undefined, heldUpTo(95));
+      expect(next.messages.map((item) => Number(item.seq))).toEqual(
+        Array.from({ length: 30 }, (_, index) => 71 + index),
+      );
+      expect(fetchPage).toHaveBeenCalledTimes(3);
+      expect(fetchPage.mock.calls[0]?.[3]).toBe(100);
+    });
+
+    it("pages back without a gap from the part of a window the device kept", async () => {
+      const { pager: again } = pager();
+      // 1…95 was held; the device kept its end, without a cursor.
+      const kept = { ...heldUpTo(95), olderCursor: "", hasOlder: true };
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(chatKeys.timeline("c"), kept);
+      await again.loadOlder(queryClient, "c");
+      expect(seqs(queryClient)?.[0]).toBe(76);
+
+      queryClient.setQueryData(
+        chatKeys.timeline("c"),
+        await again.first("c", undefined, undefined, kept),
+      );
+      await again.loadOlder(queryClient, "c");
+      expect(seqs(queryClient)).toEqual(Array.from({ length: 40 }, (_, index) => 61 + index));
+    });
+
+    it("drops what was unsent further back than the newest page", async () => {
+      const { pager: again, fetchPage } = pager();
+      const second = page(81, 90);
+      fetchPage.mockResolvedValueOnce(page(91, 100)).mockResolvedValueOnce({
+        ...second,
+        messages: second.messages.filter((item) => item.seq !== 85n),
+      });
+      const next = await again.first("c", undefined, undefined, heldUpTo(95));
+      expect(next.messages.some((item) => item.seq === 85n)).toBe(false);
+      expect(next.messages.some((item) => item.seq === 84n)).toBe(true);
+    });
+
+    it("opens as new when more was said than one page holds", async () => {
+      const { pager: again } = pager();
+      const next = await again.first("c", undefined, undefined, heldUpTo(60));
+      expect(next.messages[0]?.seq).toBe(41n);
+    });
+
+    it("opens at the message asked for all the same", async () => {
+      const { pager: again } = pager();
+      const next = await again.first("c", "m20", undefined, heldUpTo(95));
+      expect(next.messages[0]?.seq).toBe(16n);
+    });
+  });
+
+  describe("a window on screen when the connection comes back", () => {
+    const heldFrom = (from: number, to: number) => {
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(chatKeys.timeline("c"), {
+        ...timelineOf(page(from, to)),
+        hasNewer: false,
+      });
+      return queryClient;
+    };
+
+    it("takes what was edited, unsent and said meanwhile, and keeps what is above", async () => {
+      const { pager: back } = pager();
+      const queryClient = heldFrom(71, 95);
+      queryClient.setQueryData(chatKeys.timeline("c"), (held?: Timeline) => ({
+        ...held!,
+        messages: held!.messages.map((item) =>
+          item.seq === 93n ? { ...item, text: "before it was unsent" } : item,
+        ),
+      }));
+      await back.refresh(queryClient, "c");
+      expect(seqs(queryClient)).toEqual(Array.from({ length: 30 }, (_, index) => 71 + index));
+      const now = readTimeline(queryClient, "c")!;
+      expect(now.messages.find((item) => item.seq === 93n)?.text).toBe("");
+      expect(now).toMatchObject({ olderCursor: "before:71", hasOlder: true, hasNewer: false });
+    });
+
+    it("drops a message that is no longer there", async () => {
+      const { pager: back, fetchPage } = pager();
+      const queryClient = heldFrom(85, 100);
+      const newest = page(91, 100);
+      fetchPage.mockResolvedValueOnce({
+        ...newest,
+        messages: newest.messages.filter((item) => item.seq !== 95n),
+      });
+      await back.refresh(queryClient, "c");
+      expect(seqs(queryClient)).not.toContain(95);
+      expect(seqs(queryClient)).toContain(85);
+    });
+
+    it("starts over at the newest when too much was said", async () => {
+      const { pager: back } = pager();
+      const queryClient = heldFrom(41, 60);
+      await back.refresh(queryClient, "c");
+      expect(seqs(queryClient)?.[0]).toBe(91);
+    });
+  });
+
+  it("opens behind only while what is missing is being read", () => {
+    const held = timelineOf({ ...page(80, 95), hasNewer: false });
+    expect(opensBehind(held, 100n, "fetching")).toBe(true);
+    expect(opensBehind(held, 100n, "paused")).toBe(false);
+    expect(opensBehind(held, 95n, "fetching")).toBe(false);
+    expect(opensBehind(undefined, 100n, "fetching")).toBe(false);
   });
 
   it("jumps to a message that is not held", async () => {

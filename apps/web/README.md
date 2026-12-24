@@ -62,6 +62,27 @@ for what may go there are in [`packages/README.md`](../../packages/README.md). W
 stores, screens, components and browser APIs. Where shared logic speaks or fetches it takes the
 web's i18next instance or client as an argument (`#/lib/format`, `#/lib/errors`).
 
+## What the browser keeps
+
+So that Tokuly opens with what was last seen, before the server answers and without a connection:
+
+- **The account's last lists**, in IndexedDB (`src/stores/kept.ts`): who is signed in, and the
+  queries `@tokuly/core/query` names, with the bounds and the age set there, as in the app
+  ([`apps/mobile/README.md`](../mobile/README.md#what-the-device-keeps)). One account at a time: a
+  sign-out, a session ended elsewhere (once the server says so) and a switch to another account
+  remove it before the next page shows, and every write first checks that its account is still the one
+  kept. The signed-in layout waits for it (`useKeptQueries`), one second at most.
+- **The app itself**, in the worker's caches (`sw/app-shell.ts`): the document of a signed-in page,
+  asked for without cookies, and the built files of the pages a visit loads ahead (`AHEAD_PATHS` in
+  `src/components/app-shell.tsx`). A page load the network does not answer within four seconds gets it
+  while an account is kept, at the map, the chats, the notes and the notifications; any other
+  address gets the offline page.
+
+Pictures and videos (`/media/`) and the map's tiles are not kept: without a connection there are
+names, words and pins with their age, on a ground without streets. Nothing is sent later. The
+browser may throw all of it away; the next visit with a connection keeps it anew. A person removes it
+under `/pwa` ("Clear offline data").
+
 ## Navigation
 
 `@tokuly/core/navigation` holds what both apps show, as data: the five primary items (`PRIMARY_ITEMS`), the
@@ -226,7 +247,8 @@ type. Two features can be built side by side without touching the same file.
 **Platform**
 
 - The service worker (`sw/sw.ts`, Workbox via `vite-plugin-pwa`) handles the offline page, asset
-  caches, push and notification clicks. Only a production build has it.
+  caches, push and notification clicks, and opens the app without a connection
+  ([below](#what-the-browser-keeps)). Only a production build has it.
 - The installed app is a share target (`share_target` in `public/manifest.webmanifest`): the
   worker keeps what the share sheet posts (`src/lib/shared-in.ts`) and `/share-in` offers a chat, a
   note or a story, whose composer opens with it attached. Without a worker the route answers the

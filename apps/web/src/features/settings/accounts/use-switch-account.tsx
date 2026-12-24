@@ -32,7 +32,7 @@ export function useSwitchAccount(to?: string): {
         return;
       }
       toast.success(t("switched", { name: nameOf({ user: response.me?.user }) }));
-      enterAccount(to);
+      return enterAccount(to);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "accounts" })),
   });

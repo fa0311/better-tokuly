@@ -258,7 +258,7 @@ const AREAS: Record<string, readonly string[]> = {
 let every: Promise<unknown> | undefined;
 
 /** Every namespace of the language shown: the words of any page that can be opened from here. */
-function loadEveryNamespace(): Promise<unknown> {
+export function loadEveryNamespace(): Promise<unknown> {
   every ??= i18n.loadNamespaces(namespaces);
   return every;
 }
@@ -273,7 +273,8 @@ let opened = false;
  * came in after the page showed moved everything under it.
  *
  * The page the visit starts on begins loading the namespaces its address
- * names while its code loads, and the rest follow once the browser is idle.
+ * names while its code loads, and the rest follow once the browser is idle
+ * (in the signed-in frame with the code of its tabs, `usePreloadWhenIdle`).
  * Every navigation after that waits for them, for at most `WORDS_WAIT_MS`,
  * with the page being left still on screen. A connection that saves data
  * keeps loading a namespace only when a page asks for it.

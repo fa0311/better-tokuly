@@ -19,6 +19,7 @@ import {
   noting,
   opened,
   putAnswer,
+  readTimeline,
   markRead as sharedMarkRead,
   setMarkedUnread as sharedSetMarkedUnread,
   toggleReaction as sharedToggleReaction,
@@ -54,15 +55,17 @@ const MESSAGE_PAGE = 40;
  */
 
 /** The timelines are paged through this; every page also brings the read cursors. */
-export const pager = new MessagePager(async (conversationId, position, signal) => {
-  const response = await messageClient().listMessages(
-    { conversationId, limit: MESSAGE_PAGE, position },
-    { signal },
-  );
-  for (const cursor of response.readCursors)
-    useLive.getState().moveCursor(conversationId, cursor.userId, cursor.readSeq);
-  return response;
-});
+export const pager = new MessagePager(
+  async (conversationId, position, signal, limit = MESSAGE_PAGE) => {
+    const response = await messageClient().listMessages(
+      { conversationId, limit, position },
+      { signal },
+    );
+    for (const cursor of response.readCursors)
+      useLive.getState().moveCursor(conversationId, cursor.userId, cursor.readSeq);
+    return response;
+  },
+);
 
 /** Fetches one conversation and stores it everywhere it is held, with what was pushed meanwhile (`putAnswer`). */
 export async function fetchConversation(
@@ -184,9 +187,9 @@ export function useConversation(id: string) {
 export function useTimeline(conversationId: string, around?: string) {
   return useQuery({
     queryKey: chatKeys.timeline(conversationId),
-    queryFn: ({ signal }) => pager.first(conversationId, around, signal),
+    queryFn: ({ client, signal }) =>
+      pager.first(conversationId, around, signal, readTimeline(client, conversationId)),
     staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 10 * 60_000,
     // An edit, an unsend or a new message pushed while the first page was on its way stays.
     persister: journal,
   });

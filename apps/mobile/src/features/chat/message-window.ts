@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
-import { buildRows, type Row, reachedSeq } from "@tokuly/core/chat";
+import { buildRows, OPENS_BEHIND_MS, opensBehind, type Row, reachedSeq } from "@tokuly/core/chat";
 import { useEffect, useMemo, useState } from "react";
 import { notRead } from "#/components/page";
 import { pager, useTimeline, useUnreadOf } from "./data";
@@ -21,7 +21,17 @@ export function useMessageWindow(
   const queryClient = useQueryClient();
   const timeline = useTimeline(conversationId);
   const outgoing = useOutgoing(conversationId);
-  const loaded = timeline.data;
+  const lastSeq = conversation?.lastSeq ?? 0n;
+  // More was said than the held window has, and it is on its way: the list opens once it is there.
+  const [late, setLate] = useState(false);
+  const [settled, setSettled] = useState(false);
+  const behind = !settled && !late && opensBehind(timeline.data, lastSeq, timeline.fetchStatus);
+  if (!settled && timeline.data && !behind) setSettled(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), OPENS_BEHIND_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const loaded = behind ? undefined : timeline.data;
 
   // Where the reader had read to when the conversation opened; settled once, before the first rows.
   const [unreadAfter, setUnreadAfter] = useState<bigint | null | undefined>(undefined);
@@ -41,7 +51,6 @@ export function useMessageWindow(
   );
 
   // A message that arrived while the first page was loading had nowhere to go: fetch it now.
-  const lastSeq = conversation?.lastSeq ?? 0n;
   const missingUpTo =
     loaded !== undefined && !loaded.hasNewer && reachedSeq(loaded) < lastSeq ? lastSeq : null;
   useEffect(() => {
@@ -52,7 +61,7 @@ export function useMessageWindow(
     rows,
     timeline,
     /** Nothing to show yet, not even a message on its way. */
-    unread: notRead(timeline) && rows.length === 0,
+    unread: (notRead(timeline) || behind) && rows.length === 0,
     /** The first messages are there, but "unread from here" has no row among them yet. */
     settling: loaded !== undefined && unreadAfter === undefined,
     hasOlder: loaded?.hasOlder ?? false,

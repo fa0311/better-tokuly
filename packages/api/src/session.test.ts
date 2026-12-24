@@ -466,6 +466,44 @@ describe("Session", () => {
       expect(await session.accessToken()).toMatch(/^at-alice-/);
     });
 
+    it("shows the remembered account long before that, and adopts the answer when it comes", async () => {
+      const { fake, transport } = server();
+      const answer = Promise.withResolvers<ReturnType<typeof tokens>>();
+      fake.answer = () => answer.promise;
+      const session = new Session(transport, memoryStore());
+      const me = tokens("alice").me as Me;
+      void session.restore(async () => ({ me, sessionId: "s1" }));
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(fake.refreshes).toHaveLength(1);
+      expect(session.state.status).toBe("unknown");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s1" });
+      expect(session.peekAccessToken()).toBeNull();
+      answer.resolve(tokens("alice"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(session.peekAccessToken()).toMatch(/^at-alice-/);
+      expect(fake.refreshes).toHaveLength(1);
+    });
+
+    it("waits on when nothing is remembered", async () => {
+      const { fake, transport } = server();
+      fake.answer = never;
+      const session = new Session(transport, memoryStore());
+      // Kept when the page opened; another tab signed the account out while this one waited.
+      let kept: { me: Me; sessionId: string } | undefined = {
+        me: tokens("alice").me as Me,
+        sessionId: "s1",
+      };
+      const resumed = session.restore(async () => kept);
+      await vi.advanceTimersByTimeAsync(1_000);
+      kept = undefined;
+      await vi.advanceTimersByTimeAsync(LIMIT - 1_001);
+      expect(session.state.status).toBe("unknown");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await resumed).toBe(false);
+      expect(session.state).toEqual({ status: "signedOut", resumable: true });
+    });
+
     it("in one tab does not keep another from refreshing with the cookie they share", async () => {
       // The server: a rotation whose answer the first tab never gets, repeated for the second.
       let cookie = "rt-1";

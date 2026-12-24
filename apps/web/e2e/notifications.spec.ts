@@ -311,10 +311,10 @@ test("a toast whose opening code cannot load says so, stays, and opens when tapp
   request,
   me,
 }) => {
+  // What opens a notification fails to arrive, neither ahead nor when it is tapped.
+  const letThrough = await failToLoadPart(page, "notifications", "inbox-actions.ts");
   await page.goto("/me");
   await live(page);
-  // What opens a notification fails to arrive, as when the connection drops right as it is tapped.
-  const letThrough = await failToLoadPart(page, "notifications", "inbox-actions.ts");
   const haru = await friendRequestFrom(request, "haru", me);
 
   const toast = toasts(page).filter({ hasText: "haruさんからともだちリクエストが届いたよ" });

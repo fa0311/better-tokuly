@@ -3,11 +3,11 @@
  * Tokuly service worker, built by vite-plugin-pwa (injectManifest) on Workbox.
  *
  *   1. Lifecycle             a new version waits until the person says "update"
- *   2. Offline               Workbox routes for static files, the offline page for navigations
+ *   2. Offline               Workbox routes for static files, the app or the offline page for navigations
  *   3. Push                  show the notification the server sent
  *   4. Notification click    focus or open the app at the notification's path
  *   5. Subscription change   tell open pages to register the new subscription
- *   6. Messages from pages   update now, clear the offline data
+ *   6. Messages from pages   update now, keep the app for offline, clear the offline data
  *   7. Share target          keep what another app shared for the page that follows
  *
  * Messages to pages (received on `navigator.serviceWorker`):
@@ -16,6 +16,7 @@
  *
  * Messages from pages (`postMessage` on the worker; `workbox-window` on the page):
  *   { type: "SKIP_WAITING" }                 sent to a waiting worker: take over now
+ *   { type: "tokuly:keep-app", ...KeepApp }  answered through the message port with { ok }
  *   { type: "tokuly:clear-offline-data" }    answered through the message port with { ok }
  */
 import { ExpirationPlugin } from "workbox-expiration";
@@ -23,6 +24,7 @@ import * as navigationPreload from "workbox-navigation-preload";
 import { registerRoute } from "workbox-routing";
 import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from "workbox-strategies";
 import { SHARE_IN_PATH, SHARED_CACHE, stashShared } from "../src/lib/shared-in";
+import { type KeepApp, keepApp, keptApp, opensKept } from "./app-shell";
 import { fresh, keepFor, stamped, storable } from "./policy";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -98,6 +100,8 @@ function bypassWorker(event: RoutingInstallEvent): void {
  *   tokuly-shell    /offline.html, stored when the worker installs if it can be
  *                   fetched then (installing never waits on it), and again
  *                   after a page load once the stored copy is a day old
+ *   tokuly-app      the document of a signed-in page, with nothing of anybody in it, and what
+ *                   opens without a connection from it (`app-shell.ts`)
  *   tokuly-assets   /assets/*: the app's scripts, styles and fonts. Their names
  *                   carry a content hash, so a stored file never goes stale:
  *                   cache first, for 45 days.
@@ -107,20 +111,26 @@ function bypassWorker(event: RoutingInstallEvent): void {
  * Only complete answers of this origin itself are kept (`policy.ts`). A copy
  * past its age is fetched again, and still answers when that fails.
  *
- * Navigations go to the network (with navigation preload); `/offline.html`
- * answers when it cannot be reached. Everything else is not touched at all:
+ * Navigations go to the network (with navigation preload). When it cannot be
+ * reached, or says nothing for `ANSWER_WAIT_MS`, the kept app answers for the
+ * pages that show what this browser kept of the account; for the others, and
+ * where no account is kept, `/offline.html` does once it failed. Everything else is not touched at all:
  * `/api/`, `/media/`, `/tiles/` and `/rt/`, other origins, anything that is not
  * a GET (Workbox routes match GET only), signed or partial requests, and every
- * path that is not listed above. What a build needs is learned as it is used.
+ * path that is not listed above. What a build needs is learned as it is used, and what a page
+ * loaded before the worker ran it says when it asks for the app to be kept.
  *
  * Cache names start with `tokuly-` (the app's "clear offline data" relies on
  * it); bump a version when what is stored changes shape.
  */
 const OFFLINE_URL = "/offline.html";
 const SHELL_CACHE = "tokuly-shell-v1";
+const APP_CACHE = "tokuly-app-v1";
 const ASSETS_CACHE = "tokuly-assets-v1";
 const MAP_CACHE = "tokuly-map-v1";
 const DAY_MS = 24 * 60 * 60_000;
+/** On a connection that brings nothing (a train), the kept app opens after this. */
+const ANSWER_WAIT_MS = 4_000;
 
 /** Paths the worker never answers, not even for a navigation: they carry credentials or people's uploads. */
 const UNTOUCHED = ["/api/", "/media/", "/tiles/", "/rt/"];
@@ -167,12 +177,24 @@ registerRoute(
   new NetworkOnly(),
 );
 
-/** A page load: always from the network, so nobody is served an old app; the offline page when there is none. */
-const pageLoad = new NetworkOnly({ plugins: [{ handlerDidError: storedOfflinePage }] });
+/** A page load: from the network whenever it answers, so nobody is served an old app. */
+const pageLoad = new NetworkOnly();
 registerRoute(
   ({ request, url }) => request.mode === "navigate" && sameOrigin(url),
   async (options) => {
-    const response = await pageLoad.handle(options);
+    const { pathname } = options.url;
+    const kept = async () => {
+      if (pathname !== "/" && !opensKept(pathname)) return undefined;
+      const app = await keptApp(await caches.open(APP_CACHE), self.location.origin);
+      // The front page sends whoever is signed in to the map, which its own code would do.
+      return app && pathname === "/" ? Response.redirect("/map") : app;
+    };
+    const answer = pageLoad.handle(options);
+    const late = new Promise((resolve) => setTimeout(resolve, ANSWER_WAIT_MS));
+    const response = await Promise.race([
+      answer,
+      late.then(kept).then((app) => app ?? answer),
+    ]).catch(async () => (await kept()) ?? storedOfflinePage());
     // Catches up when the offline page could not be stored at install time, or is a day old.
     options.event.waitUntil(storeOfflinePage(options.event).catch(() => {}));
     return response;
@@ -191,8 +213,8 @@ registerRoute(
     matchOptions: SAME_FILE,
     plugins: [
       keepFor(45 * DAY_MS, () => caches.open(ASSETS_CACHE), self.location.origin, SAME_FILE),
-      // A visit uses around a hundred of a build's files (most are font slices); this holds a few builds.
-      new ExpirationPlugin({ maxEntries: 500 }),
+      // What a build's tabs load is around 700 files (6 MB); this holds two builds.
+      new ExpirationPlugin({ maxEntries: 1_500 }),
     ],
   }),
 );
@@ -225,7 +247,7 @@ function bareOfflinePage(): Response {
 
 /** Caches of earlier versions of this worker (the hand-written one's shell cache among them). */
 async function dropForeignCaches(): Promise<void> {
-  const known = [SHELL_CACHE, ASSETS_CACHE, MAP_CACHE, SHARED_CACHE];
+  const known = [SHELL_CACHE, APP_CACHE, ASSETS_CACHE, MAP_CACHE, SHARED_CACHE];
   const names = await caches.keys();
   await Promise.all(
     names
@@ -233,6 +255,14 @@ async function dropForeignCaches(): Promise<void> {
       .map((name) => caches.delete(name)),
   );
 }
+
+const keepAppFor = async (page: KeepApp) =>
+  keepApp(page, {
+    documents: await caches.open(APP_CACHE),
+    assets: await caches.open(ASSETS_CACHE),
+    origin: self.location.origin,
+    fetch: (request) => fetch(request),
+  });
 
 /** Forgets everything stored for offline use, then stores the offline page again. */
 async function clearOfflineData(event: ExtendableEvent): Promise<void> {
@@ -372,15 +402,22 @@ self.addEventListener("message", (event) => {
   if (type === "SKIP_WAITING") {
     // The person tapped "update": activate now; every open page gets `controllerchange`.
     event.waitUntil(self.skipWaiting());
-  } else if (type === "tokuly:clear-offline-data") {
-    const reply = (ok: boolean) => event.ports[0]?.postMessage({ ok });
-    event.waitUntil(
-      clearOfflineData(event).then(
-        () => reply(true),
-        () => reply(false),
-      ),
-    );
+    return;
   }
+  const work =
+    type === "tokuly:keep-app"
+      ? keepAppFor(event.data as KeepApp)
+      : type === "tokuly:clear-offline-data"
+        ? clearOfflineData(event)
+        : undefined;
+  if (!work) return;
+  const reply = (ok: boolean) => event.ports[0]?.postMessage({ ok });
+  event.waitUntil(
+    work.then(
+      () => reply(true),
+      () => reply(false),
+    ),
+  );
 });
 
 // ── 7. Share target ─────────────────────────────────────────────────

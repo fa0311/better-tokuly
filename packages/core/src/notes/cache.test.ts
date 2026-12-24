@@ -121,7 +121,10 @@ describe("forgetting a person in the timelines", () => {
     const look = lookForNewEntries(
       queryClient,
       home,
-      async () => ({ entries: [entry("new", "me"), entry("mine", "me")], nextCursor: "" }),
+      async () => ({
+        entries: [entry("new", "me"), entry("mine", "me"), entry("theirs", "ex")],
+        nextCursor: "",
+      }),
       () => false,
     );
     await look;

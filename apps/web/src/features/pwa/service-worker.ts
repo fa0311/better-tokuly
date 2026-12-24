@@ -1,6 +1,7 @@
 import type { Workbox } from "workbox-window";
 import { create } from "zustand";
 import { loadModule } from "#/lib/load-module";
+import { forgetKept } from "#/stores/session";
 
 /**
  * The page's side of the service worker (`sw/sw.ts`), through `workbox-window`:
@@ -186,12 +187,47 @@ async function ask(worker: ServiceWorker, message: { type: string }, timeoutMs =
   return answer?.ok === true;
 }
 
+/** The page itself comes first. */
+const KEEP_APP_AFTER_MS = 5_000;
+
 /**
- * Forgets everything the worker stored for offline use. The worker does it
- * (its precached offline page stays); without one, its caches are removed
- * from here.
+ * Has the worker keep the app as this page runs it, so that it opens without a connection
+ * (`sw/app-shell.ts`), once the page has settled; again in another language. Not on a connection
+ * that saves data. Returns what calls it off.
+ */
+export function keepAppForOffline(language: string): () => void {
+  // The default room (250) is less than what a page loads.
+  performance.setResourceTimingBufferSize(3_000);
+  const { connection } = navigator as { connection?: { saveData?: boolean } };
+  if (connection?.saveData) return () => {};
+  const timer = setTimeout(() => {
+    const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
+    const worker = registration?.active;
+    if (!worker || !entry) return;
+    const assets = performance
+      .getEntriesByType("resource")
+      .map(({ name }) => new URL(name))
+      .filter(({ origin, pathname }) => origin === location.origin && BUILT_FILE.test(pathname))
+      .map(({ pathname }) => pathname);
+    const message = {
+      type: "tokuly:keep-app",
+      entry: new URL(entry).pathname,
+      language,
+      assets: [...new Set(assets)],
+    };
+    void ask(worker, message);
+  }, KEEP_APP_AFTER_MS);
+  return () => clearTimeout(timer);
+}
+const BUILT_FILE = /^\/assets\/.+-[\w-]{8,}\.[a-z0-9]+$/i;
+
+/**
+ * Forgets everything kept for offline use: the account's last lists, which are kept again from the
+ * next start, and what the worker stored. The worker does that itself (its offline page stays);
+ * without one, its caches are removed from here.
  */
 export async function clearOfflineData(): Promise<void> {
+  await forgetKept();
   const worker = registration?.active;
   if (worker && (await ask(worker, { type: "tokuly:clear-offline-data" }))) return;
   if (typeof caches === "undefined") return;

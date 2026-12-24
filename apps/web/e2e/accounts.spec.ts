@@ -67,6 +67,8 @@ test("signing out of one account offers the others on the sign-in screen", async
   // Sign the active (second) account out from the settings.
   await page.goto("/settings");
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
+  // Leaving before the server has heard of the sign-out would call the request off.
+  await page.waitForURL(/\/(login)?(\?.*)?$/);
   await page.goto("/login", { waitUntil: "networkidle" });
   const offered = page.getByRole("region", { name: "この端末のアカウントで続ける" });
   await expect(offered).toContainText(`@${me.handle}`);

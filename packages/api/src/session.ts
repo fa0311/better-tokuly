@@ -63,6 +63,13 @@ const REFRESH_WAIT_MS = 10_000;
  */
 const REFRESH_LIMIT_MS = 30_000;
 
+/**
+ * How long a start waits for the server before it shows the account the app remembers. Shorter than
+ * a call waits: on a connection that brings nothing the app opens with what it kept, and the answer
+ * still counts when it comes.
+ */
+const REMEMBERED_WAIT_MS = 3_000;
+
 /** A timer this late did not run on time: the device slept, or the app was in the background. */
 const SLEPT_MS = 2_000;
 
@@ -282,22 +289,61 @@ export class Session {
    * on like one that cannot be reached: signed out here (`resumable`), the
    * refresh token kept, so the person gets a screen and the next start resumes.
    *
-   * `remembered`: with it, a start the server could not answer (no network, or
-   * limited for too long) is signed in as that account all the same, without
-   * a token: the app shows what it kept of it, nothing is sent in its name,
-   * and the first request once the server answers refreshes. A refresh the
+   * `remembered`: with it, a start the server did not answer (no network, not
+   * within `REMEMBERED_WAIT_MS`, or limited) is signed in as that account all
+   * the same, without a token: the app shows what it kept of it, nothing is
+   * sent in its name, and the first request once the server answers refreshes. A refresh the
    * server refuses signs it out then; one that comes back as anybody else
    * makes the session stale, as always. A refresh token the server refused
-   * now is never resumed this way.
+   * now is never resumed this way. A function is asked for it only then: another
+   * tab may have signed the account out while this one waited.
    */
-  restore(remembered?: RememberedAccount): Promise<boolean> {
+  restore(
+    remembered?: RememberedAccount | (() => Promise<RememberedAccount | undefined>),
+  ): Promise<boolean> {
     this.restoring ??= this.doRestore(remembered).finally(() => {
       this.restoring = null;
     });
     return this.restoring;
   }
 
-  private async doRestore(remembered?: RememberedAccount): Promise<boolean> {
+  private async doRestore(
+    remembered?: RememberedAccount | (() => Promise<RememberedAccount | undefined>),
+  ): Promise<boolean> {
+    const asked = this.resume();
+    if (!remembered) return this.settle(await asked);
+    let cancel = () => {};
+    const tooLong = new Promise<undefined>((resolve) => {
+      cancel = after(REMEMBERED_WAIT_MS, () => resolve(undefined));
+    });
+    const answer = await Promise.race([asked, tooLong]);
+    cancel();
+    // An answer that settled the session, whichever way, needs nobody remembered.
+    if (answer === true || this.current.status !== "unknown") return answer === true;
+    const recall = typeof remembered === "function" ? remembered : async () => remembered;
+    const account = answer === false ? undefined : await recall();
+    if (!account) return this.settle(await asked);
+    // The server may have answered while it was read.
+    const { state } = this;
+    if (state.status !== "unknown") return state.status === "signedIn";
+    this.setState({ status: "signedIn", me: account.me, sessionId: account.sessionId });
+    return false;
+  }
+
+  /** Settles a start without a remembered account as `refreshed` says. */
+  private settle(refreshed: Refreshed): boolean {
+    // Still unknown: the server did not say no (a refusal signed out already).
+    if (refreshed !== true && this.current.status === "unknown")
+      // Refused, but for another reason (suspended): there is nothing to resume.
+      this.setState({
+        status: "signedOut",
+        ...(typeof refreshed === "object" && { resumable: true }),
+      });
+    return refreshed === true;
+  }
+
+  /** Asks the server for the session, again after each wait it names, for `RATE_LIMIT_WAIT_MS.inAll` at most. */
+  private async resume(): Promise<Refreshed> {
     let refreshed = await this.refreshOnce();
     let waitedMs = 0;
     while (
@@ -313,16 +359,7 @@ export class Session {
       if (this.current !== before) return this.current.status === "signedIn";
       refreshed = await this.refreshOnce();
     }
-    const resumed = refreshed === true;
-    // Still unknown: the server did not say no (a refusal signed out above).
-    if (!resumed && this.current.status === "unknown")
-      this.setState(
-        remembered
-          ? { status: "signedIn", me: remembered.me, sessionId: remembered.sessionId }
-          : // Refused, but for another reason (suspended): there is nothing to resume.
-            { status: "signedOut", ...(typeof refreshed === "object" && { resumable: true }) },
-      );
-    return resumed;
+    return refreshed;
   }
 
   /**

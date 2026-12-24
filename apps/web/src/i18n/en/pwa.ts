@@ -102,6 +102,8 @@ export default {
       unsupported: "Not supported",
       readyHint:
         "Lose your connection and a waiting screen takes over, then brings you back by itself.",
+      appHint:
+        "Without a connection, the chats, map and notes you last saw still open, and they update by themselves once you're back.",
       preparingHint: "Almost ready.",
       unsupportedHint: "Without a connection, this browser shows its own error page.",
     },
@@ -149,7 +151,7 @@ export default {
     clear: "Clear offline data",
     clearTitle: "Clear offline data?",
     clearBody:
-      "This removes the files saved to open faster and frees up space. Your account and messages stay. Only the next start may take a little longer.",
+      "This removes the files saved to open faster and this device's copy of your last chats, map and notes, and frees up space. Your account and messages stay. Until you next open Tokuly with a connection, nothing shows offline.",
     clearConfirm: "Clear",
     cleared: "Offline data cleared!",
     clearFailed: "That didn't work… try again",

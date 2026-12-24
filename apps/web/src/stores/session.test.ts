@@ -25,6 +25,12 @@ const fake = vi.hoisted(() => {
 vi.mock("#/lib/api", () => ({ api: () => ({ session: fake.session }) }));
 const forget = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("#/seams/sign-out", () => ({ forgetSignedOutAccount: forget }));
+const kept = vi.hoisted(() => ({
+  rememberedAccount: async () => undefined,
+  rememberAccount: vi.fn(async () => {}),
+  forgetAccount: vi.fn(async () => {}),
+}));
+vi.mock("./kept", () => kept);
 const stored = new Map<string, string>([["tokuly.signedIn", "1"]]);
 vi.stubGlobal("window", {
   addEventListener: () => {},
@@ -63,6 +69,19 @@ describe("the session store", () => {
     fake.become({ status: "signedOut" });
     expect(forget).toHaveBeenCalledOnce();
     expect(stored.has("tokuly.signedIn")).toBe(false);
+  });
+
+  it("keeps the account while it is signed in, and nothing of it after", async () => {
+    startSession();
+    fake.become({ status: "signedOut" });
+    fake.become(signedIn);
+    await vi.waitFor(() => expect(kept.rememberAccount).toHaveBeenLastCalledWith(signedIn, true));
+    // A refresh: the account is not entered again.
+    fake.become({ ...signedIn });
+    await vi.waitFor(() => expect(kept.rememberAccount).toHaveBeenLastCalledWith(signedIn, false));
+    kept.forgetAccount.mockClear();
+    await signOut();
+    expect(kept.forgetAccount).toHaveBeenCalledOnce();
   });
 
   it("signs out only once nothing of the account is left: the next screen comes after it", async () => {

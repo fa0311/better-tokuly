@@ -5,6 +5,7 @@ import {
   type LiveLocations,
   NO_LOCATIONS,
   type OwnPosition,
+  withKeptPins,
   withLocation,
   withoutFriend,
   withPresence,
@@ -18,6 +19,8 @@ interface LocationsStore extends LiveLocations {
   own: OwnPosition | null;
   /** Why the own position is unavailable, if it is. */
   ownError: "denied" | "unavailable" | null;
+  /** The pins this browser kept from the last visit, until this one hears of each friend. */
+  showKept(pins: geo.FriendLocation[]): void;
   /** Notes that a snapshot is asked for; returns the ticket its answer is applied with. */
   askSnapshot(): number;
   setSnapshot(snapshot: geo.ListFriendLocationsResponse, ticket: number): void;
@@ -35,6 +38,7 @@ export const useLocations = create<LocationsStore>((set, get) => ({
   ...NO_LOCATIONS,
   own: null,
   ownError: null,
+  showKept: (pins) => set((state) => withKeptPins(state, pins)),
   askSnapshot: () => {
     set(askedForSnapshot);
     return get().asked;

@@ -662,14 +662,14 @@ test("a message edited or unsent while its page was on its way shows as it is no
   await line.drop();
   const meeting = await sendText(request, friend, conversationId, "集合は駅前で");
   const oops = await sendText(request, friend, conversationId, "ごめん今のなし");
-  const newer = await holdAnswer(
+  const newest = await holdAnswer(
     page,
     `${MESSAGES}/ListMessages`,
-    (body) => fromBinary(chat.ListMessagesRequestSchema, body).position.case === "after",
+    (body) => fromBinary(chat.ListMessagesRequestSchema, body).position.case === undefined,
   );
   line.reconnect();
-  // The page is read on the Welcome, with both messages as they were…
-  await newer.asked;
+  // The newest page is read on the Welcome, with both messages as they were…
+  await newest.asked;
   // …and one is edited, the other unsent, before it arrives.
   await rpc(
     request,
@@ -682,7 +682,7 @@ test("a message edited or unsent while its page was on its way shows as it is no
   await rpc(request, `${MESSAGES}/AddReaction`, { messageId: question.id, emoji: "👍" }, friend);
   await expect(bubble(page, "あした空いてる？").getByTestId("reactions")).toContainText("👍");
 
-  newer.release();
+  newest.release();
   await expect(bubble(page, "集合は改札で！")).toContainText("編集済み");
   await expect(
     page.getByTestId("message").filter({ hasText: "メッセージの送信を取り消したよ" }),
@@ -1894,15 +1894,17 @@ for (const blocked of [false, true])
     await page.goto("/settings");
     // What this page holds in memory: it goes with the page when the cleanup of it cannot load.
     await page.evaluate(() => Object.assign(window, { heldInMemory: true }));
+    // The page that starts anew asks whether somebody is signed in; its "nobody" puts the session
+    // cookie away, so the next person signs in after it.
+    const nobody = blocked
+      ? page.waitForResponse("**/tokuly.identity.v1.AuthService/RefreshToken")
+      : undefined;
     await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
     await expect(page).toHaveURL(/\/$/);
     expect(
       await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("draft"))),
     ).toEqual([]);
     if (letThrough) {
-      // The page that starts anew asks whether somebody is signed in; its "nobody" puts the session
-      // cookie away, so the next person signs in after it.
-      const nobody = page.waitForResponse("**/tokuly.identity.v1.AuthService/RefreshToken");
       await letThrough();
       await expect.poll(() => page.evaluate(() => "heldInMemory" in window)).toBe(false);
       await nobody;

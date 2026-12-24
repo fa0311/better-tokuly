@@ -1,6 +1,7 @@
 import type { identity, SessionState } from "@tokuly/api";
 import { create } from "zustand";
 import { api } from "#/lib/api";
+import { loadNow } from "#/lib/load-module";
 import { forgetSignedOutAccount } from "#/seams/sign-out";
 
 interface SessionStore {
@@ -31,6 +32,39 @@ let started = false;
 let forgetting: Promise<void> = Promise.resolve();
 
 /**
+ * What this browser keeps of the account signed in (`./kept`). It loads while the session is being
+ * restored: no first page waits for it.
+ */
+export const loadKept = () => loadNow(() => import("./kept"));
+
+/** A signed-out page is up by then. */
+const FORGET_AFTER_MS = 3_000;
+
+/** How long the next screen waits for the removal of what was kept. */
+const FORGET_WAIT_MS = 2_000;
+
+/**
+ * Removes what this browser kept of the account (of `sessionId` only when given). Where the code
+ * for it does not load or the storage refuses, the whole database goes.
+ */
+export function forgetKept(sessionId?: string): Promise<void> {
+  const removed = loadKept()
+    .then((kept) => kept.forgetAccount(sessionId))
+    .catch(() => {
+      if (typeof indexedDB !== "undefined") indexedDB.deleteDatabase("tokuly-kept");
+    });
+  const late = new Promise<void>((resolve) => setTimeout(resolve, FORGET_WAIT_MS));
+  return Promise.race([removed, late]);
+}
+
+/** A start that finds nobody signed in: nothing may be left here of whoever was, whatever ended it. */
+function forgetWhenIdle(): void {
+  setTimeout(() => {
+    if (useSessionStore.getState().state.status === "signedOut") void forgetKept();
+  }, FORGET_AFTER_MS);
+}
+
+/**
  * Says that this browser has a session again, before a reload that must
  * resume it (another account on this device became the active one).
  */
@@ -46,11 +80,20 @@ let announcing = false;
 /**
  * Starts this tab over as whoever is active now. Nothing of the previous
  * account (cached lists, realtime subscriptions, an open screen) may go on
- * acting under the new one.
+ * acting under the new one, and the start that follows remembers nobody.
  */
 function reloadAsActiveAccount(): void {
+  const { state } = useSessionStore.getState();
   window.localStorage.setItem(SESSION_HINT_KEY, "1");
-  window.location.reload();
+  void forgetKept(state.status === "signedIn" ? state.sessionId : undefined).then(() => {
+    if (!movingOn) window.location.reload();
+  });
+}
+
+/** This page is about to open another one as the next account (`enterAccount`): no reload may win over that. */
+let movingOn = false;
+export function moveOn(): void {
+  movingOn = true;
 }
 
 /**
@@ -112,15 +155,35 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
     // the next load asks again.
     else if (state.status === "signedOut" && !state.resumable)
       window.localStorage.removeItem(SESSION_HINT_KEY);
+    if (state.status === "signedIn")
+      loadKept().then(
+        (kept) => kept.rememberAccount(state, previous.status !== "signedIn"),
+        () => {},
+      );
     // Only an account that was signed in leaves: an offline start, signed out with its session
     // kept, keeps its drafts.
     if (previous.status === "signedIn" && state.status === "signedOut")
-      forgetting = forgetSignedOutAccount().catch((error) =>
-        console.error("sign-out: the cleanup could not run", error),
-      );
+      forgetting = Promise.all([
+        forgetKept(),
+        forgetSignedOutAccount().catch((error) =>
+          console.error("sign-out: the cleanup could not run", error),
+        ),
+      ]).then(() => {});
+    // Refused at the start: the session ended while this browser was away.
+    else if (state.status === "signedOut" && !state.resumable) forgetWhenIdle();
   });
-  if (handedOff || window.localStorage.getItem(SESSION_HINT_KEY)) void session.restore();
-  else session.assumeSignedOut();
+  // The hand-off may have brought another account than the one kept here: the server says who.
+  if (handedOff) void session.restore();
+  else if (window.localStorage.getItem(SESSION_HINT_KEY)) {
+    const loading = loadKept();
+    // Read only once it is needed: by then another tab may have signed the account out.
+    void session.restore(() =>
+      loading.then(
+        (kept) => kept.rememberedAccount(),
+        () => undefined,
+      ),
+    );
+  } else session.assumeSignedOut();
 }
 
 /** The signed-in account, or `null` while unknown / signed out. */

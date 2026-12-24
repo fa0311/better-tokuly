@@ -25,7 +25,7 @@ export function DeviceAccountsOnLogin({ to }: { to?: string }) {
       authClient().switchAccount({ sessionId, totpCode: asking === sessionId ? code : "" }),
     onSuccess: (response, sessionId) => {
       if (response.mfaRequired) setAsking(sessionId);
-      else enterAccount(to);
+      else return enterAccount(to);
     },
     onError: (e) => setError(errorMessage(e, { namespace: "accounts" })),
   });

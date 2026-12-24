@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import type { geo } from "@tokuly/api";
 import { friendsTold, mapKeys } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
@@ -21,12 +22,23 @@ export function useFriendPositionsHousekeeping(): void {
   const myId = useMe()?.user?.id;
   useEffect(() => {
     const client = realtime();
+    // Where friends were last seen is kept with the account's lists (`mapKeys.lastPins`): shown
+    // until the first snapshot answers, and at all without a connection. What the map holds is
+    // written back as it changes, so someone who left it is out of the next copy.
+    const kept = queryClient.getQueryData<geo.FriendLocation[]>(mapKeys.lastPins);
+    if (kept?.length) useLocations.getState().showKept(kept);
+    const offPins = useLocations.subscribe((state, before) => {
+      if (state.friends !== before.friends)
+        queryClient.setQueryData(mapKeys.lastPins, Object.values(state.friends));
+    });
     const offFrame = client.onFrame((frame) =>
       friendsTold(queryClient, useLocations.getState(), frame),
     );
     const offWelcome = rereadOnWelcome(queryClient, client, [mapKeys.positions]);
     client.start();
     return () => {
+      // Before the store is emptied: an empty map is not what was last seen.
+      offPins();
       offFrame();
       offWelcome();
       useLocations.getState().clear();

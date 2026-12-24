@@ -57,7 +57,20 @@ const PRIMARY: {
   badge: item.badge,
 }));
 
-const PRIMARY_PATHS = PRIMARY.map((item) => item.to);
+/**
+ * Loaded ahead, in this order: what opens without a connection (`sw/app-shell.ts`: the first tabs,
+ * a conversation and the notices), then the other tabs.
+ */
+const AHEAD_PATHS = [
+  ...new Set([
+    "/map",
+    "/chat",
+    "/chat/_",
+    "/notes",
+    "/notifications",
+    ...PRIMARY.map(({ to }) => to),
+  ]),
+];
 /** The map's code is about 1 MB: fetched ahead only where data is likely free. */
 const HEAVY_PATHS = ["/map"];
 
@@ -92,7 +105,7 @@ function EmbeddedShell({ children }: { children: ReactNode }) {
 function Shell({ children }: { children: ReactNode }) {
   const current = useRouterState({ select: (state) => primaryNavOf(state.location.pathname) });
   // The tabs are a tap away: their code is there before the first tap.
-  usePreloadWhenIdle(PRIMARY_PATHS, HEAVY_PATHS);
+  usePreloadWhenIdle(AHEAD_PATHS, HEAVY_PATHS);
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-bg">
       <Rail current={current} />

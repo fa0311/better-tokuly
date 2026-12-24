@@ -28,7 +28,10 @@ export const KEPT_MESSAGES = 60;
 export const KEPT_GC_MS = 24 * 60 * 60 * 1000;
 
 /** Changes to what is kept, or to how it is written, change this: older copies are dropped. */
-export const KEPT_VERSION = "2";
+export const KEPT_VERSION = "3";
+
+/** Restored, this list is not read again whole: it looks for what is new and refreshes what it shows (`lookForNewEntries`). */
+export const looksForNewItself = (key: QueryKey): boolean => startsWith(key, "notes", "timeline");
 
 const startsWith = (key: QueryKey, ...prefix: unknown[]) =>
   prefix.every((part, index) => key[index] === part);
@@ -128,13 +131,18 @@ function shortened(query: Kept): Kept {
   }
   if (isTimeline(query.queryKey) && Array.isArray(data.messages)) {
     if (data.messages.length <= KEPT_MESSAGES) return query;
-    // The cursor to older messages pointed before the ones dropped: the window is read again
-    // from its newest page when it is opened, which is what a restored window does anyway.
+    // The cursor to older messages pointed before the ones dropped, so it goes: the window gets
+    // another when it is read again (`MessagePager.first`), and pages back from there.
     return {
       ...query,
       state: {
         ...query.state,
-        data: { ...data, messages: data.messages.slice(-KEPT_MESSAGES), hasOlder: true },
+        data: {
+          ...data,
+          messages: data.messages.slice(-KEPT_MESSAGES),
+          olderCursor: "",
+          hasOlder: true,
+        },
       },
     };
   }

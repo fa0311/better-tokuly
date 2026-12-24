@@ -272,6 +272,12 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("Sonner", "sonner", "https://sonner.emilkowal.ski/", "MIT"),
         library("TanStack Form", "@tanstack/react-form", "https://tanstack.com/form", "MIT"),
         library("TanStack Query", "@tanstack/react-query", "https://tanstack.com/query", "MIT"),
+        library(
+          "TanStack Query Persist",
+          "@tanstack/query-persist-client-core",
+          "https://tanstack.com/query",
+          "MIT",
+        ),
         library("TanStack Query Core", "@tanstack/query-core", "https://tanstack.com/query", "MIT"),
         library("TanStack Router", "@tanstack/react-router", "https://tanstack.com/router", "MIT"),
         library("TanStack Start", "@tanstack/react-start", "https://tanstack.com/start", "MIT"),

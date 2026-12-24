@@ -128,6 +128,8 @@ export {
   leavesGap,
   type MessagePage,
   mergeMessage,
+  OPENS_BEHIND_MS,
+  opensBehind,
   type PendingState,
   type Row,
   reactionsAfter,
