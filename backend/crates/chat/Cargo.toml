@@ -52,5 +52,6 @@ tokuly-testkit.workspace = true
 tokuly-admin.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 axum.workspace = true
+schemars.workspace = true
 # The LiveKit room service stub speaks protobuf, as LiveKit does.
 prost.workspace = true

@@ -26,9 +26,11 @@ use async_trait::async_trait;
 use buffa::Enumeration as _;
 use rig_core::{
     message::ToolName,
-    tool::{DynamicTool, ToolErrorKind, ToolExecutionError, ToolOutput},
+    schemars::JsonSchema,
+    tool::{DynamicTool, ToolErrorKind, ToolExecutionError, ToolOutput, args_schema},
 };
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Map, Value};
 use tokuly_core::prelude::*;
 use tokuly_proto::chat::BotTool;
 
@@ -38,19 +40,65 @@ use crate::Chat;
 /// One tool of the bot: something of the asker's it can look up.
 #[async_trait]
 pub trait BotLookup: Send + Sync + 'static {
+    /// What the model asks with ([`NoArguments`]: nothing). The JSON Schema it is told, and what its call is read
+    /// into: a call that does not fit is told to the model and looks up nothing.
+    type Arguments: DeserializeOwned + JsonSchema + Send;
     /// The switch the asker turns on for it. Several tools may share one.
     fn leave(&self) -> BotTool;
     /// What the model calls it.
     fn name(&self) -> &'static str;
     /// What it gives and when to use it, for the model.
     fn description(&self) -> &'static str;
-    /// The JSON schema of its arguments.
-    fn parameters(&self) -> Value {
-        json!({ "type": "object", "properties": {} })
-    }
     /// Looks it up as `asker` may see it. `arguments` come from the model: whatever they hold, the
     /// answer is something `asker` could open themselves.
-    async fn look_up(&self, asker: Uuid, arguments: &Value) -> AppResult<Found>;
+    async fn look_up(&self, asker: Uuid, arguments: Self::Arguments) -> AppResult<Found>;
+}
+
+/// The arguments of a tool that is asked with nothing.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rig_core::schemars")]
+pub struct NoArguments {}
+
+/// A [`BotLookup`] whatever its arguments are.
+#[async_trait]
+pub(crate) trait AnyLookup: Send + Sync {
+    fn leave(&self) -> BotTool;
+    fn name(&self) -> &'static str;
+    fn description(&self) -> &'static str;
+    fn parameters(&self) -> Value;
+    async fn look_up(&self, asker: Uuid, arguments: Value) -> Result<Found, ToolExecutionError>;
+}
+
+#[async_trait]
+impl<L: BotLookup> AnyLookup for L {
+    fn leave(&self) -> BotTool {
+        BotLookup::leave(self)
+    }
+
+    fn name(&self) -> &'static str {
+        BotLookup::name(self)
+    }
+
+    fn description(&self) -> &'static str {
+        BotLookup::description(self)
+    }
+
+    fn parameters(&self) -> Value {
+        args_schema::<L::Arguments>()
+    }
+
+    async fn look_up(&self, asker: Uuid, arguments: Value) -> Result<Found, ToolExecutionError> {
+        let arguments = serde_json::from_value(arguments).map_err(|e| {
+            ToolExecutionError::new(ToolErrorKind::InvalidArgs, format!("the arguments do not fit: {e}"))
+        })?;
+        BotLookup::look_up(self, asker, arguments).await.map_err(|e| failed(BotLookup::name(self), &e))
+    }
+}
+
+/// What the model is told of a failure: no details.
+fn failed(tool: &str, error: &AppError) -> ToolExecutionError {
+    tracing::warn!(tool, %error, "the bot could not look something up");
+    ToolExecutionError::new(ToolErrorKind::Other, "this could not be looked up right now")
 }
 
 /// What a lookup found, before consent.
@@ -156,7 +204,7 @@ fn answer_of(found: Found, allowed: &MessageUse, shown: &mut HashSet<Uuid>) -> V
 /// A lookup at work for one question.
 #[derive(Clone)]
 struct Looking {
-    lookup: Arc<dyn BotLookup>,
+    lookup: Arc<dyn AnyLookup>,
     chat: Chat,
     asker: Uuid,
     /// Whose words and things the model was shown: the answer may repeat them, so it goes along
@@ -165,14 +213,15 @@ struct Looking {
 }
 
 impl Looking {
-    async fn answer(&self, arguments: &Value) -> AppResult<Value> {
+    async fn answer(&self, arguments: Value) -> Result<ToolOutput, ToolExecutionError> {
         let found = self.lookup.look_up(self.asker, arguments).await?;
         let people: Vec<Uuid> = found.things.iter().flat_map(Thing::people).collect();
-        let allowed = self.chat.ai_message_use_allowed(self.asker, people).await?;
+        let allowed =
+            self.chat.ai_message_use_allowed(self.asker, people).await.map_err(|e| failed(self.lookup.name(), &e))?;
         let mut shown = HashSet::new();
         let answer = answer_of(found, &allowed, &mut shown);
         self.shown.lock().unwrap_or_else(PoisonError::into_inner).extend(shown);
-        Ok(answer)
+        Ok(ToolOutput::text(answer.to_string()))
     }
 
     fn tool(self) -> AppResult<DynamicTool> {
@@ -180,16 +229,7 @@ impl Looking {
         let (description, parameters) = (self.lookup.description(), self.lookup.parameters());
         Ok(DynamicTool::new(name, description, parameters, move |arguments| {
             let looking = self.clone();
-            Box::pin(async move {
-                match looking.answer(&arguments).await {
-                    Ok(answer) => Ok(ToolOutput::text(answer.to_string())),
-                    Err(e) => {
-                        tracing::warn!(tool = looking.lookup.name(), error = %e, "the bot could not look something up");
-                        // What the model is told, without details.
-                        Err(ToolExecutionError::new(ToolErrorKind::Other, "this could not be looked up right now"))
-                    }
-                }
-            })
+            Box::pin(async move { looking.answer(arguments).await })
         }))
     }
 }
@@ -225,7 +265,7 @@ pub(crate) fn known_tool(tool: &buffa::EnumValue<BotTool>) -> AppResult<BotTool>
 
 impl Chat {
     /// Gives the bot a tool (see the module). Called while the server is put together.
-    pub fn add_bot_lookup(&self, lookup: Arc<dyn BotLookup>) {
+    pub fn add_bot_lookup(&self, lookup: Arc<impl BotLookup>) {
         self.bot_lookups.write().unwrap_or_else(PoisonError::into_inner).push(lookup);
     }
 
