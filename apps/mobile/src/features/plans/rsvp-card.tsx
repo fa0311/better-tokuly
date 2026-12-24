@@ -1,4 +1,5 @@
 import { plans } from "@tokuly/api";
+import { ANSWER_COMMENT_MAX } from "@tokuly/core/plans/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -98,7 +99,7 @@ export function RsvpCard({ plan }: { plan: plans.Plan }) {
             label={t("rsvp.comment")}
             placeholder={t("rsvp.commentPlaceholder")}
             value={text}
-            maxLength={140}
+            maxLength={ANSWER_COMMENT_MAX}
             editable={!closed}
             onChangeText={setComment}
           />

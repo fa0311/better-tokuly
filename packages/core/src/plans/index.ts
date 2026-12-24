@@ -40,7 +40,13 @@ export {
   otherChecklistKind,
   withMyChange,
 } from "./checklist";
-export { COUNTDOWN_PRESETS, countdownParts, tintIsLight, tintOf } from "./countdown";
+export {
+  COUNTDOWN_PRESETS,
+  countdownDayPast,
+  countdownParts,
+  tintIsLight,
+  tintOf,
+} from "./countdown";
 export {
   addDays,
   addMonths,
@@ -103,7 +109,6 @@ export {
   deadlineText,
   EMPTY_POLL_FORM,
   type PollFormValue,
-  pollFormProblem,
   pollFormSlots,
   slotDay,
   slotLabel,

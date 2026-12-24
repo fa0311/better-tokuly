@@ -2,31 +2,25 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   EMPTY_POLL_FORM,
   type PollFormValue,
-  pollFormProblem,
   rememberPoll,
   toCreatePollRequest,
 } from "@tokuly/core/plans";
+import { POLL_FIELD_OF_REASON } from "@tokuly/core/plans/rules";
 import { router } from "expo-router";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { Page } from "#/components/page";
-import { reasonText } from "#/lib/errors";
-import { asPollViewer, showPlanError } from "../actions";
+import { asPollViewer } from "../actions";
 import { usePlanZone } from "../data";
-import { PollForm } from "./poll-form";
+import { PollFields } from "./poll-form";
 
 /** `/plans/polls/new`: a date poll. Sent, it opens in place of the form. */
 export function PollNewScreen() {
   const { t } = useTranslation("plans");
   const zone = usePlanZone();
   const queryClient = useQueryClient();
-  const [value, setValue] = useState<PollFormValue>(EMPTY_POLL_FORM);
-  const [tried, setTried] = useState(false);
-  const problem = pollFormProblem(value, zone, Date.now());
-
   const create = useMutation({
-    mutationFn: () =>
+    mutationFn: (value: PollFormValue) =>
       asPollViewer((service) => service.createPoll(toCreatePollRequest(value, zone))),
     onSuccess: (response) => {
       const poll = response?.poll;
@@ -34,28 +28,26 @@ export function PollNewScreen() {
       rememberPoll(queryClient, poll);
       router.replace(`/plans/polls/${poll.shortId || poll.id}`);
     },
-    onError: showPlanError,
+  });
+  const form = useAppForm({
+    defaultValues: EMPTY_POLL_FORM,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await create.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, POLL_FIELD_OF_REASON, "plans");
+      }
+    },
   });
 
   return (
     <Page testID="poll-new">
-      <PollForm
-        value={value}
-        onChange={setValue}
-        problem={tried && problem ? (reasonText(problem, { namespace: "plans" }) ?? problem) : null}
-      />
-      <Button
-        testID="poll-create"
-        size="lg"
-        block
-        loading={create.isPending}
-        onPress={() => {
-          setTried(true);
-          if (!problem) create.mutate();
-        }}
-      >
-        {t("poll.create")}
-      </Button>
+      <form.AppForm>
+        <PollFields form={form} />
+        <form.SubmitButton testID="poll-create" size="lg" block>
+          {t("poll.create")}
+        </form.SubmitButton>
+      </form.AppForm>
     </Page>
   );
 }

@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, fromDate, plans, toMillis } from "@tokuly/api";
@@ -44,7 +45,7 @@ const aoi = () =>
     note: "カラオケ行きたい〜",
   });
 
-function server(start?: plans.FreeStatus, { fails = false } = {}) {
+function server(start?: plans.FreeStatus, { fails = false, refuses = "" } = {}) {
   const calls: string[] = [];
   sets.length = 0;
   let told = [user("aoi")];
@@ -79,6 +80,8 @@ function server(start?: plans.FreeStatus, { fails = false } = {}) {
     },
     setFreeStatus: async (request: plans.SetFreeStatusRequest) => {
       sets.push(request);
+      if (refuses)
+        throw new ConnectError("no", Code.InvalidArgument, { "x-tokuly-error": refuses });
       calls.push(`set:${request.window}:${request.audience}:${request.chosenUserIds.join(",")}`);
       mine = create(plans.FreeStatusSchema, {
         user: user("me"),
@@ -164,6 +167,21 @@ describe("ひま", () => {
     await act(() => fireEvent.press(screen.getByTestId("free-window-today")));
     expect(calls).toEqual([`set:${plans.FreeWindow.TODAY}:${plans.FreeAudience.CHOSEN}:aoi`]);
   });
+
+  it("keeps the sheet and what was typed when it is refused, and says why under its field", async () => {
+    server(undefined, { refuses: "NOTE_TOO_LONG" });
+    await strip();
+    await act(() => fireEvent.press(screen.getByTestId("free-set")));
+    await act(async () => fireEvent.changeText(await screen.findByTestId("free-note"), "カラオケ"));
+    await act(() => fireEvent.press(screen.getByTestId("free-window-now")));
+    expect(sets).toHaveLength(1);
+    expect(screen.getByRole("alert")).toBeOnTheScreen();
+    expect(screen.getByTestId("free-note").props.value).toBe("カラオケ");
+    // It is about the note: a change of it takes the words away.
+    await act(() => fireEvent.changeText(screen.getByTestId("free-note"), "カラ"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("starts from the audience of last time, and never opens on a wider one", async () => {
     server();
     await strip();

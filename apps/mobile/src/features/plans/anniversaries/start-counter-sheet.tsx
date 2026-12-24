@@ -1,22 +1,28 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common, plans } from "@tokuly/api";
 import { formatDay, planKeys, todayYmd } from "@tokuly/core/plans";
+import { STARTED_DAY_FIELD_OF_REASON, startedDayRule } from "@tokuly/core/plans/rules";
 import { ChevronRight, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { Pressable, Text, View } from "react-native";
+import { showRefusal, useAppForm } from "#/components/form";
 import { nameOf, UserFace, UserName } from "#/components/identity";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useTheme } from "#/lib/theme";
-import { asCountdownViewer, showPlanError } from "../actions";
+import { asCountdownViewer } from "../actions";
 import { usePlanZone } from "../data";
 import { DaySheet } from "../when-sheets";
 
-type Kind = "friendship" | "couple";
+const EMPTY = {
+  kind: "friendship" as "friendship" | "couple",
+  friend: undefined as common.UserSummary | undefined,
+  startDate: "",
+};
 
 /**
  * Starts a "days since" counter with a friend (it begins at once, for both),
@@ -29,20 +35,19 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
   const zone = usePlanZone();
   const today = todayYmd(zone);
   const queryClient = useQueryClient();
-  const [kind, setKind] = useState<Kind>("friendship");
-  const [friend, setFriend] = useState<common.UserSummary>();
-  const [startDate, setStartDate] = useState("");
   const [picking, setPicking] = useState<"friend" | "date" | null>(null);
 
   const start = useMutation({
-    mutationFn: () =>
-      asCountdownViewer(
+    mutationFn: ({ kind, friend, startDate }: typeof EMPTY) => {
+      const request = { userId: friend?.id ?? "", startDate };
+      return asCountdownViewer(
         async (service): Promise<{ anniversary?: plans.Anniversary }> =>
           kind === "couple"
-            ? service.inviteCouple({ userId: friend?.id ?? "", startDate })
-            : service.startFriendshipCounter({ userId: friend?.id ?? "", startDate }),
-      ),
-    onSuccess: (response) => {
+            ? service.inviteCouple(request)
+            : service.startFriendshipCounter(request),
+      );
+    },
+    onSuccess: (response, { kind, friend }) => {
       if (!response) return;
       void queryClient.invalidateQueries({ queryKey: planKeys.anniversaries });
       void queryClient.invalidateQueries({ queryKey: planKeys.calendars });
@@ -50,12 +55,23 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
       if (kind === "couple")
         toast.success(t("plans:anniv.invited", { name: nameOf({ user: friend }) }));
     },
-    onError: showPlanError,
   });
+  const form = useAppForm({
+    defaultValues: EMPTY,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await start.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, STARTED_DAY_FIELD_OF_REASON, "plans");
+      }
+    },
+  });
+  const { kind, friend, startDate } = useStore(form.store, (state) => state.values);
+  const hints = [t("plans:anniv.startHintFriend"), t("plans:anniv.startHintCouple")];
 
   return (
     <Sheet visible onClose={onClose} dismissible={!start.isPending} testID="counter-sheet">
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 px-2 pb-2">
+      <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
         <View className="gap-1">
           <Text className="text-lg font-black text-ink">{t("plans:anniv.newTitle")}</Text>
           <Text className="text-sm text-ink-soft">{t("plans:anniv.newLead")}</Text>
@@ -70,7 +86,7 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
                   testID={`counter-kind-${choice}`}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
-                  onPress={() => setKind(choice)}
+                  onPress={() => form.setFieldValue("kind", choice)}
                   className={`rounded-full px-4 py-2 ${selected ? "bg-brand" : "bg-surface-2"}`}
                 >
                   <Text className={`text-sm font-black ${selected ? "text-on-brand" : "text-ink"}`}>
@@ -109,46 +125,51 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
           </View>
           <ChevronRight size={16} color={colors["ink-faint"]} />
         </Pressable>
-        <Field label={t("plans:anniv.startDate")}>
-          <View className="flex-row items-center gap-2">
-            <Pressable
-              testID="counter-start-date"
-              accessibilityRole="button"
-              onPress={() => setPicking("date")}
-              className="min-h-12 flex-1 justify-center rounded-2xl border-2 border-line bg-surface px-4"
+        <form.AppField name="startDate" validators={{ onChange: startedDayRule(today) }}>
+          {(field) => (
+            <field.Field
+              namespace="plans"
+              label={t("plans:anniv.startDate")}
+              hint={hints[kind === "couple" ? 1 : 0]}
+              otherHints={hints}
             >
-              <Text className={`text-base font-bold ${startDate ? "text-ink" : "text-ink-faint"}`}>
-                {startDate ? formatDay(startDate, i18n.language, today) : t("mobile:plans.choose")}
-              </Text>
-            </Pressable>
-            {startDate !== "" && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t("mobile:plans.clearDay")}
-                onPress={() => setStartDate("")}
-                className="size-11 items-center justify-center rounded-full active:bg-surface-2"
-              >
-                <X size={18} color={colors["ink-soft"]} />
-              </Pressable>
-            )}
-          </View>
-          <Text className="px-1 text-xs text-ink-soft">
-            {kind === "couple"
-              ? t("plans:anniv.startHintCouple")
-              : t("plans:anniv.startHintFriend")}
-          </Text>
-        </Field>
-        <Button
-          testID="counter-start"
-          size="lg"
-          block
-          loading={start.isPending}
-          disabled={!friend}
-          onPress={() => start.mutate()}
-        >
-          {kind === "couple" ? t("plans:anniv.sendInvite") : t("plans:anniv.start")}
-        </Button>
-      </ScrollView>
+              {(_: string, change, wrong) => (
+                <View className="flex-row items-center gap-2">
+                  <Pressable
+                    testID="counter-start-date"
+                    accessibilityRole="button"
+                    onPress={() => setPicking("date")}
+                    className={`min-h-12 flex-1 justify-center rounded-2xl border-2 bg-surface px-4 ${wrong ? "border-danger" : "border-line"}`}
+                  >
+                    <Text
+                      className={`text-base font-bold ${startDate ? "text-ink" : "text-ink-faint"}`}
+                    >
+                      {startDate
+                        ? formatDay(startDate, i18n.language, today)
+                        : t("mobile:plans.choose")}
+                    </Text>
+                  </Pressable>
+                  {startDate !== "" && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t("mobile:plans.clearDay")}
+                      onPress={() => change("")}
+                      className="size-11 items-center justify-center rounded-full active:bg-surface-2"
+                    >
+                      <X size={18} color={colors["ink-soft"]} />
+                    </Pressable>
+                  )}
+                </View>
+              )}
+            </field.Field>
+          )}
+        </form.AppField>
+        <form.AppForm>
+          <form.SubmitButton testID="counter-start" size="lg" block disabled={!friend}>
+            {kind === "couple" ? t("plans:anniv.sendInvite") : t("plans:anniv.start")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
       <FriendPicker
         testID="counter-friend-picker"
         visible={picking === "friend"}
@@ -157,7 +178,7 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
         single
         confirmLabel={t("plans:picker.confirm")}
         onConfirm={(users) => {
-          setFriend(users[0]);
+          form.setFieldValue("friend", users[0]);
           setPicking(null);
         }}
         onClose={() => setPicking(null)}
@@ -172,7 +193,7 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
         zone={zone}
         confirmLabel={t("plans:picker.confirm")}
         // iOS reports every turn of the wheel; the picker closes on its own.
-        onChange={setStartDate}
+        onChange={(day) => form.setFieldValue("startDate", day)}
         onClose={() => setPicking(null)}
       />
     </Sheet>

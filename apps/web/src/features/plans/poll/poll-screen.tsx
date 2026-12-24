@@ -14,7 +14,10 @@ import {
   ANSWER_COMMENT_MAX,
   answerCommentRule,
   PLACE_NAME_MAX,
+  POLL_ANSWER_FIELD_OF_REASON,
   POLL_DESCRIPTION_MAX,
+  POLL_EDIT_FIELD_OF_REASON,
+  POLL_FINALIZE_FIELD_OF_REASON,
   POLL_TITLE_MAX,
   placeNameRule,
   pollDeadlineRule,
@@ -522,7 +525,7 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
         formApi.reset(value, { keepDefaultValues: true });
         toast.success(t("poll.answerSaved"));
       } catch (error) {
-        showRefusal(formApi, error, { COMMENT_TOO_LONG: "comment" }, "plans");
+        showRefusal(formApi, error, POLL_ANSWER_FIELD_OF_REASON, "plans");
       }
     },
   });
@@ -808,7 +811,7 @@ function FinalizeDialog({
         toast.success(t("poll.finalized"));
         if (plan) void navigate({ to: "/plans/$planId", params: { planId: plan.id } });
       } catch (error) {
-        showRefusal(formApi, error, { PLACE_INVALID: "place" }, "plans");
+        showRefusal(formApi, error, POLL_FINALIZE_FIELD_OF_REASON, "plans");
       }
     },
   });
@@ -883,14 +886,6 @@ function FinalizeDialog({
   );
 }
 
-/** Which field a refusal of an edited poll belongs under. */
-const EDIT_REFUSALS = {
-  TITLE_REQUIRED: "title",
-  TITLE_TOO_LONG: "title",
-  DESCRIPTION_TOO_LONG: "description",
-  DEADLINE_INVALID: "deadline",
-} as const;
-
 /** The creator's changes to an open poll: texts, deadline, the link, and the candidates. */
 function EditPollDialog({
   poll,
@@ -939,7 +934,7 @@ function EditPollDialog({
         onOpenChange(false);
         toast.success(t("poll.saved"));
       } catch (error) {
-        showRefusal(formApi, error, EDIT_REFUSALS, "plans");
+        showRefusal(formApi, error, POLL_EDIT_FIELD_OF_REASON, "plans");
       }
     },
   });

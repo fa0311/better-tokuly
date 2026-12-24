@@ -9,6 +9,7 @@ import {
   planKeys,
   todayYmd,
 } from "@tokuly/core/plans";
+import { ANNIVERSARY_TITLE_MAX } from "@tokuly/core/plans/rules";
 import { profileKeys } from "@tokuly/core/profile";
 import { localized } from "@tokuly/core/quest";
 import { router, Stack } from "expo-router";
@@ -278,7 +279,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                 label={t("plans:anniv.name")}
                 placeholder={anniversaryTitle(i18n, { ...anniversary, title: "" })}
                 value={titleText}
-                maxLength={40}
+                maxLength={ANNIVERSARY_TITLE_MAX}
                 onChangeText={setTitle}
               />
               {title !== null && title.trim() !== anniversary.title && (

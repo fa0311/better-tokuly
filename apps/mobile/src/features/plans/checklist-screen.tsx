@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import {
@@ -12,26 +13,30 @@ import {
   planKeys,
   withMyChange,
 } from "@tokuly/core/plans";
+import {
+  CHECKLIST_FIELD_OF_REASON,
+  CHECKLIST_TEXT_MAX,
+  checklistTextRule,
+} from "@tokuly/core/plans/rules";
 import { Check, Hand, MoreHorizontal, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
 import { LoadFailed, Page, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
-import { TextField } from "#/components/text-field";
+import { FieldRow } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { usePlan } from "./data";
 import { PlanMissing } from "./parts";
-
-const MAX_TEXT = 100;
 
 /**
  * 持ち物 and やること of a plan, as on the web: what to bring and what to do,
@@ -55,9 +60,8 @@ function Checklist({ plan }: { plan: plans.Plan }) {
   const myId = me?.user?.id ?? "";
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<ChecklistKindKey>("bring");
-  const [text, setText] = useState("");
   const [menuFor, setMenuFor] = useState<plans.ChecklistItem>();
-  const [editing, setEditing] = useState<{ item: plans.ChecklistItem; text: string }>();
+  const [editing, setEditing] = useState<plans.ChecklistItem>();
   const allowed = canWork(plan);
   const people = new Map(
     plan.participants.map((participant) => [participant.user?.id ?? "", participant.user]),
@@ -69,13 +73,14 @@ function Checklist({ plan }: { plan: plans.Plan }) {
       (current) =>
         current && { ...current, checklist: mergeChecklist(current.checklist, item, removedId) },
     );
+  const readAgain = () => void queryClient.invalidateQueries({ queryKey: planKeys.plan(plan.id) });
   const onError = (error: unknown) => {
     showPlanError(error);
-    void queryClient.invalidateQueries({ queryKey: planKeys.plan(plan.id) });
+    readAgain();
   };
 
   const add = useMutation({
-    mutationFn: () =>
+    mutationFn: (text: string) =>
       asViewer((service) =>
         service.addChecklistItem({
           planId: plan.id,
@@ -83,20 +88,26 @@ function Checklist({ plan }: { plan: plans.Plan }) {
           text: text.trim(),
         }),
       ),
-    onSuccess: (response) => {
-      if (!response) return;
-      patch(response.item);
-      setText("");
-    },
-    onError,
+    onSuccess: (response) => response && patch(response.item),
+    onError: readAgain,
   });
+  const form = useAppForm({
+    defaultValues: { text: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        if (await add.mutateAsync(value.text)) formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, CHECKLIST_FIELD_OF_REASON, "plans");
+      }
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.text.trim() !== "");
   const update = useMutation({
     mutationFn: ({
       item,
       ...change
     }: {
       item: plans.ChecklistItem;
-      text?: string;
       kind?: plans.ChecklistKind;
       claimed?: boolean;
       done?: boolean;
@@ -105,11 +116,7 @@ function Checklist({ plan }: { plan: plans.Plan }) {
       if (done !== undefined || claimed !== undefined)
         patch(withMyChange(item, { done, claimed }, myId));
     },
-    onSuccess: (response) => {
-      if (!response) return;
-      patch(response.item);
-      setEditing(undefined);
-    },
+    onSuccess: (response) => response && patch(response.item),
     onError,
   });
   const remove = useMutation({
@@ -133,7 +140,7 @@ function Checklist({ plan }: { plan: plans.Plan }) {
           return {
             key: "edit",
             label: t("plans:checklist.edit"),
-            onPress: () => setEditing({ item, text: item.text }),
+            onPress: () => setEditing(item),
           };
         case "move":
           return {
@@ -248,35 +255,42 @@ function Checklist({ plan }: { plan: plans.Plan }) {
       </View>
 
       {allowed ? (
-        <View className="flex-row items-end gap-2">
-          <View className="flex-1">
-            <TextField
-              testID="checklist-input"
-              labelTestID="checklist-input-label"
-              label={kind === "bring" ? t("plans:checklist.bring") : t("plans:checklist.todo")}
-              placeholder={
-                kind === "bring" ? t("plans:checklist.addBring") : t("plans:checklist.addTodo")
-              }
-              value={text}
-              maxLength={MAX_TEXT}
-              onChangeText={setText}
-              returnKeyType="done"
-              onSubmitEditing={() => text.trim() && add.mutate()}
-            />
-          </View>
-          <View>
-            <Button
-              testID="checklist-add"
-              accessibilityLabel={t("plans:checklist.add")}
-              loading={add.isPending}
-              disabled={!text.trim()}
-              icon={<Plus size={18} color={colors["on-brand"]} />}
-              onPress={() => add.mutate()}
-            >
-              {t("plans:checklist.add")}
-            </Button>
-          </View>
-        </View>
+        <form.AppForm>
+          <FieldRow>
+            <View className="flex-1">
+              <form.AppField name="text" validators={{ onChange: checklistTextRule }}>
+                {(field) => (
+                  <field.TextField
+                    sends
+                    namespace="plans"
+                    testID="checklist-input"
+                    labelTestID="checklist-input-label"
+                    label={
+                      kind === "bring" ? t("plans:checklist.bring") : t("plans:checklist.todo")
+                    }
+                    placeholder={
+                      kind === "bring"
+                        ? t("plans:checklist.addBring")
+                        : t("plans:checklist.addTodo")
+                    }
+                    maxLength={CHECKLIST_TEXT_MAX}
+                    returnKeyType="done"
+                  />
+                )}
+              </form.AppField>
+            </View>
+            <View>
+              <form.SubmitButton
+                testID="checklist-add"
+                accessibilityLabel={t("plans:checklist.add")}
+                disabled={!typed}
+                icon={<Plus size={18} color={colors["on-brand"]} />}
+              >
+                {t("plans:checklist.add")}
+              </form.SubmitButton>
+            </View>
+          </FieldRow>
+        </form.AppForm>
       ) : (
         plan.status === plans.PlanStatus.ACTIVE && (
           <Text testID="checklist-going-only" className="px-1 text-xs font-bold text-ink-faint">
@@ -296,27 +310,61 @@ function Checklist({ plan }: { plan: plans.Plan }) {
         onClose={() => setEditing(undefined)}
         testID="checklist-edit-sheet"
       >
-        <View className="gap-4 px-2 pb-2">
-          <TextField
-            testID="checklist-edit-input"
-            label={t("plans:checklist.edit")}
-            value={editing?.text ?? ""}
-            maxLength={MAX_TEXT}
-            onChangeText={(value) => editing && setEditing({ ...editing, text: value })}
-          />
-          <Button
-            testID="checklist-edit-save"
-            block
-            loading={update.isPending}
-            disabled={!editing?.text.trim()}
-            onPress={() =>
-              editing && update.mutate({ item: editing.item, text: editing.text.trim() })
-            }
-          >
-            {t("plans:checklist.save")}
-          </Button>
-        </View>
+        {editing && (
+          <EditForm item={editing} onSaved={patch} onDone={() => setEditing(undefined)} />
+        )}
       </Sheet>
     </Page>
+  );
+}
+
+/** The words of one item. */
+function EditForm({
+  item,
+  onSaved,
+  onDone,
+}: {
+  item: plans.ChecklistItem;
+  onSaved(item: plans.ChecklistItem | undefined): void;
+  onDone(): void;
+}) {
+  const { t } = useTranslation("plans");
+  const save = useMutation({
+    mutationFn: (text: string) =>
+      asViewer((service) => service.updateChecklistItem({ itemId: item.id, text: text.trim() })),
+    onSuccess: (response) => {
+      if (!response) return;
+      onSaved(response.item);
+      onDone();
+    },
+  });
+  const form = useAppForm({
+    defaultValues: { text: item.text },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync(value.text);
+      } catch (error) {
+        showRefusal(formApi, error, CHECKLIST_FIELD_OF_REASON, "plans");
+      }
+    },
+  });
+  return (
+    <View className="gap-4 px-2 pb-2">
+      <form.AppField name="text" validators={{ onChange: checklistTextRule }}>
+        {(field) => (
+          <field.TextField
+            namespace="plans"
+            testID="checklist-edit-input"
+            label={t("checklist.edit")}
+            maxLength={CHECKLIST_TEXT_MAX}
+          />
+        )}
+      </form.AppField>
+      <form.AppForm>
+        <form.SubmitButton testID="checklist-edit-save" block>
+          {t("checklist.save")}
+        </form.SubmitButton>
+      </form.AppForm>
+    </View>
   );
 }
