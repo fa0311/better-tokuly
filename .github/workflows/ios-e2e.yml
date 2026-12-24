@@ -187,11 +187,12 @@ jobs:
           tar -C "$RUNNER_TEMP/backend" -xf "$RUNNER_TEMP/backend/tokuly.tar"
           tools/ci/native-stack.sh "$RUNNER_TEMP/backend/tokuly"
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        timeout-minutes: 5
-        with:
-          distribution: temurin
-          java-version: 17
+      # Maestro runs on Java 17, which the runner's image has. actions/setup-java downloads it all the
+      # same, and three shards never ran while that server was away.
+      - name: Use the image's Java
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_arm64/bin" >> "$GITHUB_PATH"
       - name: Install Maestro
         timeout-minutes: 5
         run: |
