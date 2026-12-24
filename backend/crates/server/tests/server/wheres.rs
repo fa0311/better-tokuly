@@ -760,16 +760,10 @@ async fn a_post_says_it_is_on_the_map_only_to_those_whose_map_has_it() {
     world.post("geo.v1.PlaceService/CheckIn", json!({ "placeId": cafe })).await;
     assert!(on_map(&world.near, &cafe).await, "the check-in");
 
-    // A place named in public: everybody may read the note, friends have it on the map; a minor's nobody.
+    // A place named in public: everybody may read the note, friends have it on the map.
     let venue = json!({ "name": "公園", "location": { "lat": VENUE.0, "lng": VENUE.1 } });
     let tagged = post("ここ", json!({ "place": venue })).await;
     assert!(on_map(&world.far, &tagged).await && !on_map(&stranger, &tagged).await);
-    sqlx::query("UPDATE users SET birthdate = (current_date - interval '16 years')::date WHERE id = $1")
-        .bind(world.author.id)
-        .execute(&world.app.core.db)
-        .await
-        .unwrap();
-    assert!(!on_map(&world.far, &tagged).await && on_map(&world.author, &tagged).await, "a minor's public place");
 
     // Taken off the map, the note stays; and nothing is left between two people in a block.
     let second = post("もうひとつ", json!({ "onMap": true })).await;

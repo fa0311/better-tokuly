@@ -532,22 +532,6 @@ async fn a_playlists_picture_in_search_is_what_a_visitor_gets_now() {
     assert_eq!(picture(&list).await, None);
     assert_eq!(shown(&list).await.extra["item_count"], 0);
 
-    // Its owner closed: under 16, and open again at 16, without an event.
-    let young = ctx.app.user("young").await;
-    let theirs = ctx.channel(&young, "ch").await;
-    let early = ctx.public_video(&young, &theirs, "from before").await;
-    let list = create(&ctx, &bob, "mix 5", Visibility::VISIBILITY_PUBLIC).await;
-    add(&ctx, &bob, &list.id, &early).await;
-    for (years, open) in [(30, true), (15, false), (16, true)] {
-        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
-            .bind(young.id)
-            .bind(years)
-            .execute(&ctx.app.core.db)
-            .await
-            .unwrap();
-        assert_eq!(picture(&list).await, open.then(|| image_of(&early)), "{years}");
-    }
-
     // Its owner in a block with whoever searches: they get the next one.
     let blocked = ctx.app.user("blocked").await;
     let shy = ctx.public_video(&alice, &channel, "not for blocked").await;

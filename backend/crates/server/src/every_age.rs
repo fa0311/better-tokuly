@@ -8,17 +8,6 @@ use crate::testing::every_domain;
 
 const AGES: [Option<i32>; 7] = [Some(13), Some(15), Some(16), Some(17), Some(18), Some(30), None];
 
-async fn aged(app: &TestApp, years: Option<i32>) -> TestUser {
-    let user = app.user(&years.map_or("ageless".to_owned(), |years| format!("aged{years}"))).await;
-    sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
-        .bind(user.id)
-        .bind(years)
-        .execute(&app.core.db)
-        .await
-        .unwrap();
-    user
-}
-
 /// The answer, or the reason of the refusal in its place.
 async fn ask(app: &TestApp, user: &TestUser, procedure: &str, request: Value) -> Value {
     match app.call::<_, Value>(&format!("tokuly.{procedure}"), Some(user), &request).await {
@@ -49,6 +38,8 @@ async fn open_everything(app: &TestApp, user: &TestUser) -> Vec<(&'static str, V
     let shibuya = json!({ "lat": 35.6595, "lng": 139.7005 });
     let mut made = Vec::new();
 
+    let rules = ask(app, user, "notes.v1.NoteService/GetNoteRules", json!({})).await;
+    ask(app, user, "notes.v1.NoteService/AgreeToNoteRules", json!({ "version": rules["version"] })).await;
     let tagged =
         json!({ "text": "ここにいる", "visibility": public, "place": { "name": "渋谷", "location": shibuya } });
     let note = ask(app, user, "notes.v1.NoteService/CreateNote", tagged).await;
@@ -72,9 +63,9 @@ async fn open_everything(app: &TestApp, user: &TestUser) -> Vec<(&'static str, V
         "assetId": video_of(AssetPurpose::ASSET_PURPOSE_VIDEO).await,
     });
     let video = ask(app, user, "video.v1.VideoService/CreateVideo", request).await;
-    let video_id = at(&video, "/video/card/id");
+    let video_id = at(&video, "/video/summary/id");
     let answer = ask(app, user, "video.v1.VideoService/PublishVideo", json!({ "videoId": video_id })).await;
-    made.push(("video", at(&answer, "/video/card/visibility")));
+    made.push(("video", at(&answer, "/video/summary/visibility")));
     let request = json!({ "videoId": video_id, "allowGuests": true });
     let answer = ask(app, user, "video.v1.WatchPartyService/CreateParty", request).await;
     made.push(("watch party with guests", at(&answer, "/session/party/allowGuests")));
@@ -89,7 +80,7 @@ async fn open_everything(app: &TestApp, user: &TestUser) -> Vec<(&'static str, V
     made.push(("short", at(&answer, "/short/visibility")));
     let request = json!({ "channelId": channel_id, "title": "配信", "visibility": public });
     let answer = ask(app, user, "live.v1.LiveStreamService/CreateStream", request).await;
-    made.push(("live stream", at(&answer, "/stream/card/visibility")));
+    made.push(("live stream", at(&answer, "/stream/summary/visibility")));
 
     let request = json!({ "title": "部屋", "audience": "SPACE_AUDIENCE_PUBLIC" });
     let answer = ask(app, user, "spaces.v1.SpaceService/CreateSpace", request).await;
@@ -120,23 +111,34 @@ async fn open_everything(app: &TestApp, user: &TestUser) -> Vec<(&'static str, V
     let answer = ask(app, user, "stamp.v1.StampStudioService/SubmitPack", json!({ "packId": pack_id })).await;
     made.push(("stamp pack for the store", at(&answer, "/pack/summary/status")));
     let request = json!({
-        "name": name("e"), "category": "test", "license": "じぶんでかいたよ",
-        "assetId": ready(AssetPurpose::ASSET_PURPOSE_EMOJI, AssetKind::ASSET_KIND_IMAGE).await,
+        "name": name("e"), "license": "じぶんでかいたよ",
+        "assetId": ready(AssetPurpose::ASSET_PURPOSE_CUSTOM_EMOJI, AssetKind::ASSET_KIND_IMAGE).await,
     });
     let answer = ask(app, user, "emoji.v1.EmojiSubmissionService/SubmitEmoji", request).await;
     made.push(("emoji for the catalogue", at(&answer, "/emoji/state")));
+
+    let request = json!({
+        "name": "割り勘", "redirectUris": ["https://warikan.example/callback"], "scopes": ["notes:read"],
+        "clientType": "APP_CLIENT_TYPE_PUBLIC",
+    });
+    let created = ask(app, user, "dev.v1.AppService/CreateApp", request).await;
+    let app_id = at(&created, "/app/id");
+    let request = json!({ "appId": app_id, "name": "割り勘", "launchUrl": "https://warikan.example/app" });
+    ask(app, user, "dev.v1.MiniAppService/SetMiniAppManifest", request).await;
+    let answer = ask(app, user, "dev.v1.MiniAppService/SubmitMiniApp", json!({ "appId": app_id })).await;
+    made.push(("mini app for the store", at(&answer, "/review/state")));
     made
 }
 
 #[tokio::test]
 async fn what_is_opened_to_everyone_is_the_same_at_every_age() {
     let (app, _domains) = every_domain().await;
-    let adult = open_everything(&app, &aged(&app, Some(30)).await).await;
-    for (kind, outcome) in &adult {
-        assert!(outcome.is_string() || outcome.as_bool() == Some(true), "{kind} was not opened: {outcome}");
-    }
+    let adult = open_everything(&app, &app.user_aged("adult", Some(30)).await).await;
+    let refused: Vec<_> =
+        adult.iter().filter(|(_, outcome)| !outcome.is_string() && outcome.as_bool() != Some(true)).collect();
+    assert!(refused.is_empty(), "not opened: {refused:#?}");
     for years in AGES {
-        let made = open_everything(&app, &aged(&app, years).await).await;
+        let made = open_everything(&app, &app.user_aged("aged", years).await).await;
         for ((kind, outcome), (_, expected)) in made.iter().zip(&adult) {
             assert_eq!(outcome, expected, "{kind} at {years:?}");
         }

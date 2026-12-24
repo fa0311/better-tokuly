@@ -6,8 +6,6 @@ use std::time::Duration;
 
 use common::*;
 use pb::{CommunityEvent, RemoveMemberRequest, RemoveMemberResponse};
-use tokuly_community::Sweep;
-use tokuly_core::jobs::Kind as _;
 use tokuly_realtime::testing::TestGateway;
 
 const PROMPTLY: Duration = Duration::from_secs(1);

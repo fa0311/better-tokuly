@@ -6,7 +6,6 @@ use crate::common;
 use common::*;
 use tokuly_proto::stamp::*;
 use tokuly_stamp::{SendContext, record_send};
-use tokuly_testkit::TestUser;
 
 #[tokio::test]
 async fn submitting_sends_the_pack_to_review_and_locks_it() {

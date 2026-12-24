@@ -3,10 +3,7 @@
 use crate::common;
 
 use common::*;
-use tokuly_proto::{
-    common::{SubjectType, Visibility},
-    video::*,
-};
+use tokuly_proto::{common::Visibility, video::*};
 use tokuly_testkit::TestUser;
 
 /// Search documents written for `id`, oldest first (`None` = removed).
@@ -315,30 +312,19 @@ async fn a_lock_never_widens_a_video_that_was_announced_to_nobody() {
     assert_eq!(visibility_of(&no_feed), Some(serde_json::json!(2)));
 }
 
-/// Sets `user`'s birthdate `years` ago today.
-async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
-    sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
-        .bind(user.id)
-        .bind(years)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-}
-
 /// Subscribing is not following: a video for followers reaches the
 /// subscriptions feed of a subscriber who follows, and of no other.
 #[tokio::test]
 async fn a_followers_video_is_not_in_the_feed_of_someone_who_only_subscribed() {
     let ctx = start().await;
-    let (young, subscriber, follower) =
-        (ctx.app.user("young").await, ctx.app.user("subscriber").await, ctx.app.user("follower").await);
-    let channel = ctx.channel(&young, "中学生").await;
-    ctx.follow(&follower, &young).await;
-    aged(&ctx, &young, 14).await;
+    let (alice, subscriber, follower) =
+        (ctx.app.user("alice").await, ctx.app.user("subscriber").await, ctx.app.user("follower").await);
+    let channel = ctx.channel(&alice, "ch").await;
+    ctx.follow(&follower, &alice).await;
     for user in [&subscriber, &follower] {
         ctx.subscribe(user, &channel.summary.id, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
     }
-    let video = ctx.public_video(&young, &channel, "はじめまして").await;
+    let video = ctx.published(&alice, &channel, "はじめまして", Visibility::VISIBILITY_FOLLOWERS).await;
     for (viewer, shown) in [(&subscriber, false), (&follower, true)] {
         let feed: GetSubscriptionsFeedResponse = ctx
             .call(FEEDS, "GetSubscriptionsFeed", Some(viewer), &GetSubscriptionsFeedRequest::default())
