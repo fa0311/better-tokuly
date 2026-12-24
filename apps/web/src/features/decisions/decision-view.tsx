@@ -6,6 +6,7 @@ import {
   decisionKeys,
   decisionState,
   decisionTitleKey,
+  waitsForCheck,
   withDecision,
 } from "@tokuly/core/decisions";
 import { formatterLocale } from "@tokuly/i18n/language";
@@ -60,7 +61,7 @@ export function DecisionView({
         <Fact label={t("facts.decidedAt")}>{moment(decision.createdAt)}</Fact>
         {decision.expiresAt && <Fact label={t("facts.until")}>{moment(decision.expiresAt)}</Fact>}
       </dl>
-      {decision.kind === admin.ModerationActionKind.HOLD && state !== "released" && (
+      {waitsForCheck(decision) && (
         <p className="text-sm leading-relaxed text-ink-soft">{t("held")}</p>
       )}
       <Link

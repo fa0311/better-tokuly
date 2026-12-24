@@ -20,6 +20,12 @@ export const decisionTitleKey = (decision: Pick<admin.Decision, "kind">) =>
 export const isSuspension = (decision: Pick<admin.Decision, "kind">) =>
   decision.kind === Kind.SUSPEND || decision.kind === Kind.BAN;
 
+/** What it is about is still hidden until somebody on the team has looked at it. */
+export const waitsForCheck = (decision: Pick<admin.Decision, "kind" | "undone" | "appeal">) =>
+  decision.kind === Kind.HOLD &&
+  !decision.undone &&
+  decision.appeal?.state !== admin.AppealState.ANSWERED;
+
 /** Where a decision stands: a key of `decisions:states`. */
 export type DecisionState =
   | "appealable"

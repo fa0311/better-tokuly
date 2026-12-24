@@ -466,8 +466,8 @@ export const WEB_SCREENS: Record<string, Entry> = {
     }),
     "_app/decisions.index.tsx": owner(),
     "_app/decisions.$decisionId.tsx": owner({
-      variants: ["open", "sent"],
-      params: (w, variant) => ({ decisionId: w.decisions[variant as "open" | "sent"] }),
+      variants: ["open", "sent", "answered"],
+      params: (w, variant) => ({ decisionId: w.decisions[variant as keyof typeof w.decisions] }),
     }),
   }),
 

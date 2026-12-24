@@ -589,8 +589,8 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/decisions/[decisionId].tsx": owner(
       (variant) => `_app/decisions.$decisionId.tsx#${variant}`,
       {
-        variants: ["open", "sent"],
-        params: (w, variant) => ({ decisionId: w.decisions[variant as "open" | "sent"] }),
+        variants: ["open", "sent", "answered"],
+        params: (w, variant) => ({ decisionId: w.decisions[variant as keyof typeof w.decisions] }),
       },
     ),
   }),

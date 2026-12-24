@@ -10,6 +10,7 @@ export {
   decisionState,
   decisionTitleKey,
   isSuspension,
+  waitsForCheck,
 } from "./model";
 
 type Decisions = ClientSource<typeof admin.DecisionService>;

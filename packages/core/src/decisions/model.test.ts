@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { admin, Code, ConnectError, identity } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { appealTokenOf, decisionState, decisionTitleKey } from ".";
+import { appealTokenOf, decisionState, decisionTitleKey, waitsForCheck } from ".";
 
 const NOW = 1_800_000_000_000;
 const at = timestampFromMs;
@@ -40,6 +40,16 @@ describe("where a decision stands", () => {
     const kind = admin.ModerationActionKind.HOLD;
     expect(decisionState(decision({ kind, undone: true, canAppeal: false }), NOW)).toBe("released");
     expect(decisionState(decision({ undone: true, canAppeal: false }), NOW)).toBe("undone");
+  });
+
+  it("says that an upload waits for a check only until somebody looked", () => {
+    const kind = admin.ModerationActionKind.HOLD;
+    const { SENT, ANSWERED } = admin.AppealState;
+    expect(waitsForCheck(decision({ kind }))).toBe(true);
+    expect(waitsForCheck(decision({ kind, appeal: { state: SENT } }))).toBe(true);
+    expect(waitsForCheck(decision({ kind, appeal: { state: ANSWERED } }))).toBe(false);
+    expect(waitsForCheck(decision({ kind, undone: true }))).toBe(false);
+    expect(waitsForCheck(decision())).toBe(false);
   });
 });
 

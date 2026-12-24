@@ -5,6 +5,7 @@ import {
   decisionKeys,
   decisionState,
   decisionTitleKey,
+  waitsForCheck,
   withDecision,
 } from "@tokuly/core/decisions";
 import { type ReactNode, useState } from "react";
@@ -49,7 +50,7 @@ export function DecisionView({
         <Fact label={t("facts.decidedAt")}>{moment(decision.createdAt)}</Fact>
         {decision.expiresAt && <Fact label={t("facts.until")}>{moment(decision.expiresAt)}</Fact>}
       </Panel>
-      {decision.kind === admin.ModerationActionKind.HOLD && state !== "released" && (
+      {waitsForCheck(decision) && (
         <Text className="text-sm leading-5 text-ink-soft">{t("held")}</Text>
       )}
       <Pressable
