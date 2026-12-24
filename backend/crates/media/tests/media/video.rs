@@ -6,6 +6,7 @@ use crate::support;
 use std::time::Duration;
 
 use support::*;
+use tokuly_core::storage::Bucket;
 use tokuly_media::{MediaConfig, VideoEncoder};
 use tokuly_proto::media::*;
 
@@ -775,4 +776,37 @@ async fn a_look_is_part_of_everything_made_from_the_upload() {
     assert_eq!(refused.reason, "LOOK_NOT_ALLOWED");
     let half = VideoLook { colors: vec![1.; 5], ..Default::default() };
     assert_eq!(h.create_with_look(&alice, vlog, &bytes, half).await.unwrap_err().reason, "LOOK_INVALID");
+}
+
+#[tokio::test]
+async fn videos_of_any_shape_are_joined_into_one_file() {
+    let h = start().await;
+    let alice = h.app.user("alice").await;
+    let dir = fixture_dir();
+    let wide = VideoSpec { size: "640x360", seconds: 2, rate: 30, audio: true };
+    let wide = video(dir.path(), "wide.mp4", wide).await;
+    let silent = VideoSpec { size: "480x360", seconds: 1, rate: 15, audio: false };
+    let tall = rotated(&video(dir.path(), "silent.mp4", silent).await, 90).await;
+    let mut ids = Vec::new();
+    for path in [&wide, &tall, &wide] {
+        let uploaded = upload_video(&h, &alice, AssetPurpose::ASSET_PURPOSE_VLOG, path).await;
+        h.media.process_now(asset_id(&uploaded)).await.unwrap();
+        ids.push(asset_id(&uploaded));
+    }
+    // One that is gone is left out.
+    ids.insert(1, tokuly_core::ids::new_id());
+
+    let key = format!("vlog-days/{}.mp4", ids[0]);
+    let size = h.media.join_videos(&ids, (360, 480), &key).await.unwrap().expect("a file");
+    let joined = dir.path().join("joined.mp4");
+    let stored = h.app.core.storage.download(Bucket::Private, &key, &joined).await.unwrap();
+    assert_eq!(stored, size);
+    let probe = h.media.ffmpeg().probe(&joined).await.unwrap();
+    let picture = probe.video.unwrap();
+    assert_eq!((picture.width, picture.height, picture.frame_rate), (360, 480, 30.0));
+    assert!(probe.audio.is_some());
+    assert!((4.8..5.4).contains(&probe.duration), "2 + 1 + 2 seconds: {}", probe.duration);
+    assert!(!contains(&read(&joined).await, GPS_MARKER));
+
+    assert_eq!(h.media.join_videos(&ids[1..2], (360, 480), &key).await.unwrap(), None);
 }

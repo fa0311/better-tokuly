@@ -170,7 +170,10 @@ async fn a_block_hides_a_groups_vlogs_both_ways() {
     assert_eq!(of_group(&ctx, b, &group).await, [more.id.clone(), answer.id.clone(), vlog.id.clone()]);
     assert_eq!(ctx.get_vlog(c, &vlog.id).await.unwrap_err().reason, "VLOG_NOT_FOUND");
     assert_eq!(ctx.get_vlog(a, &answer.id).await.unwrap_err().reason, "VLOG_NOT_FOUND");
-    assert!(pushed(&mut to_c).await.is_empty());
+    assert!(
+        matches!(&pushed(&mut to_c).await[..], [Push::VlogPosted(posted)] if posted.vlog_id == answer.id),
+        "their own, for their other devices, and nothing of who they blocked"
+    );
 
     // Nor of a suspended account.
     sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1").bind(a.id).execute(&ctx.app.core.db).await.unwrap();

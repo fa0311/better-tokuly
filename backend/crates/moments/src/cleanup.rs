@@ -100,6 +100,7 @@ impl Moments {
     /// its library, its vlogs, settings and deliveries — with the uploads
     /// released.
     pub async fn erase_account(&self, user_id: Uuid) -> AppResult<()> {
+        self.erase_day_videos(user_id).await?;
         let mut tx = self.core.db.begin().await?;
         let moments: Vec<(Uuid, bool)> =
             sqlx::query_as("SELECT id, deleted_at IS NULL FROM moments WHERE user_id = $1 ORDER BY id FOR UPDATE")

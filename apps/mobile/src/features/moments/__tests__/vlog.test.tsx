@@ -8,6 +8,7 @@ import { router } from "expo-router";
 import { GestureHandlerRootView, State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { keep, sendOut } from "#/features/media/keep";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { answerNextConfirm, said } from "#/testing/overlays";
@@ -70,6 +71,12 @@ jest.mock("#/features/media/camera-screen", () => {
       }),
   };
 });
+// The device's photo library and its share sheet.
+jest.mock("#/features/media/keep", () => ({
+  keep: jest.fn(async () => {}),
+  sendOut: jest.fn(async () => {}),
+  keepFailure: () => "",
+}));
 jest.mock("#/platform/transfer", () => ({
   keepFile: jest.fn(async (_draft: string, uri: string) => ({ uri, size: 1200 })),
   forgetFiles: jest.fn(),
@@ -207,6 +214,7 @@ describe("the 2-second vlog", () => {
             ? [vlog("m1", { mine: true, hour: 8 }), vlog("m2", { mine: true, hour: 12 })]
             : [],
       }),
+      getVlogDayVideo: () => ({}),
       getVlogCalendar: () => ({ days: [{ date: today, count: 2 }] }),
     });
     await show(<VlogScreen />);
@@ -245,6 +253,40 @@ describe("the 2-second vlog", () => {
     await fireEvent.press(await screen.findByTestId(`vlog-calendar-${today}`));
     expect(await screen.findByText("8時")).toBeOnTheScreen();
     expect(screen.getByTestId("vlog-day")).toHaveTextContent("きょう");
+  });
+
+  it("has the day made into one video, then saves it or sends it on", async () => {
+    const { MAKING, READY } = moments.VlogDayVideoStatus;
+    const ready = { status: READY, url: "/files/day.mp4", sizeBytes: 5000n };
+    let video: object | undefined;
+    const calls = serve({
+      listFriendVlogs: () => ({ vlogs: [], page: { nextCursor: "" } }),
+      listMyVlogs: () => ({ vlogs: [vlog("m1", { mine: true })] }),
+      getVlogDayVideo: () => ({ video }),
+      makeVlogDayVideo: () => {
+        video = video ? ready : { status: MAKING, url: "", sizeBytes: 0n };
+        return { video };
+      },
+    });
+    await show(<VlogScreen />);
+    await fireEvent.press(await screen.findByTestId("vlog-tab-mine"));
+
+    const button = await screen.findByTestId("vlog-day-video");
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(button).toHaveTextContent("1日を1本の動画にする");
+    await fireEvent.press(button);
+    expect(await screen.findByText("動画をつくっているよ…")).toBeOnTheScreen();
+    expect(calls).toContainEqual(["makeVlogDayVideo", { date: today }]);
+    expect(screen.getByTestId("vlog-day-video-send")).toBeDisabled();
+    expect(keep).not.toHaveBeenCalled();
+
+    video = ready;
+    const file = { url: "/files/day.mp4", video: true, extension: "mp4" };
+    await fireEvent.press(await screen.findByText("1日の動画を保存", {}, { timeout: 4000 }));
+    await waitFor(() => expect(keep).toHaveBeenCalledWith(file, 5000));
+    await waitFor(() => expect(screen.getByTestId("vlog-day-video-send")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("vlog-day-video-send"));
+    await waitFor(() => expect(sendOut).toHaveBeenCalledWith(file, 5000));
   });
 
   const noEngagement = { batchGetEngagement: () => ({ engagements: [] }) };

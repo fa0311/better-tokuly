@@ -25,6 +25,7 @@ import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useFriendVlogs, useGroupVlogs, useMyVlogs, useVlogGroups } from "./api";
+import { DayVideoButton } from "./day-video";
 import { VlogCalendarDialog } from "./vlog-calendar";
 import { VlogPlayer } from "./vlog-player";
 
@@ -241,6 +242,7 @@ function MyVlogs({
       >
         {t("vlog.playDay")}
       </Button>
+      <DayVideoButton key={date} date={date} empty={vlogs.length === 0} />
       {mine.isPending ? (
         <HoursSkeleton />
       ) : mine.isLoadingError ? (

@@ -4,6 +4,7 @@
 //! Prompts are sent by calling the job's handler (`Moments::send_prompt`)
 //! and events are fed through `Moments::handle_event`, as the workers would.
 mod common;
+mod day_video;
 mod days;
 mod lifecycle;
 mod posting;

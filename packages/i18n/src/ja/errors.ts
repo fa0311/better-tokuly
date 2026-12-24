@@ -1247,6 +1247,7 @@ export default {
   INVALID_RETAKES: "撮り直しの回数がおかしいよ",
   MOMENT_LOCKED: "まずは自分の瞬間をシェアしよう！",
   MOMENT_NOT_FOUND: "この瞬間は見られないよ",
+  VLOG_DAY_EMPTY: "この日のVlogはまだないよ",
   VLOG_NOT_FOUND: "このVlogは見られないよ",
   NO_PROMPT_YET: "まだ今日の合図が来てないよ。もうちょっと待っててね！",
   NO_REALMOJI: "この顔の顔リアクをまだ撮ってないよ",

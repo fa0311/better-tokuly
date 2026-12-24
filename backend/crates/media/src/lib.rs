@@ -78,7 +78,9 @@ pub use process::{
     ProcessError, ProcessResult,
     encode::{EncodeSettings, Hardware, LiveRung, VideoEncoders},
     ffmpeg::{self, Ffmpeg},
+    internal_media_url,
 };
+pub use store::download_url;
 pub use withdrawing::{KeptPage, WithdrawKept};
 
 use link_preview::Previews;

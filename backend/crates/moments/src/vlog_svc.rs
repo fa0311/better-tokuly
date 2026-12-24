@@ -128,6 +128,34 @@ impl VlogService for Moments {
         .await
     }
 
+    async fn make_vlog_day_video(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, MakeVlogDayVideoRequest>,
+    ) -> ServiceResult<MakeVlogDayVideoResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_vlog_reads(user_id).await?;
+            let video = self.make_day_video(user_id, request.date).await?;
+            ok(MakeVlogDayVideoResponse { video: video.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn get_vlog_day_video(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetVlogDayVideoRequest>,
+    ) -> ServiceResult<GetVlogDayVideoResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_vlog_reads(user_id).await?;
+            let video = self.day_video(user_id, request.date).await?;
+            ok(GetVlogDayVideoResponse { video: video.into(), ..Default::default() })
+        })
+        .await
+    }
+
     async fn get_vlog_calendar(
         &self,
         ctx: RequestContext,
