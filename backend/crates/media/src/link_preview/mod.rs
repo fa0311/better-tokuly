@@ -36,11 +36,22 @@ pub mod image_proxy;
 
 use embed::Embed;
 use fetch::{FetchError, Page};
+use tokio::time::Instant;
 use tokuly_core::egress::Policy;
 
 /// How long a found preview / a "nothing to show" result is reused.
 const POSITIVE_TTL_SECONDS: i64 = 7 * 24 * 3600;
 const NEGATIVE_TTL_SECONDS: i64 = 30 * 60;
+/// How long the result of a failure that may pass is reused: long enough that
+/// a server in trouble is not asked by everyone, and gone by the next look
+/// ([`Looked::again`]).
+const PASSING_TTL_SECONDS: i64 = 60;
+/// When a link is looked at again after a failure that may pass, from the
+/// look before.
+const LOOK_AGAIN_AFTER: [Duration; 2] = [Duration::from_secs(2 * 60), Duration::from_secs(30 * 60)];
+/// Time for the second look at a page, as a browser: some shops and
+/// newspapers let an unknown client wait for just over five seconds.
+const SECOND_LOOK_TIMEOUT: Duration = Duration::from_secs(10);
 /// Cached rows older than this are deleted by the janitor.
 pub(crate) const CACHE_RETENTION_DAYS: i32 = 30;
 const MAX_URL_LENGTH: usize = 2048;
@@ -81,6 +92,24 @@ pub struct Previews {
     waiting: image_proxy::Waiting,
 }
 
+/// What a look at a link brought.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Looked {
+    pub preview: Option<LinkPreview>,
+    /// The page was not read for a reason that may pass: no answer in time, a
+    /// server in trouble, or too many links this minute to ask at all.
+    pub passing: bool,
+}
+
+impl Looked {
+    /// When whoever keeps the preview looks again, after `before` earlier
+    /// looks; `None` when this one stands. Keeping a preview that failed for a
+    /// passing reason would leave the link bare for good.
+    pub fn again(&self, before: u8) -> Option<Duration> {
+        LOOK_AGAIN_AFTER.get(usize::from(before)).copied().filter(|_| self.passing)
+    }
+}
+
 /// Fetches (or recalls) the preview of `url`: the plain one ([`plain`]) when
 /// the page has nothing to show, cannot be reached, or may not be fetched.
 /// `None` only for a page of this instance that is not one thing. The only
@@ -90,7 +119,7 @@ pub struct Previews {
 ///
 /// Callers are expected to rate-limit their own users; the fetch itself is
 /// throttled per target host.
-pub async fn link_preview(core: &Core, url: &str) -> AppResult<Option<LinkPreview>> {
+pub async fn link_preview(core: &Core, url: &str) -> AppResult<Looked> {
     static STRICT: OnceLock<Previews> = OnceLock::new();
     let previews = match STRICT.get() {
         Some(previews) => previews,
@@ -99,7 +128,7 @@ pub async fn link_preview(core: &Core, url: &str) -> AppResult<Option<LinkPrevie
             STRICT.get_or_init(|| built)
         }
     };
-    previews.preview(core, url).await
+    previews.look(core, url).await
 }
 
 /// The preview of a link to another site when none could be made: where the
@@ -119,13 +148,13 @@ pub fn plain(core: &Core, url: &Url) -> Option<LinkPreview> {
 
 /// [`plain`] for a caller that may not ask for a fetch right now (one person
 /// sending link after link), with the reason logged like every other.
-pub fn plain_unasked(core: &Core, url: &str) -> AppResult<Option<LinkPreview>> {
+pub fn plain_unasked(core: &Core, url: &str) -> AppResult<Looked> {
     let url = normalize_url(url)?;
     let preview = plain(core, &url);
     if preview.is_some() {
         log_no_preview(&url, &NoPreview::TooMany("sender"), None);
     }
-    Ok(preview)
+    Ok(Looked { passing: preview.is_some(), preview })
 }
 
 /// Parses and normalises a user-supplied URL: http(s), with a host, without
@@ -239,7 +268,7 @@ impl Previews {
     pub fn new(policy: Policy, public_url: &str) -> anyhow::Result<Self> {
         Ok(Self {
             client: fetch::guarded_client(policy, &crawler_user_agent(public_url))?,
-            browser: fetch::guarded_client(policy, BROWSER_USER_AGENT)?,
+            browser: fetch::guarded_client_within(policy, BROWSER_USER_AGENT, SECOND_LOOK_TIMEOUT)?,
             policy,
             work_slots: tokio::sync::Semaphore::new(image_proxy::WORK_SLOTS),
             decode_slots: tokio::sync::Semaphore::new(image_proxy::DECODE_SLOTS),
@@ -247,42 +276,51 @@ impl Previews {
         })
     }
 
-    /// See [`link_preview`].
+    /// The preview alone, for a caller that keeps nothing.
     pub async fn preview(&self, core: &Core, input: &str) -> AppResult<Option<LinkPreview>> {
-        // The cache keeps the pictures' own addresses (the proxy needs them
-        // to sign); clients only ever get the proxied ones.
-        Ok(self.preview_unproxied(core, input).await?.map(|preview| image_proxy::proxied(core, preview)))
+        Ok(self.look(core, input).await?.preview)
     }
 
-    async fn preview_unproxied(&self, core: &Core, input: &str) -> AppResult<Option<LinkPreview>> {
+    /// See [`link_preview`].
+    pub async fn look(&self, core: &Core, input: &str) -> AppResult<Looked> {
+        // The cache keeps the pictures' own addresses (the proxy needs them
+        // to sign); clients only ever get the proxied ones.
+        let Looked { preview, passing } = self.look_unproxied(core, input).await?;
+        Ok(Looked { preview: preview.map(|preview| image_proxy::proxied(core, preview)), passing })
+    }
+
+    async fn look_unproxied(&self, core: &Core, input: &str) -> AppResult<Looked> {
         let url = normalize_url(input)?;
         let embed = embed::recognise(&url, core.cfg.public_url());
         if embed::is_own(&url, core.cfg.public_url()) {
             // Our own pages are never fetched: the client shows them natively.
-            return Ok(embed.map(|embed| LinkPreview {
+            let preview = embed.map(|embed| LinkPreview {
                 url: url.to_string(),
                 site_name: embed.site_name().to_owned(),
                 embed_provider: embed.provider.to_owned(),
                 embed_id: embed.id,
                 ..Default::default()
-            }));
+            });
+            return Ok(Looked { preview, passing: false });
         }
 
         let key = cache_key(&url);
+        let or_plain = |found: Looked| Looked { preview: found.preview.or_else(|| plain(core, &url)), ..found };
         if let Some(cached) = self.cached(core, &key).await? {
-            return Ok(cached.or_else(|| plain(core, &url)));
+            return Ok(or_plain(cached));
         }
         if !self.may_fetch_from(core, &url).await {
             log_no_preview(&url, &NoPreview::TooMany("host"), None);
-            return Ok(plain(core, &url)); // not cached: the next minute may succeed
+            // Not cached: the next minute may succeed.
+            return Ok(or_plain(Looked { preview: None, passing: true }));
         }
 
-        let preview = match &embed {
-            Some(embed) => Some(self.fetch_embed(&url, embed).await),
+        let found = match &embed {
+            Some(embed) => self.fetch_embed(&url, embed).await,
             None => self.fetch_page(&url).await,
         };
-        self.store(core, &key, &url, preview.as_ref()).await?;
-        Ok(preview.or_else(|| plain(core, &url)))
+        self.store(core, &key, &url, &found).await?;
+        Ok(or_plain(found))
     }
 
     /// Whether the server of `url` may get one more page request from us
@@ -297,26 +335,34 @@ impl Previews {
 
     /// The preview of a page: asked as a crawler, and once more as a browser
     /// when that got nothing a second look could change.
-    async fn fetch_page(&self, url: &Url) -> Option<LinkPreview> {
-        let first = match self.page_preview(&self.client, url).await {
-            Ok(preview) => return Some(preview),
+    async fn fetch_page(&self, url: &Url) -> Looked {
+        let first = match self.page_preview(&self.client, url, fetch::TOTAL_TIMEOUT).await {
+            Ok(preview) => return Looked { preview: Some(preview), passing: false },
             Err(reason) => reason,
         };
         if !first.worth_asking_as_a_browser() {
             log_no_preview(url, &first, None);
-            return None;
+            return Looked { preview: None, passing: first.may_pass() };
         }
-        match self.page_preview(&self.browser, url).await {
-            Ok(preview) => Some(preview),
+        match self.page_preview(&self.browser, url, SECOND_LOOK_TIMEOUT).await {
+            Ok(preview) => Looked { preview: Some(preview), passing: false },
             Err(second) => {
                 log_no_preview(url, &first, Some(&second));
-                None
+                Looked { preview: None, passing: first.may_pass() || second.may_pass() }
             }
         }
     }
 
-    async fn page_preview(&self, client: &reqwest::Client, url: &Url) -> Result<LinkPreview, NoPreview> {
-        let page = fetch::fetch(client, self.policy, url.clone(), HTML_ACCEPT).await.map_err(NoPreview::Fetch)?;
+    async fn page_preview(
+        &self,
+        client: &reqwest::Client,
+        url: &Url,
+        limit: Duration,
+    ) -> Result<LinkPreview, NoPreview> {
+        let deadline = Instant::now() + limit;
+        let page = fetch::fetch_until(client, self.policy, url.clone(), HTML_ACCEPT, fetch::MAX_BODY_BYTES, deadline)
+            .await
+            .map_err(NoPreview::Fetch)?;
         if page.content_type.starts_with("text/html") || page.content_type.starts_with("application/xhtml") {
             preview_from_html(url, &page).ok_or(NoPreview::NoMetadata)
         } else if page.content_type.starts_with("image/") {
@@ -328,47 +374,59 @@ impl Previews {
 
     /// Embeds always have a preview (the embed itself); the provider's
     /// oEmbed document only adds a title and thumbnail.
-    async fn fetch_embed(&self, url: &Url, embed: &Embed) -> LinkPreview {
+    async fn fetch_embed(&self, url: &Url, embed: &Embed) -> Looked {
+        let mut passing = false;
         let document = match embed.oembed_url(url) {
             Some(endpoint) => match fetch::fetch(&self.client, self.policy, endpoint, JSON_ACCEPT).await {
                 Ok(page) => serde_json::from_slice::<OEmbed>(&page.body).ok(),
                 Err(error) => {
-                    log_no_preview(url, &NoPreview::Fetch(error), None);
+                    let reason = NoPreview::Fetch(error);
+                    log_no_preview(url, &reason, None);
+                    passing = reason.may_pass();
                     None
                 }
             },
             None => None,
         };
-        preview_from_oembed(url, embed, document)
+        Looked { preview: Some(preview_from_oembed(url, embed, document)), passing }
     }
 
     /// `Some(result)` when the cache holds a fresh answer (which may be
-    /// "nothing to show": `Some(None)`).
-    async fn cached(&self, core: &Core, key: &str) -> AppResult<Option<Option<LinkPreview>>> {
-        let row: Option<(Option<serde_json::Value>,)> = sqlx::query_as(
-            "SELECT preview FROM link_previews
-             WHERE url_hash = $1 AND fetched_at > now() - make_interval(secs => CASE WHEN preview IS NULL THEN $2 ELSE $3 END)",
+    /// "nothing to show").
+    async fn cached(&self, core: &Core, key: &str) -> AppResult<Option<Looked>> {
+        let row: Option<(Option<serde_json::Value>, bool)> = sqlx::query_as(
+            "SELECT preview, passing FROM link_previews
+             WHERE url_hash = $1 AND fetched_at > now() - make_interval(secs =>
+                 CASE WHEN passing THEN $4 WHEN preview IS NULL THEN $2 ELSE $3 END)",
         )
         .bind(key)
         .bind(NEGATIVE_TTL_SECONDS as f64)
         .bind(POSITIVE_TTL_SECONDS as f64)
+        .bind(PASSING_TTL_SECONDS as f64)
         .fetch_optional(&core.db)
         .await?;
-        Ok(row.map(|(preview,)| preview.and_then(|json| serde_json::from_value(json).ok())))
+        Ok(row.map(|(preview, passing)| Looked {
+            preview: preview.and_then(|json| serde_json::from_value(json).ok()),
+            passing,
+        }))
     }
 
-    async fn store(&self, core: &Core, key: &str, url: &Url, preview: Option<&LinkPreview>) -> AppResult<()> {
-        let json = preview
+    async fn store(&self, core: &Core, key: &str, url: &Url, found: &Looked) -> AppResult<()> {
+        let json = found
+            .preview
+            .as_ref()
             .map(serde_json::to_value)
             .transpose()
             .map_err(|e| AppError::internal(anyhow::anyhow!("preview encode: {e}")))?;
         sqlx::query(
-            "INSERT INTO link_previews (url_hash, url, preview, fetched_at) VALUES ($1, $2, $3, now())
-             ON CONFLICT (url_hash) DO UPDATE SET url = EXCLUDED.url, preview = EXCLUDED.preview, fetched_at = now()",
+            "INSERT INTO link_previews (url_hash, url, preview, passing, fetched_at) VALUES ($1, $2, $3, $4, now())
+             ON CONFLICT (url_hash) DO UPDATE
+             SET url = EXCLUDED.url, preview = EXCLUDED.preview, passing = EXCLUDED.passing, fetched_at = now()",
         )
         .bind(key)
         .bind(url.as_str())
         .bind(json)
+        .bind(found.passing)
         .execute(&core.db)
         .await?;
         Ok(())
@@ -411,6 +469,24 @@ impl NoPreview {
             }
             Self::NotAPage(_)
             | Self::TooMany(_)
+            | Self::Fetch(FetchError::Refused(_) | FetchError::TooManyRedirects) => false,
+        }
+    }
+
+    /// Whether the same request may get an answer a little later.
+    fn may_pass(&self) -> bool {
+        use reqwest::StatusCode;
+        match self {
+            Self::TooMany(_) | Self::Fetch(FetchError::Timeout | FetchError::Network(_)) => true,
+            Self::Fetch(FetchError::Status(status)) => {
+                status.is_server_error()
+                    || matches!(
+                        *status,
+                        StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_EARLY | StatusCode::TOO_MANY_REQUESTS
+                    )
+            }
+            Self::NoMetadata
+            | Self::NotAPage(_)
             | Self::Fetch(FetchError::Refused(_) | FetchError::TooManyRedirects) => false,
         }
     }
@@ -464,7 +540,7 @@ mod tests {
         let previews = Previews::new(Policy::default(), "https://tokuly.example").unwrap();
         let url = Url::parse("http://localhost/").unwrap();
         for client in [&previews.client, &previews.browser] {
-            let refused = previews.page_preview(client, &url).await.unwrap_err();
+            let refused = previews.page_preview(client, &url, fetch::TOTAL_TIMEOUT).await.unwrap_err();
             assert!(matches!(refused, NoPreview::Fetch(FetchError::Refused(_))), "{refused}");
         }
     }

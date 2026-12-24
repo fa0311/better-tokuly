@@ -63,7 +63,7 @@ impl Notes {
         // Run again: a note that has its preview is left alone.
         self.core.jobs.serve(LinkPreview, ServeOptions { concurrency: 4, time_limit }, move |job: LinkPreviewJob| {
             let notes = notes.clone();
-            async move { notes.resolve_link_preview(job.note_id).await }
+            async move { notes.resolve_link_preview(job).await }
         });
 
         let notes = self.clone();

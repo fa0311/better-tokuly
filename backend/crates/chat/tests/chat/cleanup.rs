@@ -7,6 +7,7 @@
 use crate::common;
 
 use common::*;
+use tokuly_chat::LinkPreviewJob;
 use tokuly_core::events::Event;
 use tokuly_media::testing::set_video_step;
 use tokuly_proto::{
@@ -880,11 +881,66 @@ async fn link_previews_whose_job_was_lost_are_queued_again() {
     };
     assert!(checked(ancient.id.clone()).await, "links nobody looked up for a day are given up on");
     assert!(!checked(waiting.id.clone()).await && !checked(recent.id.clone()).await, "the job does the looking up");
-    ctx.chat.resolve_link_preview(waiting.id.parse().unwrap()).await.unwrap();
+    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id: waiting.id.parse().unwrap(), looks: 0 }).await.unwrap();
     assert!(checked(waiting.id.clone()).await);
     assert_eq!(ctx.message(&hanako, &waiting.id).await.link_preview.embed_id, "video/bbbbbbbbbbb");
     // A message without a link, or one that does not exist, is nothing to do.
     let plain = ctx.text(&taro, &direct.id, "リンクなし").await;
-    ctx.chat.resolve_link_preview(plain.id.parse().unwrap()).await.unwrap();
-    ctx.chat.resolve_link_preview(Uuid::now_v7()).await.unwrap();
+    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id: plain.id.parse().unwrap(), looks: 0 }).await.unwrap();
+    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id: Uuid::now_v7(), looks: 0 }).await.unwrap();
+}
+
+/// A site nobody was allowed to ask this minute: the link is plain for now, is looked at again, and
+/// what the later look finds is stored without moving what is on the screens.
+#[tokio::test]
+async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
+    let ctx = start().await;
+    let db = &ctx.app.core.db;
+    let host = format!("{}.example", Uuid::now_v7().simple());
+    let url = format!("https://{host}/article");
+    for _ in 0..30 {
+        let (key, minute) = (format!("media:preview-host:{host}:443"), std::time::Duration::from_secs(60));
+        ctx.app.core.cache.rate_limit(&key, 30, minute).await.unwrap();
+    }
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let item = ctx.text(&taro, &direct.id, &url).await;
+    let message_id: Uuid = item.id.parse().unwrap();
+    let queued = async || {
+        sqlx::query_as::<_, (i32, f64)>(
+            "SELECT (payload ->> 'looks')::int, extract(epoch FROM run_at - now())::float8 / 60
+             FROM graphile_worker._private_jobs WHERE key = $1",
+        )
+        .bind(format!("chat.link_preview:{}", item.id))
+        .fetch_optional(db)
+        .await
+        .unwrap()
+        .map(|(looks, minutes)| (looks, minutes.round() as i64))
+    };
+    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, looks: 0 }).await.unwrap();
+    let plain = ctx.message(&hanako, &item.id).await.link_preview.as_option().cloned().expect("a preview");
+    assert_eq!((plain.site_name.as_str(), plain.title.as_str()), (host.as_str(), ""));
+    assert_eq!(queued().await, Some((1, 2)));
+
+    // Still nothing: once more, much later.
+    let mut events = ctx.listen(&hanako).await;
+    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, looks: 1 }).await.unwrap();
+    assert_eq!(queued().await, Some((2, 30)));
+
+    // The site has been read meanwhile.
+    sqlx::query("INSERT INTO link_previews (url_hash, url, preview) VALUES (encode(sha256($1::bytea), 'hex'), $1, $2)")
+        .bind(&url)
+        .bind(serde_json::json!({ "url": url, "title": "Read at last", "siteName": "Example" }))
+        .execute(db)
+        .await
+        .unwrap();
+    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, looks: 2 }).await.unwrap();
+    assert_eq!(
+        ctx.message(&hanako, &item.id).await.link_preview.as_option().cloned().expect("a preview").title,
+        "Read at last"
+    );
+    assert!(ctx.events(&mut events).await.is_empty());
+    // Queued by the release before, which did not count its looks.
+    let job: LinkPreviewJob = serde_json::from_value(serde_json::json!({ "message_id": item.id })).unwrap();
+    assert_eq!(job.looks, 0);
 }

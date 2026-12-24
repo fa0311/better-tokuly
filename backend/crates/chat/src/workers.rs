@@ -99,7 +99,7 @@ impl Chat {
         let options = ServeOptions { concurrency: 8, time_limit: Duration::from_secs(120) };
         self.core.jobs.serve(LinkPreview, options, move |job: LinkPreviewJob| {
             let chat = chat.clone();
-            async move { chat.resolve_link_preview(job.message_id).await }
+            async move { chat.resolve_link_preview(job).await }
         });
 
         let chat = self.clone();

@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0422_media_taken_down_holders.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0423_media_link_preview_passing.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -436,13 +436,22 @@ sent anywhere.
   Twitterbot`): many sites hand their Open Graph tags only to crawlers they
   know. When that brings nothing a second look could change (a timeout, a
   refusal, a page without metadata) it is asked once more as a browser.
-  Five seconds and one megabyte per try, five redirects, every hop through
-  the egress guard. A link without a preview is logged with its reason and
+  Five seconds for the first try and ten for the second (some shops let an
+  unknown client wait for just over five), one megabyte and five redirects
+  per try, every hop through the egress guard. A link without a preview is logged with its reason and
   its host (`no link preview`), never its path, and remembered for half an
   hour. Its preview is then the plain link: the address and its host
   (`site_name`), nothing else, for clients to show as such. It is the same
   whatever the reason, a refused address included, and what is over a
   sender's limit gets it without anyone being asked.
+- A failure that may pass (no answer in time, a dropped connection, 408, 425,
+  429, 5xx, too many links this minute to ask) is no answer about the page. It
+  is remembered for a minute, and `Looked::again` tells whoever keeps the
+  preview to look again, after 2 and then 30 minutes: the jobs
+  `chat.link_preview` and `notes.link_preview` queue themselves once more. The
+  first look is pushed to the clients; what a later one finds is only stored,
+  and seen when the chat or the note is opened next, because a card that grows
+  minutes later would move what is being read.
 - Pictures and site icons never point at the other site, so viewing a preview
   tells that site nothing: every preview points them at
   `{TOKULY_PUBLIC_URL}{TOKULY_API_PATH_PREFIX}/media/link-image/{image|icon}/…`,
