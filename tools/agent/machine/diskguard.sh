@@ -14,6 +14,11 @@
 #                          space is then the smaller of the two;
 #   DISKGUARD_TARGETS_MAX_GB  the build directories together stay under this, so the virtual
 #                          disk stops growing however much room `df /home` shows.
+#
+# Apart from that, always: every rebuild of a crate leaves the earlier build beside the new one
+# (a crate with five test programs leaves about 1 GB per edit) and cargo never removes them. Every
+# ten minutes the earlier builds of each output go, in busy build directories too: the two newest
+# of each stay, and nothing touched in the last 30 minutes goes.
 # A machine keeps its own values in $TOKULY_DEV_HOME/diskguard.env (lines of NAME=value).
 [ -r "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/diskguard.env" ] && . "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/diskguard.env"
 THRESHOLD_GB=${DISKGUARD_THRESHOLD_GB:-25}
@@ -47,9 +52,32 @@ idle_targets() {
     grep -qxF "$d" <<<"$busy" || echo "$d"
   done
 }
+# Earlier builds of the same output, of this workspace's crates only (a dependency has several
+# builds side by side that are all in use): in debug/build/<crate>/ each <hash> directory holds one
+# output, named <name>-<hash>[.ext] in its out/; of each name the two newest stay.
+earlier_builds() {
+  local crate hash name
+  for crate in "$TARGETS"/*/debug/build/tokuly-*/; do
+    for hash in "$crate"*/; do
+      hash=${hash%/}
+      name=$(find "$hash/out" -maxdepth 1 -type f -printf '%s %f\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2- | sed -E 's/-[0-9a-f]{16}//')
+      [ -n "$name" ] && printf '%s\t%s\t%s\n' "$(stat -c %Y "$hash")" "$name" "$hash"
+    done | sort -rn | awk -F'\t' -v old="$(($(date +%s) - 1800))" '++seen[$2] > 2 && $1 < old { print $3 }'
+  done
+}
+prune_earlier() {
+  local before n
+  before=$(targets_gb)
+  n=$(earlier_builds | tee >(xargs -r -d '\n' rm -rf) | wc -l)
+  wait
+  [ "$n" -gt 0 ] && echo "$(date '+%F %T') removed $n earlier builds: build directories ${before} GB, now $(targets_gb) GB"
+}
+[ "${1:-}" = --list-earlier ] && { earlier_builds; exit; }
 echo "$(date '+%F %T') diskguard started (pid $$): cleans build outputs below ${THRESHOLD_GB} GB free, $(state) now"
 beat=$SECONDS
+pruned=-600
 while sleep 60; do
+  [ $((SECONDS - pruned)) -ge 600 ] && { prune_earlier; pruned=$SECONDS; }
   [ $((SECONDS - beat)) -ge 3600 ] && { echo "$(date '+%F %T') diskguard alive: $(state), nothing removed"; beat=$SECONDS; }
   tight || continue
   before=$(state)
