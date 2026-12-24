@@ -46,8 +46,8 @@ impl Database {
 
     pub fn sign_in(&self, tokens: &Tokens, user: Uuid) -> SignedIn {
         let session = Uuid::now_v7();
-        self.sessions.lock().insert(session, SessionRecord { user_id: user, revoked: false });
-        SignedIn { user, session, token: tokens.issue(user, session).unwrap().0 }
+        self.sessions.lock().insert(session, SessionRecord { user_id: user, revoked: false, used_rotation: 0 });
+        SignedIn { user, session, token: tokens.issue(user, session, 0).unwrap().0 }
     }
 
     pub fn revoke(&self, session: Uuid) {
@@ -85,6 +85,10 @@ impl SessionSource for Database {
 
     async fn cut_off(&self) -> AppResult<Option<Time>> {
         self.ask(|| *self.cut_off.lock())
+    }
+
+    async fn rotation_used(&self, session_id: Uuid, rotation: i32) -> AppResult<()> {
+        self.ask(|| self.sessions.lock().get_mut(&session_id).unwrap().used_rotation = rotation)
     }
 }
 

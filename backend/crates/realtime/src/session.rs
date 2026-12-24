@@ -20,10 +20,10 @@ use chrono::Utc;
 use serde::Serialize;
 use tokio::time::Instant;
 use tokuly_core::{
+    auth::AuthState,
     presence::{
         self, CONVERSATION_PRESENCE_SUBJECT, ConversationPresenceSignal, LocationReport, TYPING_SUBJECT, TypingSignal,
     },
-    session_state::Standing,
     time::{now, ts},
 };
 use tokuly_proto::realtime::{ClientFrame, Hello, Welcome, client_frame::Body};
@@ -91,14 +91,14 @@ fn refusal(reason: &'static str) -> Rejection {
 }
 
 /// Whether what a session may do now lets it keep a connection.
-fn admitted(standing: &Standing) -> Result<(), Rejection> {
+fn admitted(too_young: bool, unverified: bool) -> Result<(), Rejection> {
     // An account under the minimum age has nothing to listen to, nor has one
     // that has yet to confirm its address where that comes first. Neither is
     // mended by a fresh token.
-    if standing.too_young {
+    if too_young {
         return Err(ACCOUNT_TOO_YOUNG);
     }
-    if standing.unverified {
+    if unverified {
         return Err(EMAIL_UNVERIFIED);
     }
     Ok(())
@@ -236,7 +236,7 @@ impl<'g> Session<'g> {
             // As with every request: roles, holds and revocations given
             // since the connection signed in hold for it too.
             let allowed = match self.gateway.core.tokens.standing(auth.user_id, auth.session_id).await {
-                Ok(standing) => admitted(&standing),
+                Ok(standing) => admitted(standing.too_young, standing.unverified),
                 Err(refused) => Err(refusal(refused.reason())),
             };
             verdict = allowed.err().map(|rejection| (rejection, true));
@@ -449,16 +449,17 @@ impl<'g> Session<'g> {
         if access_token.is_empty() {
             return Ok(None);
         }
-        let tokens = &self.gateway.core.tokens;
-        let claims = tokens.read(access_token).map_err(refusal)?;
-        let standing =
-            tokens.standing(claims.user_id, claims.session_id).await.map_err(|refused| refusal(refused.reason()))?;
-        admitted(&standing)?;
-        let lifetime = (claims.expires_at - Utc::now()).to_std().unwrap_or_default();
+        let auth = match self.gateway.core.tokens.authenticate(access_token).await {
+            AuthState::Authenticated(auth) => auth,
+            AuthState::Invalid(reason) => return Err(refusal(reason)),
+            AuthState::Anonymous => return Ok(None),
+        };
+        admitted(auth.too_young, auth.unverified)?;
+        let lifetime = (auth.expires_at - Utc::now()).to_std().unwrap_or_default();
         let now = Instant::now();
         Ok(Some(Auth {
-            user_id: claims.user_id,
-            session_id: claims.session_id,
+            user_id: auth.user_id,
+            session_id: auth.session_id,
             expires_at: now + lifetime,
             grace_until: None,
             next_session_check: now + self.gateway.cfg.revocation_check,

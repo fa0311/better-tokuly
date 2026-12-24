@@ -43,17 +43,15 @@ const REFRESH_MARGIN_MS = 60_000;
 /**
  * The longest a call waits for a refresh. The server's part is a few lookups
  * and one write, well under a second; the rest is for a slow network. Shorter
- * than what a read may take (30 s in the app), and short enough for a few more
- * refreshes while the server still takes the token of one whose answer was
- * lost (`ROTATION_GRACE_SECONDS` in `backend/crates/identity/src/sessions.rs`).
+ * than what a read may take (30 s in the app).
  */
 const REFRESH_WAIT_MS = 10_000;
 
 /**
  * The longest the request of a refresh is left to be answered. Longer than any
- * call waits for it: its answer holds the token the server rotated to, and a
- * slow connection that never got to keep one would present the spent token
- * until the server took it for stolen.
+ * call waits for it, so that a slow connection gets to keep an answer at all.
+ * The server counts on it being over by then (`AFTER_FIRST_USE_SECONDS` in
+ * `backend/crates/identity/src/sessions.rs`).
  */
 const REFRESH_LIMIT_MS = 30_000;
 
@@ -120,8 +118,9 @@ function isUnanswered(error: unknown): error is ConnectError {
  * that waited fail as they do without a network, the session stays, and the
  * next call starts another. Its answer is still adopted when it comes late,
  * unless other tokens were adopted since. The server may have rotated the
- * token although no answer comes at all; it takes the previous one again for a
- * short while and answers with the same new one.
+ * token although no answer comes at all; it takes the previous one again,
+ * however much later, until the new access token is used, and answers with the
+ * same new one.
  * Tabs of a browser, which share the cookie, need nothing else to refresh at
  * the same time.
  */

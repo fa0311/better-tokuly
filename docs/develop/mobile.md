@@ -47,7 +47,7 @@ is its own duty:
 
 - The access token lives in memory, refresh tokens in secure storage. Nothing but
   `features/session` reads the vault's tokens, and parked tokens go through one queue: a
-  refresh token sent again later than a minute after its rotation revokes its session
+  replaced refresh token sent again once the new tokens are in use revokes its session
   ([identity](../domains/identity.md)), so work as a parked account is `asParked`.
 - Once an account has left, its API never refreshes (`lib/api.ts`): only a call with the access
   token it still holds goes out, and any other is refused (`ACCOUNT_LEFT`). A sign-out waits behind
