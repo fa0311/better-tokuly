@@ -289,10 +289,7 @@ export function TextLinkCard({
   return url ? <LinkCard url={url} {...card} /> : (card.fallback ?? null);
 }
 
-const HOST = SERVER_URL.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
-
 /** The first link in `text` to one of this server's own addresses. */
 export function ownLinkIn(text: string): string | undefined {
-  // Most texts hold no address of this server: those cost one string search.
-  return text.includes(HOST) ? firstOwnLink(text, SERVER_URL) : undefined;
+  return firstOwnLink(text, SERVER_URL);
 }

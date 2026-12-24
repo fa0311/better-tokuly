@@ -1,3 +1,6 @@
+import { shownAddress } from "@tokuly/core/hosts";
+import { findLinks } from "@tokuly/core/links";
+
 /** A piece of a comment's text, as it is rendered. */
 export type TextToken =
   | { kind: "text"; text: string }
@@ -7,15 +10,11 @@ export type TextToken =
   /** A moment of the video written as a clock (`1:23`). */
   | { kind: "time"; text: string; seconds: number };
 
-// A web address runs as far as characters that belong in one: Japanese text often follows it without a space.
-const PATTERN =
-  /(https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+)|@([A-Za-z0-9_-]{3,24})|\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g;
-/** Punctuation that ends a sentence, not a link. */
-const TRAILING = /[.,!?;:)\]']+$/;
+const PATTERN = /@([A-Za-z0-9_-]{3,24})|\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g;
 
 /**
  * Splits a comment into what should be links: mentions of the users the
- * server resolved (`handles`, lowercase), web addresses, and — where the
+ * server resolved (`handles`, lowercase), web addresses (`findLinks`), and — where the
  * subject is a video (`withTimes`) — clock times.
  */
 export function tokenize(
@@ -30,33 +29,40 @@ export function tokenize(
     tokens.push(token);
     last = end;
   };
-  for (const match of text.matchAll(PATTERN)) {
-    const start = match.index;
-    const whole = match[0];
-    if (match[1]) {
-      const url = whole.replace(TRAILING, "");
-      push({ kind: "link", text: url, url }, start, start + url.length);
-    } else if (match[2]) {
-      // An address like `mail@example` is not a mention: the `@` must start a word.
-      const before = start > 0 ? text[start - 1] : "";
-      if (handles.has(match[2].toLowerCase()) && !/[A-Za-z0-9_.-]/.test(before ?? ""))
-        push(
-          { kind: "mention", text: whole, handle: match[2].toLowerCase() },
-          start,
-          start + whole.length,
-        );
-    } else if (withTimes && match[3] !== undefined && match[4] !== undefined) {
-      const [first, second, third] = [
-        Number(match[3]),
-        Number(match[4]),
-        match[5] === undefined ? undefined : Number(match[5]),
-      ];
-      if (second >= 60 || (third !== undefined && third >= 60)) continue;
-      const seconds =
-        third === undefined ? first * 60 + second : first * 3600 + second * 60 + third;
-      push({ kind: "time", text: whole, seconds }, start, start + whole.length);
+  /** The mentions and times in `text.slice(from, to)`, a run without links. */
+  const pushRun = (from: number, to: number) => {
+    for (const match of text.slice(from, to).matchAll(PATTERN)) {
+      const start = from + match.index;
+      const whole = match[0];
+      if (match[1]) {
+        // An address like `mail@example` is not a mention: the `@` must start a word.
+        const before = start > 0 ? text[start - 1] : "";
+        if (handles.has(match[1].toLowerCase()) && !/[A-Za-z0-9_.-]/.test(before ?? ""))
+          push(
+            { kind: "mention", text: whole, handle: match[1].toLowerCase() },
+            start,
+            start + whole.length,
+          );
+      } else if (withTimes && match[2] !== undefined && match[3] !== undefined) {
+        const [first, second, third] = [
+          Number(match[2]),
+          Number(match[3]),
+          match[4] === undefined ? undefined : Number(match[4]),
+        ];
+        if (second >= 60 || (third !== undefined && third >= 60)) continue;
+        const seconds =
+          third === undefined ? first * 60 + second : first * 3600 + second * 60 + third;
+        push({ kind: "time", text: whole, seconds }, start, start + whole.length);
+      }
     }
+  };
+  let position = 0;
+  for (const link of findLinks(text)) {
+    pushRun(position, link.start);
+    push({ kind: "link", text: shownAddress(link.url), url: link.url }, link.start, link.end);
+    position = link.end;
   }
+  pushRun(position, text.length);
   if (last < text.length) tokens.push({ kind: "text", text: text.slice(last) });
   return tokens;
 }

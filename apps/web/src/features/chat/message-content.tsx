@@ -1,4 +1,5 @@
 import { type chat, media } from "@tokuly/api";
+import { siteName } from "@tokuly/core/hosts";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { plainLink } from "@tokuly/core/media";
@@ -396,7 +397,7 @@ export function LinkPreviewCard({ preview, tone }: { preview: media.LinkPreview;
             tone === "own" ? "text-on-brand/70" : "text-ink-faint",
           )}
         >
-          {preview.siteName || hostOf(preview.url)}
+          {preview.siteName || siteName(preview.url)}
           {(youtube || spotify) && ` · ${t("link.playHere")}`}
         </span>
         {preview.title && <span className="line-clamp-2 text-sm font-black">{preview.title}</span>}
@@ -525,12 +526,4 @@ export function MessageLinkCard({ message, tone }: { message: chat.Message; tone
       fallback={preview}
     />
   );
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
 }

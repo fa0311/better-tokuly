@@ -833,10 +833,7 @@ impl Identity {
                     let url = validate_link_url(&link.url, "LINK_INVALID", false)?;
                     let title = single_line(&link.title, 40, "LINK_INVALID", "a link title")?;
                     let title = if title.is_empty() {
-                        url::Url::parse(&url)
-                            .ok()
-                            .and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_owned()))
-                            .unwrap_or_default()
+                        url::Url::parse(&url).map(|url| tokuly_core::host::site_name(&url)).unwrap_or_default()
                     } else {
                         title
                     };

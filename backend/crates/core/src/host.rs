@@ -149,6 +149,13 @@ impl fmt::Display for Site {
     }
 }
 
+/// What the site of `url` is called where nobody says: its host as another
+/// site is shown ([`Host::shown`]), without `www.`; empty without a host.
+pub fn site_name(url: &Url) -> String {
+    let host = Host::of(url).map(|host| host.shown()).unwrap_or_default();
+    host.strip_prefix("www.").unwrap_or(&host).to_owned()
+}
+
 /// Whether two addresses have one origin: scheme, host and port.
 pub fn same_origin(one: &Url, other: &Url) -> bool {
     one.scheme() == other.scheme() && Site::of(one).is_some_and(|site| Some(site) == Site::of(other))
@@ -243,6 +250,13 @@ mod tests {
             assert_eq!(host.shown(), if shown { name } else { host.as_str() }, "{name}");
             assert_eq!(host.unicode(), name);
         }
+    }
+
+    #[test]
+    fn a_site_is_called_by_its_host() {
+        assert_eq!(site_name(&url("https://www.とくりー.ゆき.com./a")), UNICODE);
+        assert_eq!(site_name(&url("https://bаnk.example/")), "xn--bnk-6cd.example");
+        assert_eq!(site_name(&url("mailto:mei@example.com")), "");
     }
 
     #[test]

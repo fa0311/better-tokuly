@@ -224,7 +224,7 @@ impl Feed {
         new: &NewSource,
     ) -> AppResult<Option<SourceRow>> {
         let name_from_feed = new.name.is_empty();
-        let name = if name_from_feed { new.feed_url.host_str().unwrap_or("news").to_owned() } else { new.name.clone() };
+        let name = if name_from_feed { tokuly_core::host::site_name(&new.feed_url) } else { new.name.clone() };
         Ok(sqlx::query_as(concat!(
             "INSERT INTO news_sources AS s (name, feed_url, site_url, language, default_tags, enabled, from_config, name_from_feed, site_from_feed)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)

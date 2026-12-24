@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { notes, toMillis } from "@tokuly/api";
-import { hostOf } from "@tokuly/core/federation";
+import { shownName } from "@tokuly/core/hosts";
+import { hostOf } from "@tokuly/core/links";
 import { ExternalLink, EyeOff, Flag, Globe, ImageIcon } from "lucide-react";
 import { useState } from "react";
 import { nameOf } from "#/components/identity";
@@ -112,7 +113,9 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
             >
               <ExternalLink className="size-4 shrink-0" aria-hidden />
               {t("remote.open")}
-              <span className="truncate font-normal text-ink-faint">{hostOf(origin.url)}</span>
+              <span className="truncate font-normal text-ink-faint">
+                {shownName(hostOf(origin.url))}
+              </span>
             </a>
             <span className="flex-1" />
             <button

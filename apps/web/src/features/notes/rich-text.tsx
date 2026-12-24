@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { notes } from "@tokuly/api";
+import { shortAddress } from "@tokuly/core/hosts";
 import { parseNoteText } from "@tokuly/core/notes";
 import { createContext, useContext } from "react";
 import { UserLink } from "#/components/identity";
@@ -18,7 +19,7 @@ const LocalEmoji = createContext(true);
 const LINK_TEXT_MAX = 36;
 
 function linkText(url: string): string {
-  const bare = url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+  const bare = shortAddress(url);
   return bare.length > LINK_TEXT_MAX ? `${bare.slice(0, LINK_TEXT_MAX)}…` : bare;
 }
 

@@ -20,7 +20,7 @@ function linked(text: string, onSeek?: (seconds: number) => void): ReactNode[] {
       return (
         <a
           key={key}
-          href={part.text}
+          href={part.url}
           target="_blank"
           rel="noopener noreferrer nofollow ugc"
           className="font-bold text-brand underline-offset-2 hover:underline"

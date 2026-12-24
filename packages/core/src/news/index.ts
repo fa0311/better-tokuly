@@ -6,7 +6,6 @@
  */
 export { dropArticle, markRead, patchArticle } from "./cache";
 export {
-  hostOf,
   interestShare,
   type ListShape,
   listShape,

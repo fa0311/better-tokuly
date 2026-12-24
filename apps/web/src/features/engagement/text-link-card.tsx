@@ -1,4 +1,5 @@
 import { actedLink } from "@tokuly/core/link-cards";
+import { mayHaveOwnLink } from "@tokuly/core/links/names";
 import { type ReactNode, Suspense } from "react";
 import { onDemand } from "#/components/on-demand";
 import { Skeleton } from "#/components/ui/page";
@@ -47,7 +48,7 @@ export function TextLinkCard({
   ...card
 }: { text: string } & Omit<LinkCardProps, "url">): ReactNode {
   // Most texts hold no address of this app: those cost one string search and load nothing.
-  if (!text.includes(window.location.host)) return card.fallback ?? null;
+  if (!mayHaveOwnLink(text, window.location.origin)) return card.fallback ?? null;
   return (
     <Suspense fallback={card.pending ?? <LinkCardPending className={card.className} />}>
       <FirstLinkCard text={text} {...card} />

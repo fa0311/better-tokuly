@@ -46,9 +46,7 @@ export function linkCardOf(query: ReturnType<typeof useLinkTarget>): LinkCard | 
 export function useTextInLine(text: string): string {
   // The words are in this namespace; the line is drawn again when they arrive.
   useTranslation("engagement");
-  const url = text.includes(window.location.host)
-    ? firstOwnLink(text, window.location.origin)
-    : undefined;
+  const url = firstOwnLink(text, window.location.origin);
   const target = useLinkTarget(url);
   return textInLine(text, url ? namedLink(i18n, url, linkCardOf(target)) : undefined);
 }

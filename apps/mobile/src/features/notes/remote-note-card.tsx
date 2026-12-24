@@ -1,5 +1,6 @@
 import { engagement, notes, toMillis } from "@tokuly/api";
-import { hostOf } from "@tokuly/core/federation";
+import { shownName } from "@tokuly/core/hosts";
+import { hostOf } from "@tokuly/core/links";
 import { Image } from "expo-image";
 import { Music, Play } from "lucide-react-native";
 import { memo, useState } from "react";
@@ -115,7 +116,7 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
             <Pressable accessibilityRole="link" onPress={open} hitSlop={6}>
               <Text className="text-sm font-bold text-ink-soft">
                 ↗ {t("remote.open")}{" "}
-                <Text className="font-normal text-ink-faint">{hostOf(origin.url)}</Text>
+                <Text className="font-normal text-ink-faint">{shownName(hostOf(origin.url))}</Text>
               </Text>
             </Pressable>
             <Pressable

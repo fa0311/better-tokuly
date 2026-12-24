@@ -41,6 +41,12 @@ describe("mini app addresses", () => {
       path: "/?total=3600",
     });
     expect(readMiniAppLink(`/miniapps/${ID.toUpperCase()}`, WEB)).toEqual({ appId: ID, path: "" });
+    expect(
+      readMiniAppLink(
+        `https://とくりー.ゆき.com/miniapps/${ID}`,
+        "https://xn--y8j6b9ett.xn--w8j2f.com",
+      ),
+    ).toEqual({ appId: ID, path: "" });
     for (const href of [
       `https://evil.example/miniapps/${ID}`,
       `${WEB}/miniapps/not-an-id`,

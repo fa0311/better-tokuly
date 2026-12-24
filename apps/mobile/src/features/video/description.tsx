@@ -33,7 +33,7 @@ export function LinkedText({
               key={key}
               accessibilityRole="link"
               className="font-bold text-brand"
-              onPress={() => void Linking.openURL(part.text)}
+              onPress={() => void Linking.openURL(part.url)}
             >
               {part.text}
             </Text>

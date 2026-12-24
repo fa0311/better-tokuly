@@ -2,7 +2,6 @@ import { create } from "@bufbuild/protobuf";
 import { feed } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
-  hostOf,
   interestShare,
   listShape,
   relatedArticles,
@@ -73,12 +72,10 @@ describe("the rest of a list and an article", () => {
     ).toEqual(["en", "ja"]);
   });
 
-  it("opens only http(s) addresses and names their host", () => {
+  it("opens only http(s) addresses", () => {
     expect(safeArticleUrl("https://www.example.com/a")).toBe("https://www.example.com/a");
     expect(safeArticleUrl("javascript:alert(1)")).toBeUndefined();
     expect(safeArticleUrl("not a url")).toBeUndefined();
-    expect(hostOf("https://www.example.com/a")).toBe("example.com");
-    expect(hostOf("nope")).toBe("");
   });
 
   it("shows four related articles other than the one open", () => {
