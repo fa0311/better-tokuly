@@ -32,6 +32,12 @@ pub fn register(core: &Core) {
     core.subjects.register(SubjectType::SUBJECT_TYPE_LIVE_STREAM, Arc::new(StreamSubjects { core: core.clone() }));
     core.subjects.register(SubjectType::SUBJECT_TYPE_CLIP, Arc::new(ClipSubjects { core: core.clone() }));
     core.subjects.register(SubjectType::SUBJECT_TYPE_LIVE_CHAT_MESSAGE, Arc::new(ChatSubjects { core: core.clone() }));
+    core.content_tables.register(&[
+        ("live_streams", "live_streams"),
+        ("live_chat_messages", "live_chat_messages"),
+        ("live_gifts", "live_gifts"),
+        ("clips", "live_clips"),
+    ]);
     core.exporters.register(Arc::new(LiveExporter { core: core.clone() }));
 }
 

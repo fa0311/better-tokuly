@@ -92,6 +92,7 @@ impl Wallet {
             }
             providers.push(Arc::new(DevelopmentProvider));
         }
+        core.content_tables.register(&[("wallet_entries", "wallet_entries")]);
         // The exporter lives inside `core`, so it must not hold a `Core` (or
         // this domain) back: that would be a reference cycle.
         core.exporters.register(Arc::new(export::WalletExporter::new(&core)));

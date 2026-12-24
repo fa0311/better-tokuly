@@ -20,6 +20,7 @@ pub mod cache;
 pub mod calendar;
 pub mod color;
 pub mod config;
+pub mod content_tables;
 mod core;
 pub mod ctx;
 pub mod db;

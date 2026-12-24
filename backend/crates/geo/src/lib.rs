@@ -138,6 +138,7 @@ impl Geo {
         // out too (as `GetLiveShare` and `WatchLiveShare` are `Anyone`).
         core.topic_guards.open_to_anyone("share");
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLACE, Arc::new(hooks::PlaceSubjects(geo.clone())));
+        core.content_tables.register(&[("places", "geo_places"), ("visits", "geo_visits")]);
         core.takedowns.register(&[Kept::hanging("geo", "geo_wheres")]);
         core.exporters.register(Arc::new(hooks::GeoExporter(geo.clone())));
         social.set_position_check(Arc::new(geo.clone()));

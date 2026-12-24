@@ -14,6 +14,7 @@ use crate::{
     bus::Bus,
     cache::Cache,
     config::Config,
+    content_tables::ContentTables,
     db,
     error::AppResult,
     events,
@@ -70,6 +71,8 @@ pub struct CoreInner {
     pub link_names: LinkNames,
     /// Which content comes back when its takedown is reversed.
     pub takedowns: Takedowns,
+    /// What the domains have that staff see counted.
+    pub content_tables: ContentTables,
     pub topic_guards: TopicGuards,
     pub exporters: Exporters,
     /// Where things happened, which the geo domain records and shows.
@@ -174,6 +177,7 @@ impl Core {
             subjects: Subjects::default(),
             link_names: LinkNames::default(),
             takedowns: Takedowns::default(),
+            content_tables: ContentTables::default(),
             settings,
             shutdown: CancellationToken::new(),
         }));

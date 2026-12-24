@@ -100,6 +100,12 @@ impl Video {
     pub fn new(core: Core, identity: Identity, cfg: VideoConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
         subjects::register(&core);
+        core.content_tables.register(&[
+            ("channels", "channels"),
+            ("videos", "videos"),
+            ("playlists", "playlists"),
+            ("watch_parties", "watch_parties"),
+        ]);
         core.takedowns.register(&[Kept {
             holders: &["video:video:", "video:retired:"],
             except: &["watch_parties"],

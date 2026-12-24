@@ -27,6 +27,8 @@ async fn system_rpcs_are_for_admins_only() {
 #[tokio::test]
 async fn server_stats_describe_the_deployment() {
     let (app, admin) = start().await;
+    // As the domain that has it does at start.
+    app.core.content_tables.register(&[("uploads", "media_assets")]);
     let boss = app.user_with_roles("boss", &["admin"]).await;
     let moderator = app.user_with_roles("mod", &["moderator"]).await;
     let before = stats(&app, &boss).await;
@@ -83,10 +85,9 @@ async fn server_stats_describe_the_deployment() {
     assert!(after.moderation.unassigned_cases >= 1 && after.moderation.reports_24h > before.moderation.reports_24h);
     assert!(after.moderation.oldest_open_case_at.is_set());
 
-    // Content counts cover the tables that exist here (media's) and skip the ones that do not (notes').
+    // What the domains registered is counted, and nothing else.
     let content: Vec<&str> = after.content.iter().map(|c| c.name.as_str()).collect();
-    assert!(content.contains(&"media_assets"), "{content:?}");
-    assert!(!content.contains(&"notes") && !content.contains(&"videos"), "{content:?}");
+    assert_eq!(content, ["uploads"]);
     assert!(after.content.iter().all(|c| c.count >= 0 && !c.approximate));
 
     // No relay runs in tests, so everything emitted above is still in the outbox.

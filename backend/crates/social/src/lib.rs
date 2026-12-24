@@ -111,6 +111,7 @@ impl Social {
             follow_signals: RwLock::new(follow_suggestions::built_in()),
         }));
         identity.add_profile_extension(Arc::new(social.clone()));
+        core.content_tables.register(&[("friendships", "friendships")]);
         core.exporters.register(Arc::new(maintenance::SocialExporter::new(core.clone())));
         social.register_jobs();
         Ok(social)
