@@ -57,7 +57,7 @@ An empty value meaning "none" or "default" takes `ignore: IGNORE_IF_ZERO_VALUE`.
   its own adds a `rule_reasons` entry (`{rule: "repeated.max_items", reason: "TOO_MANY_IDS"}`), and a CEL
   rule's `id` is its reason. `RequestChecks` turns the library's `INVALID_ARGUMENT` into our error: the first
   violation's reason in `x-tokuly-error`, its field and rule in the message, the `buf.validate.Violations`
-  detail kept. `tokuly-proto` tests fail on a rule without a reason, `packages/i18n/src/reasons.test.ts` on
+  detail kept. `tools/ci/proto-reasons.py` fails on a rule without a reason, `packages/i18n/src/reasons.test.ts` on
   a reason without texts.
 - **Rules stay cheap.** protovalidate checks every rule of a request, not only until the first failure, so a
   `max_items` does not stop a CEL rule from walking all of an overlong list. Every comprehension over a list

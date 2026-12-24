@@ -9,6 +9,7 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "tokuly/chat/v1/chat.proto";
 import "tokuly/common/v1/common.proto";
+import "tokuly/common/v1/options.proto";
 
 // Invites to a group, who joins by them, and who may not come back.
 service GroupInviteService {
@@ -104,7 +105,10 @@ message GroupInvite {
 }
 
 message CreateGroupInviteRequest {
-  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
   // Seconds until it expires, at most 30 days; 0 = never.
   int32 expires_in_seconds = 2;
   // How many people may use it, at most 1000; 0 = no limit.
@@ -116,7 +120,10 @@ message CreateGroupInviteResponse {
 }
 
 message ListGroupInvitesRequest {
-  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
 }
 
 message ListGroupInvitesResponse {
@@ -124,15 +131,27 @@ message ListGroupInvitesResponse {
 }
 
 message RevokeGroupInviteRequest {
-  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
-  string invite_id = 2 [(buf.validate.field).string.uuid = true];
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string invite_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
 }
 
 message RevokeGroupInviteResponse {}
 
 message ResetGroupInviteRequest {
-  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
-  string invite_id = 2 [(buf.validate.field).string.uuid = true];
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string invite_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
 }
 
 message ResetGroupInviteResponse {
@@ -147,8 +166,14 @@ message GroupInviteUse {
 }
 
 message ListGroupInviteUsesRequest {
-  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
-  string invite_id = 2 [(buf.validate.field).string.uuid = true];
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string invite_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
   // Default 50, at most 100.
   tokuly.common.v1.PageRequest page = 3;
 }
@@ -169,10 +194,13 @@ enum GroupInviteStanding {
 }
 
 message PreviewGroupInviteRequest {
-  string code = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 64
-  }];
+  string code = 1 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    },
+    (tokuly.common.v1.reason) = "INVITE_INVALID"
+  ];
 }
 
 message PreviewGroupInviteResponse {
@@ -187,10 +215,13 @@ message PreviewGroupInviteResponse {
 }
 
 message JoinGroupByInviteRequest {
-  string code = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 64
-  }];
+  string code = 1 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    },
+    (tokuly.common.v1.reason) = "INVITE_INVALID"
+  ];
 }
 
 message JoinGroupByInviteResponse {
@@ -201,10 +232,13 @@ message JoinGroupByInviteResponse {
 }
 
 message CancelGroupJoinRequestRequest {
-  string code = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 64
-  }];
+  string code = 1 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    },
+    (tokuly.common.v1.reason) = "INVITE_INVALID"
+  ];
 }
 
 message CancelGroupJoinRequestResponse {}
@@ -216,7 +250,10 @@ message GroupJoinRequest {
 }
 
 message ListGroupJoinRequestsRequest {
-  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
 }
 
 message ListGroupJoinRequestsResponse {
@@ -224,8 +261,14 @@ message ListGroupJoinRequestsResponse {
 }
 
 message RespondToGroupJoinRequestRequest {
-  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
-  string user_id = 2 [(buf.validate.field).string.uuid = true];
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string user_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
   bool approve = 3;
 }
 
@@ -241,7 +284,10 @@ message RemovedMember {
 }
 
 message ListRemovedMembersRequest {
-  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
   // Default 50, at most 100.
   tokuly.common.v1.PageRequest page = 2;
 }
@@ -252,8 +298,14 @@ message ListRemovedMembersResponse {
 }
 
 message AllowRemovedMemberRequest {
-  string conversation_id = 1 [(buf.validate.field).string.uuid = true];
-  string user_id = 2 [(buf.validate.field).string.uuid = true];
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string user_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
 }
 
 message AllowRemovedMemberResponse {}
