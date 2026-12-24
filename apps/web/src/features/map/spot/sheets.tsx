@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { geo } from "@tokuly/api";
+import { geo, isNotFound } from "@tokuly/api";
 import { type MapPoint, mapKeys, travelTime, wherePath } from "@tokuly/core/map";
 import { placeKeys, placeQueries } from "@tokuly/core/places";
 import { ChevronRight, MapPinned } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { ActionTiles } from "#/features/engagement";
 import { PlaceBubble } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -16,11 +16,18 @@ import { useMapUi } from "../ui-store";
 import { type SpotActions, usePlaceActions, usePointActions } from "./actions";
 import { HappenedHere } from "./happened";
 
-/** A place of the map: what it is, what can be done there and what happened there. */
+/**
+ * A place of the map: what it is, what can be done there and what happened there. One that was
+ * deleted, or is no longer the viewer's to see, closes.
+ */
 export function PlaceSheet({ place: handed }: { place: geo.Place }) {
   const { t } = useTranslation("map");
   // As the server has it now: saved or not, renamed. What opened the sheet shows until then.
-  const { data } = useQuery(placeQueries.place(placeClient, handed.id));
+  const { data, error } = useQuery(placeQueries.place(placeClient, handed.id));
+  const gone = isNotFound(error);
+  useEffect(() => {
+    if (gone) useMapUi.getState().close();
+  }, [gone]);
   const place = data?.place ?? handed;
   const center = place.center ?? handed.center;
   if (!center) return null;

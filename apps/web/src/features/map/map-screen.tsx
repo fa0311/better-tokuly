@@ -186,7 +186,7 @@ export function MapScreen({
   panel,
 }: {
   subject: MapSubject | null;
-  onSubjectTaken(): void;
+  onSubjectTaken(): Promise<void>;
   panel?: MapPanelId;
 }) {
   useMapSync();
@@ -216,7 +216,9 @@ export function MapScreen({
           <TopChrome />
           <MapButtons />
           <BottomChrome />
-          <PanelHost />
+          {/* What was open when the map was left waits for what the address asks for, which takes its
+              place: a sheet over the address before it is taken would stay in the history. */}
+          {!subject && !panel && <PanelHost />}
           <EffectsLayer />
           <OpenSubject subject={subject} onTaken={onSubjectTaken} />
           {panel && <OpenPanel panel={panel} />}
@@ -649,12 +651,13 @@ function OwnMarker() {
 function OpenPanel({ panel }: { panel: MapPanelId }) {
   const navigate = useNavigate({ from: "/map" });
   useEffect(() => {
-    useMapUi.getState().open({ kind: panel });
+    // The address first, as `OpenSubject` does: the panel's history entry goes above the plain map's.
+    useMapUi.getState().close();
     void navigate({
       to: "/map",
       search: ({ panel: _opened, ...rest }) => rest,
       replace: true,
-    });
+    }).then(() => useMapUi.getState().open({ kind: panel }));
   }, [navigate, panel]);
   return null;
 }

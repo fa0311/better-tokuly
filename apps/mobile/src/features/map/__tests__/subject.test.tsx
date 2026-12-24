@@ -14,13 +14,17 @@ import { MapScreen } from "../map-screen";
 
 jest.mock("react-native-gesture-handler", () => jest.requireActual("react-native-gesture-handler"));
 const mockEaseTo = jest.fn();
+let mockMap: { children?: ReactNode; onDidFinishLoadingMap?: () => void } = {};
 jest.mock("@maplibre/maplibre-react-native", () => {
   const React = require("react");
   const { View } = require("react-native");
   const Stub = ({ children }: { children?: ReactNode }) =>
     require("react").createElement(View, null, children);
   return {
-    Map: Stub,
+    Map: (props: typeof mockMap) => {
+      mockMap = props;
+      return Stub(props);
+    },
     Camera: React.forwardRef((_props: unknown, ref: unknown) => {
       React.useImperativeHandle(ref, () => ({ fitBounds: jest.fn(), easeTo: mockEaseTo }));
       return null;
@@ -137,6 +141,12 @@ describe("a link to the map", () => {
     await openWith({ at: "35.5,139.5" });
     await waitFor(() => expect(screen.getByTestId("point-spot")).toBeOnTheScreen());
     expect(screen.getByTestId("linked-point")).toBeOnTheScreen();
+    expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.5, 35.5] }));
+    // The map may not have heard before it had loaded, and is told again then, once.
+    mockEaseTo.mockClear();
+    await act(async () => mockMap.onDidFinishLoadingMap?.());
+    await act(async () => mockMap.onDidFinishLoadingMap?.());
+    expect(mockEaseTo).toHaveBeenCalledTimes(1);
     expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139.5, 35.5] }));
   });
 

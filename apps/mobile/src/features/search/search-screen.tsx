@@ -1,5 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import type { search } from "@tokuly/api";
+import { wherePath } from "@tokuly/core/map";
 import { labelMeta, placeEmoji } from "@tokuly/core/places";
 import {
   type AppSuggestion,
@@ -11,7 +12,7 @@ import {
   resultSections,
   type SearchSuggestion,
 } from "@tokuly/core/search";
-import { router } from "expo-router";
+import { type Href, router } from "expo-router";
 import { Clock, Search, TrendingUp, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -226,7 +227,7 @@ function SuggestionLine({
         }
         label={place.name}
         under={address || t("kinds.places")}
-        onPress={() => router.push(`/places/${place.id}`)}
+        onPress={() => router.push(wherePath({ placeId: place.id }) as Href)}
       />
     );
   }

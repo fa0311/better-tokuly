@@ -105,13 +105,16 @@ describe("where a result leads", () => {
     ).toBe("/somewhere/else");
   });
 
+  it("opens a place on the map", () => {
+    expect(hitPath(hit(K.PLACE, { id: "p1", path: "/places/p1" }))).toBe("/map?place=p1");
+  });
+
   it("opens everything else at the path its domain published", () => {
     expect(hitPath(hit(K.ANSWER, { id: "q1", path: "/ask/q/q1" }))).toBe("/ask/q/q1");
     expect(hitPath(hit(K.SPACE, { id: "s1", path: "/spaces/s1" }))).toBe("/spaces/s1");
     expect(hitPath(hit(K.VIDEO, { path: "/watch/abc123" }))).toBe("/watch/abc123");
     expect(hitPath(hit(K.STAMP_PACK, { path: "/stamps/pk9" }))).toBe("/stamps/pk9");
     expect(hitPath(hit(K.PLAYLIST, { path: "/playlist/pl1" }))).toBe("/playlist/pl1");
-    expect(hitPath(hit(K.PLACE, { path: "/places/p1" }))).toBe("/places/p1");
     // A channel document without a handle still leads somewhere.
     expect(hitPath(hit(K.CHANNEL, { path: "/channel/x" }))).toBe("/channel/x");
   });

@@ -216,7 +216,7 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/school/exams`, `/school/exams/$examId` | `school/exams`, `school/exam` | unchecked |
 | `/plans/$planId` (the plan's menu) | `plans/[id]` (edit, add to the calendar: the web's `.ics` file through the share sheet, report, leave, cancel) | same |
 | `/plans/free` | `plans/free` | same |
-| `/places` (reactions and comments on a place) | `places`; neither is there (#1760) | partial |
+| `/places` (reactions and comments on a place, friends who are there now, its map leading to the live one) | `places/[id]` | same |
 | `/spaces`, `/spaces/hangouts/$hangoutId` | see Live, rooms, hangouts; the gaps are in #1759 | partial |
 | `/quest/settings` | `quest/settings` | same |
 | `/quest/showcase` | `quest/showcase` | same |

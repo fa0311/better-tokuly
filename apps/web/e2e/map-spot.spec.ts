@@ -14,6 +14,12 @@ async function openMap(page: Page, path = "/map") {
   await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
   if (await turnOn.isVisible()) await turnOn.click();
   await expect(pin).toBeVisible({ timeout: 30_000 });
+  // A first visit is brought to the device's position, and for four seconds more kept in the middle
+  // of what the bars and cards around it leave free (`Camera`): until then it only looks at rest.
+  if (path === "/map") {
+    await expect.poll(async () => (await camera(page))[2], { timeout: 15_000 }).toBe(15);
+    await page.waitForTimeout(4_500);
+  }
 }
 
 async function report(request: APIRequestContext, who: Account, at: { lat: number; lng: number }) {

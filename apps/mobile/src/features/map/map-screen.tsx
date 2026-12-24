@@ -158,6 +158,9 @@ export function MapScreen() {
   const insets = useSafeAreaInsets();
   const overlayBottom = insets.bottom + 76;
   const camera = useRef<CameraRef>(null);
+  const mapLoaded = useRef(false);
+  /** Where the map was sent before it had loaded: it may not have heard, and is sent again then. */
+  const sentTo = useRef<[lng: number, lat: number, withSheet: boolean] | null>(null);
   const now = useNow();
   const friends = useFriendsById();
   const locations = useLocations((state) => state.friends);
@@ -259,7 +262,8 @@ export function MapScreen() {
     sheetMax,
     Math.max(MIN_SHEET, mapSize.height - pinRoom.top - pinRoom.bottom),
   );
-  const focus = (lng: number, lat: number, withSheet = false) =>
+  const focus = (lng: number, lat: number, withSheet = false) => {
+    if (!mapLoaded.current) sentTo.current = [lng, lat, withSheet];
     camera.current?.easeTo({
       center: [lng, lat],
       zoom: 15,
@@ -271,6 +275,7 @@ export function MapScreen() {
         left: 0,
       },
     });
+  };
   const openFriend = (
     userId: string,
     theirSos = sos?.friends.find(({ user }) => user?.id === userId),
@@ -459,6 +464,12 @@ export function MapScreen() {
         logo={false}
         compass={false}
         onPress={closePanel}
+        onDidFinishLoadingMap={() => {
+          // Again whenever the style changes; only the first time is something owed.
+          mapLoaded.current = true;
+          if (sentTo.current) focus(...sentTo.current);
+          sentTo.current = null;
+        }}
         // The map stays where it is: what was pressed is under the finger.
         onLongPress={({ nativeEvent: { lngLat } }) => {
           Keyboard.dismiss();
@@ -790,7 +801,12 @@ export function MapScreen() {
                   onFriend={(userId) => openFriend(userId)}
                 />
               ) : panel.kind === "place" ? (
-                <PlaceSpot key={panel.place.id} place={panel.place} {...opens} />
+                <PlaceSpot
+                  key={panel.place.id}
+                  place={panel.place}
+                  onGone={closePanel}
+                  {...opens}
+                />
               ) : panel.kind === "point" ? (
                 <PointSpot
                   key={`${panel.point.lat},${panel.point.lng}`}

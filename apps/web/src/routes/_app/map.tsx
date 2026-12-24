@@ -26,7 +26,7 @@ function MapPage() {
   return (
     <MapScreen
       subject={mapSubject(search)}
-      onSubjectTaken={() => void navigate({ search: ({ panel }) => ({ panel }), replace: true })}
+      onSubjectTaken={() => navigate({ search: ({ panel }) => ({ panel }), replace: true })}
       panel={search.panel}
     />
   );
