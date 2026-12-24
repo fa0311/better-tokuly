@@ -251,7 +251,10 @@ function ShortRow({
             {short.caption || t("studio.noCaption")}
           </Text>
           <View className="flex-row flex-wrap items-center gap-1.5">
-            <View className={`rounded-full px-2 py-0.5 ${status.box}`}>
+            <View
+              testID={`my-short-state-${status.key}`}
+              className={`rounded-full px-2 py-0.5 ${status.box}`}
+            >
               <SteadyText
                 single
                 others={processing ? [t("status.processing"), t("media:check.short")] : []}

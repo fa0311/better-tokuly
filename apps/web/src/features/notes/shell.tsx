@@ -1,5 +1,5 @@
 import type { SectionParent } from "@tokuly/core/navigation";
-import { Feather, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   HeaderButton,
@@ -10,6 +10,7 @@ import {
 } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
+import { useCreateSubject } from "#/features/create/store";
 import { cn } from "#/lib/cn";
 import type { FirstRead } from "#/lib/hold";
 import { SCREEN_KEYS, useHotkeys } from "#/lib/hotkeys";
@@ -149,24 +150,10 @@ export function NotesPage({
 }
 
 /**
- * The floating "write a note" button of notes pages, with its keyboard
- * shortcut: `N` opens the composer whenever nothing is being typed and no
- * dialog is open.
+ * What a new note written from this page starts with: from the create button of the frame, and with
+ * the key `N`, which opens the composer whenever nothing is being typed and no dialog is open.
  */
-export function ComposeButton({ context }: { context?: ComposeContext }) {
-  const { t } = useTranslation("notes");
-  useHotkeys("n", () => openCompose(context), SCREEN_KEYS);
-
-  return (
-    <button
-      type="button"
-      aria-label={t("compose.open")}
-      aria-keyshortcuts="N"
-      title={t("compose.openHint")}
-      onClick={() => openCompose(context)}
-      className="sticker-lg pressable fixed right-4 bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+4.75rem)] z-30 grid size-14 place-items-center rounded-full bg-lime text-[#17122b] md:right-8 md:bottom-8 md:size-16"
-    >
-      <Feather className="size-6 md:size-7" strokeWidth={2.5} />
-    </button>
-  );
+export function useNotesFrom(note?: ComposeContext): void {
+  useCreateSubject(() => ({ note }));
+  useHotkeys("n", () => openCompose(note), SCREEN_KEYS);
 }

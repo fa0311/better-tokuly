@@ -70,7 +70,9 @@ env:
 
 # A note with a stamp of the pack.
 - tapOn: { id: "tab-notes" }
-- tapOn: { id: "notes-compose" }
+- runFlow:
+    file: ../subflows/create.yaml
+    env: { WHAT: note }
 - runFlow:
     when:
       visible: { id: "note-rules" }

@@ -73,6 +73,9 @@ thing is data beside it (`@tokuly/core/actions`, drawn by `ActionTiles`, `Action
 
 - `AppShell` draws the tab bar and the rail; the bell (`NotificationsBell`) sits in the rail and, on phones,
   in the map's chrome and on じぶん.
+- `AppShell` also draws the create button (`features/create`): one spot on every page, its sheet and the forms it
+  opens loaded with the first press. A page that is about something says what with
+  `useCreateSubject(() => ({ community: handle }))`, so that what is made from it starts with that.
 - `<Page section="watch">` (or `NotesPage section`) draws `SectionSwitcher` in the page header: one pill row
   per section, with the section's name as the page title and no way back on a primary item's sub-pages.
 - The hub (`components/hub.tsx`) lists the entries by section (`seams/hub.ts`).

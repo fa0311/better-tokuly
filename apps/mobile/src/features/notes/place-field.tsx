@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { type NotePlace, type PlaceStart, startedAt } from "@tokuly/core/notes";
+import { placeKeys } from "@tokuly/core/places";
 import { MapPin, MapPinned, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,6 +9,7 @@ import { Button } from "#/components/button";
 import { askPermission } from "#/components/permission";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { placeClient } from "#/features/places/data";
 import { PickPlaceSheet } from "#/features/places/pick-place-sheet";
 import { useTheme } from "#/lib/theme";
 import { positionSoon } from "#/platform/location";
@@ -13,13 +17,23 @@ import { positionSoon } from "#/platform/location";
 /** A place's name may be this long (the server's limit). */
 const PLACE_NAME_MAX = 100;
 
-/** The place a note is tagged with. */
-export interface NotePlace {
-  /** Set when it is a place of the map's directory. */
-  placeId?: string;
-  name: string;
-  lat: number;
-  lng: number;
+/**
+ * The place a note is tagged with. A spot without a name (the middle of the map) is named after
+ * the part of the town it is in, or just 「この場所」, so that posting never waits for the name.
+ */
+export function useNotePlace(start: () => PlaceStart | undefined) {
+  const { t, i18n } = useTranslation("map");
+  const [place, setPlace] = useState<NotePlace | undefined>(() => startedAt(start()));
+  const unnamed = place && !place.name ? { lat: place.lat, lng: place.lng } : undefined;
+  const area = useQuery({
+    queryKey: placeKeys.reverse(unnamed ?? { lat: 0, lng: 0 }, i18n.language),
+    queryFn: () => placeClient().reverseGeocode({ position: unnamed, language: i18n.language }),
+    enabled: unnamed !== undefined,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  const name = place?.name || area.data?.result?.name || t("safety.thisSpot");
+  return { place: place && { ...place, name }, setPlace };
 }
 
 /**

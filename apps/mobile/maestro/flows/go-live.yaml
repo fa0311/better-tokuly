@@ -19,7 +19,9 @@ env:
 - extendedWaitUntil:
     visible: { id: "live-browse" }
     timeout: 15000
-- tapOn: { id: "live-go-live" }
+- runFlow:
+    file: ../subflows/create.yaml
+    env: { WHAT: live }
 
 # The stage: the title it has can stay or be written over.
 - extendedWaitUntil:

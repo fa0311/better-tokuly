@@ -2,8 +2,15 @@ import { Camera, type CameraRef, Map as MapLibre, Marker } from "@maplibre/mapli
 import { create, type geo, social, toMillis } from "@tokuly/api";
 import { compactDuration } from "@tokuly/core/format";
 import { type Area, areaOf } from "@tokuly/core/happenings";
-import { type FoundSubject, type MapPoint, pressedPoint, sosUserIds } from "@tokuly/core/map";
+import {
+  type FoundSubject,
+  hereOnMap,
+  type MapPoint,
+  pressedPoint,
+  sosUserIds,
+} from "@tokuly/core/map";
 import { mapPanel } from "@tokuly/core/navigation";
+import { mayNamePlace } from "@tokuly/core/places";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   ChevronLeft,
@@ -31,10 +38,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
 import { UserFace } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
+import { useCreateSubject } from "#/features/create/store";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
 import { SectionSwitcher } from "#/features/navigation/section-switcher";
 import { PlaceBubble } from "#/features/places/parts";
 import { nearParam } from "#/features/search/data";
+import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { useMapStyle } from "#/lib/map-style";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
@@ -154,6 +163,25 @@ export function MapScreen() {
   const [sosLineEnd, setSosLineEnd] = useState(0);
   const calm = useHappenings((state) => state.calm);
   const setCalm = useHappenings((state) => state.setCalm);
+
+  // What is made from the map is for what it is about right now: the friend whose card is open, the
+  // place or the point whose sheet is open, else the spot in the middle of what can be seen.
+  const myId = useMe()?.user?.id;
+  useCreateSubject(() => {
+    if (panel?.kind === "friend" || panel?.kind === "reel")
+      return { friend: friends[panel.userId]?.user };
+    if (panel?.kind === "place") {
+      const { id, name, center } = panel.place;
+      // A place whose name is not for others (one's home) is not written into anything.
+      return center && mayNamePlace(panel.place, myId)
+        ? { here: { lat: center.lat, lng: center.lng, name, placeId: id } }
+        : {};
+    }
+    if (panel?.kind === "point") return { here: panel.point };
+    if (panel) return {};
+    const [lng, lat] = mapView.center;
+    return { here: hereOnMap({ lat, lng }, zoom) };
+  });
 
   const closePanel = useCallback(() => {
     Keyboard.dismiss();

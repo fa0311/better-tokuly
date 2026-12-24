@@ -1,6 +1,6 @@
 import { contextOfSearch, type FeedContext, validateShortSearch } from "@tokuly/core/shorts";
 import { router } from "expo-router";
-import { Bookmark, Clapperboard, Hash, MoreHorizontal, Plus } from "lucide-react-native";
+import { Bookmark, Clapperboard, Hash, MoreHorizontal } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -14,7 +14,7 @@ import { ShortsFeed } from "./feed";
 const TABS = ["forYou", "following", "friends"] as const;
 
 /**
- * The shorts section: the three swipe feeds, with posting and the creator's own
+ * The shorts section: the three swipe feeds, with the creator's own
  * list one tap away, and the saved shorts and popular tags in its menu, as on the web.
  */
 export function ShortsTabScreen() {
@@ -59,13 +59,6 @@ export function ShortsTabScreen() {
             label={t("bar.more")}
             icon={<MoreHorizontal color="white" size={22} />}
             onPress={() => setMenu(true)}
-          />
-          <IconButton
-            testID="shorts-new"
-            look="glass"
-            label={t("bar.post")}
-            icon={<Plus color="white" size={22} />}
-            onPress={() => router.push("/shorts/new")}
           />
         </View>
       </View>

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
 import { isNotFound } from "@tokuly/api";
-import { Archive, Pin, PinOff, Settings, SquarePen, Trash2, UserMinus } from "lucide-react";
+import { Archive, Pin, PinOff, Settings, Trash2, UserMinus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { handleOf } from "#/components/identity";
@@ -11,6 +11,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { useCreateSubject } from "#/features/create/store";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
@@ -36,6 +37,7 @@ export function ChannelPage({ channelId }: { channelId: string }) {
   const channel = useChannel(channelId);
   const timeline = useChannelTimeline(channelId);
   const [managing, setManaging] = useState(false);
+  useCreateSubject(() => (canPost ? { note: { channelId } } : {}));
 
   // A note posted from the composer opened here joins the top of the channel.
   useEffect(
@@ -152,15 +154,6 @@ export function ChannelPage({ channelId }: { channelId: string }) {
                       : undefined
                   }
                 />
-                {canPost && (
-                  <Button
-                    size="sm"
-                    icon={<SquarePen className="size-4" />}
-                    onClick={() => openCompose({ channelId })}
-                  >
-                    {t("post")}
-                  </Button>
-                )}
               </div>
             )}
           </div>

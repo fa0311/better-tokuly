@@ -6,12 +6,10 @@ import { NavIcon } from "#/components/nav-icon";
 import { Menu } from "#/components/ui/menu";
 import { Page } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
-import { CreateMediaMenu } from "./create-media-menu";
 
 /**
  * The frame of みる's sub-pages (動画, ライブ, ニュース; ショート draws the same
- * switcher over its stage): the title みる, the section switcher, and the same
- * two header controls — posting or going live, and the library.
+ * switcher over its stage): the title みる, the section switcher and the library.
  */
 export function WatchPage({
   actions,
@@ -31,7 +29,6 @@ export function WatchPage({
         <div className="flex items-center gap-1">
           {actions}
           <LibraryMenu />
-          <CreateMediaMenu />
         </div>
       }
     >

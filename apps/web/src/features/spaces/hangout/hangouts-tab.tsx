@@ -55,21 +55,11 @@ export function HangoutsTab() {
           }
         />
       ) : (
-        <section className="flex flex-col gap-3">
-          <Button
-            variant="secondary"
-            className="self-start"
-            icon={<Plus className="size-4" />}
-            onClick={() => setCreating(true)}
-          >
-            {t("hangouts.create")}
-          </Button>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {hangouts.map((hangout) => (
-              <HangoutCard key={hangout.id} hangout={hangout} />
-            ))}
-          </div>
-        </section>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {hangouts.map((hangout) => (
+            <HangoutCard key={hangout.id} hangout={hangout} />
+          ))}
+        </div>
       )}
       <HangoutForm open={creating} onOpenChange={setCreating} />
     </div>

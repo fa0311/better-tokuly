@@ -150,7 +150,7 @@ test("circles: make a list, add a friend, take them out again", async ({ page, r
 
   await page.goto("/circles");
   await expect(page.getByTestId("circle-row").getByText("親しいともだち")).toBeVisible();
-  await page.getByRole("button", { name: "つくる" }).first().click();
+  await page.getByRole("main").getByRole("button", { name: "つくる" }).first().click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("名前").fill("部活のなかま");
   await editor.getByRole("button", { name: "ミント" }).click();

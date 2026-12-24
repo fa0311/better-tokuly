@@ -178,7 +178,7 @@ test("a story is posted, a friend watches it live, and the owner sees who watche
 
   // Post a story: one picture, a caption, a title.
   await page.goto("/notes?tab=home");
-  await page.getByTestId("story-add").click();
+  await page.getByTestId("story-reel-own").click();
   const dialog = page.getByRole("dialog");
   await page.getByTestId("story-files").setInputFiles(picture("umi.png", [79, 195, 255]));
   await keepAsIs(page);
@@ -614,7 +614,7 @@ test("a story video longer than a minute is cut to a minute before it goes up", 
   me: _me,
 }) => {
   await page.goto("/notes?tab=home");
-  await page.getByTestId("story-add").click();
+  await page.getByTestId("story-reel-own").click();
   await page.getByTestId("story-files").setInputFiles(longVideo);
   // The editor says how long it may be and offers no way past the cut.
   const editor = mediaEditor(page);

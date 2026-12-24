@@ -18,8 +18,10 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, FillPage } from "#/components/ui/page";
 import { ShowTogether } from "#/components/ui/show-together";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { useCreateSubject } from "#/features/create/store";
 import { useQuickEmoji } from "#/features/emoji/quick";
 import { ReportDialog } from "#/features/engagement";
+import { useFriendsById } from "#/features/map/data";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -184,6 +186,12 @@ function OpenConversation({
     id: opening.messageId,
     nonce: 0,
   });
+  const friends = useFriendsById();
+  useCreateSubject(() =>
+    isGroup(conversation)
+      ? { group: conversationId }
+      : { friend: friends[peerOf(conversation, me.id)?.id ?? ""]?.user },
+  );
   const [atEnd, setAtEnd] = useState(true);
   const [arrived, setArrived] = useState(0);
   const [media, setMedia] = useState<{ items: LightboxItem[]; index: number | null }>({

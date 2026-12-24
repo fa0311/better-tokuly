@@ -14,6 +14,7 @@ import type { ComponentType, ReactNode } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
 import { LogoMark } from "#/components/ui/logo";
+import { CreateButton, CreateHost } from "#/features/create";
 import { useDeckOffered } from "#/features/deck";
 import { openQuickSearch } from "#/features/search";
 import { cn } from "#/lib/cn";
@@ -63,7 +64,8 @@ const HEAVY_PATHS = ["/map"];
 /**
  * The signed-in frame: a rail on wide screens, a floating tab bar on phones.
  * Pages render edge to edge inside it; the map page fills the whole viewport
- * and the chrome floats above it.
+ * and the chrome floats above it. The create button is part of it, in one spot
+ * on every page (`features/create`).
  *
  * A page that needs the phone's whole height (a conversation, a full-screen
  * player) calls `useHideTabBar()` from `#/stores/shell`.
@@ -96,6 +98,7 @@ function Shell({ children }: { children: ReactNode }) {
       <Rail current={current} />
       <main className="relative min-w-0 flex-1 overflow-hidden">{children}</main>
       <TabBar current={current} />
+      <CreateHost />
     </div>
   );
 }
@@ -119,6 +122,7 @@ function Rail({ current }: { current: PrimaryNav }) {
       >
         <LogoMark className="size-11" />
       </button>
+      <CreateButton className="sticker-sm mb-1.5 rounded-2xl" />
       {PRIMARY.map((item) => (
         <Link
           key={item.id}
@@ -211,7 +215,7 @@ function TabBar({ current }: { current: PrimaryNav }) {
   return (
     <nav
       aria-label="main"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-safe md:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center gap-2 px-3 pb-safe max-[359px]:px-1.5 md:hidden"
     >
       <div className="glass sticker pointer-events-auto flex items-center gap-1 rounded-full p-1.5">
         {PRIMARY.map((item) => {
@@ -223,7 +227,7 @@ function TabBar({ current }: { current: PrimaryNav }) {
               aria-label={t(`nav.${item.id}`)}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative grid size-12 place-items-center rounded-full transition-all",
+                "relative grid size-12 place-items-center max-[359px]:size-11 rounded-full transition-all",
                 active ? "bg-brand text-on-brand" : "text-ink-soft",
               )}
             >
@@ -238,7 +242,7 @@ function TabBar({ current }: { current: PrimaryNav }) {
             aria-label={t("nav.me")}
             aria-current={onHub ? "page" : undefined}
             className={cn(
-              "relative grid size-12 place-items-center rounded-full transition-all",
+              "relative grid size-12 place-items-center max-[359px]:size-11 rounded-full transition-all",
               onHub && "bg-brand",
             )}
           >
@@ -251,6 +255,7 @@ function TabBar({ current }: { current: PrimaryNav }) {
           </Link>
         )}
       </div>
+      <CreateButton className="sticker pointer-events-auto my-auto rounded-full" />
     </nav>
   );
 }

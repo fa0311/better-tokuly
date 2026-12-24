@@ -79,6 +79,8 @@ search finds all of them from the same lists (`src/features/search/in-app.ts`).
 What a person can do with a thing is data beside it (`@tokuly/core/actions`), drawn by `ActionTiles`,
 `ActionButtons` and `ActionMain` of `features/engagement/action-tiles`; for a person, through `useFriendActions` of
 `features/friends/actions`.
+The create button beside the tabs opens everything one can make (`features/create`); a tab that is about something
+(the map) says what with `useCreateSubject`, so that what is made from it starts with that.
 Otherwise a feature never edits the tab bar, the signed-in layout, the settings screen, the profile
 screen, the push targets or the session code. It adds a file with a fixed name to its own folder and
 default-exports what it contributes; `src/seams/*` collects the files (each type is documented

@@ -195,6 +195,49 @@ export function Menu({
 }
 
 /**
+ * The same menu opened by something else than a trigger around it: `anchor` is the button that was
+ * pressed, which the list hangs off on a wide screen.
+ */
+export function MenuAt({
+  open,
+  onOpenChange,
+  anchor,
+  title,
+  actions,
+  side,
+  align = "end",
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  anchor: HTMLElement | null;
+  title: string;
+  actions: MenuAction[];
+  side?: "right" | "bottom";
+  align?: "start" | "center" | "end";
+}) {
+  const wide = useWideWhileOpen(open);
+  useBackToClose(open && wide, () => onOpenChange(false));
+  if (!wide) return <MenuSheet {...{ open, onOpenChange, title, actions }} />;
+  return (
+    <BaseMenu.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner
+          anchor={anchor}
+          side={side}
+          align={align}
+          sideOffset={8}
+          className="z-50 outline-none"
+        >
+          <BaseMenu.Popup aria-label={title} finalFocus={() => anchor} className={POPUP}>
+            <MenuItems actions={actions} />
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
+  );
+}
+
+/**
  * Gives `children` a menu of actions on right-click and on long-press, in the
  * forms of `Menu`: at the pointer on a wide screen, a `Sheet` on a phone.
  * `children` must be one element that forwards its props and ref.

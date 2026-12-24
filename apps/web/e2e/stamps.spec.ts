@@ -419,7 +419,7 @@ test.describe("library", () => {
   }) => {
     await open(page, "/stamps/library?tab=personal");
     await expect(page.getByText("じぶんのスタンプはまだないよ")).toBeVisible();
-    await page.getByRole("button", { name: "つくる", exact: true }).click();
+    await page.getByRole("main").getByRole("button", { name: "つくる", exact: true }).click();
 
     await cutOut(page, stampPicture("わーい.png"));
     const details = page.getByRole("dialog", { name: "じぶんのスタンプに追加" });

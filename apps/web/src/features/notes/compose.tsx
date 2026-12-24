@@ -12,15 +12,18 @@ import {
   completionAt,
   isOpenAudience,
   NOTE_MAX_CHARS,
+  type NotePlace,
   newPoll,
   noteAudience,
   notesKeys,
   type PollDraft,
   placeOffered,
+  placeTag,
   pollInput,
   pollReady,
   postsIntoChannel,
   replyAudience,
+  startedAt,
 } from "@tokuly/core/notes";
 import {
   BarChart3,
@@ -52,6 +55,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { useAddMedia, videoLimitOf } from "#/features/media";
+import { placeClient, placeKeys } from "#/features/places/api";
 import { useSettings } from "#/features/settings";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { StampImage, StampPicker } from "#/features/stamps";
@@ -68,7 +72,7 @@ import { useMe } from "#/stores/session";
 import { postNote } from "./actions";
 import { draftClient, useHashtagSearch, useTrendingHashtags } from "./api";
 import { PollEditor, ScheduleField } from "./compose-extras";
-import { type ComposeContext, closeCompose, type PlaceDraft } from "./compose-store";
+import { type ComposeContext, closeCompose } from "./compose-store";
 import { discardDraft, draftKey, loadDraft, saveDraft } from "./drafts";
 import { NoteBody } from "./note-card";
 import { RulesAgreement, useNoteRules } from "./rules";
@@ -89,14 +93,6 @@ const PLACE_NAME_MAX = 100;
 const MAX_IMAGES = 10;
 /** The count of characters shows only near the end: a quick note stays quick. */
 const COUNT_FROM = NOTE_MAX_CHARS - 200;
-
-/** The tag as the server takes it. */
-const placeTag = (place: PlaceDraft | undefined) =>
-  place && {
-    name: place.name,
-    location: { lat: place.lat, lng: place.lng },
-    placeId: place.placeId ?? "",
-  };
 
 /** What the composer offers while a `#tag` or `@handle` is being typed. */
 interface Suggestion {
@@ -154,6 +150,30 @@ function useSuggestions(completion: Completion | undefined): Suggestion[] {
   return [];
 }
 
+/**
+ * The place the note is tagged with. A spot without a name (the middle of the map) is named after
+ * the part of the town it is in, or just 「この場所」, so that posting never waits for the name.
+ */
+function usePlace(from: ComposeContext["place"]) {
+  const { t, i18n } = useTranslation("map");
+  const [place, setPlace] = useState<NotePlace | undefined>(() => startedAt(from));
+  const unnamed = place && !place.name ? { lat: place.lat, lng: place.lng } : undefined;
+  const area = useQuery({
+    queryKey: placeKeys.reverse(unnamed ?? { lat: 0, lng: 0 }, i18n.language),
+    queryFn: () => placeClient().reverseGeocode({ position: unnamed, language: i18n.language }),
+    enabled: unnamed !== undefined,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  return {
+    place: place && {
+      ...place,
+      name: place.name || area.data?.result?.name || t("safety.thisSpot"),
+    },
+    setPlace: (next: NotePlace | undefined) => setPlace(next && { filledIn: false, ...next }),
+  };
+}
+
 export function Composer({ context, user }: { context: ComposeContext; user: common.UserSummary }) {
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
@@ -178,7 +198,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleAt, setScheduleAt] = useState<number>();
   const [stamp, setStamp] = useState<common.StampRef>();
-  const [place, setPlace] = useState(context.place);
+  const { place, setPlace } = usePlace(context.place);
   const [placeOpen, setPlaceOpen] = useState(false);
   const [restored, setRestored] = useState(Boolean(draft));
   // Only what the person wrote is worth keeping as a draft, not the text the composer opened with.
@@ -235,6 +255,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   // Under 18 a note everyone sees carries no place: the place is kept here but not offered or sent.
   const placeAllowed = placeOffered(useMe(), inChannel || audience.key === "public");
   const sentPlace = placeAllowed ? place : undefined;
+  const placeSent = placeTag(sentPlace, inChannel || isOpenAudience(audience));
 
   const length = charCount(text.trim());
   const over = length > NOTE_MAX_CHARS;
@@ -279,7 +300,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     text: text.trim(),
     assetIds: uploads.assetIds,
     stampId: stamp?.id ?? "",
-    place: placeTag(sentPlace),
+    place: placeSent,
     // A channel note is public: the chosen audience does not apply there.
     visibility: inChannel
       ? common.Visibility.UNSPECIFIED
@@ -320,7 +341,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
         text: text.trim(),
         assetIds: uploads.assetIds,
         stampId: stamp?.id ?? "",
-        place: placeTag(sentPlace),
+        place: placeSent,
         // A channel note is public: the chosen audience does not apply there.
         visibility: inChannel
           ? common.Visibility.UNSPECIFIED
@@ -833,7 +854,7 @@ function ContextNote({
 }
 
 /** Names the place a note is tagged with; its coordinates are where the device is right now. */
-function PlaceForm({ onSave, onCancel }: { onSave(place: PlaceDraft): void; onCancel(): void }) {
+function PlaceForm({ onSave, onCancel }: { onSave(place: NotePlace): void; onCancel(): void }) {
   const { t } = useTranslation("notes");
   const [name, setName] = useState("");
   const [locating, setLocating] = useState(false);

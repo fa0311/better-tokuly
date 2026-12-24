@@ -1,13 +1,14 @@
 import { parentLabel, SUB_PAGES } from "@tokuly/core/navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { OfflineLine } from "#/components/offline-note";
 import { BrowseLiveScreen } from "#/features/live/browse-screen";
 import { SectionPills } from "#/features/navigation/section-switcher";
 import { NewsScreen, useNewsParams } from "#/features/news/news-screen";
 import { ShortsTabScreen } from "#/features/shorts/feed-screen";
 import { FeedsScreen } from "#/features/video/feeds-screen";
-import { CreateMediaMenu } from "./create-media-menu";
 
 type Section = "video" | "shorts" | "live" | "news";
 
@@ -21,7 +22,10 @@ export function WatchTabScreen() {
   const news = useNewsParams();
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top", "left", "right"]}>
-      <CreateMediaMenu />
+      {/* Its line is kept, so that the page stays where it is when the network goes. */}
+      <View className="h-5 justify-end px-4">
+        <OfflineLine />
+      </View>
       <SectionPills
         label={t("common:nav.sections", { name: t(parentLabel("watch")) })}
         testID="section-switcher-watch"

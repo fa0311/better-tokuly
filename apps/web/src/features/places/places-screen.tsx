@@ -9,7 +9,7 @@ import {
   shownSuggestions,
   suggestionMark,
 } from "@tokuly/core/places";
-import { FileUp, MapPinCheck, Plus, Search } from "lucide-react";
+import { FileUp, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
@@ -45,13 +45,6 @@ export function PlacesScreen({ tab, query }: { tab: PlacesTab; query: string }) 
   return (
     <Page title={t("common:nav.map")} section="map">
       <div className="flex flex-wrap gap-2">
-        <Button
-          variant="lime"
-          icon={<MapPinCheck className="size-4" />}
-          onClick={() => setCheckIn({ open: true })}
-        >
-          {t("actions.checkInHere")}
-        </Button>
         <Link
           to="/places/new"
           className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"

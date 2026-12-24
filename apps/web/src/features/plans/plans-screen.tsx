@@ -134,10 +134,6 @@ function PlansTabBody({ invitedCount }: { invitedCount: number }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Link to="/plans/new" className={`${linkButton} bg-brand text-on-brand`}>
-          <Plus className="size-4" />
-          {t("plan.new")}
-        </Link>
         <ChoiceChips<Filter>
           label={t("plan.filter.label")}
           value={filter}
@@ -179,6 +175,14 @@ function PlansTabBody({ invitedCount }: { invitedCount: number }) {
           emoji={filter === "past" ? "📼" : filter === "invited" ? "💌" : "🎈"}
           title={t(`plan.empty.${filter}`)}
           body={t(`plan.emptyBody.${filter}`)}
+          action={
+            filter === "upcoming" && (
+              <Link to="/plans/new" className={`${linkButton} bg-brand text-on-brand`}>
+                <Plus className="size-4" />
+                {t("plan.new")}
+              </Link>
+            )
+          }
         />
       )}
     </div>

@@ -6,7 +6,7 @@ import { EmptyState } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { useTimeline } from "./api";
 import { openCompose } from "./compose-store";
-import { ComposeButton, NotesPage } from "./shell";
+import { NotesPage, useNotesFrom } from "./shell";
 import { Timeline, type TimelineHandle } from "./timeline";
 import { TrendingHashtags } from "./trending";
 
@@ -15,6 +15,8 @@ export function TagScreen({ tag: raw }: { tag: string }) {
   const { t } = useTranslation("notes");
   const timeline = useRef<TimelineHandle>(null);
   const tag = normalizeHashtag(raw);
+  const context = { text: tag ? `#${tag} ` : "" };
+  useNotesFrom(context);
   const query = useTimeline({ kind: "hashtag", tag: tag ?? "" }, Boolean(tag));
 
   if (!tag) {
@@ -26,7 +28,6 @@ export function TagScreen({ tag: raw }: { tag: string }) {
   }
 
   const count = Number(query.data?.pages[0]?.hashtag?.noteCount ?? 0n);
-  const context = { text: `#${tag} ` };
   return (
     <NotesPage
       title={`#${tag}`}
@@ -47,9 +48,6 @@ export function TagScreen({ tag: raw }: { tag: string }) {
           <p className="truncate text-lg font-black">#{tag}</p>
           <p className="text-sm font-bold text-ink-soft">{t("tag.count", { count })}</p>
         </div>
-        <Button variant="lime" size="sm" onClick={() => openCompose(context)}>
-          {t("tag.post")}
-        </Button>
       </div>
       <Timeline
         ref={timeline}
@@ -63,7 +61,6 @@ export function TagScreen({ tag: raw }: { tag: string }) {
           />
         }
       />
-      <ComposeButton context={context} />
     </NotesPage>
   );
 }

@@ -119,6 +119,14 @@ channel and a community.
 - **The primary items stay on screen** on every page a person scrolls or reads. Only a screen that needs the
   bottom edge for itself takes their place on a phone: a conversation's composer, a call, a room, a camera, a
   short opened from elsewhere. The shorts feed is a page of みる and keeps them.
+- **One create button.** It belongs to the frame, not to a page: beside the primary items on a phone, on top of
+  the rail on a wide screen, in the same spot on the map and everywhere else, whatever is scrolled. So it covers no
+  row and no SOS, and where the primary items make room for a screen, it does too. It opens one sheet with
+  everything one can make (the subject `me` of `@tokuly/core/actions`), started with what the page is about: the
+  spot the map looks at, the friend, the group, the community, the hashtag or the channel. A page says so with
+  `useCreateSubject` (`features/create`) and draws no button of its own for a thing that is in the sheet, a plan
+  on the plans page included; only an empty list still invites to make its first thing. (In the app a screen
+  pushed over the tabs has no create button, so there an area's page keeps the one for its own kind of thing.)
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header

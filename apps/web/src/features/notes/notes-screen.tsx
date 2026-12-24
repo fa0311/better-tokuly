@@ -5,7 +5,7 @@ import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { openCompose } from "./compose-store";
-import { ComposeButton, NotesPage } from "./shell";
+import { NotesPage, useNotesFrom } from "./shell";
 import { Timeline, type TimelineHandle } from "./timeline";
 import { TrendingHashtags, TrendingNotes } from "./trending";
 
@@ -26,6 +26,7 @@ export function NotesScreen({
 }) {
   const { t } = useTranslation("notes");
   const timeline = useRef<TimelineHandle>(null);
+  useNotesFrom();
   const writeFirst = (
     <Button variant="lime" onClick={() => openCompose()}>
       {t("empty.write")}
@@ -110,7 +111,6 @@ export function NotesScreen({
           }
         />
       )}
-      <ComposeButton />
     </NotesPage>
   );
 }

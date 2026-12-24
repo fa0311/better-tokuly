@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { dragDown, expect, test } from "./support";
+import { createButton, dragDown, expect, test } from "./support";
 
 // Every overlay closes by a tap outside it, Escape, its close control, the back button (without
 // leaving the page under it) and, as a sheet on a phone, by being dragged down
@@ -118,7 +118,7 @@ test("a menu item that navigates ends on its page, one back press from the menu'
 }) => {
   await page.goto("/notes");
   await page.goto("/watch");
-  await page.getByRole("button", { name: "投稿・配信", exact: true }).click();
+  await createButton(page).click();
   await page.getByRole("menuitem", { name: "配信する" }).click();
   await expect(page).toHaveURL(/\/studio\/live\/new$/);
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -151,7 +151,7 @@ test("a link inside a dialog ends on its page, one back press from the dialog's 
 test("Escape and then a link, or a new address, end on the new page", async ({ page, me: _ }) => {
   await page.goto("/notes");
   await page.goto("/watch");
-  const trigger = page.getByRole("button", { name: "投稿・配信", exact: true });
+  const trigger = createButton(page);
   await trigger.click();
   await expect(page.getByRole("menu")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -174,7 +174,7 @@ test("Escape and then a link, or a new address, end on the new page", async ({ p
 test("a menu closes by a tap outside, Escape and back", async ({ page, me: _ }) => {
   await page.goto("/notes");
   await page.goto("/watch");
-  const trigger = page.getByRole("button", { name: "投稿・配信", exact: true });
+  const trigger = createButton(page);
   const menu = page.getByRole("menu");
 
   await trigger.click();
@@ -206,8 +206,8 @@ test("on a phone a menu and a select are sheets, named and dragged down", async 
 }) => {
   test.skip(!isPhone(page), "a wide screen anchors them to their button");
   await page.goto("/watch");
-  await page.getByRole("button", { name: "投稿・配信", exact: true }).click();
-  const menu = page.getByRole("dialog", { name: "投稿・配信" });
+  await createButton(page).click();
+  const menu = page.getByRole("dialog", { name: "つくる" });
   await expect(menu.getByRole("menuitem").first()).toBeVisible();
   // It has slid up to stand on the bottom edge.
   await expect

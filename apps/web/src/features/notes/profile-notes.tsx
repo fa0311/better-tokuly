@@ -6,7 +6,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { ActivityRow } from "./feed/activity-card";
 import { useUserActivity } from "./feed/api";
 import { dayLabel } from "./feed/days";
-import { ComposeButton } from "./shell";
+import { useNotesFrom } from "./shell";
 import { Timeline } from "./timeline";
 
 export type ProfileNotesTab = "notes" | "replies" | "media" | "likes" | "activity";
@@ -20,7 +20,7 @@ const FILTERS: Record<Exclude<ProfileNotesTab, "activity">, notes.UserTimelineFi
 
 export interface ProfileNotesProps {
   userId: string;
-  /** The profile is the viewer's own: empty states invite them to post, and the write button is offered. */
+  /** The profile is the viewer's own: empty states invite them to post, and `N` writes one. */
   isSelf: boolean;
   /** Which of the person's notes: theirs, with replies, with media, liked, or their activity log. */
   tab: ProfileNotesTab;
@@ -50,9 +50,15 @@ export function ProfileNotes({ userId, isSelf, tab }: ProfileNotesProps) {
           }
         />
       )}
-      {isSelf && <ComposeButton />}
+      {isSelf && <OwnNotes />}
     </section>
   );
+}
+
+/** On one's own profile a note can be written with the key, as on the notes pages. */
+function OwnNotes() {
+  useNotesFrom();
+  return null;
 }
 
 /** What the person has been doing, by day, as far as the viewer may see it. */

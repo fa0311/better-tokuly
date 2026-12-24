@@ -7,6 +7,7 @@ import {
   createAccount,
   dragDown,
   expect,
+  make,
   rpc,
   signInAs,
   test,
@@ -111,8 +112,7 @@ function picture(
   };
 }
 
-const openComposer = (page: Page) =>
-  page.getByRole("button", { name: "ノートを書く", exact: true }).last().click();
+const openComposer = (page: Page) => make(page, "ノートを書く");
 const composer = (page: Page) => page.getByTestId("composer");
 
 test("the rules are agreed to before the first note, which then lands in the timeline", async ({
@@ -601,9 +601,7 @@ test("the composer completes hashtags and keeps an unfinished note as a draft", 
 
   await page.goto("/notes?tab=home");
   // The keyboard shortcut works once the page is up.
-  await expect(
-    page.getByRole("button", { name: "ノートを書く", exact: true }).last(),
-  ).toBeVisible();
+  await expect(page.getByTestId("notes-scroller")).toBeVisible();
   await page.keyboard.press("n");
   const field = composer(page).getByRole("textbox", { name: "今何してる？" });
   await field.pressSequentially(`たべた #${prefix}`);
@@ -803,7 +801,7 @@ test("a note is shared with followers, a circle or named people from the compose
 
   const write = async (text: string, choose: (dialog: Locator) => Promise<void>) => {
     await page.goto("/notes?tab=home");
-    await page.getByRole("button", { name: "ノートを書く" }).first().click();
+    await openComposer(page);
     const composer = page.getByRole("dialog");
     await composer.getByRole("textbox").fill(text);
     await composer.getByRole("button", { name: "公開範囲" }).click();

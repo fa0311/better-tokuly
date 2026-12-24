@@ -20,6 +20,7 @@ export {
 export {
   type Action,
   type Client,
+  type MeNow,
   type Point,
   type PostKind,
   type Reason,

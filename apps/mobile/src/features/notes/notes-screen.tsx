@@ -1,19 +1,14 @@
 import { NOTES_TABS, type NotesTab } from "@tokuly/core/notes";
-import { router } from "expo-router";
-import { PenLine } from "lucide-react-native";
 import { type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { IconButton } from "#/components/icon-button";
 import { TabPages, Tabs } from "#/components/tabs";
-import { useTheme } from "#/lib/theme";
-import { composeHref } from "./compose-href";
 import { Timeline } from "./timeline";
 
 /**
  * The notes home, as the web's: the friends' timeline with their stories
  * above it, who the viewer follows, everyone's public notes and the notes that
- * mention the viewer. Writing is the pen; lists, antennas, channels and the
+ * mention the viewer. Writing is the create button's; lists, antennas, channels and the
  * rest are the section's own pages (`SectionSwitcher`).
  */
 export function NotesScreen({
@@ -26,7 +21,6 @@ export function NotesScreen({
   over?: ReactElement;
 }) {
   const { t } = useTranslation("notes");
-  const { colors } = useTheme();
   const [tab, setTab] = useState<NotesTab>("home");
   return (
     <View className="flex-1 bg-bg" testID="notes-screen">
@@ -55,15 +49,6 @@ export function NotesScreen({
           </View>
         )}
       </TabPages>
-      <View className="absolute right-5 bottom-5">
-        <IconButton
-          testID="notes-compose"
-          look="primary"
-          label={t("compose.open")}
-          icon={<PenLine color={colors["on-brand"]} size={24} />}
-          onPress={() => router.push(composeHref())}
-        />
-      </View>
     </View>
   );
 }

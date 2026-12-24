@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { community, geo, identity, plans } from "@tokuly/api";
+import { community, geo, identity, moments, plans } from "@tokuly/api";
 import * as languages from "@tokuly/i18n";
 import { SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
 import { describe, expect, it } from "vitest";
@@ -126,7 +126,7 @@ describe("the actions of each subject", () => {
         "message call wayThere react bump buzz knock plan hangout reel showOnMap alert profile share ghost report",
       place: "happened checkIn note plan wayThere save share showOnMap",
       point: "note plan wayThere share addPlace showOnMap",
-      me: "note story short live moment plan hangout video",
+      me: "note story short live moment checkIn plan hangout video",
       post: "react answer comments share save showOnMap place author open report",
       plan: "join wayThere comments share showOnMap",
       event: "joinCommunity join wayThere comments share showOnMap",
@@ -184,10 +184,9 @@ describe("what waits", () => {
     for (const client of CLIENTS)
       for (const { waits, subject, action } of leads(client))
         if (waits !== undefined)
-          expect(
-            [2140, 2141, 2212, 2223, 2225, 2226, 2228, 2229],
-            `${subject} ${action}`,
-          ).toContain(waits);
+          expect([2140, 2141, 2212, 2223, 2226, 2228, 2229], `${subject} ${action}`).toContain(
+            waits,
+          );
   });
 
   it("is on no surface", () => {
@@ -427,6 +426,42 @@ describe("offers", () => {
     expect(group({ calls: false }).slots.map((slot) => slot.id)).toEqual(["plan", "invite"]);
     expect(group({ open: false }).slots).toEqual([]);
     expect(group({ full: true }).slots.at(-1)?.dimmed?.key).toBe("errors:TOO_MANY_MEMBERS");
+  });
+
+  it("offers everything one can make in the create sheet, the same in both apps", () => {
+    for (const client of CLIENTS) {
+      const { front, more } = all("me", "createSheet", client);
+      expect(front.map((slot) => slot.id)).toEqual(SUBJECT_ACTIONS.me.map(({ id }) => id));
+      expect(front.filter((slot) => slot.dimmed)).toEqual([]);
+      expect(more).toEqual([]);
+    }
+  });
+
+  it("dims what cannot be made now, once the server has said so", () => {
+    const dimmed = (answers: Said["me"]) =>
+      all("me", "createSheet", "web", { subject: {}, said: answers }).slots.flatMap((slot) =>
+        slot.dimmed ? [`${slot.id} ${slot.dimmed.key}`] : [],
+      );
+    const day = create(moments.MomentDaySchema);
+    expect(dimmed({ today: { posted: false } })).toEqual(["moment errors:NO_PROMPT_YET"]);
+    expect(dimmed({ today: { day, posted: true } })).toEqual(["moment errors:ALREADY_POSTED"]);
+    expect(dimmed({ today: { day, posted: false } })).toEqual([]);
+    expect(dimmed({ hangouts: { owned: 3, most: 3 } })).toEqual([
+      "hangout errors:TOO_MANY_HANGOUTS",
+    ]);
+    expect(dimmed({ hangouts: { owned: 2, most: 3 } })).toEqual([]);
+  });
+
+  it("starts a plan with what the create sheet was opened on", () => {
+    const plan = (subject: Subjects["me"]) =>
+      all("me", "createSheet", "web", { subject, said: {} }).slots.find(({ id }) => id === "plan")
+        ?.path;
+    expect(plan({})).toBe("/plans/new");
+    expect(plan({ here: HERE })).toBe("/plans/new?at=35.68%2C139.76");
+    expect(plan({ here: { ...HERE, name: "駅", placeId: "s1" } })).toBe("/plans/new?place=s1");
+    expect(plan({ friend: { id: "u1", handle: "aoi" } })).toBe("/plans/new?invite=u1&handle=aoi");
+    expect(plan({ group: "c1" })).toBe("/plans/new?group=c1");
+    expect(plan({ community: "cats" })).toBe("/plans/new?community=cats");
   });
 
   describe("at a place and at a point of the map", () => {

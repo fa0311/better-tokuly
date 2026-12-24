@@ -94,7 +94,7 @@ export default {
   },
   actions: {
     clearText: "入力を消す",
-    createMedia: "投稿・配信",
+    create: "つくる",
     ok: "OK",
     cancel: "キャンセル",
     close: "閉じる",

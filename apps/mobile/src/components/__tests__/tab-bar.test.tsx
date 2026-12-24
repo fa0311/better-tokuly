@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ComponentProps } from "react";
+import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useCreate } from "#/features/create/store";
 import { TabBar } from "../tab-bar";
 
 jest.mock("#/features/session/store", () => ({ useMe: () => undefined }));
@@ -65,5 +67,22 @@ describe("the tab bar", () => {
     const { navigateToTab } = await show();
     await fireEvent.press(screen.getByTestId("tab-map"));
     expect(navigateToTab).not.toHaveBeenCalled();
+  });
+
+  it("is a row at the foot of the map it floats over, no taller than itself", async () => {
+    await show();
+    const style = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
+    expect(style).toMatchObject({ position: "absolute", bottom: 0, alignItems: "center" });
+    expect(style.top).toBeUndefined();
+  });
+
+  it("has the create button beside it, which opens the sheet with what the tab is about", async () => {
+    await show();
+    useCreate.setState({ read: () => ({ here: { lat: 35.66, lng: 139.7 } }) });
+    await fireEvent.press(screen.getByTestId("create"));
+    expect(useCreate.getState()).toMatchObject({
+      open: true,
+      subject: { here: { lat: 35.66, lng: 139.7 } },
+    });
   });
 });

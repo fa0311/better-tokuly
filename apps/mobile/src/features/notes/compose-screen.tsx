@@ -9,11 +9,14 @@ import {
   charCount,
   isOpenAudience,
   NOTE_MAX_CHARS,
+  type NotePlace,
   newPoll,
   noteAudience,
   notesKeys,
+  type PlaceStart,
   type PollDraft,
   placeOffered,
+  placeTag,
   pollInput,
   pollReady,
   postsIntoChannel,
@@ -76,7 +79,7 @@ import {
   useNote,
   useNoteRules,
 } from "./data";
-import { type NotePlace, PlaceChip, PlaceForm } from "./place-field";
+import { PlaceChip, PlaceForm, useNotePlace } from "./place-field";
 import { PollEditor } from "./poll-editor";
 import { canSchedule, proposedTime, ScheduleField } from "./schedule-field";
 
@@ -231,10 +234,10 @@ const audienceOfDraft = (content: notes.DraftContent | undefined): Audience | un
 const placeOfDraft = (content: notes.DraftContent | undefined): NotePlace | undefined =>
   content?.place?.location
     ? {
-        placeId: content.place.placeId || undefined,
         name: content.place.name,
         lat: content.place.location.lat,
         lng: content.place.location.lng,
+        placeId: content.place.placeId || undefined,
       }
     : undefined;
 
@@ -256,7 +259,7 @@ function Composer({
   /** Posting into a channel: such a note is public, the audience does not apply. */
   channelId?: string;
   /** The place the note was started from. */
-  about?: NotePlace;
+  about?: PlaceStart;
 }) {
   const { t } = useTranslation("notes");
   const { t: tm } = useTranslation("mobile");
@@ -304,7 +307,7 @@ function Composer({
   const [scheduleAt, setScheduleAt] = useState<number | undefined>(() =>
     draft?.scheduledAt ? toMillis(draft.scheduledAt) : undefined,
   );
-  const [place, setPlace] = useState<NotePlace | undefined>(() => placeOfDraft(content) ?? about);
+  const { place, setPlace } = useNotePlace(() => placeOfDraft(content) ?? about);
   const [placing, setPlacing] = useState(false);
   const photos = usePhotoUploads(MAX_PHOTOS, { initial: photosOfDraft(draft), video: true });
   const [details, setDetails] = useState<PhotoDetails>(() => detailsOfDraft(content));
@@ -424,13 +427,7 @@ function Composer({
     contentWarning: warning,
     contentWarningText: warning ? warningText : "",
     poll: poll ? pollInput(poll) : undefined,
-    place: sentPlace
-      ? {
-          name: sentPlace.name,
-          location: { lat: sentPlace.lat, lng: sentPlace.lng },
-          placeId: sentPlace.placeId ?? "",
-        }
-      : undefined,
+    place: placeTag(sentPlace, everyone !== undefined),
     channelId,
   });
 

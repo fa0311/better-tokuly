@@ -2,6 +2,7 @@ import { Tabs } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { HeaderTitle } from "#/components/offline-note";
 import { TabBar } from "#/components/tab-bar";
+import { CreateHost } from "#/features/create/create-sheet";
 import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { useTheme } from "#/lib/theme";
 import { tabLogListeners } from "#/lib/touch-log";
@@ -21,35 +22,38 @@ export default function TabsLayout() {
   const { colors } = useTheme();
   const badges = useBadges();
   return (
-    <Tabs
-      // Back from any tab goes to the map, where the app opens.
-      backBehavior="initialRoute"
-      tabBar={(props) => <TabBar {...props} />}
-      screenListeners={tabLogListeners}
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.bg },
-        headerTintColor: colors.ink,
-        headerShadowVisible: false,
-        headerTitle: ({ children }) => <HeaderTitle>{children}</HeaderTitle>,
-        sceneStyle: { backgroundColor: colors.bg },
-      }}
-    >
-      {TABS.map((tab) => {
-        const Icon = NAV_ICONS[tab.item.icon];
-        return (
-          <Tabs.Screen
-            key={tab.name}
-            name={tab.name}
-            options={{
-              title: t(tab.item.label),
-              headerShown: !tab.noHeader,
-              tabBarButtonTestID: `tab-${tab.name}`,
-              tabBarBadge: tab.badge ? badgeText(badges[tab.badge]) : undefined,
-              tabBarIcon: ({ color, size }) => <Icon color={color} size={size} />,
-            }}
-          />
-        );
-      })}
-    </Tabs>
+    <>
+      <Tabs
+        // Back from any tab goes to the map, where the app opens.
+        backBehavior="initialRoute"
+        tabBar={(props) => <TabBar {...props} />}
+        screenListeners={tabLogListeners}
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.bg },
+          headerTintColor: colors.ink,
+          headerShadowVisible: false,
+          headerTitle: ({ children }) => <HeaderTitle>{children}</HeaderTitle>,
+          sceneStyle: { backgroundColor: colors.bg },
+        }}
+      >
+        {TABS.map((tab) => {
+          const Icon = NAV_ICONS[tab.item.icon];
+          return (
+            <Tabs.Screen
+              key={tab.name}
+              name={tab.name}
+              options={{
+                title: t(tab.item.label),
+                headerShown: !tab.noHeader,
+                tabBarButtonTestID: `tab-${tab.name}`,
+                tabBarBadge: tab.badge ? badgeText(badges[tab.badge]) : undefined,
+                tabBarIcon: ({ color, size }) => <Icon color={color} size={size} />,
+              }}
+            />
+          );
+        })}
+      </Tabs>
+      <CreateHost />
+    </>
   );
 }

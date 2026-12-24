@@ -28,6 +28,7 @@ export { type GhostClient, liftSharingDefault } from "./consent";
 export { mapFriendsQuery } from "./friends";
 export { gatheringEnded, gatheringsQuery, gatheringTold } from "./gatherings";
 export type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "./geojson";
+export { hereOnMap } from "./here";
 export { mapKeys } from "./keys";
 export {
   askedForSnapshot,
