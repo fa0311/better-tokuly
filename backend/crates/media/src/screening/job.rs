@@ -384,9 +384,9 @@ impl Media {
         self.core.jobs.enqueue(JOB_BACKFILL, &next).await
     }
 
-    /// The housekeeping of screening, every minute in a worker: queues again
-    /// what waits, finishes interrupted moves, says how long the oldest one
-    /// has waited, and lets everything go when screening was switched off.
+    /// The housekeeping of screening, the job `media.screening` of every minute: queues again
+    /// what waits, finishes interrupted moves, and lets everything go when
+    /// screening was switched off.
     pub async fn sweep_screening(&self) -> AppResult<()> {
         let core = &self.core;
         if !self.screening_on() {
@@ -424,6 +424,12 @@ impl Media {
         for asset_id in due {
             enqueue(core, asset_id).await?;
         }
+        Ok(())
+    }
+
+    /// Says how long the oldest upload has waited for its screening
+    /// (`tokuly.media.screening.waiting_age`).
+    pub(crate) async fn measure_screening(&self) -> AppResult<()> {
         static WAITING_AGE: LazyLock<Gauge<f64>> = LazyLock::new(|| {
             opentelemetry::global::meter("tokuly")
                 .f64_gauge("tokuly.media.screening.waiting_age")
@@ -435,7 +441,7 @@ impl Media {
             "SELECT COALESCE(extract(epoch FROM now() - min(screening_since)), 0)::float8 FROM media_assets
              WHERE screening_since IS NOT NULL AND deleted_at IS NULL",
         )
-        .fetch_one(&core.db)
+        .fetch_one(&self.core.db)
         .await?;
         WAITING_AGE.record(age, &[]);
         Ok(())

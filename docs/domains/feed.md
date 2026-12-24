@@ -202,11 +202,11 @@ Search: documents of kind `news`.
 
 - `feed.news.fetch` — fetches one source; a per-source lock prevents
   concurrent fetches; failures are recorded, not retried by the queue.
-- News scheduler — claims due sources and queues their jobs; creates the
-  sources of `TOKULY_NEWS_FEEDS` at start.
-- Retention sweep (hourly) — old activities, map-story seen marks, handled-event
+- Job `feed.news.schedule` (every 30 seconds) — claims due sources and queues
+  their fetches. A worker creates the sources of `TOKULY_NEWS_FEEDS` when it starts.
+- Job `feed.retention` (hourly) — old activities, map-story seen marks, handled-event
   markers, news articles, faded interests, old recap markers.
-- Recap notices (hourly).
+- Job `feed.recap_notices` (hourly).
 
 ## Registrations
 

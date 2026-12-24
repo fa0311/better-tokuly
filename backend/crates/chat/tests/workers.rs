@@ -1,5 +1,6 @@
 //! The background workers end to end: signals arriving over the bus, the
-//! link preview job, and the durable consumer of other domains' events.
+//! link preview job, a call nobody answers, and the durable consumer of other
+//! domains' events.
 //!
 //! This file holds a single test on purpose: it starts the periodic sweeps,
 //! which would do the work other tests set up for themselves.
@@ -9,6 +10,7 @@ mod common;
 use std::time::Duration;
 
 use common::*;
+use tokuly_chat::ChatConfig;
 use tokuly_core::{
     events::Event,
     presence::{CONVERSATION_PRESENCE_SUBJECT, ConversationPresenceSignal, TYPING_SUBJECT, TypingSignal},
@@ -32,7 +34,10 @@ async fn wait_for(listener: &mut FrameListener, what: &str, wanted: impl Fn(&Pus
 
 #[tokio::test]
 async fn the_workers_pick_up_signals_jobs_and_events() {
-    let ctx = start().await;
+    // Calls need LiveKit: `tools/dev/infra.sh env`.
+    let cfg = ChatConfig { anthropic_api_key: String::new(), ring_seconds: 5, ..ChatConfig::from_env() };
+    assert!(cfg.calls_enabled(), "eval \"$(tools/dev/infra.sh env)\"");
+    let ctx = start_with(cfg).await;
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
     let direct = ctx.direct(&taro, &hanako).await;
     let conversation_id: Uuid = direct.id.parse().unwrap();
@@ -70,6 +75,40 @@ async fn the_workers_pick_up_signals_jobs_and_events() {
     let Push::MessageUpdated(updated) = updated else { unreachable!() };
     assert_eq!(updated.message.id, message.id);
     assert_eq!(updated.message.link_preview.embed_id, "video/dQw4w9WgXcQ");
+
+    // Nobody answers: the call ends as missed when its ringing time is up, not at a timer's next time.
+    let request = StartCallRequest { conversation_id: direct.id.clone(), ..Default::default() };
+    let started: StartCallResponse = ctx.call("Call", "StartCall", &taro, &request).await.unwrap();
+    let ended = wait_for(
+        &mut hanako_events,
+        "end of the ringing",
+        |event| matches!(event, Push::Call(changed) if changed.call.state == CallState::CALL_STATE_ENDED),
+    )
+    .await;
+    let Push::Call(ended) = ended else { unreachable!() };
+    assert_eq!(ended.call.id, started.call.id);
+    assert_eq!(ended.call.end_reason, CallEndReason::CALL_END_REASON_MISSED);
+    let late = chrono::Utc::now().timestamp() - started.call.ring_expires_at.seconds;
+    assert!(late <= 3, "{late} s late");
+
+    // A call the release before started has no such job: `chat.calls` ends it.
+    let started: StartCallResponse = ctx.call("Call", "StartCall", &taro, &request).await.unwrap();
+    sqlx::query("DELETE FROM graphile_worker._private_jobs WHERE key = 'chat.ringing:' || $1")
+        .bind(&started.call.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE chat_calls SET ring_expires_at = now() - interval '1 second' WHERE id = $1::uuid")
+        .bind(&started.call.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.app.tick("chat.calls").await;
+    wait_for(&mut hanako_events, "end of the ringing without its job", |event| {
+        matches!(event, Push::Call(changed) if changed.call.id == started.call.id
+            && changed.call.end_reason == CallEndReason::CALL_END_REASON_MISSED)
+    })
+    .await;
 
     // An event of another domain, as the outbox relay publishes it.
     ctx.block(&hanako, &taro).await;

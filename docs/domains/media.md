@@ -383,9 +383,10 @@ None. The domains that own the content notify about it.
 - Scratch sweep (every few minutes, media role) — removes the working files in `TOKULY_MEDIA_WORK_DIR` that a killed
   process left: those of assets without a heartbeat for ten minutes.
 - `media.screen` — one asset's [screening](#screening); `media.screen_backfill` — a batch of older ones, then the next.
-- Screening sweep (every minute, worker) — queues again what waited too long, moves objects a stopped process left in
-  the wrong bucket, and exports the age of the oldest waiting upload (`tokuly.media.screening.waiting_age`).
-- Janitor (every few minutes, worker processes) — aborts stale uploads, removes
+- `media.screening` (every minute, worker) — queues again what waited too long and moves objects a stopped process left in
+  the wrong bucket. Every worker also exports the age of the oldest waiting upload once a minute
+  (`tokuly.media.screening.waiting_age`).
+- `media.janitor` (every five minutes, worker) — aborts stale uploads, removes
   unheld failed assets, deletes unheld ready assets, purges objects of deleted
   assets, re-queues assets whose process died and drops expired budget rows,
   link-preview cache rows and cached preview pictures.

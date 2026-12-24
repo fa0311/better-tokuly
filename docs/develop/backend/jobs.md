@@ -41,9 +41,9 @@ jobs::enqueue(&mut tx, Deliver, &DeliverJob { delivery_id }, EnqueueOptions { ru
 - **Urgent** (`const URGENT: bool = true`): somebody waits for it right now, so when its process dies another has it
   within ten seconds. For that, a process that stood still for six seconds is taken for dead too: running twice, even
   twice at once, has to be harmless and cheap. Urgent are `notify.push_urgent` (a call that rings, was missed or answered
-  elsewhere, and an SOS) and `notify.push` (a message, a friend who arrived: news of the moment, and a second push
-  takes the place of the first). Not urgent: what shows its progress on a screen but works for minutes (imports,
-  exports), pages of an audience, and timers of a minute or slower.
+  elsewhere, and an SOS), `chat.ringing` (phones ring until it is done) and `notify.push` (a message, a friend who
+  arrived: news of the moment, and a second push takes the place of the first). Not urgent: what shows its progress on a
+  screen but works for minutes (imports, exports), pages of an audience, and timers of a minute or slower.
 - **Given up on**, the job stays in the table and is a [dead letter](cross-domain.md#dead-letters).
 
 A job starts up to 50 ms after the commit, or after its `run_at`: each process looks that often for kinds with
@@ -92,8 +92,8 @@ divided by it (45 seconds is every 30, 50 minutes every 30, 5 hours every 4), an
 
 **Faster than a minute** there are two ways:
 
-- What knows when it is due (a call that nobody answers) is a job with a `run_at`, queued in the transaction that starts
-  it.
+- What knows when it is due (a call that nobody answers: `chat.ringing`) is a job with a `run_at`, queued in the
+  transaction that starts it.
 - What has to be looked at (another server, who fell silent) is `Schedule::EverySeconds(n)`. That is one job a minute,
   whose run does the work at each multiple of `n` seconds of that minute, not a row for each time. It is urgent by itself:
   when its process dies, another goes on within ten seconds, and one that is told to stop hands it over at once. A time
@@ -101,8 +101,9 @@ divided by it (45 seconds is every 30, 50 minutes every 30, 5 hours every 4), an
   until the next minute's run takes its place.
 
 There are no interval loops for periodic domain work. What stays a loop is a process looking after itself: heartbeats,
-caches, metrics, its own disk (`Media::keep_scratch_tidy`), and writing out what it holds in memory (the location history
-of `geo`). No other process could do these for it.
+caches, metrics (a gauge keeps what its process measured last, so each one measures), its own disk
+(`Media::keep_scratch_tidy`), and writing out what it holds in memory (the location history of `geo`). No other process
+could do these for it.
 
 ## Is it done?
 

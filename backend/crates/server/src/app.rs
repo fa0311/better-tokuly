@@ -768,6 +768,8 @@ mod tests {
         assert_eq!(of(Process::Models), ["media.screen", "media.screen_backfill"].into(), "only it loads a model");
         let worker = of(Process::Worker);
         assert!(worker.contains("notify.push") && worker.contains("chat.notices"), "{worker:?}");
+        let timers = ["chat.ringing", "geo.sos", "live.reconcile", "media.janitor", "shorts.flush", "feed.retention"];
+        assert!(timers.iter().all(|kind| worker.contains(kind)), "{worker:?}");
         assert!(
             app.core.jobs.declared().iter().all(|kind| BACKGROUND_ROLES.contains(&kind.role())),
             "`tokuly all` does every kind"

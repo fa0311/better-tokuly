@@ -8,6 +8,7 @@ use crate::common;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use axum::{
@@ -20,6 +21,7 @@ use common::*;
 use prost::Message as _;
 use tokuly_chat::ChatConfig;
 use tokuly_core::{
+    jobs::JobKind,
     livekit::{CreateRoomOptions, REJECTED, proto},
     outbound::CallSignal,
 };
@@ -390,8 +392,17 @@ async fn an_unanswered_call_is_declined_cancelled_or_missed() {
         .unwrap();
     assert!(missed_by_caller.calls.is_empty());
 
-    // Nobody answers in time.
+    // Nobody answers in time. What ends the ringing was queued with the call, for that moment.
     let call_id = start_call(&ctx, &taro, &direct.id, false).await.call.id.clone();
+    let due: bool = sqlx::query_scalar(
+        "SELECT j.run_at = k.ring_expires_at FROM graphile_worker._private_jobs j, chat_calls k
+         WHERE j.key = 'chat.ringing:' || k.id AND k.id = $1::uuid",
+    )
+    .bind(&call_id)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert!(due);
     let sweeping = SWEEPS.lock().await;
     assert_eq!(ctx.chat.expire_ringing_calls().await.unwrap(), 0, "still ringing");
     let mut taro_events = ctx.listen(&taro).await;
@@ -414,6 +425,109 @@ async fn an_unanswered_call_is_declined_cancelled_or_missed() {
     let call_id = start_call(&ctx, &taro, &direct.id, false).await.call.id.clone();
     let refused = leave(&ctx, &hanako, &call_id).await;
     assert_eq!(outcome(&refused), (CallState::CALL_STATE_ENDED, CallEndReason::CALL_END_REASON_DECLINED));
+}
+
+/// Has the job `chat.ringing` of a call run now, and waits until it is done.
+async fn ringing_job(ctx: &Ctx, call_id: &str) {
+    let key = format!("chat.ringing:{call_id}");
+    sqlx::query("SELECT enqueue_jobs('chat.ringing', ARRAY[jsonb_build_object('call_id', $1)], ARRAY[$2], now(), 1)")
+        .bind(call_id)
+        .bind(&key)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    for _ in 0..200 {
+        let waits: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM graphile_worker._private_jobs WHERE key = $1)")
+                .bind(&key)
+                .fetch_one(&ctx.app.core.db)
+                .await
+                .unwrap();
+        if !waits {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the job of {call_id} was not done, or failed");
+}
+
+#[tokio::test]
+async fn the_ringing_job_leaves_alone_what_no_longer_rings() {
+    let ctx = start_with(livekit_config()).await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    ctx.app.core.jobs.start_kind(JobKind::worker("chat.ringing"), &ctx.app.core.shutdown);
+    let _sweeping = SWEEPS.lock().await;
+    let told = async || ctx.notifications(&hanako).await.len();
+
+    // Answered: they talk on.
+    let call_id = start_call(&ctx, &taro, &direct.id, false).await.call.id.clone();
+    join(&ctx, &hanako, &call_id).await;
+    let_ringing_run_out(&ctx, &call_id).await;
+    let before = told().await;
+    ringing_job(&ctx, &call_id).await;
+    assert_eq!(get_call(&ctx, &taro, &call_id).await.state, CallState::CALL_STATE_ACTIVE);
+    assert_eq!(told().await, before);
+    leave(&ctx, &taro, &call_id).await;
+
+    // Declined, and cancelled: they stay what they were.
+    for declines in [true, false] {
+        let call_id = start_call(&ctx, &taro, &direct.id, false).await.call.id.clone();
+        let over = if declines { decline(&ctx, &hanako, &call_id).await } else { leave(&ctx, &taro, &call_id).await };
+        let_ringing_run_out(&ctx, &call_id).await;
+        let before = told().await;
+        ringing_job(&ctx, &call_id).await;
+        let after = get_call(&ctx, &taro, &call_id).await;
+        assert_eq!((after.state, after.end_reason), (CallState::CALL_STATE_ENDED.into(), over.end_reason));
+        assert_eq!(told().await, before);
+    }
+
+    // Long past its time, and twice: missed once.
+    let call_id = start_call(&ctx, &taro, &direct.id, false).await.call.id.clone();
+    let_ringing_run_out(&ctx, &call_id).await;
+    let before = told().await;
+    ringing_job(&ctx, &call_id).await;
+    let missed = get_call(&ctx, &taro, &call_id).await;
+    assert_eq!(missed.end_reason, CallEndReason::CALL_END_REASON_MISSED);
+    assert_eq!(told().await, before + 1);
+    ringing_job(&ctx, &call_id).await;
+    assert_eq!(get_call(&ctx, &taro, &call_id).await.ended_at, missed.ended_at);
+    assert_eq!(told().await, before + 1);
+
+    // A call that is gone.
+    ringing_job(&ctx, &Uuid::now_v7().to_string()).await;
+}
+
+#[tokio::test]
+async fn a_call_whose_ringing_cannot_be_ended_holds_up_no_other() {
+    let ctx = start_with(livekit_config()).await;
+    let db = &ctx.app.core.db;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let (jiro, yoko) = ctx.friends("jiro", "yoko").await;
+    let stuck = start_call(&ctx, &taro, &ctx.direct(&taro, &hanako).await.id, false).await.call.id.clone();
+    let other = start_call(&ctx, &jiro, &ctx.direct(&jiro, &yoko).await.id, false).await.call.id.clone();
+    let _sweeping = SWEEPS.lock().await;
+    // The one that fails is the first to be looked at.
+    sqlx::query("UPDATE chat_calls SET ring_expires_at = now() - interval '1 hour' WHERE id = $1::uuid")
+        .bind(&stuck)
+        .execute(db)
+        .await
+        .unwrap();
+    let_ringing_run_out(&ctx, &other).await;
+    let refuse = format!(
+        "CREATE FUNCTION refuse_taro() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+         CREATE TRIGGER refuse_taro BEFORE INSERT ON outbox FOR EACH ROW
+         WHEN (NEW.topic = 'notify.requested' AND NEW.actor_id = '{}') EXECUTE FUNCTION refuse_taro()",
+        taro.id
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(refuse)).execute(db).await.unwrap();
+    assert!(ctx.chat.expire_ringing_calls().await.is_err(), "the failure is seen");
+    assert_eq!(get_call(&ctx, &jiro, &other).await.end_reason, CallEndReason::CALL_END_REASON_MISSED);
+    assert_eq!(get_call(&ctx, &taro, &stuck).await.state, CallState::CALL_STATE_RINGING);
+
+    sqlx::raw_sql("DROP TRIGGER refuse_taro ON outbox; DROP FUNCTION refuse_taro()").execute(db).await.unwrap();
+    assert_eq!(ctx.chat.expire_ringing_calls().await.unwrap(), 1);
+    assert_eq!(get_call(&ctx, &taro, &stuck).await.end_reason, CallEndReason::CALL_END_REASON_MISSED);
 }
 
 #[tokio::test]

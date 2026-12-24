@@ -1,5 +1,5 @@
 //! Background work of the shorts domain: reacting to other domains'
-//! events, the jobs, and the periodic workers.
+//! events, and the jobs.
 //!
 //! | Worker | Cadence | What |
 //! |---|---|---|
@@ -7,8 +7,10 @@
 //! | job `shorts.announce` | — | [`Shorts::announce`]: subscriber notifications for a new short |
 //! | job `shorts.cover` | — | [`Shorts::cut_cover`]: a cover frame |
 //! | job `shorts.reindex` | — | [`Shorts::reindex`]: republishes search documents |
-//! | flush | `flush_interval_seconds` | buffered playback counters to PostgreSQL ([`Shorts::flush_all_signals`]) |
-//! | ranking | `ranking_interval_seconds` | [`Shorts::run_ranking`]; every 5th run [`Shorts::reconcile`]; hourly [`Shorts::housekeeping`] |
+//! | job `shorts.flush` | `flush_interval_seconds` | buffered playback counters to PostgreSQL ([`Shorts::flush_all_signals`]) |
+//! | job `shorts.ranking` | `ranking_interval_seconds` | [`Shorts::run_ranking`] |
+//! | job `shorts.catch_up` | 5 min | [`Shorts::reconcile`]: missed processing results |
+//! | job `shorts.housekeeping` | 1 h | [`Shorts::housekeeping`] |
 //!
 //! # Events arrive at least once, and not always in order
 //!
@@ -29,7 +31,7 @@ use std::{collections::HashMap, time::Duration};
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
-    jobs::{self, EnqueueOptions, JobOptions, ServeOptions},
+    jobs::{self, EnqueueOptions, JobKind, JobOptions, Kind, Schedule, ServeOptions, Tick},
     outbound,
     prelude::*,
 };
@@ -54,8 +56,6 @@ use crate::{
     signals::{self, Engagement},
 };
 
-/// Every this many ranking runs, missed processing results are caught up.
-const RECONCILE_EVERY: u64 = 5;
 /// "Not interested" marks stop mattering after 90 days and are deleted
 /// after this many.
 const HIDDEN_RETENTION_DAYS: i32 = 180;
@@ -76,6 +76,38 @@ const REACTION_LIKE: i32 = 1;
 /// the first of them has been, and of one that is finished with.
 const ANNOUNCE_STARTED: Uuid = Uuid::nil();
 const ANNOUNCE_FINISHED: Uuid = Uuid::max();
+
+/// Moves the buffered playback counters into PostgreSQL, every `flush_interval_seconds`.
+struct Flush;
+
+impl Kind for Flush {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("shorts.flush");
+}
+
+/// Recomputes scores and trending hashtags, every `ranking_interval_seconds`.
+struct Ranking;
+
+impl Kind for Ranking {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("shorts.ranking");
+}
+
+/// Catches up what was missed of processed uploads, every five minutes.
+struct CatchUp;
+
+impl Kind for CatchUp {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("shorts.catch_up");
+}
+
+/// Deletes old marks and withdrawn shorts past their retention, every hour.
+struct Housekeeping;
+
+impl Kind for Housekeeping {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("shorts.housekeeping");
+}
 
 impl Shorts {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
@@ -103,10 +135,45 @@ impl Shorts {
             let shorts = shorts.clone();
             async move { shorts.reindex(job).await }
         });
+
+        let shorts = self.clone();
+        // Again after success: a counter that was moved is gone from the
+        // buffer. It is taken out before it is written, so a process that dies
+        // in between loses the plays of one batch: counted twice would be worse.
+        self.core.jobs.every(Flush, Schedule::about(self.cfg.flush_interval_seconds, 0), move || {
+            let shorts = shorts.clone();
+            async move { shorts.flush_all_signals().await.map(drop) }
+        });
+
+        let shorts = self.clone();
+        // Again after success: the same scores.
+        self.core.jobs.every(Ranking, Schedule::about(self.cfg.ranking_interval_seconds.max(5), 14), move || {
+            let shorts = shorts.clone();
+            async move { shorts.run_ranking().await }
+        });
+
+        let shorts = self.clone();
+        // Again after success: nothing is left to catch up with.
+        self.core.jobs.every(CatchUp, Schedule::EveryMinutes(5, 4), move || {
+            let shorts = shorts.clone();
+            async move {
+                match shorts.reconcile().await? {
+                    0 => {}
+                    count => tracing::info!(count, "caught up shorts with their processed media"),
+                }
+                Ok(())
+            }
+        });
+
+        let shorts = self.clone();
+        // Again after success: the rows are gone.
+        self.core.jobs.every(Housekeeping, Schedule::HourlyAt(36), move || {
+            let shorts = shorts.clone();
+            async move { shorts.housekeeping().await.map(drop) }
+        });
     }
 
-    /// Starts the workers listed in the module documentation. Call once, in
-    /// worker processes.
+    /// Starts the event consumer. Call once, in worker processes.
     pub fn spawn_workers(&self) {
         let shorts = self.clone();
         tokio::spawn(async move {
@@ -145,70 +212,9 @@ impl Shorts {
             )
             .await;
         });
-
-        let shorts = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(signals::flush_interval(shorts.cfg.flush_interval_seconds));
-            loop {
-                tokio::select! {
-                    _ = shorts.core.shutdown.cancelled() => {
-                        // What is still buffered would otherwise wait for the next start.
-                        if let Err(error) = shorts.flush_all_signals().await {
-                            tracing::warn!(%error, "final flush of playback counters failed");
-                        }
-                        break;
-                    }
-                    _ = tick.tick() => {
-                        if let Err(error) = shorts.flush_all_signals().await {
-                            tracing::error!(%error, "flushing playback counters failed");
-                        }
-                    }
-                }
-            }
-        });
-
-        let shorts = self.clone();
-        tokio::spawn(async move {
-            let every = shorts.cfg.ranking_interval_seconds.max(5);
-            let mut tick = tokio::time::interval(Duration::from_secs(every));
-            let mut runs = 0u64;
-            loop {
-                tokio::select! {
-                    _ = shorts.core.shutdown.cancelled() => break,
-                    _ = tick.tick() => {
-                        // One process per interval: the others skip the tick.
-                        let lease = Duration::from_secs(every.saturating_sub(1).max(1));
-                        match shorts.core.cache.set_nx("shorts:ranking:lease", "1", lease).await {
-                            Ok(true) => {}
-                            Ok(false) => continue,
-                            Err(error) => {
-                                tracing::warn!(%error, "ranking lease unavailable; skipping this run");
-                                continue;
-                            }
-                        }
-                        if let Err(error) = shorts.run_ranking().await {
-                            tracing::error!(%error, "ranking run failed");
-                        }
-                        runs += 1;
-                        if runs.is_multiple_of(RECONCILE_EVERY) {
-                            match shorts.reconcile().await {
-                                Ok(0) => {}
-                                Ok(count) => tracing::info!(count, "caught up shorts with their processed media"),
-                                Err(error) => tracing::error!(%error, "catching up processed media failed"),
-                            }
-                        }
-                        if runs.is_multiple_of((3600 / every).max(1))
-                            && let Err(error) = shorts.housekeeping().await
-                        {
-                            tracing::error!(%error, "shorts housekeeping failed");
-                        }
-                    }
-                }
-            }
-        });
     }
 
-    /// One run of the ranking worker: scores, trending hashtags, and the
+    /// One run of `shorts.ranking`: scores, trending hashtags, and the
     /// search documents of hashtags whose count moved. Public so tests and
     /// tooling can run it on demand.
     pub async fn run_ranking(&self) -> AppResult<()> {

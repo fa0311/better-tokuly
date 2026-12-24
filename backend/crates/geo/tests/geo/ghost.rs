@@ -855,7 +855,7 @@ async fn an_override_that_ends_under_a_stricter_default_shows_nothing_newer() {
     // (Nor footprints from in between: the box around the café holds what the box around home held.)
     assert_eq!(cells_of(&ctx, &ren, &aoi, cafe).await.unwrap(), cells_before);
     // After the sweeper: the same.
-    ctx.geo.sweep().await;
+    ctx.geo.sweep().await.unwrap();
     assert_eq!(ctx.seen_by(&ren, &aoi).await.unwrap(), before);
     assert_eq!(cells_of(&ctx, &ren, &aoi, cafe).await.unwrap(), cells_before);
     assert!(

@@ -819,11 +819,6 @@ fn group_digits(number: i64) -> String {
     if number < 0 { format!("-{out}") } else { out }
 }
 
-/// How long the worker waits between flushes.
-pub(crate) fn flush_interval(seconds: u64) -> Duration {
-    Duration::from_secs(seconds.max(1))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

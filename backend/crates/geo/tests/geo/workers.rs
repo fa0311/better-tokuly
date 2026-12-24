@@ -15,7 +15,7 @@ use tokuly_core::{
 use tokuly_proto::geo::{geo_event::Event as Push, *};
 use uuid::Uuid;
 
-/// Waits until `check` holds. The loops run on their own clocks and the
+/// Waits until `check` holds. The jobs run on their own clocks and the
 /// machine may be busy, so the limit is generous.
 async fn eventually<F: AsyncFnMut() -> bool>(what: &str, mut check: F) {
     for _ in 0..240 {
@@ -91,12 +91,30 @@ async fn workers_run_the_pipeline_the_event_consumer_and_the_housekeeping() {
         .execute(&core.db)
         .await
         .unwrap();
+    // Its time of the clock may be most of a minute away.
+    ctx.app.tick("geo.sweep").await;
     eventually("the sweeper ends the share", async || {
         sqlx::query_scalar::<_, bool>("SELECT ended_at IS NOT NULL FROM geo_live_shares WHERE id = $1")
             .bind(share_id)
             .fetch_one(&core.db)
             .await
             .unwrap()
+    })
+    .await;
+
+    // An SOS nobody resolved ends by a job of its own.
+    let alarm: TriggerSosResponse = ctx.safety("TriggerSos", &aoi, &TriggerSosRequest::default()).await.unwrap();
+    let sos_id = Uuid::parse_str(&alarm.sos.into_option().expect("sos").id).unwrap();
+    sqlx::query("UPDATE geo_sos SET started_at = now() - interval '25 hours' WHERE id = $1")
+        .bind(sos_id)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    ctx.app.tick("geo.sos").await;
+    // (Its notification leaves the outbox with the relay; the open app hears of it too.)
+    eventually("the friend sees the SOS end", async || {
+        matches!(next_push(&mut rens).await, Some(Push::SosUpdated(sos))
+            if sos.id == sos_id.to_string() && sos.resolved_at.is_set())
     })
     .await;
 
