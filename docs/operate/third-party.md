@@ -16,8 +16,9 @@ image.
 ## Backups
 
 The published `postgres` image, which also runs the backups, carries [restic](https://github.com/restic/restic)
-(BSD-2-Clause) and [supercronic](https://github.com/aptible/supercronic) (MIT) as separate programs, unmodified; the
-versions are pinned in `infra/postgres/Dockerfile`.
+(BSD-2-Clause) and [supercronic](https://github.com/aptible/supercronic) (MIT), their versions pinned in
+`infra/postgres/Dockerfile`, and [pgBackRest](https://pgbackrest.org) (MIT) from the PostgreSQL project's packages; all
+are separate programs, unmodified.
 
 ## Rust crates
 

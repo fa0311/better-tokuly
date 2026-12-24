@@ -262,6 +262,15 @@ groups:
           summary: "No backup has been made"
           description: "This server has run for three days without a recorded backup (docs/operate/backup.md)."
 
+      # Only while TOKULY_PITR is on: PostgreSQL tries a refused segment three times a minute.
+      - alert: DatabaseLogNotArchived
+        expr: increase(pg_stat_archiver_failed_count[10m]) > 0
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "The database's log is not archived"
+          description: "It cannot be restored to a time after this began, and its disk fills with up to 4 GB. `docker compose logs postgres` has the reason (docs/operate/backup.md)."
+
   - name: monitoring
     rules:
       - alert: NotificationsFailing

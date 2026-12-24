@@ -144,6 +144,18 @@ x-backend: &backend
     migrate:
       condition: service_completed_successfully
 
+# The database at any minute (docs/operate/backup.md): where its log and base backups go.
+x-pitr: &pitr
+  TOKULY_PITR: ${TOKULY_PITR:-off}
+  TOKULY_PITR_KEEP_DAYS: ${TOKULY_PITR_KEEP_DAYS:-7}
+  TOKULY_PITR_S3_ENDPOINT: ${TOKULY_PITR_S3_ENDPOINT:-}
+  TOKULY_PITR_S3_REGION: ${TOKULY_PITR_S3_REGION:-us-east-1}
+  TOKULY_PITR_S3_BUCKET: ${TOKULY_PITR_S3_BUCKET:-}
+  TOKULY_PITR_S3_PATH: ${TOKULY_PITR_S3_PATH:-/tokuly-pitr}
+  TOKULY_PITR_S3_ACCESS_KEY: ${TOKULY_PITR_S3_ACCESS_KEY:-}
+  TOKULY_PITR_S3_SECRET_KEY: ${TOKULY_PITR_S3_SECRET_KEY:-}
+  TOKULY_BACKUP_PASSWORD: ${TOKULY_BACKUP_PASSWORD:-}
+
 services:
   # ── Entry point ────────────────────────────────────────────────────────────
   edge:
@@ -333,7 +345,12 @@ services:
     build:
       context: infra/postgres
     restart: unless-stopped
+    # The image's own start, with the archiving of the log added when TOKULY_PITR is on.
+    entrypoint: ["tokuly-pgbackrest", "serve"]
+    # The last segment of the log is archived while it stops.
+    stop_grace_period: 1m
     environment:
+      <<: *pitr
       POSTGRES_USER: tokuly
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run tools/init-env.sh first}
       POSTGRES_DB: tokuly
@@ -359,6 +376,7 @@ services:
     oom_score_adj: -500
     volumes:
       - postgres-data:/var/lib/postgresql
+      - ${TOKULY_PITR_DIR:-pitr-data}:/pitr
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U tokuly -d tokuly"]
       interval: 5s
@@ -796,6 +814,7 @@ services:
       - path: .env
         required: false
     environment:
+      <<: *pitr
       # A path in the container (/repo is TOKULY_BACKUP_DIR), or any repository restic
       # knows: s3:https://host/bucket/path, sftp:user@host:/path, rest:https://host/…
       RESTIC_REPOSITORY: ${TOKULY_BACKUP_REPOSITORY:-/repo}
@@ -824,11 +843,14 @@ services:
       - ${TOKULY_BACKUP_DIR:-./backups}:/repo
       - ${TOKULY_METRICS_DIR:-./metrics}:/textfile
       - backup-cache:/root/.cache/restic
+      # Base backups copy the database's files, and only read them.
+      - postgres-data:/var/lib/postgresql:ro
+      - ${TOKULY_PITR_DIR:-pitr-data}:/pitr
     depends_on:
       postgres: { condition: service_healthy }
       clickhouse: { condition: service_healthy }
 
-  # The same, with the data writable: only `tools/restore.sh` runs it.
+  # The same, with the data writable: only `tools/restore.sh` and `tools/restore-database.sh` run it.
   restore:
     <<: *backup
     profiles: [restore]
@@ -841,6 +863,8 @@ services:
       - edge-data:/source/edge
       - ${TOKULY_BACKUP_DIR:-./backups}:/repo
       - backup-cache:/root/.cache/restic
+      - postgres-data:/var/lib/postgresql
+      - ${TOKULY_PITR_DIR:-pitr-data}:/pitr
     depends_on: {}
 
 volumes:
@@ -862,3 +886,4 @@ volumes:
   alertmanager-data:
   demo-data:
   backup-cache:
+  pitr-data:

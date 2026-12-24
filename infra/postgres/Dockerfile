@@ -7,7 +7,8 @@
 #
 # The same image runs the backups (the `backup` and `restore` services of compose.yaml):
 # they need this PostgreSQL's pg_dump and pg_restore, beside restic, which keeps the
-# snapshots, and supercronic, which starts the runs on schedule.
+# snapshots, and supercronic, which starts the runs on schedule. pgBackRest, off by default,
+# keeps the database's log for a restore to any minute (tokuly-pgbackrest).
 # Build context: this directory.
 
 ARG POSTGRES_VERSION=18.7
@@ -22,6 +23,7 @@ LABEL org.opencontainers.image.source="https://github.com/fa0311/better-tokuly" 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       "postgresql-${PG_MAJOR}-postgis-3" "postgresql-${PG_MAJOR}-postgis-3-scripts" \
+      pgbackrest \
       # The backup script reads ClickHouse over HTTP and restic's JSON.
       ca-certificates curl jq \
  && rm -rf /var/lib/apt/lists/*
@@ -37,4 +39,4 @@ RUN case "$TARGETARCH" in \
       "https://github.com/aptible/supercronic/releases/download/v${SUPERCRONIC_VERSION}/supercronic-linux-${TARGETARCH}" \
  && echo "$sum  /usr/local/bin/supercronic" | sha256sum -c - \
  && chmod +x /usr/local/bin/supercronic
-COPY --chmod=755 tokuly-backup /usr/local/bin/tokuly-backup
+COPY --chmod=755 tokuly-backup tokuly-pgbackrest /usr/local/bin/

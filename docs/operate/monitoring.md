@@ -107,6 +107,7 @@ people are affected now, `warning` that they will be unless someone acts.
 | `CertificateExpiresSoon`, `CertificateExpiresVerySoon` | the HTTPS certificate ends within 14 days (Caddy renews a month ahead); within 3 | warning; critical |
 | `BackupFailed` | the last backup failed | critical |
 | `BackupTooOld`, `NoBackup` | the last successful backup is older than 36 hours; none was recorded in 3 days | warning |
+| `DatabaseLogNotArchived` | with [`TOKULY_PITR`](backup.md#the-database-at-any-minute) on, PostgreSQL's log has not reached the repository for 10 minutes | critical |
 | `NotificationsFailing` | Alertmanager could not deliver notifications | warning |
 
 Every disk the host has mounted is watched, so media on another disk or a NAS is covered without a setting. The

@@ -426,6 +426,22 @@ tests:
               summary: "No backup has been made"
               description: "This server has run for three days without a recorded backup (docs/operate/backup.md)."
 
+  # The database's log: refused from the 30th minute to the 90th.
+  - interval: 1m
+    input_series:
+      - series: 'pg_stat_archiver_failed_count{instance="postgres-exporter:9187", job="postgres"}'
+        values: "0x30 3+3x60 183x60"
+    alert_rule_test:
+      - { eval_time: 25m, alertname: DatabaseLogNotArchived, exp_alerts: [] }
+      - eval_time: 60m
+        alertname: DatabaseLogNotArchived
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: "postgres-exporter:9187", job: postgres }
+            exp_annotations:
+              summary: "The database's log is not archived"
+              description: "It cannot be restored to a time after this began, and its disk fills with up to 4 GB. `docker compose logs postgres` has the reason (docs/operate/backup.md)."
+      - { eval_time: 120m, alertname: DatabaseLogNotArchived, exp_alerts: [] }
+
   # Notifications that are not delivered.
   - interval: 1m
     input_series:

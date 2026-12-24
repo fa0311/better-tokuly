@@ -7,10 +7,12 @@
 #   tokuly-backup run                         one backup, then retention and a check of the repository
 #   tokuly-backup schedule                    `run` at the times of TOKULY_BACKUP_SCHEDULE (cron syntax), for ever
 #   tokuly-backup snapshots                   the restore points, oldest first
+#   tokuly-backup pitr <arguments…>           tokuly-pgbackrest: the database at any minute (info, drill, …)
 #   tokuly-backup restic <arguments…>         restic on the repository (stats, check --read-data, …)
 #   tokuly-backup restore-settings <point> <dir>   .env (as `env`) and config/ of a point, into <dir>; prints the point's id
 #   tokuly-backup restore-data <point>        the stored files, queues, sessions and certificates, into the mounted volumes
 #   tokuly-backup restore-postgres <point>    the database, into the empty database of the running PostgreSQL
+#   tokuly-backup reindex                     has the search index written again from the database
 #   tokuly-backup restore-analytics <point>   the analytics tables, into the running ClickHouse
 #
 # A restore point is a snapshot of the database: `latest` or an id of `snapshots`. One run
@@ -103,6 +105,12 @@ backup() {
     --keep-daily "${TOKULY_BACKUP_KEEP_DAILY:-7}" --keep-weekly "${TOKULY_BACKUP_KEEP_WEEKLY:-4}" \
     --keep-monthly "${TOKULY_BACKUP_KEEP_MONTHLY:-6}"
   restic check --quiet
+
+  # Last, and in a repository of its own: what fails here takes nothing from the snapshots above.
+  if [ "${TOKULY_PITR:-off}" != off ]; then
+    echo "Database, for a restore to any minute"
+    tokuly-pgbackrest backup
+  fi
 }
 
 # How the run ended, where the monitoring profile's node-exporter reads it (the alerts
@@ -210,11 +218,13 @@ restore_data() {
 restore_postgres() {
   need_password; point "$1"
   restic dump --quiet "$point_id" /postgres.dump | pg_restore --dbname "${PGDATABASE:-tokuly}" --no-owner --exit-on-error
-  # The search index starts empty: have every document written to it again (what
-  # 「再インデックス」 in the staff console does, for every kind at once).
-  psql -qc "UPDATE search_documents SET generation = generation + 1, queued_at = now() WHERE doc IS NOT NULL"
+  reindex
   echo "  database"
 }
+
+# The search index does not hold what the database now does: have every document written to it
+# again (what 「再インデックス」 in the staff console does, for every kind at once).
+reindex() { psql -qc "UPDATE search_documents SET generation = generation + 1, queued_at = now() WHERE doc IS NOT NULL"; }
 
 restore_analytics() {
   need_password; point "$1"
@@ -237,6 +247,8 @@ case "${1:-}" in
     exec supercronic -quiet /tmp/tokuly-backup.crontab
     ;;
   snapshots) need_password; restic snapshots --host "$host" --tag tokuly,postgres --compact ;;
+  pitr) shift; exec tokuly-pgbackrest "$@" ;;
+  reindex) reindex ;;
   restic) shift; need_password; exec restic "$@" ;;
   restore-settings) [ $# -eq 3 ] || die "usage: restore-settings <point> <dir>"; restore_settings "$2" "$3" ;;
   restore-data) [ $# -eq 2 ] || die "usage: restore-data <point>"; restore_data "$2" ;;
