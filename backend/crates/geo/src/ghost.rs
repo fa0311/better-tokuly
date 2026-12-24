@@ -14,7 +14,6 @@ use crate::{
     Geo,
     ctx::{FrozenPin, GhostRule, OwnerCtx},
     fanout::{Cause, PinNews, Recipients},
-    footprints::FootprintSnapshot,
     state::Pin,
     visibility::{self, Sight},
 };
@@ -161,22 +160,20 @@ impl Geo {
         .bind(now)
         .execute(&mut *tx)
         .await?;
-        let footprint = self.footprint_snapshot(&mut tx, owner, None).await?;
         // A PRECISE from after the correction is what a sample stored that
         // came before this event did (`settle_age_default` takes a live state
         // without a default for sharing from before the rule), no choice.
         sqlx::query(
-            "INSERT INTO geo_ghost_rules AS r (owner_id, viewer_id, mode, since, hidden_since, footprint, by_default)
-             SELECT id, $2, $3, $4, $4, $5, true FROM users WHERE id = $1 AND deleted_at IS NULL
+            "INSERT INTO geo_ghost_rules AS r (owner_id, viewer_id, mode, since, by_default)
+             SELECT id, $2, $3, $4, true FROM users WHERE id = $1 AND deleted_at IS NULL
              ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = NULL,
-                 frozen = NULL, hidden_since = EXCLUDED.hidden_since, footprint = EXCLUDED.footprint, by_default = true
-             WHERE NOT r.by_default AND (r.until <= $4 OR (r.until IS NULL AND r.mode = $6 AND r.since >= $7))",
+                 frozen = NULL, by_default = true
+             WHERE NOT r.by_default AND (r.until <= $4 OR (r.until IS NULL AND r.mode = $5 AND r.since >= $6))",
         )
         .bind(owner)
         .bind(Uuid::nil())
         .bind(FROZEN as i16)
         .bind(now)
-        .bind(sqlx::types::Json(footprint))
         .bind(PRECISE as i16)
         .bind(at)
         .execute(&mut *tx)
@@ -230,16 +227,14 @@ impl Geo {
         let hidden = ctx.ghost.age_default.as_ref();
         let since = hidden.and_then(|rule| DateTime::from_timestamp_millis(rule.since_ms)).unwrap_or(now);
         sqlx::query(
-            "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, hidden_since, footprint, by_default)
-             SELECT id, $2, $3, $4, $4, $5, $6 FROM users WHERE id = $1 AND deleted_at IS NULL
+            "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, by_default)
+             SELECT id, $2, $3, $4, $5 FROM users WHERE id = $1 AND deleted_at IS NULL
              ON CONFLICT (owner_id, viewer_id) DO NOTHING",
         )
         .bind(owner)
         .bind(Uuid::nil())
         .bind(hidden.map_or(PRECISE, |rule| rule.mode) as i16)
         .bind(since)
-        // Hidden from the first day: friends have seen no footprints.
-        .bind(hidden.map(|_| sqlx::types::Json(FootprintSnapshot::default())))
         .bind(hidden.is_some())
         .execute(&self.core.db)
         .await?;
@@ -278,10 +273,8 @@ impl Geo {
         }
     }
 
-    /// Stores a non-precise rule. The viewers it applies to keep what they
-    /// have: a rule that follows another non-precise one inherits its
-    /// watermark and footprint snapshot (and, for FROZEN, its copy of the
-    /// pin), so replacing one ghost mode by another never shows anything new.
+    /// Stores a non-precise rule. A FROZEN one that follows another inherits
+    /// its copy of the pin: freezing again never shows anything new.
     async fn store_hidden_rule(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -291,14 +284,7 @@ impl Geo {
         rule: &NewRule,
         now: DateTime<Utc>,
     ) -> AppResult<()> {
-        let now_ms = now.timestamp_millis();
         let row_viewer = rule.viewer.unwrap_or(Uuid::nil());
-        // What these viewers are under right now, and the row it is stored in.
-        let before = match rule.viewer {
-            Some(viewer) => ctx.ghost.applied(viewer, now_ms),
-            None => ctx.ghost.default_rule(now_ms).map(|rule| (rule, Uuid::nil())),
-        }
-        .filter(|(before, _)| before.mode != PRECISE && !rule.fresh);
         let frozen = match (rule.mode == FROZEN, rule.fresh) {
             (false, _) => None,
             (true, true) => Some(FrozenPin { pin: pin.cloned(), base: PRECISE }),
@@ -308,48 +294,21 @@ impl Geo {
         // A timed rule over the default a minor starts with is no lasting
         // choice: that default is back when it ends.
         let by_default = rule.viewer.is_none() && rule.until.is_some() && ctx.ghost.age_default.is_some();
-        match before {
-            Some((before, inherited_row)) => {
-                sqlx::query(
-                    "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, frozen, hidden_since, footprint, by_default)
-                     SELECT $1, $2, $3, $4, $5, $6, $7, (SELECT footprint FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $8), $9
-                     ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = EXCLUDED.until,
-                         frozen = EXCLUDED.frozen, hidden_since = EXCLUDED.hidden_since, footprint = EXCLUDED.footprint,
-                         by_default = EXCLUDED.by_default",
-                )
-                .bind(owner)
-                .bind(row_viewer)
-                .bind(rule.mode as i16)
-                .bind(now)
-                .bind(rule.until)
-                .bind(frozen)
-                .bind(DateTime::from_timestamp_millis(before.hidden_since_ms).unwrap_or(now))
-                .bind(inherited_row)
-                .bind(by_default)
-                .execute(&mut **tx)
-                .await?;
-            }
-            None => {
-                let footprint = self.footprint_snapshot(tx, owner, None).await?;
-                sqlx::query(
-                    "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, frozen, hidden_since, footprint, by_default)
-                     VALUES ($1, $2, $3, $4, $5, $6, $4, $7, $8)
-                     ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = EXCLUDED.until,
-                         frozen = EXCLUDED.frozen, hidden_since = EXCLUDED.hidden_since, footprint = EXCLUDED.footprint,
-                         by_default = EXCLUDED.by_default",
-                )
-                .bind(owner)
-                .bind(row_viewer)
-                .bind(rule.mode as i16)
-                .bind(now)
-                .bind(rule.until)
-                .bind(frozen)
-                .bind(sqlx::types::Json(footprint))
-                .bind(by_default)
-                .execute(&mut **tx)
-                .await?;
-            }
-        }
+        sqlx::query(
+            "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, frozen, by_default)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = EXCLUDED.until,
+                 frozen = EXCLUDED.frozen, by_default = EXCLUDED.by_default",
+        )
+        .bind(owner)
+        .bind(row_viewer)
+        .bind(rule.mode as i16)
+        .bind(now)
+        .bind(rule.until)
+        .bind(frozen)
+        .bind(by_default)
+        .execute(&mut **tx)
+        .await?;
         Ok(())
     }
 
@@ -381,8 +340,7 @@ impl Geo {
         }
 
         // Under the owner's pipeline lock: the frozen copy must be exactly the
-        // pin friends were last shown, not one a concurrent sample replaces,
-        // and the footprint snapshot exactly the totals of that moment.
+        // pin friends were last shown, not one a concurrent sample replaces.
         let lock = self.lock_user(owner).await?;
         let stored: AppResult<()> = async {
             let now = Utc::now();
@@ -402,9 +360,9 @@ impl Geo {
                         .await?;
                     // Stored, not left out: a choice must not look like none.
                     sqlx::query(
-                        "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, hidden_since) VALUES ($1, $2, $3, $4, $4)
+                        "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since) VALUES ($1, $2, $3, $4)
                          ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = NULL,
-                             frozen = NULL, hidden_since = EXCLUDED.hidden_since, footprint = NULL, by_default = false",
+                             frozen = NULL, by_default = false",
                     )
                     .bind(owner)
                     .bind(Uuid::nil())
@@ -423,9 +381,9 @@ impl Geo {
                     } else if strict_default {
                         // An exception to a stricter default.
                         sqlx::query(
-                            "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, hidden_since) VALUES ($1, $2, $3, $4, $5, $4)
+                            "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until) VALUES ($1, $2, $3, $4, $5)
                              ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = EXCLUDED.until,
-                                 frozen = NULL, hidden_since = EXCLUDED.hidden_since, footprint = NULL",
+                                 frozen = NULL",
                         )
                         .bind(owner)
                         .bind(viewer)
@@ -460,8 +418,7 @@ impl Geo {
     /// An SOS ended. The people it alerted saw the owner's live pin until
     /// now; those who are under a ghost rule go back under it from here:
     /// a frozen pin stays where they last saw it (not where it was before
-    /// the SOS, which would send it back in time), and what they were shown
-    /// meanwhile stays shown.
+    /// the SOS, which would send it back in time).
     pub(crate) async fn settle_after_sos(&self, owner: Uuid, alerted: &[Uuid]) -> AppResult<()> {
         let lock = self.lock_user(owner).await?;
         let stored: AppResult<()> = async {
@@ -471,8 +428,8 @@ impl Geo {
             let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
             let mut tx = self.core.db.begin().await?;
             for viewer in alerted {
-                let Some((rule, _)) =
-                    ctx.ghost.applied(*viewer, now.timestamp_millis()).filter(|(rule, _)| rule.mode != PRECISE)
+                let Some(rule) =
+                    ctx.ghost.rule_for(*viewer, now.timestamp_millis()).filter(|rule| rule.mode != PRECISE)
                 else {
                     continue;
                 };
@@ -529,8 +486,7 @@ impl Geo {
                 match (viewer.is_nil(), expired, default) {
                     // A timed override ends under a stricter default: the friend
                     // falls under the default's mode, but stays where the
-                    // override left them. Its watermark is the older one, and
-                    // nothing from in between may come to light.
+                    // override left them.
                     (false, Some(expired), Some(default)) => {
                         let frozen = match (default.mode == FROZEN, &expired.frozen) {
                             (false, _) => None,
@@ -554,9 +510,7 @@ impl Geo {
                     // minor starts with, or PRECISE.
                     (true, ..) => {
                         ended += sqlx::query(
-                            "UPDATE geo_ghost_rules SET mode = CASE WHEN by_default THEN $3 ELSE $4 END, since = $5, until = NULL, frozen = NULL,
-                                 hidden_since = CASE WHEN by_default THEN hidden_since ELSE $5 END,
-                                 footprint = CASE WHEN by_default THEN footprint END
+                            "UPDATE geo_ghost_rules SET mode = CASE WHEN by_default THEN $3 ELSE $4 END, since = $5, until = NULL, frozen = NULL
                              WHERE owner_id = $1 AND viewer_id = $2 AND until <= now()",
                         )
                         .bind(owner)
@@ -626,7 +580,7 @@ mod tests {
     }
 
     fn rule(mode: i32, frozen: Option<FrozenPin>) -> GhostRule {
-        GhostRule { mode, since_ms: 0, until_ms: None, frozen, hidden_since_ms: 0 }
+        GhostRule { mode, since_ms: 0, until_ms: None, frozen }
     }
 
     fn ctx(ghost: GhostConfig) -> OwnerCtx {
@@ -669,13 +623,8 @@ mod tests {
     fn an_expired_frozen_rule_does_not_carry_over() {
         let now = Utc::now();
         let stale = FrozenPin { pin: Some(pin(35.0)), base: PRECISE };
-        let expired = GhostRule {
-            mode: FROZEN,
-            since_ms: 0,
-            until_ms: Some(now.timestamp_millis() - 1),
-            frozen: Some(stale),
-            hidden_since_ms: 0,
-        };
+        let expired =
+            GhostRule { mode: FROZEN, since_ms: 0, until_ms: Some(now.timestamp_millis() - 1), frozen: Some(stale) };
         let config = ctx(GhostConfig { everyone: Some(expired), ..Default::default() });
         let fresh = frozen_copy(&config, None, Some(&pin(36.0)), now).unwrap();
         assert_eq!(fresh.pin.unwrap().lat, 36.0);

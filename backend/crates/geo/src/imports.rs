@@ -52,7 +52,7 @@ use tokuly_proto::{
 
 use crate::{
     Geo,
-    footprints::FootprintSnapshot,
+    footprints::FootprintTotals,
     import::{self, Format, Item, Label, Stop},
     math,
     place_svc::suggestion_name,
@@ -1036,7 +1036,7 @@ impl Geo {
 
     /// Adds the owner's cells of unshared imports that are not on their
     /// shared map to their totals.
-    pub(crate) async fn own_import_totals(&self, user_id: Uuid, snapshot: &mut FootprintSnapshot) -> AppResult<()> {
+    pub(crate) async fn own_import_totals(&self, user_id: Uuid, snapshot: &mut FootprintTotals) -> AppResult<()> {
         let rows: Vec<(String, i64, f64)> = sqlx::query_as(
             "WITH private AS (
                  SELECT DISTINCT ON (ic.cell) ic.cell, ic.country_id, ic.admin1_id, ic.km2

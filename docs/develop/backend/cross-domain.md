@@ -161,8 +161,10 @@ The order is that of the commits, whatever the transactions locked. What the loc
 events' contents fit it: a producer that reads a state, does not lock it and reports it may commit after another that
 changed it, and then the last event does not say how things are.
 
-`Event::committed_at()` is when the transaction committed, read from the event's ID, and says which of two events is
-the later one. `Event::occurred_at` is when the transaction *began*: it may have waited for a lock since, so it never
+`Event::committed_at()` is when the transaction committed, read from the event's ID, and says which of two events of a
+key is the later one. Between two keys it does so when one transaction had committed before the other began to (one that
+waited for a row of the other, or a person's second tap); two commits that overlap have no order, and no consumer may
+need one. `Event::occurred_at` is when the transaction *began*: it may have waited for a lock since, so it never
 decides between two events. It is right for "what the event reports was so at that time at the latest": a notification
 request is dropped when its content was hidden after it.
 
@@ -172,17 +174,28 @@ it applied and leaves out an older one, or reads the row itself ([guards](#guard
 
 How it is kept (`tokuly_core::events`):
 
+- An event is in one of 16 partitions by its key (`Key::partition`, and `outbox_partition` in the database).
 - The outbox gives its rows their number (`seq`) and their ID while the transaction commits: a deferred trigger
-  (`outbox_order`) takes a lock of the database that the commit lets go. A number or time given at the insert follows
-  the inserts, and two transactions may commit the other way round. A lock per key taken at the insert would be held
-  while the domain goes on working, and two transactions with two keys would wait for each other. Relaying only what
-  is older than every open transaction loses no row, but does not say in which order two of them committed. The
-  commits of these transactions take turns anyway: PostgreSQL lets only one that notifies commit at a time, so the
-  disk's flush bounds how many transactions with an event commit in a second, however many write. No other trigger
-  or constraint is deferred: it could wait for a row while it holds that lock, and deadlock.
+  (`outbox_order`) takes a lock of the database for each partition the transaction has events in, which the commit lets
+  go. A number or time given at the insert follows the inserts, and two transactions may commit the other way round. A
+  lock per key taken at the insert would be held while the domain goes on working, and two transactions with two keys
+  would wait for each other. Relaying only what is older than every open transaction loses no row, but does not say in
+  which order two of them committed.
+- So `seq` orders the rows of a partition, not the whole table. Commits of different partitions, and those whose events
+  have no key, do not wait for each other and are written to the disk with one flush; those of one partition take turns,
+  a flush each. A statement with events about many entities takes all 16 locks for its commit.
+- The locks are taken in the order of the partitions, all of them before the first number, so that two transactions with
+  the same partitions cannot deadlock. No other trigger or constraint is deferred: it could wait for a row while it holds
+  one of them, and deadlock.
 - One relay in the deployment moves the rows, in that order; the relays of other workers stand by, and one takes over
-  as soon as its connection to the database ends.
-- The subject is `evt.<partition>.<topic>`, with one of 16 partitions by the key. A durable consumer is 16
+  as soon as its connection to the database ends. It keeps no place: it takes what is there and deletes what it has
+  published, so a row that appears after one of another partition with a higher number is not passed over.
+- **No `NOTIFY`**: PostgreSQL lets only one transaction that notifies commit at a time
+  ([jobs](jobs.md#the-queue)). The process that wrote the events tells the relay on the bus after the commit
+  (`events/signal.rs`): for a second after an `emit`, each connection that comes back to the pool makes the relay look,
+  so no code that commits has to remember it. The relay also looks every 50 ms, as the workers do for jobs, which finds
+  what it was not told of: an event written by SQL, a lost message.
+- The subject is `evt.<partition>.<topic>`. A durable consumer is 16
   JetStream consumers (`<durable>-p<partition>`), each with one event in flight, so it handles at most 16 events
   at a time, however many workers run: 16 divided by the handler's time is all it can do in a second.
 - Events of one key go one at a time, so an event sent once per person (a notification) has the person as its key,
@@ -191,7 +204,8 @@ How it is kept (`tokuly_core::events`):
   is buried: about a minute unless something the handler needs is down ([above](#events)).
   `tokuly.consumer.blocked_age` and the staff console name it.
 
-An event written by SQL instead of `emit` (a statement that changes many rows, a migration) sets `outbox.key` itself.
+An event written by SQL instead of `emit` (a statement that changes many rows, a migration) sets `outbox.key` itself,
+and never `seq` or `tx`, which are the trigger's.
 
 Every producer of a topic uses the same kind of key; `crates/server/tests/server/event_keys.rs` compares the calls
 with this table. The last column is what the emitting transaction locks, and so whether the contents of two events
@@ -230,7 +244,7 @@ fit their order; "new" is an entity the transaction creates.
 | `engagement.report.created` | `report` | new |
 | `federation.interaction.edited`, `federation.interaction.withdrawn` | `interaction` | the interaction when withdrawn; nothing when edited |
 | `feed.activity.kind_hidden` | `user` | a lock per user |
-| `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted or changed (a recap with its trip) |
+| `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted (a recap with its trip) |
 | `identity.export.ready` | `export` | the export |
 | `identity.profile.updated` | `user` | the account's `profile_extras` |
 | `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.deletion_requested`, `identity.user.email_verified`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |

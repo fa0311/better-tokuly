@@ -479,7 +479,7 @@ export default {
     },
     sharePostsOnMap: {
       label: "Show on the map what you post",
-      hint: "Notes, stories, videos, streams, trip recaps and more carry where you were. Only friends who see your precise location on the map see it",
+      hint: "Notes, stories, videos, streams and more carry where you were. Friends who can see a post see its place too, also in ghost mode. Trip recaps are only for friends who see your precise location",
     },
     recordHistory: {
       label: "Record footprints",

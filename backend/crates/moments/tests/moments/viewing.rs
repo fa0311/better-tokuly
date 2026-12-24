@@ -53,7 +53,7 @@ async fn friends_moments_stay_blurred_until_you_post() {
 }
 
 #[tokio::test]
-async fn the_location_follows_the_ghost_rules_of_the_map() {
+async fn the_location_is_there_for_whoever_may_see_the_moment() {
     let ctx = start().await;
     let users = ctx.circle_of(&["あや", "べに", "ちか"]).await;
     let (a, b, c) = (&users[0], &users[1], &users[2]);
@@ -73,22 +73,17 @@ async fn the_location_follows_the_ghost_rules_of_the_map() {
     };
     assert!(seen_by(b).await && seen_by(c).await);
 
-    // Blurred for b: b sees no location, c still does.
+    // The author put it there: ghost mode, for one or for everyone, is about the pin.
     ctx.blur(a, &[b]).await;
-    assert!(!seen_by(b).await && seen_by(c).await);
-
-    // Ghost for everyone: nobody.
+    assert!(seen_by(b).await && seen_by(c).await);
     ctx.blur(a, &[]).await;
-    ctx.blur(a, &[c]).await;
-    assert!(!seen_by(b).await && !seen_by(c).await);
-    assert!(seen_by(a).await, "the owner keeps theirs");
-    let listed = ctx.friend_moments(b).await;
-    assert!(listed.moments.iter().filter(|m| m.id == moment.id).all(|m| !m.r#where.is_set()));
-
-    // One list, each owner judged on their own: c shares, a hides.
+    assert!(seen_by(b).await && seen_by(c).await && seen_by(a).await);
     let map: ListMapMomentsResponse = ctx.call("ListMapMoments", b, &ListMapMomentsRequest::default()).await.unwrap();
-    let authors: Vec<String> = map.moments.iter().map(|m| m.author.as_option().unwrap().id.clone()).collect();
-    assert_eq!(authors, [c.id.to_string()]);
+    let mut authors: Vec<String> = map.moments.iter().map(|m| m.author.as_option().unwrap().id.clone()).collect();
+    authors.sort();
+    let mut expected = [a.id.to_string(), c.id.to_string()];
+    expected.sort();
+    assert_eq!(authors, expected);
 }
 
 #[tokio::test]
@@ -235,14 +230,10 @@ async fn the_location_outlasts_a_phone_that_fell_silent() {
     ctx.report(a, 4).await;
     let moment = ctx.post(a).await;
     assert!(ctx.get(b, &moment.id).await.unwrap().r#where.is_set(), "four minutes old: still live");
-    // The phone stopped reporting: the friend saw the place, and nobody hid it since.
+    // The phone stopped reporting: the place is the moment's.
     ctx.age_report(a, 60 * 24).await;
     assert!(ctx.get(b, &moment.id).await.unwrap().r#where.is_set());
     let map: ListMapMomentsResponse = ctx.call("ListMapMoments", b, &ListMapMomentsRequest::default()).await.unwrap();
     assert!(map.moments.iter().any(|m| m.id == moment.id));
-    ctx.blur(a, &[b]).await;
-    assert!(!ctx.get(b, &moment.id).await.unwrap().r#where.is_set());
-    let map: ListMapMomentsResponse = ctx.call("ListMapMoments", b, &ListMapMomentsRequest::default()).await.unwrap();
-    assert!(map.moments.iter().all(|m| m.id != moment.id));
     assert!(ctx.get(a, &moment.id).await.unwrap().r#where.is_set(), "the owner keeps theirs");
 }

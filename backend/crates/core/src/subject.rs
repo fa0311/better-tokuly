@@ -182,8 +182,9 @@ pub trait SubjectResolver: Send + Sync + 'static {
     }
 
     /// Of `ids`, the subjects that are there for `viewer` (`None`: a visitor)
-    /// right now: they may see it and it was not removed. For things that must
-    /// vanish together with a subject. Asks one by one unless the domain can
+    /// right now: they may see it, find it without having been given its link
+    /// (an unlisted one is not there), and it was not removed. For things that
+    /// must vanish together with a subject. Asks one by one unless the domain can
     /// answer for all at once.
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
         let mut seen = HashSet::new();

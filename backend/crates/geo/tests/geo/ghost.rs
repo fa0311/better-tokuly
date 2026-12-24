@@ -293,9 +293,9 @@ async fn a_hidden_member_has_no_pull_on_what_a_viewer_sees_of_a_gathering() {
     assert_eq!(gatherings(&ctx, &aoi).await.len(), 1);
 }
 
-/// C4: footprints say where someone has been since.
+/// C4: footprints are recorded by themselves and follow the live position.
 #[tokio::test]
-async fn footprints_stop_for_a_viewer_where_their_view_of_the_person_stopped() {
+async fn footprints_are_for_those_who_see_the_person_now() {
     let ctx = start().await;
     let (aoi, ren, kai, stranger) = (
         ctx.app.user("aoi").await,
@@ -316,82 +316,65 @@ async fn footprints_stop_for_a_viewer_where_their_view_of_the_person_stopped() {
     }
     ride(&ctx, &aoi, first, 1000.0, minutes_ago(30)).await;
     ride(&ctx, &ren, first, 300.0, minutes_ago(30)).await;
-
-    let before_cells = cells_of(&ctx, &ren, &aoi, first).await.unwrap();
-    let before_stats = stats_of(&ctx, &ren, &aoi).await;
-    let before_board = leaderboard(&ctx, &ren, LeaderboardScope::LEADERBOARD_SCOPE_FRIENDS).await;
-    let before_global = leaderboard(&ctx, &ren, LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL).await;
-    assert!(before_cells.len() >= 3 && before_stats.country_count == 1);
-    assert!(before_global.iter().any(|(id, _)| *id == aoi.id.to_string()));
-
-    // Frozen for Ren (Kai goes on seeing her). She keeps exploring, into a new country.
-    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
-    ride(&ctx, &aoi, offset(first, 0.0, 3000.0), 1500.0, minutes_ago(15)).await;
-    ride(&ctx, &aoi, second, 1000.0, minutes_ago(8)).await;
-
-    // Ren: the map, the numbers and the rankings of the moment she froze.
-    assert_eq!(cells_of(&ctx, &ren, &aoi, first).await.unwrap(), before_cells);
-    assert!(cells_of(&ctx, &ren, &aoi, second).await.unwrap().is_empty());
-    assert_eq!(stats_of(&ctx, &ren, &aoi).await, before_stats);
-    assert_eq!(leaderboard(&ctx, &ren, LeaderboardScope::LEADERBOARD_SCOPE_FRIENDS).await, before_board);
-    assert_eq!(leaderboard(&ctx, &ren, LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL).await, before_global);
-    // Kai: all of it.
-    assert!(cells_of(&ctx, &kai, &aoi, first).await.unwrap().len() > before_cells.len());
-    assert!(!cells_of(&ctx, &kai, &aoi, second).await.unwrap().is_empty());
-    assert_eq!(stats_of(&ctx, &kai, &aoi).await.country_count, 2);
-    // The new country is news for herself; it is not published to "friends",
-    // because one of them does not see where she is.
-    assert_eq!(ctx.notifications_for(aoi.id, "geo.new_region").await.len(), 1);
-    let entries = ctx.activities_of(aoi.id, "geo.new_region").await;
-    assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].data["audience"], "private");
-
-    // Whoever looks without being a friend (a stranger, someone signed out —
-    // Ren on a second account) gets the public footprints as of the last
-    // moment every friend saw her precisely: the public view is no way
-    // around a ghost rule. And she is not in the public ranking meanwhile.
-    assert_eq!(stats_of(&ctx, &stranger, &aoi).await, before_stats);
-    assert_eq!(cells_of(&ctx, &stranger, &aoi, first).await.unwrap(), before_cells);
-    assert!(cells_of(&ctx, &stranger, &aoi, second).await.unwrap().is_empty());
-    let signed_out: tokuly_proto::identity::GetProfileResponse = ctx
-        .app
-        .call(
-            "tokuly.identity.v1.ProfileService/GetProfile",
-            None,
-            &tokuly_proto::identity::GetProfileRequest {
-                by: Some(tokuly_proto::identity::get_profile_request::By::UserId(aoi.id.to_string())),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(signed_out.profile.as_option().unwrap().stats.as_option().unwrap().visited_country_count, 1);
-    assert!(
-        !leaderboard(&ctx, &stranger, LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL)
+    let numbers = async |viewer: &TestUser| {
+        let request = GetFootprintStatsRequest { user_id: aoi.id.to_string(), ..Default::default() };
+        let answer = ctx.footprints::<_, GetFootprintStatsResponse>("GetStats", viewer, &request).await;
+        answer.map(|stats| (stats.total_cell_count, stats.country_count)).map_err(|error| error.reason)
+    };
+    let ranked = async |viewer: &TestUser, scope| {
+        leaderboard(&ctx, viewer, scope)
             .await
-            .iter()
-            .any(|(id, _)| *id == aoi.id.to_string())
-    );
-    // Kai, a friend who sees her, finds her there with her live numbers.
-    let kais_board = leaderboard(&ctx, &kai, LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL).await;
-    let live = stats_of(&ctx, &kai, &aoi).await.total_cell_count;
-    assert!(kais_board.contains(&(aoi.id.to_string(), live)), "{kais_board:?}");
+            .into_iter()
+            .find(|(id, _)| *id == aoi.id.to_string())
+            .map(|(_, cells)| cells)
+    };
+    let boards = async |viewer: &TestUser| {
+        let friends = ranked(viewer, LeaderboardScope::LEADERBOARD_SCOPE_FRIENDS).await;
+        (friends, ranked(viewer, LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL).await)
+    };
+    let private = || Err("FOOTPRINTS_PRIVATE".to_owned());
+    for viewer in [&ren, &kai, &stranger] {
+        assert_eq!(numbers(viewer).await.unwrap().1, 1);
+    }
+
+    // Frozen for Ren, she keeps exploring, into a new country.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    ride(&ctx, &aoi, second, 1000.0, minutes_ago(8)).await;
+    let (cells, countries) = numbers(&kai).await.unwrap();
+    assert_eq!(countries, 2);
+    assert_eq!(boards(&kai).await, (Some(cells), Some(cells)));
+    // Ren has none of it, nor has whoever looks without being a friend (Ren
+    // on a second account): the public view is no way around a ghost rule.
+    for viewer in [&ren, &stranger] {
+        assert_eq!(numbers(viewer).await, private());
+        assert_eq!(cells_of(&ctx, viewer, &aoi, first).await.unwrap_err().reason, "FOOTPRINTS_PRIVATE");
+        assert_eq!(boards(viewer).await, (None, None));
+    }
+    // The new country is news for the friends who see her now.
+    ctx.deliver_activity(aoi.id).await;
+    assert_eq!(ctx.notifications_for(aoi.id, "geo.new_region").await.len(), 1);
+    assert_eq!((ctx.happenings(&kai).await.len(), ctx.happenings(&ren).await.len()), (1, 0));
+
+    // Shown again: all of it, and hidden from everybody: nothing.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    for viewer in [&ren, &kai, &stranger] {
+        assert_eq!(numbers(viewer).await, Ok((cells, 2)));
+    }
+    assert_eq!(boards(&ren).await, (Some(cells), Some(cells)));
+    assert_eq!(ctx.happenings(&ren).await.len(), 1);
     ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
-    ride(&ctx, &aoi, offset(second, 0.0, 3000.0), 1000.0, minutes_ago(2)).await;
-    assert_eq!(stats_of(&ctx, &stranger, &aoi).await, before_stats);
-    // Ren's view has not moved through any of this.
-    assert_eq!(stats_of(&ctx, &ren, &aoi).await, before_stats);
-    assert_eq!(leaderboard(&ctx, &ren, LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL).await, before_global);
+    assert_eq!((numbers(&kai).await, numbers(&stranger).await), (private(), private()));
+    assert!(ctx.happenings(&kai).await.is_empty());
+    assert_eq!(numbers(&aoi).await, Ok((cells, 2)), "one's own are one's own");
 
     // "Nobody" means nobody, numbers included.
+    ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
     ctx.set_privacy(&aoi, |privacy| {
         privacy.footprints_visible_to = Some(tokuly_proto::identity::Audience::AUDIENCE_NOBODY.into())
     })
     .await;
     for viewer in [&ren, &kai, &stranger] {
-        let request = GetFootprintStatsRequest { user_id: aoi.id.to_string(), ..Default::default() };
-        let denied = ctx.footprints::<_, GetFootprintStatsResponse>("GetStats", viewer, &request).await.unwrap_err();
-        assert_eq!(denied.reason, "FOOTPRINTS_PRIVATE");
+        assert_eq!(numbers(viewer).await, private());
     }
 }
 
@@ -431,7 +414,6 @@ async fn a_place_tells_its_owner_nothing_about_people_they_do_not_see() {
     ctx.befriend(&aoi, &ren).await;
     ctx.befriend(&aoi, &kai).await;
     ctx.befriend(&ren, &kai).await;
-    ctx.friends_since(&aoi, &kai, minutes_ago(60)).await;
     let spot = somewhere();
     // Ren lays a large place over the area; a stranger a public one next to it.
     let trap = create_place(&ctx, &ren, "見張り", spot, 1000.0, Visibility::VISIBILITY_FRIENDS).await;
@@ -446,7 +428,7 @@ async fn a_place_tells_its_owner_nothing_about_people_they_do_not_see() {
     let stays = visits(&ctx, &aoi).await;
     assert_eq!(stays.len(), 2, "her own history has both stays");
 
-    // The owners learn nothing: not a name, not a number, now or later.
+    // The owners learn nothing: not a name, not a number.
     for (owner, place) in [(&ren, &trap), (&stranger, &public_trap)] {
         let seen = card(&ctx, owner, &place.id).await;
         assert_eq!((seen.total_visit_count, seen.regulars.len(), seen.friends_visited.len()), (0, 0, 0));
@@ -460,9 +442,10 @@ async fn a_place_tells_its_owner_nothing_about_people_they_do_not_see() {
     let indexed = ctx.app.events("search.changed").await;
     let latest = indexed.iter().rfind(|event| event.data["id"] == serde_json::json!(public_trap.id)).unwrap();
     assert_eq!(latest.data["doc"]["score"], 0.0);
-    // Lifting the rule later does not bring those stays to light.
+    // Whoever sees her on the map again has them; a stranger never does.
     ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
-    assert_eq!(card(&ctx, &ren, &trap.id).await.total_visit_count, 0);
+    assert_eq!(card(&ctx, &ren, &trap.id).await.total_visit_count, 1);
+    assert_eq!(card(&ctx, &stranger, &public_trap.id).await.total_visit_count, 0);
 }
 
 /// M5: approval of an alert on someone's home does not outlive their
@@ -508,57 +491,18 @@ async fn a_home_alert_stops_when_place_labels_are_no_longer_shared() {
     assert!(pushes(&mut rens, QUIET).await.iter().all(|push| !matches!(push, Push::PlaceAlertFired(_))));
 }
 
-/// M6: a check-in says where the user is.
+/// #1161, #1199: a tag in a check-in says where the tagged friend is, who did
+/// not say it themselves: it is shown to those who see that friend now.
 #[tokio::test]
-async fn a_check_in_is_no_map_story_while_one_friend_is_frozen_out() {
-    let ctx = start().await;
-    let (aoi, ren, mio) = (ctx.app.user("aoi").await, ctx.app.user("ren").await, ctx.app.user("mio").await);
-    ctx.befriend(&aoi, &ren).await;
-    ctx.befriend(&aoi, &mio).await;
-    let spot = somewhere();
-    ctx.at(&aoi, spot).await;
-    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
-    let mut rens = ctx.open_app(&ren).await;
-    let here = offset(spot, 0.0, 3000.0);
-    ctx.at(&aoi, here).await;
-    let request = CheckInRequest {
-        r#where: Some(Where::Position(Box::new(lat_lng(here)))),
-        with_user_ids: vec![ren.id.to_string()],
-        message: "ここだよ".into(),
-        ..Default::default()
-    };
-    let _: CheckInResponse = ctx.places("CheckIn", &aoi, &request).await.unwrap();
-
-    // Mio sees the pin anyway and is told; Ren is not, tagged or not.
-    assert_eq!(ctx.notifications_for(mio.id, "geo.checkin").await.len(), 1);
-    assert!(ctx.notifications_for(ren.id, "geo.checkin").await.is_empty());
-    assert!(ctx.notifications_for(ren.id, "geo.checkin_tagged").await.is_empty());
-    assert!(pushes(&mut rens, QUIET).await.is_empty());
-    // And it is not a story on friends' maps: that could not leave Ren out.
-    let story = ctx.activities_of(aoi.id, "geo.visit").await.pop().unwrap();
-    assert_eq!(story.data["audience"], "private");
-    ctx.deliver_activity(aoi.id).await;
-    assert_eq!(ctx.happenings(&aoi).await.len(), 1);
-    for friend in [&ren, &mio] {
-        assert!(ctx.happenings(friend).await.is_empty());
-    }
-}
-
-/// #1161: a tag in a check-in says where the tagged friend is. Someone hiding from
-/// a friend the story reaches is left out of it, while they hide.
-#[tokio::test]
-async fn a_check_in_story_does_not_name_a_tagged_friend_who_hides() {
+async fn a_check_in_names_a_tagged_friend_to_those_who_see_them() {
     let ctx = start().await;
     let (aoi, ren, kai, mio) =
         (ctx.app.user("aoi").await, ctx.app.user("ren").await, ctx.app.user("kai").await, ctx.app.user("mio").await);
     for friend in [&ren, &kai, &mio] {
         ctx.befriend(&aoi, friend).await;
     }
-    // All three know each other: only hiding keeps a tag out.
+    // Mio is Ren's friend, who hides from Mio, and not Kai's.
     ctx.befriend(&ren, &mio).await;
-    ctx.befriend(&kai, &mio).await;
-    ctx.befriend(&kai, &ren).await;
-    // Ren hides from Mio; Kai hides from nobody.
     ctx.ghost(&ren, &[&mio], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
     let spot = somewhere();
     ctx.at(&aoi, spot).await;
@@ -569,52 +513,23 @@ async fn a_check_in_story_does_not_name_a_tagged_friend_who_hides() {
         ..Default::default()
     };
     let _: CheckInResponse = ctx.places("CheckIn", &aoi, &request).await.unwrap();
-
-    // The story reaches all of Aoi's friends, Mio among them: it names Kai, not Ren.
-    let story = ctx.activities_of(aoi.id, "geo.visit").await.pop().unwrap();
-    assert_eq!(story.data["audience"], "friends");
-    assert_eq!(story.data["with_user_ids"], serde_json::json!([kai.id]));
-    // Ren is still told he was tagged, and Aoi's own visit keeps him.
-    assert_eq!(ctx.notifications_for(ren.id, "geo.checkin_tagged").await.len(), 1);
-    let own = visits(&ctx, &aoi).await;
-    assert!(own.iter().any(|visit| visit.with_friends.iter().any(|friend| friend.id == ren.id.to_string())));
-}
-
-/// #1199: a tag is shown only to people who may see where the tagged friend
-/// is: in a story every friend of the tagger sees, only if each of them is the
-/// tagged friend's friend too and sees them precisely.
-#[tokio::test]
-async fn a_check_in_story_names_a_tagged_friend_only_while_every_reader_sees_them() {
-    let ctx = start().await;
-    let (aoi, kai, mio, sho) =
-        (ctx.app.user("aoi").await, ctx.app.user("kai").await, ctx.app.user("mio").await, ctx.app.user("sho").await);
-    ctx.befriend(&aoi, &kai).await;
-    ctx.befriend(&aoi, &mio).await;
-    ctx.befriend(&kai, &mio).await;
-    let spot = somewhere();
-    ctx.at(&aoi, spot).await;
-    let check_in = |at: Point| CheckInRequest {
-        r#where: Some(Where::Position(Box::new(lat_lng(at)))),
-        with_user_ids: vec![kai.id.to_string()],
-        ..Default::default()
+    ctx.deliver_activity(aoi.id).await;
+    let named = async |viewer: &TestUser| {
+        let seen = ctx.happenings(viewer).await;
+        assert_eq!(seen.len(), 1, "the check-in itself is Aoi's");
+        let text = serde_json::to_string(&seen[0]).unwrap();
+        (text.contains(&ren.id.to_string()), text.contains(&kai.id.to_string()))
     };
-
-    // Mio, Aoi's only other friend, is Kai's friend and sees him precisely: Kai is named.
-    let _: CheckInResponse = ctx.places("CheckIn", &aoi, &check_in(spot)).await.unwrap();
-    let story = ctx.activities_of(aoi.id, "geo.visit").await.pop().unwrap();
-    assert_eq!(story.data["audience"], "friends");
-    assert_eq!(story.data["with_user_ids"], serde_json::json!([kai.id]));
-
-    // Sho is Aoi's friend but not Kai's: from now on the story leaves Kai out.
-    ctx.befriend(&aoi, &sho).await;
-    let elsewhere = offset(spot, 0.0, 2000.0);
-    ctx.at(&aoi, elsewhere).await;
-    let _: CheckInResponse = ctx.places("CheckIn", &aoi, &check_in(elsewhere)).await.unwrap();
-    let story = ctx.activities_of(aoi.id, "geo.visit").await.pop().unwrap();
-    assert_eq!(story.data["audience"], "friends");
-    assert_eq!(story.data["with_user_ids"], serde_json::json!([]));
-    // Kai is told both times all the same.
-    assert_eq!(ctx.notifications_for(kai.id, "geo.checkin_tagged").await.len(), 2);
+    assert_eq!(named(&mio).await, (false, false));
+    assert_eq!(named(&aoi).await, (true, true));
+    ctx.ghost(&ren, &[&mio], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    ctx.befriend(&kai, &mio).await;
+    assert_eq!(named(&mio).await, (true, true));
+    // Both are told they were tagged, and Aoi's own visit keeps them.
+    for tagged in [&ren, &kai] {
+        assert_eq!(ctx.notifications_for(tagged.id, "geo.checkin_tagged").await.len(), 1);
+    }
+    assert!(visits(&ctx, &aoi).await.iter().any(|visit| visit.with_friends.len() == 2));
 }
 
 /// M4: the same samples processed twice (a redelivery after a failure
@@ -827,7 +742,7 @@ async fn a_hidden_member_does_not_bridge_a_gathering() {
 }
 
 /// Re-check 3: a timed override that ends under a default set later keeps
-/// its own copy of the pin and its own watermark, from the first moment —
+/// its own copy of the pin, from the first moment —
 /// not only once the sweeper has been by.
 #[tokio::test]
 async fn an_override_that_ends_under_a_stricter_default_shows_nothing_newer() {
@@ -839,7 +754,7 @@ async fn an_override_that_ends_under_a_stricter_default_shows_nothing_newer() {
     ctx.at(&aoi, home).await;
     ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 2).await.unwrap();
     let before = ctx.seen_by(&ren, &aoi).await.unwrap();
-    let cells_before = cells_of(&ctx, &ren, &aoi, home).await.unwrap();
+    assert_eq!(cells_of(&ctx, &ren, &aoi, home).await.unwrap_err().reason, "FOOTPRINTS_PRIVATE");
     let cafe = offset(home, 45.0, 4000.0);
     ride(&ctx, &aoi, cafe, 300.0, Utc::now() + Duration::seconds(5)).await;
     ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
@@ -852,17 +767,11 @@ async fn an_override_that_ends_under_a_stricter_default_shows_nothing_newer() {
         before,
         "the pin Ren was left with, not the default's newer copy"
     );
-    assert_eq!(cells_of(&ctx, &ren, &aoi, home).await.unwrap(), cells_before);
-    // (Nor footprints from in between: the box around the café holds what the box around home held.)
-    assert_eq!(cells_of(&ctx, &ren, &aoi, cafe).await.unwrap(), cells_before);
     // After the sweeper: the same.
     ctx.geo.sweep().await.unwrap();
     assert_eq!(ctx.seen_by(&ren, &aoi).await.unwrap(), before);
-    assert_eq!(cells_of(&ctx, &ren, &aoi, cafe).await.unwrap(), cells_before);
-    assert!(
-        cells_of(&ctx, &aoi, &aoi, cafe).await.unwrap().len() > cells_before.len(),
-        "she did leave footprints there"
-    );
+    assert_eq!(cells_of(&ctx, &ren, &aoi, cafe).await.unwrap_err().reason, "FOOTPRINTS_PRIVATE");
+    assert!(!cells_of(&ctx, &aoi, &aoi, cafe).await.unwrap().is_empty(), "she did leave footprints there");
 }
 
 /// Re-check 4: a blurred viewer is sent the stand-in when what they see

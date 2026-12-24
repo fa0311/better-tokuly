@@ -207,7 +207,9 @@ overlay, the watch party), so that it can use them.
   in every API process (`RealtimeService.GetEndpoints`);
   `gateway.run()` in gateway processes only (it binds the WebTransport UDP and
   WebSocket TCP listeners and returns after `core.shutdown`). Several gateway
-  processes may run side by side; clients may land on any.
+  processes may run side by side; clients may land on any. What they work off
+  together in Valkey (the leases of who is online, the certificate hashes) is
+  kept apart by `TOKULY_NATS_PREFIX`, as the bus is.
 
 ## Events
 

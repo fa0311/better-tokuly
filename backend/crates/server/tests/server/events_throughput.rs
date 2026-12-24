@@ -125,6 +125,63 @@ async fn measure_bulk(app: &TestApp, count: i32) {
     sqlx::query("DELETE FROM outbox").execute(&app.core.db).await.unwrap();
 }
 
+/// How long after its commit a single event reaches a consumer, on a relay
+/// that has nothing else to do. `told`: written by `emit`, so the relay is told
+/// of the commit; otherwise by SQL alone, and it finds the event itself.
+async fn measure_delay(app: &TestApp, told: bool) {
+    const COUNT: usize = 200;
+    let core = &app.core;
+    let topic = if told { "bench.delay.told" } else { "bench.delay.found" };
+    let stop = core.shutdown.child_token();
+    let (arrived, mut arrivals) = tokio::sync::mpsc::unbounded_channel();
+    let consumer = {
+        let (bus, stop) = (core.bus.clone(), stop.clone());
+        tokio::spawn(async move {
+            let durable = format!("bench-delay-{told}");
+            events::consume(bus, &durable, &[topic], ConsumeOptions::default(), stop, move |_: Event| {
+                let _ = arrived.send(Instant::now());
+                async { Ok(()) }
+            })
+            .await;
+        })
+    };
+    let relay = tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), stop.clone()));
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let mut delays = Vec::new();
+    for n in 0..COUNT {
+        let mut tx = core.db.begin().await.unwrap();
+        if told {
+            events::emit(&mut *tx, topic, Key::of("thing", Uuid::now_v7()), None, &n).await.unwrap();
+        } else {
+            sqlx::query("INSERT INTO outbox (topic, key, data) VALUES ($1, uuidv7(), '{}')")
+                .bind(topic)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+        let committed = Instant::now();
+        delays.push(arrivals.recv().await.unwrap().saturating_duration_since(committed));
+        // At no fixed distance from the relay's looks.
+        tokio::time::sleep(Duration::from_millis(20 + (n as u64 * 7) % 60)).await;
+    }
+    delays.sort();
+    let at = |share: usize| delays[COUNT * share / 100];
+    println!("{topic}: from the commit to the consumer p50 {:?}, p95 {:?}, p99 {:?}", at(50), at(95), at(99));
+    stop.cancel();
+    let _ = tokio::join!(consumer, relay);
+}
+
+/// By hand as well: `events_delay`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a measurement, run by hand"]
+async fn events_delay() {
+    let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
+    for told in [true, false] {
+        measure_delay(&app, told).await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a measurement, run by hand"]
 async fn events_throughput() {

@@ -1,9 +1,6 @@
 //! `PlaceService`: the caller's places, place cards, search, suggestions,
 //! saved places, reverse geocoding and check-ins.
-use std::{
-    collections::{HashMap, HashSet},
-    time::Duration,
-};
+use std::{collections::HashMap, time::Duration};
 
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
@@ -25,9 +22,8 @@ use crate::{
     geocode::Gazetteer,
     imports,
     math::{self, Point},
-    places::{self, LABEL_CUSTOM, MAX_PLACES, PLACE_COLUMNS, PRIVATE, PUBLIC, StoredPlace, known_to_sql, photo_holder},
-    suggest,
-    visibility::{self, Audience},
+    places::{self, LABEL_CUSTOM, MAX_PLACES, PLACE_COLUMNS, PUBLIC, StoredPlace, known_to_sql, photo_holder},
+    suggest, visibility,
     visits::{VISIT_COLUMNS, VisitRow},
     wheres::SaidPosition,
 };
@@ -115,28 +111,6 @@ pub(crate) fn suggestion_name(label: PlaceLabel, locality: &str, ja: bool) -> St
 }
 
 impl Geo {
-    /// The tagged friends a check-in story seen by every friend of the user
-    /// (`friends`) may name (#1199): a tag says where the tagged friend is, so it
-    /// is shown only to people who may see that already. The story is one entry
-    /// for all of them, so a friend is named only if each of the user's other
-    /// friends is a friend of theirs who sees them precisely at this moment
-    /// (`Audience::of`, the map's rule). Anyone else — a friend of the user's they
-    /// do not know, someone they hide from by ghost, freeze or blur — would
-    /// learn it through a third person.
-    async fn tags_to_name(&self, friends: &[Uuid], tagged: &[Uuid]) -> AppResult<Vec<Uuid>> {
-        let now = Utc::now();
-        let mut named = Vec::new();
-        for &friend in tagged {
-            let precise = Audience::of(&self.ctx_of(friend).await?, now);
-            let theirs: HashSet<Uuid> = graph::friend_ids(&self.core, friend).await?.into_iter().collect();
-            let sees = |viewer: Uuid| theirs.contains(&viewer) && precise.includes(viewer);
-            if friends.iter().filter(|viewer| **viewer != friend).all(|viewer| sees(*viewer)) {
-                named.push(friend);
-            }
-        }
-        Ok(named)
-    }
-
     /// Asks the external geocoder (when configured). `None` on any failure:
     /// callers fall back to the bundled gazetteer.
     async fn photon(&self, path: &str, query: &[(&str, String)], ja: bool) -> Option<Vec<PhotonHit>> {
@@ -201,7 +175,7 @@ impl Geo {
         Ok(suggest::suggestions(&stays, rules, Geo::zone_at, 10))
     }
 
-    /// Friends of the viewer who have been to each place, as far as the viewer saw them there.
+    /// Friends of the viewer who have been to each place, as far as the viewer may know.
     async fn friends_visited(
         &self,
         viewer: Uuid,
@@ -786,28 +760,17 @@ impl PlaceService for Geo {
             self.core.cache.rate_limit(&format!("geo-checkin:{user_id}"), 30, Duration::from_secs(3600)).await?;
             let area = Gazetteer::shared().area(center.0, center.1);
             let ja = owner_ctx.ja;
-            // Who sees the user's precise pin right now: the only friends this
-            // check-in is for, now and later.
             let checked_in_at = Utc::now();
-            let precise = Audience::of(&owner_ctx, checked_in_at);
 
             // At the spot of the ongoing stay the check-in belongs to that
-            // visit; anywhere else it is a visit of its own, which is no stay
-            // anybody saw begin: who may know of it is on its `Where` alone.
-            // So it is for a stay that is at a place only since the check-in
-            // says so: whoever saw it begin and is frozen out by now would see
-            // a visit appear on the card of that place.
-            let nobody = Audience::nobody();
-            let (stay_audience, stay_audience_ids) = nobody.to_stored();
+            // visit; anywhere else it is a visit of its own.
             let row: VisitRow = self
                 .with_state(user_id, async |state| {
                     let ongoing = state.visit_id.filter(|_| state.pin.stay_center.is_some_and(|stay| math::distance(stay, center) <= SAME_SPOT_M));
                     if let Some(visit_id) = ongoing {
                         let updated: Option<VisitRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                             "UPDATE geo_visits SET check_in = true, message = $2, with_user_ids = ARRAY(SELECT DISTINCT unnest(with_user_ids || $3)),
-                                    place_id = COALESCE(place_id, $4), place_name = CASE WHEN place_id IS NULL THEN $5 ELSE place_name END,
-                                    audience = CASE WHEN place_id IS NULL AND $4 IS NOT NULL THEN $6 ELSE audience END,
-                                    audience_ids = CASE WHEN place_id IS NULL AND $4 IS NOT NULL THEN $7 ELSE audience_ids END
+                                    place_id = COALESCE(place_id, $4), place_name = CASE WHEN place_id IS NULL THEN $5 ELSE place_name END
                              WHERE id = $1 RETURNING {VISIT_COLUMNS}"
                         )))
                         .bind(visit_id)
@@ -815,8 +778,6 @@ impl PlaceService for Geo {
                         .bind(&tagged)
                         .bind(place.as_ref().map(|p| p.id))
                         .bind(place.as_ref().map_or("", |p| p.name.as_str()))
-                        .bind(stay_audience)
-                        .bind(stay_audience_ids)
                         .fetch_optional(&self.core.db)
                         .await?;
                         if let Some(row) = updated {
@@ -826,8 +787,8 @@ impl PlaceService for Geo {
                     }
                     let mut tx = self.core.db.begin().await?;
                     let row: VisitRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                        "INSERT INTO geo_visits (user_id, place_id, place_name, lat, lng, arrived_at, departed_at, with_user_ids, check_in, message, locality, locality_ja, country_code, audience, audience_ids)
-                         VALUES ($1, $2, $3, $4, $5, now(), now(), $6, true, $7, $8, $9, $10, $11, $12) RETURNING {VISIT_COLUMNS}"
+                        "INSERT INTO geo_visits (user_id, place_id, place_name, lat, lng, arrived_at, departed_at, with_user_ids, check_in, message, locality, locality_ja, country_code)
+                         VALUES ($1, $2, $3, $4, $5, now(), now(), $6, true, $7, $8, $9, $10) RETURNING {VISIT_COLUMNS}"
                     )))
                     .bind(user_id)
                     .bind(place.as_ref().map(|p| p.id))
@@ -839,8 +800,6 @@ impl PlaceService for Geo {
                     .bind(&area.locality)
                     .bind(&area.locality_ja)
                     .bind(&area.country_code)
-                    .bind(stay_audience)
-                    .bind(stay_audience_ids)
                     .fetch_one(&mut *tx)
                     .await?;
                     tx.commit().await?;
@@ -867,26 +826,18 @@ impl PlaceService for Geo {
                 None => format!("/map?friend={user_id}"),
             };
             let name = tokuly_identity::summary(&self.core, user_id).await?.display_name;
-            // A check-in says where the user is: only those who may have its
-            // `Where` at this moment are told, tagged or not. Its entry is for
-            // friends as a whole only if every friend saw the user (it counts
-            // towards levels others see: `quest`), and is shown to each of them
-            // only while they may have the `Where`.
-            let told = self.who_saw(user_id, &precise, checked_in_at, &friends).await?;
-            let open = precise.is_all_friends();
-            // A tagged friend is named in the story only to people who may see
-            // where they are (`tags_to_name`). They are still told, and the visit
-            // keeps them for the user. Asked before the transaction takes a connection.
-            let named = if open { self.tags_to_name(&friends, &tagged).await? } else { tagged.clone() };
+            // Checking in is saying where one is, to one's friends: all of them
+            // are told, and the entry is for them, whatever ghost mode says.
+            // Who a tagged friend is shown to is decided when it is read
+            // (the feed's `learn_companions`).
             let mut tx = self.core.db.begin().await?;
-            // One story for every friend names what all of them may know; kept to
-            // the user, any place but a private one.
-            let shareable = if open { named_to(None) } else { place.as_ref().filter(|p| p.visibility != PRIVATE as i32) };
+            // One story for every friend names what all of them may know.
+            let shareable = named_to(None);
             let checked_in = SaidPosition {
                 visit_id: Some(row.id),
                 point: center,
                 place: shareable.map(|place| (Some(place.id), place.name.clone())),
-                audience: precise,
+                automatic: false,
                 at: checked_in_at,
             };
             let where_id = self.record_position(&mut tx, user_id, checked_in, owner_ctx.trip.as_ref()).await?;
@@ -895,7 +846,7 @@ impl PlaceService for Geo {
                 title: Localized::new(ja, en),
                 path: format!("/map?friend={user_id}"),
             };
-            for friend in tagged.iter().filter(|friend| told.contains(friend)) {
+            for friend in &tagged {
                 let named = named_to(Some(*friend));
                 let (where_ja, where_en) = spot(named);
                 let notification = NotificationRequest::new(
@@ -913,7 +864,7 @@ impl PlaceService for Geo {
                 .data(serde_json::json!({ "visit_id": row.id }));
                 outbound::notify(&mut *tx, &notification).await?;
             }
-            let mut others: Vec<Uuid> = told.iter().filter(|friend| !tagged.contains(friend)).copied().collect();
+            let mut others: Vec<Uuid> = friends.iter().filter(|friend| !tagged.contains(friend)).copied().collect();
             others.sort();
             for friend in others.into_iter().take(MAX_CHECK_IN_AUDIENCE) {
                 let named = named_to(Some(friend));
@@ -935,8 +886,8 @@ impl PlaceService for Geo {
             let summary = Localized::new(format!("{where_ja}にチェックイン！"), format!("Checked in at {where_en}"));
             // `place_name` is what the feed's recaps read.
             let place_name = shareable.map_or_else(|| area.label(ja), |place| place.name.clone());
-            let mut entry = ActivityEntry::new(user_id, "geo.visit", if open { ActivityAudience::Friends } else { ActivityAudience::Private }, summary)
-                .with(named)
+            let mut entry = ActivityEntry::new(user_id, "geo.visit", ActivityAudience::Friends, summary)
+                .with(tagged)
                 .path("/map")
                 .data(serde_json::json!({ "visit_id": row.id, "message": message, "place_name": place_name, "check_in": true }))
                 .happened_at(Some(where_id))
@@ -946,7 +897,7 @@ impl PlaceService for Geo {
             }
             outbound::activity(&mut *tx, &entry).await?;
             tx.commit().await?;
-            self.tell_visit_news(user_id, &owner_ctx, &[VisitNews { arrived: true, at: checked_in_at, place }], &told).await?;
+            self.tell_visit_news(user_id, &owner_ctx, &[VisitNews { arrived: true, at: checked_in_at, place }], &friends).await?;
             let visit = self.visits_for(user_id, std::slice::from_ref(&row), ja).await?.pop();
             ok(CheckInResponse { visit: visit.into(), ..Default::default() })
         })

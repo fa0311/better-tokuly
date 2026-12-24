@@ -10,7 +10,7 @@ use tokuly_social::graph;
 
 use crate::{
     Geo, ctx::OwnerCtx, detect::night_of, fanout::VisitNews, geocode::Gazetteer, math, places::LABEL_HOME,
-    state::LiveState, visibility::Audience,
+    state::LiveState,
 };
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -42,8 +42,7 @@ fn zone_of(state: &LiveState, ctx: &OwnerCtx) -> Tz {
 
 impl Geo {
     /// A stay was confirmed: match it to a place and, when the user records
-    /// history, open a visit. `live` says whether this is happening now (as
-    /// opposed to a backlog being uploaded).
+    /// history, open a visit.
     pub(crate) async fn begin_stay(
         &self,
         user_id: Uuid,
@@ -51,15 +50,9 @@ impl Geo {
         state: &mut LiveState,
         center: (f64, f64),
         since_ms: i64,
-        live: bool,
     ) -> AppResult<VisitNews> {
         let place = self.match_place(user_id, ctx, center).await?;
         let since = from_millis(since_ms);
-        // Who may ever be shown that this visit took place: the friends who
-        // see the precise pin right now. For a backlog nobody knows who saw
-        // what back then, so it stays between the user and the server.
-        let audience = if live { Audience::of(ctx, Utc::now()) } else { Audience::Only(Vec::new()) };
-        let (audience_kind, audience_ids) = audience.to_stored();
         state.pin.stationary_since_ms = Some(since_ms);
         state.pin.stay_center = Some(center);
         state.pin.place = place.clone();
@@ -80,8 +73,8 @@ impl Geo {
             // A stay is identified by when it began: if these samples are
             // processed a second time, the visit is found, not doubled.
             let visit_id: Uuid = sqlx::query_scalar(
-                "INSERT INTO geo_visits (user_id, place_id, place_name, lat, lng, arrived_at, locality, locality_ja, country_code, audience, audience_ids)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                "INSERT INTO geo_visits (user_id, place_id, place_name, lat, lng, arrived_at, locality, locality_ja, country_code)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                  ON CONFLICT (user_id, arrived_at) DO UPDATE SET departed_at = NULL
                  RETURNING id",
             )
@@ -94,8 +87,6 @@ impl Geo {
             .bind(&state.pin.area.locality)
             .bind(&state.pin.area.locality_ja)
             .bind(&state.pin.area.country_code)
-            .bind(audience_kind)
-            .bind(audience_ids)
             .fetch_one(&mut *tx)
             .await?;
             tx.commit().await?;

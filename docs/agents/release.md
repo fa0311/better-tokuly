@@ -67,6 +67,11 @@ what counts.
   and this line. `events::parse_subject` and `redrive_subject` stop knowing subjects without a partition only once
   the longest dead-letter retention has passed. The consumers' guards stay
   ([which and why](../develop/backend/cross-domain.md#guards)).
+- The same release numbers events per partition and drops the `NOTIFY` of the outbox (`0006_core_outbox_partitions.sql`).
+  Old processes go on writing events, and the trigger numbers theirs too. But a worker of the release before is no longer
+  told of new events and looks every 2 seconds, so while it is the one that runs, and again after going back to it, events
+  and the notifications they end in come up to 2 seconds late. The migration waits for open transactions that have
+  written events and holds up new ones for that long. This line goes with the one above.
 - The first release with jobs in PostgreSQL: its worker carries over what the release before queued on the bus
   (`carry_over_from_bus` in `backend/crates/core/src/jobs/drain.rs`), and a trigger turns the webhook retries its
   instances still schedule into jobs (`2407_dev_webhook_jobs.sql`). The release after it removes that module,

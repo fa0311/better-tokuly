@@ -1040,11 +1040,7 @@ mod tests {
             (spot, math::destination(spot.0, spot.1, 90.0, 20.0), math::destination(spot.0, spot.1, 270.0, 25.0));
         // Kai was there first, with Aoi; Ren came later. Kai is blurred for Mio.
         let mut hidden = member(kai, 30, kais, &[aoi, ren, mio]);
-        hidden
-            .ctx
-            .ghost
-            .overrides
-            .insert(mio, GhostRule { mode: 2, since_ms: 0, until_ms: None, frozen: None, hidden_since_ms: 0 });
+        hidden.ctx.ghost.overrides.insert(mio, GhostRule { mode: 2, since_ms: 0, until_ms: None, frozen: None });
         // The spot is inside Kai's home, and a café Kai shares with friends.
         hidden.ctx.places.push(OwnPlace {
             id: Uuid::now_v7(),
@@ -1109,11 +1105,7 @@ mod tests {
         let (west, east) =
             (math::destination(spot.0, spot.1, 270.0, 40.0), math::destination(spot.0, spot.1, 90.0, 40.0));
         let mut bridge = member(kai, 30, spot, &[aoi, ren, mio]);
-        bridge
-            .ctx
-            .ghost
-            .overrides
-            .insert(mio, GhostRule { mode: 3, since_ms: 0, until_ms: None, frozen: None, hidden_since_ms: 0 });
+        bridge.ctx.ghost.overrides.insert(mio, GhostRule { mode: 3, since_ms: 0, until_ms: None, frozen: None });
         let bridged = Scene {
             id: Uuid::now_v7(),
             members: vec![bridge, member(aoi, 20, west, &[ren, kai, mio]), member(ren, 5, east, &[aoi, kai, mio])],

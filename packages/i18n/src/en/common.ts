@@ -14,10 +14,10 @@ export default {
   appName: "Tokuly",
   onTheMap: {
     label: "On the map",
-    hint: "Only friends who see exactly where you are",
+    hint: "Friends who can see this see where you are",
     later: "Not for what is posted later",
     noPosition: "Your position has not arrived",
-    hidden: "Ghost mode is hiding you right now",
+    hidden: "Off, because you're in ghost mode",
   },
   nav: {
     map: "Map",

@@ -45,19 +45,19 @@ service GroupInviteService {
   // What an invite leads to, before joining: the group's name, picture and
   // size, and where the caller stands. No members, no messages, not who made
   // it. Needs no account.
-  // Errors: INVITE_INVALID, the one answer for every reason not to let the
-  // caller in, so that it tells none: the code is unknown, expired, used up or
-  // revoked; the group is full; the caller is in a block with one of the
-  // group's managers or the invite's creator, was removed from the group, or is
-  // kept out by a member's `PrivacySettings.group_joins_from`.
-  // RATE_LIMITED.
+  // Errors: INVITE_INVALID (the code is unknown, expired, used up or revoked;
+  // also when the caller is in a block with one of the group's managers or the
+  // invite's creator, or a member's `group_joins_from` keeps them out),
+  // TOO_MANY_MEMBERS (the group is full),
+  // TOO_MANY_JOIN_REQUESTS (too many people wait for its managers' approval),
+  // REMOVED_FROM_GROUP (a manager removed the caller), RATE_LIMITED.
   rpc PreviewGroupInvite(PreviewGroupInviteRequest) returns (PreviewGroupInviteResponse);
   // Joins the group an invite leads to, or asks its managers when the group
   // approves joiners (`Conversation.join_approval`). The joiner sees the
   // history from the moment they join and becomes nobody's friend. Calling it
   // again as a member, or with a request waiting, changes nothing.
-  // Errors: INVITE_INVALID (as PreviewGroupInvite), GROUP_BUSY (the membership
-  // kept changing; try again), RATE_LIMITED.
+  // Errors: as PreviewGroupInvite, GROUP_BUSY (the membership kept changing;
+  // try again).
   rpc JoinGroupByInvite(JoinGroupByInviteRequest) returns (JoinGroupByInviteResponse);
   // Withdraws the caller's waiting request to join. Nothing happens when
   // there is none.

@@ -253,11 +253,9 @@ message SetActivityKindVisibilityResponse {
 service HappeningService {
   // What the caller and their friends did somewhere in a time span, newest
   // first (by `Activity.where.at`). Each item is an activity entry whose
-  // `where` the caller may have right now: a friend's position only if the
-  // caller saw that friend's precise position then and the friend does not
-  // hide it from them now, a place they named whenever the caller may see the
-  // thing. It does not depend on how old the friend's last position is. What is left out is not
-  // mentioned. At most the 2000 newest candidates are looked at per page; a
+  // `where` the caller may have right now: that of whatever a friend posted
+  // for them, and what Tokuly recorded by itself (a trip's recap) only while
+  // they see the friend's precise position. What is left out is not mentioned. At most the 2000 newest candidates are looked at per page; a
   // listing that gets that far ends there (narrow the span or the viewport
   // to see more).
   // Moments (`moment.posted`, SUBJECT_TYPE_MOMENT) are included under the rules
@@ -311,13 +309,12 @@ message FeedEvent {
     // Something happened that ListHappenings would now return to the
     // receiver. Whoever may not have the `where` gets no event.
     Happening happened = 1;
-    // The happening with this `where` (also one `along` a trip's recap),
-    // which ListHappenings or `happened` gave the receiver, is not theirs to
-    // see any more. The reason is not said. An ID the client does not know is
+    // The happening with this `where` (also one `along` a trip's recap) is not
+    // the receiver's to see (any more). The reason is not said. An ID the client does not know is
     // to be ignored.
     string gone_where_id = 2;
-    // Nothing the receiver was given of this person's happenings is theirs to
-    // see for certain any more: the client drops all of them and reads
+    // None of this person's happenings is the receiver's to see for certain
+    // any more: the client drops all of them and reads
     // ListHappenings again. The reason is not said.
     string gone_user_id = 3;
   }
