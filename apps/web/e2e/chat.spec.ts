@@ -1826,8 +1826,12 @@ for (const blocked of [false, true])
       await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("draft"))),
     ).toEqual([]);
     if (letThrough) {
+      // The page that starts anew asks whether somebody is signed in; its "nobody" puts the session
+      // cookie away, so the next person signs in after it.
+      const nobody = page.waitForResponse("**/tokuly.identity.v1.AuthService/RefreshToken");
       await letThrough();
       await expect.poll(() => page.evaluate(() => "heldInMemory" in window)).toBe(false);
+      await nobody;
     }
 
     // The other member of the group signs in on this browser.

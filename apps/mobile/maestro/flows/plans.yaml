@@ -26,7 +26,7 @@ env:
     timeout: 15000
 - tapOn: { id: "${'free-asobo-' + output.friend}" }
 - extendedWaitUntil:
-    visible: { id: "free-answered" }
+    visible: "✓ (「あそぼ！」を送ったよ|You sent \"Let's hang!\")"
     timeout: 10000
 - tapOn:
     point: 50%, 10%

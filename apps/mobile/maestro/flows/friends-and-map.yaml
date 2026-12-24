@@ -61,7 +61,7 @@ env:
 - assertNotVisible: { id: "map-sheet" }
 - tapOn: { id: "map-friend-list" }
 - tapOn: { id: "${'map-friend-' + output.friend}" }
-- tapOn: { id: "action-profile" }
+- tapOn: { id: "friend-card-profile" }
 - extendedWaitUntil:
     visible: { id: "${'profile-' + output.friend}" }
     timeout: 15000
