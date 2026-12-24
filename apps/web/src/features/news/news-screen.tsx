@@ -43,11 +43,7 @@ export function NewsScreen({ params }: { params: NewsParams }) {
     <WatchPage>
       <Filters params={params} recommended={recommended} filtered={filtered} />
       {list.isPending ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy>
-          {Array.from({ length: 6 }, (_, index) => (
-            <ArticleSkeleton key={index} />
-          ))}
-        </div>
+        <ListSkeleton />
       ) : list.isError ? (
         <EmptyState
           emoji="🌀"
@@ -95,6 +91,16 @@ export function NewsScreen({ params }: { params: NewsParams }) {
         </>
       )}
     </WatchPage>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy>
+      {Array.from({ length: 6 }, (_, index) => (
+        <ArticleSkeleton key={index} />
+      ))}
+    </div>
   );
 }
 
@@ -210,7 +216,11 @@ function Filters({
         )}
       </div>
       {/* Nobody knows how many rows the languages and the tags take before they are read. */}
-      {(tags.isLoading || sources.isLoading) && <Held />}
+      {(tags.isLoading || sources.isLoading) && (
+        <Held>
+          <ListSkeleton />
+        </Held>
+      )}
       {chips.length > 0 && (
         <nav
           aria-label={t("filters.tags")}
