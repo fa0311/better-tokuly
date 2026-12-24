@@ -11,9 +11,12 @@ import {
   locationSample,
   mayFallBack,
   NOTHING_DELIVERED,
+  nextReport,
   type OwnPosition,
+  onConnectionBack,
   reportDecision,
   reportSample,
+  retryNow,
   skippedSuffices,
   withReport,
 } from "@tokuly/core/map";
@@ -356,7 +359,7 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
         if (last) last.at = now;
         return;
       }
-      const report: LastReport = { at: now, position };
+      const report = nextReport(last, position, now);
       last = report;
       void sendFix(position, userId).then((arrived) => {
         report.arrived = arrived === true;
@@ -392,6 +395,8 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
       void currentPosition().then((position) => position && accept(position, true));
     }, HEARTBEAT_MS);
 
+    // The heartbeat sends it, at its next beat.
+    const offBack = onConnectionBack(realtime(), () => last && retryNow(last));
     const appState = AppState.addEventListener("change", (state) =>
       state === "active" ? void watch() : unwatchNow(),
     );
@@ -400,6 +405,7 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
       live = false;
       unwatchNow();
       clearInterval(heartbeat);
+      offBack();
       appState.remove();
     };
   }, [userId, active, precise]);

@@ -14,7 +14,7 @@ function placeholders(value: string): string[] {
   return [
     ...new Set(
       Array.from(
-        value.matchAll(/{{\s*-?\s*([^,}\s]+)[^}]*}}|<\/?(\d+)>/g),
+        value.matchAll(/{{\s*-?\s*([^,}\s]+)[^}]*}}|<\/?([\w-]+)\s*\/?>/g),
         ([, name, tag]) => name ?? `<${tag}>`,
       ),
     ),

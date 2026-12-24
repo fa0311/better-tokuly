@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/query-core";
 import { create, fromDate, geo } from "@tokuly/api";
 import { distanceMeters } from "../format";
 import { MOVING_SPEED_MPS } from "./model";
@@ -25,6 +26,56 @@ export interface LastReport {
   position: OwnPosition;
   /** Whether the server took it; unset while its answer is awaited. */
   arrived?: boolean;
+  /** How many before it, in a row, the server did not take. */
+  lostBefore: number;
+}
+
+/** The report of `position` that follows `last`. */
+export function nextReport(
+  last: LastReport | null,
+  position: OwnPosition,
+  now: number,
+): LastReport {
+  return { at: now, position, lostBefore: last?.arrived === false ? last.lostBefore + 1 : 0 };
+}
+
+/**
+ * How long after a report the server did not take the next one goes: at the moving pace after the
+ * first, also from a device that lies still (friends are still shown the position before it), and
+ * twice as long after each further one, up to the stationary pace: a phone without a network
+ * would otherwise read its position every few seconds for nothing. `connectionBack` ends the wait.
+ */
+function lostPauseSeconds(last: LastReport, cadence: ReportCadence): number {
+  return Math.max(
+    cadence.movingSeconds,
+    Math.min(cadence.stationarySeconds, cadence.movingSeconds * 2 ** last.lostBefore),
+  );
+}
+
+/**
+ * Calls `onBack` whenever there is a way to the server again: the device has a network, or the
+ * realtime connection is up. Returns how to stop.
+ */
+export function onConnectionBack(
+  client: { onStatus(listener: (status: string) => void): () => void },
+  onBack: () => void,
+): () => void {
+  const offNetwork = onlineManager.subscribe((online) => {
+    if (online) onBack();
+  });
+  const offStatus = client.onStatus((status) => {
+    if (status === "connected") onBack();
+  });
+  return () => {
+    offNetwork();
+    offStatus();
+  };
+}
+
+/** There is a way to the server again: a report that was lost is due now, and the pause starts over. */
+export function retryNow(last: LastReport): void {
+  last.lostBefore = 0;
+  if (last.arrived === false) last.at = Number.NEGATIVE_INFINITY;
 }
 
 /**
@@ -46,8 +97,8 @@ export function isMovingFix(position: OwnPosition, last: LastReport | null): boo
  * - `wait`: too soon after the last report, keep it until its turn comes;
  * - `same`: it is the fix already sent (a cached reading), it tells the server nothing.
  *
- * After a report the server did not take, the next one goes at the moving pace, also from a device
- * that lies still, and may be the same fix again: friends are still shown the position before it.
+ * After a report the server did not take, the next one goes after `lostPauseSeconds` and may be the
+ * same fix again: friends are still shown the position before it.
  */
 export type ReportDecision = "send" | "wait" | "same";
 
@@ -60,15 +111,19 @@ export function reportDecision(
 ): ReportDecision {
   if (!last) return "send";
   const lost = last.arrived === false;
-  const seconds =
-    lost || isMovingFix(position, last) ? cadence.movingSeconds : cadence.stationarySeconds;
+  const seconds = lost
+    ? lostPauseSeconds(last, cadence)
+    : isMovingFix(position, last)
+      ? cadence.movingSeconds
+      : cadence.stationarySeconds;
   if (!force && now - last.at < seconds * 1000) return "wait";
   return !lost && position.recordedAt <= last.position.recordedAt ? "same" : "send";
 }
 
 /** Whether a device that gets no new readings (it lies still) should take one by itself now. */
 export function freshFixDue(last: LastReport, cadence: ReportCadence, now: number): boolean {
-  const seconds = last.arrived === false ? cadence.movingSeconds : cadence.stationarySeconds;
+  const seconds =
+    last.arrived === false ? lostPauseSeconds(last, cadence) : cadence.stationarySeconds;
   return now - last.at >= seconds * 1000;
 }
 
