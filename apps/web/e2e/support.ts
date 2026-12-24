@@ -655,7 +655,7 @@ export async function dragDown(page: Page, target: Locator, distance?: number): 
       .toBe("free");
     return start;
   };
-  await pointerDrag(page, "finger", free, { x: 0, y: distance }, { takesHold: true });
+  await pointerDrag(page, "finger", free, { x: 0, y: distance });
 }
 
 /**
@@ -665,21 +665,17 @@ export async function dragDown(page: Page, target: Locator, distance?: number): 
  * Every step is sent on its time and carries it, as a device sends what a hand does: a page that
  * is busy hears of the steps late, but learns when they were made. Waiting for the page's answer
  * to each step instead made the finger rest wherever the page was busy, and a swipe became a hold.
- *
- * `takesHold` is for dragging a sheet: the finger goes on once the page has heard it move.
- * Base UI measures a drag from the first move it hears, and a busy page hears several as one.
  */
 async function pointerDrag(
   page: Page,
   pointer: "finger" | "mouse",
   at: { x: number; y: number } | (() => Promise<{ x: number; y: number }>),
   by: { x: number; y: number },
-  { takesHold = false }: { takesHold?: boolean } = {},
 ): Promise<void> {
   const steps = 12;
   const cdp = await page.context().newCDPSession(page);
   const from = typeof at === "function" ? await at() : at;
-  let start = Date.now();
+  const start = Date.now();
   const sent: Promise<unknown>[] = [];
   const send = (phase: "down" | "move" | "up", step: number) => {
     const point = {
@@ -711,11 +707,6 @@ async function pointerDrag(
   for (let step = 1; step <= steps; step++) {
     await page.waitForTimeout(FRAME_MS);
     send("move", step);
-    // The browser keeps the first pixels of a touch to itself: the second step is past them.
-    if (step === 2 && takesHold) {
-      await Promise.all(sent);
-      start = Date.now() - 2 * FRAME_MS;
-    }
   }
   await page.waitForTimeout(FRAME_MS);
   send("up", steps);
