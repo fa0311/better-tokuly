@@ -607,9 +607,14 @@ impl MiniAppService for Dev {
             // Looked up before the transaction: it reads through the pool.
             let icon = ImageChange::resolve(self, owner, req.icon_asset_id.as_deref()).await?;
             let mut tx = self.core.db.begin().await?;
-            // Any change is a new revision to review; a review under way is abandoned.
+            // Any change is a new revision to review; a review under way is abandoned. One that was
+            // taken out and put back has the mark staff gave it.
             sqlx::query(
-                "INSERT INTO dev_mini_apps (app_id, name, launch_url, scopes, description, adults_only) VALUES ($1, $2, $3, $4, COALESCE($5, ''), COALESCE($6, false))
+                "INSERT INTO dev_mini_apps (app_id, name, launch_url, scopes, description, adults_only, marked_adults_only)
+                 VALUES ($1, $2, $3, $4, COALESCE($5, ''), COALESCE($6, false),
+                         COALESCE((SELECT kind = 'marked_adults_only' FROM dev_mini_app_decisions
+                                   WHERE app_id = $1 AND kind IN ('marked_adults_only', 'unmarked_adults_only')
+                                   ORDER BY decided_at DESC, id DESC LIMIT 1), false))
                  ON CONFLICT (app_id) DO UPDATE
                     SET name = EXCLUDED.name, description = COALESCE($5, dev_mini_apps.description), adults_only = COALESCE($6, dev_mini_apps.adults_only), launch_url = EXCLUDED.launch_url, scopes = EXCLUDED.scopes,
                         revision = dev_mini_apps.revision + 1, review_state = 'draft', review_note = '',
@@ -998,15 +1003,15 @@ impl MiniAppReviewService for Dev {
         handle(async {
             ctx.require_role(MODERATOR)?;
             let pattern = name_pattern(request.query)?;
-            // What is listed, by when, and whether the oldest comes first.
-            let (listed, at, oldest_first) = match request.list.as_known().unwrap_or_default() {
+            // What is listed, the name it is shown and searched by, by when, and whether the oldest comes first.
+            let (listed, name, at, oldest_first) = match request.list.as_known().unwrap_or_default() {
                 MiniAppReviewList::MINI_APP_REVIEW_LIST_PUBLISHED => {
-                    ("live_name IS NOT NULL AND approved_at IS NOT NULL", "approved_at", false)
+                    ("live_name IS NOT NULL AND approved_at IS NOT NULL", "live_name", "approved_at", false)
                 }
                 MiniAppReviewList::MINI_APP_REVIEW_LIST_TAKEN_DOWN => {
-                    ("review_state = 'taken_down'", "reviewed_at", false)
+                    ("review_state = 'taken_down'", "name", "reviewed_at", false)
                 }
-                _ => ("review_state = 'in_review'", "submitted_at", true),
+                _ => ("review_state = 'in_review'", "name", "submitted_at", true),
             };
             let (after_sign, order) = if oldest_first { (">", "ASC") } else { ("<", "DESC") };
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
@@ -1014,7 +1019,7 @@ impl MiniAppReviewService for Dev {
             let (after_at, after_id) = after.unzip();
             let mut rows: Vec<MiniAppRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "{SELECT} WHERE {listed}
-                   AND ($1::text IS NULL OR lower(COALESCE(live_name, name)) LIKE $1 ESCAPE '\\')
+                   AND ($1::text IS NULL OR lower({name}) LIKE $1 ESCAPE '\\')
                    AND ($2::timestamptz IS NULL OR ({at}, app_id) {after_sign} ($2, $3))
                  ORDER BY {at} {order}, app_id {order} LIMIT $4"
             )))
@@ -1228,7 +1233,7 @@ impl MiniAppReviewService for Dev {
             .fetch_optional(&mut *tx)
             .await?;
             let (name, launch_url) = taken.or_not_found("MINI_APP_NOT_FOUND", "no approved mini app")?;
-            // Approved again, it asks people again. Its sign-ins ended with the approved scopes (`signs_in`).
+            // Approved again, it asks people again. Its sign-ins end with the grants (`signs_in`).
             sqlx::query("DELETE FROM dev_mini_app_grants WHERE app_id = $1 AND NOT draft")
                 .bind(app_id)
                 .execute(&mut *tx)

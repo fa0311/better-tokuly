@@ -40,10 +40,11 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
 - A moderator takes one mini app down (`TakeDownMiniApp`), with a reason. Nobody opens it, an update
   under review is abandoned, what people granted it is withdrawn and its server's sign-ins end. The
   owner is notified (`dev.mini_app_taken_down`) and may submit a changed manifest; approved again, it
-  asks people again. The application's other uses go on: taking down all of it is moderation's
+  asks people again, and no sign-in from before counts until they agree. A page that is open at that moment
+  stays until it is closed, and the server hands it nothing more. The application's other uses go on: taking down all of it is moderation's
   (`SUBJECT_TYPE_APP`).
 - Decisions stay with the application (`dev_mini_app_decisions`): taking the mini app out and putting
-  it back does not clear them.
+  it back does not clear them, nor the adults-only mark.
 - A mini app goes with its application: unusable while the application is disabled by moderation
   or its owner is suspended, deleted with it. The owner can take it out of Tokuly
   (`DeleteMiniApp`) unless moderation disabled the application.

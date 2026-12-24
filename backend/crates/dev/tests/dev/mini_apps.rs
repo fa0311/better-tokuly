@@ -1257,4 +1257,53 @@ async fn what_staff_decided_outlives_the_mini_app_but_not_its_application() {
     submit(&ctx, &dana, &app_id).await.unwrap();
     let again = in_list(&ctx, &mod_, MiniAppReviewList::MINI_APP_REVIEW_LIST_WAITING, &app_id).await.unwrap();
     assert_eq!(again.decisions.len(), 3, "taken out and put back, the record is the same");
+    assert!(again.marked_adults_only, "and so is the mark");
+    mark(&ctx, &mod_, &app_id, false).await.unwrap();
+    call::<_, DeleteMiniAppResponse>(&ctx, "DeleteMiniApp", &dana, &request).await.unwrap();
+    assert!(!set(&ctx, &dana, &manifest(&app_id, LAUNCH_URL, &[])).await.marked_adults_only);
+}
+
+#[tokio::test]
+async fn a_sign_in_from_before_a_takedown_does_not_come_back_with_the_mini_app() {
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let app = with_account(&ctx, &dana, &mod_).await;
+    grant(&ctx, &eve, &app.id, &["profile", "account"]).await.unwrap();
+    let (verifier, challenge) = pkce();
+    let access = redeem(&ctx, &app, &sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap(), &verifier).await.json()
+        ["access_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let code = sign_in(&ctx, &eve, &app.id, &challenge).await.unwrap();
+    let inactive = serde_json::json!({ "active": false });
+    assert_eq!(introspect(&ctx, &app, &access).await.json()["active"], true);
+
+    take_down(&ctx, &mod_, &app.id, "spam").await.unwrap();
+    assert_eq!(introspect(&ctx, &app, &access).await.json(), inactive);
+    let fixed = set(&ctx, &dana, &manifest(&app.id, LAUNCH_URL, &["profile", "account"])).await;
+    submit(&ctx, &dana, &app.id).await.unwrap();
+    review(&ctx, &mod_, &app.id, fixed.revision, true, "").await.unwrap();
+    assert_eq!(introspect(&ctx, &app, &access).await.json(), inactive, "eve was not asked again yet");
+    assert_eq!(redeem(&ctx, &app, &code, &verifier).await.error(), "invalid_grant");
+}
+
+/// An update that waits is found by the name it is shown under, which is the new one.
+#[tokio::test]
+async fn staff_find_a_renamed_update_by_its_new_name() {
+    let ctx = start().await;
+    let (dana, mod_) = (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await);
+    let app_id = approved(&ctx, &dana, &mod_, &[]).await;
+    let word = &Uuid::new_v4().simple().to_string()[..12];
+    let renamed = SetMiniAppManifestRequest { name: format!("New {word}"), ..manifest(&app_id, LAUNCH_URL, &[]) };
+    set(&ctx, &dana, &renamed).await;
+    submit(&ctx, &dana, &app_id).await.unwrap();
+    for (list, found) in
+        [(MiniAppReviewList::MINI_APP_REVIEW_LIST_WAITING, 1), (MiniAppReviewList::MINI_APP_REVIEW_LIST_PUBLISHED, 0)]
+    {
+        let request = ListMiniAppReviewsRequest { list: list.into(), query: word.to_uppercase(), ..Default::default() };
+        let listed: ListMiniAppReviewsResponse = call(&ctx, "ListMiniAppReviews", &mod_, &request).await.unwrap();
+        assert_eq!(listed.reviews.len(), found, "{list:?}");
+    }
 }
