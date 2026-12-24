@@ -1,19 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type notes, toMillis } from "@tokuly/api";
-import {
-  charCount,
-  editChanges,
-  editRequest,
-  NOTE_MAX_CHARS,
-  noteEditsQuery,
-  notesKeys,
-  patchNote,
-} from "@tokuly/core/notes";
-import { useState } from "react";
+import { editChanges, editRequest, noteEditsQuery, notesKeys, patchNote } from "@tokuly/core/notes";
+import { noteTextRule, WARNING_MAX, warningTextRule } from "@tokuly/core/notes/rules";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { markNoteDeleted, muteClient, noteClient } from "./api";
@@ -24,60 +18,60 @@ import { noteDateTime } from "./time";
 export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
-  const [text, setText] = useState(note.text);
-  const [warning, setWarning] = useState(note.contentWarningText);
-  const save = useMutation({
-    mutationFn: () => noteClient().editNote(editRequest(note, text, warning)),
-    onSuccess: (response) => {
-      const updated = response.note;
-      if (updated)
-        patchNote(queryClient, note.id, (current) => ({ ...updated, counters: current.counters }));
-      void queryClient.invalidateQueries({ queryKey: notesKeys.edits(note.id) });
-      toast.success(t("edit.saved"));
-      onClose();
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
-  });
-  const over = charCount(text.trim()) > NOTE_MAX_CHARS;
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("edit.title")}
-      description={t("edit.hint")}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            {t("visibility.cancel")}
-          </Button>
-          <Button
-            disabled={over || !editChanges(note, text, warning)}
-            loading={save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {t("edit.save")}
-          </Button>
-        </>
+  const form = useAppForm({
+    defaultValues: { text: note.text, warning: note.contentWarningText },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const { note: updated } = await noteClient().editNote(
+          editRequest(note, value.text, value.warning),
+        );
+        if (updated)
+          patchNote(queryClient, note.id, (current) => ({
+            ...updated,
+            counters: current.counters,
+          }));
+        void queryClient.invalidateQueries({ queryKey: notesKeys.edits(note.id) });
+        toast.success(t("edit.saved"));
+        onClose();
+      } catch (error) {
+        showRefusal(formApi, error, { NOTE_TOO_LONG: "text", CW_TOO_LONG: "warning" }, "notes");
       }
-    >
-      {note.contentWarning && (
-        <input
-          value={warning}
-          maxLength={100}
-          aria-label={t("compose.warningText")}
-          placeholder={t("compose.warningPlaceholder")}
-          onChange={(event) => setWarning(event.target.value)}
-          className="mb-2 h-10 w-full rounded-xl border-2 border-line bg-surface px-3 text-sm font-bold outline-none focus:border-ink"
-        />
-      )}
-      <textarea
-        value={text}
-        aria-label={t("edit.title")}
-        onChange={(event) => setText(event.target.value)}
-        rows={6}
-        className="w-full resize-y rounded-xl border-2 border-line bg-surface p-3 outline-none focus:border-ink"
-      />
-    </Dialog>
+    },
+  });
+  const changed = useStore(form.store, ({ values }) =>
+    editChanges(note, values.text, values.warning),
+  );
+  return (
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t("edit.title")}
+        description={t("edit.hint")}
+        cancelLabel={t("visibility.cancel")}
+        submitLabel={t("edit.save")}
+        submitProps={{ disabled: !changed }}
+        formClassName="flex flex-col gap-3"
+      >
+        {note.contentWarning && (
+          <form.AppField name="warning" validators={{ onChange: warningTextRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="notes"
+                maxLength={WARNING_MAX}
+                aria-label={t("compose.warningText")}
+                placeholder={t("compose.warningPlaceholder")}
+              />
+            )}
+          </form.AppField>
+        )}
+        <form.AppField name="text" validators={{ onChange: noteTextRule }}>
+          {(field) => (
+            <field.TextArea namespace="notes" live aria-label={t("edit.title")} rows={6} />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

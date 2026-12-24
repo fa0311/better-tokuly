@@ -1,9 +1,10 @@
 import { isNotFound } from "@tokuly/api";
 import { normalizeHashtag, type TimelineSource } from "@tokuly/core/notes";
 import { ListChecks, Radio } from "lucide-react";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
@@ -141,31 +142,35 @@ interface PickerProps {
 export function HashtagPicker({ onPick }: PickerProps) {
   const { t } = useTranslation("deck");
   const trending = useTrendingHashtags();
-  const [text, setText] = useState("");
-  const tag = normalizeHashtag(text);
   const pick = (chosen: string) => onPick({ tag: chosen }, `#${chosen}`);
+  const form = useAppForm({
+    defaultValues: { tag: "" },
+    onSubmit: ({ value }) => {
+      const tag = normalizeHashtag(value.tag);
+      if (tag) pick(tag);
+    },
+  });
   return (
     <div className="flex flex-col gap-4">
-      <form
-        method="post"
-        className="flex items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (tag) pick(tag);
-        }}
-      >
-        <TextField
-          label={t("pick.hashtag")}
-          placeholder={t("pick.hashtagPlaceholder")}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          className="flex-1"
-          autoFocus
-        />
-        <Button type="submit" disabled={!tag}>
-          {t("pick.add")}
-        </Button>
-      </form>
+      <form.AppForm>
+        <form.Form>
+          <FieldRow>
+            <form.AppField name="tag">
+              {(field) => (
+                <field.TextField
+                  label={t("pick.hashtag")}
+                  placeholder={t("pick.hashtagPlaceholder")}
+                  className="min-w-0 flex-1"
+                  autoFocus
+                />
+              )}
+            </form.AppField>
+            <form.Subscribe selector={(state) => !normalizeHashtag(state.values.tag)}>
+              {(empty) => <form.SubmitButton disabled={empty}>{t("pick.add")}</form.SubmitButton>}
+            </form.Subscribe>
+          </FieldRow>
+        </form.Form>
+      </form.AppForm>
       {(trending.data?.length ?? 0) > 0 && (
         <div>
           <p className="px-1 pb-2 text-xs font-black text-ink-faint">{t("pick.trending")}</p>
