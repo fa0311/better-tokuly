@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { Dialog } from "#/components/dialog";
+import { LoadFailed } from "#/components/load-failed";
 import { streamClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -66,6 +67,8 @@ function RaidPicker({ streamId, onDone }: { streamId: string; onDone(): void }) 
     <>
       {candidates.isPending ? (
         <div className="h-24 animate-pulse rounded-2xl bg-surface-2" />
+      ) : candidates.isLoadingError ? (
+        <LoadFailed query={candidates} />
       ) : list.length > 0 ? (
         <ul
           className="flex max-h-80 flex-col gap-2 overflow-y-auto"

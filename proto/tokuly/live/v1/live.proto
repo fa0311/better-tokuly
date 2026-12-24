@@ -131,7 +131,8 @@ service LiveStreamService {
   // Errors: STREAM_NOT_FOUND.
   rpc ReportWatching(ReportWatchingRequest) returns (ReportWatchingResponse);
   // Signed-in viewers watching right now, for the streamer and the
-  // channel's moderators.
+  // channel's moderators, whoever came first at the start: nobody changes
+  // their place while they watch.
   // Errors: STREAM_NOT_FOUND, NOT_A_MODERATOR.
   rpc ListViewers(ListViewersRequest) returns (ListViewersResponse);
   // Sends the audience of the caller's live stream to another stream that

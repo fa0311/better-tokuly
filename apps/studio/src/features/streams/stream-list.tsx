@@ -1,8 +1,9 @@
 import { live, toMillis, type video } from "@tokuly/api";
 import { formatCount } from "@tokuly/core/video";
-import { ExternalLink, Plus, RefreshCw } from "lucide-react";
+import { ExternalLink, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
+import { LoadFailed } from "#/components/load-failed";
 import { cn } from "#/lib/cn";
 import { WEB_URL } from "#/lib/config";
 import { openInBrowser } from "#/lib/desktop";
@@ -34,10 +35,8 @@ export function StreamList({
         {t("create.title")}
       </Button>
       <div className="min-h-0 flex-1 overflow-y-auto" data-testid="stream-list">
-        {query.isError ? (
-          <Button variant="ghost" size="sm" icon={<RefreshCw />} onClick={() => query.refetch()}>
-            {t("streams.reload")}
-          </Button>
+        {query.isLoadingError ? (
+          <LoadFailed query={query} />
         ) : !query.isPending && streams.length === 0 ? (
           <p className="px-1 text-sm text-ink-soft">{t("streams.empty")}</p>
         ) : (

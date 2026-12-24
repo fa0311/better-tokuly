@@ -4,7 +4,7 @@ import { type ClientSource, journal, nextCursor, pushTo, pushToAll, reread } fro
 import { isOpenStreamVisibility } from "./details";
 import { liveKeys } from "./keys";
 import { addChatMessages, mergePoll, removeChatMessage, removeChatUser } from "./model";
-import { steadyViewers, VIEWERS_PAGE, type ViewerPages, viewersRereadMs } from "./viewers";
+import { VIEWERS_PAGE, viewersRereadMs, viewersTurn } from "./viewers";
 
 const { ChatMessageKind } = live;
 
@@ -100,8 +100,7 @@ export const liveQueries = {
   /**
    * Who is watching a stream on air, for the streamer and the channel's moderators. Nothing pushes
    * the list: it is read again while it is shown (`viewersRereadMs`), and whenever it is shown
-   * again; nobody changes their place by it (`steadyViewers`). Who watched a moment ago is not kept
-   * once it is closed. Whoever is refused as no moderator any more has the stream read again, which
+   * again. Who watched a moment ago is not kept once it is closed. Whoever is refused as no moderator any more has the stream read again, which
    * says so and takes the list away.
    */
   viewers: (client: ClientSource<typeof live.LiveStreamService>, streamId: string) => ({
@@ -111,6 +110,7 @@ export const liveQueries = {
       pageParam,
       signal,
     }: ModerationRead & { pageParam: string }) => {
+      await viewersTurn(signal);
       try {
         return await client().listViewers(
           { streamId, page: { cursor: pageParam, limit: VIEWERS_PAGE } },
@@ -125,8 +125,6 @@ export const liveQueries = {
     getNextPageParam: nextCursor,
     refetchInterval: (query: { state: { data?: { pages: unknown[] } } }) =>
       viewersRereadMs(query.state.data?.pages.length ?? 1),
-    structuralSharing: (before: unknown, after: unknown) =>
-      steadyViewers(before as ViewerPages | undefined, after as ViewerPages),
     staleTime: 0,
     gcTime: 0,
   }),

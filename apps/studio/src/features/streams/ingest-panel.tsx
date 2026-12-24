@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/dialog";
+import { LoadFailed } from "#/components/load-failed";
 import { SecretField } from "#/components/secret-field";
 import { streamClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -34,13 +35,11 @@ export function IngestPanel({ streamId }: { streamId: string }) {
 
   const ingest = query.data;
   if (query.isPending) return <div className="h-40 animate-pulse rounded-2xl bg-surface-2" />;
+  if (query.isLoadingError) return <LoadFailed query={query} />;
   if (!ingest)
     return (
-      <p
-        role="alert"
-        className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft"
-      >
-        {query.error ? errorMessage(query.error) : t("ingest.unavailable")}
+      <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
+        {t("ingest.unavailable")}
       </p>
     );
   return (
