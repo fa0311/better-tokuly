@@ -240,7 +240,7 @@ itself. A report carries the platform, the kind, the release, the route pattern 
 was open), the error's name, message and stack, the system's name with its main version and a device class; no account,
 no address, no text a person wrote. Client (`@tokuly/core/client-errors`) and server (`client_errors/scrub.rs`) clean
 it by the same rules, checked against the same cases (`packages/core/src/client-errors/scrub-cases.json`): quoted
-text, text in other scripts than Latin, addresses, e-mail addresses, tokens and long numbers go, decimals become
+text, text in other scripts than Latin, names of pictures and documents, addresses and queries, e-mail addresses, tokens and long numbers go, decimals become
 zeros, and of a stack only lines that parse as a frame stay, with the built file's name.
 It becomes the counter `tokuly.client.errors` (platform, kind, release, route; at most 500 label
 combinations, the rest counted as `other`) and one log line `client error` with a fingerprint of name and top frames,

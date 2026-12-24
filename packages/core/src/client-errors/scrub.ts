@@ -5,6 +5,8 @@
  */
 
 const MAX_MESSAGE = 500;
+/** Of a longer message (a picture as a `data:` address) only the start is read, up to its last whole word. */
+const MAX_READ = 2000;
 const MAX_STACK = 8000;
 const MAX_FRAMES = 40;
 
@@ -21,34 +23,49 @@ const QUOTES: Record<string, string> = {
 
 const isWord = (char: string | undefined) => char !== undefined && /[0-9A-Za-z]/u.test(char);
 
-/** `text` with every quotation emptied; one that never closes takes the rest with it. */
+/**
+ * `text` with every quotation emptied. One runs to the last mark that can close it, since what is
+ * quoted may hold the same marks (`"she said "see you" to me"`); one that never closes takes the
+ * rest with it.
+ */
 function withoutQuotations(text: string): string {
   const chars = [...text];
-  let out = "";
-  let close: string | undefined;
+  // The apostrophe of "Can't" neither opens nor closes.
+  const apostrophe = (i: number) =>
+    chars[i] === "'" && isWord(chars[i - 1]) && isWord(chars[i + 1]);
+  const last = new Map<string, number>();
   chars.forEach((char, i) => {
-    // The apostrophe of "Can't" neither opens nor closes.
-    const apostrophe = char === "'" && isWord(chars[i - 1]) && isWord(chars[i + 1]);
-    if (close !== undefined) {
-      if (char !== close || apostrophe) return;
-      out += char;
-      close = undefined;
-    } else if (Object.hasOwn(QUOTES, char) && !apostrophe) {
-      close = QUOTES[char];
-      out += `${char}…`;
-    } else out += char;
+    if (!apostrophe(i)) last.set(char, i);
   });
+  let out = "";
+  for (let i = 0; i < chars.length; i++) {
+    const char = chars[i] ?? "";
+    out += char;
+    const close = Object.hasOwn(QUOTES, char) && !apostrophe(i) ? QUOTES[char] : undefined;
+    if (close === undefined) continue;
+    out += "…";
+    const end = last.get(close) ?? -1;
+    if (end <= i) break;
+    out += close;
+    i = end;
+  }
   return out;
 }
 
+/** A file somebody has: its name, and before it a path, whose folders and name may hold spaces. */
+const PERSONS_FILE =
+  /[^\s"'`「」『』“”‘’]*(?:[/\\][^\n:"'`「」『』“”‘’]*)?\.(?:jpe?g|png|gif|webp|avif|hei[cf]|bmp|tiff?|svg|mp4|m4v|mov|webm|mkv|3gp|mp3|m4a|aac|wav|ogg|opus|flac|pdf|docx?|xlsx?|pptx?|txt|csv|zip)\b/giu;
+
 /**
- * `text` without what could name a person or a place: quoted text, words that hold an address, a
- * handle or a path, everything that is not plain ASCII (what people write here mostly is not),
+ * `text` without what could name a person or a place: quoted text, files of theirs, words that
+ * hold an address, a handle, a path or a query, everything that is not plain ASCII (what people write here mostly is not),
  * long tokens and IDs, and every number.
  */
 export function scrubMessage(text: string): string {
-  return withoutQuotations(text)
-    .replace(/[^\s"'`「」『』“”‘’]*[@/\\][^\s"'`「」『』“”‘’]*/gu, "<redacted>")
+  const start = text.length > MAX_READ ? text.slice(0, MAX_READ).replace(/\S*$/u, "") : text;
+  return withoutQuotations(start)
+    .replace(PERSONS_FILE, "<redacted>")
+    .replace(/[^\s"'`「」『』“”‘’]*[@/\\=&%][^\s"'`「」『』“”‘’]*/gu, "<redacted>")
     .replace(/[^\p{ASCII}…「」『』“”‘’]+/gu, "…")
     .replace(/…{2,}/gu, "…")
     .replace(/[0-9A-Za-z_-]{12,}/gu, (token) =>

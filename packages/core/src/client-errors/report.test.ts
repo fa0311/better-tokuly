@@ -26,6 +26,13 @@ describe("what a client error report carries", () => {
     for (const [, kept = ""] of cases.stacks) expect(scrubStack(kept)).toBe(kept);
   });
 
+  it("reads the start of a very long message only, and no half of a word", () => {
+    const words = `${"no ".repeat(660)}for hana@example.org`;
+    expect(scrubMessage(`${"x ".repeat(996)}hana_tanaka@example.org`)).not.toContain("hana");
+    expect(scrubMessage(words)).toHaveLength(500);
+    expect(scrubMessage(`data:image/png;base64,${"iVBOR/w0KGgo".repeat(100_000)}`)).toBe("");
+  });
+
   it("describes anything thrown, and never passes an address for a route", () => {
     const report = clientErrorReport(new TypeError("x is 42"), "render", {
       ...context,

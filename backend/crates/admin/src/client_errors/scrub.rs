@@ -5,6 +5,7 @@
 //! holds both to the same answers. Here it is done again because a report is
 //! whatever its sender wrote.
 use std::{
+    collections::HashMap,
     fmt::{self, Write as _},
     sync::LazyLock,
 };
@@ -20,7 +21,12 @@ macro_rules! pattern {
     };
 }
 
-pattern!(ADDRESS, r#"[^\s"'`「」『』“”‘’]*[@/\\][^\s"'`「」『』“”‘’]*"#);
+// A file somebody has: its name, and before it a path, whose folders and name may hold spaces.
+pattern!(
+    PERSONS_FILE,
+    r#"(?i)[^\s"'`「」『』“”‘’]*(?:[/\\][^\n:"'`「」『』“”‘’]*)?\.(?:jpe?g|png|gif|webp|avif|hei[cf]|bmp|tiff?|svg|mp4|m4v|mov|webm|mkv|3gp|mp3|m4a|aac|wav|ogg|opus|flac|pdf|docx?|xlsx?|pptx?|txt|csv|zip)(?-u:\b)"#
+);
+pattern!(ADDRESS, r#"[^\s"'`「」『』“”‘’]*[@/\\=&%][^\s"'`「」『』“”‘’]*"#);
 pattern!(NOT_ASCII, r"[^\x00-\x7F…「」『』“”‘’]+");
 pattern!(ELLIPSES, "…{2,}");
 pattern!(TOKEN, "[0-9A-Za-z_-]{12,}");
@@ -53,42 +59,38 @@ fn closing(open: char) -> Option<char> {
     })
 }
 
-/// `text` with every quotation emptied; one that never closes takes the rest
-/// with it.
+/// `text` with every quotation emptied. One runs to the last mark that can
+/// close it, since what is quoted may hold the same marks (`"she said "see
+/// you" to me"`); one that never closes takes the rest with it.
 fn without_quotations(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let word = |i: Option<usize>| i.and_then(|i| chars.get(i)).is_some_and(char::is_ascii_alphanumeric);
+    // The apostrophe of "Can't" neither opens nor closes.
+    let apostrophe = |i: usize| chars[i] == '\'' && word(i.checked_sub(1)) && word(Some(i + 1));
+    let last: HashMap<char, usize> =
+        chars.iter().enumerate().filter(|(i, _)| !apostrophe(*i)).map(|(i, c)| (*c, i)).collect();
     let mut out = String::with_capacity(text.len());
-    let mut close = None;
-    let mut before: Option<char> = None;
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        // The apostrophe of "Can't" neither opens nor closes.
-        let apostrophe = c == '\''
-            && before.is_some_and(|c| c.is_ascii_alphanumeric())
-            && chars.peek().is_some_and(char::is_ascii_alphanumeric);
-        before = Some(c);
-        match (close, closing(c)) {
-            (Some(end), _) if c == end && !apostrophe => {
-                out.push(c);
-                close = None;
-            }
-            (Some(_), _) => {}
-            (None, Some(end)) if !apostrophe => {
-                out.push(c);
-                out.push('…');
-                close = Some(end);
-            }
-            (None, _) => out.push(c),
+    let mut i = 0;
+    while let Some(&c) = chars.get(i) {
+        out.push(c);
+        if let Some(close) = closing(c).filter(|_| !apostrophe(i)) {
+            out.push('…');
+            let Some(&end) = last.get(&close).filter(|end| **end > i) else { break };
+            out.push(close);
+            i = end;
         }
+        i += 1;
     }
     out
 }
 
-/// `text` without what could name a person or a place: quoted text, words
-/// that hold an address, a handle or a path, everything that is not plain
-/// ASCII (what people write here mostly is not), long tokens and IDs, and
+/// `text` without what could name a person or a place: quoted text, files
+/// of theirs, words that hold an address, a handle, a path or a query,
+/// everything that is not plain ASCII (what people write here mostly is not), long tokens and IDs, and
 /// every number. What is left says what kind of error it was.
 pub(super) fn message(text: &str) -> String {
     let text = without_quotations(text);
+    let text = PERSONS_FILE.replace_all(&text, "<redacted>");
     let text = ADDRESS.replace_all(&text, "<redacted>");
     let text = NOT_ASCII.replace_all(&text, "…");
     let text = ELLIPSES.replace_all(&text, "…");

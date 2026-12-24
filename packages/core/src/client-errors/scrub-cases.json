@@ -23,7 +23,23 @@
     ["user 0190a7c2-33aa-7bbb-8ccc-0123456789ab is gone", "user <redacted> is gone"],
     ["bad token eyJhbGciOiJFZERTQSJ9", "bad token <redacted>"],
     ["bad key abcdefghijklmnopqrstuvwxyzABCDEFGH", "bad key <redacted>"],
-    ["call 090 1234 5678", "call 0 0 0"]
+    ["call 090 1234 5678", "call 0 0 0"],
+    [
+      "Unexpected token 'x', ...\"t\":\"see \"you at\"}\"... is not valid JSON",
+      "Unexpected token '…', ...\"…\"... is not valid JSON"
+    ],
+    [
+      "Invalid content for node doc: <paragraph(\"she said \\\"see you later\\\" to me\")>",
+      "Invalid content for node doc: <paragraph(\"…\")>"
+    ],
+    ["「あの「see you」 later」 was too long", "「…」 was too long"],
+    [
+      "FileNotFoundException: /data/user/0/app/files/my birthday Party.JPG: open failed: ENOENT",
+      "FileNotFoundException: <redacted>: open failed: ENOENT"
+    ],
+    ["cannot read hana.heic now", "cannot read <redacted> now"],
+    ["a.move is not a function", "a.move is not a function"],
+    ["q=hana&near=35.68 failed for hana%40example.org", "<redacted> failed for <redacted>"]
   ],
   "names": [
     ["TypeError", "TypeError"],

@@ -8,6 +8,7 @@
 //! client did.
 use std::{
     collections::HashSet,
+    net::IpAddr,
     sync::{LazyLock, Mutex, PoisonError},
     time::Duration,
 };
@@ -15,7 +16,7 @@ use std::{
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use opentelemetry::{KeyValue, metrics::Counter};
 use sha2::{Digest as _, Sha256};
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, proxies};
 use tokuly_proto::admin::*;
 
 use crate::Admin;
@@ -55,6 +56,12 @@ fn labels(release: &str, route: &str) -> (String, String) {
     } else {
         ("other".to_owned(), "other".to_owned())
     }
+}
+
+/// Whom an address stands for: whoever has one IPv6 address has the whole
+/// /64, and would otherwise fill the operator's tracker from it.
+fn subscriber(ip: &str) -> String {
+    ip.parse::<IpAddr>().map_or_else(|_| ip.to_owned(), |ip| proxies::subscriber_of(ip).to_string())
 }
 
 fn or_unknown(value: &str) -> String {
@@ -146,7 +153,7 @@ impl ClientReportService for Admin {
             // Who sends it only limits how much they send.
             let sender = match ctx.maybe_user_id()? {
                 Some(user_id) => format!("client-errors:user:{user_id}"),
-                None => format!("client-errors:address:{}", ctx.client().ip),
+                None => format!("client-errors:address:{}", subscriber(&ctx.client().ip)),
             };
             self.core.cache.rate_limit(&sender, REPORTS_PER_HOUR, Duration::from_secs(3600)).await?;
             if !self.cfg.client_error_reports {
@@ -201,6 +208,14 @@ mod tests {
         assert_eq!(of("TypeError", stack), of("TypeError", other_tail));
         assert_ne!(of("TypeError", stack), of("RangeError", stack));
         assert_eq!(of("TypeError", stack).len(), 12);
+    }
+
+    #[test]
+    fn every_address_of_one_subscriber_counts_as_one_sender() {
+        assert_eq!(subscriber("2001:db8:1:2::1"), subscriber("2001:db8:1:2:ffff::9"));
+        assert_ne!(subscriber("2001:db8:1:2::1"), subscriber("2001:db8:1:3::1"));
+        assert_ne!(subscriber("203.0.113.7"), subscriber("203.0.113.8"));
+        assert_eq!(subscriber(""), "");
     }
 
     #[test]
