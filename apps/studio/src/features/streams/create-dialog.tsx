@@ -20,8 +20,8 @@ import { Dialog } from "#/components/dialog";
 import { TextInput } from "#/components/fields";
 import { useAccountTimeZone, useMe } from "#/lib/account";
 import { streamClient } from "#/lib/api";
+import { copyStreamLink } from "#/lib/copy-link";
 import { errorMessage } from "#/lib/errors";
-import { copyStreamLink } from "./link";
 import { OnTheMapRow, useOnTheMap } from "./on-the-map";
 import {
   AboutFields,

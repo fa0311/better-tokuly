@@ -1,7 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { errorReason, live } from "@tokuly/api";
-import { liveKeys } from "@tokuly/core/live";
-import { nextCursor } from "@tokuly/core/query";
+import { live } from "@tokuly/api";
+import { type ClipsOf, liveQueries } from "@tokuly/core/live";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Loader, Scissors, TriangleAlert } from "lucide-react-native";
@@ -17,47 +16,13 @@ import { useTheme } from "#/lib/theme";
 import { clipClient } from "./data";
 
 const { ClipStatus } = live;
-const PROCESSING_POLL_MS = 4000;
 
 /** One clip; `null` when it does not exist or its source is not the viewer's to see. */
-export function useClip(clipId: string) {
-  return useQuery({
-    queryKey: liveKeys.clip(clipId),
-    queryFn: async () => {
-      try {
-        return (await clipClient().getClip({ clipId })).clip ?? null;
-      } catch (error) {
-        if (errorReason(error) === "CLIP_NOT_FOUND") return null;
-        throw error;
-      }
-    },
-    // A clip still being cut is asked for again until it is ready or failed. Its creator is told
-    // by a push as well (`./background`); anyone else looking at it has only this.
-    refetchInterval: (query) =>
-      query.state.data?.status === ClipStatus.PROCESSING ? PROCESSING_POLL_MS : false,
-    enabled: clipId !== "",
-  });
-}
-
-/** Clips cut from a stream, from a channel's streams and videos, or cut by a person. */
-export type ClipsOf = "stream" | "channel" | "creator";
-
-const FILTERS = { stream: "streamId", channel: "channelId", creator: "creatorId" } as const;
+export const useClip = (clipId: string) => useQuery(liveQueries.clip(clipClient, clipId));
 
 /** The clips of something, newest first. */
-export function useClips(of: ClipsOf, id: string) {
-  return useInfiniteQuery({
-    queryKey: liveKeys.clipList(of, id),
-    queryFn: ({ pageParam }) =>
-      clipClient().listClips({
-        filter: { case: FILTERS[of], value: id },
-        page: { cursor: pageParam, limit: 24 },
-      }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    enabled: id !== "",
-  });
-}
+export const useClips = (of: ClipsOf, id: string) =>
+  useInfiniteQuery(liveQueries.clips(clipClient, of, id));
 
 /** A clip as a card that leads to its page: its picture and length, whether it is ready, its maker. */
 function ClipCard({ clip }: { clip: live.Clip }) {

@@ -1,6 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
-import { liveKeys, pushedEncoder, pushedStream } from "@tokuly/core/live";
+import { pushedEncoder, pushedStream, storeClip } from "@tokuly/core/live";
 import { router } from "expo-router";
 import { useEffect } from "react";
 import { toast } from "#/components/toast";
@@ -14,9 +14,7 @@ import { realtime } from "#/lib/realtime";
  * asks again by itself.
  */
 export function applyClipUpdated(queryClient: QueryClient, clip: live.Clip): void {
-  queryClient.setQueryData(liveKeys.clip(clip.shortId), clip);
-  queryClient.setQueryData(liveKeys.clip(clip.id), clip);
-  void queryClient.invalidateQueries({ queryKey: ["live", "clip", "list"] });
+  storeClip(queryClient, clip);
   if (clip.status === live.ClipStatus.READY)
     toast.success(i18n.t("live:clip.readyToast", { title: clip.title }), {
       action: {

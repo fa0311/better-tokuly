@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { cn } from "#/lib/cn";
 import { Button, IconButton } from "./button";
 
 /** A modal dialog (the platform's `<dialog>`): Escape and the close button call `onClose`. */
@@ -11,6 +12,7 @@ export function Dialog({
   description,
   children,
   footer,
+  wide = false,
 }: {
   open: boolean;
   onClose(): void;
@@ -18,6 +20,8 @@ export function Dialog({
   description?: string;
   children?: ReactNode;
   footer?: ReactNode;
+  /** For what has a picture in it. */
+  wide?: boolean;
 }) {
   const { t } = useTranslation("common");
   const ref = useRef<HTMLDialogElement>(null);
@@ -35,7 +39,10 @@ export function Dialog({
         onClose();
       }}
       aria-label={title}
-      className="sticker m-auto w-[min(28rem,calc(100vw-2rem))] rounded-card bg-surface p-0 text-ink"
+      className={cn(
+        "sticker m-auto rounded-card bg-surface p-0 text-ink",
+        wide ? "w-[min(42rem,calc(100vw-2rem))]" : "w-[min(28rem,calc(100vw-2rem))]",
+      )}
     >
       {open && (
         <div className="flex flex-col gap-4 p-5">

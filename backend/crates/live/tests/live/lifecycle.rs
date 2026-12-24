@@ -190,11 +190,19 @@ async fn the_media_server_is_answered_through_the_hook() {
         serde_json::json!({ "action": "playback", "path": path(stream), "query": format!("path={}&start={start}&duration=30", path(stream)) })
     };
     // The stream went on air 45 minutes ago; its encoder was connected (and recorded) before that.
-    sqlx::query("UPDATE live_streams SET started_at = now() - interval '45 minutes' WHERE id = $1")
-        .bind(sid(&public))
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
+    let started_at: Time = sqlx::query_scalar(
+        "UPDATE live_streams
+         SET started_at = date_trunc('milliseconds', now() - interval '45 minutes') + interval '700 microseconds'
+         WHERE id = $1 RETURNING started_at",
+    )
+    .bind(sid(&public))
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    // Browsers know that moment to the millisecond.
+    let first = started_at - chrono::Duration::microseconds(700);
+    assert_eq!(ask(secret, dvr(&public, first)).await, 200, "from the first moment of the broadcast");
+    assert_eq!(ask(secret, dvr(&public, first - chrono::Duration::milliseconds(1))).await, 401);
     assert_eq!(ask(secret, dvr(&public, now() - chrono::Duration::minutes(30))).await, 200);
     assert_eq!(
         ask(secret, dvr(&public, now() - chrono::Duration::minutes(50))).await,

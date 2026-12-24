@@ -7,13 +7,16 @@ import {
   pushedEncoder,
   pushedStream,
   refreshStream,
+  storeClip,
 } from "@tokuly/core/live";
 import { reread } from "@tokuly/core/query";
 import { useEffect } from "react";
+import { toast } from "sonner";
 import { analyticsClient, chatClient, friendClient } from "#/lib/api";
+import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 
-const { ChatMessageKind } = live;
+const { ChatMessageKind, ClipStatus } = live;
 
 /** The chats of the streams open in the studio (`LiveChats` of `@tokuly/core/live`). */
 const liveChats = new LiveChats(chatClient);
@@ -87,9 +90,12 @@ export function useStudioRoom(stream: live.Stream): void {
 /**
  * What the live domain tells the streamer alone, about any of their streams:
  * one changed (went on air from OBS, ended, was edited), the encoder came or
- * went. Returns the unsubscribe.
+ * went, a clip they cut is ready or failed (`openClip` shows it). Returns the unsubscribe.
  */
-export function followOwnStreams(queryClient: QueryClient): () => void {
+export function followOwnStreams(
+  queryClient: QueryClient,
+  openClip: (clipId: string) => void,
+): () => void {
   return realtime.onFrame((frame) => {
     if (frame.body.case !== "live" || frame.topic) return;
     const event = frame.body.value.event;
@@ -97,6 +103,15 @@ export function followOwnStreams(queryClient: QueryClient): () => void {
       pushedStream(queryClient, event.value);
     } else if (event.case === "encoderState") {
       pushedEncoder(queryClient, event.value);
+    } else if (event.case === "clipUpdated") {
+      const clip = event.value;
+      storeClip(queryClient, clip);
+      if (clip.status === ClipStatus.READY)
+        toast.success(i18n.t("live:clip.readyToast", { title: clip.title }), {
+          action: { label: i18n.t("live:clip.open"), onClick: () => openClip(clip.shortId) },
+        });
+      else if (clip.status === ClipStatus.FAILED)
+        toast.error(i18n.t("live:clip.failedToast", { title: clip.title }));
     }
   });
 }
