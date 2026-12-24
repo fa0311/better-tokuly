@@ -6,8 +6,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, ErrorNote, LoadFailed, Page, Skeleton } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { FormError, TextField } from "#/components/text-field";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -207,9 +207,9 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
           </Text>
         )}
       </View>
-      {respond.isError && (
-        <ErrorNote>{errorMessage(respond.error, { namespace: "settings" })}</ErrorNote>
-      )}
+      <FormError>
+        {respond.isError ? errorMessage(respond.error, { namespace: "settings" }) : undefined}
+      </FormError>
       <View className="flex-row gap-3">
         <View className="flex-1">
           <Button

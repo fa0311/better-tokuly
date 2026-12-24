@@ -129,8 +129,7 @@ describe("flames", () => {
     const written = flamesOf(100n);
     await show(<FlamesScreen />);
     await fireEvent.press(await screen.findByTestId("flame-buy-hint"));
-    expect(await screen.findByTestId("hint-after")).toBeTruthy();
-    expect(screen.getByText("🪙70")).toBeTruthy();
+    expect(await screen.findByText("🪙70")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("hint-confirm"));
     await waitFor(() =>
       expect(written.at(-1)).toEqual({
@@ -155,7 +154,7 @@ describe("flames", () => {
     const written = flamesOf(100n);
     await show(<FlamesScreen />);
     await fireEvent.press(await screen.findByTestId("flame-buy-hint"));
-    await screen.findByTestId("hint-after");
+    await screen.findByText("🪙70");
     signedIn({ switchAfter: true });
     await fireEvent.press(screen.getByTestId("hint-confirm"));
     await waitFor(() => expect(written.at(-1)?.name).toBe("buy"));

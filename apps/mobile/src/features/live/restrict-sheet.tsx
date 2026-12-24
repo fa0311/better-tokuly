@@ -9,7 +9,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field, FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -98,16 +98,10 @@ export function RestrictSheet({
             />
           </View>
         </View>
-        {restrict.isError && (
-          // Above the button, not a toast: one is drawn under an open sheet.
-          <Text
-            testID="restrict-error"
-            accessibilityLiveRegion="polite"
-            className="text-center text-sm font-bold text-danger"
-          >
-            {errorMessage(restrict.error, { namespace: "live" })}
-          </Text>
-        )}
+        {/* Not a toast: one is drawn under an open sheet. */}
+        <FormError testID="restrict-error">
+          {restrict.error ? errorMessage(restrict.error, { namespace: "live" }) : undefined}
+        </FormError>
         <Button
           testID="restrict-send"
           block

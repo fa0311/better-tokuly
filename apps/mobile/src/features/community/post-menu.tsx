@@ -40,7 +40,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
@@ -48,7 +48,7 @@ import type { Account } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
-import { HistorySheet, ReasonDialog, RevealSheet, SheetError } from "./manage/sheets";
+import { HistorySheet, ReasonDialog, RevealSheet } from "./manage/sheets";
 import { useStaffWrite } from "./manage/write";
 
 const boards = (account: Account) => account.api.service(community.CommunityBoardService);
@@ -432,9 +432,9 @@ function EditSheet({
         </Text>
         {hint && <Text className="text-center text-sm leading-5 text-ink-soft">{hint}</Text>}
         {children}
-        <SheetError testID={`${testID}-error`}>
+        <FormError testID={`${testID}-error`}>
           {error ? errorMessage(error, { namespace: NS }) : undefined}
-        </SheetError>
+        </FormError>
         <Button
           testID={`${testID}-save`}
           block

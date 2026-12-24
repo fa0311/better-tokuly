@@ -14,8 +14,8 @@ import { Trans, useTranslation } from "react-i18next";
 import { AccessibilityInfo, Keyboard, Switch, Text, View } from "react-native";
 import { BirthdateField } from "#/components/birthdate-field";
 import { Button } from "#/components/button";
-import { ErrorLine, Page, type PageRef } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Page, type PageRef } from "#/components/page";
+import { FormError, TextField } from "#/components/text-field";
 import { startFirstRun } from "#/features/settings/first-run";
 import { authClient } from "#/lib/api";
 import { errorMessage, reasonText } from "#/lib/errors";
@@ -265,7 +265,7 @@ export function SignUpScreen({
         </View>
         {/* Its room is kept while it is empty: an answer never pushes the button from under the
             finger. What belongs to no field comes only once every field is right, terms included. */}
-        <ErrorLine testID="sign-up-problem">{termsProblem ?? error}</ErrorLine>
+        <FormError testID="sign-up-problem">{termsProblem ?? error}</FormError>
       </View>
       <Button testID="sign-up-submit" size="lg" block loading={busy} onPress={() => void submit()}>
         {t("signUp.submit")}

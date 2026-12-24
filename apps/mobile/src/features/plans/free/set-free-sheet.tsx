@@ -17,7 +17,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { SwitchRow } from "#/components/form-rows";
 import { askPermission } from "#/components/permission";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { useFriends } from "#/features/friends/data";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -106,21 +106,25 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
           onChangeText={setNote}
           maxLength={60}
         />
-        <Text className="text-sm font-bold text-ink-soft">{t("free.sheet.audience")}</Text>
-        <ChoiceChips<plans.FreeAudience>
-          testID="free-audience"
+        <Field
           label={t("free.sheet.audience")}
-          value={audience}
-          onChange={(value) => {
-            setAudience(value);
-            if (value === plans.FreeAudience.CHOSEN && people.length === 0) setPicking(true);
-          }}
-          options={[
-            { value: plans.FreeAudience.FRIENDS, label: t("free.audience.friends") },
-            { value: plans.FreeAudience.BEST_FRIENDS, label: t("free.audience.best") },
-            { value: plans.FreeAudience.CHOSEN, label: t("free.audience.chosen") },
-          ]}
-        />
+          error={needsPeople ? t("free.sheet.needPeople") : undefined}
+        >
+          <ChoiceChips<plans.FreeAudience>
+            testID="free-audience"
+            label={t("free.sheet.audience")}
+            value={audience}
+            onChange={(value) => {
+              setAudience(value);
+              if (value === plans.FreeAudience.CHOSEN && people.length === 0) setPicking(true);
+            }}
+            options={[
+              { value: plans.FreeAudience.FRIENDS, label: t("free.audience.friends") },
+              { value: plans.FreeAudience.BEST_FRIENDS, label: t("free.audience.best") },
+              { value: plans.FreeAudience.CHOSEN, label: t("free.audience.chosen") },
+            ]}
+          />
+        </Field>
         {audience === plans.FreeAudience.CHOSEN && (
           <View className="flex-row items-center gap-3">
             {people.length > 0 && (
@@ -174,9 +178,6 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
           </View>
         )}
         <Text className="text-sm font-bold text-ink-soft">{t("free.sheet.when")}</Text>
-        {needsPeople && (
-          <Text className="text-sm font-bold text-danger">{t("free.sheet.needPeople")}</Text>
-        )}
         <View className="-m-1 flex-row flex-wrap">
           {WINDOWS.map(({ key, window, Icon, tint }) => {
             const disabled = set.isPending || needsPeople;

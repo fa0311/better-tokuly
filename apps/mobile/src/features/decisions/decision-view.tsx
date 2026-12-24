@@ -13,8 +13,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Panel } from "#/components/card";
-import { ErrorNote } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { openLegal } from "#/lib/legal";
@@ -123,7 +122,9 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
         value={text}
         onChangeText={setText}
       />
-      {appeal.error && <ErrorNote>{errorMessage(appeal.error, { namespace: NS })}</ErrorNote>}
+      <FormError>
+        {appeal.error ? errorMessage(appeal.error, { namespace: NS }) : undefined}
+      </FormError>
       <Button
         testID="appeal-submit"
         block

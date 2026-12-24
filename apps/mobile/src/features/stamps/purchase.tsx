@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ConfirmDialog } from "#/components/confirm";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useBalance } from "#/features/wallet/data";
 import { coinText } from "#/features/wallet/parts";
@@ -80,23 +81,15 @@ export function PurchaseSheet({
           value={coins === undefined ? "…" : coinText(coins)}
           testID="purchase-balance"
         />
-        {coins !== undefined && short === 0n && (
-          <Line
-            label={t("purchase.after")}
-            value={coinText(coins - price)}
-            testID="purchase-after"
-          />
-        )}
+        <Line
+          label={t("purchase.after")}
+          value={coins === undefined ? "…" : short > 0n ? "－" : coinText(coins - price)}
+          testID="purchase-after"
+        />
       </View>
-      {short > 0n && (
-        <Text
-          accessibilityRole="alert"
-          testID="purchase-short"
-          className="rounded-2xl border-2 border-danger px-4 py-3 text-sm font-bold text-danger"
-        >
-          {t("purchase.short", { count: Number(short) })}
-        </Text>
-      )}
+      <FormError testID="purchase-short">
+        {short > 0n ? t("purchase.short", { count: Number(short) }) : undefined}
+      </FormError>
     </ConfirmDialog>
   );
 }

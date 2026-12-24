@@ -23,6 +23,7 @@ import { SelectField } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { SteadyText } from "#/components/steady-text";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
@@ -392,9 +393,20 @@ function MomentComposer() {
           {deadlineLabel && <Text className="text-sm text-ink-soft">{deadlineLabel}</Text>}
         </View>
 
-        <Text className="px-1 text-sm text-ink-soft">
-          {photos.back ? t("camera.shootFront") : t("camera.shootBack")}
-        </Text>
+        {/* What is still to be done, of the two photos: nothing is asked for once both are there. */}
+        <SteadyText
+          testID="moment-prompt"
+          others={[t("camera.shootBack"), t("camera.shootFront"), t("camera.bothTaken")]}
+          className="px-1 text-sm text-ink-soft"
+        >
+          {t(
+            !photos.back
+              ? "camera.shootBack"
+              : photos.front
+                ? "camera.bothTaken"
+                : "camera.shootFront",
+          )}
+        </SteadyText>
         <View className="flex-row gap-3">
           <PhotoSlot
             testID="moment-photo-back"
@@ -441,19 +453,20 @@ function MomentComposer() {
           />
         </View>
 
-        {busy && (
-          <View className="gap-2">
-            <View className="h-2 overflow-hidden rounded-full bg-surface-2">
-              <View
-                className="h-full bg-brand"
-                style={{ width: `${Math.round(progress * 100)}%` }}
-              />
-            </View>
-            <Text className="text-center text-xs text-ink-soft">
-              {t(checking ? "media:check.short" : "camera.posting")}
-            </Text>
+        {/* Its room is there before it is needed: the button pressed to share stays under the finger. */}
+        <View
+          testID="moment-progress"
+          className={busy ? "gap-2" : "gap-2 opacity-0"}
+          accessibilityElementsHidden={!busy}
+          importantForAccessibility={busy ? "auto" : "no-hide-descendants"}
+        >
+          <View className="h-2 overflow-hidden rounded-full bg-surface-2">
+            <View className="h-full bg-brand" style={{ width: `${Math.round(progress * 100)}%` }} />
           </View>
-        )}
+          <Text className="text-center text-xs text-ink-soft">
+            {t(checking ? "media:check.short" : "camera.posting")}
+          </Text>
+        </View>
         <OnTheMapSwitch place={map} disabled={busy} />
         <Button
           testID="moment-post"

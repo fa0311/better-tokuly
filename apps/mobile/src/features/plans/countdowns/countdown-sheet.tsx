@@ -7,9 +7,9 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
-import { ErrorNote, Section } from "#/components/page";
+import { Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
@@ -154,10 +154,10 @@ export function CountdownSheet({
           maxLength={60}
           onChangeText={setTitle}
         />
-        <View className="gap-1.5">
-          <Text className="px-1 text-sm font-bold text-ink-soft">
-            {t("plans:countdown.form.date")}
-          </Text>
+        <Field
+          label={t("plans:countdown.form.date")}
+          error={past ? t("plans:countdown.form.past") : undefined}
+        >
           <Pressable
             testID="countdown-date"
             accessibilityRole="button"
@@ -168,8 +168,7 @@ export function CountdownSheet({
               {date ? formatDay(date, i18n.language, today) : t("mobile:plans.choose")}
             </Text>
           </Pressable>
-          {past && <ErrorNote>{t("plans:countdown.form.past")}</ErrorNote>}
-        </View>
+        </Field>
         <Section>
           <SwitchRow
             testID="countdown-yearly"

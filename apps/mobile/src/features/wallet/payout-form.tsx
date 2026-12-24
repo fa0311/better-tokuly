@@ -26,7 +26,7 @@ import * as v from "valibot";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field, FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { refusal, ruleProblem } from "#/lib/field-error";
 import { asAccount } from "./data";
@@ -201,15 +201,7 @@ export function PayoutForm({
           maxLength={PAYOUT_TEXT_MAX}
           error={noteProblem ?? refusedAt("note")}
         />
-        {blocked && !send.isPending && (
-          <Text
-            testID="payout-refused"
-            accessibilityLiveRegion="polite"
-            className="text-center text-sm font-bold text-danger"
-          >
-            {blocked}
-          </Text>
-        )}
+        <FormError testID="payout-refused">{send.isPending ? undefined : blocked}</FormError>
         <Button
           testID="payout-send"
           block

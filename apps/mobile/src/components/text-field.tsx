@@ -79,18 +79,47 @@ function FieldMessage({ hint, otherHints, error }: FieldMessages) {
   );
 }
 
+/**
+ * What is wrong with a form as a whole, over its button: a refusal of the server that is about no
+ * field, or a rule between fields. It stands in the form from the start, empty while nothing is
+ * wrong, so that it moves neither the button under the finger nor anything else. The server's
+ * sentences are longer than a field's: two lines have their room, and the third is written into the
+ * space before the next thing (`gap-3` or more).
+ */
+export function FormError({ children, testID }: { children?: string | null; testID?: string }) {
+  const { fontScale } = useWindowDimensions();
+  return (
+    <View testID={testID} style={{ minHeight: 3 * LINE * Math.max(1, fontScale) - GAP }}>
+      {children ? (
+        <Text
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          // One longer than that is still read: it makes room instead of lying over the button.
+          style={{ marginBottom: -GAP }}
+          className="px-1 text-xs font-bold text-danger"
+        >
+          {children}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 /** Tells the row a field is in what is wrong with the field. */
 const RowErrors = createContext<((id: string, error: string | undefined) => void) | null>(null);
 
 /**
  * Controls side by side of which one can be wrong: they share one line under all of them, as wide as
- * the row, for the first error among them. A button beside the field stays level with it.
+ * the row, for the first error among them. A button beside the field stays level with it. Controls
+ * that have no label over them, so are no `Field`, give the row its `error`.
  */
 export function FieldRow({
   className = "flex-row items-end gap-2",
+  error,
   children,
 }: {
   className?: string;
+  error?: string;
   children: ReactNode;
 }) {
   // In the order of the fields: each says it is there as it appears, and keeps its place.
@@ -103,7 +132,7 @@ export function FieldRow({
     <RowErrors value={tell}>
       <View className="gap-1.5">
         <View className={className}>{children}</View>
-        <FieldMessage error={[...errors.values()].find(Boolean)} />
+        <FieldMessage error={error ?? [...errors.values()].find(Boolean)} />
       </View>
     </RowErrors>
   );

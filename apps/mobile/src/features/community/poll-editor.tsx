@@ -8,7 +8,7 @@ import {
 import { Plus, Trash2, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, TextInput, View } from "react-native";
-import { Field } from "#/components/text-field";
+import { Field, FormError } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 
@@ -106,9 +106,7 @@ export function ThreadPollEditor({
           })}
         </View>
       </Field>
-      {filled && !pollReady(poll) && (
-        <Text className="px-1 text-xs text-danger">{t("poll.needOptions")}</Text>
-      )}
+      <FormError>{filled && !pollReady(poll) ? t("poll.needOptions") : undefined}</FormError>
     </View>
   );
 }

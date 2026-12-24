@@ -20,8 +20,8 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { ErrorNote, Section } from "#/components/page";
-import { Field, TextField } from "#/components/text-field";
+import { Section } from "#/components/page";
+import { Field, FormError, TextField } from "#/components/text-field";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
@@ -213,7 +213,7 @@ export function PollForm({
         onChangeText={(description) => set({ description })}
       />
 
-      {problem && <ErrorNote>{problem}</ErrorNote>}
+      <FormError>{problem}</FormError>
 
       <FriendPicker
         testID="poll-friend"
