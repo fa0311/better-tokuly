@@ -398,7 +398,7 @@ None. The domains that own the content notify about it.
 - `media.transcode` — video, on the fair queue above; a short video takes two.
 - Both are queued with the change that asks for them: the end of the upload, the end of the first step (or of its
   screening), a release. They claim the asset (`media_assets.heartbeat_at`), so a job too many does nothing; it comes
-  back when the claim lapses (90 seconds without a sign of life), in case the process that has it was stopped.
+  back when the claim lapses (90 seconds without a sign of life), in case the process that has it died; one that is told to stop gives the claim back.
 - Scratch sweep (every few minutes, media role) — removes the working files in `TOKULY_MEDIA_WORK_DIR` that a killed
   process left: those of assets without a heartbeat for ten minutes.
 - `media.screen` — one asset's [screening](#screening), queued as its processing ends; `media.screen_backfill` — a batch

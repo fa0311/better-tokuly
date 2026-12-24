@@ -113,4 +113,35 @@ async fn the_jobs_of_a_message_are_there_with_it_and_a_reply_is_posted_once() {
     assert_eq!(latest.iter().filter(|message| message.text == "やっほー").count(), 1);
     assert_eq!(latest.iter().filter(|message| message.system.notice.is_set()).count(), 1);
     assert_eq!(asked.load(SeqCst), 1);
+
+    // A conversation whose notice fails does not keep the others of its batch from theirs, and
+    // the next try tells nobody twice.
+    let hanako = ctx.app.user("hanako").await;
+    ctx.befriend(&taro, &hanako).await;
+    let broken = ctx.direct(&taro, &hanako).await;
+    let broken: Uuid = broken.id.parse().unwrap();
+    let refuse = format!(
+        "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no'; END $$;
+         CREATE TRIGGER refuse BEFORE INSERT ON chat_messages FOR EACH ROW
+         WHEN (NEW.conversation_id = '{broken}') EXECUTE FUNCTION refuse()"
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(refuse)).execute(db).await.unwrap();
+    let batch = NoticeBatch {
+        conversation_ids: vec![broken, direct.id.parse().unwrap()],
+        key: "test:half".into(),
+        notice: Localized::new("もうひとつ", "Another"),
+    };
+    assert!(ctx.chat.post_notice_batch(batch.clone()).await.is_err(), "the job is tried again");
+    let told = async |conversation: Uuid| {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM chat_messages WHERE conversation_id = $1 AND client_id = $2")
+            .bind(conversation)
+            .bind(&batch.key)
+            .fetch_one(db)
+            .await
+            .unwrap()
+    };
+    assert_eq!((told(broken).await, told(direct.id.parse().unwrap()).await), (0, 1));
+    sqlx::raw_sql("DROP TRIGGER refuse ON chat_messages; DROP FUNCTION refuse()").execute(db).await.unwrap();
+    ctx.chat.post_notice_batch(batch.clone()).await.unwrap();
+    assert_eq!((told(broken).await, told(direct.id.parse().unwrap()).await), (1, 1));
 }

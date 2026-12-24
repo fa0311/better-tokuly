@@ -159,16 +159,21 @@ impl Chat {
     }
 
     /// Body of [`Notices`]: posts the batch's notice in each of its
-    /// conversations. A conversation that is gone is skipped; any other
-    /// failure fails the job, whose next attempt posts only what is missing.
+    /// conversations. A conversation that is gone is skipped. One that fails
+    /// does not keep the others from theirs; it fails the job at the end, whose
+    /// next attempt posts only what is missing.
     pub async fn post_notice_batch(&self, batch: NoticeBatch) -> AppResult<()> {
+        let mut result = Ok(());
         for conversation_id in batch.conversation_ids {
             match self.post_notice(conversation_id, &batch.key, batch.notice.clone()).await {
                 Ok(_) => {}
                 Err(e) if e.is_not_found() => {}
-                Err(e) => return Err(e),
+                Err(e) => {
+                    tracing::warn!(%conversation_id, key = batch.key, error = %e, "a notice could not be posted");
+                    result = Err(e);
+                }
             }
         }
-        Ok(())
+        result
     }
 }

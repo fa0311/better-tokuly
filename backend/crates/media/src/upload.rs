@@ -400,6 +400,8 @@ impl Media {
         }
         if quick && let Err(e) = self.process_unclaimed(row.id).await {
             tracing::warn!(asset_id = %row.id, error = %e, "inline processing failed; its job does it");
+            // Now, not when it would have been missed.
+            lifecycle::enqueue_again(core, &row).await?;
         }
         let asset = assets::find(core, row.id).await?.or_not_found("UPLOAD_NOT_FOUND", "upload not found")?;
         // A file rejected on the spot is reported like the checks above.

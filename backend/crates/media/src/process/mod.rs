@@ -113,9 +113,8 @@ where
 /// and the realtime bus.
 pub struct Progress {
     core: Core,
-    asset_id: Uuid,
-    /// What the asset is while this job's step is to be done.
-    status: i32,
+    /// As this job claimed it.
+    asset: AssetRow,
     /// Last reported percent and when it was reported.
     last: Mutex<(i32, Instant)>,
 }
@@ -130,7 +129,7 @@ const PROGRESS_MIN_INTERVAL: Duration = Duration::from_secs(1);
 
 impl Progress {
     pub fn new(core: &Core, asset: &AssetRow) -> Self {
-        Self { core: core.clone(), asset_id: asset.id, status: asset.status, last: Mutex::new((-1, Instant::now())) }
+        Self { core: core.clone(), asset: asset.clone(), last: Mutex::new((-1, Instant::now())) }
     }
 
     /// Records `percent`. Fails with [`ProcessError::Cancelled`] when the
@@ -147,7 +146,7 @@ impl Progress {
             // A video that is shown already can be withheld at any moment, and what is
             // written after that lies in the public bucket until the job stops: a second
             // step asks every time, also when it got no further.
-            if percent <= last_percent && self.status != AssetStatus::ASSET_STATUS_PLAYABLE as i32 {
+            if percent <= last_percent && !self.asset.has_status(AssetStatus::ASSET_STATUS_PLAYABLE) {
                 return Ok(());
             }
             *last = (percent.max(last_percent), Instant::now());
@@ -161,8 +160,19 @@ impl Progress {
         self.report(0).await
     }
 
+    /// What came of a step. One that failed because its asset was deleted under
+    /// it (what it reads is gone then) has nothing to try again.
+    async fn ended<T>(&self, result: ProcessResult<T>) -> ProcessResult<T> {
+        if matches!(result, Err(ProcessError::Transient(_)))
+            && let Err(ProcessError::Cancelled) = self.report(0).await
+        {
+            return Err(ProcessError::Cancelled);
+        }
+        result
+    }
+
     async fn report(&self, percent: i32) -> ProcessResult<()> {
-        if lifecycle::report_progress(&self.core, self.asset_id, self.status, percent).await? {
+        if lifecycle::report_progress(&self.core, &self.asset, percent).await? {
             Ok(())
         } else {
             Err(ProcessError::Cancelled)
@@ -177,29 +187,42 @@ impl Progress {
 }
 
 /// Renews the job's claim on its asset while it runs, so duplicates stay
-/// away and the janitor can tell a slow job from a dead one. Stops when
-/// dropped.
-struct Heartbeat(tokio::task::JoinHandle<()>);
+/// away and the janitor can tell a slow job from a dead one. When it is
+/// dropped, so is the claim if the job still has it: one cut short because its
+/// process is told to stop goes on in another at once, not when the claim lapses.
+struct Heartbeat {
+    core: Core,
+    asset: AssetRow,
+    beats: tokio::task::JoinHandle<()>,
+}
 
 impl Heartbeat {
-    fn start(core: &Core, asset_id: Uuid) -> Self {
-        let core = core.clone();
-        Self(tokio::spawn(async move {
+    fn start(core: &Core, asset: &AssetRow) -> Self {
+        let mine = (core.clone(), asset.clone());
+        let beats = tokio::spawn(async move {
+            let (core, asset) = mine;
             let mut tick = tokio::time::interval(Duration::from_secs(lifecycle::HEARTBEAT_SECONDS));
             tick.tick().await; // the first tick fires immediately
             loop {
                 tick.tick().await;
-                if let Err(e) = lifecycle::heartbeat(&core, asset_id).await {
-                    tracing::warn!(%asset_id, error = %e, "asset heartbeat failed");
+                if let Err(e) = lifecycle::heartbeat(&core, &asset).await {
+                    tracing::warn!(asset_id = %asset.id, error = %e, "asset heartbeat failed");
                 }
             }
-        }))
+        });
+        Self { core: core.clone(), asset: asset.clone(), beats }
     }
 }
 
 impl Drop for Heartbeat {
     fn drop(&mut self) {
-        self.0.abort();
+        self.beats.abort();
+        let (core, asset) = (self.core.clone(), self.asset.clone());
+        self.core.jobs.give_back(async move {
+            if let Err(e) = lifecycle::release(&core, &asset).await {
+                tracing::warn!(asset_id = %asset.id, error = %e, "a claim could not be given back; it lapses");
+            }
+        });
     }
 }
 
@@ -260,12 +283,12 @@ impl Media {
             lifecycle::fail(core, asset.id, "PROCESSING_FAILED").await?;
             return Ok(());
         }
-        let _heartbeat = Heartbeat::start(core, asset.id);
+        let _heartbeat = Heartbeat::start(core, &asset);
         let started = Instant::now();
         let progress = Progress::new(core, &asset);
-        match self.process(&asset, &progress).await {
+        match progress.ended(self.process(&asset, &progress).await).await {
             Ok(processed) => {
-                if lifecycle::finish(core, asset.id, processed, self.screening_on()).await?.is_none() {
+                if lifecycle::finish(core, &asset, processed, self.screening_on()).await?.is_none() {
                     // Deleted while we were working: take our output with us.
                     self.discard_output(&asset).await;
                 } else {
@@ -290,7 +313,7 @@ impl Media {
             Err(ProcessError::Transient(error)) => {
                 self.discard_output(&asset).await;
                 // Free the claim so the retry can take the asset.
-                lifecycle::release(core, asset.id).await?;
+                lifecycle::release(core, &asset).await?;
                 Err(again(error))
             }
         }
@@ -303,7 +326,7 @@ impl Media {
         let core = &self.core;
         let give_up = async |why: String| -> AppResult<()> {
             tracing::error!(asset_id = %asset.id, attempts = asset.attempts, why, "a video keeps only its first rendition");
-            if lifecycle::give_up_rest(core, asset.id).await?.is_none() {
+            if lifecycle::give_up_rest(core, &asset).await?.is_none() {
                 self.leave_rest(&asset).await?;
             }
             Ok(())
@@ -311,12 +334,12 @@ impl Media {
         if asset.attempts > MAX_ATTEMPTS {
             return give_up("its processing ended with the process each time".to_owned()).await;
         }
-        let _heartbeat = Heartbeat::start(core, asset.id);
+        let _heartbeat = Heartbeat::start(core, &asset);
         let started = Instant::now();
         let progress = Progress::new(core, &asset);
-        match self.process_video_rest(&asset, &progress).await {
+        match progress.ended(self.process_video_rest(&asset, &progress).await).await {
             Ok(processed) => {
-                if lifecycle::complete_rest(core, asset.id, processed).await?.is_none() {
+                if lifecycle::complete_rest(core, &asset, processed).await?.is_none() {
                     self.leave_rest(&asset).await?;
                 } else {
                     tracing::info!(asset_id = %asset.id, elapsed_ms = started.elapsed().as_millis() as u64, "asset complete");
@@ -329,7 +352,7 @@ impl Media {
             Err(ProcessError::Transient(error)) => {
                 // Held or deleted meanwhile, nobody comes back for what this try wrote.
                 self.discard_output(&asset).await;
-                lifecycle::release(core, asset.id).await?;
+                lifecycle::release(core, &asset).await?;
                 Err(again(error))
             }
         }
@@ -340,7 +363,7 @@ impl Media {
     /// given back meanwhile is done again from the start.
     async fn leave_rest(&self, asset: &AssetRow) -> AppResult<()> {
         self.discard_output(asset).await;
-        lifecycle::restart_rest(&self.core, asset.id).await
+        lifecycle::restart_rest(&self.core, asset).await
     }
 
     /// Removes whatever a job wrote for an asset that was deleted while it

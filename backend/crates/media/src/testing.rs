@@ -169,5 +169,8 @@ pub async fn claim_next_transcode(core: &Core, per_account: i64, long_at_once: i
 
 /// Gives a claim taken with [`claim_next_transcode`] back.
 pub async fn release_claim(core: &Core, asset_id: Uuid) -> AppResult<()> {
-    crate::lifecycle::release(core, asset_id).await
+    match assets::load(core, asset_id).await? {
+        Some(claimed) => crate::lifecycle::release(core, &claimed).await,
+        None => Ok(()),
+    }
 }

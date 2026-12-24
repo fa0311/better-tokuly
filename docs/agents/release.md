@@ -61,6 +61,11 @@ what counts.
   `delivery_id` of `DeliverJob`; `batch` becomes `NOT NULL`), and for the pushes the release before had sent
   (`devices_done` in `backend/crates/notify/src/delivery.rs` stops reading Valkey). The live domain stops consuming
   `live.stream.ended` (`on_stream_ended`), from which the release before started its archives.
+  Nothing uses the queue on the bus then, and it goes too: `backend/crates/core/src/jobs/bus_queue.rs` with
+  `JobOptions`, the stream `JOBS` (made in `bus.rs`, read in `job_coverage.rs`, `backlog.rs` and `admin/src/stats.rs`),
+  the serde default of `Backfill::run` (`media/src/screening/job.rs`), and the tests that put jobs on the bus. Jobs the
+  releases before gave up on lie in the stream `DEAD` and can be sent round again only while the bridge is there: before
+  that update, `tokuly dead-letters list job-`, and `redrive job-` for what is still wanted.
 - `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
   job failed is run again and its file added: `gh release upload <tag> <file>`, then `SHA256SUMS` again.
 

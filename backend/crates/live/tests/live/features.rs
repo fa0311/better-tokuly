@@ -1194,6 +1194,48 @@ async fn an_archive_never_uses_what_the_stream_no_longer_says() {
     assert_eq!(archive.visibility, Visibility::VISIBILITY_PRIVATE as i32);
 }
 
+/// An attempt that stood still for so long that another took over wakes up: it
+/// leaves the stream to that one, and comes back only when its claim lapses.
+#[tokio::test]
+async fn an_attempt_that_lost_the_stream_leaves_it_alone() {
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let stream = ctx.on_air(&alice, &channel, "ふたりがかり").await;
+    ctx.end(&alice, &stream).await;
+    let stream_id = sid(&stream);
+    sqlx::query("UPDATE live_streams SET archive_status = $2 WHERE id = $1")
+        .bind(stream_id)
+        .bind(tokuly_live::streams::ARCHIVE_PENDING)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    let live = ctx.live.clone();
+    // It waits a few seconds for the last segment.
+    let attempt = tokio::spawn(async move { live.archive(ArchiveJob { stream_id }).await });
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        while ctx.row(&stream).await.archive_status != tokuly_live::streams::ARCHIVE_PROCESSING {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the attempt begins");
+    assert!(!attempt.is_finished());
+    sqlx::query("UPDATE live_streams SET archive_changed_at = now() WHERE id = $1")
+        .bind(stream_id)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    attempt.await.unwrap().unwrap();
+    let row = ctx.row(&stream).await;
+    assert_eq!(
+        (row.archive_status, row.archive_asset_id),
+        (tokuly_live::streams::ARCHIVE_PROCESSING, None),
+        "the other one is still at it, and says how it ends"
+    );
+}
+
 /// A stream for one circle is archived for that circle.
 #[tokio::test]
 async fn the_archive_of_a_circle_stream_is_for_the_circle() {

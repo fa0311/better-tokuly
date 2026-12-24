@@ -39,9 +39,11 @@ jobs::enqueue(&mut tx, Deliver, &DeliverJob { delivery_id }, EnqueueOptions { ru
   run over its `time_limit` are failures like any other. Trying *somebody else's* endpoint again hours later is not a
   retry of the job but its next job, with a `run_at`: the attempt was made, and giving up is not a dead letter.
 - **Hours of work** (a transcode, an archive) are claimed on the row they are about, with a time that the run renews
-  (`media_assets.heartbeat_at`, `live_streams.archive_changed_at`), so that two runs never write one result. A process
-  that is told to stop hands its job back within seconds, before its claim lapses: a run that finds the thing claimed
-  queues itself for that moment. Such a kind needs a `time_limit` of its own; the usual one is 15 minutes.
+  (`media_assets.heartbeat_at`, `live_streams.archive_changed_at`), so that two runs never write one result. Everything
+  a run writes asks for its own claim (the asset's attempt, the time the archive last wrote): one that stood still until
+  its claim lapsed and wakes up beside its successor stops, and changes nothing. A process
+  that is told to stop hands its job back within seconds, and a transcode's claim with it; an archive's claim lapses
+  later. A run that finds the thing claimed queues itself for the moment the claim lapses. Such a kind needs a `time_limit` of its own; the usual one is 15 minutes.
 - **Urgent** (`const URGENT: bool = true`): somebody waits for it right now, so when its process dies another has it
   within ten seconds. For that, a process that stood still for six seconds is taken for dead too: running twice, even
   twice at once, has to be harmless and cheap. Urgent are `notify.push_urgent` (a call that rings, was missed or answered

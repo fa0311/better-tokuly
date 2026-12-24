@@ -94,8 +94,8 @@ pub const HEARTBEAT_SECONDS: u64 = 20;
 /// A heartbeat older than this means the process is gone and another may
 /// take over. A process that died is missed after two minutes
 /// (`tokuly_core::jobs`), so its claims are free by then; one that was told to
-/// stop hands its jobs over sooner, and they wait for the claim
-/// ([`come_back_for`], [`queue_turns_for_claims`]).
+/// stop gives its claims back with its jobs. A job that comes sooner waits for
+/// the claim ([`come_back_for`], [`queue_turns_for_claims`]).
 pub const CLAIM_SECONDS: i64 = 90;
 /// A PROCESSING asset nobody has worked on for this long lost its job and
 /// is queued again by the janitor (or by a repeated `CompleteUpload`).
@@ -196,14 +196,16 @@ pub(crate) async fn enqueue_rest(core: &Core, asset_id: Uuid) -> AppResult<()> {
     Ok(())
 }
 
-/// Gives the second step of a PLAYABLE asset back, to be done again.
-pub(crate) async fn restart_rest(core: &Core, asset_id: Uuid) -> AppResult<()> {
+/// Gives the second step of a PLAYABLE asset back, to be done again, unless
+/// another run has claimed it since (`mine`: as this one did).
+pub(crate) async fn restart_rest(core: &Core, mine: &AssetRow) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     let row: Option<AssetRow> = sqlx::query_as(returning(&format!(
-        "UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND status = $2 AND {AWAITS_WORK}"
+        "UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND status = $2 AND attempts = $3 AND {AWAITS_WORK}"
     )))
-    .bind(asset_id)
+    .bind(mine.id)
     .bind(AssetStatus::ASSET_STATUS_PLAYABLE as i32)
+    .bind(mine.attempts)
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(row) = row {
@@ -295,6 +297,12 @@ pub(crate) async fn mark_uploaded(
 /// Claims an asset for processing and counts the attempt. `None` when there
 /// is nothing to do: the asset is finished, failed or deleted, or another
 /// worker is on it right now (a duplicate job).
+///
+/// The step (`status`) and the attempt of the row this returns name the claim.
+/// A run that stood still for so long that its claim lapsed may wake up beside
+/// the one that took over. Everything a run writes asks for its own attempt, so
+/// that the former stops and leaves the asset, and what lies in the bucket, to
+/// the latter.
 pub(crate) async fn begin_attempt(core: &Core, asset_id: Uuid) -> AppResult<Option<AssetRow>> {
     let row: Option<AssetRow> = sqlx::query_as(returning(&format!(
         "UPDATE media_assets SET attempts = attempts + 1, heartbeat_at = now()
@@ -467,12 +475,15 @@ pub(crate) async fn book_transcode(
     Ok(true)
 }
 
-/// Renews the claim of a running job.
-pub(crate) async fn heartbeat(core: &Core, asset_id: Uuid) -> AppResult<()> {
+/// Renews the claim of a running job (`mine`: the row as it was claimed).
+pub(crate) async fn heartbeat(core: &Core, mine: &AssetRow) -> AppResult<()> {
     sqlx::query(
-        "UPDATE media_assets SET heartbeat_at = now() WHERE id = $1 AND status IN (2, 5) AND deleted_at IS NULL",
+        "UPDATE media_assets SET heartbeat_at = now()
+         WHERE id = $1 AND status = $2 AND attempts = $3 AND deleted_at IS NULL",
     )
-    .bind(asset_id)
+    .bind(mine.id)
+    .bind(mine.status)
+    .bind(mine.attempts)
     .execute(&core.db)
     .await?;
     Ok(())
@@ -492,12 +503,15 @@ pub(crate) async fn worked_on_within(core: &Core, asset_id: Uuid, seconds: i64) 
 /// Gives an asset back after a failed attempt so the retry can claim it. One
 /// that was put away keeps the claim, which lapses: by it the janitor finds what the attempt
 /// may have left in the public bucket (`screening::placement::left_behind`).
-pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
+pub(crate) async fn release(core: &Core, mine: &AssetRow) -> AppResult<()> {
     sqlx::query(
-        "UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND status IN (2, 5)
-           AND held_at IS NULL AND withdrawn_at IS NULL",
+        "UPDATE media_assets SET heartbeat_at = NULL
+         WHERE id = $1 AND status = $2 AND attempts = $3
+           AND held_at IS NULL AND withdrawn_at IS NULL AND heartbeat_at IS NOT NULL",
     )
-    .bind(asset_id)
+    .bind(mine.id)
+    .bind(mine.status)
+    .bind(mine.attempts)
     .execute(&core.db)
     .await?;
     Ok(())
@@ -531,16 +545,18 @@ pub(crate) async fn is_stalled(core: &Core, asset_id: Uuid) -> AppResult<bool> {
 
 /// Records progress (0-99) and pushes it to clients (of a second step, which
 /// nobody waits for, only that it goes on). Returns `false` when the asset is
-/// no longer in the step the job began in (`status`: deleted, held, or finished
-/// by someone else): the job should stop.
-pub(crate) async fn report_progress(core: &Core, asset_id: Uuid, status: i32, percent: i32) -> AppResult<bool> {
+/// no longer in the step the job began in (deleted, held, or finished by someone
+/// else), or another run has claimed it since (`mine`: as this one did): the job
+/// should stop.
+pub(crate) async fn report_progress(core: &Core, mine: &AssetRow, percent: i32) -> AppResult<bool> {
     let row: Option<AssetRow> = sqlx::query_as(returning(&format!(
         "UPDATE media_assets SET progress = GREATEST(progress, $2), heartbeat_at = now()
-         WHERE id = $1 AND status = $3 AND {AWAITS_WORK}"
+         WHERE id = $1 AND status = $3 AND attempts = $4 AND {AWAITS_WORK}"
     )))
-    .bind(asset_id)
+    .bind(mine.id)
     .bind(percent.clamp(0, 99))
-    .bind(status)
+    .bind(mine.status)
+    .bind(mine.attempts)
     .fetch_optional(&core.db)
     .await?;
     match row {
@@ -557,20 +573,22 @@ pub(crate) async fn report_progress(core: &Core, asset_id: Uuid, status: i32, pe
 /// Stores what processing produced: PROCESSING → READY (PLAYABLE after the
 /// first step of two), or, with `screen`, on to its screening. An upload that
 /// others may see before they chose to stays PROCESSING until then
-/// ([`screening::waits`]); one sent to chosen people is shown at once. `None` when the asset was deleted (or finished by
-/// a duplicate job) in the meantime.
+/// ([`screening::waits`]); one sent to chosen people is shown at once. `None` when the asset was deleted, or claimed by
+/// another run, in the meantime (`mine`: as this one claimed it).
 pub(crate) async fn finish(
     core: &Core,
-    asset_id: Uuid,
+    mine: &AssetRow,
     processed: Processed,
     screen: bool,
 ) -> AppResult<Option<AssetRow>> {
+    let asset_id = mine.id;
     let mut tx = core.db.begin().await?;
     let row: Option<AssetRow> = sqlx::query_as(returning(
         "UPDATE media_assets SET kind = COALESCE($2, kind), content_type = COALESCE($3, content_type),
                 url = $4, image = $5, video = $6, waveform = $7, progress = 99, error = '', processed_at = now(),
                 rest_pending = $9, attempts = CASE WHEN $9 THEN 0 ELSE attempts END, heartbeat_at = NULL
-         WHERE id = $1 AND status = $8 AND deleted_at IS NULL AND withdrawn_at IS NULL AND processed_at IS NULL",
+         WHERE id = $1 AND status = $8 AND attempts = $10 AND deleted_at IS NULL AND withdrawn_at IS NULL
+           AND processed_at IS NULL",
     ))
     .bind(asset_id)
     .bind(processed.kind.map(|k| k as i32))
@@ -581,6 +599,7 @@ pub(crate) async fn finish(
     .bind(&processed.waveform)
     .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
     .bind(processed.rest_pending)
+    .bind(mine.attempts)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(mut row) = row else { return Ok(None) };
@@ -599,33 +618,35 @@ pub(crate) async fn finish(
 }
 
 /// PLAYABLE → READY: the second step is done. `None` when the asset was
-/// deleted, held or finished by a duplicate job in the meantime; then what is
+/// deleted, held or claimed by another run in the meantime; then what is
 /// stored still describes the first step.
-pub(crate) async fn complete_rest(core: &Core, asset_id: Uuid, processed: Processed) -> AppResult<Option<AssetRow>> {
-    end_rest(core, asset_id, Some(processed)).await
+pub(crate) async fn complete_rest(core: &Core, mine: &AssetRow, processed: Processed) -> AppResult<Option<AssetRow>> {
+    end_rest(core, mine, Some(processed)).await
 }
 
 /// PLAYABLE → READY without the second step, which cannot be done: what plays
 /// goes on playing, and the row keeps saying that it is not all there.
-pub(crate) async fn give_up_rest(core: &Core, asset_id: Uuid) -> AppResult<Option<AssetRow>> {
-    end_rest(core, asset_id, None).await
+pub(crate) async fn give_up_rest(core: &Core, mine: &AssetRow) -> AppResult<Option<AssetRow>> {
+    end_rest(core, mine, None).await
 }
 
-async fn end_rest(core: &Core, asset_id: Uuid, processed: Option<Processed>) -> AppResult<Option<AssetRow>> {
+async fn end_rest(core: &Core, mine: &AssetRow, processed: Option<Processed>) -> AppResult<Option<AssetRow>> {
     let done = processed.is_some();
     let processed = processed.unwrap_or_default();
     let mut tx = core.db.begin().await?;
     let row: Option<AssetRow> = sqlx::query_as(returning(
         "UPDATE media_assets SET status = $2, url = CASE WHEN $3 THEN $4 ELSE url END, video = COALESCE($5, video),
                 rest_pending = NOT $3, heartbeat_at = NULL
-         WHERE id = $1 AND status = $6 AND deleted_at IS NULL AND held_at IS NULL AND withdrawn_at IS NULL",
+         WHERE id = $1 AND status = $6 AND attempts = $7 AND deleted_at IS NULL AND held_at IS NULL
+           AND withdrawn_at IS NULL",
     ))
-    .bind(asset_id)
+    .bind(mine.id)
     .bind(AssetStatus::ASSET_STATUS_READY as i32)
     .bind(done)
     .bind(&processed.url)
     .bind(to_json(&processed.video)?)
     .bind(AssetStatus::ASSET_STATUS_PLAYABLE as i32)
+    .bind(mine.attempts)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(row) = row else { return Ok(None) };
