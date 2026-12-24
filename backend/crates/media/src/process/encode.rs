@@ -320,6 +320,8 @@ pub(crate) struct Source<'a> {
     pub audio: Option<&'a AudioStream>,
     /// Convert HDR to SDR (the renditions are 8-bit BT.709).
     pub tonemap: bool,
+    /// The filters of its look ([`super::look::filters`]); empty without one.
+    pub look: &'a str,
     /// Seconds of the file to read at most (`recipe::read_limit_seconds`).
     pub limit: Option<f64>,
 }
@@ -336,6 +338,7 @@ impl Source<'_> {
         if self.tonemap {
             filters.push_str("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,");
         }
+        filters.push_str(self.look);
         filters
     }
 }
@@ -1178,8 +1181,14 @@ mod tests {
     fn ladder_command_encodes_every_rung_with_aligned_keyframes() {
         let video = video(false);
         let audio = AudioStream { index: 1, codec: "aac".into(), channels: 2 };
-        let source =
-            Source { path: Path::new("/work/source"), video: &video, audio: Some(&audio), tonemap: false, limit: None };
+        let source = Source {
+            path: Path::new("/work/source"),
+            video: &video,
+            audio: Some(&audio),
+            tonemap: false,
+            look: "",
+            limit: None,
+        };
         let rungs = ladder(1280, 720, 30.0, up_to(1080));
         let joined = joined(ladder_args(
             &source,
@@ -1216,8 +1225,14 @@ mod tests {
     #[test]
     fn a_purpose_limit_caps_what_the_encoders_read() {
         let video = video(false);
-        let source =
-            Source { path: Path::new("/work/source"), video: &video, audio: None, tonemap: false, limit: Some(61.0) };
+        let source = Source {
+            path: Path::new("/work/source"),
+            video: &video,
+            audio: None,
+            tonemap: false,
+            look: "",
+            limit: Some(61.0),
+        };
         let rungs = ladder(1280, 720, 30.0, up_to(1080));
         for encoder in [Encoder::Software, nvenc()] {
             let ladder = joined(ladder_args(
@@ -1239,7 +1254,8 @@ mod tests {
     #[test]
     fn silent_and_special_sources_change_the_command() {
         let interlaced = video(true);
-        let source = Source { path: Path::new("/s"), video: &interlaced, audio: None, tonemap: true, limit: None };
+        let source =
+            Source { path: Path::new("/s"), video: &interlaced, audio: None, tonemap: true, look: "", limit: None };
         let rungs = &ladder(1280, 720, 30.0, up_to(1080))[..1];
         let software =
             joined(ladder_args(&source, rungs, &Encoder::Software, Codec::H264, "fast", 2, true, Path::new("/h")));
@@ -1256,8 +1272,14 @@ mod tests {
     fn nvenc_encodes_the_same_frames_and_keeps_the_ladder_switchable() {
         let video = video(false);
         let audio = AudioStream { index: 1, codec: "aac".into(), channels: 2 };
-        let source =
-            Source { path: Path::new("/work/source"), video: &video, audio: Some(&audio), tonemap: false, limit: None };
+        let source = Source {
+            path: Path::new("/work/source"),
+            video: &video,
+            audio: Some(&audio),
+            tonemap: false,
+            look: "",
+            limit: None,
+        };
         let rungs = ladder(1280, 720, 30.0, up_to(1080));
         let joined =
             joined(ladder_args(&source, &rungs, &nvenc(), Codec::H264, "veryfast", 0, true, Path::new("/work/hls")));
@@ -1300,8 +1322,14 @@ mod tests {
     fn a_ladder_with_more_rungs_than_sessions_is_encoded_in_passes() {
         let video = video(false);
         let audio = AudioStream { index: 1, codec: "aac".into(), channels: 2 };
-        let source =
-            Source { path: Path::new("/work/source"), video: &video, audio: Some(&audio), tonemap: false, limit: None };
+        let source = Source {
+            path: Path::new("/work/source"),
+            video: &video,
+            audio: Some(&audio),
+            tonemap: false,
+            look: "",
+            limit: None,
+        };
         let rungs = ladder(1280, 720, 30.0, up_to(1080));
         let passes: Vec<String> = rungs
             .chunks(3)
@@ -1326,7 +1354,8 @@ mod tests {
     #[test]
     fn av1_has_the_rungs_of_h264_in_fewer_bits() {
         let video = video(false);
-        let source = Source { path: Path::new("/s"), video: &video, audio: None, tonemap: false, limit: None };
+        let source =
+            Source { path: Path::new("/s"), video: &video, audio: None, tonemap: false, look: "", limit: None };
         let rungs = ladder(3840, 2160, 30.0, up_to(2160));
         let av1 = |rungs: &[Rung], encoder: &Encoder, threads| {
             joined(ladder_args(&source, rungs, encoder, Codec::Av1, "", threads, true, Path::new("/h")))
@@ -1346,7 +1375,8 @@ mod tests {
     #[test]
     fn intel_and_amd_encoders_get_a_bitrate_below_the_ceiling() {
         let video = video(false);
-        let source = Source { path: Path::new("/s"), video: &video, audio: None, tonemap: false, limit: None };
+        let source =
+            Source { path: Path::new("/s"), video: &video, audio: None, tonemap: false, look: "", limit: None };
         let rungs = &ladder(1280, 720, 30.0, up_to(1080))[..1];
         let vaapi = Encoder::Hardware(Hardware::Vaapi { device: "/dev/dri/renderD129".into() });
         let joined =
@@ -1536,7 +1566,8 @@ mod tests {
         );
         let ffmpeg = fake_ffmpeg(dir.path(), &body, VideoEncoder::Auto);
         let video = video(false);
-        let source = Source { path: Path::new("/in.mp4"), video: &video, audio: None, tonemap: false, limit: None };
+        let source =
+            Source { path: Path::new("/in.mp4"), video: &video, audio: None, tonemap: false, look: "", limit: None };
         let rungs = |on_gpu| ladder(3840, 2160, 30.0, up_to(if on_gpu { 2160 } else { 1080 }));
         let hls = dir.path().join("hls");
         let made = ffmpeg.encode_ladder(&source, Codec::H264, rungs, &hls, None, Duration::from_secs(5)).await.unwrap();

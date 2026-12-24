@@ -254,6 +254,28 @@ export default {
       posted: "Vlogをのせたよ！",
       failed: "Vlogをのせられなかったよ",
     },
+    look: {
+      filter: "フィルター",
+      filters: {
+        none: "そのまま",
+        warm: "ぽかぽか",
+        cool: "ひんやり",
+        vivid: "くっきり",
+        faded: "レトロ",
+        mono: "モノクロ",
+        sepia: "セピア",
+      },
+      draw: "らくがき",
+      drawHint: "色を選ぶと動画に描けるよ。もう一度押すとペンを置くよ",
+      inks: {
+        white: "白",
+        black: "黒",
+        pink: "ピンク",
+        yellow: "黄色",
+        blue: "青",
+      },
+      undo: "ひとつ戻す",
+    },
     detail: {
       title: "{{name}}のVlog",
       mineTitle: "じぶんのVlog",

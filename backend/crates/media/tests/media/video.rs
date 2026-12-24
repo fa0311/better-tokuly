@@ -689,3 +689,58 @@ async fn scratch_files_of_a_killed_process_are_removed_and_a_running_jobs_are_ke
     assert_eq!(dirs.iter().map(|dir| dir.exists()).collect::<Vec<_>>(), [true, false, false]);
     assert!(other.exists(), "only our own directories");
 }
+
+/// The pixel of a picture at `(x, y)`, as fractions of its size.
+fn pixel(picture: &[u8], x: f32, y: f32) -> [u8; 3] {
+    let picture = image::load_from_memory(picture).expect("a picture").to_rgb8();
+    picture.get_pixel((x * picture.width() as f32) as u32, (y * picture.height() as f32) as u32).0
+}
+
+fn assert_near(seen: [u8; 3], wanted: [u8; 3], what: &str) {
+    assert!(seen.iter().zip(wanted).all(|(a, b)| a.abs_diff(b) <= 8), "{what}: {seen:?} instead of {wanted:?}");
+}
+
+#[tokio::test]
+async fn a_look_is_part_of_everything_made_from_the_upload() {
+    let h = start().await;
+    let alice = h.app.user("alice").await;
+    let dir = fixture_dir();
+    // Landscape pixels that are shown upright, as a phone records them.
+    let plain = dir.path().join("plain.mp4");
+    let blue = "color=c=0x4060a0:size=640x360:rate=10:duration=1,scale=out_color_matrix=bt709,format=yuv420p";
+    let tags = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
+    let out = plain.to_string_lossy().into_owned();
+    ffmpeg(&[&["-f", "lavfi", "-i", blue, "-c:v", "libx264"], &tags[..], &[&out]].concat()).await;
+    let bytes = read(&rotated(&plain, 90).await).await;
+
+    // Red and blue change places, and green gets a fifth more.
+    let swapped = vec![0., 0., 1., 0., 0., 1., 0., 0.2, 1., 0., 0., 0.];
+    let stroke = Stroke { color: "#ffffff".into(), width: 0.1, points: vec![0.2, 0.1, 0.8, 0.1], ..Default::default() };
+    let look = VideoLook { colors: swapped, strokes: vec![stroke], ..Default::default() };
+    let vlog = (AssetPurpose::ASSET_PURPOSE_VLOG, "video/mp4");
+    let upload = h.create_with_look(&alice, vlog, &bytes, look.clone()).await.expect("CreateUpload");
+    h.put(&upload, bytes.clone()).await;
+    let asset = h.complete(&alice, &upload.upload_id).await.expect("CompleteUpload");
+    h.media.process_now(asset_id(&asset)).await.unwrap();
+    let asset = h.get_asset(&alice, &asset.id).await.unwrap();
+    assert_eq!(asset.status, AssetStatus::ASSET_STATUS_READY, "{}", asset.error);
+
+    let info = asset.video.as_option().unwrap();
+    assert_eq!((info.width, info.height), (360, 640), "upright");
+    let poster = h.media_object(&info.poster.url).await.expect("poster");
+    let mp4 = dir.path().join("made.mp4");
+    tokio::fs::write(&mp4, h.media_object(&info.mp4_url).await.expect("MP4")).await.unwrap();
+    let frame = dir.path().join("frame.png");
+    ffmpeg(&["-i", &mp4.to_string_lossy(), "-frames:v", "1", &frame.to_string_lossy()]).await;
+    for (made, what) in [(poster, "the poster"), (read(&frame).await, "the clip")] {
+        assert_near(pixel(&made, 0.5, 0.5), [0xa0, 0x60 + 51, 0x40], what);
+        assert_near(pixel(&made, 0.5, 0.1), [255, 255, 255], what);
+        assert_near(pixel(&made, 0.05, 0.1), [0xa0, 0x60 + 51, 0x40], what);
+    }
+
+    let picture = (AssetPurpose::ASSET_PURPOSE_STORY, "image/png");
+    let refused = h.create_with_look(&alice, picture, &png(8, 8), look.clone()).await.unwrap_err();
+    assert_eq!(refused.reason, "LOOK_NOT_ALLOWED");
+    let half = VideoLook { colors: vec![1.; 5], ..Default::default() };
+    assert_eq!(h.create_with_look(&alice, vlog, &bytes, half).await.unwrap_err().reason, "LOOK_INVALID");
+}

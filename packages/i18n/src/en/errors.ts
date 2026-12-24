@@ -1168,6 +1168,8 @@ export default {
   KIND_REQUIRED: "Choose a kind",
   LAST_ADMIN: "The last admin can't be removed",
   LIVEKIT_TOKEN_INVALID: "Couldn't connect the call. Please try again",
+  LOOK_INVALID: "The filter or drawing couldn't be added. Please try again",
+  LOOK_NOT_ALLOWED: "Filters and drawings only go on videos",
   MEDIA_SERVER_UNREACHABLE: "The media server isn't answering. Give it a moment",
   NEARBY_DISCOVERY_DISABLED: "Turn on nearby discovery in your privacy settings first",
   NEWS_SOURCE_CONFIGURED: "A news source from the configuration can't be changed here",

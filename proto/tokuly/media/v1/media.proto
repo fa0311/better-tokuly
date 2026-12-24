@@ -301,6 +301,69 @@ message CreateUploadRequest {
   int64 size_bytes = 4;
   // Optional hex SHA-256 of the whole file, verified after upload.
   string sha256 = 5;
+  // Optional, videos only (else LOOK_NOT_ALLOWED): what is laid over every
+  // frame when the upload is processed.
+  VideoLook look = 6;
+}
+
+// A colour filter and a drawing that become part of a video: everything made
+// from the upload (renditions, poster, previews) has them, the uploaded file
+// itself does not.
+message VideoLook {
+  // The filter as a matrix of three rows (red, green, blue), each with the
+  // factors for the frame's red, green and blue and then what is added, all on
+  // a scale where a channel is 0 to 1: twelve numbers, or none for the colours
+  // as filmed. An SVG `feColorMatrix` on sRGB values does the same.
+  repeated float colors = 1 [
+    (buf.validate.field).repeated = {
+      max_items: 12
+      items: {
+        float: {
+          gte: -2
+          lte: 2
+        }
+      }
+    },
+    (tokuly.common.v1.reason) = "LOOK_INVALID"
+  ];
+  // Lines drawn over the filtered frame, the first at the bottom.
+  repeated Stroke strokes = 2 [
+    (buf.validate.field).repeated.max_items = 1000,
+    (tokuly.common.v1.reason) = "LOOK_INVALID"
+  ];
+}
+
+// A line with round ends and corners.
+message Stroke {
+  // "#rrggbb".
+  string color = 1 [
+    (buf.validate.field).string.pattern = "^#[0-9a-fA-F]{6}$",
+    (tokuly.common.v1.reason) = "LOOK_INVALID"
+  ];
+  // As a fraction of the frame's width.
+  float width = 2 [
+    (buf.validate.field).float = {
+      gt: 0
+      lte: 1
+    },
+    (tokuly.common.v1.reason) = "LOOK_INVALID"
+  ];
+  // x and y in turn, as fractions of the frame's width and height from its
+  // top left corner as it is shown (after rotation); one point is a dot.
+  // Points outside the frame are allowed: a line may leave it.
+  repeated float points = 3 [
+    (buf.validate.field).repeated = {
+      min_items: 2
+      max_items: 4000
+      items: {
+        float: {
+          gte: -1
+          lte: 2
+        }
+      }
+    },
+    (tokuly.common.v1.reason) = "LOOK_INVALID"
+  ];
 }
 
 message CreateUploadResponse {

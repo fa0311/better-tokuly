@@ -43,6 +43,7 @@ pub mod hls;
 pub mod image;
 pub mod image_job;
 pub mod ladder;
+pub(crate) mod look;
 pub mod storyboard;
 pub mod video;
 

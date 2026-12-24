@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0418_media_places_index.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0421_media_looks.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -38,6 +38,12 @@ pictures and videos as media assets.
   before anything is transcoded. The length is measured from the packets, not
   the container header, so a file cannot understate it; the limit is told to
   clients in `max_duration_seconds` of the upload and the asset.
+- **The look of a video** (`CreateUploadRequest.look`: a colour matrix and strokes) becomes part of everything made from
+  the upload: ffmpeg's `colorchannelmixer`, then the drawing, rendered once by resvg as a transparent picture the size
+  of a frame and laid over every frame (`crates/media/src/process/look.rs`). It is kept in `media_looks`, so that the
+  second step and later remakes have it too; the original stays as it was uploaded. Clients show the same numbers as an
+  SVG filter and SVG paths until then (`packages/core/src/moments/look.ts`). Videos only (`LOOK_NOT_ALLOWED`). A
+  message is taken up to 1,000 strokes of 2,000 points; clients cut a longer line into parts that touch.
 - **A short video plays before it is complete.** Stories, shorts, vlogs and the videos of notes and chats are made in two
   steps (`recipe::plays_early`), each a turn of its own on the transcoder:
 

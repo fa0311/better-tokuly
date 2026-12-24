@@ -3,7 +3,10 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { Code, ConnectError, fromDate, moments } from "@tokuly/api";
 import { zonedDate } from "@tokuly/core/format";
 import { shiftDay } from "@tokuly/core/history";
+import { videoLook } from "@tokuly/core/moments";
 import { router } from "expo-router";
+import { GestureHandlerRootView, State } from "react-native-gesture-handler";
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -38,6 +41,7 @@ const mockPlayer = {
   play: jest.fn(),
   pause: jest.fn(),
   replaceAsync: jest.fn(async (_source: { uri: string }) => {}),
+  generateThumbnailsAsync: jest.fn(async () => [{}]),
 };
 jest.mock("expo-video", () => {
   const { View } = require("react-native");
@@ -69,7 +73,20 @@ jest.mock("#/features/media/camera-screen", () => {
 jest.mock("#/platform/transfer", () => ({
   keepFile: jest.fn(async (_draft: string, uri: string) => ({ uri, size: 1200 })),
   forgetFiles: jest.fn(),
+  deleteFile: jest.fn(),
 }));
+jest.mock("expo-image-manipulator", () => ({
+  SaveFormat: { JPEG: "jpeg" },
+  ImageManipulator: {
+    manipulate: () => ({
+      renderAsync: async () => ({
+        saveAsync: async () => ({ uri: "file:///still.jpg", width: 1080, height: 1920 }),
+      }),
+    }),
+  },
+}));
+// The pen is a real gesture, fired through Gesture Handler's test tools.
+jest.mock("react-native-gesture-handler", () => jest.requireActual("react-native-gesture-handler"));
 const mockUpload = jest.fn(async (..._args: unknown[]) => ({ id: "asset-1" }));
 jest.mock("#/features/media/upload", () => ({
   uploadFile: (...args: unknown[]) => mockUpload(...args),
@@ -123,18 +140,20 @@ function serve(handlers: Record<string, (request: never) => unknown>) {
 
 const show = (screenElement: React.ReactNode) =>
   render(
-    <SafeAreaProvider
-      initialMetrics={{
-        frame: { x: 0, y: 0, width: 390, height: 800 },
-        insets: { top: 0, left: 0, right: 0, bottom: 0 },
-      }}
-    >
-      <QueryClientProvider
-        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+    <GestureHandlerRootView>
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 390, height: 800 },
+          insets: { top: 0, left: 0, right: 0, bottom: 0 },
+        }}
       >
-        {screenElement}
-      </QueryClientProvider>
-    </SafeAreaProvider>,
+        <QueryClientProvider
+          client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          {screenElement}
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>,
   );
 
 beforeEach(() => {
@@ -385,6 +404,59 @@ describe("the 2-second vlog", () => {
     expect(mockUpload.mock.calls[0]?.[1]).toBe(28);
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     expect(said).toHaveBeenCalledWith("Vlogをのせたよ！");
+  });
+
+  it("posts a clip with a filter and a drawing, and sends it again when they change", async () => {
+    let refused = true;
+    serve({
+      postVlog: () => {
+        if (refused) throw new ConnectError("no", Code.Unavailable);
+        return { vlog: vlog("new", { mine: true }) };
+      },
+    });
+    await show(<VlogCaptureScreen />);
+    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    await fireEvent(await screen.findByTestId("vlog-canvas"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 400 } },
+    });
+    expect(screen.queryByTestId("vlog-filtered")).toBeNull();
+    await fireEvent.press(screen.getByTestId("vlog-filter-mono"));
+    expect(await screen.findByTestId("vlog-filtered")).toBeOnTheScreen();
+
+    const draw = () =>
+      act(() =>
+        fireGestureHandler(getByGestureTestId("vlog-pen"), [
+          { state: State.BEGAN, x: 150, y: 200 },
+          { state: State.ACTIVE, x: 150, y: 200 },
+          { state: State.ACTIVE, x: 300, y: 200 },
+          { state: State.END, x: 300, y: 200 },
+        ]),
+      );
+    await fireEvent.press(screen.getByTestId("vlog-ink-ff4d8d"));
+    await draw();
+    await draw();
+    expect(screen.getAllByTestId("vlog-stroke")).toHaveLength(2);
+    await fireEvent.press(screen.getByTestId("vlog-undo"));
+
+    const uploads = mockUpload.mock.calls.length;
+    await fireEvent.press(screen.getByTestId("vlog-post"));
+    await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(uploads + 1));
+    expect(mockUpload.mock.lastCall?.[2]).toMatchObject({
+      uri: "file:///clip.mp4",
+      look: {
+        colors: videoLook({ filter: "mono", strokes: [] })?.colors,
+        strokes: [{ color: "#ff4d8d", points: [0.5, 0.5, 1, 0.5] }],
+      },
+    });
+
+    // What is up was made with the look it had then.
+    refused = false;
+    await waitFor(() => expect(screen.getByTestId("vlog-undo")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("vlog-undo"));
+    await fireEvent.press(screen.getByTestId("vlog-filter-none"));
+    await fireEvent.press(screen.getByTestId("vlog-post"));
+    await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(uploads + 2));
+    expect(mockUpload.mock.lastCall?.[2]).toMatchObject({ look: undefined });
   });
 
   it("keeps the clip and says why when the server refuses it", async () => {
