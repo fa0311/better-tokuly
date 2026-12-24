@@ -22,6 +22,7 @@ that `live` and `shorts` build on.
   what the check finds before the time comes withholds the video like a published one. Taking a video back to a draft
   is a [narrowing](media.md#narrowed-assets): its files, thumbnail and subtitles, and the file replaced a moment ago,
   leave the addresses everyone had. Every change of status or visibility goes through `videos::show_uploads_in`.
+- A schedule its owner cancels or puts off counts up to the last moment: the scheduler looks again under the lock.
 - **A draft may have no title**; publishing or scheduling it needs one (`TITLE_INVALID`). The name of the file is
   never taken as the title: a client may offer one a person wrote (`titleFromFile` in `packages/core`).
 - **Uploading in the clients** (`packages/core/src/video/upload.ts`): the file goes up as soon as it is picked and its
@@ -207,7 +208,7 @@ Consumed (durable consumer `video`, every handler idempotent):
   falls back to the poster; channel art is cleared (forced deletions only,
   holds prevent the rest).
 - `media.asset.put_away` — when the video is only for chosen people now, or a draft again, its subtitles get [new
-  addresses](media.md#narrowed-assets) like its file.
+  addresses](media.md#narrowed-assets) like its file, also when a new file has just taken that one's place.
 - `identity.user.deleted` — channels with all content, playlists,
   subscriptions, ratings, history, settings, "not interested" marks and party
   seats go; hosting is handed over or the party ends.

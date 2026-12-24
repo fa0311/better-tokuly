@@ -321,8 +321,9 @@ pub(crate) struct MovedFiles {
 /// The files of the video have left their public addresses. When that is because only chosen people see it
 /// from now on, its subtitles get addresses nobody was given, too, and the ones they had stop answering.
 pub(crate) async fn follow_file(core: &Core, asset_id: Uuid) -> AppResult<()> {
+    // The one it played until a moment ago as well: a new file may have taken its place while it was moved.
     let narrowed: Vec<(Uuid, i32, i32)> =
-        sqlx::query_as("SELECT id, status, visibility FROM videos WHERE asset_id = $1")
+        sqlx::query_as("SELECT id, status, visibility FROM videos WHERE asset_id = $1 OR retired_asset_id = $1")
             .bind(asset_id)
             .fetch_all(&core.db)
             .await?;
