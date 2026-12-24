@@ -483,7 +483,8 @@ export function LivePlayer({
             className="h-1.5 w-full cursor-pointer accent-[var(--live)]"
           />
         )}
-        <div className="flex items-center gap-1">
+        {/* In a narrow frame (an embed) what the player does without goes first, so that the rest stays in the picture. */}
+        <div className="@container flex items-center gap-1">
           <ControlButton label={paused ? t("player.play") : t("player.pause")} onClick={toggle}>
             {paused ? (
               <Play className="size-5 fill-current" />
@@ -501,6 +502,7 @@ export function LivePlayer({
             <ControlButton
               label={t("player.back10")}
               onClick={() => rewindTo(Math.min(dvrSeconds, behind() + 10))}
+              className="@max-[20.5rem]:hidden"
             >
               <Rewind className="size-5" />
             </ControlButton>
@@ -508,7 +510,7 @@ export function LivePlayer({
           {atLive ? (
             <span className="ml-1 flex h-7 items-center gap-1.5 rounded-full bg-live px-2.5 text-xs font-black tracking-wide">
               <Radio className="size-3.5" />
-              {t("player.live")}
+              <span className="@max-[13rem]:sr-only">{t("player.live")}</span>
             </span>
           ) : (
             <button
@@ -517,7 +519,7 @@ export function LivePlayer({
               className="pressable ml-1 flex h-7 items-center gap-1.5 rounded-full bg-white px-2.5 text-xs font-black text-[#17122b]"
             >
               <Radio className="size-3.5" />
-              {t("player.jumpToLive")}
+              <span className="@max-[18rem]:sr-only">{t("player.jumpToLive")}</span>
             </button>
           )}
           <span
@@ -537,7 +539,7 @@ export function LivePlayer({
                   type="button"
                   aria-label={videoText("player.settings")}
                   title={videoText("player.settings")}
-                  className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/20"
+                  className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/20 @max-[18rem]:hidden"
                 >
                   <Settings className="size-5" />
                 </button>
@@ -556,7 +558,7 @@ export function LivePlayer({
               title={t("player.lowLatencyToggle")}
               onClick={() => setTransport(transport === "webrtc" ? "hls" : "webrtc")}
               className={cn(
-                "flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-black whitespace-nowrap",
+                "flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-black whitespace-nowrap @max-[18rem]:hidden",
                 transport === "webrtc" ? "bg-lime text-[#17122b]" : "bg-white/15 hover:bg-white/25",
               )}
             >
@@ -579,10 +581,12 @@ export function LivePlayer({
 function ControlButton({
   label,
   onClick,
+  className,
   children,
 }: {
   label: string;
   onClick(): void;
+  className?: string;
   children: ReactNode;
 }) {
   return (
@@ -591,7 +595,10 @@ function ControlButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/20"
+      className={cn(
+        "grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/20",
+        className,
+      )}
     >
       {children}
     </button>

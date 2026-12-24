@@ -439,6 +439,44 @@ test("a stream in a frame says when it starts, plays while it is on air, and say
     await playButton(frame).click();
     await plays(frame);
     await shot(viewer, "live-playing");
+
+    // Without the low delay the stream has qualities to choose from; they come a moment after the encoder.
+    const player = frame.getByTestId("live-player");
+    const settings = player.getByRole("button", { name: "設定" });
+    await expect(async () => {
+      await viewer.reload();
+      await playButton(frame).click();
+      // Chrome may give the press to the page around a frame it has not drawn yet: then once more.
+      await player.hover({ timeout: 5000 });
+      await player
+        .getByRole("button", { name: /低遅延モード/, pressed: true })
+        .click({ timeout: 5000 });
+      await expect(settings).toBeVisible();
+    }).toPass({ timeout: 90_000 });
+    // Every control that shows stays in the picture, also in a small frame.
+    for (const [width, height] of [
+      [200, 113],
+      [280, 158],
+      [320, 180],
+    ] as const) {
+      await viewer.locator("iframe").evaluate(
+        (element: HTMLIFrameElement, size) => {
+          element.width = String(size.width);
+          element.height = String(size.height);
+        },
+        { width, height },
+      );
+      await player.hover();
+      await expect(player.getByRole("button", { name: "全画面" })).toBeInViewport({ ratio: 1 });
+      for (const button of await player.getByRole("button").filter({ visible: true }).all())
+        await expect(button).toBeInViewport({ ratio: 1 });
+      await shot(viewer, `live-${width}`);
+    }
+    await settings.click();
+    await frame.getByRole("menuitem", { name: "画質" }).click();
+    await shot(viewer, "live-small-quality");
+    await frame.getByRole("menuitemradio", { name: "240p" }).click();
+    await expect(player).toHaveAttribute("data-quality", "240");
     await expect(async () => {
       const { summary } = await getStream(request, stream.id, me);
       check(Number((summary as { viewerCount?: string }).viewerCount ?? 0)).toBeGreaterThan(0);
