@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { errorReason, type live, toMillis } from "@tokuly/api";
+import { type live, toMillis } from "@tokuly/api";
+import { liveQueries } from "@tokuly/core/live";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
@@ -7,7 +8,7 @@ import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { accountTimeZone } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
-import { analyticsClient, liveKeys } from "../api";
+import { analyticsClient } from "../api";
 import { formatCount, formatMoment } from "../parts";
 import { clock } from "../player/live-player";
 import { Section, Stat } from "./shared";
@@ -70,18 +71,7 @@ export function ViewerChart({ samples, label }: { samples: live.ViewerSample[]; 
 /** `/studio/live/<id>/analytics`: how a stream of the caller went. */
 export function StreamAnalyticsScreen({ streamId }: { streamId: string }) {
   const { t, i18n } = useTranslation("live");
-  const query = useQuery({
-    queryKey: liveKeys.analytics(streamId),
-    queryFn: async () => {
-      try {
-        return (await analyticsClient().getStreamAnalytics({ streamId })).analytics ?? null;
-      } catch (error) {
-        const reason = errorReason(error);
-        if (reason === "ANALYTICS_UNAVAILABLE" || reason === "STREAM_NOT_FOUND") return null;
-        throw error;
-      }
-    },
-  });
+  const query = useQuery(liveQueries.analytics(analyticsClient, streamId));
   const analytics = query.data;
   const report = analytics?.report;
   const count = (value: bigint | number) => formatCount(value, i18n.language);

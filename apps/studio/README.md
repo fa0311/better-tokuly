@@ -51,7 +51,7 @@ back in.
 ```
 src/features/server/      choosing the server
 src/features/session/     device login, the sign-in screen
-src/features/streams/     the channel's streams, creating and editing one, the stream key and ingest, publishing, raids, reports
+src/features/streams/     the channel's streams, creating and editing one, the stream key and ingest, publishing, raids, how the streams went
 src/features/chat/        the chat of a stream, its settings, the stamp picker, and the realtime room it lives in
 src/features/moderation/  restrictions and the moderation view
 src/features/audience/    viewers and gifts

@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { live, toMillis } from "@tokuly/api";
+import { liveQueries } from "@tokuly/core/live";
 import { BarChart3, Gift, Layers, Plus, Scissors, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Held } from "#/components/ui/held";
@@ -14,7 +15,7 @@ import { StudioPage } from "#/features/creator-studio/studio-page";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { analyticsClient, liveKeys, nextCursor, streamClient, useModeratedChannels } from "../api";
+import { analyticsClient, streamClient, useModeratedChannels } from "../api";
 import { ClipGrid } from "../clips/clip-list";
 import { visibilityOf } from "../labels";
 import { Countdown, formatCount, formatMoment, StreamPicture } from "../parts";
@@ -99,13 +100,7 @@ function StudioStreamRow({ stream }: { stream: live.StreamSummary }) {
 
 function ChannelStreams({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
-  const query = useInfiniteQuery({
-    queryKey: liveKeys.channelStreams(channelId, StreamStatus.UNSPECIFIED),
-    queryFn: ({ pageParam }) =>
-      streamClient().listChannelStreams({ channelId, page: { cursor: pageParam, limit: 30 } }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-  });
+  const query = useInfiniteQuery(liveQueries.channelStreams(streamClient, channelId));
   const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
   if (query.isPending)
     return (
@@ -149,13 +144,7 @@ function ChannelStreams({ channelId }: { channelId: string }) {
 /** The streams of a channel that went on air, with their headline numbers. */
 function Reports({ channelId }: { channelId: string }) {
   const { t, i18n } = useTranslation("live");
-  const query = useInfiniteQuery({
-    queryKey: liveKeys.reports(channelId),
-    queryFn: ({ pageParam }) =>
-      analyticsClient().listStreamReports({ channelId, page: { cursor: pageParam, limit: 20 } }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-  });
+  const query = useInfiniteQuery(liveQueries.reports(analyticsClient, channelId));
   const reports = query.data?.pages.flatMap((page) => page.reports) ?? [];
   if (query.isLoading) return <Held />;
   if (reports.length === 0) return null;

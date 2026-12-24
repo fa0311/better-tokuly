@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { errorReason, type live, toMillis } from "@tokuly/api";
-import { liveKeys } from "@tokuly/core/live";
+import { type live, toMillis } from "@tokuly/api";
+import { liveQueries } from "@tokuly/core/live";
 import { formatClock, formatCount } from "@tokuly/core/video";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,18 +14,7 @@ import { analyticsClient } from "#/lib/api";
  */
 export function ReportPanel({ streamId }: { streamId: string }) {
   const { t, i18n } = useTranslation("live");
-  const query = useQuery({
-    queryKey: liveKeys.analytics(streamId),
-    queryFn: async ({ signal }) => {
-      try {
-        return (await analyticsClient().getStreamAnalytics({ streamId }, { signal })).analytics;
-      } catch (error) {
-        // The numbers live in the analytics store; when it cannot answer, there is nothing to show yet.
-        if (errorReason(error) === "ANALYTICS_UNAVAILABLE") return null;
-        throw error;
-      }
-    },
-  });
+  const query = useQuery(liveQueries.analytics(analyticsClient, streamId));
   const analytics = query.data;
   const report = analytics?.report;
   const count = (value: bigint | number) => formatCount(i18n.language, value);
