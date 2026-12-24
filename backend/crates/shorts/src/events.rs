@@ -10,9 +10,11 @@
 //! | `shorts.short.deleted` | [`ShortEvent`] | a short is gone (owner, channel or account deletion, takedown, deleted upload) |
 //! | `shorts.short.visibility_changed` | [`ShortVisibilityChanged`] | a published short got another audience, or its owner locked or unlocked their account |
 //! | `shorts.short.viewed` | [`ShortViewed`] | a signed-in non-owner viewer's view counted |
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
-    jobs::{JobKind, Kind},
+    jobs::{JobKind, Kind, Retries},
     prelude::*,
 };
 
@@ -217,7 +219,19 @@ impl Kind for Reindex {
     }
 }
 
-pub const JOB_COVER: JobKind = JobKind::media("shorts.cover");
+/// Cuts the frame a creator chose as the cover of a short.
+pub struct Cover;
+
+impl Kind for Cover {
+    type Payload = CoverJob;
+    const KIND: JobKind = JobKind::media("shorts.cover");
+    const RETRIES: Retries = Retries { tries: 4, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &CoverJob) -> Option<String> {
+        Some(job.short_id.to_string())
+    }
+}
 
 /// Our view of `live.clip.deleted`: a clip is gone.
 #[derive(Debug, Clone, Deserialize)]

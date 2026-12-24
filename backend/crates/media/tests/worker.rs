@@ -1,4 +1,4 @@
-//! The real asynchronous path: `CompleteUpload` queues a job on JetStream
+//! The real asynchronous path: `CompleteUpload` queues a job
 //! and the processes of the media role pick it up, never those of the worker role. (The other test
 //! files run jobs in place so that they do not depend on worker timing;
 //! this file is on its own so its workers only ever see its own jobs.)
@@ -8,8 +8,8 @@ mod support;
 use std::time::Duration;
 
 use support::*;
-use tokuly_core::{job_coverage, settings::Process};
-use tokuly_media::{JOB_PROCESS, JOB_TRANSCODE};
+use tokuly_core::{job_coverage, jobs::Kind as _, settings::Process};
+use tokuly_media::{ProcessAsset, TranscodeTurn};
 use tokuly_proto::media::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -38,7 +38,7 @@ async fn queued_jobs_are_processed_by_the_media_role_and_left_alone_by_the_worke
         assert_eq!(now.status, AssetStatus::ASSET_STATUS_PROCESSING, "{} waits", asset.file_name);
     }
     let missing = job_coverage::unserved(&h.app.core).await.unwrap();
-    for kind in [JOB_PROCESS, JOB_TRANSCODE] {
+    for kind in [ProcessAsset::KIND, TranscodeTurn::KIND] {
         let unserved = missing.iter().find(|u| u.job == kind.name()).expect("a kind nobody does is found");
         assert_eq!((unserved.role, unserved.waiting), (Some("media"), 1), "{}", kind.name());
     }

@@ -13,7 +13,6 @@ use tokuly_proto::{
 use crate::{
     Media,
     assets::{self, AssetRow},
-    lifecycle::ProcessJob,
     store,
 };
 
@@ -157,7 +156,7 @@ pub async fn set_video_step(core: &Core, asset_id: Uuid, status: AssetStatus) ->
 /// Runs the next step of an asset's processing, as one job would: of a short
 /// video the first makes it PLAYABLE, the second READY.
 pub async fn process_step(media: &Media, asset_id: Uuid) -> AppResult<()> {
-    media.run_job(ProcessJob { asset_id }).await
+    media.process_unclaimed(asset_id).await.map(drop)
 }
 
 /// Claims the next video the transcoder would take, the way a
@@ -170,5 +169,8 @@ pub async fn claim_next_transcode(core: &Core, per_account: i64, long_at_once: i
 
 /// Gives a claim taken with [`claim_next_transcode`] back.
 pub async fn release_claim(core: &Core, asset_id: Uuid) -> AppResult<()> {
-    crate::lifecycle::release(core, asset_id).await
+    match assets::load(core, asset_id).await? {
+        Some(claimed) => crate::lifecycle::release(core, &claimed).await,
+        None => Ok(()),
+    }
 }

@@ -18,7 +18,11 @@ use std::{collections::HashMap, time::Duration};
 
 use chrono::Duration as Span;
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{outbound, prelude::*};
+use tokuly_core::{
+    jobs::{self, EnqueueOptions},
+    outbound,
+    prelude::*,
+};
 use tokuly_proto::common::SubjectType;
 use url::Url;
 
@@ -31,7 +35,7 @@ use super::{
 };
 use crate::{
     Feed,
-    events::{FETCH_JOB, FetchSourceJob},
+    events::{FetchSource, FetchSourceJob},
 };
 
 /// Sources claimed by one scheduler pass.
@@ -41,6 +45,12 @@ const MAX_BACKOFF: Duration = Duration::from_secs(24 * 3600);
 /// `last_seen_at` of an article still in its feed is refreshed this often.
 pub(crate) const SEEN_REFRESH_HOURS: i64 = 12;
 const MAX_ERROR_CHARS: usize = 500;
+
+/// Queues a fetch of each of these sources, in the transaction that makes it due.
+pub(crate) async fn enqueue_fetches(tx: &mut Transaction<'_, Postgres>, source_ids: &[Uuid]) -> AppResult<()> {
+    let fetches: Vec<FetchSourceJob> = source_ids.iter().map(|&source_id| FetchSourceJob { source_id }).collect();
+    jobs::enqueue_all(tx, FetchSource, &fetches, EnqueueOptions::default()).await
+}
 
 /// What one fetch of a source came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,18 +85,11 @@ struct ExistingArticle {
 }
 
 impl Feed {
-    /// Queues a fetch of one source. Best effort: a source that could not be
-    /// queued is still picked up by the scheduler when it is due.
-    pub(crate) async fn enqueue_fetch(&self, source_id: Uuid) {
-        if let Err(error) = self.core.jobs.enqueue(FETCH_JOB, &FetchSourceJob { source_id }).await {
-            tracing::warn!(source = %source_id, %error, "could not queue a news fetch");
-        }
-    }
-
     /// Claims the sources that are due and queues a fetch for each. Safe to
     /// run on several workers at once. Returns how many were queued.
     pub async fn enqueue_due_fetches(&self) -> AppResult<usize> {
-        // The claim pushes `next_fetch_at` forward, so a lost job only costs one interval.
+        // The claim pushes `next_fetch_at` forward, so a fetch that is given up on only costs one interval.
+        let mut tx = self.core.db.begin().await?;
         let due: Vec<Uuid> = sqlx::query_scalar(
             "UPDATE news_sources SET next_fetch_at = now() + make_interval(secs => $1)
              WHERE id IN (
@@ -97,11 +100,10 @@ impl Feed {
         )
         .bind(self.cfg.news_fetch_interval_seconds as f64)
         .bind(SCHEDULER_BATCH)
-        .fetch_all(&self.core.db)
+        .fetch_all(&mut *tx)
         .await?;
-        for source_id in &due {
-            self.enqueue_fetch(*source_id).await;
-        }
+        enqueue_fetches(&mut tx, &due).await?;
+        tx.commit().await?;
         Ok(due.len())
     }
 

@@ -3,13 +3,16 @@
 //! once it is there.
 use std::time::Duration;
 
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    jobs::{self, EnqueueOptions},
+    prelude::*,
+};
 use tokuly_proto::chat as pb;
 
 use crate::{
     Chat, access,
     model::{MSG, MessageRow},
-    send::{JOB_LINK_PREVIEW, LinkPreviewJob},
+    send::{LinkPreview, LinkPreviewJob},
 };
 
 /// Link previews one user's messages may trigger per minute; links beyond
@@ -66,9 +69,8 @@ impl Chat {
         Ok(())
     }
 
-    /// Queues the preview job again for links that were never looked up (a
-    /// job lost with a crashed worker), and gives up on those older than a
-    /// day. Returns how many jobs were queued.
+    /// Queues the preview job again for links whose lookup failed as often as
+    /// a job is tried, and gives up on those older than a day. Returns how many jobs were queued.
     pub async fn sweep_link_previews(&self) -> AppResult<usize> {
         let core = &self.core;
         sqlx::query(
@@ -84,11 +86,11 @@ impl Chat {
         )
         .fetch_all(&core.db)
         .await?;
-        for message_id in &pending {
-            core.jobs
-                .enqueue_unique(JOB_LINK_PREVIEW, &message_id.to_string(), &LinkPreviewJob { message_id: *message_id })
-                .await?;
-        }
-        Ok(pending.len())
+        let lookups: Vec<LinkPreviewJob> =
+            pending.into_iter().map(|message_id| LinkPreviewJob { message_id }).collect();
+        let mut tx = core.db.begin().await?;
+        jobs::enqueue_all(&mut tx, LinkPreview, &lookups, EnqueueOptions::default()).await?;
+        tx.commit().await?;
+        Ok(lookups.len())
     }
 }

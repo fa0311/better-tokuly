@@ -71,9 +71,7 @@ pub async fn create_asset_from_file(
         lifecycle::delete(core, asset_id, None).await?;
         return Err(error);
     }
-    let row = lifecycle::mark_uploaded(core, asset_id, kind, &sniffed.content_type, None)
+    lifecycle::mark_uploaded(core, asset_id, kind, &sniffed.content_type, None, false)
         .await?
-        .or_not_found("ASSET_NOT_FOUND", "asset not found")?;
-    lifecycle::enqueue(core, &row).await?;
-    Ok(row)
+        .or_not_found("ASSET_NOT_FOUND", "asset not found")
 }

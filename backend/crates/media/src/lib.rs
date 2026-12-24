@@ -35,7 +35,7 @@ use connectrpc::ErrorCode;
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions},
     export::DataExporter,
-    jobs::{JobKind, JobOptions, Kind, Schedule, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
     model_calls::ModelHandle,
     prelude::*,
 };
@@ -65,7 +65,7 @@ mod weights;
 pub use config::{MediaConfig, VideoEncoder};
 pub use ingest::create_asset_from_file;
 pub use janitor::Sweep;
-pub use lifecycle::{JOB_PROCESS, JOB_TRANSCODE, ProcessJob};
+pub use lifecycle::{ProcessAsset, ProcessJob, TranscodeTurn};
 pub use link_preview::link_preview;
 pub use process::{
     ProcessError, ProcessResult,
@@ -257,15 +257,17 @@ impl Media {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     fn register_jobs(&self) {
         let media = self.clone();
-        self.core.jobs.handle(JOB_PROCESS, job_options(self.cfg.image_concurrency), move |job: ProcessJob| {
+        // Again after success, or twice at once: one run has the asset (`lifecycle::begin_attempt`).
+        self.core.jobs.serve(ProcessAsset, serve_options(self.cfg.image_concurrency), move |job: ProcessJob| {
             let media = media.clone();
             async move { media.run_job(job).await }
         });
 
         let media = self.clone();
-        self.core.jobs.handle(JOB_TRANSCODE, job_options(self.cfg.video_concurrency), move |job: ProcessJob| {
+        // The same; a turn too many finds no video to transcode.
+        self.core.jobs.serve(TranscodeTurn, serve_options(self.cfg.video_concurrency), move |_: ProcessJob| {
             let media = media.clone();
-            async move { media.run_transcode_turn(job).await.map(drop) }
+            async move { media.run_transcode_turn().await.map(drop) }
         });
 
         let media = self.clone();
@@ -293,7 +295,10 @@ impl Media {
     /// decision about it. Public so tests can feed events directly.
     pub async fn on_hold_event(&self, event: core_events::Event) -> AppResult<()> {
         if event.topic == events::ASSET_HOLD_CHANGED {
-            return screening::placement::place(&self.core, event.data::<events::AssetRef>()?.asset_id).await;
+            let asset_id = event.data::<events::AssetRef>()?.asset_id;
+            screening::placement::place(&self.core, asset_id).await?;
+            // Given back before its second step was done: that is made now.
+            return lifecycle::enqueue_rest(&self.core, asset_id).await;
         }
         let decided: events::Decided = event.data()?;
         if decided.subject_type != SubjectType::SUBJECT_TYPE_UPLOAD as i32 {
@@ -366,9 +371,9 @@ impl Media {
     /// (or waits for its screening). Meant for tests and tooling; a
     /// queued job for the same asset later finds nothing left to do.
     pub async fn process_now(&self, asset_id: Uuid) -> AppResult<()> {
-        self.run_job(ProcessJob { asset_id }).await?;
+        self.process_unclaimed(asset_id).await?;
         // Nothing to do unless that was the first step of two.
-        self.run_job(ProcessJob { asset_id }).await
+        self.process_unclaimed(asset_id).await.map(drop)
     }
 
     /// Takes one turn on the transcoder right here, the way a
@@ -377,17 +382,14 @@ impl Media {
     /// `TOKULY_MEDIA_TRANSCODES_PER_ACCOUNT`) and returns its ID, or `None`
     /// when no video may start. Meant for tests and tooling.
     pub async fn transcode_next(&self) -> AppResult<Option<Uuid>> {
-        self.run_transcode_turn(ProcessJob { asset_id: Uuid::nil() }).await
+        self.run_transcode_turn().await
     }
 }
 
-fn job_options(concurrency: usize) -> JobOptions {
-    JobOptions {
-        concurrency: concurrency.max(1),
-        lease: Duration::from_secs(lifecycle::JOB_LEASE_SECONDS),
-        // Attempts are counted on the asset; leave room for duplicates.
-        max_deliver: i64::from(lifecycle::MAX_ATTEMPTS) + 2,
-    }
+/// How the jobs that run ffmpeg are done. A film takes many hours, and each run
+/// of ffmpeg has a limit that goes by its length: this one is only a last resort.
+fn serve_options(concurrency: usize) -> ServeOptions {
+    ServeOptions { concurrency: concurrency.max(1), time_limit: Duration::from_secs(7 * 24 * 3600) }
 }
 
 /// The media section of a personal data export: what the user uploaded.

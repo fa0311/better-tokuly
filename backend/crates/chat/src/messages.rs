@@ -18,7 +18,7 @@ use crate::{
     events::{MESSAGE_DELETED, MessageDeleted},
     model::{ConversationRow, MSG, MentionRef, MessageRow, msg, removed, request, role},
     render::View,
-    send::{Draft, JOB_LINK_PREVIEW, LinkPreviewJob, message_holder},
+    send::{Draft, message_holder, queue_link_preview},
     subjects,
 };
 
@@ -342,15 +342,9 @@ impl Chat {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(message_not_found)?;
+        queue_link_preview(&mut tx, &updated).await?;
         tx.commit().await?;
         self.push_message_updated(&updated, pb::MessageUpdateReason::MESSAGE_UPDATE_REASON_EDITED).await;
-        if updated.link_url.is_some() && updated.link_checked_at.is_none() {
-            let job = LinkPreviewJob { message_id };
-            // Edits of one message may each need a fetch: no deduplication by message.
-            if let Err(e) = self.core.jobs.enqueue(JOB_LINK_PREVIEW, &job).await {
-                tracing::warn!(%message_id, error = %e, "link preview job could not be queued");
-            }
-        }
         Ok((access, updated))
     }
 

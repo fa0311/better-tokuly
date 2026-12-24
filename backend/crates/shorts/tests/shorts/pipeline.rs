@@ -7,7 +7,7 @@ use crate::common;
 use std::path::{Path, PathBuf};
 
 use common::*;
-use tokuly_core::storage::Bucket;
+use tokuly_core::{jobs::Kind as _, storage::Bucket};
 use tokuly_media::assets;
 use tokuly_proto::{
     common::Visibility,
@@ -17,7 +17,7 @@ use tokuly_proto::{
     },
     shorts::*,
 };
-use tokuly_shorts::events::CoverJob;
+use tokuly_shorts::events::{Cover, CoverJob};
 use tokuly_testkit::TestUser;
 
 /// A short H.264 + AAC test pattern of the given frame size.
@@ -121,6 +121,7 @@ async fn an_upload_becomes_a_short_with_the_cover_frame_its_creator_chose() {
 
     // The cover job: the frame at 1.5 s becomes an image asset of the owner.
     let job = CoverJob { short_id: id(&draft.id), offset_ms: 1500 };
+    assert!(ctx.app.job_waits(Cover::KIND, &draft.id).await, "queued as the short goes out");
     ctx.shorts.cut_cover(job.clone()).await.unwrap();
     let frame = ctx.row(&draft.id).await.cover_pending_asset_id.expect("a frame waiting to be processed");
     let frame_asset = assets::find(&ctx.app.core, frame).await.unwrap().expect("the frame asset");

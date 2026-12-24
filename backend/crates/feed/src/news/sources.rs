@@ -19,6 +19,7 @@ use url::Url;
 use super::{
     articles::{ArticleRow, SEARCH_KIND, article_columns, picture},
     parse::MAX_URL_LEN,
+    refresh::enqueue_fetches,
     tagging::normalize_tag,
 };
 use crate::Feed;
@@ -345,11 +346,11 @@ impl NewsAdminService for Feed {
             let Some(source) = self.insert_source(&mut tx, &new).await? else {
                 bail!(already_exists, "NEWS_SOURCE_EXISTS", "this feed is already a news source");
             };
+            if source.enabled {
+                enqueue_fetches(&mut tx, &[source.id]).await?;
+            }
             tx.commit().await?;
 
-            if source.enabled {
-                self.enqueue_fetch(source.id).await;
-            }
             let created = source.to_managed(&self.core, 0, &self.configured_feeds());
             ok(CreateNewsSourceResponse { source: created.into(), ..Default::default() })
         })
@@ -432,11 +433,11 @@ impl NewsAdminService for Feed {
             if enabled != before.enabled {
                 self.reindex_source(&mut tx, source_id, enabled).await?;
             }
+            if fetch_now {
+                enqueue_fetches(&mut tx, &[source_id]).await?;
+            }
             tx.commit().await?;
 
-            if fetch_now {
-                self.enqueue_fetch(source_id).await;
-            }
             ok(UpdateNewsSourceResponse { source: self.managed_source(source_id).await?.into(), ..Default::default() })
         })
         .await
@@ -506,14 +507,14 @@ impl NewsAdminService for Feed {
                         .await?
                 }
             };
-            // Due now, so the scheduler picks them up even if a queued job is lost.
+            // Due now too, for the scheduler to pick up those that are being fetched already.
+            let mut tx = self.core.db.begin().await?;
             sqlx::query("UPDATE news_sources SET next_fetch_at = now() WHERE id = ANY($1)")
                 .bind(&source_ids)
-                .execute(&self.core.db)
+                .execute(&mut *tx)
                 .await?;
-            for source_id in &source_ids {
-                self.enqueue_fetch(*source_id).await;
-            }
+            enqueue_fetches(&mut tx, &source_ids).await?;
+            tx.commit().await?;
             ok(RefreshNewsSourcesResponse { queued_count: source_ids.len() as i32, ..Default::default() })
         })
         .await

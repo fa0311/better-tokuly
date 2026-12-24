@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::{
     events as core_events,
     ids::{Ref, Refs},
+    jobs::{self, EnqueueOptions},
     outbound,
     prelude::*,
     text::excerpt,
@@ -49,7 +50,7 @@ use crate::{
     ClipDirectory, Shorts,
     access::{self, PROCESSING, PUBLISHED, ShortFacts, Viewer, WITHDRAWN},
     config::ShortsConfig,
-    events::{ClipDeleted, CoverJob, JOB_COVER, SHORT_CREATED, SHORT_DELETED, ShortEvent},
+    events::{ClipDeleted, Cover, CoverJob, SHORT_CREATED, SHORT_DELETED, ShortEvent},
     hydrate, listing,
     sounds::{self, SoundChoice},
     text,
@@ -1013,10 +1014,10 @@ impl Shorts {
             sounds::drop_own_original_in(&mut tx, short.id).await?;
         }
         let row = listing::after_change_in(&self.core, &mut tx, short.id, true, &context).await?;
-        tx.commit().await?;
         if let (COVER_FRAME, Some(offset_ms)) = (row.cover_kind, row.cover_offset_ms) {
-            self.queue_cover(row.id, offset_ms).await?;
+            queue_cover(&mut tx, row.id, offset_ms).await?;
         }
+        tx.commit().await?;
         Ok(())
     }
 
@@ -1061,15 +1062,10 @@ impl Shorts {
         Ok(())
     }
 
-    pub(crate) async fn queue_cover(&self, short_id: Uuid, offset_ms: i32) -> AppResult<()> {
-        let job = CoverJob { short_id, offset_ms };
-        self.core.jobs.enqueue_unique(JOB_COVER, &format!("{short_id}:{offset_ms}"), &job).await
-    }
-
     /// Catches up what an event should have moved but did not (an event
-    /// consumed before the row existed, a dropped event, a lost job):
-    /// drafts whose asset finished, cover frames that were processed, and
-    /// cover frames that were never cut. Returns how many shorts it touched.
+    /// consumed before the row existed, a dropped event): drafts whose asset
+    /// finished and cover frames that were processed. Queues the cover frames
+    /// again whose job was given up on. Returns how many shorts it touched.
     pub async fn reconcile(&self) -> AppResult<u64> {
         let core = &self.core;
         let mut touched = 0;
@@ -1106,7 +1102,9 @@ impl Shorts {
         .fetch_all(&core.db)
         .await?;
         for (short_id, offset_ms) in uncut {
-            self.queue_cover(short_id, offset_ms).await?;
+            let mut tx = core.db.begin().await?;
+            queue_cover(&mut tx, short_id, offset_ms).await?;
+            tx.commit().await?;
             touched += 1;
         }
         Ok(touched)
@@ -1231,13 +1229,18 @@ impl Shorts {
         }
         let row = listing::after_change_in(&self.core, &mut tx, short.id, false, &context).await?;
         listing::announce_audience_in(&mut tx, &current, &row, &context).await?;
+        if let (Some(CoverPlan::Frame(offset_ms)), true) = (&cover, row.is_published()) {
+            queue_cover(&mut tx, row.id, *offset_ms).await?;
+        }
         tx.commit().await?;
         aftermath.run(core).await;
-        if let (Some(CoverPlan::Frame(offset_ms)), true) = (&cover, row.is_published()) {
-            self.queue_cover(row.id, *offset_ms).await?;
-        }
         Ok(row)
     }
+}
+
+/// Queues the cut of a published short's cover frame, in the transaction that asks for it.
+async fn queue_cover(tx: &mut Tx<'_>, short_id: Uuid, offset_ms: i32) -> AppResult<()> {
+    jobs::enqueue(tx, Cover, &CoverJob { short_id, offset_ms }, EnqueueOptions::default()).await
 }
 
 /// Lets go of the image assets behind a short's current cover: the upload

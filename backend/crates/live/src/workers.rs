@@ -20,7 +20,7 @@ use std::time::Duration;
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
     ids::Ref,
-    jobs::{JobKind, JobOptions, Kind, Schedule, ServeOptions, Tick},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick},
     prelude::*,
 };
 use tokuly_media::events::AssetEvent;
@@ -36,12 +36,12 @@ use tokuly_video::{
 use crate::{
     Live, chat, clips,
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, ArchiveJob, CHANNEL_DELETED,
-        CHANNEL_SUBSCRIBED, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CONTENT_REMOVED, CircleChanged, ClipJob,
-        ContentRemoved, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved, FriendRemoved,
-        GIFT_SENT, GiftSent, JOB_ARCHIVE, JOB_CLIP, OWNER_SUSPENDED, OwnerSuspended, STREAM_ENDED, STREAM_STARTED,
-        StreamEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED,
-        VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
+        ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, Archive, ArchiveJob,
+        CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CONTENT_REMOVED, CircleChanged,
+        ClipJob, ContentRemoved, CutClip, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved,
+        FriendRemoved, GIFT_SENT, GiftSent, OWNER_SUSPENDED, OwnerSuspended, STREAM_ENDED, STREAM_STARTED, StreamEvent,
+        USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED, VIDEO_PUBLISHED,
+        VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
     },
     overlays, search,
     streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, ARCHIVE_PENDING, Aftermath, StreamRow, stream_columns},
@@ -88,16 +88,18 @@ impl Live {
         });
 
         let live = self.clone();
-        // Joining hours of video takes a while; the lease is renewed while it runs.
-        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 4 };
-        self.core.jobs.handle(JOB_ARCHIVE, options, move |job: ArchiveJob| {
+        // Joining and storing hours of video takes a while. Again after success,
+        // or twice at once: one attempt has the stream, which gets one video.
+        let options = ServeOptions { concurrency: 2, time_limit: Duration::from_secs(12 * 3600) };
+        self.core.jobs.serve(Archive, options, move |job: ArchiveJob| {
             let live = live.clone();
             async move { live.archive(job).await }
         });
 
         let live = self.clone();
-        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 3 };
-        self.core.jobs.handle(JOB_CLIP, options, move |job: ClipJob| {
+        // Again after success: a clip that has its upload is not cut again.
+        let options = ServeOptions { concurrency: 2, time_limit: Duration::from_secs(3600) };
+        self.core.jobs.serve(CutClip, options, move |job: ClipJob| {
             let live = live.clone();
             async move { live.cut_clip(job).await }
         });
@@ -242,7 +244,8 @@ impl Live {
         }
     }
 
-    /// A stream is over: its archive job starts.
+    /// A stream is over. Its archive job was queued with that, unless a process
+    /// of the release before ended it: such a one waits for this event.
     async fn on_stream_ended(&self, ended: StreamEvent) -> AppResult<()> {
         let pending: bool =
             sqlx::query_scalar("SELECT COALESCE((SELECT archive_status = $2 FROM live_streams WHERE id = $1), false)")
@@ -251,8 +254,10 @@ impl Live {
                 .fetch_one(&self.core.db)
                 .await?;
         if pending {
+            let mut tx = self.core.db.begin().await?;
             let job = ArchiveJob { stream_id: ended.stream_id };
-            self.core.jobs.enqueue_unique(JOB_ARCHIVE, &ended.stream_id.to_string(), &job).await?;
+            jobs::enqueue(&mut tx, Archive, &job, EnqueueOptions::default()).await?;
+            tx.commit().await?;
         }
         Ok(())
     }

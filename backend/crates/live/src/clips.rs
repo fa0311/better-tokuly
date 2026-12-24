@@ -26,7 +26,14 @@ use std::{
     time::Duration,
 };
 
-use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*, storage::Bucket};
+use tokuly_core::{
+    events as core_events,
+    ids::Ref,
+    jobs::{self, EnqueueOptions},
+    outbound,
+    prelude::*,
+    storage::Bucket,
+};
 use tokuly_media::assets;
 use tokuly_media::ffmpeg::{self, Args};
 use tokuly_proto::{
@@ -45,7 +52,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::{
     Live, access,
-    events::{CLIP_DELETED, CLIP_READY, ClipEvent, ClipJob, JOB_CLIP},
+    events::{CLIP_DELETED, CLIP_READY, ClipEvent, ClipJob, CutClip},
     lifecycle, recordings, search,
     streams::{self, AssetRemoval, StreamRow, Tx},
 };
@@ -805,6 +812,7 @@ impl Live {
         core.cache.rate_limit(&format!("live-clip:{creator_id}"), 20, Duration::from_secs(600)).await?;
 
         let clip_id = new_id();
+        let mut tx = core.db.begin().await?;
         sqlx::query(
             "INSERT INTO live_clips (id, short_id, creator_id, channel_id, owner_id, stream_id, video_id, title, start_seconds, duration_seconds)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
@@ -819,9 +827,10 @@ impl Live {
         .bind(&title)
         .bind(start_seconds)
         .bind(duration_seconds)
-        .execute(&core.db)
+        .execute(&mut *tx)
         .await?;
-        core.jobs.enqueue_unique(JOB_CLIP, &clip_id.to_string(), &ClipJob { clip_id }).await?;
+        jobs::enqueue(&mut tx, CutClip, &ClipJob { clip_id }, EnqueueOptions::default()).await?;
+        tx.commit().await?;
         find_by_id(core, clip_id).await?.ok_or_else(not_found)
     }
 

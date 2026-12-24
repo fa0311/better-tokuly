@@ -351,10 +351,10 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 
 ## Background work
 
-- Job `chat.link_preview` — fetches a message's first link through `tokuly_media::link_preview` and pushes
-  `message_updated`; `chat.links` (every five minutes) re-queues lost lookups.
-- Job `chat.bot_reply` — Tokuly Bot's answer to a message that addresses it; claims the message first so a
-  redelivery answers nothing twice, then posts the answer or a fixed text (limit reached, assistant off, AI failed).
+- Job `chat.link_preview` — queued with the message or its edit; fetches a message's first link through `tokuly_media::link_preview` and pushes
+  `message_updated`; `chat.links` (every five minutes) queues again those that were given up on, for a day.
+- Job `chat.bot_reply` — queued with a message that addresses Tokuly Bot, and answers it; claims the message first so
+  that a job that runs twice answers nothing twice, then posts the answer or a fixed text (limit reached, assistant off, AI failed).
 - Job `chat.notices` — posts `Chat::queue_notices` batches; conversations that are gone are skipped.
 - Job `chat.ringing` — queued with a call that rings, for when its ringing time is up; does nothing for one that was
   answered, declined or is over.

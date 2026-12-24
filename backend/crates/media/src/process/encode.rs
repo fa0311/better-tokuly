@@ -1228,6 +1228,12 @@ mod tests {
         );
         std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // A process another test starts at this moment has the script open, as it was written, until it
+        // runs its own program, and until then the script cannot be run ("text file busy").
+        let busy = |ran: std::io::Result<_>| ran.is_err_and(|e| e.kind() == std::io::ErrorKind::ExecutableFileBusy);
+        while busy(std::process::Command::new(&path).arg("-filters").output()) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let settings = EncodeSettings { encoder, gpu_sessions: 1, ..Default::default() };
         let mut ffmpeg = Ffmpeg::new(path, "ffprobe".into(), 0, settings);
         ffmpeg.encoding.retry_pause = Duration::ZERO;

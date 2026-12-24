@@ -9,8 +9,10 @@
 //! ([`crate::gone::KIND_HIDDEN`]). It uses the outbound requests of
 //! `tokuly_core::outbound` (`notify.requested` for the recap notice,
 //! `search.changed` for news articles).
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
-use tokuly_core::jobs::JobKind;
+use tokuly_core::jobs::{JobKind, Kind, Retries};
 use uuid::Uuid;
 
 pub use tokuly_core::outbound::ACTIVITY_TOPIC;
@@ -76,7 +78,18 @@ pub struct FetchSourceJob {
     pub source_id: Uuid,
 }
 
-/// Name of the job that fetches one news source.
-pub const FETCH_JOB: JobKind = JobKind::worker("feed.news.fetch");
+/// Fetches one news source.
+pub struct FetchSource;
+
+impl Kind for FetchSource {
+    type Payload = FetchSourceJob;
+    const KIND: JobKind = JobKind::worker("feed.news.fetch");
+    const RETRIES: Retries = Retries { tries: 3, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &FetchSourceJob) -> Option<String> {
+        Some(job.source_id.to_string())
+    }
+}
 /// Kind of the "your recap is ready" notification.
 pub const RECAP_READY_KIND: &str = "feed.recap_ready";

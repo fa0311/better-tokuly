@@ -29,7 +29,12 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use tokuly_core::{events as core_events, ids::Ref, prelude::*};
+use tokuly_core::{
+    events as core_events,
+    ids::Ref,
+    jobs::{self, EnqueueOptions},
+    prelude::*,
+};
 use tokuly_media::{
     assets,
     ffmpeg::{self, Args},
@@ -39,7 +44,7 @@ use tokuly_video::videos::{self, NewVideo};
 
 use crate::{
     Live, LiveConfig, clips,
-    events::{ArchiveJob, JOB_ARCHIVE, STREAM_ARCHIVED, StreamArchived},
+    events::{Archive, ArchiveJob, STREAM_ARCHIVED, StreamArchived},
     streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, ARCHIVE_PENDING, ARCHIVE_PROCESSING, ARCHIVE_READY, StreamRow},
 };
 
@@ -48,6 +53,11 @@ const ARCHIVE_TIMEOUT: Duration = Duration::from_secs(4 * 3600);
 /// The last part of a recording reaches the disk about this long after the
 /// encoder stopped.
 const FLUSH_SECONDS: i64 = 3;
+/// How often an attempt says that it is still at it ([`ArchiveClaim`]).
+const ARCHIVE_HEARTBEAT: Duration = Duration::from_secs(20);
+/// An attempt that has not said so for this long is over: its process died or
+/// was stopped. Another may begin.
+const ARCHIVE_CLAIM_SECONDS: i64 = 90;
 /// An archive in PENDING or PROCESSING this long without news is queued again.
 const ARCHIVE_STUCK_MINUTES: i32 = 15;
 /// A clip still PROCESSING after this long has failed.
@@ -158,6 +168,111 @@ pub fn concat_list(segments: &[Segment], durations: &[f64], from: Time, to: Time
     (lines, covered)
 }
 
+/// The hold of one attempt on a stream: `archive_changed_at` as this attempt
+/// last wrote it. Everything an attempt writes to the stream asks for that
+/// value, so one that stood still until its claim lapsed, and wakes up beside
+/// the one that took over, changes nothing and stops.
+struct ArchiveClaim {
+    stream_id: Uuid,
+    since: Time,
+}
+
+/// Why an attempt did not get to its end.
+enum Stopped {
+    /// The stream is not this attempt's any more.
+    Lost,
+    Failed(AppError),
+}
+
+impl From<AppError> for Stopped {
+    fn from(error: AppError) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl From<sqlx::Error> for Stopped {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Failed(error.into())
+    }
+}
+
+impl ArchiveClaim {
+    /// `None` when there is nothing to do, or another attempt is at it.
+    async fn take(core: &Core, stream_id: Uuid) -> AppResult<Option<Self>> {
+        let since: Option<Time> = sqlx::query_scalar(
+            "UPDATE live_streams SET archive_status = $2, archive_error = '', archive_changed_at = now()
+             WHERE id = $1 AND archive_video_id IS NULL AND deleted_at IS NULL
+               AND NOT (archive_status = $2 AND archive_changed_at >= now() - make_interval(secs => $3))
+             RETURNING archive_changed_at",
+        )
+        .bind(stream_id)
+        .bind(ARCHIVE_PROCESSING)
+        .bind(ARCHIVE_CLAIM_SECONDS as f64)
+        .fetch_optional(&core.db)
+        .await?;
+        Ok(since.map(|since| Self { stream_id, since }))
+    }
+
+    async fn renew(&mut self, core: &Core) -> Result<(), Stopped> {
+        let renewed: Option<Time> = sqlx::query_scalar(
+            "UPDATE live_streams SET archive_changed_at = now()
+             WHERE id = $1 AND archive_status = $2 AND archive_changed_at = $3 RETURNING archive_changed_at",
+        )
+        .bind(self.stream_id)
+        .bind(ARCHIVE_PROCESSING)
+        .bind(self.since)
+        .fetch_optional(&core.db)
+        .await?;
+        self.since = renewed.ok_or(Stopped::Lost)?;
+        Ok(())
+    }
+
+    /// Runs `work`, the long part of an attempt, and says all the while that it
+    /// is being done. Stops it when the claim is lost.
+    async fn keep_during<T>(&mut self, core: &Core, work: impl Future<Output = AppResult<T>>) -> Result<T, Stopped> {
+        tokio::pin!(work);
+        loop {
+            tokio::select! {
+                done = &mut work => return Ok(done?),
+                () = tokio::time::sleep(ARCHIVE_HEARTBEAT) => {}
+            }
+            let stream_id = self.stream_id;
+            let renewal = self.renew(core);
+            tokio::pin!(renewal);
+            // The work goes on meanwhile. Should it end first, the renewal is waited for: it changes the row.
+            let (done, renewed) = tokio::select! {
+                renewed = &mut renewal => (None, renewed),
+                done = &mut work => (Some(done), renewal.await),
+            };
+            match renewed {
+                Err(Stopped::Lost) => return Err(Stopped::Lost),
+                Err(Stopped::Failed(error)) => {
+                    tracing::warn!(%stream_id, %error, "could not say that a stream is being archived");
+                }
+                Ok(()) => {}
+            }
+            if let Some(done) = done {
+                return Ok(done?);
+            }
+        }
+    }
+
+    /// Ends the attempt without a video.
+    async fn end(&self, core: &Core, status: i32, why: &str) -> AppResult<bool> {
+        let ended = sqlx::query(
+            "UPDATE live_streams SET archive_status = $3, archive_error = $4, archive_changed_at = now()
+             WHERE id = $1 AND archive_changed_at = $2 AND archive_video_id IS NULL AND deleted_at IS NULL",
+        )
+        .bind(self.stream_id)
+        .bind(self.since)
+        .bind(status)
+        .bind(why)
+        .execute(&core.db)
+        .await?;
+        Ok(ended.rows_affected() == 1)
+    }
+}
+
 impl Live {
     /// Handles one `live.archive` job: turns the recording of an ended
     /// stream into a video on its channel. Safe to run again: it picks up
@@ -174,43 +289,25 @@ impl Live {
         if !stream.is_ended() || !wanted {
             return Ok(());
         }
-        // One attempt at a time per stream, even if the job is delivered twice.
-        let lock = format!("live:archive:{}", stream.id);
-        if !core.cache.set_nx(&lock, "1", ARCHIVE_TIMEOUT).await? {
-            return Ok(());
-        }
-        // The stream was read before the lock: an attempt that finished in between, or a deletion,
-        // leaves nothing to do.
-        let begun = sqlx::query(
-            "UPDATE live_streams SET archive_status = $2, archive_error = '', archive_changed_at = now()
-             WHERE id = $1 AND archive_video_id IS NULL AND deleted_at IS NULL",
-        )
-        .bind(stream.id)
-        .bind(ARCHIVE_PROCESSING)
-        .execute(&core.db)
-        .await?
-        .rows_affected()
-            == 1;
-        if !begun {
-            core.cache.del(&lock).await?;
-            return Ok(());
-        }
-        let result = self.run_archive(&stream).await;
-        if let Err(error) = &result {
-            tracing::error!(stream_id = %stream.id, %error, "archiving a stream failed");
-            let message: String = error.to_string().chars().take(500).collect();
-            // Not once the video exists: the job is delivered again and finishes it.
-            sqlx::query(
-                "UPDATE live_streams SET archive_status = $2, archive_error = $3, archive_changed_at = now()
-                 WHERE id = $1 AND archive_video_id IS NULL AND deleted_at IS NULL",
-            )
-            .bind(stream.id)
-            .bind(ARCHIVE_FAILED)
-            .bind(message)
-            .execute(&core.db)
-            .await?;
-        }
-        core.cache.del(&lock).await?;
+        // One attempt at a time per stream, even if the job runs twice. An attempt that finished
+        // since the stream was read, or a deletion, leaves nothing to do.
+        let Some(mut claim) = ArchiveClaim::take(core, stream.id).await? else {
+            return self.come_back_to_archive(stream.id).await;
+        };
+        let result = match self.run_archive(&stream, &mut claim).await {
+            Ok(()) => Ok(()),
+            Err(Stopped::Lost) => {
+                tracing::warn!(stream_id = %stream.id, "an attempt to archive a stream stops: it is not its any more");
+                return self.come_back_to_archive(stream.id).await;
+            }
+            Err(Stopped::Failed(error)) => {
+                tracing::error!(stream_id = %stream.id, %error, "archiving a stream failed");
+                let why: String = error.to_string().chars().take(500).collect();
+                // Not once the video exists: the job is tried again and finishes it.
+                claim.end(core, ARCHIVE_FAILED, &why).await?;
+                Err(error)
+            }
+        };
         if let Some(updated) = streams::find_by_id(core, stream.id).await?
             && let Ok(summary) = streams::summary(core, &updated).await
         {
@@ -219,7 +316,55 @@ impl Live {
         result
     }
 
-    async fn run_archive(&self, stream: &StreamRow) -> AppResult<()> {
+    /// For a job that finds another attempt at it: comes back when that one's
+    /// claim has lapsed, in case its process was stopped.
+    async fn come_back_to_archive(&self, stream_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        let lapses: Option<Time> = sqlx::query_scalar(
+            "SELECT archive_changed_at + make_interval(secs => $3) FROM live_streams
+             WHERE id = $1 AND archive_status = $2 AND archive_video_id IS NULL AND deleted_at IS NULL",
+        )
+        .bind(stream_id)
+        .bind(ARCHIVE_PROCESSING)
+        .bind(ARCHIVE_CLAIM_SECONDS as f64)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if lapses.is_some() {
+            jobs::enqueue(&mut tx, Archive, &ArchiveJob { stream_id }, EnqueueOptions { run_at: lapses }).await?;
+            tx.commit().await?;
+        }
+        Ok(())
+    }
+
+    /// Assembles the recording and stores it. `None`: there is none.
+    async fn store_recording(&self, stream: &StreamRow) -> AppResult<Option<Uuid>> {
+        // What an attempt left that did not get to its end goes, also from under one that stood
+        // still and was taken for dead: each writes, and tidies up, in a directory of its own.
+        let of_stream = work_dir(&self.cfg, &stream.id.to_string());
+        remove_work_dir(&of_stream).await;
+        let mine = of_stream.join(new_id().to_string());
+        let stored = async {
+            let Some(file) = self.assemble_recording(stream, &mine).await? else {
+                return Ok(None);
+            };
+            tokuly_media::create_asset_from_file(
+                &self.core,
+                stream.owner_id,
+                AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE,
+                &file,
+                &format!("{}.mp4", stream.short_id),
+            )
+            .await
+            .map(|asset| Some(asset.id))
+        }
+        .await;
+        remove_work_dir(&mine).await;
+        // Fails while another attempt has files there.
+        let _ = tokio::fs::remove_dir(&of_stream).await;
+        stored
+    }
+
+    async fn run_archive(&self, stream: &StreamRow, claim: &mut ArchiveClaim) -> Result<(), Stopped> {
         let core = &self.core;
         // The upload of an earlier attempt is reused.
         let existing = match stream.archive_asset_id {
@@ -229,45 +374,28 @@ impl Live {
         let asset_id = match existing {
             Some(asset_id) => asset_id,
             None => {
-                let work = work_dir(&self.cfg, &stream.id.to_string());
-                let assembled = self.assemble_recording(stream, &work).await;
-                let file = match assembled {
-                    Ok(Some(file)) => file,
-                    Ok(None) => {
-                        // The encoder never sent anything worth keeping.
-                        sqlx::query(
-                            "UPDATE live_streams SET archive_status = $2, archive_error = 'nothing was recorded', archive_changed_at = now()
-                             WHERE id = $1",
-                        )
-                        .bind(stream.id)
-                        .bind(ARCHIVE_NONE)
-                        .execute(&core.db)
-                        .await?;
-                        remove_work_dir(&work).await;
+                let Some(asset_id) = claim.keep_during(core, self.store_recording(stream)).await? else {
+                    // The encoder never sent anything worth keeping.
+                    if claim.end(core, ARCHIVE_NONE, "nothing was recorded").await? {
                         remove(&self.cfg, &stream.short_id).await;
-                        return Ok(());
                     }
-                    Err(error) => {
-                        remove_work_dir(&work).await;
-                        return Err(error);
-                    }
+                    return Ok(());
                 };
-                let stored = tokuly_media::create_asset_from_file(
-                    core,
-                    stream.owner_id,
-                    AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE,
-                    &file,
-                    &format!("{}.mp4", stream.short_id),
+                let kept = sqlx::query(
+                    "UPDATE live_streams SET archive_asset_id = $2 WHERE id = $1 AND archive_changed_at = $3",
                 )
-                .await;
-                remove_work_dir(&work).await;
-                let asset = stored?;
-                sqlx::query("UPDATE live_streams SET archive_asset_id = $2 WHERE id = $1")
-                    .bind(stream.id)
-                    .bind(asset.id)
-                    .execute(&core.db)
-                    .await?;
-                asset.id
+                .bind(stream.id)
+                .bind(asset_id)
+                .bind(claim.since)
+                .execute(&core.db)
+                .await?
+                .rows_affected()
+                    == 1;
+                if !kept {
+                    assets::delete(core, asset_id, None).await?;
+                    return Err(Stopped::Lost);
+                }
+                asset_id
             }
         };
 
@@ -328,9 +456,9 @@ impl Live {
             return Ok(()); // Another attempt was faster.
         }
         // The video was prepared from the row read above. An edit since then (a narrower audience,
-        // say) must not be lost: the job is delivered again and reads it.
+        // say) must not be lost: the job is tried again and reads it.
         if locked.updated_at != stream.updated_at {
-            return Err(AppError::internal(anyhow::anyhow!("the stream was edited while its archive was made")));
+            return Err(AppError::internal(anyhow::anyhow!("the stream was edited while its archive was made")).into());
         }
         let video_id = video.insert_in(core, &mut tx).await?;
         sqlx::query(
@@ -352,7 +480,7 @@ impl Live {
             StreamArchived { stream_id: stream.id, video_id, channel_id: stream.channel_id, owner_id: stream.owner_id };
         core_events::emit(&mut *tx, STREAM_ARCHIVED, Key::of("stream", stream.id), None, &archived).await?;
         tx.commit().await?;
-        self.finish_archive(stream, video_id).await
+        Ok(self.finish_archive(stream, video_id).await?)
     }
 
     /// What is left once the archive video exists. Safe to run again.
@@ -485,20 +613,25 @@ impl Live {
             }
         }
 
-        // Archives whose job was lost.
-        let stuck: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM live_streams
+        // Archives whose job was given up on.
+        let stuck: Vec<(Uuid, Option<Time>)> = sqlx::query_as(
+            "SELECT id, ended_at FROM live_streams
              WHERE archive_status IN (2, 3) AND deleted_at IS NULL AND archive_changed_at < now() - make_interval(mins => $1)",
         )
         .bind(ARCHIVE_STUCK_MINUTES)
         .fetch_all(&core.db)
         .await?;
-        for stream_id in stuck {
-            sqlx::query("UPDATE live_streams SET archive_changed_at = now() WHERE id = $1")
+        for (stream_id, ended_at) in stuck {
+            // As PENDING: it is nobody's any more. Due since the stream ended: one that is only
+            // behind long archives keeps its place.
+            let mut tx = core.db.begin().await?;
+            sqlx::query("UPDATE live_streams SET archive_status = $2, archive_changed_at = now() WHERE id = $1 AND archive_status IN (2, 3)")
                 .bind(stream_id)
-                .execute(&core.db)
+                .bind(ARCHIVE_PENDING)
+                .execute(&mut *tx)
                 .await?;
-            core.jobs.enqueue(JOB_ARCHIVE, &ArchiveJob { stream_id }).await?;
+            jobs::enqueue(&mut tx, Archive, &ArchiveJob { stream_id }, EnqueueOptions { run_at: ended_at }).await?;
+            tx.commit().await?;
             sweep.requeued_archives += 1;
         }
 

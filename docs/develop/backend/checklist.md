@@ -53,7 +53,7 @@ request which items led to a change.
     event arrives twice, or after its row is gone, and expects an order only between events of one key whose
     producers lock the keyed entity ([keys](cross-domain.md#keys-and-order)). A redriven event is late.
 11. **Work that follows a commit.** No job is enqueued outside the transaction that causes it, and no interval
-    loop does periodic domain work: both are [jobs](jobs.md). Kinds still on JetStream move; none is added.
+    loop does periodic domain work: both are [jobs](jobs.md).
 12. **A rule each service has to remember.** A rule that holds for every domain (who may open something to
     everyone, who may reach whom, what an age may see, what a block hides) asked by a call in each service is
     kept only where someone remembered the call, and the service that forgets still compiles and passes its

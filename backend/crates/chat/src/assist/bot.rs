@@ -2,8 +2,8 @@
 //!
 //! The account is a bot without an owner
 //! (`tokuly_identity::bots::service_bot`) under a handle nobody can claim,
-//! `tokuly_bot`. After a message is posted, [`Chat::queue_bot_reply`]
-//! queues job `chat.bot_reply` when the message addresses the bot: any text
+//! `tokuly_bot`. In the transaction that posts a message,
+//! [`Chat::queue_bot_reply`] queues job `chat.bot_reply` when it addresses the bot: any text
 //! in its direct conversation; in a group, a mention of it or a reply to one
 //! of its messages. The job ([`Chat::answer_as_bot`]) asks the AI provider
 //! of whoever wrote the message — their choice, their own key, their off
@@ -32,12 +32,18 @@
 //!
 //! Each message is answered at most once: a row in `chat_bot_replies` is
 //! claimed before the AI service is asked, and the answer is posted under a
-//! `client_id` derived from the question. A job delivered twice does nothing
+//! `client_id` derived from the question. A job that runs twice does nothing
 //! the second time; one lost half-way leaves the message unanswered.
 use std::{collections::HashMap, time::Duration};
 
 use serde::{Deserialize, Serialize};
-use tokuly_core::{jobs::JobKind, prelude::*, server_locale, text::excerpt};
+use sqlx::{Postgres, Transaction};
+use tokuly_core::{
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
+    prelude::*,
+    server_locale,
+    text::excerpt,
+};
 use tokuly_identity::bots;
 use tokuly_proto::chat as pb;
 use tokuly_social::graph;
@@ -56,10 +62,21 @@ use crate::{
     send::Draft,
 };
 
-/// Name of the job that answers a message as Tokuly Bot.
-pub const JOB_BOT_REPLY: JobKind = JobKind::worker("chat.bot_reply");
+/// Answers a message as Tokuly Bot.
+pub struct BotReply;
 
-/// Payload of [`JOB_BOT_REPLY`].
+impl Kind for BotReply {
+    type Payload = BotReplyJob;
+    const KIND: JobKind = JobKind::worker("chat.bot_reply");
+    const RETRIES: Retries = Retries { tries: 3, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &BotReplyJob) -> Option<String> {
+        Some(job.message_id.to_string())
+    }
+}
+
+/// Payload of [`BotReply`].
 #[derive(Debug, Serialize, Deserialize)]
 pub struct BotReplyJob {
     pub message_id: Uuid,
@@ -195,18 +212,38 @@ impl Chat {
         self.access(user_id, conversation_id).await
     }
 
-    /// Queues an answer when a message that was just posted addresses the
-    /// bot. `reply_sender`: the author of the message it replies to.
+    /// [`Self::bot_id`] on the caller's transaction, without making the account:
+    /// nobody can address a bot that is not there.
+    async fn known_bot(&self, tx: &mut Transaction<'_, Postgres>) -> AppResult<Option<Uuid>> {
+        if let Some(bot) = self.bot.get() {
+            return Ok(Some(*bot));
+        }
+        let found = bots::find_service_bot(tx, BOT_HANDLE).await?;
+        if let Some(bot) = found {
+            // Fails when another task was faster, with the same account.
+            let _ = self.bot.set(bot);
+        }
+        Ok(found)
+    }
+
+    /// Queues an answer when a message addresses the bot, in the transaction
+    /// that posts it. `reply_sender`: the author of the message it replies to.
     pub(crate) async fn queue_bot_reply(
         &self,
+        tx: &mut Transaction<'_, Postgres>,
         conv: &ConversationRow,
         row: &MessageRow,
         reply_sender: Option<Uuid>,
     ) -> AppResult<()> {
-        if !self.cfg.bot_enabled || !addresses(conv, row, reply_sender, self.bot_id().await?) {
+        if !self.cfg.bot_enabled {
             return Ok(());
         }
-        self.core.jobs.enqueue_unique(JOB_BOT_REPLY, &row.id.to_string(), &BotReplyJob { message_id: row.id }).await
+        match self.known_bot(tx).await? {
+            Some(bot) if addresses(conv, row, reply_sender, bot) => {
+                jobs::enqueue(tx, BotReply, &BotReplyJob { message_id: row.id }, EnqueueOptions::default()).await
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Job `chat.bot_reply`: answers one message as the bot (see the module

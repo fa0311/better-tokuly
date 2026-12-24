@@ -114,7 +114,7 @@ impl Media {
         }
 
         for asset in lifecycle::stalled(core, BATCH).await? {
-            lifecycle::enqueue(core, &asset).await?;
+            lifecycle::enqueue_again(core, &asset).await?;
             sweep.requeued_assets += 1;
         }
 

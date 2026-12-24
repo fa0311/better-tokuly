@@ -38,6 +38,12 @@ jobs::enqueue(&mut tx, Deliver, &DeliverJob { delivery_id }, EnqueueOptions { ru
   cures (`AppError::is_permanent`) ends the job at once; "not found" is often a race and gets six tries. A panic and a
   run over its `time_limit` are failures like any other. Trying *somebody else's* endpoint again hours later is not a
   retry of the job but its next job, with a `run_at`: the attempt was made, and giving up is not a dead letter.
+- **Hours of work** (a transcode, an archive) are claimed on the row they are about, with a time that the run renews
+  (`media_assets.heartbeat_at`, `live_streams.archive_changed_at`), so that two runs never write one result. Everything
+  a run writes asks for its own claim (the asset's attempt, the time the archive last wrote): one that stood still until
+  its claim lapsed and wakes up beside its successor stops, and changes nothing. A process
+  that is told to stop hands its job back within seconds, and a transcode's claim with it; an archive's claim lapses
+  later. A run that finds the thing claimed queues itself for the moment the claim lapses. Such a kind needs a `time_limit` of its own; the usual one is 15 minutes.
 - **Urgent** (`const URGENT: bool = true`): somebody waits for it right now, so when its process dies another has it
   within ten seconds. For that, a process that stood still for six seconds is taken for dead too: running twice, even
   twice at once, has to be harmless and cheap. Urgent are `notify.push_urgent` (a call that rings, was missed or answered
@@ -159,8 +165,8 @@ and fork it or write the taking of jobs ourselves behind `core::jobs`.
 - **Logs.** The crate logs the payload of a job that fails; that target is switched off whatever `RUST_LOG` says
   (`core/src/telemetry.rs`), and `core::jobs` logs the failure without it.
 
-## Kinds that are still on JetStream
+## What the releases before left on JetStream
 
-Most kinds are queued on the NATS stream `JOBS` after the commit (`core.jobs.enqueue`, `core.jobs.handle`) and move one
-by one ([#2073](https://github.com/fa0311/better-tokuly/issues/2073)). No new kind starts there. A kind that moves sets
-`WAS_ON_THE_BUS` for one release: its worker carries over what is, or still arrives, on the stream.
+Jobs were on the NATS stream `JOBS` before ([#2073](https://github.com/fa0311/better-tokuly/issues/2073)). No kind is
+queued there any more. One that was sets `WAS_ON_THE_BUS` for one release: its worker carries over what is, or still
+arrives, on the stream.

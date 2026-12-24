@@ -16,8 +16,7 @@
 //! The table, its functions and the taking of jobs are the crate
 //! `graphile_worker`, which is named in this module and in [`crate::db`] only.
 //!
-//! Kinds that have not moved yet are on JetStream ([`JobOptions`],
-//! [`Jobs::handle`], [`Jobs::enqueue`]).
+//! What the releases before queued on JetStream is carried over ([`drain`]).
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     future::Future,
@@ -269,12 +268,11 @@ pub struct Jobs {
 type Run = Arc<dyn Fn(Jobs, CancellationToken) -> BoxFuture<'static, ()> + Send + Sync>;
 type Work = Arc<dyn Fn() -> BoxFuture<'static, AppResult<()>> + Send + Sync>;
 
-/// A kind with what does it ([`Jobs::serve`], [`Jobs::handle`]).
+/// A kind with what does it ([`Jobs::serve`]).
 #[derive(Clone)]
 struct Declared {
     kind: JobKind,
-    /// `None` for a kind that is still on the bus.
-    retries: Option<Retries>,
+    retries: Retries,
     urgent: bool,
     run: Run,
 }
@@ -349,11 +347,7 @@ impl Jobs {
         let run = move |jobs: Jobs, cancel: CancellationToken| {
             worker::work::<K>(jobs, options, retries, schedule, urgent, handler.clone(), cancel).boxed()
         };
-        self.declare(K::KIND, Some(retries), urgent, Arc::new(run));
-    }
-
-    fn declare(&self, kind: JobKind, retries: Option<Retries>, urgent: bool, run: Run) {
-        self.declared.lock().push(Declared { kind, retries, urgent, run });
+        self.declared.lock().push(Declared { kind: K::KIND, retries, urgent, run: Arc::new(run) });
     }
 
     /// Every kind declared in this process, whoever does it.
@@ -364,7 +358,7 @@ impl Jobs {
     /// How often jobs of the kind `name` on the PostgreSQL queue are tried;
     /// the default for a kind this binary does not know.
     pub(crate) fn retries_of(&self, name: &str) -> Retries {
-        self.declared.lock().iter().find(|d| d.kind.name == name).and_then(|d| d.retries).unwrap_or(Retries::DEFAULT)
+        self.declared.lock().iter().find(|d| d.kind.name == name).map_or(Retries::DEFAULT, |d| d.retries)
     }
 
     /// How long a job of the kind `name` waits whose process died during the
@@ -372,7 +366,7 @@ impl Jobs {
     fn wait_after_death(&self, name: &str, attempt: i16) -> Duration {
         match self.declared.lock().iter().find(|d| d.kind.name == name) {
             Some(Declared { urgent: true, .. }) => Duration::ZERO,
-            known => known.and_then(|d| d.retries).unwrap_or(Retries::DEFAULT).delay(attempt),
+            known => known.map_or(Retries::DEFAULT, |d| d.retries).delay(attempt),
         }
     }
 
@@ -391,13 +385,9 @@ impl Jobs {
     fn start_where(&self, cancel: &CancellationToken, wanted: impl Fn(JobKind) -> bool) -> Vec<JobKind> {
         let mine: Vec<Declared> = self.declared.lock().iter().filter(|d| wanted(d.kind)).cloned().collect();
         for declared in &mine {
-            let work = (declared.run)(self.clone(), cancel.clone());
-            match declared.retries {
-                Some(_) => drop(self.workers.spawn(work)),
-                None => drop(tokio::spawn(work)),
-            }
+            self.workers.spawn((declared.run)(self.clone(), cancel.clone()));
         }
-        if mine.iter().any(|d| d.retries.is_some()) {
+        if !mine.is_empty() {
             self.wakes.look(self.db.clone(), cancel);
         }
         mine.into_iter().map(|d| d.kind).collect()
@@ -410,6 +400,16 @@ impl Jobs {
         self.workers.close();
         if tokio::time::timeout(within, self.workers.wait()).await.is_err() {
             tracing::warn!("some job workers did not stop in time; their jobs are taken over when they are missed");
+        }
+    }
+
+    /// Runs `work`, by which a run that is cut short gives back what it had
+    /// claimed (called where that is dropped). A process that stops waits for
+    /// it as for the workers ([`Self::stopped`]).
+    pub fn give_back(&self, work: impl Future<Output = ()> + Send + 'static) {
+        // Without a runtime the process is ending, and the claim lapses.
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            self.workers.spawn_on(work, &runtime);
         }
     }
 

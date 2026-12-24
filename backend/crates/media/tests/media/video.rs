@@ -68,6 +68,45 @@ async fn upload_video(
     h.upload(user, purpose, "clip.mp4", "video/mp4", read(path).await).await
 }
 
+/// A run that stood still until its claim lapsed wakes up beside the one that
+/// took over: it stops, and the asset and its claim stay the other's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_lost_its_claim_stops_and_writes_nothing() {
+    let h = start().await;
+    let db = &h.app.core.db;
+    let alice = h.app.user("alice").await;
+    let dir = fixture_dir();
+    let spec = VideoSpec { size: "1280x720", seconds: 30, rate: 30, audio: true };
+    let source = video(dir.path(), "long.mp4", spec).await;
+    let uploaded = upload_video(&h, &alice, AssetPurpose::ASSET_PURPOSE_CHAT_VIDEO, &source).await;
+    let id = asset_id(&uploaded);
+    let media = h.media.clone();
+    let run = tokio::spawn(async move { tokuly_media::testing::process_step(&media, id).await });
+    let row = async || {
+        sqlx::query_as::<_, (i32, i32, bool, bool)>(
+            "SELECT status, attempts, heartbeat_at IS NOT NULL, processed_at IS NOT NULL FROM media_assets WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(db)
+        .await
+        .unwrap()
+    };
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while row().await.1 == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the run begins");
+    sqlx::query("UPDATE media_assets SET attempts = attempts + 1, heartbeat_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(db)
+        .await
+        .unwrap();
+    run.await.unwrap().unwrap();
+    assert_eq!(row().await, (AssetStatus::ASSET_STATUS_PROCESSING as i32, 2, true, false));
+}
+
 #[tokio::test]
 async fn video_becomes_hls_with_poster_storyboard_preview_and_mp4() {
     let h = start().await;

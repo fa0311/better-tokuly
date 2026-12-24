@@ -19,11 +19,16 @@
 //! After the commit, [`Chat::announce`] pushes the message to the members'
 //! devices and reports it to the other domains (best-friend ranking, stamp
 //! statistics, the link preview job, Tokuly Bot's answer, analytics).
-use std::collections::HashSet;
+use std::{collections::HashSet, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{analytics::AnalyticsEvent, jobs::JobKind, outbound, prelude::*};
+use tokuly_core::{
+    analytics::AnalyticsEvent,
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
+    outbound,
+    prelude::*,
+};
 use tokuly_media::assets::{self, AssetRow};
 use tokuly_proto::{chat as pb, common::UserSummary};
 use tokuly_social::{InteractionKind, graph};
@@ -35,10 +40,35 @@ use crate::{
     notices, render,
 };
 
-/// Name of the job that fetches the preview of a message's first link.
-pub const JOB_LINK_PREVIEW: JobKind = JobKind::worker("chat.link_preview");
+/// Fetches the preview of a message's first link.
+pub struct LinkPreview;
 
-/// Payload of [`JOB_LINK_PREVIEW`].
+impl Kind for LinkPreview {
+    type Payload = LinkPreviewJob;
+    const KIND: JobKind = JobKind::worker("chat.link_preview");
+    const RETRIES: Retries = Retries { tries: 3, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &LinkPreviewJob) -> Option<String> {
+        Some(job.message_id.to_string())
+    }
+}
+
+/// The preview is pushed as a change of a message: clients have to be told of
+/// the message first, which happens right after it is stored.
+const PREVIEW_AFTER: chrono::Duration = chrono::Duration::seconds(1);
+
+/// Queues the lookup of a message's link, if it has one that was not looked up,
+/// in the transaction that stores it.
+pub(crate) async fn queue_link_preview(tx: &mut Transaction<'_, Postgres>, row: &MessageRow) -> AppResult<()> {
+    if row.link_url.is_none() || row.link_checked_at.is_some() {
+        return Ok(());
+    }
+    let options = EnqueueOptions { run_at: Some(now() + PREVIEW_AFTER) };
+    jobs::enqueue(tx, LinkPreview, &LinkPreviewJob { message_id: row.id }, options).await
+}
+
+/// Payload of [`LinkPreview`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LinkPreviewJob {
     pub message_id: Uuid,
@@ -385,6 +415,8 @@ impl Chat {
         conv.last_seq = seq;
         conv.last_message_id = Some(message_id);
         let reply_sender = draft.reply_to.and_then(|(_, sender)| sender);
+        queue_link_preview(tx, &row).await?;
+        self.queue_bot_reply(tx, conv, &row, reply_sender).await?;
         Ok(Posted { row, duplicate: false, conv: conv.clone(), read_skipped, accepted_now, reply_sender })
     }
 
@@ -442,11 +474,6 @@ impl Chat {
         if let Some(stamp_id) = row.stamp_id {
             tokuly_stamp::record_send(core, sender_id, stamp_id, SendContext::Chat).await?;
         }
-        if row.link_url.is_some() && row.link_checked_at.is_none() {
-            core.jobs
-                .enqueue_unique(JOB_LINK_PREVIEW, &row.id.to_string(), &LinkPreviewJob { message_id: row.id })
-                .await?;
-        }
         if interaction.is_some() {
             let event = AnalyticsEvent::new("chat.message.send")
                 .user(Some(sender_id))
@@ -454,7 +481,7 @@ impl Chat {
                 .props(serde_json::json!({ "kind": row.kind, "group": conv.is_group(), "forwarded": row.forwarded }));
             core.analytics.track(event).await;
         }
-        self.queue_bot_reply(conv, row, posted.reply_sender).await
+        Ok(())
     }
 
     /// Locks the conversation, stores one message and announces it: the

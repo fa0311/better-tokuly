@@ -254,7 +254,10 @@ async fn above_the_second_threshold_it_is_held_and_a_release_gives_it_back() {
     assert!(s.served(&released).await, "under the same URL as before");
     // Decided once: used again, or screened again, it is no new case.
     s.show(&asset, "notes:note:2").await.unwrap();
-    s.h.media.backfill_batch(screening::Backfill { before: None, remaining: None, again: true }).await.unwrap();
+    s.h.media
+        .backfill_batch(screening::Backfill { before: None, remaining: None, again: true, run: Uuid::now_v7() })
+        .await
+        .unwrap();
     assert_eq!(s.flagged(&asset).await.len(), 1);
     assert!(s.served(&released).await);
 }
@@ -392,7 +395,10 @@ async fn a_refused_change_of_audience_leaves_the_upload_with_those_who_saw_it() 
         );
     };
     s.h.media.sweep_screening().await.unwrap();
-    s.h.media.backfill_batch(screening::Backfill { before: None, remaining: None, again: true }).await.unwrap();
+    s.h.media
+        .backfill_batch(screening::Backfill { before: None, remaining: None, again: true, run: Uuid::now_v7() })
+        .await
+        .unwrap();
     still_there().await;
     assert_eq!(s.check(&picture).await, CHOSEN_ONLY);
     // To other chosen people the score does nothing, before the decision as after it.
@@ -633,7 +639,10 @@ async fn a_short_video_is_screened_before_it_plays_and_a_later_hold_takes_all_of
         while !crate::playable::claimed(&s.h, id).await {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        s.h.media.backfill_batch(screening::Backfill { before: None, remaining: None, again: true }).await.unwrap();
+        s.h.media
+            .backfill_batch(screening::Backfill { before: None, remaining: None, again: true, run: Uuid::now_v7() })
+            .await
+            .unwrap();
     };
     let (step, ()) = tokio::join!(process_step(&s.h.media, id), hold);
     step.unwrap();
@@ -679,7 +688,10 @@ async fn what_a_failed_second_step_wrote_for_a_held_video_does_not_stay_public()
     // A worker is on the second step when the video is withheld, and writes on after that.
     assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), Some(id));
     s.say(0.99, 0.0);
-    s.h.media.backfill_batch(screening::Backfill { before: None, remaining: None, again: true }).await.unwrap();
+    s.h.media
+        .backfill_batch(screening::Backfill { before: None, remaining: None, again: true, run: Uuid::now_v7() })
+        .await
+        .unwrap();
     assert!(s.h.get_asset(&s.owner, &asset.id).await.unwrap().check == WITHHELD);
     assert!(public().await.is_empty());
     write().await;
@@ -744,7 +756,10 @@ async fn the_backfill_screens_what_was_stored_before_in_batches() {
     sqlx::query("UPDATE media_assets SET screening_since = NULL").execute(&mut *conn).await.unwrap();
     sqlx::query("UPDATE media_asset_holders SET open = true").execute(&mut *conn).await.unwrap();
     s.h.media.queue_backfill(Some(10), false).await.unwrap();
-    s.h.media.backfill_batch(screening::Backfill { before: None, remaining: Some(10), again: false }).await.unwrap();
+    s.h.media
+        .backfill_batch(screening::Backfill { before: None, remaining: Some(10), again: false, run: Uuid::now_v7() })
+        .await
+        .unwrap();
     assert_eq!(s.flagged(&old).await.len(), 1);
 }
 
@@ -774,7 +789,10 @@ async fn an_upload_that_was_never_shown_openly_is_no_case_and_its_score_goes_wit
     s.attach(&friends, "notes:note:1", shown).await;
     // Whatever else runs over them: the sweeps, and a second look.
     s.h.media.sweep_screening().await.unwrap();
-    s.h.media.backfill_batch(screening::Backfill { before: None, remaining: None, again: true }).await.unwrap();
+    s.h.media
+        .backfill_batch(screening::Backfill { before: None, remaining: None, again: true, run: Uuid::now_v7() })
+        .await
+        .unwrap();
     for asset in [&unused, &friends] {
         assert_eq!(s.check(asset).await, CHOSEN_ONLY);
         assert!(s.flagged(asset).await.is_empty() && s.served(asset).await);
@@ -916,7 +934,7 @@ async fn the_backfill_stops_while_the_server_cannot_screen() {
     let old = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, 40.0).await;
     sqlx::query("UPDATE media_assets SET screening_since = NULL").execute(&s.h.app.core.db).await.unwrap();
     s.told.broken.store(true, Ordering::SeqCst);
-    let batch = screening::Backfill { before: None, remaining: None, again: false };
+    let batch = screening::Backfill { before: None, remaining: None, again: false, run: Uuid::now_v7() };
     assert!(s.h.media.backfill_batch(batch.clone()).await.is_err(), "the job is tried again");
     s.told.broken.store(false, Ordering::SeqCst);
     s.h.media.backfill_batch(batch).await.unwrap();

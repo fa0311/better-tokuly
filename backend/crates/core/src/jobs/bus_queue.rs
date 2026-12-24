@@ -1,9 +1,8 @@
-//! The kinds of job that are still on the JetStream work queue. They move to
-//! PostgreSQL ([`super::Kind`]) one by one (issue #2073); no new kind starts here.
+//! The JetStream work queue the releases before kept jobs on. No kind is queued
+//! here any more; what still arrives is carried over ([`super::drain`]), and
+//! this goes with that (issue #2073).
 //!
-//! `enqueue` stores a JSON payload under `job.<name>`, outside of any
-//! transaction: a process that dies between its commit and this call loses the
-//! job. A running job keeps its lease alive with progress acks, so long
+//! A job is a JSON payload under `job.<name>`. A running job keeps its lease alive with progress acks, so long
 //! transcodes are not redelivered while healthy, and failed jobs retry with
 //! exponential backoff up to `max_deliver` attempts. A job that failed its last
 //! attempt is buried ([`crate::dead_letters`]), not dropped.
@@ -14,7 +13,7 @@ use std::{
 };
 
 use async_nats::jetstream::{self, AckKind};
-use futures::{FutureExt as _, StreamExt as _};
+use futures::StreamExt as _;
 use serde::{Serialize, de::DeserializeOwned};
 use tokio_util::sync::CancellationToken;
 
@@ -42,53 +41,14 @@ impl Default for JobOptions {
 }
 
 impl Jobs {
-    /// Queues a job of a kind that is still on the bus. Everything else is
-    /// queued with [`super::enqueue`], in the transaction that causes it.
+    /// Queues a job as the release before did, for tests of what becomes of it.
+    /// Work is queued with [`super::enqueue`], in the transaction that causes it.
     pub async fn enqueue<T: Serialize + ?Sized>(&self, kind: JobKind, payload: &T) -> AppResult<()> {
-        self.enqueue_inner(kind.name, payload, None).await
-    }
-
-    /// Queues a job at most once per `dedupe_id` within the dedupe window
-    /// (2 minutes) — safe to call from retried requests.
-    pub async fn enqueue_unique<T: Serialize + ?Sized>(
-        &self,
-        kind: JobKind,
-        dedupe_id: &str,
-        payload: &T,
-    ) -> AppResult<()> {
-        self.enqueue_inner(kind.name, payload, Some(dedupe_id)).await
-    }
-
-    async fn enqueue_inner<T: Serialize + ?Sized>(
-        &self,
-        name: &str,
-        payload: &T,
-        dedupe_id: Option<&str>,
-    ) -> AppResult<()> {
         let body = serde_json::to_vec(payload).map_err(|e| AppError::internal(anyhow::anyhow!("job encode: {e}")))?;
-        let dedupe = dedupe_id.map(|id| format!("{name}:{id}"));
-        self.bus.publish_durable(format!("job.{name}"), body, dedupe.as_deref()).await
+        self.bus.publish_durable(format!("job.{}", kind.name), body, None).await
     }
 
-    /// Declares how jobs of `kind` are done. Called while a domain is
-    /// constructed, in every process, so each one knows every kind; nothing
-    /// runs until [`crate::Core::start_jobs`].
-    pub fn handle<T, F, Fut>(&self, kind: JobKind, options: JobOptions, handler: F)
-    where
-        T: DeserializeOwned + Send + 'static,
-        F: Fn(T) -> Fut + Send + Sync + Clone + 'static,
-        Fut: Future<Output = AppResult<()>> + Send + 'static,
-    {
-        let run = move |jobs: Jobs, cancel: CancellationToken| {
-            let (options, handler) = (options.clone(), handler.clone());
-            async move { jobs.run(kind, options, cancel, handler).await }.boxed()
-        };
-        self.declare(kind, None, false, Arc::new(run));
-    }
-
-    /// Processes jobs of one kind until cancelled, whatever the role of this
-    /// process ([`Self::handle`] and [`crate::Core::start_jobs`] are for
-    /// domains and processes).
+    /// Processes jobs of one kind on the bus until cancelled.
     pub async fn run<T, F, Fut>(&self, kind: JobKind, options: JobOptions, cancel: CancellationToken, handler: F)
     where
         T: DeserializeOwned + Send + 'static,
