@@ -3,6 +3,7 @@ import { hangUpAs } from "./calls/session";
 import { clearDrafts } from "./drafts";
 import { useJump } from "./jump";
 import { useLive } from "./live";
+import { onceViews } from "./once-views";
 import { clearOutbox } from "./outbox";
 
 /**
@@ -15,6 +16,7 @@ export default {
   beforeLeave: hangUpAs,
   forget() {
     clearOutbox();
+    onceViews.clear();
     clearDrafts();
     useLive.getState().reset();
     useJump.getState().done();

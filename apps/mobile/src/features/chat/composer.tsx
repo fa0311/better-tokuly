@@ -1,6 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common } from "@tokuly/api";
-import { classifyAttachment, mentionAt, needsConversion, playTime } from "@tokuly/core/chat";
+import {
+  classifyAttachment,
+  draftsOf,
+  mentionAt,
+  needsConversion,
+  playTime,
+} from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import { Image } from "expo-image";
@@ -46,6 +52,7 @@ import { useNamedLink } from "./named-link";
 import { type OutgoingFile, send } from "./outbox";
 import { PlaceShare } from "./place-card";
 import { contentText } from "./text";
+import { OnceChoice } from "./view-once";
 import { useVoiceRecorder } from "./voice-recorder";
 
 /** A typing indicator is repeated this often while typing goes on (others drop it after 6 s). */
@@ -92,6 +99,7 @@ export function Composer({
   requestLeft,
   group,
   onRequestPov,
+  mayShowOnce,
   adds,
 }: {
   conversationId: string;
@@ -104,6 +112,8 @@ export function Composer({
   requestLeft: number;
   /** Opens "ask for a POV" (a friend in a direct conversation, or everyone in a group). */
   onRequestPov?(): void;
+  /** Whether these files can go out to be opened once. */
+  mayShowOnce?(files: OutgoingFile[]): boolean;
   /** What 「＋」 offers beside what can be sent (`useChatAdds`). */
   adds: SheetAction[];
   /** A group: an `@` lists its members, and a mention of Tokuly Bot it will not answer gets a hint. */
@@ -119,6 +129,7 @@ export function Composer({
   const textOnly = requestLeft >= 0;
   const [text, setText] = useState(() => loadDraft(conversationId));
   const [files, setFiles] = useState<OutgoingFile[]>([]);
+  const [onceChosen, setOnceChosen] = useState(false);
   const [place, setPlace] = useState(false);
   const [picking, setPicking] = useState(false);
   const [stamps, setStamps] = useState(false);
@@ -259,6 +270,8 @@ export function Composer({
     ? trimmed.length > 0 || editing.kind === chat.MessageKind.MEDIA
     : trimmed.length > 0 || files.length > 0;
   const canSend = hasContent && !tooLong && !saving;
+  const mayOnce = !editing && Boolean(mayShowOnce?.(files));
+  const once = mayOnce && onceChosen;
   const submit = async () => {
     if (!canSend) return;
     assistant.sent();
@@ -278,7 +291,14 @@ export function Composer({
       onDone();
       return;
     }
-    send(queryClient, conversationId, { text: trimmed, files, replyTo: replyTo ?? undefined });
+    draftsOf(trimmed, files, once).forEach((draft, index) => {
+      // The first is the answer to what is replied to.
+      send(queryClient, conversationId, {
+        ...draft,
+        replyTo: index === 0 ? (replyTo ?? undefined) : undefined,
+      });
+    });
+    setOnceChosen(false);
     typedAt.current = 0;
     saveDraft(conversationId, "");
     setText("");
@@ -481,6 +501,7 @@ export function Composer({
           ))}
         </View>
       )}
+      {mayOnce && <OnceChoice once={once} onChange={setOnceChosen} />}
       {requestLeft > 0 && (
         <Text testID="request-left" className="px-1 text-xs font-bold text-ink-soft">
           {t("composer.requestLeft", { count: requestLeft })}

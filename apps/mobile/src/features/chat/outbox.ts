@@ -194,6 +194,7 @@ function deliver(
             stampId: item.stamp?.id ?? "",
             location: item.location ? placeOf(item.location) : undefined,
             replyToMessageId: item.replyTo?.id ?? "",
+            viewOnce: item.viewOnce ?? false,
           });
       if (!message) return;
       const viewer = readConversation(queryClient, conversationId)?.viewer;
@@ -237,6 +238,8 @@ export function send(
     replyTo?: chat.Message;
     /** The POV request this answers. */
     povRequestId?: string;
+    /** Each person opens its one photo or video once. */
+    viewOnce?: boolean;
   },
 ): void {
   const account = currentAccount();
@@ -251,6 +254,7 @@ export function send(
     location: draft.location,
     replyTo: draft.replyTo,
     povRequestId: draft.povRequestId,
+    viewOnce: draft.viewOnce,
     account,
     status: "sending",
     progress: 0,

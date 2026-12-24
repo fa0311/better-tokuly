@@ -3,6 +3,7 @@ import { setBadge } from "#/stores/badges";
 import { forgetAssist } from "./assist-agreement";
 import { hangUp } from "./calls/session";
 import { useLive } from "./live";
+import { onceViews } from "./once-views";
 import { clearOutbox } from "./outbox";
 import { forgetSecretTalks } from "./secret/talk";
 
@@ -15,6 +16,7 @@ export default {
   forget() {
     void hangUp();
     clearOutbox();
+    onceViews.clear();
     forgetAssist();
     useLive.getState().reset();
     setBadge("chat", 0);

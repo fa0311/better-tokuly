@@ -260,6 +260,9 @@ asking anybody. So:
   has 40 of them open at once, 12 for one address (`crate::paced`); who finds no room waits up to 10 seconds, then gets
   `503`. A reader that takes nothing for 30 seconds is cut off, and a player goes on with a range. The storage has to serve
   more reads than all API processes open together: RustFS refuses the ones beyond its limit.
+- What is shown to one person at a time ([photos and videos that open once](chat.md#behaviour)) is held with
+  `attach_addressed`: the objects are put away as if there were an end, and only the addresses it hands out, each with an end
+  of its own, show them. The uploader gets none, and browsers are told to keep no copy (`no-store`).
 - The uploader is given such addresses too. Whoever else asks for the asset by its ID gets nothing.
 - Files (`ASSET_KIND_FILE`) are never public. Their presigned addresses are signed for no longer than the content has
   left.

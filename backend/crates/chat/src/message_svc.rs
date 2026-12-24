@@ -135,6 +135,25 @@ impl MessageService for Chat {
         .await
     }
 
+    async fn open_view_once(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, OpenViewOnceRequest>,
+    ) -> ServiceResult<OpenViewOnceResponse> {
+        handle(async {
+            let (user_id, message_id) = (ctx.user_id()?, parse_id(request.message_id)?);
+            let (access, row, view) = Chat::open_view_once(self, user_id, message_id, request.view_id).await?;
+            let message = self.render_for(&access, std::slice::from_ref(&row)).await?.pop();
+            ok(OpenViewOnceResponse {
+                attachment: view.attachment.into(),
+                ends_at: ts(view.ends_at),
+                message: message.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
     async fn forward_messages(
         &self,
         ctx: RequestContext,

@@ -10,6 +10,7 @@
 //! | job `chat.presence`: co-presence of members who went away silently | 10 s |
 //! | job `chat.calls`: calls that ring past their time, reconciliation of live calls with LiveKit | 30 s |
 //! | job `chat.disappear`: messages whose time is over ([`crate::disappearing`]) | 10 s |
+//! | job `chat.view_once`: photos and videos everyone has opened ([`crate::view_once`]) | 10 s |
 //! | job `chat.povs`: POV expiry (unanswered requests, unsaved answers) | 1 min |
 //! | job `chat.links`: link previews whose job was given up on | 5 min |
 //! | job `chat.housekeeping`: texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions | 1 h |
@@ -82,6 +83,14 @@ impl Kind for Disappear {
     const KIND: JobKind = JobKind::worker("chat.disappear");
 }
 
+/// Takes away the photos and videos nobody is left to open (see [`crate::view_once`]).
+struct ViewOnce;
+
+impl Kind for ViewOnce {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("chat.view_once");
+}
+
 impl Chat {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
@@ -114,6 +123,13 @@ impl Chat {
         self.core.jobs.every(Disappear, Schedule::EverySeconds(10), move || {
             let chat = chat.clone();
             async move { chat.disappear().await.map(drop) }
+        });
+
+        let chat = self.clone();
+        // Again after success: what is over or erased is marked so.
+        self.core.jobs.every(ViewOnce, Schedule::EverySeconds(10), move || {
+            let chat = chat.clone();
+            async move { chat.sweep_view_once().await.map(drop) }
         });
 
         let chat = self.clone();

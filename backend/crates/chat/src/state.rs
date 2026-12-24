@@ -7,9 +7,10 @@ use tokuly_proto::chat as pb;
 
 use crate::{
     Chat,
-    access::{Access, conversation_not_found, message_not_found},
+    access::{self, Access, conversation_not_found, message_not_found},
     conversations::{LISTED, MAX_PINNED_CONVERSATIONS},
     model::{MEMBER, MemberRow, muted_now, request, unread_now},
+    view_once,
 };
 
 /// What `UpdatePreferences` may change; `None` leaves a setting alone.
@@ -210,6 +211,9 @@ impl Chat {
         let access = self.access(user_id, conversation_id).await?;
         // The read cursor stays where it is: hiding must not tell the
         // others that the caller read anything.
+        let mut tx = self.core.db.begin().await?;
+        // Like everything that changes who may still open a photo.
+        access::lock_conversation(&mut tx, conversation_id).await?;
         sqlx::query(
             "UPDATE chat_members SET hidden_at = now(), unread_count = 0, unread_mention_count = 0, marked_unread = false, pinned_at = NULL,
                     history_from_seq = CASE WHEN $3 THEN GREATEST(history_from_seq, $4) ELSE history_from_seq END
@@ -219,8 +223,12 @@ impl Chat {
         .bind(user_id)
         .bind(clear_history)
         .bind(access.conv.last_seq)
-        .execute(&self.core.db)
+        .execute(&mut *tx)
         .await?;
+        if clear_history {
+            view_once::give_up(&mut tx, conversation_id, user_id, access.conv.last_seq).await?;
+        }
+        tx.commit().await?;
         self.push_conversation_removed(
             conversation_id,
             user_id,

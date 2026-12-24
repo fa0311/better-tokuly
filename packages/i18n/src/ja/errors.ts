@@ -1226,6 +1226,9 @@ export default {
   UPLOAD_NOT_FOUND: "アップロードが見つからないよ。もう一度ためしてね",
   UPLOAD_NOT_MULTIPART: "アップロードがうまくいかなかったよ。もう一度ためしてね",
   USER_CODES_EXHAUSTED: "コードを作れなかったよ。少し待ってからためしてね",
+  VIEW_ONCE_CONTENT: "1回だけ見せられるのは、写真か動画1つだけだよ",
+  VIEW_ONCE_OPENED: "もう1回見たから、開けないよ",
+  VIEW_ONCE_OVER: "もう見られないよ",
   // いまの瞬間
   ALREADY_POSTED: "今日の瞬間はもうシェアしたよ！また次の合図を待っててね",
   INVALID_CAPTION: "ひとことは1行・100文字までだよ",

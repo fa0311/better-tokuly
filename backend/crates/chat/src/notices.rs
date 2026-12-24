@@ -74,6 +74,10 @@ pub(crate) fn described(row: &MessageRow, caption: String) -> Localized {
         msg::HELLO => Localized::new("👋 やっほー！", "👋 Hello!"),
         // Nobody but the members' devices can read it: a locked placeholder.
         msg::ENCRYPTED => Localized::new("🔒 シークレットメッセージが届いたよ！", "🔒 Sent a secret message"),
+        // Not which of the two: that is seen when it is opened.
+        msg::VIEW_ONCE => {
+            Localized::new("📷 1回だけ見られる写真か動画を送信したよ", "📷 Sent a photo or video you can open once")
+        }
         msg::MEDIA => {
             let attachments = row.attachments();
             let count = attachments.len();

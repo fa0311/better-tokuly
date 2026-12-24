@@ -58,7 +58,7 @@ pub async fn attach<'a, A>(db: A, asset_id: Uuid, holder: &str, shown: Shown) ->
 where
     A: Acquire<'a, Database = Postgres>,
 {
-    hold(db, asset_id, holder, shown, Some(None)).await
+    hold(db, asset_id, holder, shown, Shows::Until(None)).await
 }
 
 /// [`attach`] for content that is over at `ends_at` (`None`: it has no end).
@@ -74,7 +74,24 @@ pub async fn attach_until<'a, A>(
 where
     A: Acquire<'a, Database = Postgres>,
 {
-    hold(db, asset_id, holder, shown, Some(ends_at)).await
+    hold(db, asset_id, holder, shown, Shows::Until(ends_at)).await
+}
+
+/// [`attach_until`] for content that shows the asset to one person at a time
+/// and for moments (a photo that opens once): it hands out no address but such
+/// that end by themselves ([`crate::assets::refresh_attachments_until`]), also
+/// while the content itself has no end.
+pub async fn attach_addressed<'a, A>(
+    db: A,
+    asset_id: Uuid,
+    holder: &str,
+    shown: Shown,
+    ends_at: Option<DateTime<Utc>>,
+) -> AppResult<()>
+where
+    A: Acquire<'a, Database = Postgres>,
+{
+    hold(db, asset_id, holder, shown, Shows::Addressed(ends_at)).await
 }
 
 /// Records that `holder` keeps the files of the asset without showing them to
@@ -84,7 +101,7 @@ pub async fn keep<'a, A>(db: A, asset_id: Uuid, holder: &str) -> AppResult<()>
 where
     A: Acquire<'a, Database = Postgres>,
 {
-    hold(db, asset_id, holder, Shown::CHOSEN, None).await
+    hold(db, asset_id, holder, Shown::CHOSEN, Shows::Nothing).await
 }
 
 /// The content behind each of `holders` was deleted and its domain keeps it for
@@ -257,20 +274,27 @@ async fn lock_held_by(conn: &mut PgConnection, holders: &[String]) -> AppResult<
     .await?)
 }
 
-/// `shows_until`: `None` for a holder that only keeps the files, otherwise until when it shows the asset.
-async fn hold<'a, A>(
-    db: A,
-    asset_id: Uuid,
-    holder: &str,
-    shown: Shown,
-    shows_until: Option<Option<DateTime<Utc>>>,
-) -> AppResult<()>
+/// What a holder does with the asset.
+#[derive(Debug, Clone, Copy)]
+enum Shows {
+    /// It only keeps the files.
+    Nothing,
+    /// Until then; `None`: until it lets go.
+    Until(Option<DateTime<Utc>>),
+    /// The same, at addresses that each have an end.
+    Addressed(Option<DateTime<Utc>>),
+}
+
+async fn hold<'a, A>(db: A, asset_id: Uuid, holder: &str, shown: Shown, shows: Shows) -> AppResult<()>
 where
     A: Acquire<'a, Database = Postgres>,
 {
     check_holder(holder)?;
-    let only_keeps = shows_until.is_none();
-    let ends_at = shows_until.flatten();
+    let (only_keeps, addressed, ends_at) = match shows {
+        Shows::Nothing => (true, false, None),
+        Shows::Until(ends_at) => (false, false, ends_at),
+        Shows::Addressed(ends_at) => (false, true, ends_at),
+    };
     let mut tx = db.begin().await?;
     let asset: Option<(bool, bool)> = sqlx::query_as(
         "SELECT status IN (3, 5) AND screening_since IS NOT NULL, held_at IS NOT NULL FROM media_assets
@@ -286,7 +310,8 @@ where
         return Err(being_checked());
     }
     let added = sqlx::query(
-        "INSERT INTO media_asset_holders (asset_id, holder, open, unnamed, keeps, ends_at) VALUES ($1, $2, $3, $4, $5, $6)
+        "INSERT INTO media_asset_holders (asset_id, holder, open, unnamed, keeps, ends_at, addressed)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (asset_id, holder) DO NOTHING",
     )
     .bind(asset_id)
@@ -295,6 +320,7 @@ where
     .bind(shown.unnamed)
     .bind(only_keeps)
     .bind(ends_at)
+    .bind(addressed)
     .execute(&mut *tx)
     .await?
     .rows_affected()
@@ -309,7 +335,7 @@ where
             .await?;
     } else {
         sqlx::query(
-            "UPDATE media_asset_holders SET open = $3, unnamed = $4, keeps = $5, ends_at = $6
+            "UPDATE media_asset_holders SET open = $3, unnamed = $4, keeps = $5, ends_at = $6, addressed = $7
              WHERE asset_id = $1 AND holder = $2",
         )
         .bind(asset_id)
@@ -318,6 +344,7 @@ where
         .bind(shown.unnamed)
         .bind(only_keeps)
         .bind(ends_at)
+        .bind(addressed)
         .execute(&mut *tx)
         .await?;
     }

@@ -1,6 +1,7 @@
 import { media, type notes } from "@tokuly/api";
+import { useEventListener } from "expo";
 import { Image } from "expo-image";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
 import { Play } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -122,6 +123,8 @@ export function PhotoViewer({
   index,
   mine = false,
   said,
+  note,
+  memoryOnly = false,
   onMove,
   onClose,
 }: {
@@ -131,6 +134,10 @@ export function PhotoViewer({
   mine?: boolean;
   /** Where the photo at `index` is from: whether it may be saved and sent out goes by it. Nothing while that is not known. */
   said(index: number): MediaSaid | undefined;
+  /** A line at the top. */
+  note?: string;
+  /** The pictures never go into the app's files. */
+  memoryOnly?: boolean;
   /** Another photo came into view. */
   onMove?(index: number): void;
   onClose(): void;
@@ -165,10 +172,15 @@ export function PhotoViewer({
             if (released && translateY > PULL_TO_CLOSE) scheduleOnRN(onClose);
           }}
           renderItem={(attachment) => (
-            <ViewerPhoto attachment={attachment} mine={mine} window={window} />
+            <ViewerPhoto
+              attachment={attachment}
+              mine={mine}
+              memoryOnly={memoryOnly}
+              window={window}
+            />
           )}
         />
-        <ViewerControls shown={attachments[at]} said={said(at)} onClose={onClose} />
+        <ViewerControls shown={attachments[at]} said={said(at)} note={note} onClose={onClose} />
         {attachments.length > 1 && (
           <Text
             testID="photo-viewer-position"
@@ -186,6 +198,10 @@ export function PhotoViewer({
 /** How far down a photo is pulled before letting go closes the viewer. */
 const PULL_TO_CLOSE = 80;
 
+/** The address the viewer shows a photo from. */
+export const viewerPicture = (attachment: media.Attachment): string =>
+  pictureUrl(attachment.image, 480) ?? absolute(attachment.url);
+
 /**
  * One photo of the viewer, in a box of its own shape (the gallery zooms and pans within the
  * box): the stored size, or the picture's once it has loaded.
@@ -193,10 +209,12 @@ const PULL_TO_CLOSE = 80;
 function ViewerPhoto({
   attachment,
   mine,
+  memoryOnly,
   window,
 }: {
   attachment: media.Attachment;
   mine: boolean;
+  memoryOnly: boolean;
   window: { width: number; height: number };
 }) {
   const stored = attachment.image;
@@ -213,7 +231,8 @@ function ViewerPhoto({
           <BeingChecked wide onDark />
         </View>
       }
-      source={pictureUrl(stored, 480) ?? absolute(attachment.url)}
+      source={viewerPicture(attachment)}
+      cachePolicy={memoryOnly ? "memory" : undefined}
       contentFit="contain"
       style={box}
       onLoad={({ source }) => {
@@ -267,10 +286,14 @@ function VideoTile({ attachment, mine }: { attachment: media.Attachment; mine: b
 export function VideoModal({
   attachment,
   said,
+  note,
+  onPlaying,
   onClose,
 }: {
   attachment: media.Attachment;
   said: MediaSaid | undefined;
+  note?: string;
+  onPlaying?(): void;
   onClose(): void;
 }) {
   const source = attachment.video?.hlsUrl || attachment.video?.mp4Url || attachment.url;
@@ -280,6 +303,8 @@ export function VideoModal({
       video={attachment.video}
       shown={attachment}
       said={said}
+      note={note}
+      onPlaying={onPlaying}
       onClose={onClose}
     />
   );
@@ -291,6 +316,8 @@ export function PlayerModal({
   video,
   shown,
   said,
+  note,
+  onPlaying,
   onClose,
 }: {
   source: string;
@@ -299,6 +326,10 @@ export function PlayerModal({
   /** The upload it is, and where it is from: whether it may be saved and sent out goes by them. */
   shown?: media.Attachment;
   said?: MediaSaid;
+  /** A line at the top. */
+  note?: string;
+  /** It has loaded and starts. */
+  onPlaying?(): void;
   onClose(): void;
 }) {
   const player = useVideoPlayer(source, (created) => created.play());
@@ -307,8 +338,16 @@ export function PlayerModal({
     <FullScreenModal visible animation="fade" onClose={onClose}>
       <View className="flex-1 bg-black">
         <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" />
-        <ViewerControls shown={shown} said={said} onClose={onClose} />
+        <ViewerControls shown={shown} said={said} note={note} onClose={onClose} />
+        {onPlaying && <Loaded player={player} onLoaded={onPlaying} />}
       </View>
     </FullScreenModal>
   );
+}
+
+function Loaded({ player, onLoaded }: { player: VideoPlayer; onLoaded(): void }) {
+  useEventListener(player, "statusChange", ({ status }) => {
+    if (status === "readyToPlay") onLoaded();
+  });
+  return null;
 }

@@ -30,6 +30,9 @@ export interface ConversationContextValue {
   /** Scrolls to a message, loading the part of the conversation it is in when needed. */
   jumpTo(messageId: string): void;
   openMedia(target: MediaTarget): void;
+  /** Opens a photo or video that is seen once; `openingOnce` is the message whose one is loading. */
+  openOnce(message: chat.Message): void;
+  openingOnce: string | undefined;
   openStamp(stampId: string): void;
   showReactions(message: chat.Message): void;
   showReceipts(message: chat.Message): void;

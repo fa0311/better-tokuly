@@ -39,6 +39,7 @@ pub(crate) mod msg {
     pub const CALL: i16 = 7;
     pub const POV_REQUEST: i16 = 8;
     pub const ENCRYPTED: i16 = 9;
+    pub const VIEW_ONCE: i16 = 10;
 }
 
 /// `tokuly.chat.v1.PovState` as stored.

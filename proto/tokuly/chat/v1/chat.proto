@@ -575,7 +575,8 @@ service MessageService {
   // kind of content), TEXT_TOO_LONG, TOO_MANY_ATTACHMENTS, ASSET_NOT_FOUND,
   // ASSET_WRONG_PURPOSE, ASSET_NOT_READY (only videos may still be
   // processing), ASSET_FAILED, STAMP_NOT_USABLE, LOCATION_INVALID,
-  // REPLY_NOT_FOUND, RATE_LIMITED.
+  // REPLY_NOT_FOUND, VIEW_ONCE_CONTENT (anything but one photo or video),
+  // RATE_LIMITED.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   // "First hello": waves at a user the caller never exchanged a message
   // with, opening the direct conversation if needed (same rules as
@@ -633,6 +634,14 @@ service MessageService {
   // Errors: MESSAGE_NOT_FOUND, MESSAGE_NOT_FORWARDABLE, CONVERSATION_NOT_FOUND,
   // CONVERSATION_READ_ONLY, REQUEST_PENDING, STAMP_NOT_USABLE, RATE_LIMITED.
   rpc ForwardMessages(ForwardMessagesRequest) returns (ForwardMessagesResponse);
+  // Opens a VIEW_ONCE message: the one time the caller gets the photo or
+  // video. Its addresses answer until `ends_at`, long enough to load and watch
+  // it. The same `view_id` again within that time gets them again (a retry);
+  // another one is a second view and refused. Nobody opens what they sent.
+  // Errors: MESSAGE_NOT_FOUND, VIEW_ONCE_OPENED (the caller opened it before),
+  // VIEW_ONCE_OVER (it was not sent to the caller, or is gone),
+  // ASSET_NOT_READY (a video still being processed: it is not used up).
+  rpc OpenViewOnce(OpenViewOnceRequest) returns (OpenViewOnceResponse);
 
   // Adds an emoji reaction of the caller to a message. Adding the same emoji
   // twice changes nothing. The author of the message is notified.
@@ -695,6 +704,9 @@ enum MessageKind {
   // `encrypted`: a message of a secret talk, which only the members'
   // devices can read.
   MESSAGE_KIND_ENCRYPTED = 9;
+  // `view_once`: a photo or a video that each person it was sent to opens
+  // once (MessageService.OpenViewOnce). The message never carries it.
+  MESSAGE_KIND_VIEW_ONCE = 10;
 }
 
 message Message {
@@ -759,6 +771,30 @@ message Message {
   // never. From then on no answer holds it, and a client drops the copies it
   // keeps by its own clock, without waiting to be told (MessagesExpired).
   google.protobuf.Timestamp expires_at = 29;
+  // VIEW_ONCE messages.
+  ViewOnce view_once = 30;
+}
+
+enum ViewOnceState {
+  VIEW_ONCE_STATE_UNSPECIFIED = 0;
+  // A video that cannot be opened yet; a `message_updated` event follows.
+  VIEW_ONCE_STATE_PROCESSING = 1;
+  // Whoever it was sent to and has not opened it can.
+  VIEW_ONCE_STATE_READY = 2;
+  // It could not be processed, or was taken down.
+  VIEW_ONCE_STATE_FAILED = 3;
+  // Everyone it was sent to opened it or left: the photo or video is gone
+  // from the server.
+  VIEW_ONCE_STATE_OVER = 4;
+}
+
+// What everyone in the conversation sees of a photo or video that opens once.
+message ViewOnce {
+  // A video; otherwise a photo.
+  bool video = 1;
+  ViewOnceState state = 2;
+  // The members who opened it, in that order.
+  repeated string opened_by_ids = 3;
 }
 
 // An MLS (RFC 9420) PrivateMessage of a secret talk's group. What it holds
@@ -891,12 +927,36 @@ message SendMessageRequest {
   LocationShare location = 6;
   // Makes the message a reply to another message of the same conversation.
   string reply_to_message_id = 7;
+  // Each person it reaches opens the upload once. Exactly one photo or video,
+  // and no text.
+  bool view_once = 8;
 }
 
 message SendMessageResponse {
   Message message = 1;
   // The message had already been sent with this `client_id`.
   bool duplicate = 2;
+}
+
+message OpenViewOnceRequest {
+  string message_id = 1;
+  // Chosen by the client for this one view (a UUID works well).
+  string view_id = 2 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_bytes: 64
+      pattern: "^\\P{Cc}*$"
+    },
+    (tokuly.common.v1.reason) = "CLIENT_ID_INVALID"
+  ];
+}
+
+message OpenViewOnceResponse {
+  tokuly.media.v1.Attachment attachment = 1;
+  // When its addresses stop answering.
+  google.protobuf.Timestamp ends_at = 2;
+  // The message with the caller among those who opened it.
+  Message message = 3;
 }
 
 message SendHelloRequest {
@@ -2483,6 +2543,8 @@ enum MessageUpdateReason {
   MESSAGE_UPDATE_REASON_CALL = 7;
   // A POV request was answered, declined, cancelled, saved or expired.
   MESSAGE_UPDATE_REASON_POV = 8;
+  // Somebody opened a VIEW_ONCE message, or nobody is left who can.
+  MESSAGE_UPDATE_REASON_VIEW_ONCE = 9;
 }
 
 // A message changed; replace the local copy.

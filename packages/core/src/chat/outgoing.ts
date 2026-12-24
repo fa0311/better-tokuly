@@ -1,4 +1,4 @@
-import { Code, ConnectError, chat, type common, create, fromDate, type media } from "@tokuly/api";
+import { Code, ConnectError, chat, type common, create, fromDate, media } from "@tokuly/api";
 import type { PendingState } from "./timeline";
 
 /**
@@ -29,6 +29,8 @@ export interface OutgoingMessage {
   replyTo?: chat.Message;
   /** Set when this is the answer to a POV request (sent through PovService). */
   povRequestId?: string;
+  /** Each person opens its one photo or video once. */
+  viewOnce?: boolean;
   status: "sending" | "failed";
   /** Upload progress, 0..1. */
   progress: number;
@@ -47,7 +49,9 @@ export function previewMessage(
   const kind = item.stamp
     ? chat.MessageKind.STAMP
     : attachments.length > 0
-      ? chat.MessageKind.MEDIA
+      ? item.viewOnce
+        ? chat.MessageKind.VIEW_ONCE
+        : chat.MessageKind.MEDIA
       : item.location
         ? chat.MessageKind.LOCATION
         : chat.MessageKind.TEXT;
@@ -62,7 +66,15 @@ export function previewMessage(
     text: item.text,
     bigEmojiCount: kind === chat.MessageKind.TEXT ? bigEmojiCount(item.text) : 0,
     stamp: item.stamp,
-    attachments,
+    // As from the server: what opens once is never in its message.
+    attachments: item.viewOnce ? [] : attachments,
+    viewOnce: item.viewOnce
+      ? {
+          video: attachments[0]?.kind === media.AssetKind.VIDEO,
+          state:
+            item.status === "failed" ? chat.ViewOnceState.FAILED : chat.ViewOnceState.PROCESSING,
+        }
+      : undefined,
     location: item.location ? placeOf(item.location) : undefined,
     replyTo: answered
       ? {

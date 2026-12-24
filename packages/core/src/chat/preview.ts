@@ -138,7 +138,15 @@ export function chatSentences(i18n: I18n) {
   function contentText(
     message: Pick<
       chat.Message,
-      "kind" | "text" | "deleted" | "attachments" | "system" | "call" | "povReply" | "stamp"
+      | "kind"
+      | "text"
+      | "deleted"
+      | "attachments"
+      | "system"
+      | "call"
+      | "povReply"
+      | "stamp"
+      | "viewOnce"
     >,
     myId: string,
     link?: NamedLink,
@@ -155,6 +163,8 @@ export function chatSentences(i18n: I18n) {
         const caption = textInLine(message.text, link);
         return caption ? `${what} ${caption}` : what;
       }
+      case chat.MessageKind.VIEW_ONCE:
+        return message.viewOnce?.video ? t("preview.onceVideo") : t("preview.oncePhoto");
       case chat.MessageKind.LOCATION:
         return t("preview.location");
       case chat.MessageKind.HELLO:
@@ -203,6 +213,8 @@ export function chatSentences(i18n: I18n) {
         return t("preview.stamp");
       case chat.MessageKind.MEDIA:
         return t("preview.media");
+      case chat.MessageKind.VIEW_ONCE:
+        return t("preview.once");
       case chat.MessageKind.LOCATION:
         return t("preview.location");
       case chat.MessageKind.HELLO:
@@ -218,6 +230,7 @@ export function chatSentences(i18n: I18n) {
             call: undefined,
             povReply: undefined,
             stamp: undefined,
+            viewOnce: undefined,
           },
           myId,
         );

@@ -7,6 +7,7 @@ import {
   isGone,
   isGroup,
   isSecret,
+  mayShowOnce,
   peerOf,
   type Row,
   storeCreated,
@@ -94,6 +95,7 @@ import { useMessageWindow } from "./message-window";
 import { discard, type Outgoing, retry, send, useOutgoing } from "./outbox";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { dayLabel, titleOf } from "./text";
+import { useOnceViewer } from "./view-once";
 
 /** "Has the conversation open" is repeated this often while it is on screen. */
 const PRESENCE_EVERY_MS = 30_000;
@@ -498,6 +500,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const [atEnd, setAtEnd] = useState(true);
   // A message asked for from search, pins or media: the timeline holds it by now.
   const id = conversation.id;
+  const once = useOnceViewer();
   const jump = useJump((state) => (state.target?.conversationId === id ? state.target : null));
   // The list is upside down, the newest message first: that end is where it starts, so it opens
   // there without a scroll, whatever the heights of the rows above turn out to be.
@@ -820,6 +823,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             readLabel={item.message.sender?.id === me.id ? readLabel(item.message) : undefined}
             pending={item.pending}
             canCall={canCall}
+            once={once}
             canCallAgain={
               canCall && (isGroup(conversation) || Boolean(conversation.viewer?.reach?.calls))
             }
@@ -892,7 +896,8 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                   keyExtractor={(row) => row.key}
                   getItemType={(row) => row.type}
                   renderItem={renderRow}
-                  extraData={marked}
+                  // Rows are drawn anew when these change.
+                  extraData={`${marked ?? ""} ${once.opening ?? ""}`}
                   // At the newest message what arrives pushes the others up; further up, and on the
                   // way back from the history, what is on screen stays where it is.
                   maintainVisibleContentPosition={{ disabled: atEnd && !window.hasNewer }}
@@ -953,6 +958,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
               requestLeft={viewer?.requestMessagesLeft ?? -1}
               group={isGroup(conversation)}
               onRequestPov={requestPov}
+              mayShowOnce={(files) => mayShowOnce(conversation, me.id, files)}
               adds={adds}
               onDone={() => {
                 setReplyTo(null);
@@ -988,6 +994,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
           ]}
           onClose={() => setUnsent(null)}
         />
+        {once.node}
         <ActionSheet visible={menuFor !== null} actions={actions} onClose={() => setMenuFor(null)}>
           {abilities?.react && menuFor && (
             <QuickReactions

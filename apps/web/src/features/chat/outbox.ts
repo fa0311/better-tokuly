@@ -176,6 +176,7 @@ function deliver(
               attachmentAssetIds: assetIds,
               location: item.location ? placeOf(item.location) : undefined,
               replyToMessageId: item.replyTo?.id ?? "",
+              viewOnce: item.viewOnce ?? false,
             })
           ).message;
       if (!message) return;
@@ -196,7 +197,7 @@ function deliver(
 }
 
 export type Draft = Pick<Outgoing, "text"> &
-  Partial<Pick<Outgoing, "stamp" | "files" | "location" | "replyTo" | "povRequestId">>;
+  Partial<Pick<Outgoing, "stamp" | "files" | "location" | "replyTo" | "povRequestId" | "viewOnce">>;
 
 /** Sends a message: it shows up in the conversation at once and goes to the server in the background. */
 export function send(queryClient: QueryClient, conversationId: string, draft: Draft): void {
@@ -210,6 +211,7 @@ export function send(queryClient: QueryClient, conversationId: string, draft: Dr
     location: draft.location,
     replyTo: draft.replyTo,
     povRequestId: draft.povRequestId,
+    viewOnce: draft.viewOnce,
     status: "sending",
     progress: 0,
   };

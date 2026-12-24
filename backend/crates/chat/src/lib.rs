@@ -76,6 +76,7 @@ mod server_notices;
 mod signals;
 mod state;
 mod subjects;
+mod view_once;
 mod workers;
 
 pub use assist::bot::{BOT_HANDLE, BotReply, BotReplyJob};

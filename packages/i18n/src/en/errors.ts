@@ -1225,6 +1225,9 @@ export default {
   UPLOAD_NOT_FOUND: "Upload not found. Please try again",
   UPLOAD_NOT_MULTIPART: "The upload went wrong. Please try again",
   USER_CODES_EXHAUSTED: "Couldn't make a code. Try again in a moment",
+  VIEW_ONCE_CONTENT: "Only one photo or video can be sent to open once",
+  VIEW_ONCE_OPENED: "You already opened this once",
+  VIEW_ONCE_OVER: "This can't be opened any more",
   // Moments
   ALREADY_POSTED: "You already shared today's moment! Wait for the next one",
   INVALID_CAPTION: "A caption is one line of up to 100 characters",

@@ -44,16 +44,17 @@ export function LightboxView({
         ? (entry.attachment.video?.poster?.url ?? "")
         : entry.attachment.url || pictureOf(entry.attachment)?.url || "",
     alt: entry.caption ?? "",
-    description: entry.caption,
+    description: entry.once ? undefined : entry.caption,
   }));
   const video = item?.attachment.kind === media.AssetKind.VIDEO;
-  const downloadUrl = !item
-    ? undefined
-    : video
-      ? // The button comes when the MP4 does.
-        item.attachment.video?.mp4Url ||
-        (isStream(item.attachment.url) ? undefined : item.attachment.url)
-      : item.attachment.url || pictureOf(item.attachment)?.url;
+  const downloadUrl =
+    !item || item.once
+      ? undefined
+      : video
+        ? // The button comes when the MP4 does.
+          item.attachment.video?.mp4Url ||
+          (isStream(item.attachment.url) ? undefined : item.attachment.url)
+        : item.attachment.url || pictureOf(item.attachment)?.url;
 
   return (
     <YetAnotherLightbox
@@ -61,7 +62,7 @@ export function LightboxView({
       close={onClose}
       index={current}
       slides={slides}
-      plugins={[Captions, Counter, Zoom]}
+      plugins={item?.once ? [Captions, Zoom] : [Captions, Counter, Zoom]}
       carousel={{ finite: true }}
       controller={{ closeOnPullDown: true }}
       on={{ view: ({ index: shown }) => shown !== current && onIndexChange(shown) }}
@@ -92,7 +93,7 @@ export function LightboxView({
             </button>
           ),
           // Its place is kept, so that nothing moves when it comes.
-          !downloadUrl && video && (
+          !downloadUrl && video && !item?.once && (
             <span key="save" aria-hidden className={`${round} invisible`}>
               <Download className="size-5" />
             </span>
@@ -139,6 +140,13 @@ export function LightboxView({
             )
           );
         },
+        // At the top, clear of a video's controls.
+        controls: () =>
+          item?.once && (
+            <p className="pointer-events-none absolute top-4 right-20 left-4 text-sm font-bold text-white">
+              {item.caption}
+            </p>
+          ),
         // A double tap, a pinch or the wheel zooms: the toolbar keeps to saving and closing.
         buttonZoom: () => null,
         iconPrev: () => (
@@ -154,7 +162,12 @@ export function LightboxView({
         slide: ({ slide, offset }) => {
           const entry = items[slides.indexOf(slide as SlideImage)];
           return entry?.attachment.kind === media.AssetKind.VIDEO ? (
-            <LightboxVideo key={entry.key} attachment={entry.attachment} current={offset === 0} />
+            <LightboxVideo
+              key={entry.key}
+              attachment={entry.attachment}
+              current={offset === 0}
+              onPlaying={entry.onPlaying}
+            />
           ) : undefined;
         },
       }}
@@ -180,10 +193,12 @@ const VIDEO_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "
 export function LightboxVideo({
   attachment,
   current,
+  onPlaying,
 }: {
   attachment: media.Attachment;
   /** It is the slide on screen. */
   current: boolean;
+  onPlaying?(): void;
 }) {
   const element = useRef<HTMLVideoElement>(null);
 
@@ -209,6 +224,7 @@ export function LightboxVideo({
       poster={pictureUrl(info?.poster, window.innerWidth) || undefined}
       controls
       playsInline
+      onLoadedData={onPlaying}
       className="size-full object-contain"
       onPointerDown={(event) => {
         if (event.currentTarget.getBoundingClientRect().bottom - event.clientY < CONTROLS_PX)

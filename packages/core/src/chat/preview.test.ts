@@ -72,6 +72,15 @@ describe("list previews", () => {
     );
   });
 
+  it("says that a photo or video opens once", () => {
+    const once = (video: boolean) =>
+      previewText(message({ kind: chat.MessageKind.VIEW_ONCE, viewOnce: { video } }), ME, false);
+    expect(once(false)).toBe("📷 1回だけの写真");
+    expect(once(true)).toBe("🎬 1回だけの動画");
+    const quoted = make(chat.ReplyReferenceSchema, { kind: chat.MessageKind.VIEW_ONCE });
+    expect(replyText(quoted, ME)).toBe("1回だけの写真・動画");
+  });
+
   it("names the attachments of a media message, with its caption", () => {
     const media1 = (attachments: media.Attachment[], text = "") =>
       previewText(message({ kind: chat.MessageKind.MEDIA, attachments, text }), ME, false);

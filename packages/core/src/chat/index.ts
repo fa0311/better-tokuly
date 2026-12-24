@@ -155,4 +155,11 @@ export {
   unreadQuery,
   unreadTotals,
 } from "./unread";
+export {
+  draftsOf,
+  mayShowOnce,
+  type OnceStatus,
+  OnceViews,
+  onceStatus,
+} from "./view-once";
 export { PEAK_COUNT, peaksOf, waveformBars } from "./waveform";

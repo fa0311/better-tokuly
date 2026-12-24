@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common, media } from "@tokuly/api";
-import { isGroup, isSecret } from "@tokuly/core/chat";
+import { draftsOf, isGroup, isSecret, mayShowOnce } from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import {
@@ -56,6 +56,7 @@ import { useHover } from "./parts";
 import { contentText } from "./preview";
 import { canRecord } from "./recorder";
 import { mentionAt, playTime } from "./text";
+import { OnceChoice } from "./view-once";
 import { VoiceRecorderControl } from "./voice-recorder";
 
 /** While typing, the "is typing" signal is repeated this often (indicators expire after 6 s). */
@@ -106,6 +107,7 @@ export function Composer({
   const [text, setText] = useState(() => loadDraft(me.id, conversation.id));
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<OutgoingFile[]>([]);
+  const [onceChosen, setOnceChosen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [sharingPlace, setSharingPlace] = useState(false);
   const [pickingMiniApp, setPickingMiniApp] = useState(false);
@@ -122,6 +124,8 @@ export function Composer({
   const secret = isSecret(conversation);
   const aboutLink = useNamedLink((editing ?? replyTo)?.text, conversation);
   const textOnly = limited || secret;
+  const mayOnce = !editing && mayShowOnce(conversation, me.id, files);
+  const once = mayOnce && onceChosen;
   const trimmed = text.trim();
   const tooLong = text.length > capabilities.maxTextLength;
   // A caption may be edited away; any other message needs something in it.
@@ -279,7 +283,13 @@ export function Composer({
 
   // ── Sending ──
   const deliver = (draft: Parameters<typeof send>[2]) => {
-    send(queryClient, conversation.id, { ...draft, replyTo });
+    deliverAll([draft]);
+  };
+  /** Messages that go out together; the first is the answer to what is replied to. */
+  const deliverAll = (drafts: Parameters<typeof send>[2][]) => {
+    drafts.forEach((draft, index) => {
+      send(queryClient, conversation.id, index === 0 ? { ...draft, replyTo } : draft);
+    });
     if (replyTo) onCancelReply();
     onSent();
   };
@@ -302,7 +312,8 @@ export function Composer({
       }
       return;
     }
-    deliver({ text: trimmed, files });
+    deliverAll(draftsOf(trimmed, files, once));
+    setOnceChosen(false);
     held.current = [];
     setFiles([]);
     setText("");
@@ -512,6 +523,8 @@ export function Composer({
           ))}
         </ul>
       )}
+
+      {mayOnce && <OnceChoice once={once} onChange={setOnceChosen} />}
 
       {limited && (
         <p className="px-4 pt-2 text-xs font-bold text-ink-soft">
