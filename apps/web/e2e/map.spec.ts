@@ -225,8 +225,10 @@ test("a friend's moment of today sits on the map where it was taken and opens it
   await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "post", { timeout: 20_000 });
   await expect(async () => {
     await tapHappening(page, aoi);
-    await expect(page).toHaveURL(new RegExp(`/moments/${moment}$`), { timeout: 1_500 });
+    await expect(page.getByTestId("post-card")).toBeVisible({ timeout: 1_500 });
   }).toPass({ timeout: 20_000 });
+  await page.getByTestId("post-card").getByRole("link", { name: "ひらく" }).click();
+  await expect(page).toHaveURL(new RegExp(`/moments/${moment}$`));
   await expect(page.getByTestId("moment-detail")).toBeVisible();
 });
 
@@ -345,12 +347,12 @@ test("my own note is on my map until I take it off, and stays a note", async ({
   const mine = happeningOf(page, me);
   await expect(mine).toHaveCount(1, { timeout: 20_000 });
   await tapHappening(page, me);
-  const panel = page.getByTestId("happenings-panel");
-  await panel.getByRole("button", { name: "「ここにいるよ」のメニュー" }).click();
-  await page.getByRole("menuitem", { name: "地図から外す" }).click();
+  const card = page.getByTestId("post-card");
+  await expect(card).toContainText("ここにいるよ");
+  await card.getByRole("button", { name: "地図から外す" }).click();
   await expect(page.getByText("地図から外したよ")).toBeVisible();
   await expect(mine).toHaveCount(0);
-  await expect(panel).toHaveCount(0);
+  await expect(card).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId("own-pin")).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(3_000);

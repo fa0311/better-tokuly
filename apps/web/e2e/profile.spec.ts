@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { befriend, createAccount, expect, rpc, test } from "./support";
 
 /**
@@ -10,7 +10,12 @@ import { befriend, createAccount, expect, rpc, test } from "./support";
 const actions = (page: Page) => page.getByTestId("profile-actions");
 
 async function moreMenu(page: Page): Promise<string[]> {
-  await page.getByTestId("profile-more").click();
+  return entriesOf(page, page.getByTestId("profile-more"));
+}
+
+/** What the menu behind `trigger` offers, top to bottom; it is closed again. */
+async function entriesOf(page: Page, trigger: Locator): Promise<string[]> {
+  await trigger.click();
   await expect(page.getByRole("menuitem").first()).toBeVisible();
   const items = await page.getByRole("menuitem").allTextContents();
   await page.keyboard.press("Escape");
@@ -137,18 +142,25 @@ test("a channel and a community use the same frame: 登録 and 参加 are the ma
   await expect(page.getByTestId("profile-header")).toContainText(`+${community.handle}`);
   await actions(page).getByRole("button", { name: "参加", exact: true }).click();
   await expect(actions(page).getByRole("button", { name: /参加中/ })).toBeVisible();
-  // A member's own settings and leaving are under the button; sharing and reporting in the more menu.
+  // A member's own settings and leaving are under the button; what else can be done, sharing and
+  // reporting too, is tiles on the page.
   await actions(page)
     .getByRole("button", { name: /参加中/ })
     .click();
   await expect(page.getByRole("menuitem", { name: "退出する" })).toBeVisible();
   await page.keyboard.press("Escape");
-  expect(await moreMenu(page)).toEqual([
+  const tiles = page.getByTestId("action-tiles");
+  await expect(tiles.locator("a, button")).toHaveText([
+    "スレッド作成",
+    "予定をつくる",
+    "シェアする",
+    "通報する",
+  ]);
+  expect(await entriesOf(page, tiles.getByRole("button", { name: "シェアする" }))).toEqual([
     "チャットで送る",
     "ノートに書く",
     "コミュニティに投稿",
     "リンクをコピー",
-    "通報する",
   ]);
 });
 

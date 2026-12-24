@@ -22,6 +22,10 @@
 //!   picked. It says nothing about where they were, so it follows the
 //!   audience of the thing it belongs to.
 //!
+//! Whether a thing is on somebody's map is the feed domain's answer, which
+//! keeps what the map lists: [`Wheres::on_map`] asks it, for a domain that
+//! shows the thing elsewhere.
+//!
 //! The geo domain plugs itself in ([`Wheres::plug_in`]). Without it (a tool or
 //! a test that runs one domain alone) nothing is recorded and nothing shown.
 use std::{
@@ -184,21 +188,50 @@ pub trait Whereabouts: Send + Sync + 'static {
     ) -> AppResult<HashMap<Uuid, Where>>;
 }
 
-/// The slot in [`crate::Core`]; see the module documentation.
+/// What the feed domain provides: the things on a person's map.
+#[async_trait]
+pub trait MapLayer: Send + Sync + 'static {
+    /// Those of these posts that `viewer`'s map shows right now, with the ID
+    /// of the [`Where`] they stand at. Never the place: only the map's own
+    /// list tells it, which remembers whom it told. It decides everything
+    /// itself, so the caller need not know who may see the posts. What is no
+    /// post (a place, a plan: many things happen at one) is not in the answer.
+    async fn on_map(&self, viewer: Uuid, subjects: &[SubjectKey]) -> AppResult<HashMap<SubjectKey, Uuid>>;
+}
+
+/// The slots in [`crate::Core`]; see the module documentation.
 #[derive(Default)]
-pub struct Wheres(OnceLock<Arc<dyn Whereabouts>>);
+pub struct Wheres {
+    whereabouts: OnceLock<Arc<dyn Whereabouts>>,
+    map_layer: OnceLock<Arc<dyn MapLayer>>,
+}
 
 impl Wheres {
     pub fn plug_in(&self, whereabouts: Arc<dyn Whereabouts>) {
-        if self.0.set(whereabouts).is_err() {
+        if self.whereabouts.set(whereabouts).is_err() {
             tracing::warn!("whereabouts were plugged in twice; keeping the first");
+        }
+    }
+
+    pub fn plug_in_map(&self, layer: Arc<dyn MapLayer>) {
+        if self.map_layer.set(layer).is_err() {
+            tracing::warn!("the map's layer was plugged in twice; keeping the first");
+        }
+    }
+
+    /// Those of these posts that `viewer`'s map shows right now, with the ID
+    /// of the `Where` to ask the map for.
+    pub async fn on_map(&self, viewer: Uuid, subjects: &[SubjectKey]) -> AppResult<HashMap<SubjectKey, Uuid>> {
+        match self.map_layer.get() {
+            Some(layer) if !subjects.is_empty() => layer.on_map(viewer, subjects).await,
+            _ => Ok(HashMap::new()),
         }
     }
 
     /// The person's own position when they did something at `acted_at`.
     /// `on_map`: what they chose for this one thing.
     pub async fn here(&self, owner: Uuid, acted_at: Time, on_map: bool) -> AppResult<Option<Spot>> {
-        match self.0.get() {
+        match self.whereabouts.get() {
             Some(whereabouts) if on_map => whereabouts.here(owner, acted_at).await,
             _ => Ok(None),
         }
@@ -206,7 +239,7 @@ impl Wheres {
 
     /// A place the person named. `None` for coordinates that are none.
     pub fn named(&self, place: NamedPlace) -> Option<Spot> {
-        self.0.get()?.named(place)
+        self.whereabouts.get()?.named(place)
     }
 
     pub async fn record(
@@ -238,28 +271,28 @@ impl Wheres {
         spot: Option<Spot>,
         ongoing: bool,
     ) -> AppResult<Option<Uuid>> {
-        match (self.0.get(), spot) {
+        match (self.whereabouts.get(), spot) {
             (Some(whereabouts), Some(spot)) => Ok(Some(whereabouts.record(conn, owner, subject, spot, ongoing).await?)),
             _ => Ok(None),
         }
     }
 
     pub async fn recorded(&self, conn: &mut PgConnection, owner: Uuid, subject: SubjectKey) -> AppResult<Option<Uuid>> {
-        match self.0.get() {
+        match self.whereabouts.get() {
             Some(whereabouts) => whereabouts.recorded(conn, owner, subject).await,
             None => Ok(None),
         }
     }
 
     pub async fn finish(&self, conn: &mut PgConnection, owner: Uuid, subject: SubjectKey) -> AppResult<()> {
-        match self.0.get() {
+        match self.whereabouts.get() {
             Some(whereabouts) => whereabouts.finish(conn, owner, subject).await,
             None => Ok(()),
         }
     }
 
     pub async fn forget(&self, conn: &mut PgConnection, subject: SubjectKey) -> AppResult<()> {
-        match self.0.get() {
+        match self.whereabouts.get() {
             Some(whereabouts) => whereabouts.forget(conn, subject).await,
             None => Ok(()),
         }
@@ -268,7 +301,7 @@ impl Wheres {
     /// Those of these `Where`s that `viewer` may have right now: for what
     /// itself says where somebody was, such as a notification.
     pub async fn seen(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Where>> {
-        match self.0.get() {
+        match self.whereabouts.get() {
             Some(whereabouts) if !ids.is_empty() => whereabouts.seen(viewer, ids).await,
             _ => Ok(HashMap::new()),
         }
@@ -280,7 +313,7 @@ impl Wheres {
         subject_type: pb::SubjectType,
         subject_ids: &[Uuid],
     ) -> AppResult<HashMap<Uuid, Where>> {
-        match self.0.get() {
+        match self.whereabouts.get() {
             Some(whereabouts) if !subject_ids.is_empty() => {
                 whereabouts.of_subjects(viewer, subject_type as i32, subject_ids).await
             }

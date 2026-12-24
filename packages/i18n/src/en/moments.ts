@@ -57,8 +57,9 @@ export default {
     deleteTitle: "Delete this moment?",
     deleteBody: "You can't take another one today.",
     deleted: "Deleted",
-    report: "Report",
     place: "Where it was taken",
+    replyTo: "⚡ Replied to your moment: {{text}}",
+    replyToCaptioned: "⚡ Replied to “{{caption}}”: {{text}}",
     by: "{{name}}'s moment",
   },
   reactions: {
@@ -75,14 +76,6 @@ export default {
     sending: "Sending…",
     failed: "Couldn't react. Please try again.",
     needSelfie: "No selfie reaction for this face yet. Take one now!",
-  },
-  report: {
-    confirmTitle: "Report this Moment?",
-    confirmBody: "Report it for “{{reason}}”?",
-    confirmSend: "Report",
-    cancel: "Cancel",
-    sent: "Report received. Thanks for letting us know!",
-    failed: "Couldn't send the report. Please try again.",
   },
   camera: {
     title: "Capture the moment",

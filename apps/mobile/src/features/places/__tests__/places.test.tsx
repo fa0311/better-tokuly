@@ -99,8 +99,8 @@ function placesOf({ switchOnWrite = false, held = false, unreachable = false } =
       unsavePlace: (request: unknown) => write("unsave", request, {}),
       deletePlace: (request: unknown) => write("delete", request, {}),
       checkIn: (request: unknown) => write("checkIn", request, { visit: {} }),
-      getEngagement: async ({ subject }: { subject: unknown }) => ({
-        engagement: {
+      batchGetEngagement: async ({ subjects }: { subjects: unknown[] }) => ({
+        engagements: subjects.map((subject) => ({
           subject,
           reactions: { likeCount: 1n, viewerReactions: [], emojiCounts: [] },
           commentCount: 0n,
@@ -108,7 +108,7 @@ function placesOf({ switchOnWrite = false, held = false, unreachable = false } =
           bookmarkCount: 0n,
           bookmarked: false,
           interactionsEnabled: true,
-        },
+        })),
       }),
       setReaction: (request: unknown) =>
         write("react", request, {

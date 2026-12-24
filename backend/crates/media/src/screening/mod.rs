@@ -334,7 +334,7 @@ async fn publish_now(core: &Core, asset_id: Uuid, back: bool) -> AppResult<()> {
         None => crate::assets::load(core, asset_id).await?.filter(|row| !row.withdrawn && (row.held || back)),
     };
     if let Some(row) = row {
-        let row = placement::viewable(core, row).await?;
+        let row = placement::for_owner(core, row).await?;
         push_update(core, &row).await;
     }
     Ok(())
@@ -346,7 +346,7 @@ pub(crate) async fn unpublished(core: &Core, limit: i64) -> AppResult<Vec<Uuid>>
     Ok(sqlx::query_scalar(
         "SELECT id FROM media_assets
          WHERE status = $1 AND deleted_at IS NULL AND processed_at IS NOT NULL AND screening_since IS NULL
-           AND held_at IS NULL AND withdrawn_at IS NULL AND NOT objects_held
+           AND held_at IS NULL AND withdrawn_at IS NULL AND (timed OR NOT objects_held)
          LIMIT $2",
     )
     .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)

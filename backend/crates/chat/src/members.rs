@@ -68,6 +68,7 @@ impl Chat {
         } else {
             None
         };
+        let stays_on = self.stays_on_with(conversation_id, &wanted).await?;
 
         let mut tx = core.db.begin().await?;
         let mut conv = access::lock_conversation(&mut tx, conversation_id).await?;
@@ -142,7 +143,8 @@ impl Chat {
         invites::withdraw_requests_tx(&mut tx, conversation_id, &new).await?;
         let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_MEMBERS_ADDED, Some(user_id))
             .targets(new.clone());
-        let posted = self.post(&mut tx, &mut conv, Draft::system(payload)).await?;
+        let mut posted = vec![self.post(&mut tx, &mut conv, Draft::system(payload)).await?];
+        posted.extend(self.turn_off_for_tx(&mut tx, &mut conv, &stays_on).await?);
         for member in &new {
             events::emit(
                 &mut *tx,
@@ -160,7 +162,9 @@ impl Chat {
         for member in &new {
             self.push_conversation_to(conversation_id, *member).await;
         }
-        self.announce(&posted).await;
+        for posted in &posted {
+            self.announce(posted).await;
+        }
         let added = self.members_to_proto(&rows).await?;
         Ok((self.access(user_id, conversation_id).await?, added))
     }

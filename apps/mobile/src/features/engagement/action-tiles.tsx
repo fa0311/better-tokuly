@@ -65,7 +65,7 @@ export function useSlotActions(slots: readonly Slot[], runs: ActionRuns): SheetA
   const reasonOf = useReason();
   return slots.flatMap((slot): SheetAction[] => {
     const Icon = ACTION_ICONS[slot.icon];
-    const destructive = slot.id === "report";
+    const destructive = slot.id === "report" || slot.id === "delete";
     const refused = reasonOf(slot);
     const run = runs[slot.id];
     if (!refused && Array.isArray(run)) return run;

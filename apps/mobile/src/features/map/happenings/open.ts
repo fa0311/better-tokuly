@@ -1,16 +1,37 @@
+import { useQueryClient } from "@tanstack/react-query";
+import type { notes } from "@tokuly/api";
 import type { Happening } from "@tokuly/core/happenings";
+import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { hrefOf } from "#/features/navigation/destinations";
+import { useMe } from "#/features/session/store";
+
+/** What a happening opens over the map itself, which holds what is open. */
+export interface OpensOnMap {
+  /** The card of a post. */
+  onPost(thing: Happening): void;
+  /** Something without a screen of its own plays in this person's reel. */
+  onReel(userId: string): void;
+}
 
 /**
- * Opens what a happening is: a story in the story viewer, everything else on
- * the screen of its own. What has none (a check-in: its page is this map)
- * plays in its person's reel, over the map.
+ * Opens what a happening is, as on the web: a friend's story plays, any other post has its card,
+ * with everything that can be done with it. What is no post has a screen of its own.
  */
-export function openHappening(thing: Happening, reel: (userId: string) => void): void {
-  // The app plays a person's stories; the address names one of them.
-  if (thing.path.startsWith("/stories/") && thing.user)
-    router.push({ pathname: "/stories/[userId]", params: { userId: thing.user.id } });
-  else if (thing.path) router.push(hrefOf(thing.path) as never);
-  else if (thing.user) reel(thing.user.id);
+export function useOpenHappening({ onPost, onReel }: OpensOnMap): (thing: Happening) => void {
+  const queryClient = useQueryClient();
+  const viewerId = useMe()?.user?.id;
+  return (thing) => {
+    const { subjectId, user } = thing;
+    const reels = queryClient.getQueryData<notes.StoryReel[]>(storyKeys.tray) ?? [];
+    // A story still in the tray, watched or not.
+    const plays =
+      user !== undefined &&
+      user.id !== viewerId &&
+      reels.some(({ stories }) => stories.some(({ id }) => id === subjectId));
+    if (plays) router.push({ pathname: "/stories/[userId]", params: { userId: user.id } });
+    else if (thing.post && thing.where) onPost(thing);
+    else if (thing.path) router.push(hrefOf(thing.path) as never);
+    else if (user) onReel(user.id);
+  };
 }

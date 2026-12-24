@@ -193,7 +193,7 @@ test.describe("wallet home", () => {
     await expect(hero(page).getByText(coins(520))).toBeVisible({ timeout: 20_000 });
     // (A notification toast may announce the purchase too: look in the page itself.)
     await expect(
-      page.getByRole("main").getByRole("button", { name: /コインを購入しました/ }),
+      page.getByRole("main").getByRole("button", { name: /コインを購入したよ/ }),
     ).toBeVisible();
   });
 });

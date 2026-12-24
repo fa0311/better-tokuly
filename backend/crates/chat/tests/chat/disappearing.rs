@@ -45,6 +45,13 @@ impl Ctx {
         .await
         .unwrap();
         assert_eq!(changed.rows_affected() as usize, ids.len(), "every one of them has a time");
+        // Their uploads were attached until the same moment.
+        let holders: Vec<String> = message_ids.iter().map(|id| format!("chat:message:{id}")).collect();
+        sqlx::query("UPDATE media_asset_holders SET ends_at = now() - interval '1 second' WHERE holder = ANY($1)")
+            .bind(&holders)
+            .execute(&self.app.core.db)
+            .await
+            .unwrap();
     }
 
     /// The minutes a report may still take are over too.
@@ -402,11 +409,206 @@ async fn it_goes_off_when_somebody_joins_with_whom_it_could_not_be_turned_on() {
     );
 
     let _: AddMembersResponse = ctx.call("Conversation", "AddMembers", &owner, &add(&minor)).await.unwrap();
-    ctx.joined(&group.id, &minor).await;
+    // At once, not when the event of the join is handled; which then finds nothing to do.
+    assert_eq!(ctx.conversation(&owner, &group.id).await.conversation.disappear_after_seconds, 0);
     ctx.joined(&group.id, &minor).await;
     assert_eq!(ctx.conversation(&owner, &group.id).await.conversation.disappear_after_seconds, 0);
     let lines = setting_lines(&ctx.history(&owner, &group.id).await);
     assert_eq!(lines, vec![(owner.id.to_string(), DAY), (String::new(), 0)], "one line, by nobody");
+}
+
+/// A message on its way while somebody joins with whom it could not have been
+/// on waits for the join, and then has no end.
+#[tokio::test]
+async fn a_message_stored_after_such_a_join_has_no_end() {
+    let ctx = start().await;
+    let (group, owner, _) = ctx.group_of("部活", 1).await;
+    ctx.disappear_after(&owner, &group.id, DAY).await;
+    let minor = ctx.app.user("minor").await;
+    ctx.befriend(&owner, &minor).await;
+    ctx.aged(&minor, Some(15)).await;
+    let db = &ctx.app.core.db;
+    // The backend that waits for `blocker`, once there is one.
+    let waiter_of = async |blocker: i32| -> i32 {
+        for _ in 0..400 {
+            let waiting: Option<i32> = sqlx::query_scalar(
+                "SELECT pid FROM pg_stat_activity
+                 WHERE wait_event_type = 'Lock' AND datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))",
+            )
+            .bind(blocker)
+            .fetch_optional(db)
+            .await
+            .unwrap();
+            if let Some(pid) = waiting {
+                return pid;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("nobody waits");
+    };
+
+    let mut tx = db.begin().await.unwrap();
+    let held: i32 =
+        sqlx::query_scalar("SELECT pg_backend_pid() FROM chat_conversations WHERE id = $1::uuid FOR UPDATE")
+            .bind(&group.id)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    let add = AddMembersRequest {
+        conversation_id: group.id.clone(),
+        user_ids: vec![minor.id.to_string()],
+        ..Default::default()
+    };
+    let join = ctx.call::<_, AddMembersResponse>("Conversation", "AddMembers", &owner, &add);
+    let message = async {
+        let joining = waiter_of(held).await;
+        let release = async {
+            waiter_of(joining).await;
+            tx.commit().await.unwrap();
+        };
+        tokio::join!(ctx.text(&owner, &group.id, "だれか来た？"), release).0
+    };
+    let (joined, message) = tokio::join!(join, message);
+    joined.unwrap();
+    assert!(!message.expires_at.is_set(), "whoever joined can read it like everything else");
+    let history = ctx.history(&owner, &group.id).await;
+    let off = history.iter().find(|m| {
+        m.system.r#type == SystemEventType::SYSTEM_EVENT_TYPE_DISAPPEARING_CHANGED
+            && m.system.disappear_after_seconds == 0
+    });
+    assert!(off.unwrap().seq < message.seq, "the line that says so is above it");
+}
+
+/// Requests for notifications stay in the event stream for a week and push jobs
+/// longer: neither has the words or the picture of a message with an end.
+#[tokio::test]
+async fn what_is_kept_of_a_push_says_nothing_of_a_message_that_disappears() {
+    let ctx = start().await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    ctx.disappear_after(&taro, &direct.id, DAY).await;
+    let photo = ctx.photo(&taro).await;
+    let secret = SendMessageRequest {
+        conversation_id: direct.id.clone(),
+        client_id: client_id(),
+        text: "だれにも言わないで".into(),
+        attachment_asset_ids: vec![photo.clone()],
+        ..Default::default()
+    };
+    let sent = ctx.send(&taro, &secret).await.unwrap().message.as_option().unwrap().clone();
+    let react = AddReactionRequest { message_id: sent.id.clone(), emoji: "❤️".into(), ..Default::default() };
+    let _: AddReactionResponse = ctx.call("Message", "AddReaction", &hanako, &react).await.unwrap();
+
+    for (user, kind) in [(&hanako, "chat.message"), (&taro, "chat.reaction")] {
+        let told = ctx.notifications(user).await.into_iter().find(|told| told.kind == kind).expect(kind);
+        assert!(told.quoting.is_some() && !told.inbox && told.subject.is_some_and(|(_, id)| id.to_string() == sent.id));
+    }
+    let kept: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox
+         WHERE position('だれにも' IN data::text) > 0 OR position('/img/' || $1 IN data::text) > 0",
+    )
+    .bind(&photo)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(kept, 0);
+
+    // The words are read when the push is sent, by whom it is for, while the message is there.
+    let subject = (SubjectType::SUBJECT_TYPE_CHAT_MESSAGE as i32, sent.id.parse().unwrap());
+    let words = async |viewer: Uuid| ctx.app.core.subjects.words(subject, viewer).await.unwrap();
+    let said = words(hanako.id).await.unwrap();
+    assert_eq!(said.text.ja, "📷 だれにも言わないで");
+    assert!(said.image_url.unwrap().contains("/media/until/"));
+    assert!(words(ctx.app.user("nobody").await.id).await.is_none());
+    ctx.time_passes(&[&sent.id]).await;
+    assert!(words(hanako.id).await.is_none());
+}
+
+/// The pictures of a message with an end are not where everyone's uploads are
+/// and answer nobody once its time is over, with no job having run.
+#[tokio::test]
+async fn its_pictures_end_by_the_clock_too() {
+    let _sweeps = SWEEPS.lock().await;
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    core.storage.ensure_buckets().await.unwrap();
+    let media = tokuly_media::Media::new(core.clone(), Default::default()).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let routes = media.http_routes();
+    tokio::spawn(async move { axum::serve(listener, routes).await });
+    let answers = async |address: &str| {
+        let at = address.find("/media/until/").unwrap_or_else(|| panic!("{address} has no end"));
+        reqwest::get(format!("{origin}{}", &address[at..])).await.unwrap().status().as_u16()
+    };
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let jiro = ctx.app.user("jiro").await;
+    ctx.befriend(&taro, &jiro).await;
+    let (direct, ordinary) = (ctx.direct(&taro, &hanako).await, ctx.direct(&taro, &jiro).await);
+    ctx.disappear_after(&taro, &direct.id, DAY).await;
+
+    let photo = ctx.photo(&taro).await;
+    let stored = tokuly_media::assets::find(core, photo.parse().unwrap()).await.unwrap().unwrap().image().unwrap();
+    let public = |url: &str| core.storage.media_key(url).unwrap().to_owned();
+    for url in stored.variants.iter().map(|variant| &variant.url).chain([&stored.url]) {
+        core.storage.put(tokuly_core::storage::Bucket::Media, &public(url), "picture", "image/webp").await.unwrap();
+    }
+    let is_public =
+        async || core.storage.head(tokuly_core::storage::Bucket::Media, &public(&stored.url)).await.unwrap().is_some();
+    let send = SendMessageRequest {
+        conversation_id: direct.id.clone(),
+        client_id: client_id(),
+        attachment_asset_ids: vec![photo.clone()],
+        ..Default::default()
+    };
+    let sent = ctx.send(&taro, &send).await.unwrap().message.as_option().unwrap().clone();
+    let reply = SendMessageRequest {
+        conversation_id: direct.id.clone(),
+        client_id: client_id(),
+        text: "いいね".into(),
+        reply_to_message_id: sent.id.clone(),
+        ..Default::default()
+    };
+    let reply = ctx.send(&hanako, &reply).await.unwrap().message.as_option().unwrap().clone();
+    let shared = ListSharedMediaRequest { conversation_id: direct.id.clone(), ..Default::default() };
+    let shared: ListSharedMediaResponse = ctx.call("Message", "ListSharedMedia", &hanako, &shared).await.unwrap();
+    let mut shown = vec![sent.attachments[0].url.clone(), reply.reply_to.thumbnail_url.clone()];
+    shown.extend(sent.attachments[0].image.variants.iter().map(|variant| variant.url.clone()));
+    shown.push(shared.items[0].attachment.image.url.clone());
+    for address in &shown {
+        assert_eq!(answers(address).await, 200, "{address}");
+    }
+    // What the message announced, handled: they answer as before.
+    for event in ctx.app.events("media.asset.hold_changed").await {
+        media.on_hold_event(event).await.unwrap();
+    }
+    assert!(!is_public().await);
+    for address in &shown {
+        assert_eq!(answers(address).await, 200, "{address}");
+    }
+
+    // Forwarded to where nothing disappears, it is an ordinary upload there.
+    let forward = ForwardMessagesRequest {
+        message_ids: vec![sent.id.clone()],
+        conversation_ids: vec![ordinary.id.clone()],
+        client_id: client_id(),
+        ..Default::default()
+    };
+    let _: ForwardMessagesResponse = ctx.call("Message", "ForwardMessages", &taro, &forward).await.unwrap();
+    let copy = ctx.history(&jiro, &ordinary.id).await.into_iter().find(|m| !m.attachments.is_empty()).unwrap();
+    assert_eq!(copy.attachments[0].image.url, stored.url);
+    assert!(is_public().await);
+    // Taken back there: again only until the end.
+    let delete = DeleteMessageRequest { message_id: copy.id.clone(), ..Default::default() };
+    let _: DeleteMessageResponse = ctx.call("Message", "DeleteMessage", &taro, &delete).await.unwrap();
+    media.sweep_screening().await.unwrap();
+    assert!(!is_public().await);
+    assert_eq!(answers(&shown[0]).await, 200);
+
+    ctx.time_passes(&[&sent.id]).await;
+    for address in &shown {
+        assert_eq!(answers(address).await, 404, "{address}");
+    }
 }
 
 #[tokio::test]

@@ -205,12 +205,20 @@ export function ReactAction({ subject, testID }: { subject: Subject; testID?: st
  * give it the subject's ID as its `key`, or an open sheet moves to another
  * subject.
  */
-export function ReactionBar({ subject, testID }: { subject: Subject; testID: string }) {
+export function ReactionBar({
+  subject,
+  like = true,
+  testID,
+}: {
+  subject: Subject;
+  like?: boolean;
+  testID: string;
+}) {
   const { data } = useEngagement(subject);
   if (data === null) return null;
   return (
     <ContentActions className="flex-1">
-      <LikeAction subject={subject} testID={`${testID}-like`} />
+      {like && <LikeAction subject={subject} testID={`${testID}-like`} />}
       <ReactionChips subject={subject} />
       <ReactAction subject={subject} testID={`${testID}-react`} />
     </ContentActions>

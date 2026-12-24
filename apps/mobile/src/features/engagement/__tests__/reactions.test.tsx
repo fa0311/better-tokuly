@@ -69,16 +69,19 @@ function server({
     },
   };
   const service = {
-    getEngagement: async () => ({
-      engagement: {
-        subject: { ...SUBJECT, id: "uuid-n1" },
-        reactions: summary,
-        commentCount: 0n,
-        shareCount: 0n,
-        bookmarkCount: 0n,
-        bookmarked: false,
-        interactionsEnabled: true,
-      },
+    batchGetEngagement: async () => ({
+      engagements: [
+        {
+          subject: { ...SUBJECT, id: "uuid-n1" },
+          requestedId: SUBJECT.id,
+          reactions: summary,
+          commentCount: 0n,
+          shareCount: 0n,
+          bookmarkCount: 0n,
+          bookmarked: false,
+          interactionsEnabled: true,
+        },
+      ],
     }),
     setReaction: async (request: { reaction: { emoji: string } }) => {
       sent.push({ method: "setReaction", request });

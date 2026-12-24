@@ -38,7 +38,7 @@ function account(autoplay = true) {
         reports.push(...request.reports);
         return {};
       },
-      getEngagement: async () => ({}),
+      batchGetEngagement: async () => ({ engagements: [] }),
       getSettings: async () => ({
         settings: create(identity.SettingsSchema, { appearance: { autoplay } }),
       }),

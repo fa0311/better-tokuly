@@ -108,6 +108,9 @@
  * Changing a birthdate (#1255) adds 0.8 kB to the root: what the account API says of its three calls,
  * which the session's own calls are defined beside, and one route. Its screens and rules load when
  * opened. The root is at 270.2 kB (269.4 on main); its budget is the next 5 kB: 275 kB.
+ * A post on the map (#2226): its card, the finding of it and the dialogs of its actions load with the first
+ * one opened. What the map needs before that is reading its address, the mark at its spot and the
+ * icons of two actions, 1.7 kB. The map is at 1092.0 kB, within its budget.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

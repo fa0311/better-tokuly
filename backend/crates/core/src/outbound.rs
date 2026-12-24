@@ -95,6 +95,13 @@ pub struct NotificationRequest {
     /// The title, the body and the path say where somebody was.
     #[serde(default)]
     pub tells_where: Option<TellsWhere>,
+    /// The push quotes its subject, whose words may not be kept as long as this
+    /// request is (the event stream, a waiting or failed job): they are not in
+    /// it. The body sent is this lead followed by the subject's words as they
+    /// are then ([`crate::subject::SubjectResolver::words`]), and nothing is
+    /// sent once the subject is gone. `body` is a line that quotes nothing.
+    #[serde(default)]
+    pub quoting: Option<Localized>,
 }
 
 /// A notification that says where somebody was, and what is left of it for a
@@ -147,6 +154,7 @@ impl NotificationRequest {
             call: None,
             ttl_seconds: None,
             tells_where: None,
+            quoting: None,
         }
     }
 
@@ -192,6 +200,13 @@ impl NotificationRequest {
     pub fn data(mut self, data: serde_json::Value) -> Self {
         self.data = data;
         self
+    }
+
+    /// The push is `lead` and what the subject says when it is sent (see
+    /// [`Self::quoting`](field@Self::quoting)). There is no inbox entry: it would be a copy.
+    pub fn quoting_subject(mut self, lead: Localized) -> Self {
+        self.quoting = Some(lead);
+        self.push_only()
     }
 
     /// The notification says where somebody was (see [`TellsWhere`]).

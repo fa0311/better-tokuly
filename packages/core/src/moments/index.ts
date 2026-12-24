@@ -15,6 +15,7 @@ export {
 } from "./cache";
 export { momentKeys } from "./keys";
 export { momentQueries } from "./queries";
+export { momentReply } from "./reply";
 export {
   CAPTION_MAX,
   cleanCaption,

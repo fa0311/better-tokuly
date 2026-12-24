@@ -114,6 +114,7 @@ impl Feed {
             Arc::new(news::articles::NewsSubjects { core: core.clone() }),
         );
         let feed = Self(Arc::new(FeedInner { core, geo, cfg, news_policy, news_http, dictionary, news_ranker }));
+        feed.core.wheres.plug_in_map(Arc::new(feed.clone()));
         feed.register_jobs();
         Ok(feed)
     }

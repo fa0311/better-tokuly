@@ -7,13 +7,14 @@ import {
   removeStory,
   STORY_REPLY_MAX,
   type StorySegment,
+  storyReply,
   storySegments,
 } from "@tokuly/core/stories";
 import { useEvent, useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Ellipsis, Eye, Send, Volume2, VolumeX, X } from "lucide-react-native";
+import { Ellipsis, Eye, Send, Share2, Volume2, VolumeX, X } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
@@ -26,10 +27,13 @@ import { nameOf, UserFace, UserName } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { replyInChat } from "#/features/chat/reply";
 import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { QuickReactions } from "#/features/emoji/quick-reactions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { useShareSheet } from "#/features/engagement/share-sheet";
+import { useShowOnMap } from "#/features/engagement/show-on-map";
 import { useFriendsById } from "#/features/map/data";
 import { ViewerActions } from "#/features/media/viewer-actions";
 import { asAccount } from "#/features/session/as-account";
@@ -39,6 +43,7 @@ import { mediaUrl } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useRenditionLimit } from "#/lib/playback";
+import { useTheme } from "#/lib/theme";
 import {
   storyClient,
   useArchivedStories,
@@ -48,7 +53,7 @@ import {
   useUserStories,
 } from "./data";
 import { HighlightPickerSheet, useDeleteHighlight } from "./highlights";
-import { replyInChat } from "./reply";
+import { STORY_EMOJI, useReactToStory } from "./reactions";
 import { seenMarker } from "./seen";
 import { ViewersSheet } from "./viewers-sheet";
 
@@ -63,8 +68,6 @@ const SWIPE_CLOSE = 90;
  * would open its sheet and turn the page (or close the viewer) with the same tap.
  */
 const CONTROL = "rounded-full bg-black/35 p-2";
-/** A story takes one Unicode emoji as its reaction. */
-const STORY_EMOJI = { custom: false } as const;
 
 interface Reel {
   user?: common.UserSummary;
@@ -229,6 +232,7 @@ function Player({
 }) {
   const { t } = useTranslation("stories");
   const queryClient = useQueryClient();
+  const { colors } = useTheme();
   const me = useMe();
   const { width } = useWindowDimensions();
   const [position, setPosition] = useState(() => {
@@ -260,11 +264,22 @@ function Player({
   const reel = reels[position.reel]!;
   const segments = storySegments(reel.stories).filter((segment) => !removed.has(segment.story.id));
   const segment = segments[Math.min(position.segment, segments.length - 1)];
+  const subject = { type: common.SubjectType.STORY, id: segment?.story.id ?? "" };
+  const onMap = useShowOnMap(subject);
+  const share = useShareSheet(subject, { title: segment?.story.title });
+  const reactToStory = useReactToStory();
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
   const owner = useFriendsById()[reel.user?.id ?? ""];
   const words = reply.storyId === segment?.story.id ? reply.text : "";
   const paused =
-    holding || keeping || typing || words !== "" || sheet !== null || !inFront || !ready;
+    holding ||
+    keeping ||
+    typing ||
+    words !== "" ||
+    sheet !== null ||
+    share.isOpen ||
+    !inFront ||
+    !ready;
 
   const player = useVideoPlayer(null, (created) => {
     created.loop = false;
@@ -368,11 +383,7 @@ function Player({
     const taking = myReaction === emoji;
     setReacted({ ...reacted, [story.id]: taking ? "" : emoji });
     try {
-      await asAccount<unknown>(() =>
-        taking
-          ? storyClient().removeStoryReaction({ storyId: story.id })
-          : storyClient().reactToStory({ storyId: story.id, emoji }),
-      );
+      await reactToStory(story.id, taking ? "" : emoji);
     } catch (error) {
       setReacted({ ...reacted, [story.id]: myReaction });
       toast.error(errorMessage(error, { namespace: "stories" }));
@@ -386,7 +397,7 @@ function Player({
     setReply({ storyId: "", text: "" });
     try {
       const { id } = reel.user;
-      await asAccount(() => replyInChat(queryClient, id, story, text));
+      await asAccount(() => replyInChat(queryClient, id, storyReply(story, text)));
       toast(t("viewer.replied"));
     } catch (error) {
       // Back in the field, unless something else is being written by now.
@@ -424,6 +435,22 @@ function Player({
       } else if (event.translationY >= SWIPE_CLOSE) close();
     });
 
+  const passOn = [
+    // The map is another screen: the story makes way for it.
+    ...onMap.map((entry) => ({
+      ...entry,
+      onPress: () => {
+        close();
+        entry.onPress();
+      },
+    })),
+    {
+      key: "share",
+      label: t("common:actions.share"),
+      icon: <Share2 size={20} color={colors.ink} />,
+      onPress: share.open,
+    },
+  ];
   const posted = toMillis(story.createdAt);
   const highlight = reel.highlight;
   return (
@@ -641,6 +668,7 @@ function Player({
         actions={
           mine
             ? [
+                ...passOn,
                 ...(highlight
                   ? [
                       {
@@ -692,6 +720,7 @@ function Player({
                 },
               ]
             : [
+                ...passOn,
                 {
                   key: "report",
                   label: t("viewer.report"),
@@ -701,6 +730,7 @@ function Player({
               ]
         }
       />
+      {share.sheet}
       <ReportSheet
         subject={sheet === "report" ? { type: common.SubjectType.STORY, id: story.id } : null}
         onClose={() => setSheet(null)}

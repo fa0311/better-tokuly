@@ -1,0 +1,58 @@
+appId: app.tokuly.mobile
+name: A note leads to its spot on the map, and its card there takes it off the map
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/post-on-map.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# From a friend's note: the map goes there, with the note's card open.
+- openLink: "tokuly://notes/${output.theirNote}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "note-screen" }
+    timeout: 15000
+- tapOn: { id: "note-more", index: 0 }
+- extendedWaitUntil:
+    visible: { id: "sheet-showOnMap" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: post-on-map-01-menu
+- tapOn: { id: "sheet-showOnMap" }
+- extendedWaitUntil:
+    visible: { id: "post-card" }
+    timeout: 20000
+- assertVisible: "${'.*' + output.theirs + '.*'}"
+- waitForAnimationToEnd
+- takeScreenshot: post-on-map-02-friend
+# Somebody else's is not mine to take off.
+- assertNotVisible: { id: "action-takeOff" }
+
+# My own, by its address: off the map, and still a note without the way there.
+- openLink: "tokuly://map?post=note:${output.myNote}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: "${'.*' + output.mine + '.*'}"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: post-on-map-03-own
+- tapOn: { id: "action-takeOff" }
+- extendedWaitUntil:
+    notVisible: { id: "post-card" }
+    timeout: 15000
+- openLink: "tokuly://notes/${output.myNote}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "note-screen" }
+    timeout: 15000
+- tapOn: { id: "note-more", index: 0 }
+- extendedWaitUntil:
+    visible: { id: "sheet-.*" }
+    timeout: 15000
+- assertNotVisible: { id: "sheet-showOnMap" }

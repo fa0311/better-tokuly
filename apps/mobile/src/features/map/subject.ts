@@ -5,6 +5,7 @@ import {
   type MapSubject,
   mapSubject,
   NO_SUBJECT,
+  type PostRef,
 } from "@tokuly/core/map";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -13,6 +14,7 @@ import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { friendClient, locationClient, placeClient, safetyClient } from "./data";
+import { findPostHere } from "./happenings";
 import { useLocations } from "./locations-store";
 
 const clients = {
@@ -61,7 +63,8 @@ export function useMapSubject({
     if (!subject) return;
     asked.current = subject;
     navigation.setParams(NO_SUBJECT as never);
-    void findSubject(queryClient, clients, subject, myId).then(
+    const post = (ref: PostRef) => findPostHere(queryClient, ref, myId ?? "");
+    void findSubject(queryClient, { ...clients, post }, subject, myId).then(
       (found) => {
         if (asked.current !== subject) return;
         if (!found) return void toast(t("subject.gone"));

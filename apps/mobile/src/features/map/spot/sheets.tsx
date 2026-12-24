@@ -13,25 +13,25 @@ import { usePlace } from "#/features/places/data";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { placeClient, tripClient } from "../data";
+import type { OpensOnMap } from "../happenings";
 import { useLocations } from "../locations-store";
 import { type SpotActions, usePlaceActions, usePointActions } from "./actions";
 import { HappenedHere } from "./happened";
 
-interface Opens {
-  /** Something without a screen of its own plays in this person's reel. */
-  onReel(userId: string): void;
-}
-
 /** A place of the map: what it is, what can be done there and what happened there; as the web's. */
-export function PlaceSpot({ place: handed, onReel }: { place: geo.Place } & Opens) {
+export function PlaceSpot({ place: handed, ...opens }: { place: geo.Place } & OpensOnMap) {
   // As the server has it now: saved or not, renamed. What opened the sheet shows until then.
   const place = usePlace(handed.id).data?.place ?? handed;
   const center = place.center ?? handed.center;
   if (!center) return null;
-  return <PlaceHere place={place} center={{ lat: center.lat, lng: center.lng }} onReel={onReel} />;
+  return <PlaceHere place={place} center={{ lat: center.lat, lng: center.lng }} {...opens} />;
 }
 
-function PlaceHere({ place, center, onReel }: { place: geo.Place; center: MapPoint } & Opens) {
+function PlaceHere({
+  place,
+  center,
+  ...opens
+}: { place: geo.Place; center: MapPoint } & OpensOnMap) {
   const { t } = useTranslation("map");
   const { colors } = useTheme();
   return (
@@ -40,7 +40,7 @@ function PlaceHere({ place, center, onReel }: { place: geo.Place; center: MapPoi
       title={place.name}
       actions={usePlaceActions(place, center)}
       spot={{ ...center, placeId: place.id, radiusMeters: place.radiusMeters }}
-      onReel={onReel}
+      {...opens}
     >
       <Pressable
         testID={`place-${place.id}`}
@@ -60,7 +60,7 @@ function PlaceHere({ place, center, onReel }: { place: geo.Place; center: MapPoi
 }
 
 /** A point of the map somebody pressed, or a link led to. */
-export function PointSpot({ point, onReel }: { point: MapPoint } & Opens) {
+export function PointSpot({ point, ...opens }: { point: MapPoint } & OpensOnMap) {
   const { t, i18n } = useTranslation("map");
   const { data } = useQuery({
     queryKey: placeKeys.reverse(point, i18n.language),
@@ -77,7 +77,7 @@ export function PointSpot({ point, onReel }: { point: MapPoint } & Opens) {
       title={title}
       actions={usePointActions(point, name, title)}
       spot={point}
-      onReel={onReel}
+      {...opens}
     >
       <View className="h-11 flex-row items-center gap-2">
         <Text
@@ -118,19 +118,19 @@ function SpotBody({
   actions: { offers, runs, sheets },
   spot,
   children,
-  onReel,
+  ...opens
 }: {
   testID: string;
   title: string;
   actions: SpotActions;
   spot: Spot;
   children: ReactNode;
-} & Opens) {
+} & OpensOnMap) {
   return (
     <View testID={testID} className="gap-2 pt-1">
       <ActionTiles offers={offers} about={title} runs={runs} />
       {children}
-      <HappenedHere spot={spot} onReel={onReel} />
+      <HappenedHere spot={spot} {...opens} />
       {sheets}
     </View>
   );

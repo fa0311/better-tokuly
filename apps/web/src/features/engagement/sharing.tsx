@@ -51,6 +51,8 @@ export function useShareToChat(subject: Subject | undefined, title?: string, pat
   // Kept mounted after the first opening, so the sheet can animate out.
   const [used, setUsed] = useState(false);
   return {
+    /** Whether the sheet is on screen, for what plays under it. */
+    isOpen: open,
     open: () => {
       setUsed(true);
       setOpen(true);
@@ -179,7 +181,7 @@ export interface ShareOptions {
 export function useShareEntries(
   subject: Subject,
   { title, path, record }: ShareOptions = {},
-): { actions: MenuAction[]; sheets: ReactNode } {
+): { actions: MenuAction[]; sheets: ReactNode; isOpen: boolean } {
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const toChat = useShareToChat(subject, title, path);
@@ -217,6 +219,7 @@ export function useShareEntries(
 
   return {
     actions: entries(shareSurfaces(subjectTypeKey(subject.type), canGo), go, t),
+    isOpen: toChat.isOpen || Boolean(thread?.open),
     sheets: (
       <>
         {toChat.sheet}

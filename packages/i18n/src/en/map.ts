@@ -32,7 +32,7 @@ export default {
   happenings: {
     title: "Happening now",
     menu: "More for {{what}}",
-    takeOff: "Take off the map",
+    takeOff: "Hide on map",
     takenOff: "It's off the map. The post itself stays",
     calm: "Calm map",
     more: "{{count}} more",

@@ -71,12 +71,12 @@ function server(member: boolean) {
       reacted.push(request);
       return {};
     },
-    getEngagement: async ({ subject }: { subject: common.SubjectRef }) => ({
-      engagement: {
+    batchGetEngagement: async ({ subjects }: { subjects: common.SubjectRef[] }) => ({
+      engagements: subjects.map((subject) => ({
         subject,
         interactionsEnabled: true,
         reactions: { likeCount: 1n, emojiCounts: [], viewerReactions: [], rules: { emoji: true } },
-      },
+      })),
     }),
   });
   jest.mocked(api).mockReturnValue(mockClient as never);

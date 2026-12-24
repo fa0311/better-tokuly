@@ -50,3 +50,5 @@ tokuly-admin.workspace = true
 # API packages only the tests name.
 tokuly-proto = { workspace = true, features = ["admin", "chat", "social", "stamp"] }
 tokuly-testkit.workspace = true
+# Fetches what the moderators' addresses lead to.
+reqwest.workspace = true

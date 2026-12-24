@@ -53,7 +53,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { useShakeToBump } from "./bump";
-import { recentAim, useFlyTo, useFlyToUser } from "./camera";
+import { AIMED, onMoveStart, takeAim, useFlyTo, useFlyToUser } from "./camera";
 import {
   friendName,
   placeClient,
@@ -101,6 +101,11 @@ const HappeningsLayer = onDemand(() =>
 );
 const HappeningsPanel = onDemand(
   () => import("./happenings").then((module) => module.HappeningsPanel),
+  "toast",
+  "nothing",
+);
+const PostCard = onDemand(
+  () => import("./happenings").then((module) => module.PostCard),
   "toast",
   "nothing",
 );
@@ -235,6 +240,7 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
   const steering = useRef(centerOnFirstFix);
   const busy = useMapUi((state) => state.stack.length > 0);
   const first = useRef(true);
+  const coveredBefore = useRef(0);
 
   const max = (side: "top" | "bottom" | "left") =>
     Math.max(
@@ -249,6 +255,7 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
 
   useEffect(() => {
     const stop = (event: { originalEvent?: unknown }) => {
+      onMoveStart(event);
       if (event.originalEvent) steering.current = false;
     };
     map.on("movestart", stop);
@@ -268,17 +275,22 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
     const scale = top + bottom > room ? room / (top + bottom) : 1;
     const padding = { top: top * scale, bottom: bottom * scale, left, right: 0 };
     const own = useLocations.getState().own;
-    const target = recentAim();
+    const covered = padding.top + padding.bottom + padding.left;
+    const target = takeAim(covered > coveredBefore.current);
+    coveredBefore.current = covered;
     if (target) {
       // A sheet opened because of a tap that also flew somewhere: land there, in what is still visible.
       steering.current = false;
-      map.easeTo({
-        padding,
-        center: [target.lng, target.lat],
-        zoom: target.zoom,
-        duration: 600,
-        essential: true,
-      });
+      map.easeTo(
+        {
+          padding,
+          center: [target.lng, target.lat],
+          zoom: target.zoom,
+          duration: 600,
+          essential: true,
+        },
+        AIMED,
+      );
     } else if (steering.current && hasOwn && own) {
       map.easeTo({
         padding,
@@ -293,7 +305,7 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
         (padding.left + box.clientWidth) / 2,
         (padding.top + box.clientHeight - padding.bottom) / 2,
       ]);
-      map.jumpTo({ padding, center });
+      map.jumpTo({ padding, center }, AIMED);
     }
     first.current = false;
   }, [map, top, bottom, left, hasOwn]);
@@ -1103,6 +1115,8 @@ function PanelHost() {
       return <PlaceSheet key={panel.place.id} place={panel.place} />;
     case "point":
       return <PointSheet key={`${panel.point.lat},${panel.point.lng}`} point={panel.point} />;
+    case "post":
+      return <PostCard key={panel.post.id} thing={panel.thing} post={panel.post} />;
     case "happenings":
       return <HappeningsPanel key={panel.ids.join()} ids={panel.ids} />;
   }
