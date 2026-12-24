@@ -52,6 +52,7 @@ pub mod config;
 pub mod events;
 pub mod gifts;
 mod hls;
+mod hls_dates;
 pub mod hooks;
 pub mod ladder;
 pub mod lifecycle;

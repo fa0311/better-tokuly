@@ -138,6 +138,9 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
   hook, is asked again every five seconds of its use, so a viewer who may no longer watch is cut off here as on the
   media server. The files of MediaMTX are fetched with `hlsCDNSecret`, which must equal `TOKULY_LIVE_HOOK_SECRET`;
   when MediaMTX does not take it, players are sent to it for the source alone and the log says so.
+- **One clock**: a player finds the same moment in another playlist by its dates (`EXT-X-PROGRAM-DATE-TIME`). MediaMTX
+  dates each path by its own clock, seconds apart while an encoder lags, and a player then waits for a sound that is long
+  there. So `src/hls_dates.rs` gives each segment of a lower quality the date the source has at its timestamp.
 - **Off** (`TOKULY_LIVE_LADDER_STREAMS=0` or an empty ladder): `Playback.hls_url` is MediaMTX's own and
   `has_lower_qualities` is false.
 - **Not touched by it**: the path of the stream itself. WebRTC, rewinding, clips and the archive have the quality the encoder

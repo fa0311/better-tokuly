@@ -12,8 +12,9 @@
 //!
 //! The playlist is the media server's own for the source, with a line for
 //! each lower quality ([`crate::ladder`]) that is there. All of them name the
-//! source's sound. A quality that does not answer is left out: a stream whose
-//! lower qualities nobody makes plays in its own.
+//! source's sound, and all are dated by the source's clock
+//! ([`crate::hls_dates`]). A quality that does not answer is left out: a
+//! stream whose lower qualities nobody makes plays in its own.
 //!
 //! # Who may play
 //!
@@ -51,6 +52,7 @@ use tokuly_core::{
 use crate::{
     Live,
     config::Quality,
+    hls_dates::Dates,
     hooks::parse_query,
     ladder::{quality_name, quality_path},
     streams::{self, StreamRow},
@@ -80,6 +82,8 @@ pub(crate) struct Passing {
     http: reqwest::Client,
     /// Sessions let in lately, by stream and session.
     admitted: Cache<(String, String), ()>,
+    /// What the playlists of the lower qualities are dated by.
+    pub(crate) dates: Dates,
 }
 
 impl Passing {
@@ -94,7 +98,7 @@ impl Passing {
             .build()
             .map_err(|e| anyhow::anyhow!("http client of live playback: {e}"))?;
         let admitted = Cache::builder().max_capacity(100_000).time_to_live(ADMITTED_FOR).build();
-        Ok(Self { http, admitted })
+        Ok(Self { http, admitted, dates: Dates::new() })
     }
 }
 
@@ -201,7 +205,12 @@ impl Live {
     }
 
     /// Asks the media server for a file of one of its paths.
-    async fn ask_media_server(&self, path: &str, file: &str, query: &str) -> Result<reqwest::Response, StatusCode> {
+    pub(crate) async fn ask_media_server(
+        &self,
+        path: &str,
+        file: &str,
+        query: &str,
+    ) -> Result<reqwest::Response, StatusCode> {
         let mut url = format!("{}/{path}/{file}", self.cfg.internal_hls_url());
         if !query.is_empty() {
             url = format!("{url}?{query}");
@@ -221,7 +230,7 @@ impl Live {
         }
     }
 
-    async fn media_server_playlist(&self, path: &str) -> Result<MasterPlaylist, StatusCode> {
+    pub(crate) async fn media_server_playlist(&self, path: &str) -> Result<MasterPlaylist, StatusCode> {
         let body = self.ask_media_server(path, PLAYLIST, "").await?.bytes().await;
         let body = body.map_err(|_| StatusCode::BAD_GATEWAY)?;
         m3u8_rs::parse_master_playlist_res(&body).map_err(|_| StatusCode::BAD_GATEWAY)
@@ -421,6 +430,11 @@ async fn file(
         Ok(found) => found,
         Err(status) => return status.into_response(),
     };
+    if quality != SOURCE && file.ends_with(".m3u8") {
+        let Ok(playlist) = found.text().await else { return StatusCode::BAD_GATEWAY.into_response() };
+        let playlist = live.dated_as_source(&streams::media_path(&short_id), &path, playlist).await;
+        return answer("application/vnd.apple.mpegurl", "no-store", Body::from(playlist));
+    }
     let length = found.headers().get(header::CONTENT_LENGTH).cloned();
     let (kind, cache) = match file.rsplit_once('.').map(|(_, end)| end) {
         Some("m3u8") => ("application/vnd.apple.mpegurl", "no-store"),

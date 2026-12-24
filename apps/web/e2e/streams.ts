@@ -26,6 +26,9 @@ export const FAKE_CAMERA = {
       "--disable-dev-shm-usage",
       "--use-fake-device-for-media-stream",
       "--use-fake-ui-for-media-stream",
+      // The media server of a test stack listens on the loopback, which Chrome otherwise reaches from
+      // the machine's other addresses only: under WSL's mirrored networking no answer comes back.
+      "--allow-loopback-in-peer-connection",
     ],
   },
 };
