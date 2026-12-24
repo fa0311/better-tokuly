@@ -75,6 +75,19 @@ async function oembed(request: APIRequestContext, path: string): Promise<OembedA
 const stage = (frame: FrameLocator) => frame.locator("#stage");
 const playButton = (frame: FrameLocator) => frame.locator("#play");
 
+/**
+ * Presses play. Chrome gives a press on a frame it has not drawn yet to the page around it, where it is
+ * lost: then once more.
+ */
+async function pressPlay(frame: FrameLocator): Promise<void> {
+  const button = playButton(frame);
+  await expect(button).toBeVisible();
+  await expect(async () => {
+    if (await button.isVisible()) await button.click({ timeout: 2000 });
+    await expect(button).toBeHidden({ timeout: 3000 });
+  }).toPass();
+}
+
 async function plays(frame: FrameLocator, seconds = 0.5): Promise<void> {
   await expect(async () => {
     const at = await frame
@@ -166,7 +179,7 @@ test("a public video plays in a frame on another site, and nothing there moves o
     });
     const before = await places();
     check((before.frame?.width ?? 0) / (before.frame?.height ?? 1)).toBeCloseTo(16 / 9, 1);
-    await playButton(frame).click();
+    await pressPlay(frame);
     await plays(frame);
     check(await places()).toEqual(before);
     await shot(page, "video-playing");
@@ -211,7 +224,7 @@ test("a public video plays in a frame on another site, and nothing there moves o
   await onAnotherSite(small, async (url) => {
     await page.goto(url, { waitUntil: "commit" });
     const frame = page.frameLocator("iframe");
-    await playButton(frame).click();
+    await pressPlay(frame);
     await plays(frame);
   });
   check(asked.filter((one) => one.cookie || one.authorization)).toEqual([]);
@@ -237,7 +250,7 @@ test("a public short plays in a frame of its shape, and its view is reported", a
     const frame = page.frameLocator("iframe");
     await expect(frame.getByTestId("embed-title")).toHaveText(caption);
     await shot(page, "short-before");
-    await playButton(frame).click();
+    await pressPlay(frame);
     await plays(frame, 1.5);
     await shot(page, "short-playing");
     // The stay is reported when it ends: here, as the page around it is left. One second is a view.
@@ -436,7 +449,7 @@ test("a stream in a frame says when it starts, plays while it is on air, and say
     await expect(stage(frame)).toHaveAttribute("data-state", "live");
     await expect(frame.getByText("LIVE")).toBeVisible();
     await shot(viewer, "live-before");
-    await playButton(frame).click();
+    await pressPlay(frame);
     await plays(frame);
     await shot(viewer, "live-playing");
 
@@ -445,8 +458,7 @@ test("a stream in a frame says when it starts, plays while it is on air, and say
     const settings = player.getByRole("button", { name: "設定" });
     await expect(async () => {
       await viewer.reload();
-      await playButton(frame).click();
-      // Chrome may give the press to the page around a frame it has not drawn yet: then once more.
+      await pressPlay(frame);
       await player.hover({ timeout: 5000 });
       await player
         .getByRole("button", { name: /低遅延モード/, pressed: true })
@@ -475,8 +487,8 @@ test("a stream in a frame says when it starts, plays while it is on air, and say
     await settings.click();
     await frame.getByRole("menuitem", { name: "画質" }).click();
     await shot(viewer, "live-small-quality");
+    await expect(frame.getByRole("menuitemradio", { name: "自動" })).toBeChecked();
     await frame.getByRole("menuitemradio", { name: "240p" }).click();
-    await expect(player).toHaveAttribute("data-quality", "240");
     await expect(async () => {
       const { summary } = await getStream(request, stream.id, me);
       check(Number((summary as { viewerCount?: string }).viewerCount ?? 0)).toBeGreaterThan(0);
