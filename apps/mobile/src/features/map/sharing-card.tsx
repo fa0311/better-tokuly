@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -39,6 +40,7 @@ function useStillOwed(owed: boolean): boolean {
 export function SharingCard() {
   const { t } = useTranslation("mobile");
   const { t: tm } = useTranslation("map");
+  const queryClient = useQueryClient();
   const state = useSharingState();
   const access = useSharing((s) => s.access);
   const stopOwed = useStillOwed(useSharing((s) => s.stopOwed));
@@ -62,7 +64,7 @@ export function SharingCard() {
             ① {t("sharing.explain.whileUsing")}
           </Text>
           <Text className="text-xs font-bold text-ink-soft">② {t("sharing.explain.always")}</Text>
-          <Button testID="sharing-turn-on" block onPress={turnOn}>
+          <Button testID="sharing-turn-on" block onPress={() => turnOn(queryClient)}>
             {t("sharing.turnOn")}
           </Button>
         </>
@@ -81,7 +83,7 @@ export function SharingCard() {
       {state === "stopped" && (
         <>
           <Title title={t("sharing.stopped.title")} body={t("sharing.stopped.body")} />
-          <Button testID="sharing-resume" block onPress={turnOn}>
+          <Button testID="sharing-resume" block onPress={() => turnOn(queryClient)}>
             {t("sharing.resume")}
           </Button>
         </>

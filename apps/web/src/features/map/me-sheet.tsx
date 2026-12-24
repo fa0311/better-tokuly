@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { reelQuery } from "@tokuly/core/happenings";
 import { alertsAskingMe, ghostSummary } from "@tokuly/core/map";
 import { BellRing, ChevronRight, Ghost, Link2, MapPinOff, Navigation, Play } from "lucide-react";
@@ -26,6 +26,7 @@ export function SharingStatus() {
   const { t } = useTranslation("map");
   const state = useSharingState();
   const { start, stop, confirmStop, stopFailed } = useSharing();
+  const queryClient = useQueryClient();
   const undelivered = useUndeliveredBody();
   // Sharing is on here, whether or not friends have the newest position.
   const on = state === "sharing" || state === "starting" || state === "undelivered";
@@ -70,7 +71,7 @@ export function SharingStatus() {
         state === "needsConsent" ||
         state === "needsPermission" ||
         state === "unavailable") && (
-        <Button className="mt-2" size="sm" variant="lime" onClick={start}>
+        <Button className="mt-2" size="sm" variant="lime" onClick={() => start(queryClient)}>
           {state === "stopped"
             ? t("sharing.resume")
             : state === "unavailable"

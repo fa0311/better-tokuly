@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { fromDate, type geo } from "@tokuly/api";
 import {
   awaitsAnswer,
@@ -147,7 +148,7 @@ interface SharingStore {
   setUser(userId: string | null): void;
   setPermission(permission: SharingStore["permission"]): void;
   /** The account says yes (or tries again): sharing starts, and the browser may ask. */
-  start(): void;
+  start(queryClient: QueryClient): void;
   /** Stops sharing from every tab of this browser and tells the server. */
   stop(): Promise<void>;
   /** Tells the server again after a failed stop. */
@@ -218,7 +219,7 @@ export const useSharing = createStore<SharingStore>((set, get) => ({
     });
   },
   setPermission: (permission) => set({ permission }),
-  start: () => {
+  start: (queryClient) => {
     const { userId, choice } = get();
     if (!userId) return;
     const kept = writeStored(choiceKey(userId), "on");
@@ -232,7 +233,7 @@ export const useSharing = createStore<SharingStore>((set, get) => ({
       delivery: NOTHING_DELIVERED,
     }));
     // The yes is the consent a minor's account waits for: friends see them from now on.
-    void liftSharingDefault(locationClient()).catch((error: unknown) =>
+    void liftSharingDefault(locationClient(), queryClient).catch((error: unknown) =>
       toast.error(errorMessage(error, { namespace: "map" })),
     );
     if (choice === "on") return;
@@ -521,7 +522,7 @@ function useAccountChoice(): void {
  * every few seconds while moving, every few minutes while still.
  *
  * - Nothing is read or sent for an account that has not turned sharing on
- *   here (`useSharing().start()`, one tap on the map), and it never makes
+ *   here (`useSharing().start`, one tap on the map), and it never makes
  *   the browser ask for permission by itself.
  * - While the tab is hidden the position is not watched at all.
  * - A stop in any tab stops every tab.

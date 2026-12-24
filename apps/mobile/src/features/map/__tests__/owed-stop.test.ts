@@ -5,6 +5,7 @@ import { create, geo, identity, toMillis } from "@tokuly/api";
 import { useSessionStore } from "#/features/session/store";
 import { api, resetApi } from "#/lib/api";
 import { readSecure, writeSecure } from "#/platform/secure-storage";
+import { testQueryClient } from "#/testing/query";
 import {
   choiceKey,
   confirmStop,
@@ -139,7 +140,7 @@ describe("a stop the server has not heard of", () => {
     });
     const stopping = stopSharing();
     await settle();
-    await turnOn();
+    await turnOn(testQueryClient());
     releaseStop();
     await stopping;
 
@@ -165,7 +166,7 @@ describe("the device's running count", () => {
     const clock = jest.spyOn(Date, "now").mockReturnValue(now - 3_600_000);
     try {
       await stopSharing();
-      await turnOn();
+      await turnOn(testQueryClient());
       await sendFix(fixAt(now - 3_590_000), "alice");
     } finally {
       clock.mockRestore();
