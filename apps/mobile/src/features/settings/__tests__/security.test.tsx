@@ -1,7 +1,7 @@
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, identity } from "@tokuly/api";
-import { usePreventScreenCapture } from "expo-screen-capture";
+import { preventScreenCaptureAsync } from "expo-screen-capture";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
@@ -18,7 +18,8 @@ jest.mock("#/features/session/account", () => ({
   isActive: () => true,
 }));
 jest.mock("expo-screen-capture", () => ({
-  usePreventScreenCapture: jest.fn(),
+  preventScreenCaptureAsync: jest.fn(async () => {}),
+  allowScreenCaptureAsync: jest.fn(async () => {}),
   enableAppSwitcherProtectionAsync: jest.fn(async () => {}),
   disableAppSwitcherProtectionAsync: jest.fn(async () => {}),
 }));
@@ -101,7 +102,7 @@ describe("security settings", () => {
     const main = await open(<TotpSetupScreen />);
     expect(await screen.findByTestId("totp-secret")).toHaveTextContent("JBSWY3DP");
     // The key and the codes stay out of screenshots and the app switcher.
-    expect(usePreventScreenCapture).toHaveBeenCalled();
+    expect(preventScreenCaptureAsync).toHaveBeenCalled();
     await fireEvent.changeText(screen.getByTestId("totp-code"), "12a3456");
     await fireEvent.changeText(screen.getByTestId("totp-password"), "secret-pass");
     await fireEvent.press(screen.getByTestId("totp-confirm"));

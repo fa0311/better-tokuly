@@ -36,7 +36,6 @@ export default {
     edited: "編集済み",
     hearted: "投稿者がハートをつけたよ",
     jumpTo: "{{time}} にジャンプ",
-    openStamp: "スタンプ「{{name}}」をひらく",
     stampGone: "このスタンプはもう使えないよ",
     openImage: "画像を大きく見る",
     imageTitle: "{{name}}さんの画像",

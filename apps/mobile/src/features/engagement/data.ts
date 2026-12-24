@@ -11,6 +11,7 @@ import {
   type ViewerReaction,
   withReactionChange,
 } from "@tokuly/core/engagement";
+import { journal } from "@tokuly/core/query";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
@@ -27,12 +28,15 @@ const loadEngagement = engagementLoader(engagementClient);
 
 /**
  * Counts, the viewer's own reactions and where the map shows it; `null` when the subject is gone or
- * hidden. The rows of a list each ask and share one request.
+ * hidden. The rows of a list each ask and share one request. The numbers stay live while a control
+ * using `useSubjectLive` is on screen; the read goes through the journal, so counts pushed while it
+ * was on its way are applied to its answer.
  */
 export function useEngagement(subject: Subject, enabled = true) {
   return useQuery({
     queryKey: engagementKeys.subject(subject),
     queryFn: () => loadEngagement(subject),
+    persister: journal,
     enabled: enabled && Boolean(subject.id),
     staleTime: 60_000,
   });

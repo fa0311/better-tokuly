@@ -1,8 +1,8 @@
 import type { QueryClient } from "@tanstack/query-core";
-import type { engagement } from "@tokuly/api";
+import type { common, engagement } from "@tokuly/api";
 import { pushAfter, pushToAll } from "../query";
 import { engagementKeys } from "./keys";
-import { type Engagement, reactionFields, type Subject } from "./model";
+import { type Engagement, reactionFields, type Subject, withCounters } from "./model";
 
 /*
  * The answers to the caller's own changes of a subject's engagement, over the
@@ -55,6 +55,23 @@ export function answerBookmark<A extends { bookmarked: boolean; bookmarkCount: b
     bookmarked: answer.bookmarked,
     bookmarkCount: Number(answer.bookmarkCount),
   }));
+}
+
+/**
+ * A realtime `counters_changed`: applied to every cached entry of that subject
+ * (it may be cached under its short ID too), and to their reads in flight. A
+ * read that answers under the short ID is only known to be this subject once
+ * it lands, so the change is kept for every read of that type and checks then.
+ */
+export function applyCounters(
+  queryClient: QueryClient,
+  type: common.SubjectType,
+  uuid: string,
+  counters: engagement.CountersChanged,
+): void {
+  pushToAll<Engagement | null>(queryClient, [...engagementKeys.subjects, type], (current) =>
+    current.subjectId === uuid ? withCounters(current, counters) : current,
+  );
 }
 
 /** A post is off the map: it no longer offers the way there, wherever its engagement is held. */

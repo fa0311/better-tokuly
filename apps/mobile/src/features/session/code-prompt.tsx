@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ErrorNote } from "#/components/page";
+import { ErrorLine } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 
@@ -43,7 +43,7 @@ export function CodePrompt({
           textContentType="oneTimeCode"
           autoFocus
         />
-        {error && <ErrorNote>{error}</ErrorNote>}
+        <ErrorLine testID="switch-code-problem">{error}</ErrorLine>
         <Button
           testID="switch-code-submit"
           block

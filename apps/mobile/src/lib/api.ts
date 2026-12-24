@@ -102,6 +102,14 @@ export function settleApi<T>(move: () => Promise<T>): Promise<T> {
   return active ? active.settle(move) : move();
 }
 
+/**
+ * The longest a call waits for its answer, unless it names a limit of its own. The phone's own
+ * requests have none: one whose connection went dead under it (a tunnel, a server that vanished)
+ * is neither answered nor refused, and what waits for it (a sheet that cannot be put away while
+ * it sends) would wait for good.
+ */
+export const ANSWER_LIMIT_MS = 30_000;
+
 /** The API as the session whose refresh token `store` keeps (the active one, or a parked one). */
 export function apiWith(store: RefreshTokenStore, fetch = withoutCookies): Api {
   return createApi({
@@ -110,6 +118,7 @@ export function apiWith(store: RefreshTokenStore, fetch = withoutCookies): Api {
     refreshTokenStore: store,
     fetch,
     language: () => i18n.language,
+    answerLimitMs: ANSWER_LIMIT_MS,
   });
 }
 

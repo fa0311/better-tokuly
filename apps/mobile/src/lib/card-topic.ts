@@ -18,7 +18,7 @@ const followed = new Map<string, number>();
  * effect (again after a reconnect) and when it is refused (the viewer may no
  * longer see the thing): what the card shows may have changed in between.
  */
-export function useCardTopic(topic: string | undefined, readAgain: () => void): void {
+export function useCardTopic(topic: string | undefined, readAgain?: () => void): void {
   const latestReadAgain = useRef(readAgain);
   useEffect(() => {
     latestReadAgain.current = readAgain;
@@ -32,8 +32,8 @@ export function useCardTopic(topic: string | undefined, readAgain: () => void): 
       followed.set(topic, count + 1);
       const client = realtime();
       const subscription = client.subscribe(topic, {
-        onSubscribed: () => latestReadAgain.current(),
-        onRevoked: () => latestReadAgain.current(),
+        onSubscribed: () => latestReadAgain.current?.(),
+        onRevoked: () => latestReadAgain.current?.(),
       });
       client.start();
       release = () => {

@@ -87,6 +87,7 @@ export default {
     topUp: "Get coins",
   },
   stamp: {
+    open: "Open the stamp “{{name}}”",
     unnamed: "Unnamed stamp",
     favorited: "Favourite",
     pending: "In review",

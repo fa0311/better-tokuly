@@ -1,5 +1,12 @@
 import type { DescService } from "@bufbuild/protobuf";
-import { type Client, createClient, type Interceptor, type Transport } from "@connectrpc/connect";
+import {
+  type Client,
+  Code,
+  ConnectError,
+  createClient,
+  type Interceptor,
+  type Transport,
+} from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { isAccountTooYoung, isStaleToken } from "./errors.js";
 import { type RefreshTokenStore, Session } from "./session.js";
@@ -17,6 +24,12 @@ export interface ApiOptions {
   fetch?: typeof globalThis.fetch;
   /** Preferred language sent as `Accept-Language`. */
   language?: () => string;
+  /**
+   * How long a call that names no `timeoutMs` of its own waits for its answer (`withAnswerLimit`).
+   * For a platform whose requests have no limit: a connection that went dead under one neither
+   * answers nor refuses it. Without it the platform decides.
+   */
+  answerLimitMs?: number;
 }
 
 export interface Api {
@@ -83,12 +96,15 @@ export function createApi(options: ApiOptions): Api {
     }
   };
 
-  const transport = createConnectTransport({
+  const connect = createConnectTransport({
     baseUrl: options.baseUrl,
     useBinaryFormat: true,
     fetch: withCredentials,
     interceptors: [common, authenticate],
   });
+  const transport = options.answerLimitMs
+    ? withAnswerLimit(connect, options.answerLimitMs)
+    : connect;
 
   const clients = new Map<DescService, Client<DescService>>();
   return {
@@ -101,6 +117,32 @@ export function createApi(options: ApiOptions): Api {
         clients.set(service, client);
       }
       return client as Client<T>;
+    },
+  };
+}
+
+/**
+ * `transport`, whose every call but a stream ends: answered, refused, or given up
+ * (`DeadlineExceeded`) after the call's own `timeoutMs`, `limitMs` unless it names one. The server
+ * is told the limit and stops then too. The wait ends here even under a fetch that does not heed
+ * its signal.
+ */
+function withAnswerLimit(transport: Transport, limitMs: number): Transport {
+  return {
+    stream: transport.stream.bind(transport),
+    async unary(method, signal, timeoutMs = limitMs, ...rest) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const tooLong = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+          () => reject(new ConnectError("no answer in time", Code.DeadlineExceeded)),
+          timeoutMs,
+        );
+      });
+      try {
+        return await Promise.race([transport.unary(method, signal, timeoutMs, ...rest), tooLong]);
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
 }

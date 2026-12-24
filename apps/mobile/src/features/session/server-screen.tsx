@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { Button } from "#/components/button";
-import { ErrorNote, Page } from "#/components/page";
+import { ErrorLine, Page } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { ALLOW_LOCAL_HTTP, OFFERED_SERVER, SERVER_URL } from "#/lib/config";
 import { switchServer } from "./session";
@@ -58,7 +58,7 @@ export function ServerScreen() {
         onSubmitEditing={submit}
       />
       {SERVER_URL ? <Text className="text-xs text-ink-soft">{t("server.switchNote")}</Text> : null}
-      {problem && <ErrorNote>{t(`server.${problem}`)}</ErrorNote>}
+      <ErrorLine testID="server-problem">{problem && t(`server.${problem}`)}</ErrorLine>
       <Button
         testID="server-submit"
         size="lg"

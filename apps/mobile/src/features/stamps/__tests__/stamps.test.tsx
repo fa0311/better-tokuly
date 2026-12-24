@@ -16,6 +16,7 @@ import { LibraryScreen } from "../library-screen";
 import { PackScreen } from "../pack-screen";
 import { StampPicker } from "../picker";
 import sections from "../profile";
+import { SentStamp } from "../sent-stamp";
 import { StoreScreen } from "../store-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -447,6 +448,26 @@ describe("the profile's link to a creator's packs", () => {
     const profile = create(identity.ProfileSchema, { stats: {} });
     await show(<Link profile={profile} user={user} isSelf={false} isFriend={false} />);
     expect(screen.queryByTestId("profile-link-stamps")).toBeNull();
+  });
+});
+
+describe("a stamp somebody sent", () => {
+  it("opens large where it was sent, and can be saved there", async () => {
+    const calls = server();
+    await show(<SentStamp stamp={ref("s1", "にゃー")} size={96} />);
+    expect(screen.queryByTestId("stamp-sheet")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "スタンプ「にゃー」をひらく" }));
+    expect(screen.getByTestId("stamp-sheet")).toBeOnTheScreen();
+    expect(await screen.findByTestId("stamp-pack-open")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("stamp-save"));
+    await waitFor(() => expect(calls).toEqual(["save s1"]));
+    await waitFor(() => expect(screen.queryByTestId("stamp-sheet")).toBeNull());
+  });
+
+  it("is an empty frame once it was deleted, with nothing to open", async () => {
+    server();
+    await show(<SentStamp stamp={create(common.StampRefSchema, { id: "s1" })} size={96} />);
+    expect(screen.queryByTestId("sent-stamp")).toBeNull();
   });
 });
 

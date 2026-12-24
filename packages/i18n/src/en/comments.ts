@@ -36,7 +36,6 @@ export default {
     edited: "edited",
     hearted: "The creator loved this",
     jumpTo: "Jump to {{time}}",
-    openStamp: "Open the stamp “{{name}}”",
     stampGone: "This stamp is no longer available",
     openImage: "View the image larger",
     imageTitle: "Image by {{name}}",

@@ -36,7 +36,7 @@ import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { useMe } from "#/features/session/store";
 import { StampPicker } from "#/features/stamps/picker";
-import { StampImage } from "#/features/stamps/stamp-image";
+import { SentStamp } from "#/features/stamps/sent-stamp";
 import { errorMessage } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -239,7 +239,7 @@ function ThreadHead({
       <PostBody text={thread.body} mentions={thread.mentions} />
       <TextLinkCard text={thread.body} />
       <PostImages images={thread.images} />
-      {thread.stamp && <StampImage stamp={thread.stamp} size={120} />}
+      {thread.stamp && <SentStamp stamp={thread.stamp} size={120} />}
       <PollCard thread={thread} canVote={member} />
       {thread.tags.length > 0 && (
         <Text className="text-sm font-bold text-brand">
@@ -337,7 +337,7 @@ function ReplyRow({
       <PostBody text={reply.body} mentions={reply.mentions} />
       <TextLinkCard text={reply.body} />
       <PostImages images={reply.images} />
-      {reply.stamp && <StampImage stamp={reply.stamp} size={96} />}
+      {reply.stamp && <SentStamp stamp={reply.stamp} size={96} />}
       <View className="flex-row items-center gap-2">
         <View className="flex-1 flex-row">
           <ReactionBar

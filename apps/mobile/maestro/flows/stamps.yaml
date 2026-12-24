@@ -1,5 +1,5 @@
 appId: app.tokuly.mobile
-name: Add a free stamp pack from the store, send one of its stamps in a chat and on a note
+name: Add a free stamp pack from the store, send one of its stamps in a chat and on a note, open it there
 env:
   PASSWORD: tokuly-e2e-pass
 ---
@@ -66,6 +66,17 @@ env:
     timeout: 15000
 - takeScreenshot: 04-stamp-sent
 
+# The stamp that was sent opens large, with its pack.
+- tapOn: { id: "sent-stamp" }
+- extendedWaitUntil:
+    visible: { id: "stamp-pack-open" }
+    timeout: 15000
+- takeScreenshot: 05-stamp-opened
+- runFlow: ../subflows/dismiss-sheet.yaml
+- extendedWaitUntil:
+    notVisible: { id: "stamp-sheet" }
+    timeout: 10000
+
 - runFlow: ../subflows/back.yaml
 
 # A note with a stamp of the pack.
@@ -97,4 +108,8 @@ env:
     visible: ${output.note}
     timeout: 15000
 - assertVisible: { id: "note-stamp" }
-- takeScreenshot: 05-stamp-note
+- takeScreenshot: 06-stamp-note
+- tapOn: { id: "note-stamp" }
+- extendedWaitUntil:
+    visible: { id: "stamp-pack-open" }
+    timeout: 15000

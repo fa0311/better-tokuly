@@ -61,7 +61,14 @@ export function PackScreen({ packId }: { packId: string }) {
           )
         }
       />
-      {opened && <StampSheet item={opened} inPack onClose={() => setOpened(undefined)} />}
+      {opened?.stampRef && (
+        <StampSheet
+          stamp={opened.stampRef}
+          item={opened}
+          inPack
+          onClose={() => setOpened(undefined)}
+        />
+      )}
     </SafeAreaView>
   );
 }

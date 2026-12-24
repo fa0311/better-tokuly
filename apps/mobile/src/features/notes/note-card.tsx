@@ -21,7 +21,7 @@ import { nameOf, UserByline, UserFace, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReactionChips } from "#/features/engagement/reactions";
-import { StampImage } from "#/features/stamps/stamp-image";
+import { SentStamp } from "#/features/stamps/sent-stamp";
 import { SERVER_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
@@ -181,7 +181,7 @@ export function NoteBody({ note }: { note: notes.Note }) {
     <View className="gap-2">
       <NoteRichText note={note} />
       <NoteMedia note={note} />
-      {note.stamp && <NoteStamp stamp={note.stamp} />}
+      {note.stamp && <SentStamp stamp={note.stamp} size={120} testID="note-stamp" />}
       {note.poll && <NotePoll note={note} poll={note.poll} />}
       {note.quote && <QuoteEmbed quote={note.quote} />}
       {!note.quote && (
@@ -200,23 +200,6 @@ export function NoteBody({ note }: { note: notes.Note }) {
         />
       )}
     </View>
-  );
-}
-
-/** A note's stamp; a tap on one from a pack opens the pack, where it can be had too. */
-function NoteStamp({ stamp }: { stamp: common.StampRef }) {
-  const packId = stamp.packId;
-  return (
-    <Pressable
-      testID="note-stamp"
-      accessibilityRole={packId ? "link" : "image"}
-      accessibilityLabel={stamp.name}
-      disabled={!packId}
-      onPress={() => router.push({ pathname: "/stamps/[packId]", params: { packId } })}
-      className="self-start"
-    >
-      <StampImage stamp={stamp} size={120} />
-    </Pressable>
   );
 }
 

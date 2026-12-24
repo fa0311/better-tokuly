@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { type common, engagement } from "@tokuly/api";
+import { engagement } from "@tokuly/api";
 import {
   answerBookmark,
   answerReaction,
@@ -14,10 +14,9 @@ import {
   type ReactionChange,
   type Subject,
   type ViewerReaction,
-  withCounters,
   withReactionChange,
 } from "@tokuly/core/engagement";
-import { journal, pushToAll } from "@tokuly/core/query";
+import { journal } from "@tokuly/core/query";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -75,23 +74,6 @@ function patch(
 ): void {
   queryClient.setQueryData<Engagement | null>(engagementKeys.subject(subject), (current) =>
     current ? update(current) : current,
-  );
-}
-
-/**
- * A realtime `counters_changed`: applied to every cached entry of that subject
- * (it may be cached under its short ID too), and to their reads in flight. A
- * read that answers under the short ID is only known to be this subject once
- * it lands, so the change is kept for every read of that type and checks then.
- */
-export function applyCounters(
-  queryClient: QueryClient,
-  type: common.SubjectType,
-  uuid: string,
-  counters: engagement.CountersChanged,
-): void {
-  pushToAll<Engagement | null>(queryClient, [...engagementKeys.subjects, type], (current) =>
-    current.subjectId === uuid ? withCounters(current, counters) : current,
   );
 }
 
