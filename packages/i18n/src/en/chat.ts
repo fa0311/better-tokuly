@@ -347,6 +347,7 @@ export default {
     disappearingOff: "{{actor}} turned off disappearing messages",
     screenshot: "{{actor}} took a screenshot of a one-time photo or video",
     disappearingEnded: "Disappearing messages were turned off",
+    botInstructions: "{{actor}} changed the instructions for Tokuly Bot",
   },
   message: {
     report: "Report",
@@ -709,6 +710,23 @@ export default {
     timetableTool: "Let it see timetables",
     timetableToolHint:
       'When on, ask in your DM with Tokuly Bot things like "what\'s my first class tomorrow?" or "who is free this afternoon?" and it looks at your timetable and the ones friends show you (only from those who allow AI use, with their names) to reply. It never uses them in groups.',
+    instructions: {
+      title: "Instructions for Tokuly Bot",
+      hint: "How it should answer in this chat",
+      label: "Instructions",
+      lead: "Tokuly Bot follows these whenever it answers in this chat. Everyone in the chat can see and change them, and a line in the chat says when they change.",
+      placeholder: "e.g. Keep answers short. We are the light music club",
+      limits:
+        "They set how it talks and what about. They never let it look at more of anybody's things.",
+      consentFirst:
+        "In a group, what you write here is sent to an AI when others ask the bot too, so answer this first.",
+      changed: {
+        title: "Somebody changed them first",
+        none: "The instructions were taken away",
+        replace: "Replace",
+      },
+      saved: "Saved the instructions",
+    },
     mapTool: "Let it see the map",
     mapToolHint:
       'When on, ask in your DM with Tokuly Bot things like "where is Ren now?" or "any cafés nearby?" and it looks at where your friends are on your map (only those who allow AI use, with their names), the places you made or saved, and what the search finds. It never sends coordinates, and never uses this in groups.',

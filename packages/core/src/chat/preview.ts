@@ -85,6 +85,8 @@ export function chatSentences(i18n: I18n) {
           });
         return event.actor ? t("system.disappearingOff", { actor }) : t("system.disappearingEnded");
       }
+      case chat.SystemEventType.BOT_INSTRUCTIONS_CHANGED:
+        return t("system.botInstructions", { actor });
       case chat.SystemEventType.NOTICE:
         return noticeText(event.notice);
       default:
