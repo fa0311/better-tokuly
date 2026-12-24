@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, media } from "@tokuly/api";
 import {
@@ -13,7 +14,6 @@ import {
   type PlaceDraft,
   type PlaceForm,
   placeFormOf,
-  placeFormValid,
   placeQueries,
   placeRequest,
   RADIUS,
@@ -21,12 +21,13 @@ import {
   visibilityKey,
   withLabel,
 } from "@tokuly/core/places";
+import { PLACE_NAME_MAX, placeNameRule } from "@tokuly/core/places/rules";
 import { Crosshair, ImagePlus, LocateFixed, SmilePlus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -46,14 +47,11 @@ import {
 } from "#/features/map";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { currentPosition, DEFAULT_CENTER, type LatLng, placeClient, placeKeys } from "./api";
 import { GazetteerCredit } from "./credit";
 
 const NO_CATEGORY = "none";
-
-type Form = PlaceForm;
 
 /** `/places/new`: a new place, pin first. */
 export function NewPlaceScreen({ draft }: { draft: PlaceDraft }) {
@@ -117,12 +115,33 @@ function PlaceEditor({
 }: {
   title: string;
   placeId?: string;
-  initial: Form;
+  initial: PlaceForm;
 }) {
   const { t, i18n } = useTranslation("places");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [form, setForm] = useState(initial);
+  const editor = useAppForm({
+    defaultValues: initial,
+    onSubmit: async ({ value, formApi }) => {
+      const shared = placeRequest(value);
+      try {
+        const { place } = placeId
+          ? await placeClient().updatePlace({
+              placeId,
+              ...shared,
+              photoAssetId: value.photoAssetId,
+            })
+          : await placeClient().createPlace({ ...shared, photoAssetId: value.photoAssetId ?? "" });
+        await queryClient.invalidateQueries({ queryKey: placeKeys.all });
+        toast.success(placeId ? t("editor.updated") : t("editor.created"));
+        if (place)
+          await navigate({ to: "/places/$placeId", params: { placeId: place.id }, replace: true });
+      } catch (error) {
+        showRefusal(formApi, error, { INVALID_NAME: "name" }, "places");
+      }
+    },
+  });
+  const form = useStore(editor.store, (state) => state.values);
   const picture = usePictureUpload({
     purpose: media.AssetPurpose.PLACE_PHOTO,
     namespace: "places",
@@ -132,7 +151,10 @@ function PlaceEditor({
     onAdd: ([file]) => void pickPhoto(file),
     label: t("editor.photo"),
   });
-  const set = (change: Partial<Form>) => setForm((current) => ({ ...current, ...change }));
+  const set = (change: Partial<PlaceForm>) => {
+    for (const [name, value] of Object.entries(change))
+      editor.setFieldValue(name as keyof PlaceForm, value);
+  };
   const isFixedPrivate = fixedPrivate(form);
 
   const area = useQuery({
@@ -147,25 +169,6 @@ function PlaceEditor({
     .filter((part, index, all) => part && all.indexOf(part) === index)
     .join("・");
 
-  const save = useMutation({
-    mutationFn: async () => {
-      const shared = placeRequest(form);
-      if (placeId)
-        return (
-          await placeClient().updatePlace({ placeId, ...shared, photoAssetId: form.photoAssetId })
-        ).place;
-      return (await placeClient().createPlace({ ...shared, photoAssetId: form.photoAssetId ?? "" }))
-        .place;
-    },
-    onSuccess: async (place) => {
-      await queryClient.invalidateQueries({ queryKey: placeKeys.all });
-      toast.success(placeId ? t("editor.updated") : t("editor.created"));
-      if (place)
-        await navigate({ to: "/places/$placeId", params: { placeId: place.id }, replace: true });
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "places" })),
-  });
-
   const pickPhoto = async (file: File | undefined) => {
     if (!file) return;
     const sent = await picture.send(file);
@@ -175,220 +178,213 @@ function PlaceEditor({
 
   return (
     <Page title={title} back={placeId ? `/places/${placeId}` : "/places"} wide>
-      <form
-        method="post"
-        className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start"
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
-        <div className="lg:sticky lg:top-20">
-          <MapFrame
-            center={form.center}
-            zoom={zoomForRadius(form.radius)}
-            className="sticker h-[20rem] rounded-card lg:h-[calc(100dvh-10rem)]"
-          >
-            <EditorMap form={form} onMove={(center) => set({ center })} />
-          </MapFrame>
-          <p className="mt-2 px-1 text-sm font-bold text-ink-soft">{t("editor.pinHint")}</p>
-          {/* Its lines stay where nothing has a name: the form under the map does not jump as the pin moves. */}
-          <div className={cn("mt-1 px-1", !areaName && "invisible")}>
-            <p className="text-sm font-bold" data-testid="place-area">
-              📍 {areaName}
-            </p>
-            <GazetteerCredit />
+      <editor.AppForm>
+        <editor.Form className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+          <div className="lg:sticky lg:top-20">
+            <MapFrame
+              center={form.center}
+              zoom={zoomForRadius(form.radius)}
+              className="sticker h-[20rem] rounded-card lg:h-[calc(100dvh-10rem)]"
+            >
+              <EditorMap form={form} onMove={(center) => set({ center })} />
+            </MapFrame>
+            <p className="mt-2 px-1 text-sm font-bold text-ink-soft">{t("editor.pinHint")}</p>
+            {/* Its lines stay where nothing has a name: the form under the map does not jump as the pin moves. */}
+            <div className={cn("mt-1 px-1", !areaName && "invisible")}>
+              <p className="text-sm font-bold" data-testid="place-area">
+                📍 {areaName}
+              </p>
+              <GazetteerCredit />
+            </div>
           </div>
-        </div>
 
-        <div className="flex flex-col gap-5">
-          <fieldset>
-            <legend className="px-1 text-sm font-bold text-ink-soft">{t("editor.kind")}</legend>
-            <div className="mt-1.5 grid grid-cols-4 gap-2">
-              {LABEL_ORDER.map((label) => {
-                const meta = LABELS[label];
-                const selected = form.label === label;
-                return (
+          <div className="flex flex-col gap-5">
+            <fieldset>
+              <legend className="px-1 text-sm font-bold text-ink-soft">{t("editor.kind")}</legend>
+              <div className="mt-1.5 grid grid-cols-4 gap-2">
+                {LABEL_ORDER.map((label) => {
+                  const meta = LABELS[label];
+                  const selected = form.label === label;
+                  return (
+                    <button
+                      key={meta.key}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => set({ label, emoji: withLabel(form, label).emoji })}
+                      className={cn(
+                        "pressable flex flex-col items-center gap-1 rounded-2xl border-2 px-1 py-2.5 text-xs font-black",
+                        selected
+                          ? cn("border-ink text-[#17122b]", meta.tint)
+                          : "border-line bg-surface text-ink-soft",
+                      )}
+                    >
+                      <span className="text-2xl" aria-hidden>
+                        {meta.emoji}
+                      </span>
+                      {t(`labels.${meta.key}`)}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <editor.AppField name="name" validators={{ onChange: placeNameRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="places"
+                  label={t("editor.name")}
+                  placeholder={t("editor.namePlaceholder")}
+                  maxLength={PLACE_NAME_MAX}
+                />
+              )}
+            </editor.AppField>
+
+            <fieldset>
+              <legend className="px-1 text-sm font-bold text-ink-soft">{t("editor.icon")}</legend>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {EMOJI_CHOICES.map((emoji) => (
                   <button
-                    key={meta.key}
+                    key={emoji}
                     type="button"
-                    aria-pressed={selected}
-                    onClick={() => setForm((current) => withLabel(current, label))}
+                    aria-pressed={form.emoji === emoji}
+                    aria-label={emoji}
+                    onClick={() => set({ emoji })}
                     className={cn(
-                      "pressable flex flex-col items-center gap-1 rounded-2xl border-2 px-1 py-2.5 text-xs font-black",
-                      selected
-                        ? cn("border-ink text-[#17122b]", meta.tint)
-                        : "border-line bg-surface text-ink-soft",
+                      "grid size-10 place-items-center rounded-xl border-2 text-xl",
+                      form.emoji === emoji
+                        ? "border-ink bg-lime"
+                        : "border-transparent bg-surface-2",
                     )}
                   >
-                    <span className="text-2xl" aria-hidden>
-                      {meta.emoji}
-                    </span>
-                    {t(`labels.${meta.key}`)}
+                    {emoji}
                   </button>
-                );
-              })}
-            </div>
-          </fieldset>
-
-          <TextField
-            label={t("editor.name")}
-            placeholder={t("editor.namePlaceholder")}
-            value={form.name}
-            maxLength={60}
-            required
-            onChange={(event) => set({ name: event.target.value })}
-          />
-
-          <fieldset>
-            <legend className="px-1 text-sm font-bold text-ink-soft">{t("editor.icon")}</legend>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {EMOJI_CHOICES.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  aria-pressed={form.emoji === emoji}
-                  aria-label={emoji}
-                  onClick={() => set({ emoji })}
-                  className={cn(
-                    "grid size-10 place-items-center rounded-xl border-2 text-xl",
-                    form.emoji === emoji ? "border-ink bg-lime" : "border-transparent bg-surface-2",
-                  )}
-                >
-                  {emoji}
-                </button>
-              ))}
-              {!EMOJI_CHOICES.includes(form.emoji) && form.emoji && (
-                <span
-                  className="grid size-10 place-items-center rounded-xl border-2 border-ink bg-lime text-xl"
-                  role="img"
-                  aria-label={form.emoji}
-                >
-                  {form.emoji}
-                </span>
-              )}
-              <EmojiPicker
-                onPick={(emoji) => set({ emoji })}
-                trigger={
-                  <button
-                    type="button"
-                    aria-label={t("editor.moreEmoji")}
-                    title={t("editor.moreEmoji")}
-                    className="grid size-10 place-items-center rounded-xl border-2 border-dashed border-line text-ink-soft"
+                ))}
+                {!EMOJI_CHOICES.includes(form.emoji) && form.emoji && (
+                  <span
+                    className="grid size-10 place-items-center rounded-xl border-2 border-ink bg-lime text-xl"
+                    role="img"
+                    aria-label={form.emoji}
                   >
-                    <SmilePlus className="size-5" />
-                  </button>
-                }
-              />
-            </div>
-          </fieldset>
-
-          <div>
-            <div className="flex items-baseline justify-between px-1">
-              <span className="text-sm font-bold text-ink-soft">{t("editor.radius")}</span>
-              <span className="font-black tabular-nums">{form.radius} m</span>
-            </div>
-            <Slider
-              value={form.radius}
-              min={RADIUS.min}
-              max={RADIUS.max}
-              step={RADIUS.step}
-              label={t("editor.radius")}
-              valueText={`${form.radius} m`}
-              onChange={(radius) => set({ radius })}
-            />
-            <p className="px-1 text-xs text-ink-faint">{t("editor.radiusHint")}</p>
-          </div>
-
-          <SelectField
-            label={t("editor.visibility")}
-            hint={isFixedPrivate ? t("editor.visibilityFixed") : undefined}
-            value={isFixedPrivate ? "private" : visibilityKey(form.visibility)}
-            disabled={isFixedPrivate}
-            onChange={(key) =>
-              set({
-                visibility:
-                  VISIBILITIES.find((entry) => entry.key === key)?.value ??
-                  common.Visibility.PRIVATE,
-              })
-            }
-            options={VISIBILITIES.map((entry) => ({
-              value: entry.key,
-              label: t(`visibility.${entry.key}`),
-              hint: t(`visibility.${entry.key}Hint`),
-            }))}
-          />
-          {isFixedPrivate && (
-            <p className="-mt-3 px-1 text-xs text-ink-faint">{t("editor.visibilityFixed")}</p>
-          )}
-
-          <SelectField
-            label={t("editor.category")}
-            value={form.category || NO_CATEGORY}
-            onChange={(category) => set({ category: category === NO_CATEGORY ? "" : category })}
-            options={[
-              { value: NO_CATEGORY, label: t("categories.none") },
-              ...CATEGORIES.map((category) => ({
-                value: category as string,
-                label: t(`categories.${category}`),
-              })),
-              // A category set elsewhere (another client, an older version) stays selectable.
-              ...(form.category &&
-              !CATEGORIES.includes(form.category as (typeof CATEGORIES)[number])
-                ? [{ value: form.category, label: form.category }]
-                : []),
-            ]}
-          />
-
-          <div>
-            <p className="px-1 text-sm font-bold text-ink-soft">{t("editor.photo")}</p>
-            <div className="mt-1.5 flex items-center gap-3">
-              {photoUrl ? (
-                <span className="sticker-sm relative size-20 overflow-hidden rounded-2xl">
-                  <img src={photoUrl} alt="" className="size-full object-cover" />
-                  {picture.veil}
-                </span>
-              ) : (
-                <span className="grid size-20 place-items-center rounded-2xl border-2 border-dashed border-line text-ink-faint">
-                  <ImagePlus className="size-6" />
-                </span>
-              )}
-              <div className="flex flex-col items-start gap-1">
-                {photo.node}
-                <Button variant="secondary" size="sm" loading={picture.busy} onClick={photo.open}>
-                  {photoUrl ? t("editor.photoChange") : t("editor.photoAdd")}
-                </Button>
-                {photoUrl && !picture.busy && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<Trash2 className="size-4" />}
-                    onClick={() => set({ photoAssetId: "", photoUrl: undefined })}
-                  >
-                    {t("editor.photoRemove")}
-                  </Button>
+                    {form.emoji}
+                  </span>
                 )}
+                <EmojiPicker
+                  onPick={(emoji) => set({ emoji })}
+                  trigger={
+                    <button
+                      type="button"
+                      aria-label={t("editor.moreEmoji")}
+                      title={t("editor.moreEmoji")}
+                      className="grid size-10 place-items-center rounded-xl border-2 border-dashed border-line text-ink-soft"
+                    >
+                      <SmilePlus className="size-5" />
+                    </button>
+                  }
+                />
+              </div>
+            </fieldset>
+
+            <div>
+              <div className="flex items-baseline justify-between px-1">
+                <span className="text-sm font-bold text-ink-soft">{t("editor.radius")}</span>
+                <span className="font-black tabular-nums">{form.radius} m</span>
+              </div>
+              <Slider
+                value={form.radius}
+                min={RADIUS.min}
+                max={RADIUS.max}
+                step={RADIUS.step}
+                label={t("editor.radius")}
+                valueText={`${form.radius} m`}
+                onChange={(radius) => set({ radius })}
+              />
+              <p className="px-1 text-xs text-ink-faint">{t("editor.radiusHint")}</p>
+            </div>
+
+            <SelectField
+              label={t("editor.visibility")}
+              hint={isFixedPrivate ? t("editor.visibilityFixed") : undefined}
+              value={isFixedPrivate ? "private" : visibilityKey(form.visibility)}
+              disabled={isFixedPrivate}
+              onChange={(key) =>
+                set({
+                  visibility:
+                    VISIBILITIES.find((entry) => entry.key === key)?.value ??
+                    common.Visibility.PRIVATE,
+                })
+              }
+              options={VISIBILITIES.map((entry) => ({
+                value: entry.key,
+                label: t(`visibility.${entry.key}`),
+                hint: t(`visibility.${entry.key}Hint`),
+              }))}
+            />
+            {isFixedPrivate && (
+              <p className="-mt-3 px-1 text-xs text-ink-faint">{t("editor.visibilityFixed")}</p>
+            )}
+
+            <SelectField
+              label={t("editor.category")}
+              value={form.category || NO_CATEGORY}
+              onChange={(category) => set({ category: category === NO_CATEGORY ? "" : category })}
+              options={[
+                { value: NO_CATEGORY, label: t("categories.none") },
+                ...CATEGORIES.map((category) => ({
+                  value: category as string,
+                  label: t(`categories.${category}`),
+                })),
+                // A category set elsewhere (another client, an older version) stays selectable.
+                ...(form.category &&
+                !CATEGORIES.includes(form.category as (typeof CATEGORIES)[number])
+                  ? [{ value: form.category, label: form.category }]
+                  : []),
+              ]}
+            />
+
+            <div>
+              <p className="px-1 text-sm font-bold text-ink-soft">{t("editor.photo")}</p>
+              <div className="mt-1.5 flex items-center gap-3">
+                {photoUrl ? (
+                  <span className="sticker-sm relative size-20 overflow-hidden rounded-2xl">
+                    <img src={photoUrl} alt="" className="size-full object-cover" />
+                    {picture.veil}
+                  </span>
+                ) : (
+                  <span className="grid size-20 place-items-center rounded-2xl border-2 border-dashed border-line text-ink-faint">
+                    <ImagePlus className="size-6" />
+                  </span>
+                )}
+                <div className="flex flex-col items-start gap-1">
+                  {photo.node}
+                  <Button variant="secondary" size="sm" loading={picture.busy} onClick={photo.open}>
+                    {photoUrl ? t("editor.photoChange") : t("editor.photoAdd")}
+                  </Button>
+                  {photoUrl && !picture.busy && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<Trash2 className="size-4" />}
+                      onClick={() => set({ photoAssetId: "", photoUrl: undefined })}
+                    >
+                      {t("editor.photoRemove")}
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          <Button
-            type="submit"
-            size="lg"
-            block
-            loading={save.isPending}
-            disabled={!placeFormValid(form) || picture.busy}
-          >
-            {placeId ? t("editor.save") : t("editor.create")}
-          </Button>
-        </div>
-      </form>
+            <editor.SubmitButton size="lg" block disabled={picture.busy}>
+              {placeId ? t("editor.save") : t("editor.create")}
+            </editor.SubmitButton>
+          </div>
+        </editor.Form>
+      </editor.AppForm>
     </Page>
   );
 }
 
 /** The pin to drag, the circle that shows the radius, and a button that brings the pin to the device. */
-function EditorMap({ form, onMove }: { form: Form; onMove(center: LatLng): void }) {
+function EditorMap({ form, onMove }: { form: PlaceForm; onMove(center: LatLng): void }) {
   const { t } = useTranslation("places");
   const map = useMap();
   const dark = useIsDark();

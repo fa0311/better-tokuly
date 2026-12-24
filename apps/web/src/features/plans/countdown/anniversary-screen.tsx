@@ -1,17 +1,24 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { isNotFound, plans } from "@tokuly/api";
 import { anniversaryEmoji, anniversaryTitle, inDaysText, milestoneEmoji } from "@tokuly/core/plans";
+import {
+  ANNIVERSARY_TITLE_MAX,
+  anniversaryTitleRule,
+  startedDayRule,
+} from "@tokuly/core/plans/rules";
 import { profileKeys } from "@tokuly/core/profile";
 import { Check, HeartCrack, Sparkles, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -78,8 +85,6 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
   const [ending, setEnding] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const myId = me?.user?.id ?? "";
-  const [title, setTitle] = useState<string | null>(null);
-  const [startDate, setStartDate] = useState<string | null>(null);
 
   const couple = anniversary.kind === plans.AnniversaryKind.COUPLE;
   const pending = anniversary.status === plans.AnniversaryStatus.PENDING;
@@ -113,11 +118,10 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
         ),
       );
       refresh();
-      setTitle(null);
-      setStartDate(null);
     },
-    onError,
   });
+  /** A change of one tap, whose refusal is a toast; the forms say their own. */
+  const change = (what: Parameters<typeof update.mutate>[0]) => update.mutate(what, { onError });
   const respond = useMutation({
     mutationFn: (accept: boolean) =>
       anniversaryClient().respondCoupleInvite({ anniversaryId: anniversary.id, accept }),
@@ -142,9 +146,6 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
   });
 
   const name = nameOf({ user: anniversary.partner });
-  const titleText = title ?? anniversary.title;
-  const startText = startDate ?? anniversary.startDate;
-
   return (
     <Page title={anniversaryTitle(i18n, anniversary)} back="/plans">
       <div
@@ -270,79 +271,34 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
           <section className="mt-6">
             <SectionTitle>{t("anniv.settings")}</SectionTitle>
             <div className="flex flex-col gap-3 rounded-card bg-surface p-4">
-              <form
-                method="post"
-                className="flex items-end gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  update.mutate(
-                    { title: titleText.trim() },
-                    { onSuccess: () => toast.success(t("anniv.saved")) },
-                  );
-                }}
-              >
-                <EmojiPicker
-                  onPick={(emoji) => update.mutate({ emoji })}
-                  trigger={
-                    <button
-                      type="button"
-                      aria-label={t("plan.form.emoji")}
-                      className="pressable sticker grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-soft text-2xl"
-                    >
-                      {anniversaryEmoji(anniversary)}
-                    </button>
-                  }
-                />
-                <TextField
-                  className="min-w-0 flex-1"
-                  label={t("anniv.name")}
-                  placeholder={anniversaryTitle(i18n, { ...anniversary, title: "" })}
-                  value={titleText}
-                  maxLength={40}
-                  onChange={(event) => setTitle(event.target.value)}
-                />
-                {title !== null && title.trim() !== anniversary.title && (
-                  <Button
-                    type="submit"
-                    variant="secondary"
-                    className="h-12 shrink-0"
-                    loading={update.isPending}
-                  >
-                    {t("plan.save")}
-                  </Button>
-                )}
-              </form>
-              <div className="flex items-end gap-2">
-                <TextField
-                  type="date"
-                  className="min-w-0 flex-1"
-                  label={t("anniv.startDate")}
-                  value={startText}
-                  max={todayYmd()}
-                  onChange={(event) => setStartDate(event.target.value)}
-                />
-                {startDate !== null && startDate !== anniversary.startDate && startDate && (
-                  <Button
-                    variant="secondary"
-                    className="h-12 shrink-0"
-                    loading={update.isPending}
-                    onClick={() =>
-                      update.mutate(
-                        { startDate },
-                        { onSuccess: () => toast.success(t("anniv.saved")) },
-                      )
+              <TitleForm
+                anniversary={anniversary}
+                onSave={(title) => update.mutateAsync({ title })}
+                icon={
+                  <EmojiPicker
+                    onPick={(emoji) => change({ emoji })}
+                    trigger={
+                      <button
+                        type="button"
+                        aria-label={t("plan.form.emoji")}
+                        className="pressable sticker grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-soft text-2xl"
+                      >
+                        {anniversaryEmoji(anniversary)}
+                      </button>
                     }
-                  >
-                    {t("plan.save")}
-                  </Button>
-                )}
-              </div>
+                  />
+                }
+              />
+              <StartDateForm
+                saved={anniversary.startDate}
+                onSave={(startDate) => update.mutateAsync({ startDate })}
+              />
               <div className="flex flex-col gap-2">
                 <p className="px-1 text-sm font-bold text-ink-soft">{t("anniv.countStyle")}</p>
                 <ChoiceChips
                   label={t("anniv.countStyle")}
                   value={anniversary.countStartDay ? "nth" : "since"}
-                  onChange={(style) => update.mutate({ countStartDay: style === "nth" })}
+                  onChange={(style) => change({ countStartDay: style === "nth" })}
                   options={[
                     { value: "nth", label: t("anniv.countNth") },
                     { value: "since", label: t("anniv.countSince") },
@@ -359,7 +315,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                   }
                   checked={anniversary.showOnProfile}
                   disabled={update.isPending}
-                  onChange={(showOnProfile) => update.mutate({ showOnProfile })}
+                  onChange={(showOnProfile) => change({ showOnProfile })}
                 />
               )}
               <p className="px-1 text-xs text-ink-faint">{t("anniv.sharedHint", { name })}</p>
@@ -397,5 +353,105 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
         detail={t("anniv.momentDetail", { days: anniversary.days })}
       />
     </Page>
+  );
+}
+
+/** The name of the counter, with its emoji (`icon`) before it; empty for the one it has by itself. */
+function TitleForm({
+  anniversary,
+  icon,
+  onSave,
+}: {
+  anniversary: plans.Anniversary;
+  icon: ReactNode;
+  onSave(title: string): Promise<unknown>;
+}) {
+  const { t, i18n } = useTranslation("plans");
+  const form = useAppForm({
+    defaultValues: { title: anniversary.title },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await onSave(value.title.trim());
+        toast.success(t("anniv.saved"));
+      } catch (error) {
+        showRefusal(formApi, error, { TITLE_TOO_LONG: "title" }, "plans");
+      }
+    },
+  });
+  const changed = useStore(form.store, (state) => state.values.title.trim() !== anniversary.title);
+  return (
+    <form.AppForm>
+      <form.Form>
+        <FieldRow className="flex items-end gap-2">
+          {icon}
+          <form.AppField name="title" validators={{ onChange: anniversaryTitleRule }}>
+            {(field) => (
+              <field.TextField
+                className="min-w-0 flex-1"
+                namespace="plans"
+                label={t("anniv.name")}
+                placeholder={anniversaryTitle(i18n, { ...anniversary, title: "" })}
+                maxLength={ANNIVERSARY_TITLE_MAX}
+              />
+            )}
+          </form.AppField>
+          {changed && (
+            <form.SubmitButton variant="secondary" className="h-12 shrink-0">
+              {t("plan.save")}
+            </form.SubmitButton>
+          )}
+        </FieldRow>
+      </form.Form>
+    </form.AppForm>
+  );
+}
+
+/** The day the counter counts from. */
+function StartDateForm({
+  saved,
+  onSave,
+}: {
+  saved: string;
+  onSave(startDate: string): Promise<unknown>;
+}) {
+  const { t } = useTranslation("plans");
+  const form = useAppForm({
+    defaultValues: { startDate: saved },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await onSave(value.startDate);
+        toast.success(t("anniv.saved"));
+      } catch (error) {
+        showRefusal(formApi, error, { DATE_INVALID: "startDate" }, "plans");
+      }
+    },
+  });
+  const changed = useStore(form.store, (state) => state.values.startDate !== saved);
+  return (
+    <form.AppForm>
+      <form.Form>
+        <FieldRow className="flex items-end gap-2">
+          <form.AppField
+            name="startDate"
+            validators={{ onChange: startedDayRule(todayYmd(), true) }}
+          >
+            {(field) => (
+              <field.TextField
+                type="date"
+                className="min-w-0 flex-1"
+                namespace="plans"
+                label={t("anniv.startDate")}
+                max={todayYmd()}
+              />
+            )}
+          </form.AppField>
+          {changed && (
+            <form.SubmitButton variant="secondary" className="h-12 shrink-0">
+              {t("plan.save")}
+            </form.SubmitButton>
+          )}
+        </FieldRow>
+      </form.Form>
+    </form.AppForm>
   );
 }

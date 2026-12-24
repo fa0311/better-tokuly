@@ -1,7 +1,12 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
+  answerCommentRule,
+  cancelReasonRule,
   capacityRule,
+  checklistTextRule,
+  expenseTitleRule,
+  freeNoteRule,
   placeAddressRule,
   placeNameRule,
   planDescriptionRule,
@@ -10,6 +15,7 @@ import {
   pollDescriptionRule,
   pollSlotsRule,
   pollTitleRule,
+  startedDayRule,
 } from "./rules";
 
 const reason = (rule: v.GenericSchema, value: unknown) =>
@@ -54,5 +60,28 @@ describe("the plan rules", () => {
     for (const ok of ["", " 12 ", "10000"]) expect(reason(capacityRule, ok), ok).toBeUndefined();
     for (const bad of ["0", "10001", "1.5", "-3", "abc"])
       expect(reason(capacityRule, bad), bad).toBe("CAPACITY_INVALID");
+  });
+});
+
+const refusal = (rule: v.GenericSchema, value: unknown) =>
+  v.safeParse(rule, value).issues?.[0]?.message;
+
+describe("the rules of what people write around a plan", () => {
+  it("say apart what is missing and what is too long", () => {
+    expect(refusal(checklistTextRule, " ")).toBe("TEXT_REQUIRED");
+    expect(refusal(checklistTextRule, "あ".repeat(101))).toBe("TEXT_TOO_LONG");
+    expect(refusal(expenseTitleRule, "")).toBe("TITLE_REQUIRED");
+    expect(refusal(answerCommentRule, "")).toBeUndefined();
+    expect(refusal(answerCommentRule, "あ".repeat(141))).toBe("COMMENT_TOO_LONG");
+    expect(refusal(freeNoteRule, "あ".repeat(61))).toBe("NOTE_TOO_LONG");
+    expect(refusal(cancelReasonRule, "")).toBeUndefined();
+    expect(refusal(cancelReasonRule, "あ".repeat(201))).toBe("REASON_TOO_LONG");
+  });
+
+  it("take a day up to today", () => {
+    expect(refusal(startedDayRule("2026-04-01"), "2026-04-01")).toBeUndefined();
+    expect(refusal(startedDayRule("2026-04-01"), "2026-04-02")).toBe("DATE_INVALID");
+    expect(refusal(startedDayRule("2026-04-01"), "")).toBeUndefined();
+    expect(refusal(startedDayRule("2026-04-01", true), "")).toBe("DATE_INVALID");
   });
 });
