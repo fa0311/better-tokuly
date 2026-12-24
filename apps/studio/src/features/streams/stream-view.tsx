@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button, IconButton } from "#/components/button";
 import { ConfirmDialog } from "#/components/dialog";
+import { LoadFailed } from "#/components/load-failed";
 import { streamClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { WEB_URL } from "#/lib/config";
@@ -37,6 +38,12 @@ export function StreamView({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
   const query = useStream(streamId);
   if (query.isPending) return <div className="m-6 h-24 animate-pulse rounded-card bg-surface-2" />;
+  if (query.isLoadingError)
+    return (
+      <div className="p-6">
+        <LoadFailed query={query} />
+      </div>
+    );
   const stream = query.data;
   if (!stream?.viewer?.isOwner)
     return <p className="m-6 text-sm font-bold text-ink-soft">{t("studio.notYours")}</p>;

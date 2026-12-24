@@ -4,6 +4,7 @@ import { liveQueries } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
+import { LoadFailed } from "#/components/load-failed";
 import { giftClient } from "#/lib/api";
 
 /**
@@ -27,6 +28,12 @@ export function GiftsPane({ stream }: { stream: live.Stream }) {
         })
       : "";
   if (query.isPending) return <div className="m-3 h-24 animate-pulse rounded-2xl bg-surface-2" />;
+  if (query.isLoadingError)
+    return (
+      <div className="p-4">
+        <LoadFailed query={query} />
+      </div>
+    );
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="gifts">
       {first && first.totalCoins > 0n && (

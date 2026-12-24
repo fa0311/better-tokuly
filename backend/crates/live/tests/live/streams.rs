@@ -659,6 +659,32 @@ async fn heartbeats_make_the_audience_the_viewer_count_and_the_viewer_list() {
     };
     let page: ListViewersResponse = ctx.call(STREAMS, "ListViewers", Some(&alice), &first_page).await.unwrap();
     assert_eq!((page.viewers.len(), page.signed_in_count), (1, 2));
+    // Whoever came first is on it, and a heartbeat between two pages moves nobody to another one.
+    let ids = |page: &ListViewersResponse| {
+        page.viewers.iter().map(|v| v.user.as_option().unwrap().id.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&page), [bob.id.to_string()]);
+    // (Heartbeats are kept to the second: Bob's last one is set back, so that Carol's is the newer.)
+    let beat_at = |viewer: &tokuly_testkit::TestUser, at: i64| {
+        let (key, member) = (format!("live:watching:{}", sid(&stream)), format!("u:{}", viewer.id));
+        let mut conn = ctx.app.core.cache.conn();
+        async move {
+            let _: i64 = redis::cmd("ZADD").arg(key).arg(at).arg(member).query_async(&mut conn).await.unwrap();
+        }
+    };
+    beat_at(&bob, chrono::Utc::now().timestamp() - 20).await;
+    let _: ReportWatchingResponse = ctx.call(STREAMS, "ReportWatching", Some(&carol), &watch("")).await.unwrap();
+    let again: ListViewersResponse = ctx.call(STREAMS, "ListViewers", Some(&alice), &first_page).await.unwrap();
+    assert_eq!(ids(&again), [bob.id.to_string()]);
+    let _: ReportWatchingResponse = ctx.call(STREAMS, "ReportWatching", Some(&bob), &watch("")).await.unwrap();
+    let cursor = again.page.as_option().unwrap().next_cursor.clone();
+    let second_page = ListViewersRequest {
+        page: Some(tokuly_proto::common::PageRequest { limit: 1, cursor, ..Default::default() }).into(),
+        ..list.clone()
+    };
+    let rest: ListViewersResponse = ctx.call(STREAMS, "ListViewers", Some(&alice), &second_page).await.unwrap();
+    assert_eq!(ids(&rest), [carol.id.to_string()]);
+    assert!(!rest.page.as_option().unwrap().has_more);
 
     // Watching is measured: one view per viewer, and the time between reports.
     let _: ReportWatchingResponse = ctx.call(STREAMS, "ReportWatching", Some(&bob), &watch("")).await.unwrap();
@@ -695,6 +721,9 @@ async fn heartbeats_make_the_audience_the_viewer_count_and_the_viewer_list() {
         .unwrap();
     let _: ReportWatchingResponse = ctx.call(STREAMS, "ReportWatching", Some(&bob), &watch("")).await.unwrap();
     assert_eq!(ctx.app.events_by("live.stream.viewed", bob.id).await.len(), 1, "one impression per viewer and stream");
+    // Back in the audience, his place is at the end.
+    let back: ListViewersResponse = ctx.call(STREAMS, "ListViewers", Some(&alice), &list).await.unwrap();
+    assert_eq!(ids(&back), [carol.id.to_string(), bob.id.to_string()]);
 
     // After the end nobody is watching.
     ctx.end(&alice, &stream).await;
