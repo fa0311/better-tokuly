@@ -243,7 +243,7 @@ impl<'a> Reported<'a> {
     pub async fn is_public(&self) -> bool {
         for asset_id in &self.uploads {
             if !lifecycle::delete_if_over(self.core, *asset_id).await.unwrap() {
-                placement::place(self.core, *asset_id).await.unwrap();
+                placement::place_now(self.core, *asset_id).await.unwrap();
             }
         }
         for address in &self.addresses {
@@ -362,7 +362,7 @@ impl<'a> Narrowed<'a> {
     /// Does what the workers do once the content was narrowed.
     pub async fn work(&self) {
         for asset_id in &self.uploads {
-            placement::place(self.core, *asset_id).await.unwrap();
+            placement::place_now(self.core, *asset_id).await.unwrap();
         }
     }
 
