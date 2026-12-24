@@ -173,14 +173,16 @@ writing assistant and Tokuly Bot.
   - Every request goes through `tokuly_core::egress` (public addresses, default ports). The one exception is the
     compatible provider's host when the operator grants `allow_private_host`, recorded in
     `chat.assist.provider_updated`.
-  - Consent of the people quoted: only a yes the author gave counts (「AI に自分のメッセージを使ってもいい」,
+  - Consent of the people quoted: only a yes the author gave counts (「AI に自分のメッセージなどを使ってもいい」,
     `SetAiMessageConsent`); there is no default at any age. It is one answer per person, not per recipient, since
     whoever asks chooses the recipient: the question says so. It is kept with its time and the version of the
     question's wording. When the question comes to name something more, `MESSAGE_USE_WORDING` and
     `MESSAGE_USE_COUNTS_FROM` are raised in the server and `AI_MESSAGE_USE_WORDING` in `packages/core`, and
-    everyone is asked again; a yes to any wording but today's is refused (`AI_QUESTION_OUTDATED`), a no never.
-    Who set the switch themselves before answers were recorded (wording 1) keeps that choice; the values once
-    stored by age (`message_use_chosen` false) count for nothing.
+    whoever said yes is asked again; a yes to any wording but today's is refused (`AI_QUESTION_OUTDATED`), a no never,
+    and a no to an older wording goes on counting.
+    Wording 3 names what a friend can ask Tokuly Bot about besides messages (the timetable and the place on the map one
+    shows them, with one's name), so a yes to 1 or 2 counts no more; the values once stored by age
+    (`message_use_chosen` false) never did.
   - One check, `Chat::ai_message_use_allowed` (`assist/consent.rs`), stands before every prompt that can hold
     another person's words: a text goes only when everyone who wrote it (for a forward, its original author too)
     said yes and is in no block with the asker. `RewriteDraft` sends only the caller's draft; `SuggestReplies`
@@ -200,13 +202,13 @@ writing assistant and Tokuly Bot.
     (`PutOffAiMessageQuestion`), which is for good there. That tells them that somebody there used an AI, not who (in
     a direct conversation it can only be the other one). Nobody is asked because of someone they are in a block with,
     and whoever used the AI gets no event about any of it.
-  - Never sent: names, handles, IDs, attachments, deleted messages, POV answers.
+  - Never sent: handles, IDs, attachments, deleted messages, POV answers, and names, with one exception: what a friend
+    shows the asker is looked up under the friend's display name, with the friend's yes, or the bot could not say whose
+    it is.
   - A refusal by the provider is `AI_REFUSED`. Anthropic requests may use the API's server-side fallback after a
     refusal; it is a setting.
 - Tokuly Bot: an AI account (`@tokuly_bot`, bot badge) that answers any text in its direct conversation and, in
-  groups, mentions of it or replies to it. It reads only messages of people who said yes to it (above). In
-  its direct conversation, with the person's leave tool by tool, it reads their own plans through the plans domain's
-  read API for assistants (never in a group), titles and places others wrote by the same consent. It stays silent for bots, an asker who switched it
+  groups, mentions of it or replies to it. It reads only messages of people who said yes to it (above). It stays silent for bots, an asker who switched it
   off or was shut out since they asked (too young, suspended, erased), blocks, suspended bots and read-only conversations, and answers each message once.
   A job answers a chat message, so no request can name the agreed recipient: the agreement for the bot is given once
   per recipient (`SetBotEnabled` with `agreed_recipient`), kept with the account, its time and the version of the
@@ -216,6 +218,27 @@ writing assistant and Tokuly Bot.
   conversation and stays silent in a group. Switching the bot off takes the agreements back. Like the answer about others' AI, an agreement and the leave for a
   tool given while the person was too young are void for good (`Identity::answers_by`): they are asked anew. The bot's agreement is not
   the assistant's: the bot sends the conversation and what it may look at, not one text the person pressed a button for.
+
+- What the bot looks up (`assist/tools.rs`), in the person's direct conversation with it and with their leave switch by
+  switch (`BotTool`, off until they turn it on in the AI settings):
+
+  | Switch | Tools | What the model gets |
+  |---|---|---|
+  | `BOT_TOOL_PLANS` | `my_plans` | their plans: title, time, place, their answer |
+  | `BOT_TOOL_TIMETABLE` | `my_timetable`, `friend_timetables` | their timetable (two weeks at most), and those friends show them (three days, 30 friends at most) |
+
+  - **Exactly what the asker could open.** A tool is a `BotLookup` that `crates/server/src/bot_lookups.rs` implements
+    over the owning domain's read API for assistants, which asks the functions the screens ask
+    (`plans_for_assistant`; `Calendar::load`). The model's arguments choose among that, within bounds; there is no
+    second rule about who sees what.
+  - **Consent in one place** (`Looking::answer`): a lookup says who wrote each field, and whom a thing is about. A field
+    goes only when all its authors said yes, a friend's thing goes whole or not at all. The model is told that something
+    is missing, never whose. Everybody shown is among the answer's sources (above).
+  - **In a group it looks up nothing**, whatever the asker allows: everybody there reads the answer. What all of them
+    may see is not worked out either, since what were missing would tell the group about one member's settings. The bot
+    says that it looks such things up in its own conversation only, in the same words for every asker.
+  - What a tool returns is material for the answer, like the messages; the server acts on nothing in it, and the bot can
+    do nothing but look and answer.
 
 ## Secret talk
 

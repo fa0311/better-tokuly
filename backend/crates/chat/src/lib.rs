@@ -80,7 +80,7 @@ mod view_once;
 mod workers;
 
 pub use assist::bot::{BOT_HANDLE, BotReply, BotReplyJob};
-pub use assist::tools::{BotPlan, PersonalPlans};
+pub use assist::tools::{BotLookup, Found, Thing};
 pub use calls::{CONNECT_GRACE_SECONDS, MAX_RINGING_GROUP_MEMBERS};
 pub use config::ChatConfig;
 pub use conversations::direct_members;
@@ -101,8 +101,8 @@ pub struct ChatInner {
     pub(crate) livekit: Option<tokuly_core::livekit::LiveKit>,
     /// Tokuly Bot's account, once looked up.
     pub(crate) bot: tokio::sync::OnceCell<Uuid>,
-    /// The plans domain, for Tokuly Bot's `BOT_TOOL_PLANS` (see `Chat::set_personal_plans`).
-    pub(crate) personal_plans: std::sync::RwLock<Option<Arc<dyn assist::tools::PersonalPlans>>>,
+    /// Tokuly Bot's tools, from the domains whose things they look up (see `Chat::add_bot_lookup`).
+    pub(crate) bot_lookups: std::sync::RwLock<Vec<Arc<dyn BotLookup>>>,
 }
 
 /// The chat domain. Cheap to clone.
@@ -139,7 +139,7 @@ impl Chat {
             cfg,
             livekit,
             bot: tokio::sync::OnceCell::new(),
-            personal_plans: std::sync::RwLock::new(None),
+            bot_lookups: std::sync::RwLock::default(),
         }));
         subjects::register_invites(&chat);
         social.set_reach_answers(Arc::new(chat.clone()));

@@ -26,7 +26,9 @@ export {
   needsConversion,
 } from "./attachments";
 export {
+  BOT_TOOL_SWITCHES,
   type BotAgreementHost,
+  type BotToolSwitch,
   botAgreementPoints,
   botHint,
   enableBot,

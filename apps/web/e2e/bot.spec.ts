@@ -7,6 +7,7 @@ import {
   startBotStub,
   withdrawStub,
 } from "./local-ai";
+import { createSubject, createTerm } from "./school";
 import {
   type Account,
   adminAccount,
@@ -32,15 +33,25 @@ const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
 const BOT_ANSWER = "駅前のカフェ、めっちゃおすすめだよ☕✨";
 /**
  * The stand-in's answers. A question with 予定 calls `my_plans` when the bot
- * offers it, and then says where the first plan is.
+ * offers it, and then says where the first plan is; one with 時間割 does the
+ * same with `my_timetable` and the first class.
  */
 function answers({ prompt, tools, toolResult }: BotTurn): string | { call: string } {
   if (toolResult !== undefined) {
-    const { plans } = JSON.parse(toolResult) as { plans: { place?: string }[] };
-    return `集合は${plans[0]?.place ?? "わからない"}だよ！`;
+    const { plans, days } = JSON.parse(toolResult) as {
+      plans?: { place?: string }[];
+      days?: { classes?: { period: string; subject: string }[] }[];
+    };
+    if (days) {
+      const first = days.flatMap((day) => day.classes ?? [])[0];
+      return `最初の授業は${first?.subject ?? "わからない"}だよ！`;
+    }
+    return `集合は${plans?.[0]?.place ?? "わからない"}だよ！`;
   }
   const question = prompt.split("<question>")[1] ?? "";
   if (question.includes("予定") && tools.includes("my_plans")) return { call: "my_plans" };
+  if (question.includes("時間割") && tools.includes("my_timetable"))
+    return { call: "my_timetable" };
   return BOT_ANSWER;
 }
 
@@ -178,7 +189,7 @@ test("who was left out of what the bot read is asked there, and the asker is tol
     await rpc(
       request,
       `${ASSIST}/SetBotEnabled`,
-      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 1 },
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 2 },
       me,
     );
     await rpc(
@@ -296,5 +307,51 @@ test("with the person's leave, Tokuly Bot answers from their plans in its conver
     const sent = JSON.stringify(stub.requests.at(-1)?.body ?? {});
     expect(sent).toContain("カラオケ");
     expect(sent).not.toContain(me.handle);
+  });
+});
+
+test("with the person's leave, Tokuly Bot answers from their timetable, and not before", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  await withBot(request, async (stub) => {
+    const subjectId = await createSubject(request, me, "数学ⅠA");
+    await createTerm(request, me, { name: "後期", subjectId, periods: [1, 2] });
+
+    await page.goto("/settings/chat-ai");
+    const section = page.getByTestId("bot-settings");
+    await section.getByRole("button", { name: "Tokuly Bot に話しかける" }).click();
+    // What is agreed to names the timetable, all of it in view once the sheet has come up.
+    const agreement = page.getByRole("dialog");
+    await expect(agreement).toContainText("時間割");
+    await agreement.evaluate((sheet) =>
+      Promise.all(sheet.getAnimations({ subtree: true }).map((motion) => motion.finished)),
+    );
+    await page.screenshot({ path: testInfo.outputPath("bot-agreement.png") });
+    await agree(page);
+    await send(page, "明日の時間割おしえて");
+    await expect(page.getByTestId("message").filter({ hasText: BOT_ANSWER })).toBeVisible();
+    expect(JSON.stringify(stub.requests.at(-1)?.body ?? {})).not.toContain("数学ⅠA");
+
+    await page.goto("/settings/chat-ai");
+    const toggle = section.getByRole("switch", { name: "時間割を見ていい" });
+    await expect(toggle).not.toBeChecked();
+    // Turned on in place: no row of the settings moves.
+    await toggle.scrollIntoViewIfNeeded();
+    const before = await section.boundingBox();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    expect(await section.boundingBox()).toEqual(before);
+    await page.screenshot({ path: testInfo.outputPath("bot-timetable-setting.png") });
+
+    await section.getByRole("button", { name: "Tokuly Bot に話しかける" }).click();
+    await expect(page.getByTestId("conversation-title")).toHaveText(/^Tokuly Bot/);
+    await send(page, "明日の時間割、もう一回おしえて");
+    await expect(
+      page.getByTestId("message").filter({ hasText: "最初の授業は数学ⅠAだよ！" }),
+    ).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("bot-timetable-answer.png") });
+    expect(JSON.stringify(stub.requests.at(-1)?.body ?? {})).not.toContain(me.handle);
   });
 });

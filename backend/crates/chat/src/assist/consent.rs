@@ -10,6 +10,10 @@
 //! used, and nobody is asked, while they cannot change it or are leaving
 //! (`tokuly_identity::answers`).
 //!
+//! It covers their words, and what they show the asker in the app that the
+//! bot looks up for them (`super::tools`): their timetable, their place on the
+//! map, their name.
+//!
 //! Every prompt that can hold another person's words asks
 //! [`Chat::ai_message_use_allowed`] and sends what [`MessageUse::may_send`]
 //! or [`MessageUse::sort`] lets through. Who was left out without ever having
@@ -26,12 +30,14 @@ use crate::{Chat, access, model::request};
 /// The wording of the question asked today (the clients'
 /// `AI_MESSAGE_USE_WORDING`, `packages/core/src/chat/ai-message-use.ts`).
 /// Raised when the question comes to name something more that is sent, together
-/// with [`MESSAGE_USE_COUNTS_FROM`]: everyone is then asked again. 1 was the
-/// switch from before answers were recorded.
-pub(crate) const MESSAGE_USE_WORDING: i16 = 2;
-/// The oldest wording whose answers still count. Whoever set the switch
-/// themselves (wording 1) keeps that choice.
-pub(crate) const MESSAGE_USE_COUNTS_FROM: i16 = 1;
+/// with [`MESSAGE_USE_COUNTS_FROM`]: whoever said yes is then asked again. 1 was
+/// the switch from before answers were recorded.
+pub(crate) const MESSAGE_USE_WORDING: i16 = 3;
+/// The oldest wording a yes to which still counts. 3 came to name the timetable
+/// and the place on the map that somebody shows the asker, and their name
+/// with them, so a yes to 1 or 2 is no yes to it. A no to less is a no to more:
+/// it counts whatever it was given to, and nobody who said it is asked again.
+pub(crate) const MESSAGE_USE_COUNTS_FROM: i16 = 3;
 
 /// Somebody's answer to the question ([`message_use_answers`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,8 +77,10 @@ pub(crate) async fn message_use_answers(
         .map(|(id, answers)| {
             let said = stored
                 .get(&id)
-                .filter(|(_, wording, at)| *wording >= MESSAGE_USE_COUNTS_FROM && answers.counts(*at))
-                .map(|(allow, ..)| allow.unwrap_or(false));
+                .filter(|(_, _, at)| answers.counts(*at))
+                .map(|(allow, wording, _)| (allow.unwrap_or(false), *wording))
+                .filter(|(allow, wording)| !allow || *wording >= MESSAGE_USE_COUNTS_FROM)
+                .map(|(allow, _)| allow);
             (id, MessageUseAnswer { said, in_force: answers.in_force() })
         })
         .collect())

@@ -56,7 +56,7 @@ it("asks until there is an answer, and is a switch from then on", async () => {
   await press("ai-message-use-yes");
   await waitFor(() => expect(screen.getByTestId("privacy-ai-messages").props.value).toBe(true));
   expect(screen.queryByTestId("ai-message-use")).toBeNull();
-  expect(asked).toEqual([{ allow: true, wording: 2 }]);
+  expect(asked).toEqual([{ allow: true, wording: 3 }]);
 });
 
 it("asks in a conversation where messages were left out, and not after an answer", async () => {
@@ -70,7 +70,7 @@ it("asks in a conversation where messages were left out, and not after an answer
   await press("ai-left-out-no");
   await waitFor(() => expect(screen.queryByTestId("ai-left-out")).toBeNull());
   expect(screen.queryByTestId("ai-left-out-no")).toBeNull();
-  expect(asked).toEqual([{ allow: false, wording: 2 }]);
+  expect(asked).toEqual([{ allow: false, wording: 3 }]);
 });
 
 it("says 'not now' for that conversation without answering", async () => {

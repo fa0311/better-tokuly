@@ -1,4 +1,5 @@
 import { chat } from "@tokuly/api";
+import { BOT_TOOL_SWITCHES, type BotToolSwitch } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import { MessageCircle, Send, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -179,9 +180,6 @@ function BotSection({ settings }: { settings: chat.AssistSettings }) {
   const off = useAssistSettingsChange((_: undefined) =>
     assistClient().setBotEnabled({ enabled: false }),
   );
-  const plans = useAssistSettingsChange((allowed: boolean) =>
-    assistClient().setBotToolAllowed({ tool: chat.BotTool.PLANS, allowed }),
-  );
   return (
     <Section title={t("bot.title")} lead={t("bot.lead")}>
       <SwitchRow
@@ -207,16 +205,9 @@ function BotSection({ settings }: { settings: chat.AssistSettings }) {
           </Button>
         </View>
       )}
-      <SwitchRow
-        testID="ai-bot-plans"
-        label={t("bot.plansTool")}
-        hint={t("bot.plansToolHint")}
-        value={
-          plans.isPending ? plans.variables : settings.botToolsAllowed.includes(chat.BotTool.PLANS)
-        }
-        disabled={!settings.botEnabled || plans.isPending}
-        onChange={(allowed) => plans.mutate(allowed)}
-      />
+      {BOT_TOOL_SWITCHES.map((entry) => (
+        <ToolSwitch key={entry.id} settings={settings} entry={entry} />
+      ))}
       <View className="p-4">
         <Button
           testID="ai-bot-talk"
@@ -230,6 +221,24 @@ function BotSection({ settings }: { settings: chat.AssistSettings }) {
         </Button>
       </View>
     </Section>
+  );
+}
+
+/** One thing the bot may look at, with the person's leave. */
+function ToolSwitch({ settings, entry }: { settings: chat.AssistSettings; entry: BotToolSwitch }) {
+  const { t } = useTranslation("chat");
+  const change = useAssistSettingsChange((allowed: boolean) =>
+    assistClient().setBotToolAllowed({ tool: entry.tool, allowed }),
+  );
+  return (
+    <SwitchRow
+      testID={`ai-bot-${entry.id}`}
+      label={t(entry.label)}
+      hint={t(entry.hint)}
+      value={change.isPending ? change.variables : settings.botToolsAllowed.includes(entry.tool)}
+      disabled={!settings.botEnabled || change.isPending}
+      onChange={(allowed) => change.mutate(allowed)}
+    />
   );
 }
 

@@ -29,7 +29,7 @@ function useAnswer(answered?: () => void) {
 }
 
 /**
- * 「AI に自分のメッセージを使ってもいい」, in the AI settings and the privacy settings: whether the
+ * 「AI に自分のメッセージなどを使ってもいい」, in the AI settings and the privacy settings: whether the
  * people one talks with may have an AI read one's messages. A question until it is answered, a
  * switch from then on.
  */
