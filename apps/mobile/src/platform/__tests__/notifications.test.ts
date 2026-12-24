@@ -12,14 +12,12 @@ const SENT = 1_800_000_000;
 const system = (tag: string) => `expo-notifications://foreign_notifications?tag=${tag}&id=0`;
 
 function presented(...shown: { identifier: string; date: number; data?: object }[]) {
-  jest
-    .mocked(Notifications.getPresentedNotificationsAsync)
-    .mockResolvedValue(
-      shown.map(({ identifier, date, data }) => ({
-        date,
-        request: { identifier, content: { data: data ?? null } },
-      })) as never,
-    );
+  jest.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue(
+    shown.map(({ identifier, date, data }) => ({
+      date,
+      request: { identifier, content: { data: data ?? null } },
+    })) as never,
+  );
 }
 const dismissed = () =>
   jest.mocked(Notifications.dismissNotificationAsync).mock.calls.map(([identifier]) => identifier);
