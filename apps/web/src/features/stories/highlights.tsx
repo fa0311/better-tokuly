@@ -9,8 +9,9 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
+import { Nothing } from "#/features/create/nothing";
 import { charCount } from "#/features/notes";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -246,11 +247,7 @@ export function HighlightEditor({
           <Skeleton className="aspect-[3/4]" />
         </div>
       ) : stories.length === 0 ? (
-        <EmptyState
-          emoji="📷"
-          title={t("highlights.noStories")}
-          body={t("highlights.noStoriesBody")}
-        />
+        <Nothing of="highlightStories" />
       ) : (
         <>
           <ul className="grid grid-cols-3 gap-2" data-testid="highlight-stories">

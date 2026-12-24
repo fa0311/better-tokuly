@@ -21,6 +21,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useInbox, usePreferences, useUnread } from "./api";
@@ -284,20 +285,5 @@ function Empty({ tab, categoryLabel }: { tab: InboxTab; categoryLabel: string })
         body={t("empty.categoryBody")}
       />
     );
-  return (
-    <EmptyState
-      emoji="🔔"
-      title={t("empty.title")}
-      body={t("empty.body")}
-      action={
-        <Link
-          to="/friends"
-          search={{ tab: "find" }}
-          className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-        >
-          {t("empty.action")}
-        </Link>
-      }
-    />
-  );
+  return <Nothing of="notifications" />;
 }

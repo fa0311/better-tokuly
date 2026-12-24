@@ -14,9 +14,10 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
+import { NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -147,16 +148,7 @@ export function FlamesScreen() {
         <View className="gap-3">
           <Text className="px-1 text-lg font-black text-ink">{t("flames.list")}</Text>
           {list.length === 0 ? (
-            <EmptyState
-              emoji="🕯️"
-              title={t("flames.empty")}
-              body={t("flames.emptyBody")}
-              action={
-                <Button testID="flames-play" onPress={() => router.push("/ask/polls")}>
-                  {t("flames.play")}
-                </Button>
-              }
-            />
+            <Nothing of="flames" runs={{ praise: () => router.push("/ask/polls") }} />
           ) : (
             <>
               {list.map((flame) => (

@@ -6,7 +6,8 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
 import { hasShared } from "#/lib/shared-in";
@@ -171,16 +172,7 @@ export function StoryArchiveScreen() {
           <Skeleton className="aspect-[3/4]" />
         </div>
       ) : stories.length === 0 ? (
-        <EmptyState
-          emoji="📷"
-          title={t("archive.empty")}
-          body={t("archive.emptyBody")}
-          action={
-            <Button variant="lime" onClick={() => setCreating(true)}>
-              {t("archive.first")}
-            </Button>
-          }
-        />
+        <Nothing of="stories" />
       ) : (
         <>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="archived-stories">

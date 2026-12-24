@@ -11,6 +11,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSectionProps } from "#/seams/profile";
@@ -65,13 +66,9 @@ export function ClipsScreen({ handle }: { handle?: string }) {
             Array.from({ length: 3 }, (_, index) => (
               <Skeleton key={index} className="h-20 rounded-card" />
             ))}
-          {clips.isSuccess && rows.length === 0 && (
-            <EmptyState
-              emoji="📎"
-              title={own ? t("empty") : t("emptyOther")}
-              body={own ? t("emptyBody") : undefined}
-            />
-          )}
+          {clips.isSuccess &&
+            rows.length === 0 &&
+            (own ? <Nothing of="clips" /> : <EmptyState emoji="📎" title={t("emptyOther")} />)}
           {rows.map((clip) => (
             <ClipRow key={clip.id} clip={clip} />
           ))}

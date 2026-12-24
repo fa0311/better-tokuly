@@ -3,7 +3,8 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "#/lib/cn";
 import { Spinner } from "./spinner";
 
-const button = cva(
+/** The look of a button, for a link that is one. */
+export const buttonLook = cva(
   "pressable inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-bold disabled:opacity-50",
   {
     variants: {
@@ -33,7 +34,7 @@ const button = cva(
 
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof button> {
+    VariantProps<typeof buttonLook> {
   /**
    * Shows a spinner and blocks clicks while an action is in flight. The spinner takes the icon's
    * place; a button without an icon shows it over its words, which keep their room.
@@ -81,7 +82,7 @@ export function Button({
   return (
     <button
       type={type ?? "button"}
-      className={cn(button({ variant, size, block }), overWords && "relative", className)}
+      className={cn(buttonLook({ variant, size, block }), overWords && "relative", className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...props}

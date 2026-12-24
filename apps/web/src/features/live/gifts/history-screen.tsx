@@ -10,6 +10,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { useMyChannels } from "#/features/video";
 import { BalancePill } from "#/features/wallet";
@@ -83,8 +84,6 @@ function GiftRow({
 function GiftList({
   query,
   received,
-  emptyTitle,
-  emptyBody,
 }: {
   query: {
     data?: { pages: { gifts: live.Gift[] }[] };
@@ -97,8 +96,6 @@ function GiftList({
     fetchNextPage(): unknown;
   };
   received: boolean;
-  emptyTitle: string;
-  emptyBody: string;
 }) {
   const tiers = useGiftTiers().data?.tiers ?? [];
   const gifts = query.data?.pages.flatMap((page) => page.gifts) ?? [];
@@ -111,7 +108,7 @@ function GiftList({
     );
   if (query.isLoadingError)
     return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />;
-  if (gifts.length === 0) return <EmptyState emoji="🎁" title={emptyTitle} body={emptyBody} />;
+  if (gifts.length === 0) return <Nothing of={received ? "giftsReceived" : "giftsSent"} />;
   return (
     <>
       <ul className="flex flex-col divide-y-2 divide-line">
@@ -125,7 +122,6 @@ function GiftList({
 }
 
 function SentGifts() {
-  const { t } = useTranslation("live");
   const query = useInfiniteQuery({
     queryKey: liveKeys.sentGifts,
     queryFn: ({ pageParam }) =>
@@ -133,14 +129,7 @@ function SentGifts() {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });
-  return (
-    <GiftList
-      query={query}
-      received={false}
-      emptyTitle={t("giftHistory.emptySentTitle")}
-      emptyBody={t("giftHistory.emptySentBody")}
-    />
-  );
+  return <GiftList query={query} received={false} />;
 }
 
 /** Gifts received on one of the caller's channels (optionally one stream), with what they add up to. */
@@ -167,12 +156,7 @@ export function ReceivedGifts({
           </span>
         </div>
       )}
-      <GiftList
-        query={query}
-        received
-        emptyTitle={t("giftHistory.emptyReceivedTitle")}
-        emptyBody={t("giftHistory.emptyReceivedBody")}
-      />
+      <GiftList query={query} received />
     </>
   );
 }

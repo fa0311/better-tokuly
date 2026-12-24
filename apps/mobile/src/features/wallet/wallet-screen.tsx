@@ -15,8 +15,9 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaimBonus } from "./actions";
@@ -276,7 +277,7 @@ function Recent() {
       {notRead(ledger) ? (
         <NotRead query={ledger} compact />
       ) : entries.length === 0 ? (
-        <EmptyState emoji="🪙" title={t("home.recentEmpty")} body={t("home.recentEmptyBody")} />
+        <Nothing of="coins" />
       ) : (
         entries
           .slice(0, RECENT)

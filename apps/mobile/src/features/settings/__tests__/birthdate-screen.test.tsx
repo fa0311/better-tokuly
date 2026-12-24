@@ -69,10 +69,10 @@ async function open(
 
 describe("the birthdate screen", () => {
   it("says what a correction does before it is made", async () => {
-    const { sent } = await open({ birthdate: "2000-01-01", correctionLeft: true });
+    const { sent } = await open({ birthdate: "2000-01-01" });
     await chooseBirthday("birthdate-new", "2001-02-03");
     await fireEvent.press(screen.getByTestId("birthdate-check"));
-    await screen.findByText(/自分で直せるのはこの1回だけ/);
+    await screen.findByText(/いまの設定や使える機能は、自動では変わらないよ/);
     expect(sent).toEqual([]);
     expect(screen.queryByTestId("birthdate-reason")).toBeNull();
 
@@ -82,7 +82,7 @@ describe("the birthdate screen", () => {
   });
 
   it("asks for the reason of a request, names the limits, and shows that it waits", async () => {
-    const { sent } = await open({ birthdate: "2000-01-01", correctionLeft: true }, REQUEST);
+    const { sent } = await open({ birthdate: "2000-01-01" }, REQUEST);
     await chooseBirthday("birthdate-new", "2011-02-03");
     await fireEvent.press(screen.getByTestId("birthdate-check"));
     await screen.findByText(/18歳未満を守る制限がすぐにかかるよ/);
@@ -97,10 +97,10 @@ describe("the birthdate screen", () => {
     expect(screen.queryByTestId("birthdate-new")).toBeNull();
   });
 
-  it("says when another request may be sent", async () => {
+  it("says when another request may be sent, and leaves the form for what takes none", async () => {
     const nextRequestAt = fromDate(new Date(Date.now() + 86_400_000));
     await open({ birthdate: "2000-01-01", nextRequestAt });
     expect(screen.getByTestId("birthdate-later-note")).toBeTruthy();
-    expect(screen.queryByTestId("birthdate-new")).toBeNull();
+    expect(screen.getByTestId("birthdate-new")).toBeTruthy();
   });
 });

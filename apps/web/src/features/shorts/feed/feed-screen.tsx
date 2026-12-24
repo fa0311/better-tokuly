@@ -3,13 +3,14 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { shorts } from "@tokuly/api";
 import { type FeedContext, playbackSource } from "@tokuly/core/shorts";
-import { Bookmark, Clapperboard, Hash, LayoutGrid, Plus, Volume2, VolumeX } from "lucide-react";
+import { Bookmark, Clapperboard, Hash, LayoutGrid, Volume2, VolumeX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { BackButton, HeaderButton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
+import { useNothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -365,12 +366,8 @@ function ReadyFeed({
       {t("feed.toForYou")}
     </Link>
   );
-  const post = (
-    <Link to="/shorts/new" className={pill}>
-      <Plus className="size-5" />
-      {t("feed.post")}
-    </Link>
-  );
+  const none = useNothing({ of: "shorts" }, { variant: "lime" });
+  const noFriends = useNothing({ of: "friendsShorts" }, { variant: "lime" });
   const end =
     hasMore || loadingMore ? (
       <Loading />
@@ -387,13 +384,13 @@ function ReadyFeed({
           {toForYou}
         </Message>
       ) : context.kind === "friends" ? (
-        <Message emoji="🫶" title={t("feed.emptyFriends")} body={t("feed.emptyFriendsBody")}>
-          {post}
+        <Message emoji={noFriends.emoji} title={noFriends.title} body={noFriends.body}>
+          {noFriends.button}
           {toForYou}
         </Message>
       ) : (
-        <Message emoji="🎬" title={t("feed.empty")} body={t("feed.emptyBody")}>
-          {post}
+        <Message emoji={none.emoji} title={none.title} body={none.body}>
+          {none.button}
         </Message>
       )
     ) : context.kind === "forYou" || context.kind === "link" ? (

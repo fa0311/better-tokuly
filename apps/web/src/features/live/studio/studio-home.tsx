@@ -5,8 +5,9 @@ import { BarChart3, Gift, Layers, Plus, Scissors, ShieldCheck } from "lucide-rea
 import type { ReactNode } from "react";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { Nothing } from "#/features/create/nothing";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { StudioPage } from "#/features/creator-studio/studio-page";
@@ -115,8 +116,7 @@ function ChannelStreams({ channelId }: { channelId: string }) {
         </div>
       </Held>
     );
-  if (streams.length === 0)
-    return <EmptyState emoji="🎙️" title={t("studio.emptyTitle")} body={t("studio.emptyBody")} />;
+  if (streams.length === 0) return <Nothing of="ownStreams" />;
   const open = streams.filter((stream) => stream.status !== StreamStatus.ENDED);
   const past = streams.filter((stream) => stream.status === StreamStatus.ENDED);
   return (

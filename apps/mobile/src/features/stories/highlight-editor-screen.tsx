@@ -13,9 +13,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { asAccount } from "#/features/session/as-account";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -185,11 +186,7 @@ export function HighlightEditorScreen({
             ) : waiting ? (
               <Spinner />
             ) : (
-              <EmptyState
-                emoji="📷"
-                title={t("highlights.noStories")}
-                body={t("highlights.noStoriesBody")}
-              />
+              <Nothing of="highlightStories" />
             )
           }
           ListFooterComponent={<LoadMore query={archive} />}

@@ -20,6 +20,7 @@ import { ContextActions, Menu } from "#/components/ui/menu";
 import { EmptyState, FillPage, HeaderButton, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { FreeFriendsStrip } from "#/features/plans";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -39,11 +40,8 @@ import { matchesQuery, titleOf } from "./people";
 import { previewText } from "./preview";
 import { listTime } from "./text";
 
-const EMPTY: Record<ListFilter, { emoji: string; key: string }> = {
-  inbox: { emoji: "💬", key: "inbox" },
-  requests: { emoji: "📮", key: "requests" },
-  archived: { emoji: "🗄️", key: "archived" },
-};
+/** Those of the lists nothing is missing from. */
+const EMPTY_EMOJI = { requests: "📮", archived: "🗄️" } as const;
 
 /**
  * The list pane: the viewer's conversations (inbox, message requests,
@@ -132,16 +130,13 @@ export function ConversationList({
                 </li>
               ))}
             </ul>
-          ) : searching ? null : (
+          ) : searching ? null : filter === "inbox" ? (
+            <Nothing of="chats" runs={{ newChat: () => setCreating(true) }} />
+          ) : (
             <EmptyState
-              emoji={EMPTY[filter].emoji}
-              title={t(`list.empty.${EMPTY[filter].key}.title`)}
-              body={t(`list.empty.${EMPTY[filter].key}.body`)}
-              action={
-                filter === "inbox" ? (
-                  <Button onClick={() => setCreating(true)}>{t("new.start")}</Button>
-                ) : undefined
-              }
+              emoji={EMPTY_EMOJI[filter]}
+              title={t(`list.empty.${filter}.title`)}
+              body={t(`list.empty.${filter}.body`)}
             />
           )}
           {searching ? (

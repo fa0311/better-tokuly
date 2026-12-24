@@ -73,7 +73,7 @@ test("without one it says so", async () => {
 
 test("a new antenna is made with the form, which says what is missing, and opens", async () => {
   await show([]);
-  await fireEvent.press(await screen.findByTestId("antennas-create"));
+  await fireEvent.press(await screen.findByTestId("fill-antenna"));
   await fireEvent.changeText(screen.getByTestId("antenna-name"), "ねこ");
   await fireEvent.press(screen.getByTestId("antenna-save"));
   // Everyone's notes are narrowed by a keyword.

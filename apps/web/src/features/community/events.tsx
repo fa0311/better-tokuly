@@ -24,6 +24,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { noteMade } from "#/features/engagement/next-step";
 import { type MediaRules, useAddMedia } from "#/features/media";
@@ -32,6 +33,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useEvents } from "./api";
+import { useMakeHere } from "./community-actions";
 import { EventActionRow } from "./event-actions";
 import { useWhen } from "./parts";
 import type { LatLng } from "./place-picker";
@@ -160,6 +162,7 @@ export function EventsTab({ community: c }: { community: community.Community }) 
   const { t } = useTranslation(NS);
   const [past, setPast] = useState(false);
   const events = useEvents(c.id, past);
+  const make = useMakeHere(c, "event");
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
@@ -176,11 +179,13 @@ export function EventsTab({ community: c }: { community: community.Community }) 
         {events.isPending ? (
           <Skeleton className="h-24" />
         ) : events.items?.length === 0 ? (
-          <EmptyState
-            emoji="🗓️"
-            title={past ? t("event.emptyPast") : t("event.empty")}
-            body={past ? undefined : t("event.emptyBody")}
-          />
+          past ? (
+            <EmptyState emoji="🗓️" title={t("event.emptyPast")} />
+          ) : make ? (
+            <Nothing of="communityEvents" {...make} />
+          ) : (
+            <EmptyState emoji="🗓️" title={t("event.empty")} body={t("event.emptyBody")} />
+          )
         ) : (
           <>
             {events.items?.map((event) => (

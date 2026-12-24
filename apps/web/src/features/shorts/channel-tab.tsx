@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { EmptyState } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import type { ChannelTab } from "#/features/video";
 import { useTranslation } from "#/lib/use-translation";
 import { ShortList } from "./short-tile";
@@ -42,11 +43,7 @@ function ChannelShorts({ channel }: { channel: video.Channel }) {
         context={{ kind: "channel", key: handle }}
         options={{ sort }}
         empty={
-          <EmptyState
-            emoji="⚡"
-            title={own ? t("channel.emptyOwn") : t("channel.empty")}
-            body={own ? t("channel.emptyOwnBody") : undefined}
-          />
+          own ? <Nothing of="ownShorts" /> : <EmptyState emoji="⚡" title={t("channel.empty")} />
         }
       />
     </div>

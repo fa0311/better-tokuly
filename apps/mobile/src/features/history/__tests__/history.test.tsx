@@ -79,9 +79,15 @@ function historyOf({ switchOnWrite = false, emptyDays = false, holdWrites = fals
   const client = {
     service: () => ({
       listActiveDays: async () => ({
-        days: [
-          create(geo.DaySummarySchema, { date: "2026-11-21", distanceMeters: 3200, visitCount: 2 }),
-        ],
+        days: emptyDays
+          ? []
+          : [
+              create(geo.DaySummarySchema, {
+                date: "2026-11-21",
+                distanceMeters: 3200,
+                visitCount: 2,
+              }),
+            ],
       }),
       getDay: async ({ date }: { date: string }) =>
         create(
@@ -163,6 +169,16 @@ describe("the history screen", () => {
     historyOf();
     await show(<HistoryScreen />);
     expect(screen.getByTestId("history-recording-off")).toBeTruthy();
+  });
+
+  it("leads on while this month is empty, and only says so of an earlier one", async () => {
+    historyOf({ emptyDays: true });
+    await show(<HistoryScreen />);
+    expect(await screen.findByTestId("nothing-history")).toBeTruthy();
+    expect(screen.getByTestId(/^fill-/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("history-month-previous"));
+    expect(await screen.findByText("この月のきろくはないよ")).toBeTruthy();
+    expect(screen.queryByTestId("nothing-history")).toBeNull();
   });
 
   it("lists the visits, each leading to its day", async () => {

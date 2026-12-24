@@ -17,6 +17,7 @@ import { nameOf, UserFace } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import {
@@ -73,7 +74,6 @@ export function VlogScreen() {
 }
 
 function FriendVlogs() {
-  const { t } = useTranslation("moments");
   const friends = useFriendVlogs();
   const refresh = usePullRefresh(() => friends.refetch());
   const hours = vlogHours(friends.data?.pages.flatMap((page) => page.vlogs) ?? []);
@@ -95,9 +95,7 @@ function FriendVlogs() {
       data={hours}
       keyExtractor={(hour) => `${hour.date}-${hour.hour}`}
       renderItem={({ item }) => <HourBlock hour={item} dated />}
-      ListEmptyComponent={
-        <EmptyState emoji="🎬" title={t("vlog.friendsEmpty")} body={t("vlog.friendsEmptyBody")} />
-      }
+      ListEmptyComponent={<Nothing of="friendsVlogs" />}
       ListFooterComponent={<LoadMore query={friends} />}
       onEndReached={() => loadMore(friends)}
       onRefresh={refresh.onRefresh}

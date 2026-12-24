@@ -14,6 +14,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { openDirectChat } from "#/features/chat";
+import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -68,8 +69,7 @@ function FriendTimetables() {
     );
   if (timetables.isError) return <LoadFailed onRetry={() => void timetables.refetch()} />;
   const list = timetables.data ?? [];
-  if (list.length === 0)
-    return <EmptyState emoji="🤝" title={t("friends.empty")} body={t("friends.emptyBody")} />;
+  if (list.length === 0) return <Nothing of="friendsTimetables" />;
   return (
     <ul className="flex flex-col gap-2">
       {list.map((item) => {

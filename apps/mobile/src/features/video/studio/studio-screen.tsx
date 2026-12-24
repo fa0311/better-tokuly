@@ -21,6 +21,7 @@ import { confirm } from "#/components/confirm";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { PostsPill } from "#/features/media/posts-pill";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -298,11 +299,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
           notRead(list) ? (
             <NotRead query={list} />
           ) : filter === "all" ? (
-            <EmptyState
-              emoji="📹"
-              title={t("studio.videos.empty")}
-              body={t("studio.videos.emptyBody")}
-            />
+            <Nothing of="ownVideos" />
           ) : (
             <EmptyState emoji="🔍" title={t("studio.videos.emptyFiltered")} />
           )

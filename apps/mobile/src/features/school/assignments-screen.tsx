@@ -9,6 +9,7 @@ import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { NS, useAssignments } from "./data";
@@ -81,12 +82,7 @@ function Assignments({ tab, onAdd: add }: { tab: Tab; onAdd(): void }) {
       refreshControl={<PullRefreshControl refresh={() => list.refetch()} />}
       ListEmptyComponent={
         tab === "open" ? (
-          <EmptyState
-            emoji="🎒"
-            title={t("assignments.empty")}
-            body={t("assignments.emptyBody")}
-            action={<Button onPress={add}>{t("assignments.add")}</Button>}
-          />
+          <Nothing of="assignments" runs={{ assignment: add }} />
         ) : (
           <EmptyState emoji="🗂️" title={t("assignments.emptyDone")} />
         )

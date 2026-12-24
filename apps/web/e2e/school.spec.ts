@@ -63,7 +63,7 @@ test("a timetable is built by tapping slots, and today shows its classes and a o
   await expect(page.getByText("時間割をつくろう！")).toBeVisible();
 
   // A term with classes on every day of the week, so today has some whatever day it is.
-  await page.getByRole("button", { name: "新しい学期" }).click();
+  await page.getByRole("button", { name: "時間割をつくる" }).click();
   const termDialog = page.getByRole("dialog");
   await termDialog.getByLabel("学期のなまえ").fill("テスト学期");
   await termDialog.getByRole("button", { name: "土曜日" }).click();
@@ -433,7 +433,7 @@ test("an exam counts down, an assignment gets reminders, and both are in the lis
 }) => {
   await page.goto("/school/exams");
 
-  await page.getByRole("button", { name: "テストを追加" }).click();
+  await page.getByTestId("nothing-exams").getByRole("button").click();
   const examDialog = page.getByRole("dialog");
   await examDialog.getByLabel("なまえ").fill("中間テスト");
   await examDialog.getByLabel("はじまる日").fill(tokyoDate(10));

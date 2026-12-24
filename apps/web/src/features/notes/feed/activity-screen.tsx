@@ -13,9 +13,10 @@ import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { ReportsList } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -181,11 +182,7 @@ function MyLog() {
           <RowsSkeleton />
         </Held>
       ) : activities.length === 0 ? (
-        <EmptyState
-          emoji="🐾"
-          title={t("activity.empty.mine")}
-          body={t("activity.empty.mineBody")}
-        />
+        <Nothing of="activity" />
       ) : (
         <div className="flex flex-col gap-4">
           {groupByDay(activities, (activity) => new Date(toMillis(activity.occurredAt))).map(
@@ -240,7 +237,6 @@ function MyLog() {
 }
 
 function FriendsLog() {
-  const { t } = useTranslation("notes");
   const query = useFriendsActivity("");
   const cards = query.data?.pages.flatMap((page) => page.cards) ?? [];
   if (query.isPending)
@@ -249,14 +245,7 @@ function FriendsLog() {
         <RowsSkeleton />
       </Held>
     );
-  if (cards.length === 0)
-    return (
-      <EmptyState
-        emoji="👀"
-        title={t("activity.empty.friends")}
-        body={t("activity.empty.friendsBody")}
-      />
-    );
+  if (cards.length === 0) return <Nothing of="friendsActivity" />;
   return (
     <div className="flex flex-col gap-2.5">
       {cards.map(

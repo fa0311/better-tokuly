@@ -13,10 +13,10 @@ use tokuly_proto::social::social_event::Event as Push;
 use crate::{
     Social, circles,
     events::{
-        ApproveWaiting, ApproveWaitingJob, BeginLimits, BeginLimitsJob, BlockChanged, CIRCLE_DELETED,
-        CIRCLE_MEMBERS_CHANGED, CircleDeleted, CircleMembersChanged, FOLLOW_CREATED, FOLLOW_REMOVED,
-        FOLLOW_SETTINGS_CHANGED, FRIEND_ACCEPTED, FRIEND_PREFS_CHANGED, FRIEND_REMOVED, FollowCreated, FollowRemoved,
-        FollowSettingsChanged, FriendAccepted, FriendPrefsChanged, FriendRemoved, USER_BLOCKED, USER_UNBLOCKED,
+        ApproveWaiting, ApproveWaitingJob, BlockChanged, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CircleDeleted,
+        CircleMembersChanged, FOLLOW_CREATED, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_ACCEPTED,
+        FRIEND_PREFS_CHANGED, FRIEND_REMOVED, FollowCreated, FollowRemoved, FollowSettingsChanged, FriendAccepted,
+        FriendPrefsChanged, FriendRemoved, USER_BLOCKED, USER_UNBLOCKED,
     },
     idcache, map_reactions, nearby, ranking,
 };
@@ -104,14 +104,7 @@ impl Social {
             }
             BIRTHDATE_GIVEN => {
                 let given: BirthdateGiven = event.data()?;
-                self.lock_if_youngest(given.user_id, given.band, given.minor).await?;
-                if given.turned_minor() {
-                    let job = BeginLimitsJob { user_id: given.user_id };
-                    let mut tx = self.core.db.begin().await?;
-                    jobs::enqueue(&mut tx, BeginLimits, &job, EnqueueOptions::default()).await?;
-                    tx.commit().await?;
-                }
-                Ok(())
+                self.lock_if_youngest(given.user_id, given.band, given.minor).await
             }
             USER_DELETED => self.forget_user(event.data::<UserRef>()?.user_id).await,
             PRIVACY_CHANGED => {

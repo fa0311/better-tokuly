@@ -27,7 +27,7 @@ import { useMe } from "#/features/session/store";
 import { HangoutForm } from "#/features/spaces/hangout-form";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
-import { messageFriend } from "./relation";
+import { messageFriend } from "./message";
 
 export interface FriendAbout {
   user: common.UserSummary;

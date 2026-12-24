@@ -11,17 +11,23 @@ import { useTheme } from "#/lib/theme";
 export function ShareBoxButton({ block }: { block?: boolean }) {
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
-  const handle = useMe()?.user?.handle;
-  if (!handle) return null;
-  const url = boxShareUrl(handle, SERVER_URL);
+  const share = useShareBox();
   return (
     <Button
       testID="ask-share"
       block={block}
       icon={<Share2 size={18} color={colors["on-brand"]} />}
-      onPress={() => void Share.share({ message: t("share.shareText", { url }) })}
+      onPress={share}
     >
       {t("inbox.share")}
     </Button>
   );
+}
+
+/** Sends the link of one's own box, through the system's sheet. */
+export function useShareBox(): () => void {
+  const { t } = useTranslation("ask");
+  const handle = useMe()?.user?.handle ?? "";
+  return () =>
+    void Share.share({ message: t("share.shareText", { url: boxShareUrl(handle, SERVER_URL) }) });
 }

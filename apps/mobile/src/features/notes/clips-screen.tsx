@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { notThere } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useClip, useClipNotes, useClips } from "./data";
@@ -49,7 +50,7 @@ export function ClipsScreen() {
         onEndReached={() => loadMore(clips)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
-        ListEmptyComponent={<EmptyState emoji="📎" title={t("empty")} body={t("emptyBody")} />}
+        ListEmptyComponent={<Nothing of="clips" />}
       />
     </View>
   );
@@ -71,7 +72,7 @@ export function ClipScreen({ clipId }: { clipId: string }) {
       <NoteList
         notes={notes.data?.pages.flatMap((page) => page.notes) ?? []}
         query={notes}
-        empty={{ emoji: "📎", title: t("notesEmpty"), body: t("notesEmptyBody") }}
+        empty={<EmptyState emoji="📎" title={t("notesEmpty")} body={t("notesEmptyBody")} />}
         header={
           clip.data ? (
             <View className="gap-1 px-4 py-3">

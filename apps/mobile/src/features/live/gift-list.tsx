@@ -7,7 +7,8 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { UserByline } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { tierColors } from "./chat-line";
 import { useGiftTiers, useReceivedGifts, type useSentGifts } from "./data";
@@ -56,13 +57,7 @@ export function ReceivedGifts({
           )}
         </>
       }
-      empty={
-        <EmptyState
-          emoji="🎁"
-          title={t("giftHistory.emptyReceivedTitle")}
-          body={t("giftHistory.emptyReceivedBody")}
-        />
-      }
+      empty={<Nothing of="giftsReceived" />}
     />
   );
 }

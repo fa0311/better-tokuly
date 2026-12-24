@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { create, identity, toDate } from "@tokuly/api";
-import { birthdateEffects, birthdateStage } from "@tokuly/core/session";
+import { birthdateEffects } from "@tokuly/core/session";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -42,9 +42,8 @@ export function BirthdateChange({
   me: identity.Me;
   state: identity.BirthdateState;
 }) {
-  const { t, i18n } = useTranslation("settings");
+  const { t } = useTranslation("settings");
   const day = useDay();
-  const stage = birthdateStage(state);
   return (
     <>
       <Group title={t("birthdate.change.current")} lead={t("birthdate.hint")}>
@@ -52,7 +51,7 @@ export function BirthdateChange({
           {day(state.birthdate)}
         </p>
       </Group>
-      {stage === "waiting" && state.waiting ? (
+      {state.waiting ? (
         <Group title={t("birthdate.change.waitingTitle")}>
           <div role="status" data-testid="birthdate-waiting">
             <p className="text-sm leading-relaxed">
@@ -65,16 +64,6 @@ export function BirthdateChange({
               {state.waiting.reason}
             </p>
           </div>
-        </Group>
-      ) : stage === "later" ? (
-        <Group title={t("birthdate.change.laterTitle")}>
-          <p className="text-sm leading-relaxed" data-testid="birthdate-later">
-            {t("birthdate.change.laterBody", {
-              date: toDate(state.nextRequestAt)?.toLocaleDateString(i18n.language, {
-                dateStyle: "long",
-              }),
-            })}
-          </p>
         </Group>
       ) : (
         <ChangeForm me={me} state={state} />
@@ -90,7 +79,7 @@ interface Seen {
 }
 
 function ChangeForm({ me, state }: { me: identity.Me; state: identity.BirthdateState }) {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
   const queryClient = useQueryClient();
   const day = useDay();
   const [birthdate, setBirthdate] = useState("");
@@ -137,12 +126,16 @@ function ChangeForm({ me, state }: { me: identity.Me; state: identity.BirthdateS
     preview.mutate(birthdate);
   };
   return (
-    <Group
-      title={t("birthdate.change.formTitle")}
-      lead={t(
-        state.correctionLeft ? "birthdate.change.formLead" : "birthdate.change.formLeadAsked",
+    <Group title={t("birthdate.change.formTitle")} lead={t("birthdate.change.formLead")}>
+      {state.nextRequestAt && (
+        <p className="mb-4 text-sm leading-relaxed" data-testid="birthdate-later">
+          {t("birthdate.change.laterBody", {
+            date: toDate(state.nextRequestAt)?.toLocaleDateString(i18n.language, {
+              dateStyle: "long",
+            }),
+          })}
+        </p>
       )}
-    >
       <form method="post" onSubmit={submit} className="flex flex-col gap-4">
         <TextField
           label={t("birthdate.change.field")}

@@ -9,6 +9,7 @@ import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwipeableRow } from "#/components/ui/swipeable-row";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -111,18 +112,15 @@ export function InboxScreen({
             <Skeleton className="h-28" />
           </>
         ) : questions.length === 0 ? (
-          <EmptyState
-            emoji={EMPTY_EMOJI[tab]}
-            title={t(`inbox.empty.${tab}`)}
-            body={t(`inbox.empty.${tab}Body`)}
-            action={
-              tab === "inbox" ? (
-                <Button icon={<Share2 className="size-4" />} onClick={() => setSharing(true)}>
-                  {t("inbox.share")}
-                </Button>
-              ) : undefined
-            }
-          />
+          tab === "inbox" ? (
+            <Nothing of="questions" runs={{ askBox: () => setSharing(true) }} />
+          ) : (
+            <EmptyState
+              emoji={EMPTY_EMOJI[tab]}
+              title={t(`inbox.empty.${tab}`)}
+              body={t(`inbox.empty.${tab}Body`)}
+            />
+          )
         ) : (
           <>
             {tab !== "answered" && tab !== "filtered" && (

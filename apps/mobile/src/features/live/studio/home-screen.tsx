@@ -10,7 +10,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Page, Section, Skeleton, Spinner } from "#/components/page";
+import { LoadFailed, Page, Section, Skeleton, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
@@ -142,8 +143,7 @@ function ChannelStreams({ channelId }: { channelId: string }) {
       />
     );
   const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
-  if (streams.length === 0)
-    return <EmptyState emoji="🎙️" title={t("studio.emptyTitle")} body={t("studio.emptyBody")} />;
+  if (streams.length === 0) return <Nothing of="ownStreams" />;
   const open = streams.filter((stream) => stream.status !== StreamStatus.ENDED);
   const past = streams.filter((stream) => stream.status === StreamStatus.ENDED);
   return (

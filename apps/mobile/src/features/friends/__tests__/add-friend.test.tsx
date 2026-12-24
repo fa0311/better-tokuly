@@ -82,7 +82,7 @@ test("a name that finds nobody leads on to the other ways", async () => {
 test("without friends there is a way to add one and no filter", async () => {
   mockList.mockResolvedValue(create(social.ListFriendsResponseSchema));
   await show(<FriendsScreen />);
-  await fireEvent.press(await screen.findByTestId("friends-find"));
-  expect(mockPush).toHaveBeenCalledWith("/add-friend");
+  await fireEvent.press(await screen.findByTestId("fill-findFriends"));
+  expect(mockPush).toHaveBeenCalledWith("/add-friend?tab=find");
   expect(screen.queryByTestId("friends-filter")).toBeNull();
 });

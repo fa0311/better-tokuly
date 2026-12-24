@@ -7,7 +7,8 @@ import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { promptClient } from "./data";
@@ -68,11 +69,7 @@ export function PromptsScreen() {
           {notRead(mine) ? (
             <NotRead query={mine} compact />
           ) : myPrompts.length === 0 ? (
-            <EmptyState
-              emoji="💭"
-              title={t("prompts.mineEmpty")}
-              body={t("prompts.mineEmptyBody")}
-            />
+            <Nothing of="prompts" runs={{ prompt: create }} />
           ) : (
             <>
               {myPrompts.map((prompt) => (

@@ -26,6 +26,7 @@ import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
@@ -111,16 +112,7 @@ export function StreaksScreen() {
             }
           />
         ) : streaks.length === 0 ? (
-          <EmptyState
-            emoji="🔥"
-            title={t("streaks.empty")}
-            body={t("streaks.emptyBody")}
-            action={
-              <Button testID="streaks-start-chat" onPress={() => router.push("/chat")}>
-                {t("streaks.startChat")}
-              </Button>
-            }
-          />
+          <Nothing of="streaks" />
         ) : (
           <>
             {lost.length > 0 && (

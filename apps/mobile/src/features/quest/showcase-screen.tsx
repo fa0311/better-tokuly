@@ -5,9 +5,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { LoadFailed, Page, Skeleton } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { SHOWCASE_SIZE, useBadgeChoices } from "./actions";
@@ -119,7 +120,7 @@ export function ShowcaseScreen() {
       <View className="gap-2 pt-3">
         <SectionTitle title={t("showcase.owned")} />
         {mine.data.badges.length === 0 ? (
-          <EmptyState emoji="🥚" title={t("showcase.noBadges")} body={t("showcase.noBadgesBody")} />
+          <Nothing of="badges" />
         ) : (
           <>
             {full && (

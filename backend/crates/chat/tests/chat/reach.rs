@@ -363,34 +363,71 @@ async fn nobody_signed_in_is_told_nothing() {
     assert!(found.results.iter().all(|hit| hit.reach.is_unset()));
 }
 
-/// An adult's account that turns out to be a minor's: the message requests of unknown adults end as if declined,
-/// which they cannot tell; what was answered goes on.
+/// An adult who asks to be a minor keeps every message request that waits, of adults and minors they do not know alike,
+/// before and after the answer; a new one of an unknown adult is refused from the request on.
 #[tokio::test]
-async fn requests_of_unknown_adults_end_when_a_minor_turns_out_to_be_one() {
+async fn message_requests_stay_when_a_birthdate_changes() {
     let ctx = start().await;
-    let [user, asks, talks] =
-        futures::future::join_all(["user", "asks", "talks"].map(|n| ctx.app.user(n))).await.try_into().ok().unwrap();
-    ctx.open_to_everyone(&user).await;
-    let (asked, talked) = (ctx.direct(&asks, &user).await, ctx.direct(&talks, &user).await);
-    for (from, conversation) in [(&asks, &asked), (&talks, &talked)] {
-        ctx.text(from, &conversation.id, "こんにちは").await;
-    }
-    let accept = RespondToRequestRequest { conversation_id: talked.id.clone(), accept: true, ..Default::default() };
-    let _: serde_json::Value = ctx.call("Conversation", "RespondToRequest", &user, &accept).await.unwrap();
-    let before = ctx.conversation(&asks, &asked.id).await;
-    assert_eq!(ctx.list(&user, ConversationFilter::CONVERSATION_FILTER_REQUESTS).await.conversations.len(), 1);
+    for accept in [false, true] {
+        let [user, adult, minor, talks, newcomer] =
+            futures::future::join_all(["user", "adult", "minor", "talks", "newcomer"].map(|n| ctx.app.user(n)))
+                .await
+                .try_into()
+                .ok()
+                .unwrap();
+        ctx.correct_age(&minor, 16).await;
+        ctx.open_to_everyone(&user).await;
+        for from in [&adult, &minor, &talks] {
+            let conversation = ctx.direct(from, &user).await;
+            ctx.text(from, &conversation.id, "こんにちは").await;
+            if from.id == talks.id {
+                let accept = RespondToRequestRequest {
+                    conversation_id: conversation.id.clone(),
+                    accept: true,
+                    ..Default::default()
+                };
+                let _: serde_json::Value = ctx.call("Conversation", "RespondToRequest", &user, &accept).await.unwrap();
+            }
+        }
+        let listed = async |filter| {
+            let list = ctx.list(&user, filter).await;
+            list.conversations.into_iter().map(|conversation| conversation.id).collect::<Vec<_>>()
+        };
+        let all = async || {
+            (
+                listed(ConversationFilter::CONVERSATION_FILTER_REQUESTS).await,
+                listed(ConversationFilter::CONVERSATION_FILTER_INBOX).await,
+            )
+        };
+        let hear = async || {
+            for _ in 0..2 {
+                for told in ctx.app.events_by("identity.user.", user.id).await {
+                    ctx.chat.handle_event(&told).await.unwrap();
+                }
+            }
+        };
+        let before = all().await;
+        assert_eq!((before.0.len(), before.1.len()), (2, 1));
 
-    let birthdate = (chrono::Utc::now().date_naive() - chrono::Months::new(12 * 15 + 1)).to_string();
-    let change = ChangeBirthdateRequest { birthdate, reason: "まちがえた".into(), ..Default::default() };
-    let _: ChangeBirthdateResponse =
-        ctx.app.call("tokuly.identity.v1.AccountService/ChangeBirthdate", Some(&user), &change).await.unwrap();
-    let told = ctx.app.events_by("identity.user.birthdate_given", user.id).await.pop().unwrap();
-    for _ in 0..2 {
-        ctx.chat.handle_event(&told).await.unwrap();
-    }
+        let birthdate = (chrono::Utc::now().date_naive() - chrono::Months::new(12 * 15 + 1)).to_string();
+        let change = ChangeBirthdateRequest { birthdate, reason: "まちがえた".into(), ..Default::default() };
+        let _: ChangeBirthdateResponse =
+            ctx.app.call("tokuly.identity.v1.AccountService/ChangeBirthdate", Some(&user), &change).await.unwrap();
+        hear().await;
+        assert_eq!(all().await, before, "on the request");
+        assert_eq!(tried(&ctx, &newcomer, &user).await, (false, false), "nobody new who is an adult");
 
-    assert!(ctx.list(&user, ConversationFilter::CONVERSATION_FILTER_REQUESTS).await.conversations.is_empty());
-    let kept = ctx.list(&user, ConversationFilter::CONVERSATION_FILTER_INBOX).await;
-    assert_eq!(kept.conversations.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), [talked.id.as_str()]);
-    assert_eq!(ctx.conversation(&asks, &asked.id).await, before, "the one who asked sees no difference");
+        let request: uuid::Uuid =
+            sqlx::query_scalar("SELECT id FROM birthdate_changes WHERE user_id = $1 AND state = 'waiting'")
+                .bind(user.id)
+                .fetch_one(&ctx.app.core.db)
+                .await
+                .unwrap();
+        let mut tx = ctx.app.core.db.begin().await.unwrap();
+        let changed = ctx.app.identity.decide_birthdate_on(&mut tx, request, user.id, accept).await.unwrap().unwrap();
+        tx.commit().await.unwrap();
+        ctx.app.identity.account_changed(changed).await;
+        hear().await;
+        assert_eq!(all().await, before, "granted: {accept}");
+    }
 }

@@ -7,6 +7,7 @@ import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { LoadFailed, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountToday, useMonth } from "./data";
@@ -113,6 +114,8 @@ export function HistoryCalendar() {
         <Spinner />
       ) : query.isLoadingError ? (
         <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
+      ) : active.length === 0 && isCurrent ? (
+        <Nothing of="history" />
       ) : active.length === 0 ? (
         <Text className="px-1 text-center text-sm text-ink-soft">{t("calendar.emptyMonth")}</Text>
       ) : (

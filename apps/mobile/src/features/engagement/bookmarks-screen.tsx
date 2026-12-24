@@ -17,6 +17,7 @@ import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { mediaUrl } from "#/lib/config";
@@ -150,7 +151,7 @@ function Saved({ collection }: { collection: string }) {
               body={t("bookmarks.emptyCollectionBody")}
             />
           ) : (
-            <EmptyState emoji="🔖" title={t("bookmarks.empty")} body={t("bookmarks.emptyBody")} />
+            <Nothing of="bookmarks" />
           )
         }
         ListFooterComponent={<LoadMore query={query} />}
@@ -371,7 +372,6 @@ function SavedSubject({
 }
 
 function Reacted() {
-  const { t } = useTranslation("engagement");
   const query = useMyReactions();
   return (
     <FlashList
@@ -387,11 +387,7 @@ function Reacted() {
         ) : query.isLoadingError ? (
           <LoadFailed error={query.error} retry={() => void query.refetch()} />
         ) : (
-          <EmptyState
-            emoji="💜"
-            title={t("bookmarks.noReactions")}
-            body={t("bookmarks.noReactionsBody")}
-          />
+          <Nothing of="reactions" />
         )
       }
       ListFooterComponent={<LoadMore query={query} />}

@@ -62,6 +62,7 @@ export default {
   discover: {
     my: "マイコミュニティ",
     find: "さがす",
+    findOne: "コミュニティをさがす",
     search: "なまえ、キーワードでさがす",
     clear: "検索をクリア",
     enterCode: "招待コードで参加",
@@ -84,6 +85,7 @@ export default {
   },
   create: {
     short: "つくる",
+    first: "コミュニティをつくる",
     title: "コミュニティをつくる",
     lead: "クラスでも、部活でも、推しでも。みんなが集まる場所をつくろう！あとからぜんぶ変えられるよ。",
     /** Under 16, or without a birthdate: who gets in cannot be changed later. */

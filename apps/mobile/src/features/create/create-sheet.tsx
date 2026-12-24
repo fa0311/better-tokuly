@@ -1,21 +1,19 @@
 import { offers } from "@tokuly/core/actions";
-import { type Href, router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionSheet } from "#/components/action-sheet";
 import { useSlotActions } from "#/features/engagement/action-tiles";
 import { useMomentToday } from "#/features/moments/data";
-import { composeHref, placeParams } from "#/features/notes/compose-href";
 import { useHangouts, useSpacesConfig } from "#/features/spaces/data";
 import { HangoutForm } from "#/features/spaces/hangout-form";
-import { useCreate } from "./store";
+import { making, useCreate } from "./store";
 
 /**
  * The create sheet and the one form without a screen of its own, over any page. Nothing is read
  * before the first press.
  */
 export function CreateHost() {
-  const open = useCreate((state) => state.open);
+  const open = useCreate((state) => state.open || state.startingHangout);
   const [pressed, setPressed] = useState(open);
   if (open && !pressed) setPressed(true);
   return pressed && <CreateSheet />;
@@ -24,9 +22,8 @@ export function CreateHost() {
 /** Everything the viewer can make now: `me` of `@tokuly/core/actions`, as on the web. */
 function CreateSheet() {
   const { t } = useTranslation("common");
-  const { open, subject } = useCreate();
-  const [startingHangout, setStartingHangout] = useState(false);
-  const { here, friend, community, note } = subject;
+  const { open, startingHangout, subject } = useCreate();
+  const { here, friend, community } = subject;
   const today = useMomentToday().data;
   const hangouts = useHangouts().data?.hangouts;
   const most = useSpacesConfig().data?.maxHangouts;
@@ -42,12 +39,10 @@ function CreateSheet() {
     },
     { surface: "createSheet", client: "app" },
   );
-  const actions = useSlotActions(front, {
-    note: () => router.push(composeHref({ ...note, ...(here && placeParams(here)) })),
-    story: () => router.push("/stories/new"),
-    checkIn: () => router.push("/places/check-in" as Href),
-    hangout: () => setStartingHangout(true),
-  });
+  const actions = useSlotActions(
+    front,
+    making(() => subject),
+  );
   return (
     <>
       <ActionSheet
@@ -59,7 +54,7 @@ function CreateSheet() {
       <HangoutForm
         visible={startingHangout}
         invited={friend && [friend]}
-        onClose={() => setStartingHangout(false)}
+        onClose={() => useCreate.setState({ startingHangout: false })}
       />
     </>
   );

@@ -1,9 +1,9 @@
 import type { common } from "@tokuly/api";
-import type { MeNow } from "@tokuly/core/actions";
-import { useFocusEffect } from "expo-router";
+import type { ActionId, MeNow } from "@tokuly/core/actions";
+import { type Href, router, useFocusEffect } from "expo-router";
 import { useCallback, useRef } from "react";
 import { create } from "zustand";
-import type { ComposeParams } from "#/features/notes/compose-href";
+import { type ComposeParams, composeHref, placeParams } from "#/features/notes/compose-href";
 
 /** What the page on screen is about, for what is made from it: at most one of these. */
 export interface PageSubject extends Pick<MeNow, "here" | "community"> {
@@ -18,16 +18,44 @@ type Read = () => PageSubject;
 interface CreateStore {
   read: Read | undefined;
   open: boolean;
+  /** The one form without a screen of its own is open. */
+  startingHangout: boolean;
   /** What the page was about when the button was pressed. */
   subject: PageSubject;
 }
 
-export const useCreate = create<CreateStore>(() => ({ read: undefined, open: false, subject: {} }));
+export const useCreate = create<CreateStore>(() => ({
+  read: undefined,
+  open: false,
+  startingHangout: false,
+  subject: {},
+}));
+
+/** What the page on screen is about right now. */
+const subjectNow = (): PageSubject => useCreate.getState().read?.() ?? {};
 
 /** Opens the create sheet with what the page on screen is about. */
 export function openCreate(): void {
-  useCreate.setState(({ read }) => ({ open: true, subject: read?.() ?? {} }));
+  useCreate.setState({ open: true, subject: subjectNow() });
 }
+
+/**
+ * What the actions of `me` that are no address do, each starting with what `about` says: the
+ * create sheet with what the page was about when its button was pressed.
+ */
+export const making = (about: () => PageSubject) =>
+  ({
+    note: () => {
+      const { note, here } = about();
+      router.push(composeHref({ ...note, ...(here && placeParams(here)) }));
+    },
+    story: () => router.push("/stories/new"),
+    checkIn: () => router.push("/places/check-in" as Href),
+    hangout: () => useCreate.setState({ startingHangout: true, subject: about() }),
+  }) satisfies Partial<Record<ActionId, () => void>>;
+
+/** The same from an empty page, with what the page on screen is about. */
+export const MAKING = making(subjectNow);
 
 /**
  * Says what this page is about while it is on screen, for the create button of the tab bar. `read`

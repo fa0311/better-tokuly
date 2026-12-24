@@ -7,10 +7,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useLedger } from "./data";
 import { EntryRow, EntrySheet } from "./parts";
 
@@ -85,22 +85,9 @@ export function HistoryScreen() {
               retry={() => void ledger.refetch()}
             />
           ) : filter === "earnings" ? (
-            <EmptyState
-              emoji="🌱"
-              title={t("history.emptyEarnings")}
-              body={t("history.emptyEarningsBody")}
-            />
+            <Nothing of="earnings" />
           ) : (
-            <EmptyState
-              emoji="🪙"
-              title={t("history.empty")}
-              body={t("history.emptyBody")}
-              action={
-                <Button variant="secondary" onPress={() => router.back()}>
-                  {t("history.emptyAction")}
-                </Button>
-              }
-            />
+            <Nothing of="coinHistory" runs={{ bonus: router.back }} />
           )
         }
         ListFooterComponent={<LoadMore query={ledger} />}

@@ -15,8 +15,9 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextArea } from "#/components/ui/field";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
+import { Nothing } from "#/features/create/nothing";
 import { EmojiPicker } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { promptClient, useFriendPrompts, usePromptsOf } from "./api";
@@ -69,16 +70,7 @@ export function PromptsScreen() {
           {mine.isPending ? (
             <Skeleton className="h-20" />
           ) : myPrompts.length === 0 ? (
-            <EmptyState
-              emoji="💭"
-              title={t("prompts.mineEmpty")}
-              body={t("prompts.mineEmptyBody")}
-              action={
-                <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-                  {t("prompts.create")}
-                </Button>
-              }
-            />
+            <Nothing of="prompts" runs={{ prompt: () => setCreating(true) }} />
           ) : (
             <div className="flex flex-col gap-3" data-testid="my-prompts">
               {myPrompts.map((prompt) => (

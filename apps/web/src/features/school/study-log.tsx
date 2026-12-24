@@ -20,7 +20,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, toastError } from "./api";
@@ -57,7 +57,7 @@ export function StudyLog() {
           <RowsSkeleton />
         </Held>
       ) : sessions.length === 0 ? (
-        <EmptyState emoji="📖" title={t("log.empty")} body={t("log.emptyBody")} />
+        <Nothing of="studyLog" runs={{ studyLog: () => setLogging(true) }} />
       ) : (
         <ul className="flex flex-col gap-1.5" aria-label={t("log.title")}>
           {sessions.map((session) => {

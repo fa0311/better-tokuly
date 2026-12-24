@@ -460,6 +460,7 @@ export default {
     title: "カウントダウン",
     listTitle: "カウントダウン",
     add: "つくる",
+    first: "カウントダウンをつくる",
     newTitle: "あたらしいカウントダウン",
     editTitle: "カウントダウンを編集",
     create: "つくる！",

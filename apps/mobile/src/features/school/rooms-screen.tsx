@@ -13,8 +13,9 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { LoadFailed, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { timerAt } from "./clock";
@@ -68,10 +69,9 @@ export function RoomsScreen() {
         ) : rooms.error && !rooms.data ? (
           <LoadFailed error={rooms.error} namespace={NS} retry={() => void rooms.refetch()} />
         ) : others.length === 0 ? (
-          <EmptyState
-            emoji="🪑"
-            title={t(tab === "friends" ? "rooms.emptyFriends" : "rooms.emptyPublic")}
-            body={t("rooms.emptyBody")}
+          <Nothing
+            of={tab === "friends" ? "studyRooms" : "studyRoomsPublic"}
+            runs={{ studyRoom: create }}
           />
         ) : (
           <View className="gap-3">

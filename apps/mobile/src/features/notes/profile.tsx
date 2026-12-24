@@ -1,10 +1,12 @@
 import { notes } from "@tokuly/api";
+import type { EmptyId } from "@tokuly/core/actions/empty";
 import { type ComponentType, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { ProfileRows, useProfileEnd } from "#/components/profile";
+import { Nothing } from "#/features/create/nothing";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useUserActivity } from "./activity/data";
 import { ActivityDayLabel, ActivityRow, activityRows } from "./activity/row";
@@ -19,6 +21,12 @@ const FILTERS: Record<ProfileNotesTab, notes.UserTimelineFilter> = {
   replies: notes.UserTimelineFilter.WITH_REPLIES,
   media: notes.UserTimelineFilter.MEDIA,
   likes: notes.UserTimelineFilter.LIKES,
+};
+const OWN: Record<ProfileNotesTab, EmptyId> = {
+  notes: "ownNotes",
+  replies: "ownReplies",
+  media: "ownMedia",
+  likes: "ownLikes",
 };
 const EMPTY_EMOJI: Record<ProfileNotesTab, string> = {
   notes: "📝",
@@ -56,11 +64,10 @@ function ProfileNotes({
       <LoadFailed error={timeline.error} namespace="notes" retry={() => void timeline.refetch()} />
     );
   if (rows.length === 0)
-    return (
-      <EmptyState
-        emoji={EMPTY_EMOJI[tab]}
-        title={t(`profile.empty.${tab}.${isSelf ? "self" : "other"}`)}
-      />
+    return isSelf ? (
+      <Nothing of={OWN[tab]} />
+    ) : (
+      <EmptyState emoji={EMPTY_EMOJI[tab]} title={t(`profile.empty.${tab}.other`)} />
     );
   return (
     <View testID={`profile-notes-${tab}`} className="-mx-4">

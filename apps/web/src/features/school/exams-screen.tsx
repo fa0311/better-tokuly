@@ -14,18 +14,13 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { examClient, toastError, useAssignments, useExams } from "./api";
 
-import {
-  AssignmentDialog,
-  AssignmentRow,
-  AssignmentsEmpty,
-  DueList,
-  useExamCountdown,
-} from "./due";
+import { AssignmentDialog, AssignmentRow, DueList, useExamCountdown } from "./due";
 import { Block, LoadFailed, RowsSkeleton, SchoolPage, SubjectPill } from "./parts";
 import { SubjectSelect } from "./subject-select";
 
@@ -76,7 +71,7 @@ export function ExamsScreen() {
         ) : exams.isError ? (
           <LoadFailed />
         ) : list.length === 0 ? (
-          <EmptyState emoji="📝" title={t("exams.empty")} body={t("exams.emptyBody")} />
+          <Nothing of="exams" runs={{ exam: () => setCreating(true) }} />
         ) : (
           <ul className="flex flex-col gap-3">
             {list.map((exam) => {
@@ -673,7 +668,7 @@ export function AssignmentsScreen() {
         <LoadFailed />
       ) : list.length === 0 ? (
         tab === "open" ? (
-          <AssignmentsEmpty action={add} />
+          <Nothing of="assignments" runs={{ assignment: () => setOpened("new") }} />
         ) : (
           <EmptyState emoji="🌱" title={t("assignments.emptyDone")} />
         )

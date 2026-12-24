@@ -12,8 +12,9 @@ import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { anniversaryClient, keys, useAnniversaries, useBirthdays, useCountdowns } from "../api";
@@ -57,7 +58,7 @@ export function Moments() {
           </ul>
         ) : (
           <div className="rounded-card bg-surface">
-            <EmptyState emoji="⏳" title={t("countdown.empty")} body={t("countdown.emptyBody")} />
+            <Nothing of="countdowns" runs={{ countdown: () => setCreating(true) }} />
           </div>
         )}
       </section>

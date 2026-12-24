@@ -27,6 +27,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
+import { Nothing } from "#/features/create/nothing";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { StudioPage } from "#/features/creator-studio/studio-page";
@@ -179,13 +180,11 @@ export function MyShortsScreen() {
           ) : query.isError ? (
             <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
           ) : list.length === 0 ? (
-            <EmptyState
-              emoji="⚡"
-              title={
-                status === ShortStatus.UNSPECIFIED ? t("studio.empty") : t("studio.emptyFilter")
-              }
-              body={status === ShortStatus.UNSPECIFIED ? t("studio.emptyBody") : undefined}
-            />
+            status === ShortStatus.UNSPECIFIED ? (
+              <Nothing of="ownShorts" />
+            ) : (
+              <EmptyState emoji="⚡" title={t("studio.emptyFilter")} />
+            )
           ) : (
             <>
               <ul className="flex flex-col gap-3">

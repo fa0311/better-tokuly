@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { handleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { EmptyState } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { accountTimeZone } from "#/lib/account-time";
@@ -128,7 +128,7 @@ export function RecapDialog({
       }
     >
       {!recap ? null : count === 0 ? (
-        <EmptyState emoji="🌫️" title={t("recap.emptyTitle")} body={t("recap.emptyBody")} />
+        <Nothing of="footprintsRecap" />
       ) : (
         <>
           <RecapCard recap={recap} />

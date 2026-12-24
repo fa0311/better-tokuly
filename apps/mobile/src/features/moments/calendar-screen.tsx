@@ -10,7 +10,8 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { LoadFailed, Page, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { useMomentCalendar, useMomentToday } from "./data";
@@ -204,13 +205,7 @@ export function MomentCalendarScreen() {
         />
       ) : (
         <View className="gap-2">
-          {entries.length === 0 && (
-            <EmptyState
-              emoji="🗓️"
-              title={t("calendar.emptyState.title")}
-              body={t("calendar.emptyState.body")}
-            />
-          )}
+          {entries.length === 0 && <Nothing of="momentsMonth" />}
           <Text
             testID="moment-calendar-totals"
             className="px-1 text-center text-sm font-bold text-ink-soft"

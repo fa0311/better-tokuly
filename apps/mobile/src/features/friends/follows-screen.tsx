@@ -22,6 +22,7 @@ import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { asAccount } from "#/features/session/as-account";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -235,10 +236,14 @@ function FollowList({
       }
       onEndReached={() => loadMore(list)}
       ListEmptyComponent={
-        <EmptyState
-          emoji={tab === "followers" ? "🌱" : "👀"}
-          title={query ? t("list.noMatch") : t(`list.empty.${tab}`)}
-        />
+        isSelf && !query && (tab === "followers" || tab === "following") ? (
+          <Nothing of={tab} />
+        ) : (
+          <EmptyState
+            emoji={tab === "followers" ? "🌱" : "👀"}
+            title={query ? t("list.noMatch") : t(`list.empty.${tab}`)}
+          />
+        )
       }
       ListFooterComponent={<LoadMore query={list} />}
     />

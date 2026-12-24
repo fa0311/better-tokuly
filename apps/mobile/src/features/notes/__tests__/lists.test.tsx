@@ -116,7 +116,7 @@ describe("note lists", () => {
   it("makes a list and opens it", async () => {
     const written = listsOf({ lists: [] });
     await show(<ListsScreen />);
-    await fireEvent.press(await screen.findByTestId("lists-create"));
+    await fireEvent.press(await screen.findByTestId("fill-noteList"));
     await fireEvent.changeText(await screen.findByTestId("list-name"), "新しい");
     await fireEvent(screen.getByTestId("list-public"), "valueChange", true);
     await fireEvent.press(screen.getByTestId("list-save"));
@@ -131,7 +131,7 @@ describe("note lists", () => {
   it("opens nothing for an account that took over while the list was made", async () => {
     const written = listsOf({ lists: [] });
     await show(<ListsScreen />);
-    await fireEvent.press(await screen.findByTestId("lists-create"));
+    await fireEvent.press(await screen.findByTestId("fill-noteList"));
     await fireEvent.changeText(await screen.findByTestId("list-name"), "新しい");
     mockActive = leavesAfterSending();
     await fireEvent.press(screen.getByTestId("list-save"));

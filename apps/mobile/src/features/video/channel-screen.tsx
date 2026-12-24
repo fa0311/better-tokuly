@@ -23,6 +23,7 @@ import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { ClipStrip } from "#/features/live/clips";
 import { useChannelStreams } from "#/features/live/data";
 import { StreamCard } from "#/features/live/parts";
@@ -267,13 +268,17 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
               retry={() => void active.refetch()}
             />
           ) : tab === "videos" ? (
-            <EmptyState emoji="📼" title={t("channel.noVideos")} />
+            isOwner ? (
+              <Nothing of="ownChannel" />
+            ) : (
+              <EmptyState emoji="📼" title={t("channel.noVideos")} />
+            )
           ) : tab === "shorts" ? (
-            <EmptyState
-              emoji="⚡"
-              title={tShorts(isOwner ? "channel.emptyOwn" : "channel.empty")}
-              body={isOwner ? tShorts("channel.emptyOwnBody") : undefined}
-            />
+            isOwner ? (
+              <Nothing of="ownShorts" />
+            ) : (
+              <EmptyState emoji="⚡" title={tShorts("channel.empty")} />
+            )
           ) : tab === "live" ? (
             <EmptyState
               emoji="📡"

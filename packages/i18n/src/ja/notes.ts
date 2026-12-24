@@ -23,6 +23,7 @@ export default {
   },
   empty: {
     write: "ノートを書く",
+    everyone: "みんなのノートを見る",
     home: "タイムラインはまだしずか…",
     homeBody: "今何してる？ 最初のノートでにぎやかにしよう！",
     global: "まだだれもノートしてないよ",

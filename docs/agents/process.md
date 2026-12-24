@@ -99,8 +99,9 @@ completion does not wake them.
   ([`rules.md`](rules.md#talking-to-the-owner)). Data of a requirement that was removed is dropped with it.
 - **Everything else the author merges** as soon as the checks they chose pass:
   `tools/agent/merge-pr.sh <pr> --sha <head>`, after `gh pr diff <pr> --name-only` shows only their change (the
-  tool refuses a pull request that puts files back to an older content of `main`). No review, no label and no
-  CI run is waited for.
+  tool refuses a pull request that puts files back to an older content of `main` or has a check that failed). No
+  review, no label and no CI run is waited for; the quick checks still running go on after the merge, and the
+  author looks at how they ended.
 - **Which checks to run is the author's judgment**: the ones the change can break (the type check and lint of
   the area, the tests of what was touched), not every suite, every Maestro flow or a walk of the whole product.
   They are the only gate before merging: CI does not run per pull request or per push (in a repository this

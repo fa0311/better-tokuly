@@ -522,12 +522,6 @@ impl Social {
     pub(crate) async fn remove_follower(&self, owner: Uuid, follower: Uuid) -> AppResult<()> {
         let core = &self.core;
         core.cache.rate_limit(&format!("remove-follower:{owner}"), 300, HOUR).await?;
-        self.drop_follower(owner, follower).await
-    }
-
-    /// [`Self::remove_follower`], also where the owner did not ask for it.
-    pub(crate) async fn drop_follower(&self, owner: Uuid, follower: Uuid) -> AppResult<()> {
-        let core = &self.core;
         let mut tx = core.db.begin().await?;
         graph::lock_pair(&mut tx, owner, follower).await?;
         let removed = sqlx::query("DELETE FROM follows WHERE follower_id = $1 AND followee_id = $2")

@@ -634,7 +634,8 @@ service AccountService {
   // of the two ages applies everywhere, and the birthday shown stays the one
   // on record. An account whose limits become those of a minor gets the
   // privacy defaults of minors at once; one that becomes an adult's keeps its
-  // settings. Nobody else is told. Reachable while too young.
+  // settings. Followers, requests and conversations stay as they are. Nobody
+  // else is told. Reachable while too young.
   // Errors: BIRTHDATE_INVALID, BIRTHDATE_UNCHANGED, BIRTHDATE_NOT_SET (use
   // SetBirthdate), BIRTHDATE_REASON_REQUIRED (a moderator has to decide and
   // `reason` is empty), BIRTHDATE_REQUEST_WAITING, BIRTHDATE_REQUEST_TOO_SOON
@@ -1274,12 +1275,11 @@ message SetBirthdateResponse {
 message BirthdateState {
   // YYYY-MM-DD, on record; empty when none was given (SetBirthdate gives one).
   string birthdate = 1;
-  // The caller may still correct it themselves, once, as far as no age limit
-  // turns with it.
-  bool correction_left = 2;
+  reserved 2;
   // The change that waits for a moderator, if one does.
   WaitingBirthdate waiting = 3;
-  // After a refusal: when the caller may ask again. Unset when they may.
+  // After a refusal: when the caller may ask a moderator again. Unset when they
+  // may. What takes no moderator is open meanwhile.
   google.protobuf.Timestamp next_request_at = 4;
 }
 
@@ -1294,7 +1294,8 @@ message WaitingBirthdate {
 // What becomes of a change of the birthdate.
 enum BirthdateChangeRoute {
   BIRTHDATE_CHANGE_ROUTE_UNSPECIFIED = 0;
-  // Done at once: the caller's one own correction.
+  // Done at once: the caller's own correction, across neither the minimum age
+  // nor 18.
   BIRTHDATE_CHANGE_ROUTE_CORRECTION = 1;
   // It waits for a moderator.
   BIRTHDATE_CHANGE_ROUTE_REQUEST = 2;

@@ -7,7 +7,8 @@
 #              during the review is not merged unseen)
 #     --merge  a merge commit (for fix PRs into a feature branch)
 #     --allow-revert  the PR means to put files back to an older content of main
-# Fails without touching anything when the PR conflicts or moved since it was read.
+# Fails without touching anything when the PR conflicts, moved since it was read, or has a check that
+# failed; checks still running are not waited for.
 set -euo pipefail
 pr=$1; shift; method=squash; reviewed=; allow_revert=
 while [ $# -gt 0 ]; do
@@ -40,6 +41,9 @@ for _ in 1 2 3 4 5; do   # GitHub computes mergeability lazily
   sleep 3; mergeable=$(gh pr view "$pr" --repo "$repo" --json mergeable --jq .mergeable)
 done
 [ "$mergeable" = MERGEABLE ] || { echo "#$pr is $mergeable: rebase it first; nothing was changed" >&2; exit 1; }
+failed=$(gh api --paginate "repos/$repo/commits/$head/check-runs?per_page=100" \
+  --jq '.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | "  \(.name): \(.html_url)"')
+[ -z "$failed" ] || { printf '#%s has checks that failed; nothing was changed\n%s\n' "$pr" "$failed" >&2; exit 1; }
 # A branch rebased badly carries other people's files at an older content, and the squash undoes
 # their work on main (a backend change once took the app's navigation back this way). Files this PR
 # changes to exactly what main had before are counted; three or more refuse the merge.

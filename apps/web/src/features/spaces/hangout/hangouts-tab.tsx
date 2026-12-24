@@ -2,12 +2,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { spaces } from "@tokuly/api";
 import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core/spaces";
-import { BellOff, Plus } from "lucide-react";
+import { BellOff } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -44,16 +45,7 @@ export function HangoutsTab() {
         </section>
       )}
       {hangouts.length === 0 ? (
-        <EmptyState
-          emoji="🛋️"
-          title={t("hangouts.empty")}
-          body={t("hangouts.emptyBody")}
-          action={
-            <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-              {t("hangouts.create")}
-            </Button>
-          }
-        />
+        <Nothing of="hangouts" />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {hangouts.map((hangout) => (

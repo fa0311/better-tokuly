@@ -8,11 +8,11 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { NS, submissionClient, useSubmitterProfile } from "./data";
@@ -86,21 +86,12 @@ export function SubmissionsScreen() {
             <Spinner />
           ) : list.isLoadingError ? (
             <LoadFailed error={list.error} namespace={NS} retry={() => void list.refetch()} />
+          ) : filter !== "all" ? (
+            <EmptyState emoji="🎨" title={t("submissions.emptyFiltered")} />
+          ) : limited ? (
+            <EmptyState emoji="🎨" title={t("submissions.empty")} body={t("submit.keptBody")} />
           ) : (
-            <EmptyState
-              emoji="🎨"
-              title={t(filter === "all" ? "submissions.empty" : "submissions.emptyFiltered")}
-              body={
-                filter !== "all"
-                  ? undefined
-                  : t(limited ? "submit.keptBody" : "submissions.emptyBody")
-              }
-              action={
-                filter === "all" && !limited ? (
-                  <Button onPress={make}>{t("submit.action")}</Button>
-                ) : undefined
-              }
-            />
+            <Nothing of="emojiSubmissions" />
           )
         }
         ListFooterComponent={<LoadMore query={list} />}

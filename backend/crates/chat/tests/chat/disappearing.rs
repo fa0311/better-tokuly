@@ -229,48 +229,37 @@ async fn the_refusal_is_the_same_for_an_age_and_for_a_setting() {
     assert!(answers.iter().all(|answer| *answer == answers[0]), "{answers:#?}");
 }
 
-/// A birthdate given or corrected later asks the same as somebody who joins.
+/// It stays on when a birthdate changes, whoever turned it on: going off only with those a grown-up turned it on in
+/// would show who is one.
 #[tokio::test]
-async fn it_goes_off_when_an_age_turns_out_to_be_one_it_could_not_be_turned_on_with() {
+async fn it_stays_on_when_a_birthdate_changes() {
     let _sweeps = SWEEPS.lock().await;
     let ctx = start().await;
-    let told = async |user: &TestUser, minor: bool| {
-        let event = Event {
-            id: Uuid::now_v7(),
-            topic: "identity.user.birthdate_given".into(),
-            actor_id: None,
-            occurred_at: chrono::Utc::now(),
-            data: serde_json::json!({ "user_id": user.id, "minor": minor }),
-        };
-        ctx.chat.handle_event(&event).await.unwrap();
-    };
-    let (taro, hanako) = ctx.friends("taro", "hanako").await;
-    let direct = ctx.direct(&taro, &hanako).await;
-    ctx.disappear_after(&taro, &direct.id, DAY).await;
-    let before = ctx.text(&taro, &direct.id, "まだ大人").await;
-    told(&hanako, false).await;
-    assert_eq!(ctx.conversation(&taro, &direct.id).await.conversation.disappear_after_seconds, DAY);
-    ctx.aged(&hanako, Some(15)).await;
-    told(&hanako, true).await;
-    told(&hanako, true).await;
-    assert_eq!(ctx.conversation(&taro, &direct.id).await.conversation.disappear_after_seconds, 0);
-    let messages = ctx.history(&taro, &direct.id).await;
-    assert_eq!(setting_lines(&messages), vec![(taro.id.to_string(), DAY), (String::new(), 0)], "by nobody, once");
-    // What was sent with an end keeps it.
-    assert_eq!(ctx.message(&hanako, &before.id).await.expires_at, before.expires_at);
-    ctx.time_passes(&[&before.id]).await;
-    assert!(!ctx.texts(&hanako, &direct.id).await.contains(&"まだ大人".to_owned()));
-
-    // Who turned it on turns out to be the grown-up of the two.
-    let (minor, friend) = ctx.friends("minor", "friend").await;
-    for user in [&minor, &friend] {
-        ctx.aged(user, Some(16)).await;
+    let user = ctx.app.user("user").await;
+    let (adult, minor) = (ctx.app.user("adult").await, ctx.app.user("minor").await);
+    ctx.aged(&minor, Some(16)).await;
+    let mut conversations = Vec::new();
+    for other in [&adult, &minor] {
+        ctx.befriend(other, &user).await;
+        let direct = ctx.direct(other, &user).await;
+        ctx.disappear_after(other, &direct.id, DAY).await;
+        conversations.push(direct.id);
     }
-    let direct = ctx.direct(&minor, &friend).await;
-    ctx.disappear_after(&minor, &direct.id, DAY).await;
-    ctx.aged(&minor, Some(30)).await;
-    told(&minor, false).await;
-    assert_eq!(ctx.conversation(&friend, &direct.id).await.conversation.disappear_after_seconds, 0);
+    for years in [15, 30] {
+        ctx.correct_age(&user, years).await;
+        for told in ctx.app.events_by("identity.user.", user.id).await {
+            ctx.chat.handle_event(&told).await.unwrap();
+        }
+        for id in &conversations {
+            assert_eq!(ctx.conversation(&user, id).await.conversation.disappear_after_seconds, DAY, "{years}");
+        }
+    }
+    // What is new goes by the new age, and whoever may set it turns it off.
+    ctx.correct_age(&user, 15).await;
+    ctx.disappear_after(&user, &conversations[0], 0).await;
+    let procedure = "tokuly.chat.v1.ConversationService/SetDisappearing";
+    let answer = ctx.app.told(procedure, Some(&adult), &set(&conversations[0], DAY), &[]).await;
+    assert!(answer.contains("DISAPPEARING_NOT_ALLOWED"), "{answer}");
 }
 
 /// The end is fixed when the message is stored: a change of the setting that

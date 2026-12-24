@@ -23,8 +23,8 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { Held } from "#/components/ui/held";
-import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -84,15 +84,9 @@ export function RoomsScreen() {
         {rooms.isPending || mine.isLoading ? (
           <RowsSkeleton rows={2} className="h-28" />
         ) : others.length === 0 ? (
-          <EmptyState
-            emoji="🪑"
-            title={t(tab === "friends" ? "rooms.emptyFriends" : "rooms.emptyPublic")}
-            body={t("rooms.emptyBody")}
-            action={
-              <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-                {t("rooms.create")}
-              </Button>
-            }
+          <Nothing
+            of={tab === "friends" ? "studyRooms" : "studyRoomsPublic"}
+            runs={{ studyRoom: () => setCreating(true) }}
           />
         ) : (
           <ul className="flex flex-col gap-3">

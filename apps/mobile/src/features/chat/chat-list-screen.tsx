@@ -14,13 +14,13 @@ import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { FreeRow } from "#/features/plans/free/strip";
 import { useMe } from "#/features/session/store";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -210,18 +210,13 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
           )
         }
         ListEmptyComponent={
-          query ? null : (
+          query ? null : filter === "inbox" ? (
+            <Nothing of="chats" runs={{ newChat: () => router.push("/new-chat") }} />
+          ) : (
             <EmptyState
-              emoji={filter === "inbox" ? "💬" : filter === "requests" ? "📮" : "🗃️"}
+              emoji={filter === "requests" ? "📮" : "🗃️"}
               title={t(`list.empty.${filter}.title`)}
               body={t(`list.empty.${filter}.body`)}
-              action={
-                filter === "inbox" ? (
-                  <Button testID="chat-start" onPress={() => router.push("/new-chat")}>
-                    {t("new.start")}
-                  </Button>
-                ) : undefined
-              }
             />
           )
         }

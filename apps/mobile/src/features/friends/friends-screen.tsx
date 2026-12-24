@@ -8,6 +8,7 @@ import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
 import { EmptyState, LoadFailed, NotRead, notRead, Skeleton, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
 import { FriendRowActions } from "./actions";
 import { useFriends, useIncomingRequests, useOutgoingRequests } from "./data";
@@ -59,19 +60,7 @@ function FriendList() {
   const view = friendListView(filter, data?.friends);
   if (isLoadingError && !filter)
     return <LoadFailed error={error} retry={() => void refetch()} testID="friends-failed" />;
-  if (view === "none")
-    return (
-      <EmptyState
-        emoji="👋"
-        title={t("list.empty")}
-        body={t("list.emptyBody")}
-        action={
-          <Button testID="friends-find" onPress={() => router.push("/add-friend")}>
-            {t("actions.addFriends")}
-          </Button>
-        }
-      />
-    );
+  if (view === "none") return <Nothing of="friends" />;
   return (
     <View className="flex-1">
       {/* Whether there is anybody to filter is not known yet: the field's place is kept. */}

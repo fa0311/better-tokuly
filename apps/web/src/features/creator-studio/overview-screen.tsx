@@ -9,6 +9,7 @@ import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
@@ -174,10 +175,11 @@ function RecentWork({ channelId }: { channelId: string }) {
           ))}
         </ul>
       ) : failed.length === 0 ? (
-        <EmptyState
-          emoji="🎬"
-          title={t(filter === "all" ? "studio.overview.empty" : "studio.overview.emptyFiltered")}
-        />
+        filter === "all" ? (
+          <Nothing of="works" />
+        ) : (
+          <EmptyState emoji="🎬" title={t("studio.overview.emptyFiltered")} />
+        )
       ) : null}
     </section>
   );

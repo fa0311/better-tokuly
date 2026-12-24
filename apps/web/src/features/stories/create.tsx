@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { maxItems, media, notes } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
 import { GripVertical, ImagePlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Sortable } from "#/components/ui/sortable";
 import { Tabs } from "#/components/ui/tabs";
+import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { charCount, type Upload, UploadTile, useUploads } from "#/features/notes";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
@@ -58,6 +60,7 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
   const map = useOnTheMap();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
 
+  const next = useNextStep(AFTER.storyPosted);
   const post = useMutation({
     mutationFn: () =>
       storyClient().createStory({
@@ -74,7 +77,10 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
       }),
     onSuccess: (response) => {
       if (response.story && me?.user) addStory(queryClient, response.story, me.user.id);
-      toast.success(t("create.posted"));
+      toast.success(
+        t("create.posted"),
+        response.story && next({ post: { kind: "story", id: response.story.id } }),
+      );
       onClose();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "stories" })),

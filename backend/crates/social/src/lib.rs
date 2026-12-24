@@ -27,7 +27,6 @@ use tokuly_core::{
 use tokuly_identity::Identity;
 use tokuly_proto::social::{SocialEvent, social_event::Event as Push};
 
-mod age_limits;
 pub mod audience;
 mod best_friends;
 mod blocks;
@@ -144,13 +143,6 @@ impl Social {
         self.core.jobs.serve(events::ApproveWaiting, ServeOptions::default(), move |job: events::ApproveWaitingJob| {
             let social = social.clone();
             async move { social.approve_waiting(job.user_id).await.map(drop) }
-        });
-
-        let social = self.clone();
-        // Again after success: what it ends is gone.
-        self.core.jobs.serve(events::BeginLimits, ServeOptions::default(), move |job: events::BeginLimitsJob| {
-            let social = social.clone();
-            async move { social.end_what_unknown_adults_began(job.user_id).await }
         });
 
         let social = self.clone();

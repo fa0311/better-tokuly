@@ -9,7 +9,8 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { nameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
+import { LoadFailed, Skeleton } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
@@ -138,7 +139,6 @@ export function ClipStrip({ of, id }: { of: ClipsOf; id: string }) {
 
 /** The clips a person cut, two in a row, with the way to the older ones. */
 export function MyClips({ userId }: { userId: string }) {
-  const { t } = useTranslation("live");
   const query = useClips("creator", userId);
   const clips = query.data?.pages.flatMap((page) => page.clips) ?? [];
   if (query.isPending) return <Skeleton className="h-28 w-full" />;
@@ -152,8 +152,7 @@ export function MyClips({ userId }: { userId: string }) {
         retry={() => void query.refetch()}
       />
     );
-  if (clips.length === 0)
-    return <EmptyState emoji="✂️" title={t("clip.emptyMineTitle")} body={t("clip.emptyMineBody")} />;
+  if (clips.length === 0) return <Nothing of="ownClips" />;
   return (
     <>
       <View testID="my-clips" className="-mx-1.5 flex-row flex-wrap gap-y-4">

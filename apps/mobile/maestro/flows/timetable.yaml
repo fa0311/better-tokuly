@@ -18,7 +18,7 @@ env:
 - tapOn: { id: "school-timetable" }
 
 # No timetable yet: a term first. Every weekday and no public holidays, so that today has classes.
-- tapOn: { id: "timetable-create-term" }
+- tapOn: { id: "fill-term" }
 - extendedWaitUntil:
     visible: { id: "term-form" }
     timeout: 15000

@@ -132,7 +132,6 @@ export default {
     uninstallGoneTitle: "このパックをはずす？",
     uninstallGoneBody: "「{{name}}」はもうストアにないので、はずすと二度と追加できないよ",
     make: "つくる",
-    makeFirst: "さっそくつくる",
     personalLead: "写真を切り抜いて、じぶんだけのスタンプに！",
     personalHint: "タップで編集・長押しでならべかえ",
     personalEmpty: "じぶんのスタンプはまだないよ",

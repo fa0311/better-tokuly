@@ -14,6 +14,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -314,7 +315,7 @@ function BookmarkList({ collectionId }: { collectionId: string }) {
         body={t("bookmarks.emptyCollectionBody")}
       />
     ) : (
-      <EmptyState emoji="🔖" title={t("bookmarks.empty")} body={t("bookmarks.emptyBody")} />
+      <Nothing of="bookmarks" />
     );
   }
   return (
@@ -387,7 +388,6 @@ function BookmarkRow({
 }
 
 function Reacted() {
-  const { t } = useTranslation("engagement");
   const query = useMyReactions();
   const subjects = query.data?.pages.flatMap((page) => page.subjects) ?? [];
 
@@ -397,14 +397,7 @@ function Reacted() {
         <ListSkeleton />
       </Held>
     );
-  if (subjects.length === 0)
-    return (
-      <EmptyState
-        emoji="💜"
-        title={t("bookmarks.noReactions")}
-        body={t("bookmarks.noReactionsBody")}
-      />
-    );
+  if (subjects.length === 0) return <Nothing of="reactions" />;
   return (
     <ul className="mx-auto flex max-w-2xl flex-col gap-4">
       {subjects.map(

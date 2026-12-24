@@ -9,6 +9,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit, placeClient } from "#/features/places";
 import {
   accountTimeZone,
@@ -114,7 +115,7 @@ export function VisitsList() {
           filtered ? (
             <EmptyState emoji="🔍" title={t("visits.emptyFiltered")} />
           ) : (
-            <EmptyState emoji="👣" title={t("visits.emptyTitle")} body={t("visits.emptyBody")} />
+            <Nothing of="visits" />
           )
         ) : (
           <>

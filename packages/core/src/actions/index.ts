@@ -4,11 +4,23 @@
  * subject filled in (`docs/develop/ui.md`, "Navigation"). `vocabulary` names every action,
  * `subjects` lists each subject's in their one order with where they lead and who has them,
  * `offers` says what of it a surface shows, `next` what a finished action or a notification leads
- * on to. Both apps draw from these; the functions behind the actions that are no address, and the
- * drawing, are each app's.
+ * on to, `empty` (an entry of its own) what fills a page with nothing on it yet. Both apps draw
+ * from these; the functions behind the actions that are no address, and the drawing, are each
+ * app's.
  */
 export { DELETING, type DeletablePost, deletable } from "./deleting";
-export { ABOUT, AFTER, nextStep, ON_MAP, type Step, type Steps } from "./next";
+export {
+  ABOUT,
+  AFTER,
+  momentThings,
+  nextStep,
+  noteThings,
+  ON_MAP,
+  STEP_SHOWN_MS,
+  type Step,
+  type Steps,
+  type Things,
+} from "./next";
 export {
   callAgain,
   chatAdds,

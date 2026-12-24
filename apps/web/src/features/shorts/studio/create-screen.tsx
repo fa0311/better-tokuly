@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { common, live, media, shorts } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
 import {
   type CreateSearch,
   canMakeShort,
@@ -27,8 +28,10 @@ import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Slider } from "#/components/ui/slider";
 import { SwitchRow } from "#/components/ui/switch";
+import { Nothing } from "#/features/create/nothing";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { EmojiText } from "#/features/emoji";
+import { useNextStep } from "#/features/engagement/next-step";
 import { type MediaRules, trimVideo, useAddMedia, videoLimitOf } from "#/features/media";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { api } from "#/lib/api";
@@ -191,6 +194,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   const busy = phase.step !== "idle";
 
   // Leaving gives up what was chosen and typed, and an upload under way.
+  const next = useNextStep(AFTER.shortPosted);
   const handedOver = useRef(false);
   const atRisk = () => source !== null && !handedOver.current;
   const blocker = useBlocker({
@@ -290,6 +294,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
       void queryClient.invalidateQueries({ queryKey: shortKeys.lists });
       toast.success(
         short?.status === shorts.ShortStatus.PUBLISHED ? t("create.published") : t("create.done"),
+        short && next({ post: { kind: "short", id: short.id } }),
       );
       void navigate({ to: "/shorts/studio" });
     } catch (error) {
@@ -636,7 +641,7 @@ function ClipChooser({
       ) : query.isError ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
       ) : clips.length === 0 ? (
-        <EmptyState emoji="✂️" title={t("create.clips.empty")} body={t("create.clips.emptyBody")} />
+        <Nothing of="clipsForShorts" />
       ) : (
         <ul className="flex flex-col">
           {clips.map((clip) => (

@@ -3,7 +3,8 @@ import { formatCount } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { UserRow } from "#/components/identity";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useSubscriptions } from "./data";
 
 /** Every channel the viewer subscribes to; a tap opens its page. */
@@ -21,11 +22,7 @@ export function SubscriptionsScreen() {
           notRead(subscriptions) ? (
             <NotRead query={subscriptions} />
           ) : (
-            <EmptyState
-              emoji="📺"
-              title={t("subscriptions.empty")}
-              body={t("subscriptions.emptyBody")}
-            />
+            <Nothing of="subscriptions" />
           )
         }
         renderItem={({ item }) =>

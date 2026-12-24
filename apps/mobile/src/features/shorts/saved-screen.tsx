@@ -3,8 +3,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, NotRead } from "#/components/page";
+import { NotRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useShortList } from "./data";
 import { ShortGrid, watch } from "./grid";
 
@@ -33,7 +34,6 @@ export function SavedShortsScreen() {
 }
 
 function SavedList({ kind }: { kind: SavedTab }) {
-  const { t } = useTranslation("shorts");
   const context: FeedContext = { kind };
   const list = useShortList(context);
   if (list.isPending || list.isLoadingError) return <NotRead query={list} namespace="shorts" />;
@@ -43,13 +43,7 @@ function SavedList({ kind }: { kind: SavedTab }) {
       shorts={items}
       onPress={(short) => watch(context, short)}
       onEnd={() => loadMore(list)}
-      empty={
-        <EmptyState
-          emoji={kind === "saved" ? "🔖" : "💜"}
-          title={t(kind === "saved" ? "saved.empty" : "saved.emptyLiked")}
-          body={t(kind === "saved" ? "saved.emptyBody" : "saved.emptyLikedBody")}
-        />
-      }
+      empty={<Nothing of={kind === "saved" ? "savedShorts" : "likedShorts"} />}
     />
   );
 }

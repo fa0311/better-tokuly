@@ -7,6 +7,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
+import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/places";
 import { accountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -42,7 +43,7 @@ export function NightsList() {
           <Skeleton className="h-20" />
         ) : nights.length === 0 ? (
           all.length === 0 ? (
-            <EmptyState emoji="🌙" title={t("nights.emptyTitle")} body={t("nights.emptyBody")} />
+            <Nothing of="nights" />
           ) : (
             <EmptyState emoji="🏠" title={t("nights.emptyAway")} />
           )

@@ -18,9 +18,9 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { nameOf, UserFace, UserRow } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useAccountTimeZone } from "#/features/history/data";
 import { GazetteerCredit } from "#/features/history/parts";
-import { openTab } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { profileClient } from "#/lib/api";
@@ -101,20 +101,7 @@ function MyFootprints() {
   const top = regions.find((stat) => stat.region?.kind === geo.RegionKind.ADMIN1) ?? regions[0];
   return (
     <Page testID="footprints" refresh={refresh}>
-      {total === 0 ? (
-        <EmptyState
-          emoji="👣"
-          title={t("empty.title")}
-          body={t("empty.body")}
-          action={
-            <Button variant="lime" onPress={() => openTab("map")}>
-              {t("empty.action")}
-            </Button>
-          }
-        />
-      ) : (
-        <Hero stats={stats.data} />
-      )}
+      {total === 0 ? <Nothing of="footprints" /> : <Hero stats={stats.data} />}
       <FootprintMap
         center={centerOf(top?.region)}
         zoom={top ? 8 : 4}

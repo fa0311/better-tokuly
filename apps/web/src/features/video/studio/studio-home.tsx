@@ -26,6 +26,7 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useHeldCount } from "#/features/comments";
+import { Nothing } from "#/features/create/nothing";
 import { ChannelHeading } from "#/features/creator-studio/channel-heading";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
@@ -299,20 +300,7 @@ function VideoList({ channelId }: { channelId: string }) {
           <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="video" />
         ) : videos.length === 0 && !uploading ? (
           filter === "all" ? (
-            <EmptyState
-              emoji="📹"
-              title={t("studio.videos.empty")}
-              body={t("studio.videos.emptyBody")}
-              action={
-                <Link
-                  to="/studio/upload"
-                  className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-                >
-                  <Upload className="size-4" />
-                  {t("studio.upload.action")}
-                </Link>
-              }
-            />
+            <Nothing of="ownVideos" />
           ) : (
             <EmptyState emoji="🔍" title={t("studio.videos.emptyFiltered")} />
           )

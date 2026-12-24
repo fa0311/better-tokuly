@@ -267,13 +267,13 @@ describe("reporting", () => {
 });
 
 describe("links", () => {
-  it("open the box's screens here and prompts, polls and flames on the web", () => {
+  it("open the box's screens, prompts, polls and flames here", () => {
     expect(screenFor("/ask/inbox", links)).toBe("/ask/inbox");
     expect(screenFor("/ask/q/q1", links)).toBe("/ask/q/q1");
     expect(screenFor("/q/alice?a=q1", links)).toBe("/ask/u/alice?a=q1");
     expect(screenFor("/u/alice/ask", links)).toBe("/ask/u/alice");
-    expect(screenFor("/ask/prompts/p1", links)).toBe(
-      `/web?path=${encodeURIComponent("/ask/prompts/p1")}`,
-    );
+    expect(screenFor("/ask/prompts/p1", links)).toBe("/ask/p/p1");
+    for (const path of ["/ask/prompts", "/ask/polls", "/ask/flames"])
+      expect(screenFor(path, links)).toBe(path);
   });
 });

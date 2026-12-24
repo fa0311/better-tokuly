@@ -2,7 +2,7 @@
  * What the question-box feature (質問箱・お題・ほめ投票) shares with other features.
  *
  *   <ProfileAskLink user={user} isSelf={isSelf} />     // "質問する" among a profile's links (the viewer's own: "質問箱")
- *   <ProfileAnswers user={user} />                     // the newest published Q&A of a person
+ *   <ProfileAnswers user={user} isSelf />                 // the newest published Q&A of a person
  *   <QaCard question={question} />                     // one answered question anywhere: like, comments, share as an image
  *   useAskBadge()                                      // unread questions + unseen flames, for a badge on the way in
  *   boxShareUrl(handle)                                // the public page of a box: `/q/<handle>`

@@ -6,7 +6,8 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useFriendMoments, useToday } from "./api";
@@ -75,7 +76,7 @@ export function MomentsTodayScreen() {
           <Skeleton className="aspect-[3/4]" />
         </div>
       ) : list.length === 0 ? (
-        <EmptyState emoji="🫧" title={t("today.friendsEmpty")} body={t("today.friendsEmptyBody")} />
+        <Nothing of="friendsMoments" />
       ) : (
         <>
           <ul className="grid gap-4 sm:grid-cols-2" data-testid="friend-moments">

@@ -9,8 +9,9 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserFace } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { boxAs, stillActive, useAskedQuestions } from "./data";
 import { Age, Picture, showAskError } from "./parts";
@@ -20,7 +21,6 @@ import { Age, Picture, showAskError } from "./parts";
  * nothing else: whatever else became of it is the owner's business.
  */
 export function SentScreen() {
-  const { t } = useTranslation("ask");
   const query = useAskedQuestions();
   const questions = query.data?.pages.flatMap((page) => page.questions) ?? [];
   return (
@@ -33,7 +33,7 @@ export function SentScreen() {
       {notRead(query) ? (
         <NotRead query={query} />
       ) : questions.length === 0 ? (
-        <EmptyState emoji="✉️" title={t("sent.empty")} body={t("sent.emptyBody")} />
+        <Nothing of="questionsSent" />
       ) : (
         <>
           {questions.map((question) => (

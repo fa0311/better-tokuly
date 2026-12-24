@@ -6,9 +6,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT } from "#/lib/theme";
@@ -63,7 +64,7 @@ export function PersonalStamps() {
       <LoadFailed error={personal.error} retry={() => void personal.refetch()} namespace={NS} />
     );
   const stamps = personal.data ?? [];
-  const make = (label: string) => (
+  const make = (
     <Button
       testID="stamp-make"
       size="sm"
@@ -71,25 +72,20 @@ export function PersonalStamps() {
       icon={<Plus size={16} color={INK_ON_BRIGHT} />}
       onPress={maker.open}
     >
-      {label}
+      {t("library.make")}
     </Button>
   );
   return (
     <>
       {stamps.length === 0 ? (
-        <EmptyState
-          emoji="✂️"
-          title={t("library.personalEmpty")}
-          body={t("library.personalEmptyBody")}
-          action={make(t("library.makeFirst"))}
-        />
+        <Nothing of="ownStamps" runs={{ makeStamp: maker.open }} />
       ) : (
         <ScrollView contentContainerClassName="gap-3 px-3 py-3">
           <View className="flex-row items-center gap-3">
             <Text className="flex-1 px-1 text-xs font-bold text-ink-soft">
               {t(stamps.length > 1 ? "library.personalHint" : "library.personalLead")}
             </Text>
-            {make(t("library.make"))}
+            {make}
           </View>
           <Sortable
             testID="stamp-personal"

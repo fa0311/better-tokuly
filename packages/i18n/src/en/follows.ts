@@ -28,6 +28,10 @@ export default {
       mutuals: "No mutual follows yet",
       "known-followers": "No one you follow follows them",
     },
+    emptyBody: {
+      followers: "Write notes and reply to people, and they will find you!",
+      following: "Follow people you are curious about and they line up here!",
+    },
   },
   private: {
     title: "This account is private 🔒",

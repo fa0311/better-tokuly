@@ -1,12 +1,11 @@
 import type { shorts } from "@tokuly/api";
 import { type FeedContext, type FeedEntry, playbackSource, slideLoad } from "@tokuly/core/shorts";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { FlatList, View } from "react-native";
-import { Button } from "#/components/button";
-import { EmptyState, NotRead } from "#/components/page";
+import { NotRead } from "#/components/page";
 import { useIsCurrentPage } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useAppInFront } from "#/lib/app-state";
 import { useShortList } from "./data";
 import { ShortSlide } from "./slide";
@@ -25,7 +24,6 @@ export function ShortsFeed({
   startId?: string;
   pinned?: shorts.Short;
 }) {
-  const { t } = useTranslation("shorts");
   const list = useShortList(context);
   const feedEntries = list.data?.pages.flatMap((page) => page.entries) ?? [];
   const entries: FeedEntry[] = pinned
@@ -40,12 +38,7 @@ export function ShortsFeed({
   if (entries.length === 0)
     return (
       <View className="flex-1 justify-center" testID="shorts-empty">
-        <EmptyState
-          emoji="🎬"
-          title={t("feed.empty")}
-          body={t("feed.emptyBody")}
-          action={<Button onPress={() => router.push("/shorts/new")}>{t("feed.post")}</Button>}
-        />
+        <Nothing of="shorts" />
       </View>
     );
   const start = startId

@@ -128,10 +128,7 @@ async function look(page: Page, birthdate: string) {
   return dialog;
 }
 
-test("a person corrects their birthdate once, after reading what it does", async ({
-  page,
-  request,
-}) => {
+test("a person corrects their birthdate, after reading what it does", async ({ page, request }) => {
   const account = await createAccount(request, "typo", { birthdate: "2000-04-02" });
   await signInAs(page, account);
   await page.goto("/settings/profile");
@@ -140,19 +137,20 @@ test("a person corrects their birthdate once, after reading what it does", async
   await expect(page.getByTestId("birthdate-on-record")).toHaveText("2000年4月2日");
 
   const dialog = await look(page, "2001-04-02");
-  await expect(dialog).toContainText("自分で直せるのはこの1回だけ");
+  await expect(dialog).toContainText("いまの設定や使える機能は、自動では変わらないよ");
   await dialog.getByRole("button", { name: "キャンセル" }).click();
   await expect(dialog).toBeHidden();
   expect((await getMe(request, account)).birthdate).toBe("2000-04-02");
 
   await (await look(page, "2001-04-02")).getByRole("button", { name: "変える" }).click();
   await expect(page.getByTestId("birthdate-on-record")).toHaveText("2001年4月2日");
-  await expect(page.getByText("自分で直せる回数はもう使ったよ")).toBeVisible();
   expect((await getMe(request, account)).birthdate).toBe("2001-04-02");
 
-  // The next one is asked for, however small it is.
-  const next = await look(page, "2002-04-02");
-  await expect(next.getByRole("button", { name: "運営にお願いする" })).toBeDisabled();
+  // Again, as often as it is wrong; across 18 it is asked for.
+  await (await look(page, "2002-04-02")).getByRole("button", { name: "変える" }).click();
+  await expect(page.getByTestId("birthdate-on-record")).toHaveText("2002年4月2日");
+  const across = await look(page, yearsAgo(17));
+  await expect(across.getByRole("button", { name: "運営にお願いする" })).toBeDisabled();
 });
 
 test("a change across 18 waits with the minor's limits until a moderator decides", async ({
@@ -165,6 +163,7 @@ test("a change across 18 waits with the minor's limits until a moderator decides
   await page.goto("/settings/birthdate");
   const dialog = await look(page, yearsAgo(15));
   await expect(dialog).toContainText("18歳未満を守る制限がすぐにかかるよ");
+  await expect(dialog).toContainText("いまのフォロワーや届いているリクエストはそのまま");
   await dialog.getByLabel("変えたい理由").fill("ほんとうは15歳です");
   await dialog.getByRole("button", { name: "運営にお願いする" }).click();
   await expect(page.getByTestId("birthdate-waiting")).toContainText("ほんとうは15歳です");

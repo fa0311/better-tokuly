@@ -21,6 +21,7 @@ import { Card } from "#/components/card";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
 import { sticker, useTheme } from "#/lib/theme";
 import { leaderboardClient, useLocalized } from "./data";
@@ -159,7 +160,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
       ) : isError ? (
         <EmptyState emoji="🛰️" title={t("ranking.error")} />
       ) : rows.length === 0 ? (
-        <EmptyState emoji="🏝️" title={t("ranking.empty")} body={t("ranking.emptyBody")} />
+        <Nothing of="questRanking" />
       ) : (
         rows.map((entry, index) => (
           <View key={entry.user?.id ?? entry.rank}>

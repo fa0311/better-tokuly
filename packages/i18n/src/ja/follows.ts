@@ -28,6 +28,10 @@ export default {
       mutuals: "相互フォローはまだいないよ",
       "known-followers": "あなたがフォローしている人はいないみたい",
     },
+    emptyBody: {
+      followers: "ノートを書いたり、みんなに返信したりすると、見つけてもらえるよ！",
+      following: "気になる人をフォローすると、ここに並ぶよ！",
+    },
   },
   private: {
     title: "鍵アカウントだよ🔒",

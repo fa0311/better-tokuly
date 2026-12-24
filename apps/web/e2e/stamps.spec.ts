@@ -660,7 +660,10 @@ test.describe("studio", () => {
     await open(page, `/stamps/studio/${pack.shortId}`);
     await expect.poll(order).toEqual([`${pack.name}1`, `${pack.name}2`, `${pack.name}3`]);
 
-    // Drag the first stamp onto the third.
+    // Drag the first stamp onto the third, both clear of the tab bar at the foot of a phone.
+    await page
+      .getByRole("button", { name: `${pack.name}1` })
+      .evaluate((stamp) => stamp.scrollIntoView({ block: "center" }));
     const from = await page.getByRole("button", { name: `${pack.name}1` }).boundingBox();
     const to = await page.getByRole("button", { name: `${pack.name}3` }).boundingBox();
     if (!from || !to) throw new Error("stamps are not on screen");

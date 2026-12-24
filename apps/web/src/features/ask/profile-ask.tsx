@@ -3,6 +3,7 @@ import type { common } from "@tokuly/api";
 import { ProfileLink } from "#/components/profile";
 import { Held } from "#/components/ui/held";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { useAnswers, useBox } from "./api";
 import { QaCard } from "./qa-card";
@@ -47,12 +48,19 @@ export function ProfileAskLink({
 }
 
 /** The newest published answers of a person: the Q&A tab of their profile. */
-export function ProfileAnswers({ user }: { user: Pick<common.UserSummary, "id" | "handle"> }) {
+export function ProfileAnswers({
+  user,
+  isSelf,
+}: {
+  user: Pick<common.UserSummary, "id" | "handle">;
+  isSelf: boolean;
+}) {
   const { t } = useTranslation("ask");
   const answers = useAnswers(user.id);
   const questions = answers.data?.pages[0]?.questions ?? [];
   if (answers.isPending) return <Skeleton className="h-32" />;
-  if (questions.length === 0) return <EmptyState emoji="💌" title={t("profile.empty")} />;
+  if (questions.length === 0)
+    return isSelf ? <Nothing of="answers" /> : <EmptyState emoji="💌" title={t("profile.empty")} />;
   const more = questions.length > PREVIEW || Boolean(answers.hasNextPage);
   return (
     <section data-testid="profile-answers" aria-label={t("profile.title")}>

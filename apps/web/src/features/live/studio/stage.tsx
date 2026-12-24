@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type common, errorReason, live, toMillis } from "@tokuly/api";
+import { common, errorReason, live, toMillis } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
 import {
   audienceMissing,
   createStage,
@@ -50,6 +51,8 @@ import { Dialog } from "#/components/ui/dialog";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
+import { useShareEntries } from "#/features/engagement";
+import { useNextStep } from "#/features/engagement/next-step";
 import { LiveVideo } from "#/features/media";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useAccountTimeZone } from "#/lib/account-time";
@@ -279,6 +282,20 @@ export function Stage({
   };
 
   const planned = plannedAt(stream);
+  const share = useShareEntries(
+    { type: common.SubjectType.LIVE_STREAM, id: streamId },
+    { title: summary?.title, path: `/live/${summary?.shortId}` },
+  );
+  const onAirNext = useNextStep(AFTER.wentLive, { share: share.actions });
+  const endedNext = useNextStep(AFTER.liveEnded);
+  const recording = stream?.archiveVideoId;
+  const nextStep = (
+    onAir
+      ? onAirNext({ post: { kind: "stream", id: summary?.shortId ?? "" } })
+      : ended && recording
+        ? endedNext({ post: { kind: "video", id: recording } })
+        : undefined
+  )?.action;
   const endReason = stream?.studio && END_REASON_KEYS[stream.studio.endReason];
   const note =
     problem ||
@@ -472,13 +489,25 @@ export function Stage({
                 >
                   {note}
                 </p>
-                {/* Said as the stream is made; its room stays afterwards. */}
-                <OnTheMapSwitch
-                  place={map}
-                  dark
-                  idle={form.scheduled}
-                  className={cn(stream && "invisible")}
-                />
+                {/* Said as the stream is made; its room is the next step's once it is on air or over. */}
+                <div className="relative">
+                  <OnTheMapSwitch
+                    place={map}
+                    dark
+                    idle={form.scheduled}
+                    className={cn(stream && "invisible")}
+                  />
+                  {nextStep && (
+                    <Button
+                      variant="secondary"
+                      className="absolute inset-x-0 top-1/2 -translate-y-1/2"
+                      onClick={nextStep.onClick}
+                      data-testid="stage-next"
+                    >
+                      {nextStep.label}
+                    </Button>
+                  )}
+                </div>
                 <div className="flex gap-3 pb-4">
                   <button
                     type="button"
@@ -591,6 +620,7 @@ export function Stage({
           onOpenChange={(next) => setOpen(next ? "raid" : null)}
         />
       )}
+      {share.sheets}
       {guard.question}
     </>
   );

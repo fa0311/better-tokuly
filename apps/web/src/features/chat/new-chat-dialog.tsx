@@ -10,6 +10,7 @@ import { UserRow } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { BackButton, EmptyState, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -177,13 +178,12 @@ function StartDirect({
           {friendUsers.length === 0 &&
             strangers.length === 0 &&
             !others.isFetching &&
-            (debounced || friendsFound.length === 0) && (
-              <EmptyState
-                emoji={debounced ? "🔍" : "🫶"}
-                title={debounced ? t("new.noMatch") : t("new.noFriends")}
-                body={debounced ? t("new.noMatchBody") : t("new.noFriendsBody")}
-              />
-            )}
+            (debounced || friendsFound.length === 0) &&
+            (debounced ? (
+              <EmptyState emoji="🔍" title={t("new.noMatch")} body={t("new.noMatchBody")} />
+            ) : (
+              <Nothing of="chatPeople" />
+            ))}
         </>
       )}
     </div>

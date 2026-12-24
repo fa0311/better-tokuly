@@ -8,8 +8,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
@@ -137,17 +138,7 @@ function LiveNow() {
           <StreamCard summary={item} />
         </View>
       )}
-      ListEmptyComponent={
-        notRead(query) ? (
-          <NotRead query={query} />
-        ) : (
-          <EmptyState
-            emoji="📡"
-            title={t("browse.emptyNowTitle")}
-            body={t("browse.emptyNowBody")}
-          />
-        )
-      }
+      ListEmptyComponent={notRead(query) ? <NotRead query={query} /> : <Nothing of="liveNow" />}
       onEndReached={() => loadMore(query)}
     />
   );
@@ -182,15 +173,7 @@ function Upcoming() {
         </View>
       )}
       ListEmptyComponent={
-        notRead(query) ? (
-          <NotRead query={query} />
-        ) : (
-          <EmptyState
-            emoji="🗓️"
-            title={t("browse.emptyUpcomingTitle")}
-            body={t("browse.emptyUpcomingBody")}
-          />
-        )
+        notRead(query) ? <NotRead query={query} /> : <Nothing of="liveUpcoming" />
       }
       onEndReached={() => loadMore(query)}
     />

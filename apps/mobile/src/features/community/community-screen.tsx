@@ -3,7 +3,6 @@ import { type community, toMillis } from "@tokuly/api";
 import {
   canRead,
   categoryOf,
-  isMember,
   isStaff,
   timeoutUntilMs,
   VISIBILITY_KEYS,
@@ -24,13 +23,14 @@ import {
   ProfileHeader,
 } from "#/components/profile";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { pictureUrl } from "#/lib/picture";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
 import { BoardControls, BoardEmpty, boardRows, renderThread, useBoard } from "./board";
-import { CommunityActions } from "./community-actions";
+import { CommunityActions, useMakeHere } from "./community-actions";
 import { itemsOf, NS, useAnnouncements, useCommunity } from "./data";
 import { MembershipButton } from "./membership";
 import { CommunityIcon, CommunityMissing } from "./parts";
@@ -163,6 +163,7 @@ function Inside({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
   const [tab, setTab] = useState<Tab>("boards");
   const board = useBoard(c.id);
+  const makeNews = useMakeHere(c, "thread");
   const news = useAnnouncements(c.id, tab === "news");
   const rows = tab === "boards" ? boardRows(board) : tab === "news" ? itemsOf(news.data) : [];
   const list = tab === "boards" ? board.threads : news;
@@ -198,10 +199,12 @@ function Inside({ community: c }: { community: community.Community }) {
         }
         ListEmptyComponent={
           tab === "boards" ? (
-            <BoardEmpty board={board} member={isMember(c)} />
+            <BoardEmpty board={board} community={c} />
           ) : tab === "news" ? (
             notRead(news) ? (
               <NotRead query={news} />
+            ) : makeNews ? (
+              <Nothing of="communityNews" {...makeNews} />
             ) : (
               <EmptyState emoji="📣" title={t("news.empty")} body={t("news.emptyBody")} />
             )

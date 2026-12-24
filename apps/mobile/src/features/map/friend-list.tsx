@@ -5,10 +5,10 @@ import { Battery, BatteryCharging, Plus, Search, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace } from "#/components/identity";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
 import { friendName } from "./data";
@@ -182,16 +182,7 @@ export function FriendList({
           />
         </View>
       )}
-      {total === 0 && (
-        <View className="items-center gap-2 py-4" testID="map-friend-list-empty">
-          <Text className="text-4xl">🫡</Text>
-          <Text className="font-black text-ink">{t("noFriendsTitle")}</Text>
-          <Text className="text-center text-sm text-ink-soft">{t("noFriendsBody")}</Text>
-          <Button size="sm" variant="lime" onPress={() => router.push("/add-friend")}>
-            {t("addFriends")}
-          </Button>
-        </View>
-      )}
+      {total === 0 && <Nothing of="mapFriends" />}
       {total > 0 && matchingTotal === 0 && (
         <Text className="px-2 py-4 text-center text-sm text-ink-soft">{t("list.noMatch")}</Text>
       )}

@@ -15,7 +15,8 @@
 #
 # Among the workflow runs: the runs of a pull request that was merged or closed, its own and the
 # ones started by hand on its branch, are cancelled at once (they would hold the concurrency
-# slots the next commits need); every night those of closed pull requests the close missed
+# slots the next commits need), but for the quick checks of a merged one: nobody waits for them before
+# merging, and what they find is on main then; every night those of closed pull requests the close missed
 # (forks). Never a run started by a push: main's runs and a tag's release are such
 # (docs/develop/testing.md#runs-nobody-needs).
 name: CI cleanup
@@ -53,6 +54,7 @@ jobs:
       REF: refs/pull/${{ github.event.pull_request.number }}/merge
       BRANCH: ${{ github.event.pull_request.head.ref }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      MERGED: ${{ github.event.pull_request.merged }}
     steps:
       # The pull request's own runs and the ones started by hand on its branch, of this
       # repository (a fork may have a branch of the same name). Runs started by a push are never
@@ -64,7 +66,8 @@ jobs:
           for event in pull_request workflow_dispatch; do
             ids="$(gh api --paginate -X GET "repos/$GH_REPO/actions/runs" -f branch="$BRANCH" -f event="$event" -F per_page=100 \
               --jq '.workflow_runs[] | select(.status != "completed" and .head_repository.full_name == env.GH_REPO
-                and .id != (env.GITHUB_RUN_ID | tonumber)) | .id')"
+                and .id != (env.GITHUB_RUN_ID | tonumber)
+                and (env.MERGED != "true" or (.path | test("/quick(-web)?\\.yml") | not))) | .id')"
             for id in $ids; do
               # One that finished meanwhile answers 409.
               gh api -X POST "repos/$GH_REPO/actions/runs/$id/cancel" --silent && count=$((count + 1)) || true

@@ -14,6 +14,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playbackClient, videoKeys } from "./api";
@@ -153,11 +154,15 @@ export function HistoryScreen() {
             namespace="video"
           />
         ) : items.length === 0 ? (
-          <EmptyState
-            emoji="🍿"
-            title={paused ? t("history.emptyPaused") : t("history.empty")}
-            body={paused ? t("history.emptyPausedBody") : t("history.emptyBody")}
-          />
+          paused ? (
+            <EmptyState
+              emoji="🍿"
+              title={t("history.emptyPaused")}
+              body={t("history.emptyPausedBody")}
+            />
+          ) : (
+            <Nothing of="watchHistory" />
+          )
         ) : (
           <div className="flex flex-col gap-3">
             {entries.map(({ summary, day, heading }) => (

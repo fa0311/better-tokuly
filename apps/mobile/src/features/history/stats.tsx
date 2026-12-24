@@ -6,8 +6,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Card } from "#/components/card";
-import { EmptyState, LoadFailed, Row, Section, Spinner } from "#/components/page";
+import { LoadFailed, Row, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone, useAccountToday, useMyPlaces, useStats } from "./data";
@@ -77,7 +78,7 @@ export function StatsPanel() {
       ) : stats.isLoadingError ? (
         <LoadFailed error={stats.error} namespace={NS} retry={() => void stats.refetch()} />
       ) : !data || nothing ? (
-        <EmptyState emoji="📊" title={t("stats.emptyTitle")} body={t("stats.emptyBody")} />
+        <Nothing of="historyStats" />
       ) : (
         <>
           <Card tone="brand" className="p-5">

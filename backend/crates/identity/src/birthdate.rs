@@ -1,10 +1,9 @@
 //! Changing a birthdate: the one path, whoever asks.
 //!
 //! - The person gives one where there was none ([`Identity::give_birthdate`]).
-//! - The person corrects it themselves, once, and only where no limit turns
-//!   with it, now or sooner than it would have ([`age::corrects_alone`]).
-//!   Everything else they ask for waits for
-//!   a moderator ([`Identity::change_birthdate`], [`Identity::decide_birthdate_on`]):
+//! - The person corrects it themselves, except across the minimum age or 18
+//!   ([`age::crosses_a_line`]): that waits for a moderator
+//!   ([`Identity::change_birthdate`], [`Identity::decide_birthdate_on`]):
 //!   `identity.birthdate.asked` opens a case in the admin domain, which decides.
 //! - A moderator corrects it of their own accord ([`Identity::correct_birthdate_on`]).
 //!
@@ -126,8 +125,6 @@ pub struct BirthdateChange {
 /// What the person did about their birthdate so far.
 #[derive(Debug, Clone, Default, sqlx::FromRow)]
 struct History {
-    /// It was corrected before, by whomever: the next change is a request.
-    corrected: bool,
     waiting_since: Option<Time>,
     waiting_reason: Option<String>,
     refused_at: Option<Time>,
@@ -136,8 +133,7 @@ struct History {
 impl History {
     async fn of(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Self> {
         Ok(sqlx::query_as(
-            "SELECT COALESCE(bool_or(state = 'done' AND origin <> 'first'), false) AS corrected,
-                    max(created_at) FILTER (WHERE state = 'waiting') AS waiting_since,
+            "SELECT max(created_at) FILTER (WHERE state = 'waiting') AS waiting_since,
                     max(reason) FILTER (WHERE state = 'waiting') AS waiting_reason,
                     max(decided_at) FILTER (WHERE state = 'refused') AS refused_at
              FROM birthdate_changes WHERE user_id = $1",
@@ -215,7 +211,6 @@ impl Identity {
         });
         Ok(BirthdateState {
             birthdate: on_record.map(|date| date.to_string()).unwrap_or_default(),
-            correction_left: on_record.is_some() && asked.is_none() && !history.corrected,
             waiting: waiting.into(),
             next_request_at: opt_ts(history.next_request_at(Utc::now()).filter(|_| asked.is_none())),
             ..Default::default()
@@ -299,11 +294,11 @@ impl Identity {
         );
         ensure!(on_record != birthdate, invalid, "BIRTHDATE_UNCHANGED", "that is the birthdate on record");
         let now = Utc::now();
-        let history = History::of(conn, user_id).await?;
         let days = [now.date_naive(), age::date_in(&account.time_zone, now)];
-        if !history.corrected && age::corrects_alone(on_record, birthdate, &days, self.cfg.min_age) {
+        if !age::crosses_a_line(on_record, birthdate, &days, self.cfg.min_age) {
             return Ok((Route::Correction, Dates::Settled(birthdate)));
         }
+        let history = History::of(conn, user_id).await?;
         ensure!(
             history.next_request_at(now).is_none(),
             precondition,
