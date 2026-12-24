@@ -6,8 +6,9 @@
 //! someone removes what they caused from the blocker's inbox. The blocked
 //! person's inbox is left as it is: blocks are silent.
 //!
-//! The mirror keeps one row per pair with the time of the event that set it,
-//! so events handled out of order (or redelivered) end in the latest state.
+//! The mirror keeps one row per pair with the time the event that set it was
+//! committed. The events of a pair arrive in that order; one that was redriven
+//! is older than what the row reflects and changes nothing.
 //! A block between two people stands between everything each of them answers
 //! for (`account_principals`: themselves and their bots), as in the social
 //! domain, so the pair is looked up through the principals of both sides.
@@ -74,7 +75,7 @@ impl Notify {
         .bind(change.user_id)
         .bind(change.blocked_id)
         .bind(blocked)
-        .bind(event.occurred_at)
+        .bind(event.committed_at())
         .fetch_optional(&mut *tx)
         .await?;
         let removed: Vec<(Uuid, Uuid)> = if applied == Some(true) {
