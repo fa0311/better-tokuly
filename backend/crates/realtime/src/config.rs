@@ -39,12 +39,12 @@ pub struct RealtimeConfig {
 
     // ── What clients are told (GetEndpoints) ──
     /// WebTransport URL given to clients. Default: `https://<public host>:<WebTransport port>/rt`.
-    #[arg(long = "rt-public-wt-url", env = "TOKULY_RT_PUBLIC_WT_URL")]
+    #[arg(long = "rt-public-wt-url", env = "TOKULY_RT_PUBLIC_WT_URL", value_parser = tokuly_core::host::setting)]
     pub public_wt_url: Option<String>,
     /// WebSocket URL given to clients. Default: `wss://<public origin>/rt/ws`
     /// in production (through the edge proxy), `ws://<public host>:<WebSocket
     /// port>/rt/ws` in development.
-    #[arg(long = "rt-public-ws-url", env = "TOKULY_RT_PUBLIC_WS_URL")]
+    #[arg(long = "rt-public-ws-url", env = "TOKULY_RT_PUBLIC_WS_URL", value_parser = tokuly_core::host::setting)]
     pub public_ws_url: Option<String>,
     /// Extra browser origins allowed to connect (comma separated). The public
     /// URL is always allowed; in development so is any localhost port.

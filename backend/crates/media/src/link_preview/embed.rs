@@ -1,5 +1,6 @@
 //! Recognising links that clients can show as rich inline embeds:
 //! YouTube videos, Spotify content, and pages of this Tokuly instance.
+use tokuly_core::host::Site;
 use url::Url;
 
 /// A recognised embeddable link.
@@ -102,10 +103,9 @@ fn tokuly(url: &Url) -> Option<Embed> {
     is_slug(id).then(|| Embed::new("tokuly", format!("{kind}/{id}")))
 }
 
-/// Whether `url` points at this instance (same host and port as its public URL).
+/// Whether `url` points at this instance.
 pub fn is_own(url: &Url, public_url: &str) -> bool {
-    Url::parse(public_url)
-        .is_ok_and(|own| own.host_str() == url.host_str() && own.port_or_known_default() == url.port_or_known_default())
+    Site::of_address(public_url).is_some_and(|own| own.has(url))
 }
 
 /// The embed a URL stands for, if any. `public_url` is this instance's origin.
@@ -212,7 +212,13 @@ mod tests {
         // Same host on another port is another site.
         assert_eq!(embed("https://tokuly.example:8443/video/abc"), None);
         assert!(is_own(&Url::parse("https://tokuly.example:443/x").unwrap(), OWN));
-        assert!(!is_own(&Url::parse("http://tokuly.example/x").unwrap(), OWN), "http is port 80");
+        assert!(is_own(&Url::parse("http://tokuly.example/x").unwrap(), OWN), "the same page, whatever the scheme");
+        assert!(!is_own(&Url::parse("https://tokuly.example:8443/x").unwrap(), OWN));
+        for own in ["https://とくりー.ゆき.com", "https://xn--y8j6b9ett.xn--w8j2f.com"] {
+            for link in ["https://とくりー.ゆき.com/x", "https://xn--y8j6b9ett.xn--w8j2f.com./x"] {
+                assert!(is_own(&Url::parse(link).unwrap(), own), "{link} {own}");
+            }
+        }
     }
 
     #[test]

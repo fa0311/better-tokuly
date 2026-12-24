@@ -6,17 +6,17 @@ pub struct GeoConfig {
     /// Base URL of a Photon geocoder (`/api` and `/reverse`) used for place
     /// search and the `ReverseGeocode` RPC. Empty = the bundled offline
     /// gazetteer only.
-    #[arg(id = "geo_geocoder_url", long = "geocoder-url", env = "TOKULY_GEOCODER_URL", default_value = "")]
+    #[arg(id = "geo_geocoder_url", long = "geocoder-url", env = "TOKULY_GEOCODER_URL", value_parser = tokuly_core::host::setting, default_value = "")]
     pub geocoder_url: String,
 
     /// Base URL of a Valhalla routing engine (`/route`) for directions and
     /// trip plans. Empty = great-circle estimates with typical speeds.
-    #[arg(id = "geo_routing_url", long = "routing-url", env = "TOKULY_ROUTING_URL", default_value = "")]
+    #[arg(id = "geo_routing_url", long = "routing-url", env = "TOKULY_ROUTING_URL", value_parser = tokuly_core::host::setting, default_value = "")]
     pub routing_url: String,
 
     /// Base URL of an Open-Meteo compatible weather API (`/v1/forecast`).
     /// Empty = no weather on friends' pins.
-    #[arg(id = "geo_weather_url", long = "weather-url", env = "TOKULY_WEATHER_URL", default_value = "")]
+    #[arg(id = "geo_weather_url", long = "weather-url", env = "TOKULY_WEATHER_URL", value_parser = tokuly_core::host::setting, default_value = "")]
     pub weather_url: String,
 
     /// A user is "staying" once they have been within this many meters...

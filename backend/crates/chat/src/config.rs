@@ -11,7 +11,7 @@ pub struct ChatConfig {
     /// LiveKit server API (Twirp) endpoint, e.g. `http://livekit:7880`.
     /// Calls are disabled unless this, the public URL, the key and the secret
     /// are all set.
-    #[arg(id = "chat_livekit_url", long = "chat-livekit-url", env = "TOKULY_LIVEKIT_URL", default_value = "")]
+    #[arg(id = "chat_livekit_url", long = "chat-livekit-url", env = "TOKULY_LIVEKIT_URL", value_parser = tokuly_core::host::setting, default_value = "")]
     pub livekit_url: String,
 
     /// LiveKit URL clients connect to (`ws://` / `wss://`).
@@ -19,6 +19,7 @@ pub struct ChatConfig {
         id = "chat_livekit_public_url",
         long = "chat-livekit-public-url",
         env = "TOKULY_LIVEKIT_PUBLIC_URL",
+        value_parser = tokuly_core::host::setting,
         default_value = ""
     )]
     pub livekit_public_url: String,
@@ -73,6 +74,7 @@ pub struct ChatConfig {
         id = "chat_anthropic_base_url",
         long = "chat-anthropic-base-url",
         env = "TOKULY_ANTHROPIC_BASE_URL",
+        value_parser = tokuly_core::host::setting,
         default_value = "https://api.anthropic.com"
     )]
     pub anthropic_base_url: String,
@@ -105,6 +107,7 @@ pub struct ChatConfig {
         id = "chat_openai_base_url",
         long = "chat-openai-base-url",
         env = "TOKULY_OPENAI_BASE_URL",
+        value_parser = tokuly_core::host::setting,
         default_value = "https://api.openai.com/v1"
     )]
     pub openai_base_url: String,
@@ -135,6 +138,7 @@ pub struct ChatConfig {
         id = "chat_openai_compat_base_url",
         long = "chat-openai-compat-base-url",
         env = "TOKULY_OPENAI_COMPAT_BASE_URL",
+        value_parser = tokuly_core::host::setting,
         default_value = ""
     )]
     pub compat_base_url: String,

@@ -63,10 +63,10 @@ pub struct IdentityConfig {
     #[arg(long, env = "TOKULY_SPOTIFY_CLIENT_SECRET", default_value = "", hide_env_values = true)]
     pub spotify_client_secret: String,
     /// Base URL of the Spotify Web API (a test double in tests).
-    #[arg(long, env = "TOKULY_SPOTIFY_API_URL", default_value = "https://api.spotify.com")]
+    #[arg(long, env = "TOKULY_SPOTIFY_API_URL", value_parser = tokuly_core::host::setting, default_value = "https://api.spotify.com")]
     pub spotify_api_url: String,
     /// Spotify's sign-in and token host (overridable for testing).
-    #[arg(long, env = "TOKULY_SPOTIFY_ACCOUNTS_URL", default_value = "https://accounts.spotify.com")]
+    #[arg(long, env = "TOKULY_SPOTIFY_ACCOUNTS_URL", value_parser = tokuly_core::host::setting, default_value = "https://accounts.spotify.com")]
     pub spotify_accounts_url: String,
 
     /// How many accounts one device may hold for quick switching.

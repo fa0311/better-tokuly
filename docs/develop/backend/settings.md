@@ -15,6 +15,8 @@ flattened into the server's command line. A setting is one `#[arg]` field with:
 - A doc comment: its description in the console and the example file (`every_setting_has_a_description`).
 - A typed value: `bool` with `action = clap::ArgAction::Set` (never a bare flag), integers, `f64`, text, or a
   list with `value_delimiter = ','`; `value_parser = [..]` gives the console a choice.
+- `value_parser = tokuly_core::host::setting` for an address: its host then has one spelling, whichever the
+  operator wrote (`every_address_setting_takes_a_name_in_any_alphabet`).
 - `hide_env_values = true` for anything secret (keys, passwords, tokens, URLs with credentials): the console
   then only writes it and shows the last four characters, and the export leaves it out
   (`credentials_are_secrets` checks the obvious names).

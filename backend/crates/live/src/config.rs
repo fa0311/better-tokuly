@@ -45,7 +45,7 @@ impl FromStr for Quality {
 pub struct LiveConfig {
     /// Control API of the media server as the worker reaches it, e.g.
     /// `http://mediamtx:9997`. Empty: live streaming is not available.
-    #[arg(id = "mediamtx_api_url", long = "mediamtx-api-url", env = "TOKULY_MEDIAMTX_API_URL", default_value = "")]
+    #[arg(id = "mediamtx_api_url", long = "mediamtx-api-url", env = "TOKULY_MEDIAMTX_API_URL", value_parser = tokuly_core::host::setting, default_value = "")]
     pub mediamtx_api_url: String,
 
     /// Secret the media server presents with every question to
@@ -77,6 +77,7 @@ pub struct LiveConfig {
         id = "live_rtmp_url",
         long = "live-rtmp-url",
         env = "TOKULY_LIVE_RTMP_URL",
+        value_parser = tokuly_core::host::setting,
         default_value = "rtmp://localhost:1935"
     )]
     pub rtmp_url: String,
@@ -86,6 +87,7 @@ pub struct LiveConfig {
         id = "live_srt_url",
         long = "live-srt-url",
         env = "TOKULY_LIVE_SRT_URL",
+        value_parser = tokuly_core::host::setting,
         default_value = "srt://localhost:8890"
     )]
     pub srt_url: String,
@@ -95,6 +97,7 @@ pub struct LiveConfig {
         id = "live_whip_url",
         long = "live-whip-url",
         env = "TOKULY_LIVE_WHIP_URL",
+        value_parser = tokuly_core::host::setting,
         default_value = "http://localhost:8889"
     )]
     pub whip_url: String,
@@ -104,6 +107,7 @@ pub struct LiveConfig {
         id = "live_whep_url",
         long = "live-whep-url",
         env = "TOKULY_LIVE_WHEP_URL",
+        value_parser = tokuly_core::host::setting,
         default_value = "http://localhost:8889"
     )]
     pub whep_url: String,
@@ -113,6 +117,7 @@ pub struct LiveConfig {
         id = "live_hls_url",
         long = "live-hls-url",
         env = "TOKULY_LIVE_HLS_URL",
+        value_parser = tokuly_core::host::setting,
         default_value = "http://localhost:8888"
     )]
     pub hls_url: String,
@@ -122,6 +127,7 @@ pub struct LiveConfig {
         id = "live_playback_url",
         long = "live-playback-url",
         env = "TOKULY_LIVE_PLAYBACK_URL",
+        value_parser = tokuly_core::host::setting,
         default_value = "http://localhost:9996"
     )]
     pub playback_url: String,
@@ -129,11 +135,11 @@ pub struct LiveConfig {
     /// Where this server reaches the media server's RTMP and HLS itself, to
     /// make and pass on lower qualities, e.g. `rtmp://mediamtx:1935` and
     /// `http://mediamtx:8888`. Empty: where encoders and players do.
-    #[arg(id = "mediamtx_rtmp_url", long = "mediamtx-rtmp-url", env = "TOKULY_MEDIAMTX_RTMP_URL", default_value = "")]
+    #[arg(id = "mediamtx_rtmp_url", long = "mediamtx-rtmp-url", env = "TOKULY_MEDIAMTX_RTMP_URL", value_parser = tokuly_core::host::setting, default_value = "")]
     pub mediamtx_rtmp_url: String,
 
     /// See `mediamtx_rtmp_url`.
-    #[arg(id = "mediamtx_hls_url", long = "mediamtx-hls-url", env = "TOKULY_MEDIAMTX_HLS_URL", default_value = "")]
+    #[arg(id = "mediamtx_hls_url", long = "mediamtx-hls-url", env = "TOKULY_MEDIAMTX_HLS_URL", value_parser = tokuly_core::host::setting, default_value = "")]
     pub mediamtx_hls_url: String,
 
     /// Lower qualities a stream on air is offered in beside its own, for

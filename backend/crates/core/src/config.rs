@@ -75,6 +75,7 @@ pub struct Config {
     #[arg(
         long,
         env = "TOKULY_DATABASE_URL",
+        value_parser = crate::host::setting,
         default_value = "postgres://tokuly:tokuly@localhost:5432/tokuly",
         hide_env_values = true
     )]
@@ -85,12 +86,12 @@ pub struct Config {
 
     // ── Valkey ──
     /// Valkey (Redis protocol) URL: caches, rate limits, short-lived tokens.
-    #[arg(long, env = "TOKULY_VALKEY_URL", default_value = "redis://localhost:6379", hide_env_values = true)]
+    #[arg(long, env = "TOKULY_VALKEY_URL", value_parser = crate::host::setting, default_value = "redis://localhost:6379", hide_env_values = true)]
     pub valkey_url: String,
 
     // ── NATS ──
     /// NATS URL: events, jobs and realtime fan-out.
-    #[arg(long, env = "TOKULY_NATS_URL", default_value = "nats://localhost:4222", hide_env_values = true)]
+    #[arg(long, env = "TOKULY_NATS_URL", value_parser = crate::host::setting, default_value = "nats://localhost:4222", hide_env_values = true)]
     pub nats_url: String,
 
     /// Namespace for NATS subjects and streams, so several deployments can
@@ -105,11 +106,11 @@ pub struct Config {
 
     // ── Object storage (S3 API) ──
     /// Endpoint the backend uses to reach the object store.
-    #[arg(long, env = "TOKULY_S3_ENDPOINT", default_value = "http://localhost:9000")]
+    #[arg(long, env = "TOKULY_S3_ENDPOINT", value_parser = crate::host::setting, default_value = "http://localhost:9000")]
     pub s3_endpoint: String,
     /// Endpoint browsers and apps use for presigned uploads/downloads.
     /// Defaults to `TOKULY_S3_ENDPOINT`.
-    #[arg(long, env = "TOKULY_S3_PUBLIC_ENDPOINT")]
+    #[arg(long, env = "TOKULY_S3_PUBLIC_ENDPOINT", value_parser = crate::host::setting)]
     pub s3_public_endpoint: Option<String>,
     /// Region the object store signs requests for.
     #[arg(long, env = "TOKULY_S3_REGION", default_value = "us-east-1")]
@@ -128,12 +129,12 @@ pub struct Config {
     pub s3_private_bucket: String,
     /// Base URL under which the media bucket is served to clients.
     /// Defaults to `{public_url}/media`.
-    #[arg(long, env = "TOKULY_MEDIA_URL")]
+    #[arg(long, env = "TOKULY_MEDIA_URL", value_parser = crate::host::setting)]
     pub media_url: Option<String>,
 
     // ── ClickHouse ──
     /// ClickHouse HTTP URL (product analytics).
-    #[arg(long, env = "TOKULY_CLICKHOUSE_URL", default_value = "http://localhost:8123")]
+    #[arg(long, env = "TOKULY_CLICKHOUSE_URL", value_parser = crate::host::setting, default_value = "http://localhost:8123")]
     pub clickhouse_url: String,
     /// ClickHouse user.
     #[arg(long, env = "TOKULY_CLICKHOUSE_USER", default_value = "tokuly")]
@@ -147,7 +148,7 @@ pub struct Config {
 
     // ── Meilisearch ──
     /// Meilisearch URL (search).
-    #[arg(long, env = "TOKULY_MEILI_URL", default_value = "http://localhost:7700")]
+    #[arg(long, env = "TOKULY_MEILI_URL", value_parser = crate::host::setting, default_value = "http://localhost:7700")]
     pub meili_url: String,
     /// Meilisearch master key.
     #[arg(long, env = "TOKULY_MEILI_KEY", default_value = "tokuly-meili-key", hide_env_values = true)]
@@ -156,7 +157,7 @@ pub struct Config {
     // ── Mail ──
     /// SMTP URL, e.g. `smtp://mailpit:1025` or `smtps://user:pass@smtp.example.com`.
     /// Empty disables outgoing mail (messages are logged instead).
-    #[arg(long, env = "TOKULY_SMTP_URL", default_value = "", hide_env_values = true)]
+    #[arg(long, env = "TOKULY_SMTP_URL", value_parser = crate::host::setting, default_value = "", hide_env_values = true)]
     pub smtp_url: String,
     /// Sender of outgoing mail (`Name <address>`).
     #[arg(long, env = "TOKULY_MAIL_FROM", default_value = "Tokuly <no-reply@tokuly.localhost>")]
@@ -166,10 +167,10 @@ pub struct Config {
     /// LiveKit server API (Twirp) endpoint, e.g. `http://livekit:7880`.
     /// Voice and video are off unless this, the public URL, the key and the
     /// secret are all set (see `tokuly_core::livekit`).
-    #[arg(long, env = "TOKULY_LIVEKIT_URL", default_value = "")]
+    #[arg(long, env = "TOKULY_LIVEKIT_URL", value_parser = crate::host::setting, default_value = "")]
     pub livekit_url: String,
     /// LiveKit URL clients connect to (`ws://` / `wss://`).
-    #[arg(long, env = "TOKULY_LIVEKIT_PUBLIC_URL", default_value = "")]
+    #[arg(long, env = "TOKULY_LIVEKIT_PUBLIC_URL", value_parser = crate::host::setting, default_value = "")]
     pub livekit_public_url: String,
     /// LiveKit API key.
     #[arg(long, env = "TOKULY_LIVEKIT_API_KEY", default_value = "", hide_env_values = true)]
@@ -182,7 +183,7 @@ pub struct Config {
     /// Where the other processes reach `tokuly models`, which runs the models
     /// (the cut-out, the news ranker). An address of the internal network:
     /// never one the internet reaches. `tokuly all` runs them itself.
-    #[arg(long, env = "TOKULY_MODELS_URL", default_value = "http://127.0.0.1:8084")]
+    #[arg(long, env = "TOKULY_MODELS_URL", value_parser = crate::host::setting, default_value = "http://127.0.0.1:8084")]
     pub models_url: String,
     /// Seconds a model (the cut-out, the news ranker) stays loaded after its
     /// last use; then its memory, on the GPU above all, goes back to video
@@ -197,12 +198,12 @@ pub struct Config {
 
     // ── Telemetry ──
     /// OTLP gRPC endpoint (e.g. `http://otel:4317`). Empty disables export.
-    #[arg(long, env = "TOKULY_OTLP_ENDPOINT", default_value = "")]
+    #[arg(long, env = "TOKULY_OTLP_ENDPOINT", value_parser = crate::host::setting, default_value = "")]
     pub otlp_endpoint: String,
     /// OTLP/HTTP endpoint for metrics only, the whole URL (e.g. Prometheus 3:
     /// `http://prometheus:9090/api/v1/otlp/v1/metrics`). Takes metrics away
     /// from `otlp_endpoint`; empty sends them there.
-    #[arg(long, env = "TOKULY_OTLP_METRICS_ENDPOINT", default_value = "")]
+    #[arg(long, env = "TOKULY_OTLP_METRICS_ENDPOINT", value_parser = crate::host::setting, default_value = "")]
     pub otlp_metrics_endpoint: String,
     /// "pretty" | "json".
     #[arg(long, env = "TOKULY_LOG_FORMAT", default_value = "pretty")]

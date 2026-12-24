@@ -9063,6 +9063,7 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "unicode-segmentation",
+ "url",
  "uuid",
 ]
 
@@ -9100,6 +9101,7 @@ dependencies = [
  "html-escape",
  "http",
  "icu_locale_core",
+ "idna",
  "ipnet",
  "iprfc",
  "jiff 1.1.1",
@@ -9117,6 +9119,7 @@ dependencies = [
  "opentelemetry_sdk",
  "ort",
  "parking_lot 0.13.0",
+ "percent-encoding",
  "protovalidate-buffa",
  "rand 0.10.5",
  "redis",
@@ -9139,6 +9142,7 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "unicode-normalization",
+ "unicode-security",
  "unicode-segmentation",
  "url",
  "uuid",
