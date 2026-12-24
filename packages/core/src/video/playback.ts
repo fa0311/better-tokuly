@@ -33,6 +33,8 @@ export class PlaybackReporter<Source> {
   private starting = false;
   private disposed = false;
   private timer: ReturnType<typeof setInterval> | undefined;
+  /** The last report on its way, while there is one. */
+  private sending: Promise<void> | undefined;
 
   constructor(
     private readonly videoId: string,
@@ -51,20 +53,35 @@ export class PlaybackReporter<Source> {
     else void this.start();
   }
 
+  /**
+   * Reports what is true now. Reports go one after the other: the server measures from one to the
+   * next, so two that overtake each other would lose the time between them.
+   */
   async report(ended = false): Promise<void> {
-    const session = this.session;
-    if (!session || this.disposed) return;
+    const sessionId = this.session;
+    if (!sessionId || this.disposed) return;
+    const report = {
+      sessionId,
+      positionSeconds: this.deps.position(),
+      playing: !ended && this.deps.isPlaying(),
+      ended,
+    };
+    const before = this.sending;
+    const sending = before ? before.then(() => this.send(report)) : this.send(report);
+    this.sending = sending;
+    await sending;
+    if (this.sending === sending) this.sending = undefined;
+  }
+
+  private async send(
+    report: Parameters<PlaybackReporterDeps<Source>["reportPlayback"]>[0],
+  ): Promise<void> {
     try {
-      const response = await this.deps.reportPlayback({
-        sessionId: session,
-        positionSeconds: this.deps.position(),
-        playing: !ended && this.deps.isPlaying(),
-        ended,
-      });
+      const response = await this.deps.reportPlayback(report);
       if (!this.disposed) this.deps.onViewCount?.(response.viewCount);
     } catch (error) {
       // The next play, or the next tick that finds the video playing, opens a new session.
-      if (this.deps.isSessionGone(error) && this.session === session) this.session = null;
+      if (this.deps.isSessionGone(error) && this.session === report.sessionId) this.session = null;
     }
   }
 

@@ -26,7 +26,7 @@ export interface PlaybackCalls<Source>
 /**
  * Reports playback of a video the way the API asks: a session is opened when
  * playback first starts, then the position is reported at the server's
- * cadence while playing and at once on pause, seek, end, when the tab is
+ * cadence while playing and at once on pause, seek, end, when a stall is over, when the tab is
  * hidden and when the page is left. That is what counts views, feeds watch
  * time and remembers where to resume.
  */
@@ -114,7 +114,10 @@ export function usePlaybackReports<Source>({
     onSeeked: () => void reporter.current?.report(),
     onEnded: () => void reporter.current?.report(true),
     onWaiting: (stalled) => {
+      const goesOn = waiting.current && !stalled;
       waiting.current = stalled;
+      // A report during the stall said "not playing", and the server counts no time from there on.
+      if (goesOn) void reporter.current?.report();
     },
   };
 }

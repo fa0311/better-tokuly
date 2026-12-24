@@ -51,6 +51,38 @@ describe("PlaybackReporter", () => {
     expect(calls.reports.at(-1)).toEqual({ sessionId: "session-1", playing: false, ended: true });
   });
 
+  it("sends reports one after the other, each as things were when it was made", async () => {
+    const sent: { playing: boolean; positionSeconds: number }[] = [];
+    const answers: (() => void)[] = [];
+    let at = 0;
+    let playing = false;
+    const reporter = new PlaybackReporter("video", 1, {
+      startPlayback: async () => ({ sessionId: "s", reportIntervalSeconds: 10, viewCount: 0n }),
+      reportPlayback: async (request) => {
+        sent.push(request);
+        await new Promise<void>((resolve) => answers.push(resolve));
+        return { viewCount: 0n };
+      },
+      position: () => at,
+      isPlaying: () => playing,
+      isSessionGone: () => false,
+    });
+    reporter.play();
+    await vi.advanceTimersByTimeAsync(0);
+    void reporter.report();
+    at = 1;
+    playing = true;
+    void reporter.report();
+    at = 2;
+    // The one that waits still goes when the viewer leaves meanwhile.
+    reporter.dispose();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toMatchObject([{ playing: false, positionSeconds: 0 }]);
+    answers[0]?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent.slice(1)).toMatchObject([{ playing: true, positionSeconds: 1 }]);
+  });
+
   it("stops for good when disposed", async () => {
     const { calls, reporter } = setup();
     reporter.play();
