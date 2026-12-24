@@ -10,10 +10,12 @@
 //! - its owner, always;
 //! - a place the owner **named**: whoever may see the thing it is on, which
 //!   the caller has decided;
-//! - the owner's **own position**: a friend who sees the owner's precise,
-//!   live position at the moment of reading ([`visibility::sees_live`]), and
-//!   already did when it was recorded: the stored [`Audience`], and they were
-//!   friends by then. Lifting ghost mode, or becoming friends (again), does
+//! - the owner's **own position**: a friend who saw the owner precisely when
+//!   it was recorded (the stored [`Audience`], which leaves out who is frozen
+//!   out, and they were friends by then), and whom the owner does not hide
+//!   from at the moment of reading ([`visibility::keeps_past`]: neither a
+//!   freeze nor a silent phone takes back what a friend saw). Lifting ghost
+//!   mode, or becoming friends (again), does
 //!   not reveal what was posted meanwhile. Everyone else gets the thing
 //!   without it, exactly as if nothing had been recorded.
 //!
@@ -57,6 +59,10 @@ use crate::{
 /// `geo.recap.deleted`: trips' recaps are gone, and with them the entries
 /// that show them.
 pub const RECAP_DELETED: &str = "geo.recap.deleted";
+/// `geo.where.withdrawn`: these `Where`s were deleted, or are for fewer
+/// people than before. The activity log takes them off the maps of those who
+/// have them and may not any more ([`crate::holders`]).
+pub const WHERE_WITHDRAWN: &str = "geo.where.withdrawn";
 /// The kind of a recap's activity entry.
 pub const RECAP_KIND: &str = "geo.trip";
 
@@ -78,10 +84,19 @@ const MAX_RECAPS: i64 = 500;
 /// Things shown along one recap.
 const MAX_ALONG: i64 = 20;
 const MAX_NAME_CHARS: usize = 120;
+/// `Where`s named by one [`WHERE_WITHDRAWN`].
+const MAX_WITHDRAWN: usize = 500;
 
 /// Payload of [`RECAP_DELETED`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecapDeleted {
+    pub owner_id: Uuid,
+    pub where_ids: Vec<Uuid>,
+}
+
+/// Payload of [`WHERE_WITHDRAWN`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WhereWithdrawn {
     pub owner_id: Uuid,
     pub where_ids: Vec<Uuid>,
 }
@@ -92,6 +107,13 @@ pub struct TrailMark {
     pub trip_id: Uuid,
     pub at: Point,
     pub count: u32,
+}
+
+/// What a statement that deletes `Where`s returns ([`Gone`]).
+macro_rules! gone {
+    () => {
+        " RETURNING id, owner_id, recap"
+    };
 }
 
 /// What [`Spot`] holds.
@@ -210,9 +232,9 @@ const WHERES: &str = "geo_wheres w LEFT JOIN geo_trips t ON t.id = w.trip_id";
 /// [`WhereRow::began`] in SQL.
 const BEGAN: &str = "LEAST(w.at, w.route_started_at)";
 
-/// The friends whose precise, live position a viewer sees right now, each
+/// The friends whose past a viewer keeps ([`visibility::keeps_past`]), each
 /// with since when the two are friends.
-type SeenLive = HashMap<Uuid, DateTime<Utc>>;
+type Kept = HashMap<Uuid, DateTime<Utc>>;
 
 impl WhereRow {
     fn named(&self) -> bool {
@@ -235,11 +257,11 @@ impl WhereRow {
     }
 
     /// The rule (see the module documentation).
-    fn may_be_had(&self, viewer: Option<Uuid>, live: &SeenLive) -> bool {
+    fn may_be_had(&self, viewer: Option<Uuid>, kept: &Kept) -> bool {
         self.named()
             || viewer.is_some_and(|viewer| {
                 viewer == self.owner_id
-                    || live.get(&self.owner_id).is_some_and(|since| self.was_seen_by(viewer, *since))
+                    || kept.get(&self.owner_id).is_some_and(|since| self.was_seen_by(viewer, *since))
             })
     }
 
@@ -293,33 +315,56 @@ pub struct Found {
 }
 
 impl Geo {
-    /// Those of `owners` who are friends of `viewer` and whose precise, live
-    /// position the viewer sees right now.
-    async fn seen_live(&self, viewer: Uuid, owners: &[Uuid]) -> AppResult<SeenLive> {
+    /// Those of `owners` who are friends of `viewer` and do not hide from
+    /// them right now.
+    async fn kept(&self, viewer: Uuid, owners: &[Uuid]) -> AppResult<Kept> {
         if owners.iter().all(|owner| *owner == viewer) {
-            return Ok(SeenLive::new());
+            return Ok(Kept::new());
         }
         let owners: HashSet<Uuid> = owners.iter().copied().filter(|owner| *owner != viewer).collect();
-        let since: SeenLive = graph::friend_links(&self.core, viewer)
+        let mut kept: Kept = graph::friend_links(&self.core, viewer)
             .await?
             .into_iter()
             .filter(|link| owners.contains(&link.friend_id))
             .map(|link| (link.friend_id, link.since))
             .collect();
-        let friends: Vec<Uuid> = since.keys().copied().collect();
+        let friends: Vec<Uuid> = kept.keys().copied().collect();
         let contexts = self.ctx_many(&friends).await?;
-        let states = self.load_states(&friends).await?;
         let now = Utc::now();
-        Ok(friends
-            .into_iter()
-            .zip(states)
-            .filter(|(friend, state)| {
-                contexts
-                    .get(friend)
-                    .is_some_and(|ctx| visibility::sees_live(ctx, state.as_ref().map(|state| &state.pin), viewer, now))
-            })
-            .map(|(friend, _)| (friend, since[&friend]))
-            .collect())
+        kept.retain(|friend, _| contexts.get(friend).is_some_and(|ctx| visibility::keeps_past(ctx, viewer, now)));
+        Ok(kept)
+    }
+
+    /// How often `viewer`, and those of `friends` whose stays they may know
+    /// of, have been to each of these places: `(place, visitor, visits)`, most
+    /// often first. A stay is where the friend's pin was, so it counts for
+    /// whoever saw the pin there and keeps what they saw.
+    pub(crate) async fn visitors(
+        &self,
+        viewer: Uuid,
+        friends: &[Uuid],
+        place_ids: &[Uuid],
+    ) -> AppResult<Vec<(Uuid, Uuid, i64)>> {
+        if place_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (kept, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = self.kept(viewer, friends).await?.into_iter().unzip();
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT v.place_id, v.user_id, count(*) FROM geo_visits v
+             WHERE v.place_id = ANY($1)
+               AND (v.user_id = $2
+                    OR (v.user_id = ANY($3) AND {had}
+                        AND EXISTS (SELECT 1 FROM unnest($3::uuid[], $4::timestamptz[]) AS kept (friend_id, since)
+                                    WHERE kept.friend_id = v.user_id AND kept.since <= v.arrived_at)))
+             GROUP BY v.place_id, v.user_id ORDER BY count(*) DESC, v.user_id",
+            had = Audience::sql_includes("v.audience", "v.audience_ids", "$2"),
+        )))
+        .bind(place_ids)
+        .bind(viewer)
+        .bind(kept)
+        .bind(since)
+        .fetch_all(&self.core.db)
+        .await?)
     }
 
     /// Leaves those whose thing `viewer` may see at this moment, as the
@@ -351,11 +396,11 @@ impl Geo {
     /// sure they may see the things ([`Self::with_their_things`]).
     async fn shown(&self, viewer: Option<Uuid>, rows: Vec<WhereRow>) -> AppResult<Vec<Where>> {
         let owners: Vec<Uuid> = rows.iter().filter(|row| !row.named()).map(|row| row.owner_id).collect();
-        let live = match viewer {
-            Some(viewer) => self.seen_live(viewer, &owners).await?,
-            None => SeenLive::new(),
+        let kept = match viewer {
+            Some(viewer) => self.kept(viewer, &owners).await?,
+            None => Kept::new(),
         };
-        Ok(rows.into_iter().filter(|row| row.may_be_had(viewer, &live)).map(|row| row.shown_to(viewer)).collect())
+        Ok(rows.into_iter().filter(|row| row.may_be_had(viewer, &kept)).map(|row| row.shown_to(viewer)).collect())
     }
 
     /// Those of these `Where`s that `viewer` (`None`: a visitor) may have
@@ -376,8 +421,8 @@ impl Geo {
     /// What `viewer` may have of these owners' `Where`s in a time span and a
     /// viewport, newest first.
     pub async fn wheres_near(&self, viewer: Uuid, query: &Nearby<'_>) -> AppResult<Found> {
-        let live = self.seen_live(viewer, query.owners).await?;
-        let (seen, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = live.iter().map(|(owner, since)| (*owner, *since)).unzip();
+        let kept = self.kept(viewer, query.owners).await?;
+        let (seen, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = kept.iter().map(|(owner, since)| (*owner, *since)).unzip();
         let (south_west, north_east) = query.bounds.unwrap_or(((-90.0, -180.0), (90.0, 180.0)));
         let rows: Vec<WhereRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {WHERE_COLUMNS} FROM {WHERES}
@@ -410,7 +455,7 @@ impl Geo {
         let rows = self.with_their_things(Some(viewer), rows).await?;
         let wheres = rows
             .into_iter()
-            .filter(|row| row.may_be_had(Some(viewer), &live))
+            .filter(|row| row.may_be_had(Some(viewer), &kept))
             .map(|row| row.shown_to(Some(viewer)))
             .collect();
         Ok(Found { wheres, next })
@@ -419,7 +464,7 @@ impl Geo {
     /// The recaps of these friends that `viewer` may have right now: the
     /// entries that show them exist for the viewer only then.
     pub async fn recaps_seen(&self, viewer: Uuid, owners: &[Uuid]) -> AppResult<Vec<Uuid>> {
-        let (seen, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = self.seen_live(viewer, owners).await?.into_iter().unzip();
+        let (seen, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = self.kept(viewer, owners).await?.into_iter().unzip();
         if seen.is_empty() {
             return Ok(Vec::new());
         }
@@ -464,6 +509,14 @@ impl Geo {
         Ok(along)
     }
 
+    /// Those of these `Where`s that are still there, whoever may have them.
+    pub async fn wheres_left(&self, ids: &[Uuid]) -> AppResult<Vec<Uuid>> {
+        Ok(sqlx::query_scalar("SELECT id FROM geo_wheres WHERE id = ANY($1)")
+            .bind(ids)
+            .fetch_all(&self.core.db)
+            .await?)
+    }
+
     /// Those of `friends` (friends of its owner) who may have this `Where`
     /// right now, for telling them that something happened. The caller has
     /// made sure they may see the thing.
@@ -478,15 +531,14 @@ impl Geo {
             return Ok(friends.to_vec());
         }
         let ctx = self.ctx_of(row.owner_id).await?;
-        let state = self.load_state(row.owner_id).await?;
-        let (pin, now) = (state.as_ref().map(|state| &state.pin), Utc::now());
+        let now = Utc::now();
         let since = graph::friends_since_many(&self.core, row.owner_id, friends).await?;
         Ok(friends
             .iter()
             .copied()
             .filter(|friend| {
                 since.get(friend).is_some_and(|since| row.was_seen_by(*friend, *since))
-                    && visibility::sees_live(&ctx, pin, *friend, now)
+                    && visibility::keeps_past(&ctx, *friend, now)
             })
             .collect())
     }
@@ -494,7 +546,11 @@ impl Geo {
     /// Deletes these `Where`s, with the entries that showed them.
     pub async fn forget_wheres(&self, conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<()> {
         if !ids.is_empty() {
-            sqlx::query("DELETE FROM geo_wheres WHERE id = ANY($1)").bind(ids).execute(conn).await?;
+            let gone: Vec<Gone> = sqlx::query_as(concat!("DELETE FROM geo_wheres WHERE id = ANY($1)", gone!()))
+                .bind(ids)
+                .fetch_all(&mut *conn)
+                .await?;
+            withdrawn(conn, gone).await?;
         }
         Ok(())
     }
@@ -509,15 +565,12 @@ impl Geo {
         from: DateTime<Utc>,
         to: DateTime<Utc>,
     ) -> AppResult<()> {
-        let recaps: Vec<Uuid> = sqlx::query_scalar(
-            "WITH gone AS (
-                 DELETE FROM geo_wheres
-                 WHERE owner_id = $1 AND source = 1
-                   AND ((at >= $2 AND at < $3) OR (route_started_at < $3 AND route_ended_at >= $2))
-                 RETURNING id, recap
-             )
-             SELECT id FROM gone WHERE recap",
-        )
+        let gone: Vec<Gone> = sqlx::query_as(concat!(
+            "DELETE FROM geo_wheres
+             WHERE owner_id = $1 AND source = 1
+               AND ((at >= $2 AND at < $3) OR (route_started_at < $3 AND route_ended_at >= $2))",
+            gone!()
+        ))
         .bind(owner)
         .bind(from)
         .bind(to)
@@ -532,24 +585,26 @@ impl Geo {
         .bind(to)
         .execute(&mut *conn)
         .await?;
-        recaps_deleted(conn, owner, recaps).await
+        withdrawn(conn, gone).await
+    }
+
+    /// Deletes everything of a deleted account.
+    pub(crate) async fn forget_all_wheres(&self, conn: &mut PgConnection, owner: Uuid) -> AppResult<()> {
+        let gone: Vec<Gone> = sqlx::query_as(concat!("DELETE FROM geo_wheres WHERE owner_id = $1", gone!()))
+            .bind(owner)
+            .fetch_all(&mut *conn)
+            .await?;
+        withdrawn(conn, gone).await
     }
 
     /// Deletes the recaps of trips that are about to be deleted.
     pub(crate) async fn forget_recaps(&self, conn: &mut PgConnection, trip_ids: &[Uuid]) -> AppResult<()> {
-        let gone: Vec<(Uuid, Uuid)> =
-            sqlx::query_as("DELETE FROM geo_wheres WHERE recap AND trip_id = ANY($1) RETURNING owner_id, id")
+        let gone: Vec<Gone> =
+            sqlx::query_as(concat!("DELETE FROM geo_wheres WHERE recap AND trip_id = ANY($1)", gone!()))
                 .bind(trip_ids)
                 .fetch_all(&mut *conn)
                 .await?;
-        let mut by_owner: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-        for (owner, id) in gone {
-            by_owner.entry(owner).or_default().push(id);
-        }
-        for (owner, ids) in by_owner {
-            recaps_deleted(&mut *conn, owner, ids).await?;
-        }
-        Ok(())
+        withdrawn(conn, gone).await
     }
 
     /// The person said where they are, or it follows from where they were:
@@ -709,7 +764,7 @@ impl Geo {
         audience: Option<Audience>,
     ) -> AppResult<()> {
         let ongoing: Vec<Ongoing> = sqlx::query_as(
-            "SELECT id, trip_id, at, audience, audience_ids FROM geo_wheres WHERE trip_id = $1 AND ongoing FOR UPDATE",
+            "SELECT id, owner_id, trip_id, at, audience, audience_ids FROM geo_wheres WHERE trip_id = $1 AND ongoing FOR UPDATE",
         )
         .bind(trip.id)
         .fetch_all(&mut *conn)
@@ -758,6 +813,45 @@ impl Geo {
         Ok(())
     }
 
+    /// Who sees `owner` precisely has changed. What is going on along a trip
+    /// becomes a way at its end, which is for those who saw all of it: whoever
+    /// is shut out now will not have it, and loses it at once, as they lose
+    /// the trip. Left to the end ([`Self::add_route`]), it would go or stay by
+    /// whether the owner moved after that.
+    pub(crate) async fn narrow_ongoing(&self, owner: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        let ongoing: Vec<Ongoing> = sqlx::query_as(
+            "SELECT id, owner_id, trip_id, at, audience, audience_ids FROM geo_wheres
+             WHERE owner_id = $1 AND ongoing AND trip_id IS NOT NULL FOR UPDATE",
+        )
+        .bind(owner)
+        .fetch_all(&mut *tx)
+        .await?;
+        if ongoing.is_empty() {
+            return Ok(());
+        }
+        let seen_by = Audience::of(&self.ctx_of(owner).await?, Utc::now());
+        let mut narrowed = Vec::new();
+        for thing in &ongoing {
+            let before = Audience::from_stored(thing.audience, &thing.audience_ids);
+            let audience = before.clone().and(&seen_by);
+            if audience == before {
+                continue;
+            }
+            let (audience, audience_ids) = audience.to_stored();
+            sqlx::query("UPDATE geo_wheres SET audience = $2, audience_ids = $3 WHERE id = $1")
+                .bind(thing.id)
+                .bind(audience)
+                .bind(audience_ids)
+                .execute(&mut *tx)
+                .await?;
+            narrowed.push(thing.id);
+        }
+        withdrawn_from_some(&mut tx, owner, &narrowed).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Gives something that lasted the way its owner went meanwhile. It is
     /// then for those who saw the whole of it.
     async fn add_route(&self, conn: &mut PgConnection, thing: &Ongoing) -> AppResult<()> {
@@ -765,7 +859,9 @@ impl Geo {
         let trail = self.trail(&mut *conn, trip_id, thing.at).await?;
         let private = self.private_places(&mut *conn, trip_id).await?;
         let Some((route, seen_by)) = shared_part(&trail, &private) else { return Ok(()) };
-        let audience = Audience::from_stored(thing.audience, &thing.audience_ids).and(&seen_by);
+        let before = Audience::from_stored(thing.audience, &thing.audience_ids);
+        let audience = before.clone().and(&seen_by);
+        let narrowed = audience != before;
         let (audience, audience_ids) = audience.to_stored();
         let (south, west, north, east) = extent(route.points[0], Some(&route));
         sqlx::query(
@@ -784,8 +880,11 @@ impl Geo {
         .bind(east)
         .bind(audience)
         .bind(audience_ids)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+        if narrowed {
+            withdrawn_from_some(conn, thing.owner_id, &[thing.id]).await?;
+        }
         Ok(())
     }
 }
@@ -794,19 +893,48 @@ impl Geo {
 #[derive(sqlx::FromRow)]
 struct Ongoing {
     id: Uuid,
+    owner_id: Uuid,
     trip_id: Option<Uuid>,
     at: DateTime<Utc>,
     audience: i16,
     audience_ids: Vec<Uuid>,
 }
 
-/// Says that recaps are gone, so their entries go too.
-async fn recaps_deleted(conn: &mut PgConnection, owner_id: Uuid, where_ids: Vec<Uuid>) -> AppResult<()> {
-    if where_ids.is_empty() {
-        return Ok(());
+/// A deleted `Where`. Every statement that deletes from `geo_wheres` returns
+/// these ([`gone!`]) for [`withdrawn`], on the same transaction.
+#[derive(sqlx::FromRow)]
+struct Gone {
+    id: Uuid,
+    owner_id: Uuid,
+    recap: bool,
+}
+
+/// `Where`s were deleted: maps that show them are told, and the entries that
+/// are nothing without them (recaps) go too.
+async fn withdrawn(conn: &mut PgConnection, gone: Vec<Gone>) -> AppResult<()> {
+    let mut by_owner: HashMap<Uuid, Vec<Gone>> = HashMap::new();
+    for row in gone {
+        by_owner.entry(row.owner_id).or_default().push(row);
     }
-    let deleted = RecapDeleted { owner_id, where_ids };
-    events::emit(conn, RECAP_DELETED, Key::of("user", owner_id), None, &deleted).await
+    for (owner_id, gone) in by_owner {
+        let ids: Vec<Uuid> = gone.iter().map(|row| row.id).collect();
+        withdrawn_from_some(&mut *conn, owner_id, &ids).await?;
+        let recaps: Vec<Uuid> = gone.iter().filter(|row| row.recap).map(|row| row.id).collect();
+        if !recaps.is_empty() {
+            let deleted = RecapDeleted { owner_id, where_ids: recaps };
+            events::emit(&mut *conn, RECAP_DELETED, Key::of("user", owner_id), None, &deleted).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Some people may not have these any more (deleted ones: nobody may).
+async fn withdrawn_from_some(conn: &mut PgConnection, owner_id: Uuid, where_ids: &[Uuid]) -> AppResult<()> {
+    for ids in where_ids.chunks(MAX_WITHDRAWN) {
+        let withdrawn = WhereWithdrawn { owner_id, where_ids: ids.to_vec() };
+        events::emit(&mut *conn, WHERE_WITHDRAWN, Key::of("user", owner_id), None, &withdrawn).await?;
+    }
+    Ok(())
 }
 
 #[async_trait]
@@ -817,11 +945,13 @@ impl Whereabouts for Geo {
         if now - acted_at > geoindex::LIVE_WINDOW {
             return Ok(None);
         }
+        // The position before the rules: whoever these let see it saw it then.
+        // The other way round a freeze and a step in between would show it.
+        let Some(state) = self.load_state(owner).await? else { return Ok(None) };
         let ctx = self.ctx_of(owner).await?;
         if !ctx.active || !ctx.privacy.share_posts_on_map {
             return Ok(None);
         }
-        let Some(state) = self.load_state(owner).await? else { return Ok(None) };
         if state.mocked || !visibility::is_live(&state.pin, now) {
             return Ok(None);
         }
@@ -876,7 +1006,7 @@ impl Whereabouts for Geo {
         let over: Vec<Ongoing> = sqlx::query_as(
             "UPDATE geo_wheres SET ongoing = false
              WHERE owner_id = $1 AND subject_type = $2 AND subject_id = $3 AND ongoing
-             RETURNING id, trip_id, at, audience, audience_ids",
+             RETURNING id, owner_id, trip_id, at, audience, audience_ids",
         )
         .bind(owner)
         .bind(subject.0)
@@ -891,12 +1021,13 @@ impl Whereabouts for Geo {
     }
 
     async fn forget(&self, conn: &mut PgConnection, subject: SubjectKey) -> AppResult<()> {
-        sqlx::query("DELETE FROM geo_wheres WHERE subject_type = $1 AND subject_id = $2")
-            .bind(subject.0)
-            .bind(subject.1)
-            .execute(conn)
-            .await?;
-        Ok(())
+        let gone: Vec<Gone> =
+            sqlx::query_as(concat!("DELETE FROM geo_wheres WHERE subject_type = $1 AND subject_id = $2", gone!()))
+                .bind(subject.0)
+                .bind(subject.1)
+                .fetch_all(&mut *conn)
+                .await?;
+        withdrawn(conn, gone).await
     }
 
     async fn of_subjects(
@@ -936,20 +1067,17 @@ impl WhereService for Geo {
                 None => bail!(invalid, "MISSING_TARGET", "say whose place to remove: a where_id or a subject"),
             };
             let mut tx = self.core.db.begin().await?;
-            let recaps: Vec<Uuid> = sqlx::query_scalar(
-                "WITH gone AS (
-                     DELETE FROM geo_wheres
-                     WHERE owner_id = $1 AND (id = $2 OR (subject_type = $3 AND subject_id = $4)) RETURNING id, recap
-                 )
-                 SELECT id FROM gone WHERE recap",
-            )
+            let gone: Vec<Gone> = sqlx::query_as(concat!(
+                "DELETE FROM geo_wheres WHERE owner_id = $1 AND (id = $2 OR (subject_type = $3 AND subject_id = $4))",
+                gone!()
+            ))
             .bind(user_id)
             .bind(where_id)
             .bind(subject.map(|(subject_type, _)| subject_type))
             .bind(subject.map(|(_, id)| id))
             .fetch_all(&mut *tx)
             .await?;
-            recaps_deleted(&mut tx, user_id, recaps).await?;
+            withdrawn(&mut tx, gone).await?;
             tx.commit().await?;
             ok(RemoveWhereResponse::default())
         })

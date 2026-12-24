@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{ids::Ref, prelude::*};
+use tokuly_core::{events as core_events, ids::Ref, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::{
     common::{SubjectType, Visibility},
@@ -14,7 +14,9 @@ use tokuly_proto::{
 use crate::{
     Video,
     access::{self, Viewer, watchable},
-    analytics, channels, games, party, replace,
+    analytics, channels,
+    events::VIDEO_RESTRICTED,
+    games, party, replace,
     subtitles::{self, SubtitleEdit},
     validate,
     videos::{self, NewVideo, VideoRow, video_columns},
@@ -234,6 +236,11 @@ impl VideoService for Video {
             let row = videos::after_visible_change_in(core, &mut tx, video.is_public(), row, false).await?;
             if let Some((_, _, planned)) = &audience {
                 videos::announce_visibility_in(&mut tx, &video, &row, planned).await?;
+            }
+            if row.is_published() && row.age_restricted && !video.age_restricted {
+                let restricted = row.event(false);
+                core_events::emit(&mut *tx, VIDEO_RESTRICTED, Key::of("video", row.id), Some(user_id), &restricted)
+                    .await?;
             }
             tx.commit().await?;
             // Parties end when some of their members may no longer watch.

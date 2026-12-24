@@ -25,7 +25,8 @@
 //! - One module per feature with its RPC handlers: `location_svc`,
 //!   `place_svc` (+ `places`), `history_svc` (+ `history`, `visits`),
 //!   `footprints` (+ `regions`), `trips`, `safety`, plus `ghost`, `shares`
-//!   and `gatherings`.
+//!   and `gatherings`; `holders` remembers what of someone's happenings is on
+//!   whose map, and takes it off again.
 //! - `consumers` reacts to other domains' events, `workers` runs the
 //!   background loops, `hooks` plugs into profiles, subjects and exports.
 //!
@@ -60,6 +61,7 @@ pub mod geocode;
 mod ghost;
 mod history;
 mod history_svc;
+pub mod holders;
 mod hooks;
 pub mod import;
 mod import_svc;

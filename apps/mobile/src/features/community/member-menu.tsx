@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community, fromDate } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import {
   BAN_DEFAULT,
   BAN_LENGTHS,
@@ -217,16 +218,16 @@ export function MemberMenu({
             icon: <User size={20} color={colors.ink} />,
             onPress: () => router.push(`/u/${user.handle}`),
           },
-          ...(me?.user?.id === userId
-            ? []
-            : [
+          ...(messageTo(user, member.reach, "app")
+            ? [
                 {
                   key: "message",
                   label: t("members.message"),
                   icon: <MessageCircle size={20} color={colors.ink} />,
                   onPress: () => void messageFriend(userId),
                 },
-              ]),
+              ]
+            : []),
           ...offered.map(entry),
         ]}
       />

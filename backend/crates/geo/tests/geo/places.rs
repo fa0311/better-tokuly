@@ -312,8 +312,8 @@ async fn place_cards_follow_visibility_and_name_only_friends_the_viewer_may_see(
     // A stranger learns nothing about visits by people they do not know: no names and no numbers.
     let strangers = card(&ctx, &stranger, &public.id).await.unwrap();
     assert_eq!((strangers.total_visit_count, strangers.regulars.len(), strangers.friends_visited.len()), (0, 0, 0));
-    // Under ghost mode what Aoi saw of Ren stays as it was; what Ren does from then on never shows.
-    ctx.ghost(&ren, &[&aoi], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    // Under a freeze what Aoi saw of Ren stays as it was; what Ren does from then on never shows.
+    ctx.ghost(&ren, &[&aoi], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
     for _ in 0..2 {
         check_in(&ctx, &ren, CheckInRequest { r#where: Some(Where::PlaceId(public.id.clone())), ..Default::default() })
             .await
@@ -322,7 +322,11 @@ async fn place_cards_follow_visibility_and_name_only_friends_the_viewer_may_see(
     let owners = card(&ctx, &aoi, &public.id).await.unwrap();
     assert_eq!((owners.total_visit_count, owners.regulars[0].visit_count), (3, 3));
     assert_eq!(card(&ctx, &ren, &public.id).await.unwrap().total_visit_count, 5, "Ren's own count is his own");
-    // ...also after the rule is lifted: those visits were not for Aoi.
+    // Blurred, there is no pin of Ren's at any place.
+    ctx.ghost(&ren, &[&aoi], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    let owners = card(&ctx, &aoi, &public.id).await.unwrap();
+    assert_eq!((owners.total_visit_count, owners.friends_visited.len()), (0, 0));
+    // After the rule is lifted Aoi has what they saw, and not those later visits.
     ctx.ghost(&ren, &[&aoi], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
     assert_eq!(card(&ctx, &aoi, &public.id).await.unwrap().total_visit_count, 3);
 }
@@ -668,7 +672,12 @@ async fn a_check_in_tells_friends_who_see_the_pin() {
     assert_eq!(activity[1].data["audience"], "private");
     ctx.deliver_activity(aoi.id).await;
     assert_eq!(ctx.happenings(&aoi).await.len(), 2);
-    assert!(ctx.happenings(&mio).await.is_empty(), "nor is it on their map");
+    let seen = ctx.happenings(&mio).await;
+    assert_eq!(seen.len(), 1, "nor is it on their map, which keeps the one from before");
+    assert_eq!(
+        seen[0].activity.as_option().unwrap().id,
+        ctx.happenings(&aoi).await[1].activity.as_option().unwrap().id
+    );
     assert!(pushes(&mut mios, QUIET).await.iter().all(|push| !matches!(push, Push::Visit(_))));
 }
 

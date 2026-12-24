@@ -25,7 +25,10 @@ use tokuly_core::{
     livekit::{CreateRoomOptions, REJECTED, proto},
     outbound::CallSignal,
 };
-use tokuly_proto::chat::{chat_event::Event as Push, *};
+use tokuly_proto::{
+    chat::{chat_event::Event as Push, *},
+    identity::Audience,
+};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
@@ -1054,4 +1057,60 @@ async fn an_erased_account_leaves_no_trace_in_the_calls_of_a_group() {
     // Delivered again (at-least-once): nothing changes.
     ctx.chat.handle_event(&deleted).await.unwrap();
     assert_eq!(get_call(&ctx, &owner, &live).await.state, CallState::CALL_STATE_ACTIVE);
+}
+
+/// The list says of each call whether another may be started there, which is
+/// what `StartCall` then does.
+#[tokio::test]
+async fn the_history_offers_a_call_where_one_may_start() {
+    let ctx = start_with(livekit_config()).await;
+    let me = ctx.app.user("me").await;
+    let mut people = Vec::new();
+    for name in ["open", "refuses", "blocks", "left"] {
+        let other = ctx.app.user(name).await;
+        ctx.befriend(&me, &other).await;
+        people.push(other);
+    }
+    let [open, refuses, blocks, left] = &people[..] else { unreachable!() };
+    let mut places = Vec::new();
+    for other in [open, refuses, blocks] {
+        places.push(ctx.direct(&me, other).await.id);
+    }
+    places.push(ctx.group(&me, "みんな", &[open]).await.id);
+    places.push(ctx.group(left, "だれか", &[&me]).await.id);
+    for place in &places {
+        let started = start_call(&ctx, &me, place, false).await;
+        leave(&ctx, &me, &started.call.id).await;
+    }
+    ctx.set_privacy(refuses, |privacy| privacy.calls_from = Some(Audience::AUDIENCE_NOBODY.into())).await;
+    ctx.block(blocks, &me).await;
+    let leaving = LeaveConversationRequest { conversation_id: places[4].clone(), ..Default::default() };
+    let _: serde_json::Value =
+        ctx.call("Conversation", "LeaveConversation", &me, &leaving).await.expect("leave the group");
+
+    let history: ListCallsResponse = ctx.call("Call", "ListCalls", &me, &ListCallsRequest::default()).await.unwrap();
+    let offered = |place: &String| {
+        history.calls.iter().find(|call| call.conversation_id == *place).map(|call| call.can_call_again)
+    };
+    assert_eq!(
+        places.iter().map(offered).collect::<Vec<_>>(),
+        [
+            Some(true),
+            // A setting and a block read the same.
+            Some(false),
+            Some(false),
+            Some(true),
+            Some(false),
+        ]
+    );
+    for (place, may) in places.iter().zip([true, false, false, true, false]) {
+        let started: Result<StartCallResponse, _> =
+            ctx.call("Call", "StartCall", &me, &start_request(place, false)).await;
+        assert_eq!(started.is_ok(), may);
+        if let Ok(started) = started {
+            leave(&ctx, &me, &started.call.id).await;
+        }
+    }
+    // One call by itself does not say.
+    assert!(!get_call(&ctx, &me, &history.calls[0].id).await.can_call_again);
 }

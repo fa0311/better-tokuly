@@ -137,8 +137,8 @@ test("a tie's button keeps its size and moves nothing beside it", async ({ page,
   await follow.click();
   await expect(follow).toHaveAttribute("data-relation", "active");
   await expect(follow).toBeEnabled();
-  // The pointer is off it: a hovered button is lifted by a pixel.
+  // The pointer is off it: a hovered button is lifted by a pixel, and takes a moment to come down.
   await page.mouse.move(0, 0);
   await page.waitForTimeout(300);
-  expect(await places(page, row)).toEqual(before);
+  await expect.poll(() => places(page, row)).toEqual(before);
 });

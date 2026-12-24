@@ -51,7 +51,7 @@ impl StreakService for Quest {
             let today = clock::local_date(now(), self.caller_zone(user_id).await?);
             self.finish_restores(user_id).await;
             ok(GetStreakResponse {
-                streak: self.streak_between(user_id, friend).await?.into(),
+                streak: self.streak_for(user_id, friend).await?.into(),
                 restore: self.restore_offer(user_id, today).await?.into(),
                 ..Default::default()
             })

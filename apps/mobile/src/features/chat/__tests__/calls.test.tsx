@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create, fromDate } from "@tokuly/api";
+import { chatKeys } from "@tokuly/core/chat";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { answerConfirm, pendingConfirms } from "#/components/confirm";
 import { currentAccount } from "#/features/session/account";
@@ -128,6 +129,7 @@ function account() {
         conversationId: "c1",
         startedBy: user("friend"),
         state: chat.CallState.ENDED,
+        canCallAgain: true,
         participants: [
           { user: user("friend"), state: chat.CallParticipantState.LEFT },
           { user: user("me"), state: chat.CallParticipantState.MISSED },
@@ -138,6 +140,7 @@ function account() {
         conversationId: "c1",
         video: true,
         state: chat.CallState.ENDED,
+        canCallAgain: true,
         startedBy: user("me"),
         durationSeconds: 75,
         participants: [
@@ -440,6 +443,7 @@ describe("calls", () => {
           last
           group={false}
           canCall
+          canCallAgain
           onLongPress={() => {}}
           onReact={() => {}}
           onUnsent={() => {}}
@@ -451,5 +455,53 @@ describe("calls", () => {
     await act(() => fireEvent.press(screen.getByTestId("call-again")));
     await waitFor(() => expect(me.calls).toContain("startCall:c1:false"));
     await act(() => callEnded("call-1"));
+  });
+  it("offers no call where the other takes none, in the list and in the timeline", async () => {
+    const queryClient = testQueryClient();
+    const ended = {
+      state: chat.CallState.ENDED,
+      endReason: chat.CallEndReason.COMPLETED,
+      video: false,
+    };
+    const message = create(chat.MessageSchema, {
+      id: "message-call",
+      conversationId: "c1",
+      kind: chat.MessageKind.CALL,
+      call: { callId: "call-9", startedById: "friend", ...ended },
+    });
+    const me = account();
+    signIn(me);
+    const { rerender } = await render(
+      <QueryClientProvider client={queryClient}>
+        <MessageBubble
+          message={message}
+          myId="me"
+          first
+          last
+          group={false}
+          canCall
+          onLongPress={() => {}}
+          onReact={() => {}}
+          onUnsent={() => {}}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId("call-message")).toBeOnTheScreen();
+    expect(screen.queryByTestId("call-again")).toBeNull();
+    // The list says it of each call; without it there is no button.
+    queryClient.setQueryData(chatKeys.calls(false), {
+      pages: [
+        { calls: [create(chat.CallSchema, { id: "old-3", conversationId: "c1", ...ended })] },
+      ],
+      pageParams: [""],
+    });
+    queryClient.setQueryDefaults(chatKeys.calls(false), { staleTime: Number.POSITIVE_INFINITY });
+    await rerender(
+      <QueryClientProvider client={queryClient}>
+        <CallHistoryScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByTestId("call-row")).toBeOnTheScreen();
+    expect(screen.queryByTestId("call-back")).toBeNull();
   });
 });

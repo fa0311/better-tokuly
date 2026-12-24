@@ -854,6 +854,9 @@ message FindCommonFreePeriodsResponse {
   // Asked-for people who could not be compared: not friends, or their
   // timetable is not shared with the caller.
   repeated string not_shared_user_ids = 2;
+  // Whether the caller may message and call each of the `free_friends` above,
+  // by user ID.
+  map<string, tokuly.common.v1.PersonReach> reach = 3;
 }
 
 // ───────────────────────────── Study sessions ─────────────────────────────

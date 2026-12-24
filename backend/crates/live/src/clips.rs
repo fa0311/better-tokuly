@@ -571,6 +571,18 @@ pub async fn closed_to(core: &Core, viewer: &Viewer, clip_ids: &[Uuid]) -> AppRe
     Ok(closed)
 }
 
+/// The clips cut from this source: a video, a stream, or (`SUBJECT_TYPE_USER`)
+/// any footage of that account's.
+pub async fn cut_from(core: &Core, source_type: SubjectType, source_id: Uuid) -> AppResult<Vec<Uuid>> {
+    let query = match source_type {
+        SubjectType::SUBJECT_TYPE_VIDEO => "SELECT id FROM live_clips WHERE video_id = $1",
+        SubjectType::SUBJECT_TYPE_LIVE_STREAM => "SELECT id FROM live_clips WHERE stream_id = $1",
+        SubjectType::SUBJECT_TYPE_USER => "SELECT id FROM live_clips WHERE owner_id = $1",
+        _ => return Ok(Vec::new()),
+    };
+    Ok(sqlx::query_scalar(query).bind(source_id).fetch_all(&core.db).await?)
+}
+
 /// Whom something posted from a clip reaches right now ([`reach_now`]).
 #[derive(Debug, Clone, Default)]
 pub struct ClipReach {

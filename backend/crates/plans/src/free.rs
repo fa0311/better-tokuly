@@ -440,12 +440,14 @@ impl Plans {
                 .await?
                 .into_iter()
                 .collect();
+        let mut reach = self.identity.reach_of(viewer, &owners).await?;
         let now = now();
         Ok(rows
             .iter()
             .map(|row| {
                 let mut status = row.to_proto(tokuly_identity::users::pick(&summaries, row.user_id), now);
                 status.answered_by_me = answered.contains(&row.id);
+                status.reach = reach.remove(&row.user_id).into();
                 status
             })
             .collect())
@@ -601,12 +603,14 @@ impl Plans {
         let info = page.finish(&mut rows, |row| (row.created_at, row.user_id));
         let users: Vec<Uuid> = rows.iter().map(|row| row.user_id).collect();
         let summaries = tokuly_identity::summaries(core, &users).await?;
+        let mut reach = self.identity.reach_of(owner, &users).await?;
         let answers = rows
             .into_iter()
             .map(|row| FreeAnswer {
                 user: tokuly_identity::users::pick(&summaries, row.user_id).into(),
                 message: row.message,
                 created_at: ts(row.created_at),
+                reach: reach.remove(&row.user_id).into(),
                 ..Default::default()
             })
             .collect();

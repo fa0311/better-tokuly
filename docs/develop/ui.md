@@ -138,8 +138,10 @@ profile and their conversation alike, and never asks again who is meant.
   there from the start, and nothing says why. What is refused for now (too far, not visible) keeps its place,
   dimmed, and says why when it is pressed. A slot never comes or goes while the thing is on screen.
 - **Whether somebody takes messages or calls is the server's answer** (`PersonReach`, beside the person in a
-  profile, a friend list, a search and a direct conversation), and a no has no reason beside it: a setting, an
-  age and a block must look the same.
+  profile, a friend list, a search, a direct conversation, a member list, who is free, streaks and shared free
+  periods), and a no has no reason beside it: a setting, an age and a block must look the same. Where a person is
+  only named inside something else, `messageTo` there says whether they can be written to, by that answer alone; a
+  picker of people to write to leaves out who cannot be. Calling again is `callAgain`.
 - **A person is the same everywhere.** Their card on the map, their profile, the head of a conversation with
   them and their row in a list ask one hook, `useFriendActions` of `features/friends/actions` in either app: it gives
   the slots, what each does with this person filled in, and the dialogs or sheets they open. A surface with a

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { router } from "expo-router";
 import { ChevronRight, UsersRound } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -48,11 +49,14 @@ export function NewChatScreen() {
   const direct = useOpenDirect((id) => router.replace({ pathname: "/chat/[id]", params: { id } }));
   const friends = useFriends(query);
   const people = usePeople(query);
-  const friendUsers = (friends.data?.friends ?? []).flatMap((friend) =>
-    friend.user ? [friend] : [],
-  );
-  const others = (people.data?.results ?? []).flatMap(({ user }) =>
-    user && user.id !== myId && !friendUsers.some((friend) => friend.user?.id === user.id)
+  const friendsFound = friends.data?.friends ?? [];
+  // Who takes no message from the viewer is not somebody to start a chat with.
+  const friendUsers = friendsFound.filter(({ user, reach }) => messageTo(user, reach, "app"));
+  const others = (people.data?.results ?? []).flatMap(({ user, reach }) =>
+    user &&
+    user.id !== myId &&
+    messageTo(user, reach, "app") &&
+    !friendUsers.some((friend) => friend.user?.id === user.id)
       ? [user]
       : [],
   );
@@ -110,13 +114,17 @@ export function NewChatScreen() {
               {friendUsers.map((friend) => row(friend.user, friend.online, friend.nickname))}
               {others.length > 0 && <Heading>{t("new.others")}</Heading>}
               {others.map((user) => row(user))}
-              {friendUsers.length === 0 && others.length === 0 && !people.isFetching && (
-                <EmptyState
-                  emoji={query ? "🔍" : "🫶"}
-                  title={t(query ? "new.noMatch" : "new.noFriends")}
-                  body={t(query ? "new.noMatchBody" : "new.noFriendsBody")}
-                />
-              )}
+              {/* With friends of whom none takes messages, "no friends yet" would be wrong. */}
+              {friendUsers.length === 0 &&
+                others.length === 0 &&
+                !people.isFetching &&
+                (query || friendsFound.length === 0) && (
+                  <EmptyState
+                    emoji={query ? "🔍" : "🫶"}
+                    title={t(query ? "new.noMatch" : "new.noFriends")}
+                    body={t(query ? "new.noMatchBody" : "new.noFriendsBody")}
+                  />
+                )}
             </>
           )}
         </ScrollView>

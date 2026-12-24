@@ -213,7 +213,7 @@ impl Domains {
     }
 
     /// Every RPC service of every domain on one Connect router.
-    fn connect_router(&self) -> connectrpc::Router {
+    pub(crate) fn connect_router(&self) -> connectrpc::Router {
         let mut router = connectrpc::Router::new();
         router = self.identity.register(router);
         router = self.media.register(router);
@@ -573,7 +573,7 @@ pub async fn serve_api(core: Core, domains: Domains, api: ApiConfig) -> anyhow::
 
 #[cfg(test)]
 mod tests {
-    use clap::{CommandFactory as _, FromArgMatches as _, Parser};
+    use clap::{CommandFactory as _, FromArgMatches as _, Parser as _};
     use tokuly_media::link_preview::image_proxy::{Kind, proxy_url};
     use tokuly_proto::{
         geo::{LocationSample, ReportLocationsRequest, ReportLocationsResponse},
@@ -583,17 +583,7 @@ mod tests {
     use tower::ServiceExt as _;
 
     use super::*;
-
-    #[derive(Parser)]
-    struct Settings {
-        #[command(flatten)]
-        domains: DomainConfigs,
-    }
-
-    const MIGRATIONS: &[&str] = &[
-        "0001", "0100", "0200", "0300", "0400", "0500", "0600", "0700", "0800", "0900", "1000", "1100", "1200", "1300",
-        "1400", "1500", "1600", "1700", "1800", "1900", "2000", "2100", "2200", "2300", "2400",
-    ];
+    use crate::testing::{MIGRATIONS, Settings};
 
     /// Every request is measured; the route is named only for routes and RPCs
     /// the server has, so a scan of random paths adds no series, and a made-up

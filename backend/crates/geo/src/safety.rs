@@ -19,6 +19,7 @@ use tokuly_social::graph;
 use crate::{
     Geo,
     ctx::{AlertCtx, OwnerCtx},
+    fanout::PinNews,
     geocode::Gazetteer,
     math, places,
     state::Pin,
@@ -395,7 +396,7 @@ impl Geo {
         // The people alerted go back under the sender's ghost rules, from what they last saw.
         self.settle_after_sos(row.user_id, &row.notify_user_ids).await?;
         self.broadcast_sos(&row).await?;
-        self.sight_changed(row.user_id).await?;
+        self.sight_changed(row.user_id, PinNews::Still).await?;
         Ok(true)
     }
 

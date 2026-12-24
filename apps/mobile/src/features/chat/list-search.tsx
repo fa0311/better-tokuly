@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import {
   canSearchAll,
   conversationHits,
@@ -69,8 +70,10 @@ export function useListSearch(query: string, shown: chat.Conversation[]) {
     const people = new Set(
       shown.flatMap((each) => (isGroup(each) ? [] : each.members.map((member) => member.id))),
     );
-    const matches = (friends.data?.friends ?? []).flatMap(({ user, online, nickname }) =>
-      user && !people.has(user.id) ? [{ type: "friend" as const, user, online, nickname }] : [],
+    const matches = (friends.data?.friends ?? []).flatMap(({ user, reach, online, nickname }) =>
+      user && !people.has(user.id) && messageTo(user, reach, "app")
+        ? [{ type: "friend" as const, user, online, nickname }]
+        : [],
     );
     if (matches.length > 0) items.push({ type: "heading", of: "friends" }, ...matches);
     const found = searchable && !reading ? conversationHits(messages.data?.pages) : [];

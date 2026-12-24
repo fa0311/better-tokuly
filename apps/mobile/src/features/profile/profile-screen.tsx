@@ -116,7 +116,7 @@ function PersonProfile({
   ) : blocked ? null : main ? (
     <ActionMain slot={main} runs={person.runs} />
   ) : (
-    <FriendButton user={user} relationship={profile.relationship} block />
+    <FriendButton user={user} relationship={profile.relationship} reach={profile.reach} block />
   );
 
   const friendsSince = toDate(profile.friendsSince);

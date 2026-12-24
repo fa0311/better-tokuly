@@ -582,6 +582,10 @@ impl ClipDirectory for ClipsForShorts {
         tokuly_live::clips::closed_to(&self.core, viewer, clip_ids).await
     }
 
+    async fn cut_from(&self, source_type: SubjectType, source_id: Uuid) -> AppResult<Vec<Uuid>> {
+        tokuly_live::clips::cut_from(&self.core, source_type, source_id).await
+    }
+
     async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
         let tokuly_live::clips::ClipReach { only, hidden, adults_only } =
             tokuly_live::clips::reach_now(&self.core, clip_id).await?;

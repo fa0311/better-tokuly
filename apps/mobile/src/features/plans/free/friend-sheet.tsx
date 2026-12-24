@@ -1,4 +1,5 @@
 import type { plans } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { draftFromFreeStatus, freeExpiry, freeWhen, type PlanDraft } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { CalendarPlus, MapPin, MessageCircle } from "lucide-react-native";
@@ -111,20 +112,22 @@ export function FreeFriendSheet({
           )}
         </View>
         <View className="flex-row gap-2">
-          <View className="flex-1">
-            <Button
-              testID="free-chat"
-              variant="secondary"
-              block
-              icon={<MessageCircle size={16} color={colors.ink} />}
-              onPress={() => {
-                onClose();
-                void messageFriend(user.id);
-              }}
-            >
-              {t("free.friend.chat")}
-            </Button>
-          </View>
+          {messageTo(user, status.reach, "app") && (
+            <View className="flex-1">
+              <Button
+                testID="free-chat"
+                variant="secondary"
+                block
+                icon={<MessageCircle size={16} color={colors.ink} />}
+                onPress={() => {
+                  onClose();
+                  void messageFriend(user.id);
+                }}
+              >
+                {t("free.friend.chat")}
+              </Button>
+            </View>
+          )}
           <View className="flex-1">
             <Button
               testID="free-make-plan"

@@ -31,6 +31,7 @@
 //!   deletion and data export.
 //! - [`withdrawals`]: entries about content that was deleted, narrowed or
 //!   expired since they were stored.
+//! - [`gone`]: telling open maps what is not theirs to show any more.
 use std::{ops::Deref, sync::Arc, time::Duration};
 
 use tokuly_core::prelude::*;
@@ -43,6 +44,7 @@ mod activity_svc;
 mod cards;
 pub mod config;
 pub mod events;
+pub mod gone;
 mod happenings;
 mod home_svc;
 pub mod kinds;

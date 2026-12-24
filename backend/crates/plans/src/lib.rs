@@ -63,6 +63,7 @@ pub use maintenance::WorkDone;
 
 pub struct PlansInner {
     pub core: Core,
+    pub identity: Identity,
     pub cfg: PlansConfig,
 }
 
@@ -88,7 +89,7 @@ impl Plans {
     /// are asked of `tokuly_social::graph`.
     pub fn new(core: Core, identity: Identity, cfg: PlansConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
-        let plans = Self(Arc::new(PlansInner { core: core.clone(), cfg }));
+        let plans = Self(Arc::new(PlansInner { core: core.clone(), identity: identity.clone(), cfg }));
         identity.add_profile_extension(Arc::new(plans.clone()));
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLAN, Arc::new(plans.clone()));
         core.exporters.register(Arc::new(maintenance::PlansExporter::new(core.clone())));

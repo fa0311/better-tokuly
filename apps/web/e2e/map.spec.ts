@@ -598,8 +598,12 @@ test("a friend's card starts a plan with them, says why something waits, and hol
   await tiles.getByRole("button", { name: "もっと見る" }).click();
   await expect(page.getByRole("menuitem", { name: "リンクをコピー" })).toBeVisible();
   await page.getByRole("menuitem", { name: "通報する" }).click();
-  await expect(page.getByRole("dialog").getByText(`@${aoi.handle}`)).toBeVisible();
+  const report = page.getByRole("dialog", { name: "通報する" });
+  await expect(report.getByText(`@${aoi.handle}`)).toBeVisible();
+  // Until it has the focus, Escape is still the card's under it.
+  await expect(report.and(page.locator(":focus-within"))).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(report).toHaveCount(0);
 
   await tiles.getByRole("link", { name: "予定をつくる" }).click();
   await expect(page).toHaveURL(/\/plans\/new\?invite=/);

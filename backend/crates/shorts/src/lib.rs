@@ -40,6 +40,7 @@ use parking_lot::RwLock;
 use tokuly_core::{Core, prelude::*};
 use tokuly_identity::Identity;
 use tokuly_media::Ffmpeg;
+use tokuly_proto::common::SubjectType;
 
 pub mod access;
 pub mod analytics;
@@ -102,6 +103,10 @@ pub trait ClipDirectory: Send + Sync + 'static {
     /// their own channel only whether they are closed counts: they choose the
     /// audience of what they post.
     async fn closed_to(&self, viewer: &access::Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>>;
+
+    /// The clips cut from this source: a video, a stream, or
+    /// (`SUBJECT_TYPE_USER`) any footage of that account's.
+    async fn cut_from(&self, source_type: SubjectType, source_id: Uuid) -> AppResult<Vec<Uuid>>;
 
     /// [`Self::closed_to`] and [`Self::withheld`] the other way round, for
     /// telling people about a short: whom the clip reaches right now.
