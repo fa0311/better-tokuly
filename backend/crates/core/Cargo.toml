@@ -83,5 +83,6 @@ strsim.workspace = true
 csscolorparser.workspace = true
 
 [dev-dependencies]
+tokuly-unify.workspace = true
 # The realtime tests publish and read back real event messages.
 tokuly-proto = { workspace = true, features = ["notify", "wallet"] }

@@ -1,5 +1,5 @@
 //! Integration tests of the moments domain against the dev infrastructure
-//! (one test binary, so the modules share a database; see `common`).
+//! (one test binary, each module with a database of its own; see `common`).
 //!
 //! Prompts are sent by calling the job's handler (`Moments::send_prompt`)
 //! and events are fed through `Moments::handle_event`, as the workers would.
@@ -8,5 +8,6 @@ mod days;
 mod lifecycle;
 mod posting;
 mod reactions;
+mod staff;
 mod viewing;
 mod vlogs;

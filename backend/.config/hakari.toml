@@ -1,0 +1,6 @@
+# Written into crates/unify/Cargo.toml by `cargo hakari generate` (backend/README.md, "Dependencies in
+# tests and checks").
+hakari-package = "tokuly-unify"
+dep-format-version = "4"
+resolver = "3"
+platforms = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin"]

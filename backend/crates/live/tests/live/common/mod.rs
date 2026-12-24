@@ -1,6 +1,6 @@
 //! Shared fixtures for the live integration tests.
 //!
-//! Every test starts its own app ([`start`]) against the test binary's
+//! Every test starts its own app ([`start`]) against its module's
 //! database and creates its own users, channels and streams. Friends,
 //! blocks, channels, subscriptions and stamps are set up through the owning
 //! domains' own RPCs, the way clients do it. Lists that are global ("live

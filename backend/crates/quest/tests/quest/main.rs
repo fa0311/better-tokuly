@@ -10,6 +10,7 @@ mod common;
 mod concurrency;
 mod farming;
 mod lifecycle;
+mod live_rules;
 mod missions;
 mod privacy;
 mod streaks;

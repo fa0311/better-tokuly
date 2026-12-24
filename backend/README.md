@@ -101,12 +101,26 @@ cargo run -p tokuly-server -- all     # migrations + API + realtime gateway + wo
 
 `buf` must be on `PATH`: every package crate's build runs `buf build`.
 
+## Dependencies in tests and checks
+
+`crates/unify` depends on the third-party crates with every feature any crate of the workspace turns on, and
+the testkit depends on it. Without it `cargo test -p` of two crates resolves two sets of features and compiles
+serde, tokio, sqlx and what builds on them twice, on every machine and in the shared cache. It is a development
+dependency only: the server is built without it. After changing a dependency or its features, from
+`backend/crates/unify` (`cargo install cargo-hakari --locked` once):
+
+```sh
+cargo hakari generate
+```
+
+Left out, nothing breaks; builds are shared less. `.config/hakari.toml` holds its settings.
+
 ## Testing
 
 ```sh
 cargo test -p tokuly-<domain>         # needs the infrastructure and the env above
 tools/ci/domain-boundaries.py         # the domain table against Cargo.toml and SQL (repo root)
-tools/ci/test-modules.sh              # every test file is a module of its crate's test binary (repo root)
+tools/ci/test-modules.sh              # every test file is a module of its crate's one test program (repo root)
 buf lint                              # repo root
 ```
 

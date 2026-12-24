@@ -1,6 +1,6 @@
 //! Shared fixtures for the stamp integration tests.
 //!
-//! Every test starts its own app ([`start`]) against the test binary's
+//! Every test starts its own app ([`start`]) against its module's
 //! database, creates its own users, and — because store shelves are global —
 //! tags its packs with a tag nobody else uses ([`unique`]).
 #![allow(dead_code)]

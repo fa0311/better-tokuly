@@ -1,12 +1,19 @@
 //! The integration tests of `tokuly-media` as one test binary. Each module has an environment of its own (database,
-//! streams, buckets, indexes); a file that needs the whole process to itself stays next to this directory and says why.
+//! streams, buckets, indexes), as if it were a binary of its own.
 mod cutout;
+mod fair_queue;
+mod fair_queue_returning;
 mod limits;
 mod link_preview;
+mod measure;
+mod moved_jobs;
 mod playable;
+mod remake;
 mod remote_av;
 mod screening;
 mod support;
+mod takeover;
 mod timed;
 mod uploads;
 mod video;
+mod worker;

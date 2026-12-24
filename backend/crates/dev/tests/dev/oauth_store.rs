@@ -1,5 +1,5 @@
 //! The OAuth store's own properties: what the conformance harness
-//! (`tests/oauth_store.rs`) does not look at.
+//! (`oauth_contract.rs`) does not look at.
 use std::time::{Duration, SystemTime};
 
 use oauth_as::{

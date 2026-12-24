@@ -1,6 +1,6 @@
 //! Shared fixtures for the community integration tests.
 //!
-//! Every test starts its own app ([`start`]) against the test binary's
+//! Every test starts its own app ([`start`]) against its module's
 //! database and creates its own users and communities (handles get a
 //! random suffix). The social and stamp domains run for real: blocks,
 //! friendships and stamps are part of what is tested. Events of other

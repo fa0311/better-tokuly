@@ -27,6 +27,9 @@ owner=$(ssh "$BOX" "mkdir -p ~/tokuly-dev/wt/$name && { [ -e ~/tokuly-dev/wt/$na
 # Tracked and new files; a tracked file deleted here is left out and removed there.
 git ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done \
   | rsync -a --from0 --files-from=- --delete-missing-args ./ "$BOX:tokuly-dev/wt/$name/"
+# Which files differ from main's: the copy has no git, and rustc-gate builds the crates of these incrementally.
+{ git diff --name-only "$(git merge-base HEAD origin/main)"; git ls-files --others --exclude-standard; } \
+  | ssh "$BOX" "cat > ~/tokuly-dev/wt/$name/.changed-files"
 cmd=$(printf '%q ' "$@")
 exec ssh "$BOX" "export PATH=\$HOME/.cargo/bin:\$HOME/.local/bin:\$PATH TOKULY_DEV_HOME=\$HOME/tokuly-dev CARGO_TARGET_DIR=\$HOME/tokuly-dev/target/$name CARGO_INCREMENTAL=0
 cd ~/tokuly-dev/wt/$name && eval \"\$(tools/dev/infra.sh env)\" && cd backend && $cmd"

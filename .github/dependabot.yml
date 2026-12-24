@@ -23,7 +23,7 @@ updates:
       rust-patch-and-minor:
         update-types: [minor, patch]
     ignore:
-      # The CEL parser tokuly-proto's tests/cel_bounds.rs reads the rules with is pinned
+      # The CEL parser tokuly-proto's tests/proto/cel_bounds.rs reads the rules with is pinned
       # to the one protovalidate-buffa compiles them with: it moves together with
       # protovalidate-buffa, by hand, never on its own.
       - dependency-name: cel
