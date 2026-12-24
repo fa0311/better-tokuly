@@ -17,12 +17,13 @@ use std::{
     time::Duration,
 };
 
-use chrono::{Datelike as _, NaiveDate, TimeZone as _};
+use chrono::{Datelike as _, NaiveDate};
 use chrono_tz::Tz;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use redis::AsyncCommands as _;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
+    calendar::{day_of, end_of_day, start_of_day},
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -79,7 +80,7 @@ impl Period {
 
     /// The instants at which the period starts and ends (exclusive) in `tz`.
     pub fn bounds(&self, tz: Tz) -> (Time, Time) {
-        (local_midnight(self.start, tz), local_midnight(self.end.succ_opt().unwrap_or(self.end), tz))
+        (start_of_day(self.start, tz), end_of_day(self.end, tz))
     }
 
     pub fn title(&self) -> Localized {
@@ -119,16 +120,6 @@ fn month_name(month: u32) -> &'static str {
         "December",
     ];
     NAMES[(month.clamp(1, 12) - 1) as usize]
-}
-
-/// The instant a day starts in `tz`. Where midnight does not exist (a
-/// daylight-saving jump), the first instant after it.
-fn local_midnight(date: NaiveDate, tz: Tz) -> Time {
-    let midnight = date.and_hms_opt(0, 0, 0).expect("midnight exists on every date");
-    (0..=3)
-        .find_map(|hours| tz.from_local_datetime(&(midnight + chrono::Duration::hours(hours))).earliest())
-        .map(|local| local.with_timezone(&chrono::Utc))
-        .unwrap_or_else(|| midnight.and_utc())
 }
 
 /// What a recap needs from one activity entry.
@@ -216,7 +207,7 @@ fn ranked<K: Clone + Eq + std::hash::Hash>(keys: impl Iterator<Item = K>) -> Vec
 pub fn aggregate(rows: &[RecapRow], tz: Tz, generated_at: Time) -> RecapData {
     let mut days: BTreeMap<NaiveDate, i32> = BTreeMap::new();
     for row in rows {
-        *days.entry(row.occurred_at.with_timezone(&tz).date_naive()).or_insert(0) += 1;
+        *days.entry(day_of(row.occurred_at, tz)).or_insert(0) += 1;
     }
 
     let bumps: Vec<&RecapRow> = rows.iter().filter(|row| row.kind == kinds::BUMPED).collect();
@@ -517,7 +508,7 @@ impl Feed {
         for zone in zones {
             // Accounts with a time zone we do not know are treated as Tokyo's.
             let tz: Tz = zone.parse().unwrap_or(chrono_tz::Asia::Tokyo);
-            let today = now.with_timezone(&tz).date_naive();
+            let today = day_of(now, tz);
             if today.day() > NOTICE_WINDOW_DAYS {
                 continue;
             }
@@ -614,7 +605,7 @@ impl RecapService for Feed {
                 .fetch_optional(&self.core.db)
                 .await?;
             let tz: Tz = time_zone.and_then(|zone| zone.parse().ok()).unwrap_or(chrono_tz::Asia::Tokyo);
-            let today = now().with_timezone(&tz).date_naive();
+            let today = day_of(now(), tz);
             let anchor = match request.anchor_date.trim() {
                 "" => today,
                 text => match NaiveDate::parse_from_str(text, "%Y-%m-%d") {
@@ -641,6 +632,8 @@ impl RecapService for Feed {
 
 #[cfg(test)]
 mod tests {
+    use chrono::TimeZone as _;
+
     use super::*;
 
     fn date(year: i32, month: u32, day: u32) -> NaiveDate {
@@ -674,15 +667,6 @@ mod tests {
         assert_eq!(october.bounds(chrono_tz::America::New_York), (utc(2026, 10, 1, 4), utc(2026, 11, 1, 4)));
         let november = Period::containing(RecapPeriod::RECAP_PERIOD_MONTH, date(2026, 11, 10)).unwrap();
         assert_eq!(november.bounds(chrono_tz::America::New_York), (utc(2026, 11, 1, 4), utc(2026, 12, 1, 5)));
-    }
-
-    #[test]
-    fn a_day_whose_midnight_does_not_exist_starts_when_the_clock_resumes() {
-        // Cairo skipped midnight on 24 April 2026 (00:00 → 01:00).
-        let start = local_midnight(date(2026, 4, 24), chrono_tz::Africa::Cairo);
-        let before = local_midnight(date(2026, 4, 23), chrono_tz::Africa::Cairo);
-        assert!(start > before);
-        assert!((start - before).num_hours() <= 24);
     }
 
     #[test]

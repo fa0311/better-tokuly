@@ -38,8 +38,11 @@
 //! blocks inside it, so the difference of two reports is again a sum of
 //! qualifying blocks, never one person. The results are rounded. There are
 //! no live figures of this kind anywhere in the API.
-use chrono::{NaiveDate, TimeZone as _};
-use tokuly_core::prelude::*;
+use chrono::NaiveDate;
+use tokuly_core::{
+    calendar::{day_of, start_of_day},
+    prelude::*,
+};
 use tokuly_proto::shorts::{DailyShortAnalytics, DateRange, PlaybackSourceStats, ShortAnalyticsTotals};
 pub use tokuly_video::analytics::Range;
 use tokuly_video::channels::ChannelRow;
@@ -77,14 +80,7 @@ fn parse_range(range: Option<&DateRange>, time_zone: &str) -> AppResult<Range> {
 /// The first instant of the running day in the range's time zone (Unix
 /// milliseconds): watching is reported up to here.
 fn start_of_today_ms(range: &Range) -> i64 {
-    let today = now().with_timezone(&range.time_zone).date_naive();
-    let local = today.and_hms_opt(0, 0, 0).unwrap_or_default();
-    range
-        .time_zone
-        .from_local_datetime(&local)
-        .earliest()
-        .map(|instant| instant.timestamp_millis())
-        .unwrap_or_else(|| now().timestamp_millis())
+    start_of_day(day_of(now(), range.time_zone), range.time_zone).timestamp_millis()
 }
 
 /// What a report is about.

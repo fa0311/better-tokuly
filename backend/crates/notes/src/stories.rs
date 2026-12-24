@@ -9,10 +9,15 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, LocalResult, NaiveDate, TimeZone as _, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{analytics::AnalyticsEvent, events, outbound, prelude::*};
+use tokuly_core::{
+    analytics::AnalyticsEvent,
+    calendar::{end_of_day, start_of_day},
+    events, outbound,
+    prelude::*,
+};
 use tokuly_media::assets;
 use tokuly_proto::{
     common::{PageInfo, SubjectType, UserSummary},
@@ -113,24 +118,6 @@ pub(crate) async fn time_zone_of(core: &Core, user_id: Uuid) -> AppResult<Tz> {
     Ok(name.and_then(|name| name.parse().ok()).unwrap_or(DEFAULT_TIME_ZONE))
 }
 
-/// The instant a calendar day starts in a time zone. Where a clock change
-/// skips midnight, the day starts at the first moment that exists.
-fn day_start(time_zone: Tz, day: NaiveDate) -> DateTime<Utc> {
-    let midnight = day.and_time(chrono::NaiveTime::MIN);
-    for offset_hours in 0..=3 {
-        match time_zone.from_local_datetime(&(midnight + chrono::Duration::hours(offset_hours))) {
-            LocalResult::Single(time) | LocalResult::Ambiguous(time, _) => return time.with_timezone(&Utc),
-            LocalResult::None => {}
-        }
-    }
-    midnight.and_utc()
-}
-
-/// The half-open range of instants that make up one calendar day.
-fn day_range(time_zone: Tz, day: NaiveDate) -> (DateTime<Utc>, DateTime<Utc>) {
-    (day_start(time_zone, day), day_start(time_zone, day.succ_opt().unwrap_or(day)))
-}
-
 /// The half-open range of instants that make up one calendar month, or
 /// `None` when year or month are not ones a story can have been posted in.
 fn month_range(time_zone: Tz, year: i32, month: i32) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
@@ -143,7 +130,7 @@ fn month_range(time_zone: Tz, year: i32, month: i32) -> Option<(DateTime<Utc>, D
     } else {
         NaiveDate::from_ymd_opt(year, month as u32 + 1, 1)?
     };
-    Some((day_start(time_zone, first), day_start(time_zone, next)))
+    Some((start_of_day(first, time_zone), start_of_day(next, time_zone)))
 }
 
 impl Notes {
@@ -762,7 +749,8 @@ impl Notes {
         } else {
             let day = NaiveDate::parse_from_str(date, "%Y-%m-%d")
                 .map_err(|_| AppError::invalid("INVALID_DATE", "dates look like 2026-03-14"))?;
-            Some(day_range(time_zone_of(&self.core, owner).await?, day))
+            let time_zone = time_zone_of(&self.core, owner).await?;
+            Some((start_of_day(day, time_zone), end_of_day(day, time_zone)))
         };
         let (from, to) = range.unzip();
         let cursor: Option<Uuid> = page.decode()?;
@@ -797,30 +785,7 @@ pub(crate) fn requested_audience(value: buffa::EnumValue<tokuly_proto::notes::St
 
 #[cfg(test)]
 mod tests {
-    use chrono::Datelike as _;
-
     use super::*;
-
-    #[test]
-    fn days_are_cut_in_the_users_time_zone() {
-        let tokyo: Tz = chrono_tz::Asia::Tokyo;
-        let day = NaiveDate::from_ymd_opt(2026, 3, 14).unwrap();
-        let (from, to) = day_range(tokyo, day);
-        assert_eq!(from.to_rfc3339(), "2026-03-13T15:00:00+00:00");
-        assert_eq!(to.to_rfc3339(), "2026-03-14T15:00:00+00:00");
-        let (from, to) = day_range(chrono_tz::UTC, day);
-        assert_eq!((to - from).num_hours(), 24);
-    }
-
-    #[test]
-    fn days_survive_clock_changes() {
-        // Midnight does not exist on this day in Santiago (clocks jump from 00:00 to 01:00).
-        let santiago: Tz = chrono_tz::America::Santiago;
-        let day = NaiveDate::from_ymd_opt(2024, 9, 8).unwrap();
-        let (from, to) = day_range(santiago, day);
-        assert_eq!((to - from).num_hours(), 23);
-        assert_eq!(from.with_timezone(&santiago).day(), 8);
-    }
 
     #[test]
     fn months_are_validated_and_ranged() {

@@ -3,6 +3,7 @@
 //! several nights, work or school after several weekdays). Pure.
 use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
+use tokuly_core::calendar::day_of;
 use tokuly_proto::geo::PlaceLabel;
 
 use crate::{
@@ -87,7 +88,7 @@ pub fn clusters(stays: &[Stay], zone_at: impl Fn(Point) -> Tz) -> Vec<Cluster> {
             let mut workdays: Vec<NaiveDate> = members
                 .iter()
                 .filter(|stay| is_workday_stay(stay.arrived, stay.departed, zone))
-                .map(|stay| stay.arrived.with_timezone(&zone).date_naive())
+                .map(|stay| day_of(stay.arrived, zone))
                 .collect();
             workdays.sort();
             workdays.dedup();

@@ -7,9 +7,10 @@
 //! milliseconds or `DateTime`), never read from the clock, so synthetic tracks
 //! can be replayed through them in tests and backlog uploads behave like live
 //! ones.
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone as _, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
+use tokuly_core::calendar;
 use tokuly_proto::geo::Activity;
 use uuid::Uuid;
 
@@ -304,27 +305,12 @@ pub struct SleepInput {
 
 /// The local instant `time` on the latest day on which it is not after `now`.
 fn latest_local(now: DateTime<Utc>, zone: Tz, time: NaiveTime) -> DateTime<Utc> {
-    let local = now.with_timezone(&zone);
-    let mut day = local.date_naive();
+    let local = calendar::clocks_at(now, zone);
+    let mut day = local.date();
     if local.time() < time {
         day = day.pred_opt().unwrap_or(day);
     }
-    local_instant(zone, day, time)
-}
-
-/// A local date and time as an instant. Times skipped or repeated by a
-/// daylight-saving change resolve to the earliest valid reading.
-fn local_instant(zone: Tz, day: NaiveDate, time: NaiveTime) -> DateTime<Utc> {
-    let naive = day.and_time(time);
-    match zone.from_local_datetime(&naive).earliest() {
-        Some(instant) => instant.with_timezone(&Utc),
-        // Skipped by a DST jump: an hour later exists.
-        None => zone
-            .from_local_datetime(&(naive + Duration::hours(1)))
-            .earliest()
-            .map(|i| i.with_timezone(&Utc))
-            .unwrap_or_else(|| naive.and_utc()),
-    }
+    calendar::instant_of(day.and_time(time), zone)
 }
 
 /// Since when the user has probably been asleep: at night (local time at
@@ -337,7 +323,7 @@ pub fn sleeping_since(input: SleepInput, zone: Tz) -> Option<DateTime<Utc>> {
     if input.now - input.last_sample > SLEEP_MAX_SILENCE {
         return None;
     }
-    let local_time = input.now.with_timezone(&zone).time();
+    let local_time = calendar::clocks_at(input.now, zone).time();
     if local_time >= WAKE_TIME && local_time < BEDTIME {
         return None;
     }
@@ -378,7 +364,7 @@ pub fn night_of(since: DateTime<Utc>, until: DateTime<Utc>, zone: Tz) -> Option<
         return None;
     }
     Some(NightSpan {
-        date: window_start.with_timezone(&zone).date_naive(),
+        date: calendar::day_of(window_start, zone),
         from: since.max(window_start - EVENING_BEFORE),
         to: until.min(window_end + MORNING_AFTER),
     })
@@ -391,17 +377,14 @@ pub fn is_workday_stay(since: DateTime<Utc>, until: DateTime<Utc>, zone: Tz) -> 
     if until - since < Duration::hours(3) {
         return false;
     }
-    let (start, end) = (since.with_timezone(&zone), until.with_timezone(&zone));
+    let (start, end) = (calendar::clocks_at(since, zone), calendar::clocks_at(until, zone));
     let weekday = !matches!(start.weekday(), Weekday::Sat | Weekday::Sun);
-    weekday
-        && start.date_naive() == end.date_naive()
-        && start.hour() >= 6
-        && end.hour() <= 20
-        && (8..=14).contains(&start.hour())
+    weekday && start.date() == end.date() && start.hour() >= 6 && end.hour() <= 20 && (8..=14).contains(&start.hour())
 }
 
 #[cfg(test)]
 mod tests {
+    use chrono::TimeZone as _;
     use chrono_tz::Asia::Tokyo;
 
     use super::*;

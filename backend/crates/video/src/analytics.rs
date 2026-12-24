@@ -13,8 +13,12 @@
 //!
 //! `viewer` is the account ID, or a keyed hash of the network address for
 //! anonymous viewers; `source` is `TrafficSource` as its number.
-use chrono::{Days, NaiveDate, TimeZone as _};
-use tokuly_core::{analytics::AnalyticsEvent, prelude::*};
+use chrono::NaiveDate;
+use tokuly_core::{
+    analytics::AnalyticsEvent,
+    calendar::{end_of_day, start_of_day},
+    prelude::*,
+};
 use tokuly_proto::video::{AnalyticsTotals, DailyAnalytics, DateRange, TrafficSourceStats};
 
 use crate::{channels::ChannelRow, playback::RETENTION_BUCKETS, videos::VideoRow};
@@ -56,9 +60,13 @@ impl Range {
         if (end - start).num_days() > MAX_RANGE_DAYS {
             return Err(bad("the range is longer than 366 days"));
         }
-        let midnight = |day: NaiveDate| local_midnight(time_zone, day).ok_or_else(|| bad("date out of range"));
-        let after_end = end.checked_add_days(Days::new(1)).ok_or_else(|| bad("date out of range"))?;
-        Ok(Self { start, end, time_zone, from_ms: midnight(start)?, until_ms: midnight(after_end)? })
+        Ok(Self {
+            start,
+            end,
+            time_zone,
+            from_ms: start_of_day(start, time_zone).timestamp_millis(),
+            until_ms: end_of_day(end, time_zone).timestamp_millis(),
+        })
     }
 
     /// The two ranges one day shorter, at either end (none for a single
@@ -68,26 +76,15 @@ impl Range {
         if self.start == self.end {
             return Vec::new();
         }
-        let second = self.start.succ_opt().and_then(|day| local_midnight(self.time_zone, day));
-        let last = local_midnight(self.time_zone, self.end);
-        [second.map(|at| (at, self.until_ms)), last.map(|at| (self.from_ms, at))].into_iter().flatten().collect()
+        let second = end_of_day(self.start, self.time_zone).timestamp_millis();
+        let last = start_of_day(self.end, self.time_zone).timestamp_millis();
+        vec![(second, self.until_ms), (self.from_ms, last)]
     }
 
     /// Every day of the range, in order.
     pub fn days(&self) -> impl Iterator<Item = NaiveDate> {
         self.start.iter_days().take_while(move |day| *day <= self.end)
     }
-}
-
-/// The first instant of `day` in `time_zone`, Unix milliseconds. A midnight
-/// skipped by a clock change starts at the first valid instant after it.
-fn local_midnight(time_zone: chrono_tz::Tz, day: NaiveDate) -> Option<i64> {
-    let local = day.and_hms_opt(0, 0, 0)?;
-    let instant = time_zone
-        .from_local_datetime(&local)
-        .earliest()
-        .or_else(|| time_zone.from_local_datetime(&(local + chrono::Duration::hours(1))).earliest())?;
-    Some(instant.timestamp_millis())
 }
 
 /// What a report is about.
