@@ -57,6 +57,34 @@ describe("the embed's page", () => {
     });
   });
 
+  it("gives the live player its own words and those of the quality menu", () => {
+    const html = draw({
+      state: "live",
+      thing: { ...thing, kind: "live", page: "/live/l1" },
+      stream: {
+        playback: {
+          hlsUrl: "/live/hls/l1/index.m3u8",
+          whepUrl: "",
+          dvrGetUrl: "",
+          dvrWindowSeconds: 0,
+          token: "",
+          hasLowerQualities: true,
+        },
+        startedAtMs: 0,
+        lowLatency: false,
+        reportIntervalSeconds: 15,
+      },
+    });
+    const given = /id="embed-given">(.*?)<\/script>/.exec(html)?.[1] ?? "";
+    expect(JSON.parse(given)).toMatchObject({
+      words: {
+        live: { player: { pause: expect.any(String) } },
+        video: { player: { settings: "設定", quality: "画質", auto: expect.any(String) } },
+      },
+      stream: { playback: { hasLowerQualities: true } },
+    });
+  });
+
   it("says nothing of a closed thing, and loads no script for it", () => {
     const html = draw({ state: "closed" }, "en");
     expect(html).toContain("You can&#x27;t watch this here");

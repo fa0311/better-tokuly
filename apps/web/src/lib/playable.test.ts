@@ -89,12 +89,12 @@ describe("what other sites may play", () => {
   it("is a stream while it is on air or to come", () => {
     const live = stream(
       { status: "STREAM_STATUS_LIVE", startedAt: "2026-12-24T10:00:00Z" },
-      { playback: { hlsUrl: "/hls" }, reportIntervalSeconds: 20 },
+      { playback: { hlsUrl: "/hls", hasLowerQualities: true }, reportIntervalSeconds: 20 },
     );
     expect(readEmbed("live", live)).toMatchObject({
       state: "live",
       stream: {
-        playback: { hlsUrl: "/hls", whepUrl: "", dvrWindowSeconds: 0 },
+        playback: { hlsUrl: "/hls", whepUrl: "", dvrWindowSeconds: 0, hasLowerQualities: true },
         startedAtMs: Date.parse("2026-12-24T10:00:00Z"),
         reportIntervalSeconds: 20,
       },

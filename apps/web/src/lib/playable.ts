@@ -42,6 +42,7 @@ export interface EmbedStream {
     dvrGetUrl: string;
     dvrWindowSeconds: number;
     token: string;
+    hasLowerQualities: boolean;
   };
   startedAtMs: number;
   lowLatency: boolean;
@@ -255,6 +256,7 @@ function streamOf({ stream }: StreamAnswer): Embed | { archive: string; ended: E
             dvrGetUrl: playback.dvrGetUrl ?? "",
             dvrWindowSeconds: playback.dvrWindowSeconds ?? 0,
             token: playback.token ?? "",
+            hasLowerQualities: playback.hasLowerQualities ?? false,
           },
           startedAtMs: Date.parse(summary.startedAt ?? "") || Date.now(),
           lowLatency: summary.lowLatency ?? false,

@@ -140,7 +140,9 @@ function givenOf(embed: PlayableEmbed, title: string, i18n: I18n): Given {
     title,
     language: i18n.language,
     words: {
-      ...player(embed.state === "recording" ? "video" : "live"),
+      // The menu of the quality is the same in both players.
+      ...player("video"),
+      ...(embed.state === "live" ? player("live") : {}),
       embed: { onTokuly: i18n.t("embed:onTokuly") },
     },
     ...(embed.state === "recording" ? { recording: embed.recording } : {}),
