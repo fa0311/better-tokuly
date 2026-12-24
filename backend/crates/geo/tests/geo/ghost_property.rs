@@ -110,6 +110,9 @@ fn point_json(point: Point) -> Value {
     json!({ "lat": point.0, "lng": point.1 })
 }
 
+/// A time zone in which it is about noon, and its date there: a day the whole
+/// script lies in. Asked once per script, so that both worlds are asked for the
+/// same day also when UTC's midnight passes meanwhile.
 fn midday() -> (String, String) {
     let now = Utc::now();
     let shift = 12 - now.hour() as i64;
@@ -177,8 +180,16 @@ impl World {
         World { aoi, ren, kai, rens_devices, trap_id, roams, seen_notifications: 0, posts: Vec::new() }
     }
 
+    /// Ren's app says it is still open, as a connected one does every few
+    /// seconds. Without it he goes offline some way into the script when the
+    /// machine is slow, in the one world before the other.
+    async fn keep_app_open(&self, ctx: &Ctx) {
+        tokuly_core::presence::mark_online(&ctx.app.core.cache, self.ren.id).await.unwrap();
+    }
+
     /// One step of the script at sample time `at`.
     async fn step(&mut self, ctx: &Ctx, spots: &Spots, plan: &Plan, step: i64, at: DateTime<Utc>) {
+        self.keep_app_open(ctx).await;
         let fix = |point: Point| vec![LocationSample { ..sample(point, at) }];
         // Aoi: on the spot, or on her way and then wherever she went.
         let aois = if self.roams && step >= 1 { offset(spots.candidate(plan.aoi_goes), 200.0, 6.0) } else { spots.aoi };
@@ -254,9 +265,9 @@ impl World {
     }
 
     /// Everything Ren can observe right now, by name.
-    async fn observe(&mut self, ctx: &Ctx, spots: &Spots) -> Vec<(String, Value)> {
+    async fn observe(&mut self, ctx: &Ctx, spots: &Spots, (zone, date): &(String, String)) -> Vec<(String, Value)> {
+        self.keep_app_open(ctx).await;
         let ren = self.ren.clone();
-        let (zone, date) = midday();
         let around = |center: Point| json!({ "southWest": point_json((center.0 - 0.3, center.1 - 0.3)), "northEast": point_json((center.0 + 0.3, center.1 + 0.3)) });
         let aoi_id = json!(self.aoi.id);
         let calls: Vec<(&str, Value)> = vec![
@@ -447,6 +458,7 @@ async fn frozen_out_viewer_learns_nothing(seed: u64, by_default: bool) {
     };
     // The whole script lies within the minutes that count as "now".
     let t0 = Utc::now() - Duration::seconds(240);
+    let day = midday();
     let mut still = World::start(&ctx, &spots, false, by_default, t0).await;
     let mut roaming = World::start(&ctx, &spots, true, by_default, t0).await;
     let (mut still_ids, mut roaming_ids) = (HashMap::new(), HashMap::new());
@@ -454,7 +466,7 @@ async fn frozen_out_viewer_learns_nothing(seed: u64, by_default: bool) {
         let at = t0 + Duration::seconds(step * STEP_SECONDS);
         still.step(&ctx, &spots, &plan, step, at).await;
         roaming.step(&ctx, &spots, &plan, step, at).await;
-        let (a, b) = (still.observe(&ctx, &spots).await, roaming.observe(&ctx, &spots).await);
+        let (a, b) = (still.observe(&ctx, &spots, &day).await, roaming.observe(&ctx, &spots, &day).await);
         for ((name, seen_still), (_, seen_roaming)) in a.iter().zip(&b) {
             let (left, right) =
                 (still.normalize(seen_still, &mut still_ids), roaming.normalize(seen_roaming, &mut roaming_ids));

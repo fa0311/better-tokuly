@@ -174,7 +174,6 @@ export default {
       label: "Plan menu",
       edit: "Edit",
       calendar: "Add to calendar",
-      share: "Send in chat",
       report: "Report",
       leave: "Leave the plan",
       cancel: "Call the plan off",

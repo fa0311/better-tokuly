@@ -6,6 +6,7 @@
  * the camera and reading the device's position stay in each app.
  */
 
+export { type MapPoint, type MapSubject, mapSubject, NO_SUBJECT } from "./address";
 export {
   askForBump,
   type ClaimProblem,
@@ -93,12 +94,4 @@ export {
   screenStacks,
 } from "./stacks";
 export { buildMapStyle, type MapStyleId, type TileConfig } from "./style";
-export {
-  type FoundSubject,
-  findSubject,
-  type MapPoint,
-  type MapSubject,
-  mapSubject,
-  NO_SUBJECT,
-  type SubjectClients,
-} from "./subject";
+export { type FoundSubject, findSubject, type SubjectClients } from "./subject";

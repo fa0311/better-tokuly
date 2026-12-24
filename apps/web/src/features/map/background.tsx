@@ -1,6 +1,6 @@
 import { useFriendPositionsHousekeeping } from "./data";
 import { useOwnLocationReporting } from "./own-location";
-import { SosCountdown } from "./sos-countdown";
+import { SosHost } from "./sos-host";
 
 /**
  * Runs on every page while someone is signed in:
@@ -13,5 +13,5 @@ import { SosCountdown } from "./sos-countdown";
 export default function MapBackground() {
   useOwnLocationReporting();
   useFriendPositionsHousekeeping();
-  return <SosCountdown />;
+  return <SosHost />;
 }

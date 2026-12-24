@@ -50,6 +50,25 @@ describe("withoutFormFields", () => {
     expect(at("/search?q=password")).toBeUndefined();
   });
 
+  it("knows the page behind slashes too many at its start", () => {
+    expect(at("https://tokuly.example//login?identifier=mio&password=a&add=true")).toBe(
+      "/login?add=true",
+    );
+  });
+
+  it("drops what is typed inside the address to go on to, at any depth", () => {
+    const on = (to: string) => `redirect=${encodeURIComponent(to)}`;
+    expect(at(`/login?${on("/q/mio?password=a&x=1#top")}&add=true`)).toBe(
+      `/login?${on("/q/mio?x=1#top")}&add=true`,
+    );
+    expect(at(`/signup?${on(`/login?identifier=mio&${on("/map?newPassword=a")}`)}`)).toBe(
+      `/signup?${on(`/login?${on("/map")}`)}`,
+    );
+    expect(at(`/search?${on("https://evil.example/x?password=a")}`)).toBe(`/search?${on("/x")}`);
+    expect(at(`/login?${on("/search?q=password")}`)).toBeUndefined();
+    expect(at("/login?redirect=%2F%2F%3A%3A")).toBeUndefined();
+  });
+
   it("never leads to another site", () => {
     expect(at("https://tokuly.example//evil.example/?password=a")).toBe("/evil.example/");
   });

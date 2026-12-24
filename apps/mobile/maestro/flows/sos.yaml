@@ -24,7 +24,7 @@ env:
     timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: sos-02-answer
-- tapOn: { id: "sos-chat" }
+- tapOn: { id: "main-message" }
 - extendedWaitUntil:
     visible: { id: "composer-input" }
     timeout: 20000

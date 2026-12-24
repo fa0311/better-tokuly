@@ -1,8 +1,9 @@
 import { QueryClient } from "@tanstack/query-core";
 import { Code, ConnectError, create, geo, social } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { mapSubject } from "./address";
 import { mapKeys } from "./keys";
-import { findSubject, mapSubject, type SubjectClients } from "./subject";
+import { findSubject, type SubjectClients } from "./subject";
 
 describe("the subject of a map address", () => {
   it("is the emergency before anything else, and nothing for the plain map", () => {

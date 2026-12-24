@@ -333,14 +333,9 @@ async fn a_restore_that_stopped_half_way_is_finished_from_wherever_the_player_lo
     // An order whose streak is gone (the two are no longer friends) is refunded instead.
     let (carol, dave) = (ctx.app.user("carol").await, ctx.app.user("dave").await);
     ctx.fund(&carol, 100).await;
-    let order: Uuid = sqlx::query_scalar("INSERT INTO quest_streak_restores (user_id, month, friend_id, cost, lost_at, created_at) VALUES ($1, date_trunc('month', $2::date)::date, $3, 100, now(), now() - interval '5 minutes') RETURNING id")
-        .bind(carol.id)
-        .bind(today())
-        .bind(dave.id)
-        .fetch_one(&ctx.app.core.db)
-        .await
-        .unwrap();
-    // Charged by the half that ran before the stop.
+    // Charged by the half that ran before the stop. The order is stored last:
+    // the other tests of this module settle whatever order they find waiting.
+    let order = tokuly_core::ids::new_id();
     tokuly_wallet::ledger::spend(
         &ctx.app.core,
         carol.id,
@@ -352,6 +347,14 @@ async fn a_restore_that_stopped_half_way_is_finished_from_wherever_the_player_lo
     .await
     .unwrap();
     assert_eq!(ctx.coins(&carol).await, 0);
+    sqlx::query("INSERT INTO quest_streak_restores (id, user_id, month, friend_id, cost, lost_at, created_at) VALUES ($1, $2, date_trunc('month', $3::date)::date, $4, 100, now(), now() - interval '5 minutes')")
+        .bind(order)
+        .bind(carol.id)
+        .bind(today())
+        .bind(dave.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     ctx.quest.settle_pending_restores().await.unwrap();
     assert_eq!(ctx.coins(&carol).await, 100, "the coins came back");
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM quest_streak_restores WHERE user_id = $1")
@@ -381,15 +384,10 @@ async fn a_restore_interrupted_between_refund_and_withdrawal_settles_once() {
             .fetch_one(&ctx.app.core.db)
             .await
             .unwrap();
-    let order: Uuid = sqlx::query_scalar("INSERT INTO quest_streak_restores (user_id, month, friend_id, cost, lost_at, created_at) VALUES ($1, date_trunc('month', $2::date)::date, $3, 100, $4, now() - interval '5 minutes') RETURNING id")
-        .bind(erin.id)
-        .bind(today())
-        .bind(frank.id)
-        .bind(lost_at)
-        .fetch_one(&ctx.app.core.db)
-        .await
-        .unwrap();
     // The half that ran before the stop: charged, then refunded — but the order was not withdrawn.
+    // The order is stored last, with all of that behind it: the other tests of this module settle
+    // whatever order they find waiting, and one found before its refund would simply be delivered.
+    let order = tokuly_core::ids::new_id();
     let (entry, _) = tokuly_wallet::ledger::spend(
         &ctx.app.core,
         erin.id,
@@ -402,6 +400,15 @@ async fn a_restore_interrupted_between_refund_and_withdrawal_settles_once() {
     .unwrap();
     tokuly_wallet::ledger::refund(&ctx.app.core, entry, "quest.streak_restore.refund").await.unwrap();
     assert_eq!(ctx.coins(&erin).await, 100);
+    sqlx::query("INSERT INTO quest_streak_restores (id, user_id, month, friend_id, cost, lost_at, created_at) VALUES ($1, $2, date_trunc('month', $3::date)::date, $4, 100, $5, now() - interval '5 minutes')")
+        .bind(order)
+        .bind(erin.id)
+        .bind(today())
+        .bind(frank.id)
+        .bind(lost_at)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
 
     // Erin looks at her streaks: the order is finished as undone, not charged again.
     let streak = ctx.streak(&erin, &frank).await;

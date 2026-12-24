@@ -1,39 +1,24 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { mapKeys, SOS_COUNTDOWN_SECONDS, SOS_TIMEOUT_MS, sosTold } from "@tokuly/core/map";
 import { useEffect, useState } from "react";
-import { create } from "zustand";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { safetyClient } from "./data";
+import { sosWaits } from "./sos-host";
 
-/** Whether an SOS waits to go out, or one that failed waits to be sent again. */
-const useWaitingSos = create<{ waiting: boolean }>(() => ({ waiting: false }));
-const setWaiting = (waiting: boolean) => useWaitingSos.setState({ waiting });
+/** Opens the countdown over whatever page is shown; the dialog comes along with whoever can start it. */
+export const startSosCountdown = () => sosWaits(SosCountdown);
 
-export const startSosCountdown = () => setWaiting(true);
-
-/**
- * The seconds in which an SOS can be taken back, then the SOS itself. It is
- * mounted on every page (`background.tsx`) and not with the button: neither a
- * link that opens something else on the map nor another page stops an SOS on
- * its way, or takes down one that failed.
- */
-export function SosCountdown() {
-  const waiting = useWaitingSos((state) => state.waiting);
-  // Its account left.
-  useEffect(() => () => setWaiting(false), []);
-  return waiting ? <Countdown /> : null;
-}
-
-function Countdown() {
+/** The seconds in which an SOS can be taken back, then the SOS itself. */
+function SosCountdown() {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const [left, setLeft] = useState(SOS_COUNTDOWN_SECONDS);
   const [message, setMessage] = useState("");
-  const close = () => setWaiting(false);
+  const close = () => sosWaits(null);
   const trigger = useMutation({
     mutationFn: () =>
       safetyClient().triggerSos({ message: message.trim() }, { timeoutMs: SOS_TIMEOUT_MS }),

@@ -140,8 +140,16 @@ export function ActionButtons({
   );
 }
 
-/** The first action of a page about something, as its one main button. */
-export function ActionMain({ slot, runs }: { slot: Slot; runs: ActionRuns }) {
+/** An action as a button with its name: the first one of a page about something, or one to answer with. */
+export function ActionMain({
+  slot,
+  runs,
+  variant = "primary",
+}: {
+  slot: Slot;
+  runs: ActionRuns;
+  variant?: "primary" | "secondary";
+}) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { press, sheet } = usePress(runs);
@@ -151,7 +159,8 @@ export function ActionMain({ slot, runs }: { slot: Slot; runs: ActionRuns }) {
       <Button
         testID={`main-${slot.id}`}
         block
-        icon={<Icon size={16} color={colors["on-brand"]} />}
+        variant={variant}
+        icon={<Icon size={16} color={variant === "primary" ? colors["on-brand"] : colors.ink} />}
         onPress={() => press(slot)}
       >
         {t(slot.label)}
