@@ -1,6 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live, type media, toMillis } from "@tokuly/api";
-import { CLIP_MAX_SECONDS, clampClipRange, liveKeys } from "@tokuly/core/live";
+import {
+  CLIP_MAX_SECONDS,
+  CLIP_TITLE_LENGTH,
+  type ClipRange,
+  type ClipSource,
+  clampClipRange,
+  clipRecordingUrl,
+  clipRequest,
+  firstClipRange,
+  liveClipWindow,
+  liveQueries,
+  moveClipRange,
+  storeClip,
+} from "@tokuly/core/live";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Play, Scissors } from "lucide-react-native";
@@ -14,12 +27,11 @@ import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { videoClient } from "#/features/video/data";
 import { mediaUrl } from "#/lib/config";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { type ClipRange, ClipRangePicker, WINDOW_SECONDS } from "./clip-range";
+import { ClipRangePicker } from "./clip-range";
 import { useStream } from "./data";
 
-const TITLE_MAX = 64;
 /** How long the range is before it was touched. */
 const FIRST_SECONDS = 30;
 
@@ -49,14 +61,9 @@ export function ClipEditorScreen({
 
 function FromVideo({ videoId, at }: { videoId: string; at: number }) {
   const { t } = useTranslation("live");
-  const query = useQuery({
-    queryKey: liveKeys.archive(videoId),
-    queryFn: async () => (await videoClient().getVideo({ videoId })).video ?? null,
-    // While the recording is still being made there is nothing to play yet.
-    refetchInterval: ({ state }) => (state.data && !state.data.playback ? 8000 : false),
-  });
+  const query = useQuery(liveQueries.archive(videoClient, videoId));
   if (query.isPending) return <Spinner />;
-  if (query.isLoadingError && !notThere(query.error))
+  if (query.isLoadingError)
     return <LoadFailed error={query.error} namespace="live" retry={() => void query.refetch()} />;
   const source = query.data;
   if (!source?.playback)
@@ -110,17 +117,8 @@ function VideoEditor({
     return () => clearInterval(timer);
   }, [previewing, player, range.end]);
 
-  const mark = (which: keyof ClipRange) => {
-    const now = player.currentTime;
-    setRange(
-      clampClipRange(
-        which === "start" ? now : range.start,
-        which === "end" ? now : range.end,
-        duration,
-        which,
-      ),
-    );
-  };
+  const mark = (which: keyof ClipRange) =>
+    setRange(moveClipRange(range, which, player.currentTime, { min: 0, max: duration }));
   return (
     <Page testID="clip-editor">
       <Picture>
@@ -206,20 +204,14 @@ function StreamEditor({
   const [startedAt] = useState(() =>
     summary.startedAt ? toMillis(summary.startedAt) : Date.now(),
   );
-  const [last] = useState(() => Math.max(1, at > 0 ? at : (Date.now() - startedAt) / 1000));
-  const first = Math.max(0, last - WINDOW_SECONDS);
-  const [range, setRange] = useState<ClipRange>(() => ({
-    start: Math.max(first, last - FIRST_SECONDS),
-    end: last,
-  }));
+  const [bounds] = useState(() => liveClipWindow(at > 0 ? at : (Date.now() - startedAt) / 1000));
+  const [range, setRange] = useState(() => firstClipRange(bounds, "end"));
   /** The stretch in the player: a recording of its own, so it is asked for only when wanted. */
   const [played, setPlayed] = useState(range);
   // Renewed links (the stream is read again while it runs) do not start the player over.
   const [recording] = useState(dvrUrl);
-  const from = encodeURIComponent(new Date(startedAt + played.start * 1000).toISOString());
-  const length = Math.max(0.1, played.end - played.start).toFixed(1);
   const player = useVideoPlayer(
-    { uri: `${mediaUrl(recording)}&start=${from}&duration=${length}` },
+    { uri: clipRecordingUrl(mediaUrl(recording) ?? "", startedAt, played) },
     (created) => created.play(),
   );
   return (
@@ -237,7 +229,7 @@ function StreamEditor({
       >
         {t("clip.previewRange")}
       </Button>
-      <ClipRangePicker min={first} max={last} range={range} onChange={setRange} />
+      <ClipRangePicker {...bounds} range={range} onChange={setRange} />
       <Publish defaultTitle={summary.title} range={range} source={{ streamId: summary.id }} />
     </Page>
   );
@@ -257,27 +249,21 @@ function Publish({
 }: {
   defaultTitle: string;
   range: ClipRange;
-  source: { streamId: string } | { videoId: string };
+  source: ClipSource;
 }) {
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState(defaultTitle.slice(0, TITLE_MAX));
+  const [title, setTitle] = useState(defaultTitle.slice(0, CLIP_TITLE_LENGTH));
   const create = useMutation({
     mutationFn: () =>
       asAccount((account) =>
-        account.api.service(live.ClipService).createClip({
-          ...source,
-          title: title.trim(),
-          startSeconds: range.start,
-          durationSeconds: Math.round((range.end - range.start) * 10) / 10,
-        }),
+        account.api.service(live.ClipService).createClip(clipRequest(source, title, range)),
       ),
     onSuccess: (answer) => {
       const clip = answer?.clip;
       if (!clip) return;
-      void queryClient.invalidateQueries({ queryKey: liveKeys.clips });
-      queryClient.setQueryData(liveKeys.clip(clip.shortId), clip);
+      storeClip(queryClient, clip);
       toast.success(t("clip.created"));
       router.replace(`/clip/${clip.shortId}`);
     },
@@ -289,7 +275,7 @@ function Publish({
         testID="clip-title"
         label={t("clip.titleLabel")}
         value={title}
-        maxLength={TITLE_MAX}
+        maxLength={CLIP_TITLE_LENGTH}
         onChangeText={setTitle}
         hint={t("clip.titleHint", { max: CLIP_MAX_SECONDS })}
       />

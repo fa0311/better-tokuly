@@ -103,8 +103,15 @@ export default {
     cancelConfirm: "この配信をとりやめる？配信予定から消えるよ。",
     openPage: "視聴ページをブラウザでひらく",
     copyLink: "配信のリンクをコピー",
-    linkCopied: "リンクをコピーしたよ！",
+  },
+  link: {
+    copy: "リンクをコピー",
+    copied: "リンクをコピーしたよ！",
     copyFailed: "コピーできなかったよ。もう一度ためしてね",
+  },
+  clips: {
+    notOpen: "公開か限定公開の配信だけ切り抜けるよ。",
+    openPage: "ブラウザでひらく",
   },
   stats: {
     label: "いまの様子",

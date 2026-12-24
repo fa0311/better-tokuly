@@ -31,6 +31,8 @@ export const authClient = () => api.service(identity.AuthService);
 export const channelClient = () => api.service(video.ChannelService);
 export const streamClient = () => api.service(live.LiveStreamService);
 export const chatClient = () => api.service(live.LiveChatService);
+export const clipClient = () => api.service(live.ClipService);
+export const videoClient = () => api.service(video.VideoService);
 export const analyticsClient = () => api.service(live.LiveAnalyticsService);
 export const overlayClient = () => api.service(live.OverlayService);
 export const pollClient = () => api.service(live.LivePollService);

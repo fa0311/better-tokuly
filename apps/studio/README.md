@@ -56,6 +56,7 @@ src/features/chat/        the chat of a stream, its settings, the stamp picker, 
 src/features/moderation/  restrictions and the moderation view
 src/features/audience/    viewers and gifts
 src/features/polls/       a stream's polls
+src/features/clips/       cutting clips from a stream or its archive, the channel's clips
 src/features/overlays/    the OBS widgets: their URLs, options, test alerts, the widget's own page as preview
 src/components/           what the views share: buttons, dialogs, form fields
 src/lib/                  the signed-in account, api, realtime, i18n, the desktop (keychain, browser, clipboard), theme

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, live, video } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
-import { liveKeys } from "@tokuly/core/live";
+import { CLIP_TITLE_LENGTH, liveKeys, storeClip } from "@tokuly/core/live";
 import { blockKind } from "@tokuly/core/video";
 import { router, Stack } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -37,7 +37,6 @@ import { clipClient } from "./data";
 import { clock, formatMoment } from "./parts";
 
 const { ClipStatus } = live;
-const TITLE_MAX = 64;
 
 /** `/clip/<id>`, as the web's: a clip playing, who cut it from what, and the way to the whole thing. */
 export function ClipScreen({ clipId }: { clipId: string }) {
@@ -143,9 +142,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
       clipClient().updateClip({ clipId: clip.id, title: title.trim() }),
     );
     if (!answer?.clip) return;
-    queryClient.setQueryData(liveKeys.clip(answer.clip.shortId), answer.clip);
-    queryClient.setQueryData(liveKeys.clip(answer.clip.id), answer.clip);
-    void queryClient.invalidateQueries({ queryKey: liveKeys.clips });
+    storeClip(queryClient, answer.clip);
     setRenaming(false);
     toast.success(t("clip.renamed"));
   };
@@ -279,7 +276,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
           testID="clip-rename-input"
           label={t("clip.titleLabel")}
           value={title}
-          maxLength={TITLE_MAX}
+          maxLength={CLIP_TITLE_LENGTH}
           onChangeText={setTitle}
           autoFocus
         />

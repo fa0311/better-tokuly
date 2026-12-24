@@ -3,11 +3,13 @@ import type { video } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { videoKeys } from "@tokuly/core/video/keys";
-import { BarChart3, Layers, LogOut, Radio, ShieldCheck } from "lucide-react";
+import { BarChart3, Layers, LogOut, Radio, Scissors, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
 import { followOwnStreams } from "#/features/chat/room";
+import { ClipDialog } from "#/features/clips/clip-dialog";
+import { ClipsView } from "#/features/clips/clips-view";
 import { ModerationView } from "#/features/moderation/moderation-view";
 import { OverlaysView } from "#/features/overlays/overlays-view";
 import { ServerScreen } from "#/features/server/server-screen";
@@ -47,10 +49,14 @@ function Studio({ name }: { name: string }) {
   const [channelId, setChannelId] = useState("");
   const [streamId, setStreamId] = useState("");
   const [creating, setCreating] = useState(false);
-  const [view, setView] = useState<"streams" | "reports" | "overlays" | "moderation">("streams");
+  /** The clip looked at, over whatever view. */
+  const [clipId, setClipId] = useState("");
+  const [view, setView] = useState<"streams" | "reports" | "clips" | "overlays" | "moderation">(
+    "streams",
+  );
 
   useEffect(() => {
-    const offOwn = followOwnStreams(queryClient);
+    const offOwn = followOwnStreams(queryClient, setClipId);
     // Lists and stream pages read before the user's stream was in place may lack a push.
     const offWelcome = rereadOnWelcome(queryClient, realtime, [
       liveKeys.lists,
@@ -80,6 +86,7 @@ function Studio({ name }: { name: string }) {
             [
               ["streams", <Radio key="streams" />, t("streams.title")],
               ["reports", <BarChart3 key="reports" />, t("live:studio.reports")],
+              ["clips", <Scissors key="clips" />, t("live:clip.listTitle")],
               ["overlays", <Layers key="overlays" />, t("live:overlays.title")],
               ["moderation", <ShieldCheck key="moderation" />, t("live:moderation.title")],
             ] as const
@@ -152,6 +159,8 @@ function Studio({ name }: { name: string }) {
             setView("streams");
           }}
         />
+      ) : view === "clips" ? (
+        <ClipsView key={channel.summary.id} channelId={channel.summary.id} onOpen={setClipId} />
       ) : view === "overlays" ? (
         <OverlaysView key={channel.summary.id} channelId={channel.summary.id} />
       ) : (
@@ -166,7 +175,7 @@ function Studio({ name }: { name: string }) {
           </aside>
           <main className="min-w-0 flex-1">
             {streamId ? (
-              <StreamView streamId={streamId} />
+              <StreamView streamId={streamId} onOpenClip={setClipId} />
             ) : (
               <div className="grid h-full place-items-center p-6 text-center">
                 <div>
@@ -187,6 +196,7 @@ function Studio({ name }: { name: string }) {
           />
         </div>
       )}
+      <ClipDialog clipId={clipId} onClose={() => setClipId("")} />
     </div>
   );
 }

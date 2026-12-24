@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, live, video } from "@tokuly/api";
+import { CLIP_WINDOW_SECONDS as WINDOW_SECONDS } from "@tokuly/core/live";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -8,7 +9,7 @@ import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ClipEditorScreen } from "../clip-editor";
-import { WINDOW_SECONDS, windowAround } from "../clip-range";
+import { windowAround } from "../clip-range";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));

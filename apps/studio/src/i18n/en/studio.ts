@@ -107,8 +107,15 @@ export default {
     cancelConfirm: "Cancel this stream? It leaves the schedule.",
     openPage: "Open the watch page in your browser",
     copyLink: "Copy the stream's link",
-    linkCopied: "Link copied!",
+  },
+  link: {
+    copy: "Copy link",
+    copied: "Link copied!",
     copyFailed: "Couldn't copy it. Try again",
+  },
+  clips: {
+    notOpen: "Only public and unlisted streams can be clipped.",
+    openPage: "Open in the browser",
   },
   stats: {
     label: "Right now",

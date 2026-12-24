@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { live } from "@tokuly/api";
+import { type ClipsOf, liveQueries } from "@tokuly/core/live";
 import { Loader, Scissors, TriangleAlert } from "lucide-react";
 import { nameOf } from "#/components/identity";
 import { Held } from "#/components/ui/held";
@@ -10,34 +11,14 @@ import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { clipClient, liveKeys, nextCursor } from "../api";
+import { clipClient } from "../api";
 import { imageUrl } from "../parts";
 
 const { ClipStatus } = live;
 
-export type ClipFilter = "stream" | "video" | "channel" | "creator";
-
 /** Clips cut from a stream, a video or a channel, or cut by a person; newest first. */
-export function useClips(kind: ClipFilter, id: string) {
-  return useInfiniteQuery({
-    queryKey: liveKeys.clipList(kind, id),
-    queryFn: ({ pageParam }) => {
-      const page = { cursor: pageParam, limit: 24 };
-      const filter =
-        kind === "stream"
-          ? ({ case: "streamId", value: id } as const)
-          : kind === "video"
-            ? ({ case: "videoId", value: id } as const)
-            : kind === "channel"
-              ? ({ case: "channelId", value: id } as const)
-              : ({ case: "creatorId", value: id } as const);
-      return clipClient().listClips({ filter, page });
-    },
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    enabled: id !== "",
-  });
-}
+export const useClips = (of: ClipsOf, id: string) =>
+  useInfiniteQuery(liveQueries.clips(clipClient, of, id));
 
 /** A clip as a card that leads to its page. */
 export function ClipCard({ clip, className }: { clip: live.Clip; className?: string }) {
@@ -93,7 +74,7 @@ export function ClipStrip({
   id,
   className,
 }: {
-  kind: ClipFilter;
+  kind: ClipsOf;
   id: string;
   className?: string;
 }) {
@@ -118,7 +99,7 @@ export function ClipStrip({
 }
 
 /** Every clip of something as a grid, with paging and an empty state. */
-export function ClipGrid({ kind, id, mine }: { kind: ClipFilter; id: string; mine?: boolean }) {
+export function ClipGrid({ kind, id, mine }: { kind: ClipsOf; id: string; mine?: boolean }) {
   const { t } = useTranslation("live");
   const query = useClips(kind, id);
   const clips = query.data?.pages.flatMap((page) => page.clips) ?? [];

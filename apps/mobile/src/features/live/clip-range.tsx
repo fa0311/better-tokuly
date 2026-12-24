@@ -1,4 +1,4 @@
-import { clampClipRange } from "@tokuly/core/live";
+import { CLIP_WINDOW_SECONDS, type ClipRange, moveClipRange } from "@tokuly/core/live";
 import { Minus, Plus } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,14 +9,10 @@ import { useTheme } from "#/lib/theme";
 import { clock } from "./parts";
 
 /** How much of the source the bar shows: a clip is a minute at most, so a finger still finds its ends. */
-export const WINDOW_SECONDS = 180;
+const WINDOW_SECONDS = CLIP_WINDOW_SECONDS;
 /** One press of − or +. */
 const NUDGE_SECONDS = 0.5;
 
-export interface ClipRange {
-  start: number;
-  end: number;
-}
 type End = keyof ClipRange;
 
 /** The part of the source the bar shows: around the range, and the same one while the range fits in it. */
@@ -59,15 +55,7 @@ export function ClipRangePicker({
   const from = shown.current;
   const span = Math.max(0.1, Math.min(WINDOW_SECONDS, max - from));
 
-  const moved = (which: End, to: number): ClipRange => {
-    const next = clampClipRange(
-      (which === "start" ? to : range.start) - min,
-      (which === "end" ? to : range.end) - min,
-      max - min,
-      which,
-    );
-    return { start: next.start + min, end: next.end + min };
-  };
+  const moved = (which: End, to: number) => moveClipRange(range, which, to, { min, max });
   const nudge = (which: End, by: number) => {
     const next = moved(which, range[which] + by);
     onChange(next);

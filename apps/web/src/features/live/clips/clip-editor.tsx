@@ -1,7 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { isNotFound, type live, toMillis } from "@tokuly/api";
-import { CLIP_MAX_SECONDS, clampClipRange } from "@tokuly/core/live";
+import {
+  CLIP_MAX_SECONDS,
+  CLIP_TITLE_LENGTH,
+  type ClipRange,
+  clipRecordingUrl,
+  clipRequest,
+  firstClipRange,
+  liveClipWindow,
+  moveClipRange,
+  storeClip,
+} from "@tokuly/core/live";
 import { Play, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -13,12 +23,9 @@ import { PaneSpinner } from "#/components/ui/spinner";
 import { type PlayerHandle, VideoPlayer } from "#/features/video";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { clipClient, liveKeys, useStream } from "../api";
+import { clipClient, useStream } from "../api";
 import { useArchiveVideo } from "../archive";
 import { clock } from "../player/live-player";
-
-/** How far back from "now" the timeline of a stream that is on air reaches. */
-const LIVE_WINDOW_SECONDS = 180;
 
 /**
  * The range picker of a clip: a bar showing the chosen stretch of the
@@ -40,14 +47,9 @@ function RangeTimeline({
 }) {
   const { t } = useTranslation("live");
   const span = Math.max(0.1, max - min);
-  const move = (which: "start" | "end", value: number) => {
-    const next = clampClipRange(
-      (which === "start" ? value : start) - min,
-      (which === "end" ? value : end) - min,
-      span,
-      which,
-    );
-    onChange(next.start + min, next.end + min);
+  const move = (which: keyof ClipRange, value: number) => {
+    const next = moveClipRange({ start, end }, which, value, { min, max });
+    onChange(next.start, next.end);
   };
   return (
     <div data-testid="clip-timeline">
@@ -102,7 +104,7 @@ function ClipForm({
   onSubmit(title: string): void;
 }) {
   const { t } = useTranslation("live");
-  const [title, setTitle] = useState(defaultTitle.slice(0, 64));
+  const [title, setTitle] = useState(defaultTitle.slice(0, CLIP_TITLE_LENGTH));
   return (
     <form
       method="post"
@@ -115,7 +117,7 @@ function ClipForm({
       <TextField
         label={t("clip.titleLabel")}
         value={title}
-        maxLength={64}
+        maxLength={CLIP_TITLE_LENGTH}
         onChange={(event) => setTitle(event.target.value)}
         hint={t("clip.titleHint", { max: CLIP_MAX_SECONDS })}
       />
@@ -137,18 +139,11 @@ function useCreateClip() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (request: {
-      streamId: string;
-      videoId: string;
-      title: string;
-      startSeconds: number;
-      durationSeconds: number;
-    }) => clipClient().createClip(request),
+    mutationFn: (request: ReturnType<typeof clipRequest>) => clipClient().createClip(request),
     onSuccess: ({ clip }) => {
-      void queryClient.invalidateQueries({ queryKey: liveKeys.clips });
       toast.success(t("clip.created"));
       if (clip) {
-        queryClient.setQueryData(liveKeys.clip(clip.shortId), clip);
+        storeClip(queryClient, clip);
         void navigate({ to: "/clip/$clipId", params: { clipId: clip.shortId } });
       }
     },
@@ -190,9 +185,7 @@ function VideoClipEditor({ videoId }: { videoId: string }) {
     );
   const mark = (which: "start" | "end") => {
     const at = player.current?.currentTime() ?? 0;
-    setRange(
-      clampClipRange(which === "start" ? at : start, which === "end" ? at : end, duration, which),
-    );
+    setRange(moveClipRange({ start, end }, which, at, { min: 0, max: duration }));
   };
   return (
     <>
@@ -233,15 +226,7 @@ function VideoClipEditor({ videoId }: { videoId: string }) {
         defaultTitle={video.summary?.title ?? ""}
         duration={end - start}
         pending={create.isPending}
-        onSubmit={(title) =>
-          create.mutate({
-            streamId: "",
-            videoId,
-            title,
-            startSeconds: start,
-            durationSeconds: Math.round((end - start) * 10) / 10,
-          })
-        }
+        onSubmit={(title) => create.mutate(clipRequest({ videoId }, title, { start, end }))}
       />
     </>
   );
@@ -254,21 +239,15 @@ function StreamClipEditor({ stream, at }: { stream: live.Stream; at: number }) {
   const summary = stream.summary;
   const startedAtMs = summary?.startedAt ? toMillis(summary.startedAt) : Date.now();
   // The moment the editor opened is the end of what can be cut; the stream going on meanwhile changes nothing.
-  const [windowEnd] = useState(() => Math.max(1, at > 0 ? at : (Date.now() - startedAtMs) / 1000));
-  const windowStart = Math.max(0, windowEnd - LIVE_WINDOW_SECONDS);
-  const [range, setRange] = useState(() => ({
-    start: Math.max(windowStart, windowEnd - 30),
-    end: windowEnd,
-  }));
+  const [bounds] = useState(() => liveClipWindow(at > 0 ? at : (Date.now() - startedAtMs) / 1000));
+  const [range, setRange] = useState(() => firstClipRange(bounds, "end"));
   /** The stretch whose recording is loaded into the preview. */
   const [previewed, setPreviewed] = useState(range);
   const playback = stream.playback;
 
   if (!summary || !playback?.dvrGetUrl)
     return <EmptyState emoji="📼" title={t("clip.noDvrTitle")} body={t("clip.noDvrBody")} />;
-  const previewUrl = `${playback.dvrGetUrl}&start=${encodeURIComponent(
-    new Date(startedAtMs + previewed.start * 1000).toISOString(),
-  )}&duration=${Math.max(0.1, previewed.end - previewed.start).toFixed(1)}`;
+  const previewUrl = clipRecordingUrl(playback.dvrGetUrl, startedAtMs, previewed);
   return (
     <>
       <video
@@ -281,8 +260,8 @@ function StreamClipEditor({ stream, at }: { stream: live.Stream; at: number }) {
       />
       <div className="mt-4">
         <RangeTimeline
-          min={windowStart}
-          max={windowEnd}
+          min={bounds.min}
+          max={bounds.max}
           start={range.start}
           end={range.end}
           onChange={(start, end) => setRange({ start, end })}
@@ -302,15 +281,7 @@ function StreamClipEditor({ stream, at }: { stream: live.Stream; at: number }) {
         defaultTitle={summary.title}
         duration={range.end - range.start}
         pending={create.isPending}
-        onSubmit={(title) =>
-          create.mutate({
-            streamId: summary.id,
-            videoId: "",
-            title,
-            startSeconds: range.start,
-            durationSeconds: Math.round((range.end - range.start) * 10) / 10,
-          })
-        }
+        onSubmit={(title) => create.mutate(clipRequest({ streamId: summary.id }, title, range))}
       />
     </>
   );

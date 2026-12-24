@@ -74,7 +74,7 @@ its control API:
 | `api`, `metrics`, `pprof` | user `tokuly` with `TOKULY_MEDIAMTX_API_SECRET` (the worker) |
 
 MediaMTX records everything an encoder sends, including the owner's preview, but rewinding never reaches that: a
-`start` before `started_at` is refused, a stream not on air has no DVR, and clips and the archive are cut from
+`start` before `started_at` (to the millisecond) is refused, a stream not on air has no DVR, and clips and the archive are cut from
 `started_at`.
 
 Who may call the hook: only MediaMTX, proving it with `TOKULY_LIVE_HOOK_SECRET` in the `Authorization` header (Basic

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, errorReason, isNotFound, live, video } from "@tokuly/api";
+import { common, isNotFound, live, video } from "@tokuly/api";
+import { CLIP_TITLE_LENGTH, liveQueries, storeClip } from "@tokuly/core/live";
 import { blockKind } from "@tokuly/core/video";
 import { Film, Loader, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
@@ -35,25 +36,10 @@ import { ClipStrip } from "./clip-list";
 
 const { ClipStatus } = live;
 
-/** One clip; `null` when it does not exist or its source is not the caller's to see. */
-export function useClip(clipId: string) {
-  return useQuery({
-    queryKey: liveKeys.clip(clipId),
-    queryFn: async () => {
-      try {
-        return (await clipClient().getClip({ clipId })).clip ?? null;
-      } catch (error) {
-        if (errorReason(error) === "CLIP_NOT_FOUND") return null;
-        throw error;
-      }
-    },
-  });
-}
-
 /** `/clip/<id>`: a clip playing, who cut it from what, and the way to the whole thing. */
 export function ClipScreen({ clipId }: { clipId: string }) {
   const { t } = useTranslation("live");
-  const query = useClip(clipId);
+  const query = useQuery(liveQueries.clip(clipClient, clipId));
   if (query.isPending) return <PaneSpinner />;
   return (
     <Page title={t("clip.pageTitle")} back="/live">
@@ -80,16 +66,10 @@ function ClipView({ clip }: { clip: live.Clip }) {
   const [title, setTitle] = useState(clip.title);
   const [deleting, setDeleting] = useState(false);
 
-  const store = (next: live.Clip | undefined) => {
-    if (!next) return;
-    queryClient.setQueryData(liveKeys.clip(next.shortId), next);
-    queryClient.setQueryData(liveKeys.clip(next.id), next);
-    void queryClient.invalidateQueries({ queryKey: ["live", "clip", "list"] });
-  };
   const rename = useMutation({
     mutationFn: () => clipClient().updateClip({ clipId: clip.id, title: title.trim() }),
     onSuccess: (response) => {
-      store(response.clip);
+      if (response.clip) storeClip(queryClient, response.clip);
       setRenaming(false);
       toast.success(t("clip.renamed"));
     },
@@ -265,7 +245,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
         <TextField
           label={t("clip.titleLabel")}
           value={title}
-          maxLength={64}
+          maxLength={CLIP_TITLE_LENGTH}
           onChange={(event) => setTitle(event.target.value)}
         />
       </Dialog>
