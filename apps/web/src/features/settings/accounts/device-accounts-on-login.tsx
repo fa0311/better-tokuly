@@ -1,13 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { deviceAccountsQuery } from "@tokuly/core/session";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { UserRow } from "#/components/identity";
-import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { enterAccount } from "./enter-account";
+import { SwitchCodeForm } from "./switch-code-form";
 
 /**
  * On the sign-in screen: the accounts still signed in on this browser after
@@ -18,23 +17,15 @@ export function DeviceAccountsOnLogin({ to }: { to?: string }) {
   const { t } = useTranslation("accounts");
   const onDevice = useQuery({ ...deviceAccountsQuery(authClient), retry: false });
   const [asking, setAsking] = useState<string | null>(null);
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const switchTo = useMutation({
-    mutationFn: (sessionId: string) =>
-      authClient().switchAccount({ sessionId, totpCode: asking === sessionId ? code : "" }),
+    mutationFn: (sessionId: string) => authClient().switchAccount({ sessionId }),
     onSuccess: (response, sessionId) => {
       if (response.mfaRequired) setAsking(sessionId);
       else return enterAccount(to);
     },
-    onError: (e) => setError(errorMessage(e, { namespace: "accounts" })),
   });
   const accounts = onDevice.data?.accounts ?? [];
   if (accounts.length === 0) return null;
-  const submitCode = (event: FormEvent) => {
-    event.preventDefault();
-    if (asking) switchTo.mutate(asking);
-  };
 
   return (
     <section className="mt-6" aria-label={t("onDevice")}>
@@ -50,28 +41,20 @@ export function DeviceAccountsOnLogin({ to }: { to?: string }) {
               className="pressable sticker-sm bg-surface p-3"
             />
             {asking === account.sessionId && (
-              <form method="post" onSubmit={submitCode} className="mt-2 flex items-end gap-2">
-                <TextField
-                  className="flex-1"
-                  label={t("code")}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  autoFocus
-                  required
-                />
-                <Button type="submit" loading={switchTo.isPending}>
-                  {t("codeSubmit")}
-                </Button>
-              </form>
+              <SwitchCodeForm
+                inline
+                onCode={async (totpCode) => {
+                  await authClient().switchAccount({ sessionId: account.sessionId, totpCode });
+                  await enterAccount(to);
+                }}
+              />
             )}
           </li>
         ))}
       </ul>
-      {error && (
+      {switchTo.error && (
         <p role="alert" className="mt-2 text-sm font-bold text-danger">
-          {error}
+          {errorMessage(switchTo.error, { namespace: "accounts" })}
         </p>
       )}
     </section>

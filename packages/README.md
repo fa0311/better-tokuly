@@ -29,6 +29,8 @@ Logic only:
 - pure domain rules: who may do what, which list something is in, unread counting, grouping,
   validation, limits;
 - formatting (dates, distances, counts, relative times) and error reason → message;
+- the rules of the fields of a form, as valibot schemas (`@tokuly/core/<area>/rules`) that mirror what the server
+  checks and whose messages are its reasons;
 - strings (`@tokuly/i18n`);
 - cache edits for what the user does and what realtime events report (functions of a
   `QueryClient` from `@tanstack/query-core`, or pure functions of the cached data);

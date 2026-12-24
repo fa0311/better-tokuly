@@ -270,6 +270,22 @@ type. Two features can be built side by side without touching the same file.
   `TOKULY_*` variables, which Compose hands the web server too: set them in `.env`, not only in
   `tokuly.toml`.
 
+## Forms
+
+Whatever is typed or chosen and then sent is a form on TanStack Form, through `components/ui/form.tsx`; its comment
+shows one whole.
+
+- **A field's rule is a valibot schema of `@tokuly/core/<area>/rules`** (`validators={{ onChange: rule }}`), whose
+  messages are the server's reasons: a value the form refuses reads like one the server refuses. The server stays the
+  judge; a rule mirrors what it checks, in the same unit (`text-rules.ts` there counts and trims as the server does).
+- **A refusal of the server goes under its field**: `showRefusal(formApi, error, { NAME_TOO_LONG: "name" }, namespace)`
+  in `onSubmit`'s `catch`; what belongs to no field is a toast. The form stays open with what was typed.
+- **In a dialog it is a `FormDialog`** (`components/ui/form-dialog.tsx`), inside `<form.AppForm>`.
+- The layer does the rest: when an error shows, Enter, one submit per press, the focus on the first wrong field.
+- The submit button stays on and says what is missing. It is off only where that is plain to see: a field that adds to
+  a list while nothing is typed, a dialog that has nothing to save.
+- Not forms: a composer (message, comment, note), a search or a filter, a control that saves by itself (a switch).
+
 ## Checks
 
 - `pnpm --filter @tokuly/web typecheck` and `test`; `vite build` must succeed, and after it

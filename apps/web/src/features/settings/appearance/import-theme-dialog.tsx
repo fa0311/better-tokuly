@@ -1,11 +1,11 @@
+import { useStore } from "@tanstack/react-form";
 import type { ThemeColors } from "@tokuly/core/theme";
 import { parseThemeFile } from "@tokuly/core/theme/file";
 import { FileUp } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { useFilePicker } from "#/features/media";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -20,66 +20,66 @@ export function ImportThemeDialog({
   onImport(colors: ThemeColors): void;
 }) {
   const { t } = useTranslation("themeEditor");
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string>();
+  const form = useAppForm({
+    defaultValues: { json: "" },
+    onSubmit: ({ value }) => {
+      const result = parseThemeFile(value.json);
+      if ("error" in result) return;
+      onImport(result.colors);
+      onOpenChange(false);
+      toast.success(t("import.done"), {
+        description: result.skipped ? t("import.skipped", { count: result.skipped }) : undefined,
+      });
+    },
+  });
+  const pasted = useStore(form.store, (state) => state.values.json.trim() !== "");
   const fileInput = useFilePicker({
     accept: "application/json,.json",
     onPick: async ([file]) => {
-      if (file) submit(await file.text());
+      if (!file) return;
+      form.setFieldValue("json", await file.text());
+      await form.handleSubmit();
     },
   });
 
-  const close = (next: boolean) => {
-    onOpenChange(next);
-    if (!next) {
-      setText("");
-      setError(undefined);
-    }
-  };
-
-  const submit = (json: string) => {
-    const result = parseThemeFile(json);
-    if ("error" in result) {
-      setError(t(`import.errors.${result.error}`));
-      return;
-    }
-    onImport(result.colors);
-    close(false);
-    toast.success(t("import.done"), {
-      description: result.skipped ? t("import.skipped", { count: result.skipped }) : undefined,
-    });
-  };
-
   return (
-    <Dialog
-      open={open}
-      onOpenChange={close}
-      title={t("import.title")}
-      description={t("import.description")}
-      footer={
-        <>
-          <Button variant="secondary" icon={<FileUp className="size-4" />} onClick={fileInput.open}>
-            {t("import.file")}
-          </Button>
-          <Button disabled={!text.trim()} onClick={() => submit(text)}>
-            {t("import.submit")}
-          </Button>
-        </>
-      }
-    >
-      <TextArea
-        label={t("import.label")}
-        value={text}
-        error={error}
-        spellCheck={false}
-        className="font-mono"
-        placeholder='{ "format": "tokuly-theme", … }'
-        onChange={(event) => {
-          setText(event.target.value);
-          setError(undefined);
-        }}
-      />
-      {fileInput.node}
-    </Dialog>
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("import.title")}
+        description={t("import.description")}
+        submitLabel={t("import.submit")}
+        submitProps={{ disabled: !pasted }}
+      >
+        <form.AppField
+          name="json"
+          validators={{
+            onSubmit: ({ value }) => {
+              const result = parseThemeFile(value);
+              return "error" in result ? t(`import.errors.${result.error}`) : undefined;
+            },
+          }}
+        >
+          {(field) => (
+            <field.TextArea
+              label={t("import.label")}
+              spellCheck={false}
+              className="font-mono"
+              placeholder='{ "format": "tokuly-theme", … }'
+            />
+          )}
+        </form.AppField>
+        <Button
+          variant="secondary"
+          className="self-start"
+          icon={<FileUp className="size-4" />}
+          onClick={fileInput.open}
+        >
+          {t("import.file")}
+        </Button>
+        {fileInput.node}
+      </FormDialog>
+    </form.AppForm>
   );
 }

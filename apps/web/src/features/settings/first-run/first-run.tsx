@@ -1,15 +1,14 @@
+import { useStore } from "@tanstack/react-form";
 import { displayNameRule } from "@tokuly/core/profile/rules";
 import { FIRST_RUN_STEPS, type FirstRunStep, nextFirstRunStep } from "@tokuly/core/session";
-import { useState } from "react";
-import * as v from "valibot";
+import { useId } from "react";
 import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LogoMark } from "#/components/ui/logo";
 import { FollowSuggestions, InviteCard } from "#/features/friends";
 import { SharingOffer } from "#/features/map";
 import { PushCard } from "#/features/notifications";
 import { accountClient } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { adoptMe } from "../data";
@@ -18,43 +17,30 @@ import { moveFirstRun } from "./first-run-gate";
 
 /** The step `step` of the account's first run (`FirstRunGate`). */
 export function FirstRun({ userId, step }: { userId: string; step: FirstRunStep }) {
-  const { t } = useTranslation(["settings", "errors"]);
+  const { t } = useTranslation("settings");
   const me = useMe();
   const savedName = me?.user?.displayName ?? "";
-  // Untouched, the name is the one sign-up saved.
-  const [name, setName] = useState<string | null>(null);
-  const [nameError, setNameError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const formId = useId();
   const next = () => moveFirstRun(userId, nextFirstRunStep(step));
   const last = nextFirstRunStep(step) === null;
   const index = FIRST_RUN_STEPS.indexOf(step);
 
-  /** The name, when it was changed: false when it cannot be saved (the error is shown). */
-  const saveName = async (): Promise<boolean> => {
-    const trimmed = (name ?? savedName).trim();
-    if (trimmed === savedName) return true;
-    if (!v.safeParse(displayNameRule, trimmed).success) {
-      setNameError(t("errors:DISPLAY_NAME_INVALID"));
-      return false;
-    }
-    try {
-      adoptMe((await accountClient().updateProfile({ displayName: trimmed })).me);
-      return true;
-    } catch (e) {
-      setNameError(errorMessage(e, { namespace: "settings" }));
-      return false;
-    }
-  };
-
-  const goOn = async () => {
-    if (step === "profile") {
-      setBusy(true);
-      const saved = await saveName();
-      setBusy(false);
-      if (!saved) return;
-    }
-    next();
-  };
+  // The name starts as the one sign-up saved, and is sent when it was changed.
+  const form = useAppForm({
+    defaultValues: { displayName: savedName },
+    onSubmit: async ({ value, formApi }) => {
+      const displayName = value.displayName.trim();
+      try {
+        if (displayName !== savedName)
+          adoptMe((await accountClient().updateProfile({ displayName })).me);
+        next();
+      } catch (error) {
+        showRefusal(formApi, error, { DISPLAY_NAME_INVALID: "displayName" }, "settings");
+      }
+    },
+  });
+  const busy = useStore(form.store, (state) => state.isSubmitting);
+  const goOn = last ? t("firstRun.finish") : t("firstRun.next");
 
   return (
     <main className="min-h-dvh bg-bg px-4 py-8" data-testid="first-run" data-step={step}>
@@ -87,20 +73,20 @@ export function FirstRun({ userId, step }: { userId: string; step: FirstRunStep 
         {step === "profile" && me && (
           <div className="flex flex-col gap-4">
             <ProfileImages me={me} />
-            <div className="sticker rounded-card bg-surface p-4">
-              <TextField
-                label={t("firstRun.nameLabel")}
-                hint={t("firstRun.nameHint")}
-                value={name ?? savedName}
-                error={nameError}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  setNameError(undefined);
-                }}
-                autoComplete="nickname"
-                data-testid="first-run-name"
-              />
-            </div>
+            <form.AppForm>
+              <form.Form id={formId} className="sticker rounded-card bg-surface p-4">
+                <form.AppField name="displayName" validators={{ onChange: displayNameRule }}>
+                  {(field) => (
+                    <field.TextField
+                      label={t("firstRun.nameLabel")}
+                      hint={t("firstRun.nameHint")}
+                      autoComplete="nickname"
+                      data-testid="first-run-name"
+                    />
+                  )}
+                </form.AppField>
+              </form.Form>
+            </form.AppForm>
           </div>
         )}
         {step === "location" && (
@@ -118,9 +104,17 @@ export function FirstRun({ userId, step }: { userId: string; step: FirstRunStep 
 
         <p className="text-center text-xs text-ink-soft">{t(`firstRun.steps.${step}.later`)}</p>
         <div className="flex flex-col gap-2">
-          <Button size="lg" block loading={busy} onClick={() => void goOn()}>
-            {last ? t("firstRun.finish") : t("firstRun.next")}
-          </Button>
+          {step === "profile" ? (
+            <form.AppForm>
+              <form.SubmitButton size="lg" block form={formId}>
+                {goOn}
+              </form.SubmitButton>
+            </form.AppForm>
+          ) : (
+            <Button size="lg" block onClick={next}>
+              {goOn}
+            </Button>
+          )}
           <div className="flex gap-2">
             {!last && (
               <Button variant="ghost" block onClick={next} disabled={busy}>

@@ -1,6 +1,7 @@
 import { identity } from "@tokuly/api";
 import * as v from "valibot";
 import { protoStringRule, protoTrueRule } from "../proto-rules";
+import { requiredRule, serverTrim } from "../text-rules";
 
 /**
  * The rules of the sign-up and sign-in fields that are not on the profile
@@ -59,8 +60,7 @@ function serverTakesAddress(text: string): boolean {
 
 export const emailRule = v.pipe(
   v.string(),
-  // The server trims Unicode white space (Rust's `trim`), which is not quite JavaScript's.
-  v.transform((text) => text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "")),
+  v.transform(serverTrim),
   v.nonEmpty("EMAIL_INVALID"),
   v.check(serverTakesAddress, "EMAIL_INVALID"),
 );
@@ -94,6 +94,18 @@ export function birthdateRule(today: string) {
     v.maxValue(today, "BIRTHDATE_INVALID"),
   );
 }
+
+/**
+ * Why a birthdate has to change, where a moderator decides: its length by
+ * `ChangeBirthdateRequest.reason`'s own rules, and not empty (`birthdate.rs`).
+ */
+export const birthdateReasonRule = v.pipe(
+  protoStringRule(identity.ChangeBirthdateRequestSchema, "reason"),
+  v.check((text) => serverTrim(text) !== "", "BIRTHDATE_REASON_REQUIRED"),
+);
+
+/** The code a device shows that asks to sign in; whether it is one the server knows. */
+export const deviceCodeRule = requiredRule("DEVICE_CODE_INVALID");
 
 /** The terms, which `SignUpRequest.accept_terms` must accept (`TERMS_REQUIRED`). */
 export const acceptTermsRule = protoTrueRule(identity.SignUpRequestSchema, "acceptTerms");

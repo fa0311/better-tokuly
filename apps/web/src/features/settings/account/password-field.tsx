@@ -1,6 +1,5 @@
 import { Eye, EyeOff } from "lucide-react";
 import { type ComponentProps, useState } from "react";
-import { TextField, type TextFieldProps } from "#/components/ui/field";
 import { FormTextField } from "#/components/ui/form";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -20,19 +19,7 @@ function VisibilityToggle({ visible, onToggle }: { visible: boolean; onToggle():
   );
 }
 
-/** A password input with a show / hide toggle. */
-export function PasswordField(props: Omit<TextFieldProps, "type" | "trailing">) {
-  const [visible, setVisible] = useState(false);
-  return (
-    <TextField
-      {...props}
-      type={visible ? "text" : "password"}
-      trailing={<VisibilityToggle visible={visible} onToggle={() => setVisible(!visible)} />}
-    />
-  );
-}
-
-/** `PasswordField` for a field of a form (`components/ui/form`). */
+/** A password field of a form (`components/ui/form`), with a show / hide toggle. */
 export function FormPasswordField(
   props: Omit<ComponentProps<typeof FormTextField>, "type" | "trailing">,
 ) {

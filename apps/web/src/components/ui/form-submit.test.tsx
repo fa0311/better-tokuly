@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+import { Code, ConnectError } from "@connectrpc/connect";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { showRefusal, useAppForm } from "./form";
+
+vi.mock("#/lib/use-translation", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const required = ({ value }: { value: string }) => (value ? undefined : "まだだよ");
+
+/** Two fields that have to be filled, sent with `send`. */
+function Names({ send }: { send(value: { first: string; last: string }): Promise<void> }) {
+  const form = useAppForm({
+    defaultValues: { first: "", last: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await send(value);
+      } catch (error) {
+        showRefusal(formApi, error, { LAST_TAKEN: "last" });
+      }
+    },
+  });
+  return (
+    <form.AppForm>
+      <form.Form>
+        <form.AppField name="first" validators={{ onChange: required }}>
+          {(field) => <field.TextField label="first" />}
+        </form.AppField>
+        <form.AppField name="last" validators={{ onChange: required }}>
+          {(field) => <field.TextField label="last" />}
+        </form.AppField>
+        <form.SubmitButton>send</form.SubmitButton>
+      </form.Form>
+    </form.AppForm>
+  );
+}
+
+let root: Root;
+let host: HTMLDivElement;
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+const input = (name: string) => host.querySelector<HTMLInputElement>(`input[name=${name}]`)!;
+const type = (name: string, text: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input(name),
+      text,
+    );
+    input(name).dispatchEvent(new Event("input", { bubbles: true }));
+  });
+/** Presses Enter in the form, and lets what it starts settle, the next frame included. */
+const submit = () =>
+  act(async () => {
+    host
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+
+describe("sending a form", () => {
+  it("puts the focus into the first field that is wrong, and says why there", async () => {
+    const send = vi.fn(async () => {});
+    act(() => root.render(<Names send={send} />));
+    type("first", "a");
+    expect(host.textContent).not.toContain("まだだよ");
+    input("first").focus();
+    await submit();
+    expect(send).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(input("last"));
+    expect(host.textContent).toContain("まだだよ");
+  });
+
+  it("is sent once however often it is pressed while it is on its way", async () => {
+    let answer = () => {};
+    const send = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    act(() => root.render(<Names send={send} />));
+    type("first", "a");
+    type("last", "b");
+    await submit();
+    await submit();
+    expect(send).toHaveBeenCalledTimes(1);
+    await act(async () => answer());
+    await submit();
+    expect(send).toHaveBeenCalledTimes(2);
+    await act(async () => answer());
+  });
+
+  it("keeps what was typed when the server refuses it, with the focus on the field it is about", async () => {
+    const send = async () => {
+      throw new ConnectError("taken", Code.AlreadyExists, { "x-tokuly-error": "LAST_TAKEN" });
+    };
+    act(() => root.render(<Names send={send} />));
+    type("first", "a");
+    type("last", "b");
+    input("first").focus();
+    await submit();
+    expect(input("first").value).toBe("a");
+    expect(input("last").value).toBe("b");
+    expect(input("last").getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(input("last"));
+  });
+});
