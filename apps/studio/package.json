@@ -38,7 +38,7 @@
     "sonner": "catalog:"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.7",
+    "@babel/core": "^8.1.8",
     "@playwright/test": "catalog:",
     "@rolldown/plugin-babel": "^0.3.2",
     "@tailwindcss/vite": "catalog:",
