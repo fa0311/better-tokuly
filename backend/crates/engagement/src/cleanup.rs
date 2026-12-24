@@ -368,7 +368,7 @@ impl Engagement {
                     .bind(row.id)
                     .execute(&mut *tx)
                     .await?;
-                assets::detach(&mut *tx, asset_id, &image_holder(row.id)).await?;
+                assets::detach(&mut tx, asset_id, &image_holder(row.id)).await?;
                 if row.in_public_view(parent.as_ref()) {
                     effects.push(Push::Updated { key: row.key(), comment_id: row.id });
                 }

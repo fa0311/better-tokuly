@@ -349,9 +349,12 @@ async fn comments_carry_a_stamp_or_an_image() {
     assert!(!with_image.comment.image.url.is_empty());
     // The comment holds its upload for as long as it exists.
     assert!(tokuly_media::assets::is_attached(core, asset_id).await.unwrap());
+    let comment_id: uuid::Uuid = with_image.comment.id.parse().unwrap();
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_COMMENT;
+    let reported = tokuly_media::testing::Reported::new(core, kind, comment_id, &[asset_id]).await;
     let delete = DeleteCommentRequest { comment_id: with_image.comment.id.clone(), ..Default::default() };
     let _: DeleteCommentResponse = ctx.call(SVC, "DeleteComment", Some(&bob), &delete).await.unwrap();
-    assert!(!tokuly_media::assets::is_attached(core, asset_id).await.unwrap());
+    reported.is_only_the_cases().await;
 
     // A stamp that has since been deleted leaves its ID behind.
     let gone = tokuly_proto::stamp::DeletePersonalStampRequest { stamp_id: stamp_id.clone(), ..Default::default() };

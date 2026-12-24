@@ -355,13 +355,8 @@ impl Chat {
                     .execute(&mut *tx)
                     .await?;
                 let holder = icon_holder(conversation_id);
-                if let Some(old) = conv.icon_asset_id {
-                    assets::detach(&mut *tx, old, &holder).await?;
-                }
-                if let Some(new) = new_asset {
-                    let audience = invites::icon_audience(&mut tx, conversation_id).await?;
-                    assets::attach(&mut *tx, new, &holder, assets::Shown::as_admitted(audience)).await?;
-                }
+                let shown = assets::Shown::as_admitted(invites::icon_audience(&mut tx, conversation_id).await?);
+                assets::replace(&mut tx, &holder, new_asset.as_slice(), shown).await?;
                 let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_ICON_CHANGED, Some(user_id));
                 announcements.push(self.post(&mut tx, &mut current, Draft::system(payload)).await?);
             }
@@ -753,7 +748,7 @@ pub(crate) async fn delete_conversation(tx: &mut Transaction<'_, Postgres>, conv
             .await?;
     crate::send::release_uploads(tx, &shown).await?;
     // The icon is no message's upload, so nobody else waits for it.
-    assets::detach_holder(&mut **tx, &icon_holder(conversation_id)).await?;
+    assets::detach_holder(tx, &icon_holder(conversation_id)).await?;
     sqlx::query("DELETE FROM chat_conversations WHERE id = $1").bind(conversation_id).execute(&mut **tx).await?;
     Ok(())
 }

@@ -1,6 +1,6 @@
 # ask — 質問箱・ほめ投票
 
-Crate `tokuly-ask`, migration `1800_ask.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
+Crate `tokuly-ask`, migrations `1800_ask.sql` to `1803_ask_withdrawn_uploads.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
 `ComplimentService`, `AskModerationService`, realtime `AskEvent`). Depends on `identity`, `social`, `media`,
 `stamp` and `wallet` (ledger functions only).
 
@@ -49,8 +49,10 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   (`IMAGE_ALREADY_USED`). Attaching it elsewhere afterwards cannot be prevented here.
 - **Reportable whatever became of it.** `BlockSender` and the subject resolver work on anything that was
   delivered, also after the recipient deleted it or the sender withdrew it. Removed, withdrawn and taken-down
-  items are kept for moderators until the retention passes (counted from removal), then the periodic purge
-  erases them.
+  items are kept for moderators until the retention passes (counted from removal), then
+  the periodic purge erases them. The picture of a question its sender withdrew is off its public address at once
+  ([withdrawn](media.md#withdrawn-assets)). That of one the recipient deleted is not, while the sender still finds the
+  question in their list: a picture that went would tell them.
 - **Moderators see the sender** through `AskModerationService.Inspect*` (and the resolver for takedowns), except
   for items sent to or by themselves (`CONFLICT_OF_INTEREST`); each lookup is recorded in `ask_inspections`.
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it

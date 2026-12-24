@@ -199,7 +199,8 @@ impl Notes {
                     .await?
                     .or_not_found("DRAFT_NOT_FOUND", "draft not found")?;
                 for gone in before.asset_ids.iter().filter(|id| !asset_ids.contains(id)) {
-                    assets::detach(&mut *tx, *gone, &draft_holder(draft_id)).await?;
+                    // Not over: its author may put it back, or into another note.
+                    assets::release(&mut tx, *gone, &draft_holder(draft_id)).await?;
                 }
                 for added in asset_ids.iter().filter(|id| !before.asset_ids.contains(id)) {
                     assets::attach(&mut *tx, *added, &draft_holder(draft_id), assets::Shown::CHOSEN).await?;
@@ -305,7 +306,7 @@ impl Notes {
             .await?
             .rows_affected();
         ensure!(deleted == 1, not_found, "DRAFT_NOT_FOUND", "draft not found");
-        assets::detach_holder(&mut *tx, &draft_holder(draft_id)).await?;
+        assets::detach_holder(&mut tx, &draft_holder(draft_id)).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -371,7 +372,7 @@ impl Notes {
     async fn forget_draft(&self, draft_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         sqlx::query("DELETE FROM note_drafts WHERE id = $1").bind(draft_id).execute(&mut *tx).await?;
-        assets::detach_holder(&mut *tx, &draft_holder(draft_id)).await?;
+        assets::detach_holder(&mut tx, &draft_holder(draft_id)).await?;
         tx.commit().await?;
         Ok(())
     }

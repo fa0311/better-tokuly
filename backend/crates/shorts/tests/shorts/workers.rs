@@ -3,9 +3,10 @@
 use crate::common;
 
 use common::*;
-use tokuly_media::assets;
+use tokuly_media::{assets, testing::Reported};
 use tokuly_proto::{
     common::{SubjectType, Visibility},
+    media::{AssetKind, AssetPurpose},
     shorts::*,
     video::{DeleteChannelRequest, DeleteChannelResponse, NotificationLevel, UnsubscribeRequest, UnsubscribeResponse},
 };
@@ -473,6 +474,14 @@ async fn a_reported_short_is_withdrawn_not_destroyed() {
         .await
         .unwrap();
 
+    let cover = ctx.asset(&alice, AssetPurpose::ASSET_PURPOSE_THUMBNAIL, AssetKind::ASSET_KIND_IMAGE).await;
+    let input = CoverInput { cover: Some(cover_input::Cover::AssetId(cover.clone())), ..Default::default() };
+    let with_cover = UpdateShortRequest { short_id: short.id.clone(), cover: input.into(), ..Default::default() };
+    ctx.update(&alice, &with_cover).await.unwrap();
+    ctx.update(&alice, &with_cover).await.expect("the same cover again");
+    let uploads = [upload, id(&cover)];
+    let evidence = Reported::new(&ctx.app.core, SubjectType::SUBJECT_TYPE_SHORT, id(&short.id), &uploads).await;
+
     // Bob reports it (the engagement domain says so); alice deletes it at once.
     let report = serde_json::json!({
         "report_id": uuid::Uuid::now_v7(), "reporter_id": bob.id,
@@ -511,8 +520,9 @@ async fn a_reported_short_is_withdrawn_not_destroyed() {
     assert_eq!(reviewed.status, ShortStatus::SHORT_STATUS_WITHDRAWN);
     // What was written on a withdrawn short stays with it until it is purged.
     assert!(!ctx.app.subject_deleted(tokuly_proto::common::SubjectType::SUBJECT_TYPE_SHORT, &short.id).await);
-    assert!(reviewed.playback.as_option().is_some() && reviewed.caption.starts_with("ひどい動画"));
-    assert!(assets::find(&ctx.app.core, upload).await.unwrap().is_some());
+    assert!(reviewed.playback.is_unset(), "the file is the case's to show");
+    assert!(reviewed.caption.starts_with("ひどい動画"));
+    assert!(!evidence.is_public().await);
     assert_eq!(ctx.get(Some(&moderator), &unreported.id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
     // A moderator's role opens what there is something to review about,
     // not any short whose ID they know.
@@ -544,7 +554,7 @@ async fn a_reported_short_is_withdrawn_not_destroyed() {
         .unwrap();
     assert_eq!(ctx.shorts.housekeeping().await.unwrap(), 1);
     assert_eq!(ctx.get(Some(&moderator), &short.id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
-    assert!(assets::find(&ctx.app.core, upload).await.unwrap().is_none());
+    evidence.is_only_the_cases().await;
     assert_eq!(
         ctx.app.events_by("shorts.short.deleted", alice.id).await.len(),
         2,

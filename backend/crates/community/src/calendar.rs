@@ -509,12 +509,7 @@ impl Community {
         .fetch_one(&mut *tx)
         .await?;
         if let Some((new_id, _)) = &cover {
-            if let Some(old) = event.cover_asset_id {
-                assets::detach(&mut *tx, old, &cover_holder(event.id)).await?;
-            }
-            if let Some(new) = new_id {
-                assets::attach(&mut *tx, *new, &cover_holder(event.id), shown).await?;
-            }
+            assets::replace(&mut tx, &cover_holder(event.id), new_id.as_slice(), shown).await?;
         }
         // More room lets people off the waitlist.
         self.promote(&mut tx, community, &updated).await?;
@@ -580,14 +575,18 @@ impl Community {
 
     /// Takes an event off the calendar inside `tx`. False when it was gone.
     /// What it said and its cover stay on file until the retention is over
-    /// (see `retention`).
+    /// (see `retention`), the cover off its public address.
     pub(crate) async fn remove_event(&self, tx: &mut Transaction<'_, Postgres>, event: &EventRow) -> AppResult<bool> {
         let removed =
             sqlx::query("UPDATE community_events SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL")
                 .bind(event.id)
                 .execute(&mut **tx)
                 .await?;
-        Ok(removed.rows_affected() > 0)
+        if removed.rows_affected() == 0 {
+            return Ok(false);
+        }
+        assets::withdraw(tx, &[cover_holder(event.id)]).await?;
+        Ok(true)
     }
 
     /// Removes an event: the organiser or the staff.

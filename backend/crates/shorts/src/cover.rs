@@ -168,7 +168,7 @@ impl Shorts {
         };
         let Some(short_id) = short_id else { return Ok(false) };
         if frame.is_none() {
-            assets::detach(&mut *tx, asset_id, &holder(short_id)).await?;
+            assets::detach(&mut tx, asset_id, &holder(short_id)).await?;
         }
         // The search document carries the cover.
         listing::after_change_in(&self.core, &mut tx, short_id, false, &context).await?;

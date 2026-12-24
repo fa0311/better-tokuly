@@ -554,16 +554,11 @@ pub async fn update(core: &Core, owner_id: Uuid, channel: &ChannelRow, edit: Cha
     .execute(&mut *tx)
     .await
     .map_err(|e| handle_taken(e.into()))?;
-    for (slot, change, current) in [("icon", icon, channel.icon_asset_id), ("banner", banner, channel.banner_asset_id)]
-    {
+    for (slot, change) in [("icon", icon), ("banner", banner)] {
         let Some(art) = change else { continue };
         let holder = art_holder(slot, channel.id);
-        if let Some(previous) = current {
-            assets::detach(&mut *tx, previous, &holder).await?;
-        }
-        if let Some(art) = &art {
-            assets::attach(&mut *tx, art.asset_id, &holder, shown).await?;
-        }
+        let picture = art.as_ref().map(|art| art.asset_id);
+        assets::replace(&mut tx, &holder, picture.as_slice(), shown).await?;
         let sql = match slot {
             "icon" => "UPDATE channels SET icon = $2, icon_asset_id = $3 WHERE id = $1",
             _ => "UPDATE channels SET banner = $2, banner_asset_id = $3 WHERE id = $1",
@@ -628,7 +623,7 @@ pub async fn delete_in(
         crate::playlists::delete_in(tx, playlist_id, channel.owner_id, actor).await?;
     }
     for slot in ["icon", "banner"] {
-        assets::detach_holder(&mut **tx, &art_holder(slot, channel.id)).await?;
+        assets::detach_holder(tx, &art_holder(slot, channel.id)).await?;
     }
     sqlx::query("DELETE FROM channels WHERE id = $1").bind(channel.id).execute(&mut **tx).await?;
     if channel.is_default {

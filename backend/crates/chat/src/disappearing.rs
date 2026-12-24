@@ -473,7 +473,7 @@ impl Chat {
             return Ok(0);
         }
         let ids: Vec<Uuid> = gone.iter().map(|message| message.id).collect();
-        assets::detach_holders(&mut *tx, &ids.iter().copied().map(message_holder).collect::<Vec<_>>()).await?;
+        assets::detach_holders(&mut tx, &ids.iter().copied().map(message_holder).collect::<Vec<_>>()).await?;
         // Its earlier versions, reactions and uploads' rows go with it (`ON DELETE CASCADE`).
         sqlx::query("DELETE FROM chat_messages WHERE id = ANY($1)").bind(&ids).execute(&mut *tx).await?;
 

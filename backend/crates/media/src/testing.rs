@@ -4,15 +4,17 @@
 //! or processing any bytes, so a chat or video test does not have to run the
 //! upload pipeline to get something it can attach. The URLs they carry are
 //! well-formed but point at nothing.
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, storage::Bucket};
 use tokuly_proto::{
-    common::{Image, ImageVariant},
+    common::{Image, ImageVariant, SubjectType},
     media::{AssetKind, AssetPurpose, AssetStatus, Rendition, VideoInfo},
 };
 
 use crate::{
     Media,
     assets::{self, AssetRow},
+    lifecycle,
+    screening::placement,
     store,
 };
 
@@ -187,4 +189,154 @@ pub async fn keep_taken_down(core: &Core, action_id: Uuid, holders: &[String]) -
 /// What media does when the takedown is reversed.
 pub async fn put_back(core: &Core, action_id: Uuid) -> AppResult<()> {
     crate::takedown::put_back(core, action_id, None).await
+}
+
+/// A piece of content that was reported: a case keeps its uploads, and every
+/// public address of them answers until the content is deleted. Every domain
+/// whose content shows uploads has a test that goes through this:
+///
+/// ```text
+/// let reported = Reported::new(core, SubjectType::SUBJECT_TYPE_NOTE, note_id, &[photo.id]).await;
+/// // … its author deletes the note …
+/// reported.is_only_the_cases().await;
+/// ```
+pub struct Reported<'a> {
+    core: &'a Core,
+    case: String,
+    uploads: Vec<Uuid>,
+    addresses: Vec<String>,
+}
+
+impl<'a> Reported<'a> {
+    /// `uploads` is everything the content shows now. Each gets a file at every
+    /// address a real one has: originals, variants, segments, playlists.
+    pub async fn new(core: &'a Core, kind: SubjectType, id: Uuid, uploads: &[Uuid]) -> Reported<'a> {
+        let mut reported =
+            Self { core, case: format!("admin:case:{}", new_id()), uploads: uploads.to_vec(), addresses: Vec::new() };
+        for asset_id in uploads {
+            reported.store_files(*asset_id).await;
+        }
+        let mut tx = core.db.begin().await.unwrap();
+        let kept = assets::keep_shown_by(&mut tx, kind, id, &reported.case).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(kept, uploads.len(), "a case about a {kind:?} keeps all it shows (`tokuly_media::shown`)");
+        for address in &reported.addresses {
+            assert!(answers(address).await, "{address} is public while the content is there");
+        }
+        reported
+    }
+
+    /// The holder of the case.
+    pub fn case(&self) -> &str {
+        &self.case
+    }
+
+    async fn store_files(&mut self, asset_id: Uuid) {
+        let row = assets::load(self.core, asset_id).await.unwrap().expect("an upload");
+        let mut urls = vec![row.url.clone()];
+        let mut image_urls = |image: &Image| {
+            urls.push(image.url.clone());
+            urls.extend(image.variants.iter().map(|variant| variant.url.clone()));
+        };
+        if let Some(image) = row.image() {
+            image_urls(&image);
+        }
+        let video = row.video();
+        if let Some(poster) = video.as_ref().and_then(|video| video.poster.as_option()) {
+            image_urls(poster);
+        }
+        if let Some(video) = &video {
+            urls.extend([&video.hls_url, &video.mp4_url, &video.storyboard_url, &video.preview_url].map(Clone::clone));
+            urls.extend(video.renditions.iter().map(|rendition| rendition.url.clone()));
+        }
+        let mut keys: Vec<String> =
+            urls.iter().filter_map(|url| self.core.storage.media_key(url)).map(str::to_owned).collect();
+        if video.is_some_and(|video| !video.hls_url.is_empty()) {
+            let prefix = store::video_prefix(asset_id);
+            let more = ["hls/720p/init.mp4", "hls/720p/seg_00000.m4s", "storyboard/storyboard_000.webp"];
+            keys.extend(more.map(|name| format!("{prefix}{name}")));
+        }
+        keys.sort();
+        keys.dedup();
+        for key in keys {
+            self.core.storage.put(Bucket::Media, &key, "a file", "application/octet-stream").await.unwrap();
+            self.addresses.push(public_address(self.core, &key));
+        }
+        self.core.storage.put(Bucket::Private, &row.original_key, "the original", "image/jpeg").await.unwrap();
+    }
+
+    /// Does what the workers do once the transaction that deleted the content is
+    /// committed, and says whether any file is still at a public address.
+    pub async fn is_public(&self) -> bool {
+        for asset_id in &self.uploads {
+            if !lifecycle::delete_if_over(self.core, *asset_id).await.unwrap() {
+                placement::place(self.core, *asset_id).await.unwrap();
+            }
+        }
+        for address in &self.addresses {
+            if answers(address).await {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The content was deleted: its files answer as files that never were, only
+    /// the case opens them, and they are deleted when it lets go. (Whoever else
+    /// still keeps them for a while, like the domain of the content, lets go
+    /// first here.)
+    pub async fn is_only_the_cases(self) {
+        assert!(!self.is_public().await, "deleted content is at none of its public addresses");
+        let nowhere = public_address(self.core, &store::image_key(new_id(), 512, "0000000000000000"));
+        let never_was = status(&nowhere).await;
+        for address in &self.addresses {
+            assert_eq!(status(address).await, never_was, "{address} is told from a file that never was");
+        }
+        let case = std::slice::from_ref(&self.case);
+        for asset_id in &self.uploads {
+            assert!(assets::find(self.core, *asset_id).await.unwrap().is_none(), "nobody can use it or look it up");
+            let seen = assets::view(self.core, case, *asset_id).await.unwrap().expect("the case has it");
+            let picture = seen.image().map(|image| image.url).unwrap_or_default();
+            for url in [seen.url, picture].iter().filter(|url| !url.is_empty()) {
+                assert!(answers(url).await, "whoever works the case opens it");
+            }
+        }
+        let mut conn = self.core.db.acquire().await.unwrap();
+        sqlx::query("DELETE FROM media_asset_holders WHERE asset_id = ANY($1) AND keeps AND holder <> $2")
+            .bind(&self.uploads)
+            .bind(&self.case)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE media_assets SET holder_count = 1 WHERE id = ANY($1)")
+            .bind(&self.uploads)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        assets::detach_holder(&mut conn, &self.case).await.unwrap();
+        drop(conn);
+        for asset_id in &self.uploads {
+            assert!(lifecycle::delete_if_over(self.core, *asset_id).await.unwrap(), "nothing keeps it any more");
+            let shown = store::public_prefixes(*asset_id).map(|prefix| (Bucket::Media, prefix));
+            let kept = placement::held_prefixes(*asset_id).chain([store::original_prefix(*asset_id)]);
+            for (bucket, prefix) in shown.into_iter().chain(kept.map(|prefix| (Bucket::Private, prefix))) {
+                let left = self.core.storage.list_prefix(bucket, &prefix).await.unwrap();
+                assert!(left.is_empty(), "left behind: {left:?}");
+            }
+        }
+    }
+}
+
+/// Where the object store itself answers for a public file: the site's own
+/// address is served by the edge, which tests do without.
+fn public_address(core: &Core, key: &str) -> String {
+    format!("{}/{}/{key}", core.cfg.s3_endpoint.trim_end_matches('/'), core.cfg.s3_media_bucket)
+}
+
+async fn status(address: &str) -> reqwest::StatusCode {
+    reqwest::get(address).await.expect("the object store answers").status()
+}
+
+async fn answers(address: &str) -> bool {
+    status(address).await.is_success()
 }

@@ -7,7 +7,7 @@
 //! two days later, and the case has nothing left to judge.
 //!
 //! So a report about content that can go at any moment holds its uploads from
-//! the transaction it is sent in (`SubjectResolver::hold_for_report`), however
+//! the transaction it is sent in (`SubjectResolver::lock_for_report`), however
 //! long its way to the queue takes. The case takes them over when the report
 //! files into it ([`ReportEvidence::take_over`]), and holds what the subject
 //! has then, under the holder `admin:case:<case id>`. It lets go
@@ -49,7 +49,7 @@ pub trait ReportEvidence: Send + Sync + 'static {
     ) -> AppResult<()>;
 
     /// Has `holder` keep what the report kept since it was sent
-    /// (`SubjectResolver::hold_for_report`), whatever became of the subject
+    /// (`SubjectResolver::lock_for_report`), whatever became of the subject
     /// meanwhile. On the transaction that files the report.
     async fn take_over(&self, conn: &mut PgConnection, report_id: Uuid, holder: &str) -> AppResult<()>;
 

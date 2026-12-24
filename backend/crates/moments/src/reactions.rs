@@ -95,11 +95,21 @@ impl Moments {
             .bind(format!("moments:react:{}:{user_id}", moment.id))
             .execute(&mut *tx)
             .await?;
-        sqlx::query("UPDATE moment_reactions SET removed_at = now() WHERE moment_id = $1 AND user_id = $2 AND removed_at IS NULL")
-            .bind(moment.id)
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
+        // Its deletion takes the reactions along, so it waits for this one or is seen here.
+        let there: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM moments WHERE id = $1 AND deleted_at IS NULL FOR SHARE")
+                .bind(moment.id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        ensure!(there.is_some(), not_found, "MOMENT_NOT_FOUND", "moment not found");
+        let before: Vec<Uuid> = sqlx::query_scalar(
+            "UPDATE moment_reactions SET removed_at = now()
+             WHERE moment_id = $1 AND user_id = $2 AND removed_at IS NULL RETURNING id",
+        )
+        .bind(moment.id)
+        .bind(user_id)
+        .fetch_all(&mut *tx)
+        .await?;
         let (realmoji, image, asset_id, stamp_id) = match &made {
             Made::Realmoji { emoji, asset_id, image } => (Some(*emoji), Some(image), Some(*asset_id), None),
             Made::Stamp(stamp_id) => (None, None, None, Some(*stamp_id)),
@@ -120,6 +130,8 @@ impl Moments {
         if let Some(asset_id) = asset_id {
             assets::attach(&mut *tx, asset_id, &reaction_holder(row.id), assets::Shown::CHOSEN).await?;
         }
+        // After the new one holds its picture, which may be the same.
+        assets::withdraw(&mut tx, &before.into_iter().map(reaction_holder).collect::<Vec<_>>()).await?;
         if notify_owner {
             outbound::notify(&mut *tx, &copy::reaction(moment.user_id, user_id, &reactor.display_name, moment.id))
                 .await?;
@@ -141,16 +153,19 @@ impl Moments {
     /// moment.
     pub(crate) async fn remove_reaction(&self, user_id: Uuid, moment_id: Uuid) -> AppResult<()> {
         self.limit_reactions(user_id).await?;
-        let owner: Option<Uuid> = sqlx::query_scalar(
+        let mut tx = self.core.db.begin().await?;
+        let removed: Option<(Uuid, Uuid)> = sqlx::query_as(
             "UPDATE moment_reactions r SET removed_at = now() FROM moments m
              WHERE r.moment_id = $1 AND r.user_id = $2 AND r.removed_at IS NULL AND m.id = r.moment_id
-             RETURNING m.user_id",
+             RETURNING r.id, m.user_id",
         )
         .bind(moment_id)
         .bind(user_id)
-        .fetch_optional(&self.core.db)
+        .fetch_optional(&mut *tx)
         .await?;
-        if let Some(owner) = owner {
+        if let Some((reaction_id, owner)) = removed {
+            assets::withdraw(&mut tx, &[reaction_holder(reaction_id)]).await?;
+            tx.commit().await?;
             self.tell_reactions_changed(moment_id, owner).await?;
         }
         Ok(())
@@ -238,14 +253,8 @@ impl Moments {
         let image = assets::require_image_json(core, asset_id, user_id, SELFIE).await?;
         let holder = realmoji_holder(user_id, emoji);
         let mut tx = core.db.begin().await?;
-        // Two selfies set at once: the second sees the first, and releases it.
+        // Two selfies set at once: the second replaces the first.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))").bind(&holder).execute(&mut *tx).await?;
-        let before: Option<Uuid> =
-            sqlx::query_scalar("SELECT asset_id FROM moment_realmojis WHERE user_id = $1 AND emoji = $2 FOR UPDATE")
-                .bind(user_id)
-                .bind(emoji)
-                .fetch_optional(&mut *tx)
-                .await?;
         sqlx::query(
             "INSERT INTO moment_realmojis (user_id, emoji, asset_id, image) VALUES ($1, $2, $3, $4)
              ON CONFLICT (user_id, emoji) DO UPDATE SET asset_id = EXCLUDED.asset_id, image = EXCLUDED.image",
@@ -256,10 +265,7 @@ impl Moments {
         .bind(&image)
         .execute(&mut *tx)
         .await?;
-        if let Some(before) = before.filter(|before| *before != asset_id) {
-            assets::detach(&mut *tx, before, &holder).await?;
-        }
-        assets::attach(&mut *tx, asset_id, &holder, assets::Shown::CHOSEN).await?;
+        assets::replace(&mut tx, &holder, &[asset_id], assets::Shown::CHOSEN).await?;
         tx.commit().await?;
         Ok(realmoji(emoji, &image))
     }
@@ -272,7 +278,7 @@ impl Moments {
             .bind(emoji)
             .execute(&mut *tx)
             .await?;
-        assets::detach_holder(&mut *tx, &realmoji_holder(user_id, emoji)).await?;
+        assets::detach_holder(&mut tx, &realmoji_holder(user_id, emoji)).await?;
         tx.commit().await?;
         Ok(())
     }

@@ -3,7 +3,8 @@
 Crate `tokuly-moments`, migrations `2500_moments.sql`,
 `2501_moments_bands.sql`, `2502_moments_sent_by.sql`, API `tokuly.moments.v1`
 (`MomentService`, `MomentReactionService`, `VlogService`, `MomentAdminService`,
-realtime `MomentsEvent`), `2503_moments_vlogs.sql` and `2506_moments_where.sql` to `2509_moments_where_only.sql`. Depends on `identity`,
+realtime `MomentsEvent`), `2503_moments_vlogs.sql`, `2506_moments_where.sql` to `2509_moments_where_only.sql`
+and `2510_moments_withdrawn_uploads.sql`. Depends on `identity`,
 `social` and `stamp`. Pictures are uploads of `ASSET_PURPOSE_MOMENT` (the pair)
 and `ASSET_PURPOSE_REALMOJI` (selfie reactions); a vlog is an upload of
 `ASSET_PURPOSE_VLOG`.
@@ -107,7 +108,10 @@ owner's date and hour when it was posted, so several of one hour stack.
 
 Replies are the shared comments on `SUBJECT_TYPE_VLOG`. A vlog shown to someone
 other than its owner is recorded (`moment_vlog_deliveries`), so they can report
-it after it is deleted or its 24 hours are over, until the purge. One upload is
+it after it is deleted or its 24 hours are over, until the purge. The files of a
+deleted vlog, of a deleted moment with the reactions on it, and of a reaction taken
+back or replaced leave their public addresses at once
+([withdrawn](media.md#withdrawn-assets)); only a moderation case shows them then. One upload is
 one vlog (`UNIQUE (asset_id)`).
 
 Screens: the app has them (`apps/mobile/src/features/moments/vlog`: friends'

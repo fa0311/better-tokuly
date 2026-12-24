@@ -705,7 +705,7 @@ impl Geo {
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         place: &StoredPlace,
     ) -> AppResult<()> {
-        assets::detach_holder(&mut **tx, &photo_holder(place.id)).await?;
+        assets::detach_holder(tx, &photo_holder(place.id)).await?;
         sqlx::query("DELETE FROM geo_places WHERE id = $1").bind(place.id).execute(&mut **tx).await?;
         outbound::subject_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_PLACE, place.id).await?;
         if place.visibility == PUBLIC {

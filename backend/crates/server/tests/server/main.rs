@@ -10,3 +10,4 @@ mod moments_on_map;
 mod outbox_relay;
 mod video_poster_migrations;
 mod wheres;
+mod withdrawn_uploads_migrations;

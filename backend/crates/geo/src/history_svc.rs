@@ -439,7 +439,7 @@ impl HistoryService for Geo {
             if text.is_empty() && asset_ids.is_empty() {
                 // An empty memo is no memo.
                 sqlx::query("DELETE FROM geo_day_memos WHERE user_id = $1 AND day = $2").bind(user_id).bind(day).execute(&mut *tx).await?;
-                assets::detach_holder(&mut *tx, &holder).await?;
+                assets::detach_holder(&mut tx, &holder).await?;
                 tx.commit().await?;
                 return ok(SetDayMemoResponse::default());
             }
@@ -456,7 +456,7 @@ impl HistoryService for Geo {
             .fetch_one(&mut *tx)
             .await?;
             for removed in before.iter().filter(|id| !asset_ids.contains(id)) {
-                assets::detach(&mut *tx, *removed, &holder).await?;
+                assets::detach(&mut tx, *removed, &holder).await?;
             }
             for added in asset_ids.iter().filter(|id| !before.contains(id)) {
                 assets::attach(&mut *tx, *added, &holder, assets::Shown::CHOSEN).await?;

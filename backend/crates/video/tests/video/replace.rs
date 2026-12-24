@@ -3,8 +3,9 @@
 use crate::common;
 
 use common::*;
+use tokuly_media::testing::Reported;
 use tokuly_proto::{
-    common::Visibility,
+    common::{SubjectType, Visibility},
     media::{AssetKind, AssetPurpose},
     video::*,
 };
@@ -368,17 +369,49 @@ async fn a_reported_video_keeps_the_file_it_had_for_moderators() {
     let video = ctx.public_video(&alice, &channel, "reported").await;
     let video_id = card(&video).id.clone();
     let reported_file = video.studio.as_option().unwrap().asset_id.clone();
-    // The admin domain opens a case and holds the evidence (`ReportEvidence`).
-    let mut conn = ctx.app.core.db.acquire().await.unwrap();
-    replace::hold_evidence(&mut conn, id(&video_id), "admin:case:test").await.unwrap();
-    drop(conn);
+    let kind = SubjectType::SUBJECT_TYPE_VIDEO;
+    let reported = Reported::new(&ctx.app.core, kind, id(&video_id), &[id(&reported_file)]).await;
 
     let new_file = processing_upload(&ctx, &alice).await;
     replace_file(&ctx, &alice, &video_id, &new_file).await.unwrap();
     finish(&ctx, &alice, &new_file, 5.0).await;
+    replace::delete_retired(&ctx.app.core).await.unwrap();
+    assert!(reported.is_public().await, "whoever was watching has the old file playing for ten minutes");
+    // Reported now, the video is reported with the file it played a moment ago.
+    let later = Reported::new(&ctx.app.core, kind, id(&video_id), &[id(&reported_file), id(&new_file)]).await;
     age_retired(&ctx, &video_id).await;
     replace::delete_retired(&ctx.app.core).await.unwrap();
     assert!(exists(&ctx, &reported_file).await, "the case still holds what was reported");
+    assert!(!reported.is_public().await && later.is_public().await, "only the new file is anyone's to watch");
+    let request = DeleteVideoRequest { video_id: video_id.clone(), ..Default::default() };
+    let _: DeleteVideoResponse = ctx.call(VIDEOS, "DeleteVideo", Some(&alice), &request).await.unwrap();
+    // One case may let go of the old file while the other still has it.
+    let mut conn = ctx.app.core.db.acquire().await.unwrap();
+    tokuly_media::assets::detach_holder(&mut conn, reported.case()).await.unwrap();
+    drop(conn);
+    later.is_only_the_cases().await;
+}
+
+#[tokio::test]
+async fn a_video_deleted_by_its_owner_is_only_there_for_its_case() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let video = ctx.public_video(&alice, &channel, "deleted").await;
+    let video_id = card(&video).id.clone();
+    let file = id(&video.studio.as_option().unwrap().asset_id);
+    let thumbnail = ctx.image_upload(&alice, AssetPurpose::ASSET_PURPOSE_THUMBNAIL).await;
+    let request = UpdateVideoRequest {
+        video_id: video_id.clone(),
+        thumbnail_asset_id: Some(thumbnail.clone()),
+        ..Default::default()
+    };
+    let _: UpdateVideoResponse = ctx.call(VIDEOS, "UpdateVideo", Some(&alice), &request).await.unwrap();
+    let uploads = [file, id(&thumbnail)];
+    let reported = Reported::new(&ctx.app.core, SubjectType::SUBJECT_TYPE_VIDEO, id(&video_id), &uploads).await;
+    let request = DeleteVideoRequest { video_id, ..Default::default() };
+    let _: DeleteVideoResponse = ctx.call(VIDEOS, "DeleteVideo", Some(&alice), &request).await.unwrap();
+    reported.is_only_the_cases().await;
 }
 
 #[tokio::test]

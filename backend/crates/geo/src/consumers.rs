@@ -403,7 +403,7 @@ impl Geo {
             self.remove_place(&mut tx, place).await?;
         }
         for day in memo_days {
-            assets::detach_holder(&mut *tx, &format!("geo:day-memo:{user_id}:{day}")).await?;
+            assets::detach_holder(&mut tx, &format!("geo:day-memo:{user_id}:{day}")).await?;
         }
         // Someone's trip towards them goes with them, so its recap does.
         let towards: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM geo_trips WHERE dest_user_id = $1")
