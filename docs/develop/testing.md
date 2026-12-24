@@ -263,6 +263,7 @@ repository; jobs stay isolated per runner.
 |---|---|---|
 | `quick.yml` | every pull request | `tools/ci/doc-links.py`, the format and lint of the web, the packages and the app, the backend's format and lock file, `buf lint`, `tools/ci/proto-reasons.py`, `tools/ci/api-version.py` (and its test), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/test-modules.sh`, `tools/ci/migration-numbers.sh`, `tools/ci/backend-image-files.py`: seconds, the checks that catch a broken tree |
 | `quick-web.yml` | pull requests that touch what the web is built from | the web's build, startup size and unit tests: about two minutes |
+| `quick-mobile.yml` | pull requests that touch what the app is built from | the app's type check and component tests: under five minutes |
 | `ci.yml` | nightly, push to `rc/**`, manual (the SDK jobs only when asked) | everything: `buf lint`/`build`, `cargo fmt`/`clippy`/`check`, backend tests (binaries built once, split across runners; our libraries come from sccache where their inputs did not change, written by `main`, read by other branches), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/doc-links.py`, `tools/ci/env-example.sh`, the migration upgrade check, web, packages, mobile and Studio lint, typecheck, tests and build, workflow lint (zizmor) |
 | `audit.yml` | weekly, push to `rc/**`, manual | `cargo-deny`, third-party notices, `pnpm audit` |
 | `stack.yml` | nightly, push to `rc/**`, manual | calls `images.yml` to publish the `edge` images (from `main`) and `sha-<commit>`; run by hand with `rehearse-release`, it does what a release does and publishes under `rehearsal` |
@@ -274,7 +275,7 @@ repository; jobs stay isolated per runner.
 | `backend-image.yml` | nightly, manual | publishes the backend image the end to end runs and the shared dev API reuse |
 | `ci-cleanup.yml` | nightly, when a pull request closes, manual | cancels the runs of closed pull requests, removes old CI images and the Actions caches of closed pull requests |
 
-- No workflow but `quick.yml` and `quick-web.yml` runs on a pull request or a push to `main`: in a repository this size a full run
+- No workflow but `quick.yml`, `quick-web.yml` and `quick-mobile.yml` runs on a pull request or a push to `main`: in a repository this size a full run
   per push is waste, and with merges every few minutes `main` never finished one. The author's own narrow
   checks are the gate before merging ([`agents/process.md`](../agents/process.md#reviewing-and-merging)); `main`
   is verified nightly (in Japan: `ci.yml` 02:00, End to end 02:30, iOS end to end 03:00, Stack 04:00) and before

@@ -103,6 +103,12 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+/** To the members, once the timeline before them was read: its header, tabs included, is drawn anew then. */
+async function openMembers() {
+  await screen.findByText("まだノートがないよ");
+  await fireEvent.press(screen.getByTestId("list-tab-members"));
+}
+
 describe("note lists", () => {
   it("lists the viewer's lists, the followed ones, and opens one", async () => {
     listsOf();
@@ -144,8 +150,7 @@ describe("note lists", () => {
   it("takes someone off an own list and finds them gone", async () => {
     const written = listsOf();
     await show(<ListScreen listId="l1" />);
-    expect(await screen.findByText("推したち")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("list-tab-members"));
+    await openMembers();
     await fireEvent.press(await screen.findByTestId("list-member-alice-remove"));
     await waitFor(() =>
       expect(written).toEqual([{ name: "remove", request: { listId: "l1", userIds: ["u3"] } }]),
@@ -155,7 +160,7 @@ describe("note lists", () => {
   it("finds a person by name and adds them to the list", async () => {
     const written = listsOf();
     await show(<ListScreen listId="l1" />);
-    await fireEvent.press(await screen.findByTestId("list-tab-members"));
+    await openMembers();
     await fireEvent.press(await screen.findByTestId("list-add-members"));
     await fireEvent.changeText(await screen.findByTestId("add-members-search"), "bob");
     await fireEvent.press(await screen.findByTestId("add-member-bob-add"));
