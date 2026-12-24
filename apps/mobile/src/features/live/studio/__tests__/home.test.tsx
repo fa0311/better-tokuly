@@ -96,6 +96,7 @@ describe("the live studio", () => {
     await waitFor(() =>
       expect(service.listChannelStreams).toHaveBeenLastCalledWith(
         expect.objectContaining({ channelId: "c2" }),
+        expect.anything(),
       ),
     );
   });

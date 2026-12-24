@@ -160,12 +160,5 @@ export function useCoins() {
 
 /** Every stream of a channel, whatever its state, newest first. */
 export function useChannelStreams(channelId: string) {
-  return useInfiniteQuery({
-    queryKey: liveKeys.channelStreams(channelId, live.StreamStatus.UNSPECIFIED),
-    queryFn: ({ pageParam }) =>
-      streamClient().listChannelStreams({ channelId, page: { cursor: pageParam, limit: 30 } }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    enabled: channelId !== "",
-  });
+  return useInfiniteQuery(liveQueries.channelStreams(streamClient, channelId));
 }

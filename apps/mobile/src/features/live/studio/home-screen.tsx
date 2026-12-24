@@ -1,8 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { live, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
-import { liveKeys, STREAM_VISIBILITIES } from "@tokuly/core/live";
-import { nextCursor } from "@tokuly/core/query";
+import { liveQueries, STREAM_VISIBILITIES } from "@tokuly/core/live";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Gift, Layers, Plus, Radio, ShieldCheck } from "lucide-react-native";
@@ -231,13 +230,7 @@ function StudioStreamRow({ stream }: { stream: live.StreamSummary }) {
 function Reports({ channelId }: { channelId: string }) {
   const { t, i18n } = useTranslation("live");
   const emojiText = useEmojiText();
-  const query = useInfiniteQuery({
-    queryKey: liveKeys.reports(channelId),
-    queryFn: ({ pageParam }) =>
-      analyticsClient().listStreamReports({ channelId, page: { cursor: pageParam, limit: 20 } }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-  });
+  const query = useInfiniteQuery(liveQueries.reports(analyticsClient, channelId));
   const reports = query.data?.pages.flatMap((page) => page.reports) ?? [];
   if (query.isLoadingError)
     return (

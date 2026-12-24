@@ -3,28 +3,30 @@ import { type live, toMillis } from "@tokuly/api";
 import { liveQueries } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
-import { Button } from "#/components/button";
 import { LoadFailed } from "#/components/load-failed";
+import { LoadMore } from "#/components/load-more";
+import { useAccountTimeZone } from "#/lib/account";
 import { giftClient } from "#/lib/api";
 
 /**
- * The gifts this stream received, newest first, with the total and what
+ * The gifts a channel received (`streamId`: on that stream alone, else each with the stream it came
+ * on), newest first, with the total and what
  * reaches the streamer after the fee. Read again with every
  * pushed gift (`LiveChats.apply`).
  */
-export function GiftsPane({ stream }: { stream: live.Stream }) {
+export function GiftsPane({ channelId, streamId = "" }: { channelId: string; streamId?: string }) {
   const { t, i18n } = useTranslation("live");
-  const streamId = stream.summary?.id ?? "";
-  const channelId = stream.summary?.channel?.id ?? "";
+  const timeZone = useAccountTimeZone();
   const query = useInfiniteQuery(liveQueries.receivedGifts(giftClient, channelId, streamId));
   const gifts = query.data?.pages.flatMap((page) => page.gifts) ?? [];
   const first = query.data?.pages[0];
   const count = (value: bigint) => formatCount(i18n.language, value);
   const time = (gift: live.Gift) =>
     gift.createdAt
-      ? new Date(toMillis(gift.createdAt)).toLocaleTimeString(i18n.language, {
-          hour: "2-digit",
-          minute: "2-digit",
+      ? new Date(toMillis(gift.createdAt)).toLocaleString(i18n.language, {
+          dateStyle: streamId ? undefined : "short",
+          timeStyle: "short",
+          timeZone,
         })
       : "";
   if (query.isPending) return <div className="m-3 h-24 animate-pulse rounded-2xl bg-surface-2" />;
@@ -67,6 +69,11 @@ export function GiftsPane({ stream }: { stream: live.Stream }) {
                 </span>
                 <span className="shrink-0 font-black tabular-nums">🪙 {count(gift.coins)}</span>
               </span>
+              {!streamId && (
+                <span className="mt-0.5 block truncate text-xs font-bold text-ink-soft">
+                  {gift.streamTitle || t("giftHistory.streamGone")}
+                </span>
+              )}
               {gift.message && <span className="mt-0.5 block break-words">{gift.message}</span>}
               <span className="mt-0.5 block text-xs font-bold text-ink-faint tabular-nums">
                 {time(gift)} · {t("giftHistory.net", { coins: count(gift.netCoins) })}
@@ -75,17 +82,7 @@ export function GiftsPane({ stream }: { stream: live.Stream }) {
           ))}
         </ul>
       )}
-      {query.hasNextPage && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="mx-auto mt-2 flex"
-          loading={query.isFetchingNextPage}
-          onClick={() => void query.fetchNextPage()}
-        >
-          {t("common:actions.more")}
-        </Button>
-      )}
+      <LoadMore query={query} />
     </div>
   );
 }

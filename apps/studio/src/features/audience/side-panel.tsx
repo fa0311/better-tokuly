@@ -51,7 +51,12 @@ export function SidePanel({ stream }: { stream: live.Stream }) {
         <ChatPanel stream={stream} />
       </div>
       {pane === "viewers" && <ViewersPane stream={stream} />}
-      {pane === "gifts" && <GiftsPane stream={stream} />}
+      {pane === "gifts" && (
+        <GiftsPane
+          channelId={stream.summary?.channel?.id ?? ""}
+          streamId={stream.summary?.id ?? ""}
+        />
+      )}
     </div>
   );
 }

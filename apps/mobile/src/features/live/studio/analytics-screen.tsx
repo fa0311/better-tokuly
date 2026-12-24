@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { errorReason, type live, toMillis } from "@tokuly/api";
+import { type live, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
-import { liveKeys } from "@tokuly/core/live";
+import { liveQueries } from "@tokuly/core/live";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StatTile, StatTiles } from "#/components/charts";
@@ -14,18 +14,7 @@ import { ViewerChart } from "./parts";
 
 /** The report of a stream; `null` until there is one, and for a stream that is not theirs. */
 function useStreamAnalytics(streamId: string) {
-  return useQuery({
-    queryKey: liveKeys.analytics(streamId),
-    queryFn: async () => {
-      try {
-        return (await analyticsClient().getStreamAnalytics({ streamId })).analytics ?? null;
-      } catch (error) {
-        const reason = errorReason(error);
-        if (reason === "ANALYTICS_UNAVAILABLE" || reason === "STREAM_NOT_FOUND") return null;
-        throw error;
-      }
-    },
-  });
+  return useQuery(liveQueries.analytics(analyticsClient, streamId));
 }
 
 /** `/studio/live/<id>/analytics`: how a stream of the person went. */

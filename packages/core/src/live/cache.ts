@@ -50,6 +50,50 @@ export const liveQueries = {
     persister: journal,
   }),
 
+  /** Every stream of a channel, whatever its state, newest first. */
+  channelStreams: (client: ClientSource<typeof live.LiveStreamService>, channelId: string) => ({
+    queryKey: liveKeys.channelStreams(channelId, live.StreamStatus.UNSPECIFIED),
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listChannelStreams(
+        { channelId, page: { cursor: pageParam, limit: 30 } },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: channelId !== "",
+  }),
+
+  /**
+   * How the streams of a channel that went on air did, in their headline numbers, newest first.
+   * Nothing pushes them, and one on air moves on: read again whenever they are shown.
+   */
+  reports: (client: ClientSource<typeof live.LiveAnalyticsService>, channelId: string) => ({
+    queryKey: liveKeys.reports(channelId),
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listStreamReports({ channelId, page: { cursor: pageParam, limit: 20 } }, { signal }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: channelId !== "",
+    staleTime: 0,
+  }),
+
+  /**
+   * How one stream went; `null` until its numbers are in, and for a stream that is not the
+   * caller's.
+   */
+  analytics: (client: ClientSource<typeof live.LiveAnalyticsService>, streamId: string) => ({
+    queryKey: liveKeys.analytics(streamId),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<live.StreamAnalytics | null> => {
+      try {
+        return (await client().getStreamAnalytics({ streamId }, { signal })).analytics ?? null;
+      } catch (error) {
+        const reason = errorReason(error);
+        if (reason === "ANALYTICS_UNAVAILABLE" || reason === "STREAM_NOT_FOUND") return null;
+        throw error;
+      }
+    },
+  }),
+
   /**
    * Where a stream's audience could be raided to: streams on air, the
    * caller's friends' first, never `streamId` itself.
