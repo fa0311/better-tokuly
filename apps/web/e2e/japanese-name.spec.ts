@@ -113,11 +113,13 @@ test("someone follows an invitation, signs up and opens the mail's link", async 
   await visitor.goto(`${TYPED}/join/group/${invite.code}`);
   await visitor.getByRole("link", { name: "アカウントをつくって参加" }).click();
   const handle = `name_${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 5)}`;
-  const email = `${handle}@e2e.tokuly.test`;
+  // The mailbox is under a Japanese name too: mail goes to its wire form.
+  const typedEmail = `${handle}@メール.ゆき.example`;
+  const email = `${handle}@${new URL("http://メール.ゆき.example").hostname}`;
   await visitor.getByLabel("なまえ").fill("Mio");
   await visitor.getByLabel("ハンドル").fill(handle);
   await expect(visitor.getByText("このハンドルは使えるよ！")).toBeVisible();
-  await visitor.getByLabel("メールアドレス").fill(email);
+  await visitor.getByLabel("メールアドレス").fill(typedEmail);
   await visitor.getByLabel("パスワード").fill(PASSWORD);
   await visitor.getByLabel("誕生日").fill("2000-04-02");
   await visitor.getByRole("checkbox").check();
@@ -131,6 +133,16 @@ test("someone follows an invitation, signs up and opens the mail's link", async 
   await visitor.getByRole("button", { name: "メールアドレスを確認する" }).click();
   await expect(visitor.getByText("メールアドレスを確認したよ")).toBeVisible();
   await visitor.context().close();
+  // Signed in again with the address as it is written.
+  const back = await (
+    await browser.newContext({ locale: "ja-JP", viewport: testInfo.project.use.viewport })
+  ).newPage();
+  await back.goto(`${TYPED}/login`, { waitUntil: "networkidle" });
+  await back.getByLabel("メールアドレス または ハンドル").fill(typedEmail);
+  await back.getByLabel("パスワード").fill(PASSWORD);
+  await back.getByRole("button", { name: "ログイン", exact: true }).click();
+  await expect(back).not.toHaveURL(/login/);
+  await back.context().close();
   // The one who invited sees them in the conversation, live.
   await signInAs(page, me);
   await page.goto(`/chat/${conversation.id}`);

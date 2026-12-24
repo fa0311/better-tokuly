@@ -19,6 +19,9 @@ const reason = (rule: v.GenericSchema, value: unknown) =>
 describe("the sign-up rules", () => {
   it("check the address", () => {
     expect(reason(emailRule, " a@example.com ")).toBeUndefined();
+    expect(reason(emailRule, "mei@とくりー.ゆき.com")).toBeUndefined();
+    expect(reason(emailRule, "mei@とくりー。ゆき。com")).toBeUndefined();
+    expect(reason(emailRule, "めい@とくりー.ゆき.com")).toBe("EMAIL_INVALID");
     expect(reason(emailRule, "")).toBe("EMAIL_INVALID");
     expect(reason(emailRule, "a@")).toBe("EMAIL_INVALID");
   });
@@ -38,19 +41,19 @@ describe("the sign-up rules", () => {
       '"a\\""@example.com',
       // A label may hold the local part's symbols between letters or digits.
       "a@x_y.example",
-      "a@999.1.1.1",
+      "a@例え.jp",
+      "a@example.com.",
       " a@example.com\u0085",
     ])
       expect(reason(emailRule, taken), taken).toBeUndefined();
     for (const refused of [
       "user@localhost",
       "a@.example.com",
-      "a@example.com.",
       "a@b@example.com",
       `${"b".repeat(65)}@example.com`,
       `a@${"b".repeat(250)}.jp`,
       "ユーザー@example.com",
-      "a@例え.jp",
+      "ユーザー@例え.jp",
       "a b@example.com",
       // What lettre cannot send to (the old rule let these through).
       "a..b@example.com",
@@ -64,6 +67,7 @@ describe("the sign-up rules", () => {
       '"a\\"@example.com',
       // An IP, and what only Unicode lower-casing or trimming makes ASCII.
       "a@127.0.0.1",
+      "a@999.1.1.1",
       "\u212Aa@example.com",
       "\uFEFFa@example.com",
     ])

@@ -157,7 +157,12 @@ function SignUp() {
               <field.TextField
                 label={t("signUp.email")}
                 hint={t("signUp.emailHint")}
-                type="email"
+                // Text with the e-mail keyboard: the browser's own check of `type="email"` refuses
+                // addresses the server takes; `rules.email` is the server's own.
+                type="text"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
                 autoComplete="email"
               />
             )}

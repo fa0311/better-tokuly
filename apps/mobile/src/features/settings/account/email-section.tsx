@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
-import { ownAccount } from "@tokuly/core/hosts";
+import { emailSpelling, ownAccount } from "@tokuly/core/hosts";
 import { emailRule } from "@tokuly/core/session/rules";
 import { BadgeCheck, MailWarning } from "lucide-react-native";
 import { useState } from "react";
@@ -124,7 +124,7 @@ function ChangeEmailSheet({
           .service(identity.AccountService)
           .changeEmail({ newEmail, currentPassword: password }),
       );
-      return sent ? newEmail.toLowerCase() : undefined;
+      return sent ? emailSpelling(newEmail) : undefined;
     },
     onSuccess: (requested) => {
       if (!requested) return;

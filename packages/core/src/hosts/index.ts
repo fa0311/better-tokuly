@@ -72,6 +72,19 @@ export function shownAccount(address: string): string {
   return onHostOf(address, shownName);
 }
 
+/**
+ * An email address as the server keeps it (core `mail::address_spelling`):
+ * lower case, and a domain written in any alphabet as mail servers have it
+ * (`mei@xn--w8j2f.com`). `text` is trimmed already; `null` when its last `@` is not followed by one.
+ */
+export function emailSpelling(text: string): string | null {
+  const [, local, typed] = /^(.+)@([^\s@:/?#\\%[\]]+)$/su.exec(text) ?? [];
+  const domain = typed && hostOf(`https://${typed}`);
+  if (!local || !domain || /^[\d.]+$/.test(domain)) return null;
+  // Letters of ASCII only: `toLowerCase` makes the Kelvin sign an ASCII `k`.
+  return `${local.replace(/[A-Z]+/g, (letters) => letters.toLowerCase())}@${domain}`;
+}
+
 /** `shownAccount` for the reader's own address: its host as `ownName` has it. */
 export function ownAccount(address: string): string {
   return onHostOf(address, ownName);

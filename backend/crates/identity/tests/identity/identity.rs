@@ -123,6 +123,36 @@ async fn sign_in_with_email_or_handle_and_reject_wrong_password() {
     assert_eq!(err.reason, "INVALID_CREDENTIALS", "unknown users look the same as wrong passwords");
 }
 
+/// `mei@とくりー.ゆき.com` and `mei@xn--y8j6b9ett.xn--w8j2f.com` are one mailbox, and one account.
+#[tokio::test]
+async fn an_address_under_a_japanese_domain_is_one_account_in_every_spelling() {
+    let app = app().await;
+    let tag = unique("jp");
+    let [typed, wire] = ["とくりー.ゆき.com", "xn--y8j6b9ett.xn--w8j2f.com"].map(|domain| format!("{tag}@{domain}"));
+    let mut request = sign_up_request(&tag);
+    request.email = typed.clone();
+    let auth: AuthResponse = app.call("tokuly.identity.v1.AuthService/SignUp", None, &request).await.unwrap();
+    assert_eq!(auth.me.as_option().unwrap().email, wire);
+    for identifier in [typed.clone(), wire.clone(), format!("{tag}@とくりー。ゆき。COM")] {
+        let request = SignInRequest {
+            identifier: identifier.clone(),
+            password: "correct horse battery".into(),
+            ..Default::default()
+        };
+        let auth: AuthResponse = app
+            .call("tokuly.identity.v1.AuthService/SignIn", None, &request)
+            .await
+            .unwrap_or_else(|error| panic!("{identifier}: {error}"));
+        assert_eq!(auth.me.as_option().unwrap().user.as_option().unwrap().handle, tag);
+    }
+    for email in [typed, wire] {
+        let mut other = sign_up_request(&unique("jp"));
+        other.email = email;
+        let dup = app.call::<_, AuthResponse>("tokuly.identity.v1.AuthService/SignUp", None, &other).await.unwrap_err();
+        assert_eq!(dup.reason, "EMAIL_TAKEN");
+    }
+}
+
 #[tokio::test]
 async fn password_guesses_are_limited_per_account_however_it_is_named() {
     let app = app().await;

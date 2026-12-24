@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
-import { ownAccount } from "@tokuly/core/hosts";
+import { emailSpelling, ownAccount } from "@tokuly/core/hosts";
 import { currentPasswordRule, emailRule } from "@tokuly/core/session/rules";
 import { BadgeCheck, MailWarning } from "lucide-react";
 import { useState } from "react";
@@ -118,7 +118,7 @@ function ChangeEmailDialog({
           currentPassword: value.password,
         });
         toast.success(t("settings:account.email.changeSent"));
-        onRequested(value.email.trim().toLowerCase());
+        onRequested(emailSpelling(value.email.trim()) ?? "");
       } catch (failure) {
         const text = refuseFields(formApi, failure, EMAIL_FIELD_OF_REASON, "settings");
         if (text) toast.error(text);

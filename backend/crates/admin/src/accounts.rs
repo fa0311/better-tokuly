@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, QueryBuilder};
-use tokuly_core::{db, prelude::*};
+use tokuly_core::{db, mail::address_spelling, prelude::*};
 use tokuly_proto::admin::{AccountState, AdminUser, Suspension};
 
 use crate::Admin;
@@ -90,7 +90,8 @@ impl UserQuery {
         }
         // `@handle` is a handle; `name@host` is an email address.
         if query.contains('@') && !query.starts_with('@') {
-            return Ok(Self::Email(query.to_owned()));
+            // The start of an address is enough, so a domain may still be half typed.
+            return Ok(Self::Email(address_spelling(query).unwrap_or_else(|| query.to_owned())));
         }
         let name = query.trim_start_matches('@');
         Ok(if name.is_empty() { Self::All } else { Self::Name(name.to_owned()) })
@@ -263,6 +264,14 @@ mod tests {
         assert_eq!(UserQuery::parse("  ").unwrap(), UserQuery::All);
         assert_eq!(UserQuery::parse(&id.to_string()).unwrap(), UserQuery::Id(id));
         assert_eq!(UserQuery::parse("alice@example.com").unwrap(), UserQuery::Email("alice@example.com".into()));
+        for (typed, searched) in [
+            ("mei@とくりー.ゆき.com", "mei@xn--y8j6b9ett.xn--w8j2f.com"),
+            ("mei@とくりー", "mei@xn--y8j6b9ett"),
+            // The start of `mei@1und1.example`, not an IP address.
+            ("mei@1", "mei@1"),
+        ] {
+            assert_eq!(UserQuery::parse(typed).unwrap(), UserQuery::Email(searched.into()));
+        }
         assert_eq!(UserQuery::parse("alice@").unwrap(), UserQuery::Email("alice@".into()));
         assert_eq!(UserQuery::parse("@alice").unwrap(), UserQuery::Name("alice".into()));
         assert_eq!(UserQuery::parse("ありす").unwrap(), UserQuery::Name("ありす".into()));
