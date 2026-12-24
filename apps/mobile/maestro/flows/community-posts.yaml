@@ -32,7 +32,7 @@ env:
     timeout: 15000
 - tapOn: { id: "compose-title" }
 - inputText: "lunch poll"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - tapOn: { id: "compose-add-photo" }
 - runFlow: ../subflows/add-from-library.yaml
 - extendedWaitUntil:
@@ -52,12 +52,12 @@ env:
     file: ../subflows/tap-in-view.yaml
     env: { ID: compose-poll-option-0 }
 - inputText: "curry"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: compose-poll-option-1 }
 - inputText: "ramen"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: compose-poll-deadline-day }

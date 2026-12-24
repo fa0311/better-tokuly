@@ -24,7 +24,7 @@ env:
 - inputText: "Tennis club"
 - tapOn: { id: "community-handle" }
 - inputText: ${output.handle}
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - tapOn: { id: "community-category-game" }
 - takeScreenshot: 58-community-create
 - scrollUntilVisible:

@@ -50,7 +50,7 @@ env:
     timeout: 15000
 - tapOn: { id: "assignment-title" }
 - inputText: "e2e homework"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - tapOn: { id: "assignment-due-dayAfter" }
 - takeScreenshot: 42-school-new-assignment
 - tapOn: { id: "assignment-save" }

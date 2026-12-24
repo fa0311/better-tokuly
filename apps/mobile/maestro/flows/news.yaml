@@ -50,8 +50,8 @@ env:
           visible: { id: "${'news-chip-' + output.tag}", selected: true }
           timeout: 15000
       - assertVisible: { id: "${'news-article-' + output.article}" }
-      - back
-      - back
+      - runFlow: ../subflows/back.yaml
+      - runFlow: ../subflows/back.yaml
 
 # The sources, and the list of one.
 - extendedWaitUntil:
@@ -72,8 +72,8 @@ env:
           visible: { id: "news-source-filter" }
           timeout: 15000
       - assertVisible: { id: "${'news-article-' + output.article}" }
-      - back
-- back
+      - runFlow: ../subflows/back.yaml
+- runFlow: ../subflows/back.yaml
 
 # The interests: the read article's tag leans liked; the training is offered (an adult);
 # starting over with the reads forgets it.

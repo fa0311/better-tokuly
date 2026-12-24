@@ -1,0 +1,13 @@
+appId: app.tokuly.mobile
+name: Close the sheet that is open
+---
+# With the back button on Android; iOS has none, there a tap above the sheet closes it.
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - back
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { point: "50%, 8%" }
+      - waitForAnimationToEnd

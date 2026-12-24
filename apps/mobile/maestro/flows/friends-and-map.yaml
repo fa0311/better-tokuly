@@ -50,7 +50,7 @@ env:
 - tapOn: { id: "map-friend-list" }
 - tapOn: { id: "map-friend-search" }
 - inputText: ${output.friend}
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - tapOn: { id: "${'map-friend-' + output.friend}" }
 - assertVisible: { id: "friend-card" }
 - tapOn: { id: "map-sheet-back" }
@@ -96,7 +96,7 @@ env:
 - tapOn: { id: "friends-add" }
 - tapOn: { id: "add-friend-search" }
 - inputText: ${output.stranger}
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - extendedWaitUntil:
     visible: { id: "${'found-' + output.stranger}" }
     timeout: 15000

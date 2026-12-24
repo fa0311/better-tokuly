@@ -44,7 +44,7 @@ env:
     timeout: 15000
 - tapOn: { id: "session-memo" }
 - inputText: "past paper"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - tapOn: { id: "session-save" }
 - extendedWaitUntil:
     visible: ".*past paper.*"

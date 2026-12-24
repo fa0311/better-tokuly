@@ -25,7 +25,7 @@ env:
 - extendedWaitUntil:
     visible: { id: "${'community-' + output.handle}" }
     timeout: 15000
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - takeScreenshot: 31-communities-find
 - tapOn: { id: "${'community-' + output.handle}" }
 
@@ -54,7 +54,7 @@ env:
 - tapOn: { id: "reply-input" }
 - inputText: "e2e reply"
 - tapOn: { id: "reply-send" }
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - extendedWaitUntil:
     visible: "e2e reply"
     timeout: 15000
@@ -74,7 +74,7 @@ env:
 - inputText: "e2e thread"
 - tapOn: { id: "compose-body" }
 - inputText: "posted from the app"
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - takeScreenshot: 34-community-compose
 - tapOn: { id: "compose-post" }
 - extendedWaitUntil:

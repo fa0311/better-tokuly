@@ -217,8 +217,7 @@ jobs:
           print(phones[-1]["udid"])
           ')"
           xcrun simctl list devices | grep "$udid"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
+          tools/ci/ios-simulator.sh "$udid"
           echo "UDID=$udid" >> "$GITHUB_ENV"
       - name: Install the app
         timeout-minutes: 5

@@ -30,7 +30,7 @@ env:
 - tapOn: { id: "form-title" }
 - eraseText
 - inputText: ${output.title}
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - assertVisible: { id: "stage-audience" }
 - assertVisible: { id: "stage-action" }
 - takeScreenshot: 01-stage

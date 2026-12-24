@@ -25,7 +25,7 @@ env:
     timeout: 15000
 - tapOn: { id: "note-edit-text" }
 - inputText: " after school"
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - takeScreenshot: 61-note-edit
 - tapOn: { id: "note-edit-save" }
 - extendedWaitUntil:

@@ -1,7 +1,8 @@
 appId: app.tokuly.mobile
 name: Tap an element, scrolled into view first
 ---
-# ID is the element's test ID. iOS centers partly clipped targets; Android
+# ID is the element's test ID. iOS centers partly clipped targets, as far as the page
+# goes: what stands at its end never gets to the middle and is tapped where it is. Android
 # keeps the left-margin swipe because fields and maps consume other gestures.
 - runFlow:
     when: { platform: iOS }
@@ -9,7 +10,9 @@ name: Tap an element, scrolled into view first
       - scrollUntilVisible:
           element: { id: "${ID}" }
           centerElement: true
-          timeout: 20000
+          timeout: 10000
+          optional: true
+      - assertVisible: { id: "${ID}" }
 - runFlow:
     when: { platform: Android }
     file: scroll-to.yaml

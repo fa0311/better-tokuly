@@ -30,7 +30,7 @@ env:
 - inputText: "Morning practice"
 - tapOn: { id: "event-place" }
 - inputText: "Tennis court"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - scrollUntilVisible:
     element: { id: "event-save" }
 - tapOn: { id: "event-save" }

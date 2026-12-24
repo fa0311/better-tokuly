@@ -25,7 +25,7 @@ env:
 - tapOn: { id: "${'prompt-card-' + output.friendPrompt}" }
 - tapOn: { id: "prompt-response" }
 - inputText: "So kind!"
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - tapOn: { id: "prompt-response-send" }
 - extendedWaitUntil:
     visible: { id: "my-response" }
@@ -36,7 +36,7 @@ env:
 - tapOn: { id: "prompts-create" }
 - tapOn: { id: "prompt-text" }
 - inputText: "What animal am I like?"
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - tapOn: { id: "prompt-submit" }
 - extendedWaitUntil:
     visible: { id: "prompt-owner" }

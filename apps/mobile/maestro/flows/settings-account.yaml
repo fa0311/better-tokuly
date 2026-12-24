@@ -39,7 +39,7 @@ env:
 - inputText: "new-${output.handle}@e2e.tokuly.test"
 - tapOn: { id: "account-email-password" }
 - inputText: ${PASSWORD}
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - takeScreenshot: 24-account-email
 - tapOn: { id: "account-email-submit" }
 - extendedWaitUntil:
@@ -51,12 +51,12 @@ env:
     file: ../subflows/tap-in-view.yaml
     env: { ID: account-password-current }
 - inputText: ${PASSWORD}
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: account-password-new }
 - inputText: "another-pass-123"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: account-password-submit }
@@ -67,13 +67,13 @@ env:
     env: { ID: account-time-zone-change }
 - tapOn: { id: "account-time-zone-search" }
 - inputText: "london"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - takeScreenshot: 25-account-time-zone
 - tapOn: { id: "account-zone-Europe/London" }
 - extendedWaitUntil:
     visible: { id: "account-time-zone", text: "Europe/London" }
     timeout: 15000
-- back
+- runFlow: ../subflows/back.yaml
 - tapOn: { id: "settings-account" }
 - extendedWaitUntil:
     visible: { id: "account-screen" }

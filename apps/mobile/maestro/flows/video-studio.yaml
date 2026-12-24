@@ -38,7 +38,7 @@ env:
 - takeScreenshot: 11-video-title-missing
 - tapOn: { id: "upload-title" }
 - inputText: ${output.title}
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - takeScreenshot: 12-video-title
 
 # Published at any time: it goes out as soon as it is ready, and the studio goes on from here.
@@ -52,7 +52,7 @@ env:
     timeout: 180000
 
 # One that is left goes on and is a draft in the studio, without a title.
-- back
+- runFlow: ../subflows/back.yaml
 - extendedWaitUntil:
     visible: { id: "studio-screen" }
     timeout: 15000
@@ -62,7 +62,7 @@ env:
 - extendedWaitUntil:
     visible: { id: "upload-file" }
     timeout: 15000
-- back
+- runFlow: ../subflows/back.yaml
 - extendedWaitUntil:
     visible: "(タイトルなし|Untitled).*"
     timeout: 120000

@@ -30,7 +30,7 @@ env:
     visible: { id: "person-${output.friendHandle}" }
     timeout: 15000
 - takeScreenshot: 64-note-likers
-- back
+- runFlow: ../subflows/close-sheet.yaml
 
 # Its numbers.
 - tapOn: { id: "note-more", index: 0 }
@@ -39,7 +39,7 @@ env:
     visible: { id: "note-stat-likes" }
     timeout: 15000
 - takeScreenshot: 65-note-stats
-- back
+- runFlow: ../subflows/close-sheet.yaml
 
 # Who sees it: nothing changes until it is saved.
 - tapOn: { id: "note-more", index: 0 }

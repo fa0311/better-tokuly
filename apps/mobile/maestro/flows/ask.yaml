@@ -42,7 +42,7 @@ env:
 - tapOn: { id: "ask-answer-input" }
 - inputText: "e2e answer"
 - tapOn: { id: "ask-audience-friends" }
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - tapOn: { id: "ask-answer-submit" }
 - tapOn: { id: "ask-inbox-tab-answered" }
 - extendedWaitUntil:
@@ -58,7 +58,7 @@ env:
     timeout: 15000
 - tapOn: { id: "ask-input" }
 - inputText: "e2e question back"
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - assertVisible: { id: "ask-privacy-note" }
 - tapOn: { id: "ask-send" }
 - extendedWaitUntil:

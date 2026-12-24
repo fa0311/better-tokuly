@@ -24,7 +24,7 @@ env:
     timeout: 15000
 - tapOn: { id: "channel-name" }
 - inputText: ${output.channel}
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - tapOn: { id: "channel-color-2ec4b6" }
 - tapOn: { id: "channel-create" }
 - extendedWaitUntil:

@@ -42,7 +42,7 @@ env:
 - takeScreenshot: plan-actions-02-from-place
 - tapOn: { id: "plan-form-title" }
 - inputText: "Tako party"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: plan-create }
