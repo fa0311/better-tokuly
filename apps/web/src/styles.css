@@ -197,6 +197,8 @@
     text-wrap: wrap;
   }
   body {
+    /* Punctuation is as wide in every typeface: text does not wrap anew when ours arrives, which trims none. */
+    text-spacing-trim: space-all;
     min-height: 100dvh;
     overscroll-behavior-y: none;
   }

@@ -150,7 +150,7 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
           </Link>
         </div>
       ) : (
-        <>
+        <div className="fills-down">
           {/* Who is free right now, and "ひま！" for oneself. */}
           {!memberIds && <FreeFriendsStrip bare quiet className="pb-3" />}
           <div className="space-y-2 pb-2">
@@ -209,7 +209,7 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
               </ul>
             </>
           )}
-        </>
+        </div>
       )}
     </MapSheet>
   );

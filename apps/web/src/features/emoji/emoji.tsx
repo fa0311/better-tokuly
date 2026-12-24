@@ -1,4 +1,4 @@
-import { type CatalogEmoji, stillUrl } from "@tokuly/core/emoji";
+import { type Catalog, type CatalogEmoji, stillUrl } from "@tokuly/core/emoji";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "#/lib/cn";
 import { useCatalog } from "./catalog";
@@ -47,6 +47,8 @@ export function EmojiImage({ emoji, size = 24, className, reveal, still }: Emoji
       loading="lazy"
       decoding="async"
       draggable={false}
+      // Its room in the line is there before the picture, and stays when the picture does not load.
+      style={{ aspectRatio: emoji.ratio }}
       className={cn(
         "inline-block h-[1.35em] w-auto max-w-none object-contain align-[-0.3em]",
         emoji.sensitive && !reveal && !showSensitive && "blur-[0.22em]",
@@ -56,6 +58,22 @@ export function EmojiImage({ emoji, size = 24, className, reveal, still }: Emoji
   );
 }
 
+/**
+ * The room of an emoji while the catalogue is on its way: which picture belongs to the code is not
+ * known yet, and the code itself, much longer, would break the line elsewhere than the picture does.
+ */
+export function EmojiRoom({ code, className }: { code: string; className?: string }) {
+  return (
+    <span className={cn("inline-block h-[1.35em] w-[1.35em] align-[-0.3em]", className)}>
+      <span className="sr-only">{code}</span>
+    </span>
+  );
+}
+
+/** Whether the catalogue is still on its way: nobody knows yet which codes are emoji. */
+export const catalogPending = (catalog: Catalog) =>
+  catalog.emojis.length === 0 && (catalog.status === "idle" || catalog.status === "loading");
+
 export interface EmojiProps {
   /** A custom emoji's name, with or without colons (`neko` or `:neko:`). */
   name: string;
@@ -64,14 +82,16 @@ export interface EmojiProps {
 }
 
 /**
- * One custom emoji by name: `<Emoji name="neko" />`. While the catalogue has
- * no emoji of that name (not loaded yet, or there is none) the shortcode is
- * shown as text.
+ * One custom emoji by name: `<Emoji name="neko" />`. While the catalogue is
+ * on its way its room is kept; when it has no emoji of that name the
+ * shortcode is shown as text.
  */
 export function Emoji({ name, size, className }: EmojiProps) {
   const catalog = useCatalog();
   const bare = name.replace(/^:|:$/g, "").toLowerCase();
   const entry = catalog.byName.get(bare);
+  if (!entry && catalogPending(catalog))
+    return <EmojiRoom code={`:${bare}:`} className={className} />;
   if (!entry) return <span className={className}>:{bare}:</span>;
   return <EmojiImage emoji={entry} size={size} className={className} />;
 }

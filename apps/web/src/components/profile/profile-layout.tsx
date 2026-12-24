@@ -100,7 +100,8 @@ export function ProfileLayout({
           {/* What a feature adds after a read of its own is `<Held>`: the page fills from the top down. */}
           <div className="fills-down min-w-0">
             <header data-testid="profile-header">
-              <div className="relative -mt-12 md:-mt-14">{face}</div>
+              {/* A flex box: neither a line's height nor a ring's negative margin moves the face. */}
+              <div className="relative -mt-12 flex md:-mt-14">{face}</div>
               <h1 className="mt-3 flex min-w-0 text-2xl font-black leading-tight">{name}</h1>
               <div className="flex flex-wrap items-center gap-x-2 font-bold text-ink-soft">
                 {handle}

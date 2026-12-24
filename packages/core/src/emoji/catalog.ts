@@ -17,6 +17,8 @@ export interface CatalogEmoji {
   url: string;
   /** Still renditions by longest edge, smallest first. */
   stills: { size: number; url: string }[];
+  /** Its width over its height (unset when nobody measured it): the room it takes before the picture is there. */
+  ratio: number | undefined;
   animated: boolean;
   /** Empty when it has none. */
   category: string;
@@ -43,6 +45,10 @@ export interface Catalog {
   byName: ReadonlyMap<string, CatalogEmoji>;
 }
 
+/** Width over height, where the picture was measured. */
+export const pictureRatio = (image?: { width: number; height: number }): number | undefined =>
+  image && image.width > 0 && image.height > 0 ? image.width / image.height : undefined;
+
 export function toCatalogEmoji(message: emoji.CustomEmoji): CatalogEmoji {
   return {
     id: message.id,
@@ -51,6 +57,7 @@ export function toCatalogEmoji(message: emoji.CustomEmoji): CatalogEmoji {
     stills: (message.image?.variants ?? [])
       .map((variant) => ({ size: variant.size, url: variant.url }))
       .sort((a, b) => a.size - b.size),
+    ratio: pictureRatio(message.image),
     animated: message.animated,
     category: message.category,
     aliases: [...message.aliases],

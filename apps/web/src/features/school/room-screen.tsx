@@ -231,7 +231,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
   }
   if (isError || !room || closed || room.closedAt) {
     return (
-      <SchoolPage back="/school/rooms" title={t("rooms.one")}>
+      <SchoolPage back="/school/rooms" title={t("rooms.one")} wide>
         <EmptyState
           emoji="🚪"
           title={closed || room?.closedAt ? t("rooms.closedTitle") : t("errors:ROOM_NOT_FOUND")}

@@ -1,5 +1,6 @@
 import { type common, engagement } from "@tokuly/api";
 import { formatterLocale } from "@tokuly/i18n/language";
+import { pictureRatio } from "../emoji/catalog";
 
 /**
  * What every engagement control hangs off: the type of a piece of content and
@@ -28,6 +29,8 @@ export interface ReactionPicture {
   url: string;
   /** Still renditions by longest edge, smallest first. */
   stills: { size: number; url: string }[];
+  /** Width over height, where it was measured. */
+  ratio?: number;
   /** A still for less movement (the same as `url` for a still emoji). */
   staticUrl: string;
   animated: boolean;
@@ -138,6 +141,7 @@ export function toPicture(
     name: custom.name,
     url: custom.image?.url ?? "",
     stills,
+    ratio: pictureRatio(custom.image),
     staticUrl: custom.staticUrl,
     animated: custom.animated,
     sensitive: custom.sensitive,

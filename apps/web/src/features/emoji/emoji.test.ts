@@ -20,6 +20,7 @@ function custom(name: string, fields: Partial<CatalogEmoji> = {}): CatalogEmoji 
     sensitive: false,
     localOnly: false,
     addedAt: 0,
+    ratio: 1,
     ...fields,
   };
 }
@@ -112,10 +113,10 @@ describe("the stored catalogue copy", () => {
   it("lets go of its connection when another tab upgrades the database", async () => {
     const store = createCatalogStore<string, string>();
     await store.write({ version: "8", emojis: ["neko"], categories: [] });
-    // Opening version 2 elsewhere finishes only once this store has closed its connection.
+    // Opening a later version elsewhere finishes only once this store has closed its connection.
     const newer = await withTimeoutForTest(
       new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("tokuly.emoji", 2);
+        const request = indexedDB.open("tokuly.emoji", 99);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       }),

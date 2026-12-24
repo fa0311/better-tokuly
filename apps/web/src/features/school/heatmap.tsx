@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { dayLabel, heatmapWeeks, schoolQueries, studyTime } from "@tokuly/core/school";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -14,7 +15,12 @@ const LEVELS = ["bg-surface-3", "bg-brand/25", "bg-brand/50", "bg-brand/75", "bg
 export function Heatmap({ userId = "" }: { userId?: string }) {
   const { t, i18n } = useTranslation("school");
   const { data, isPending, isError } = useQuery(schoolQueries.heatmap(studyClient, userId));
-  if (isPending) return <Skeleton className="h-36" />;
+  if (isPending)
+    return (
+      <Held>
+        <Skeleton className="h-36" />
+      </Held>
+    );
   if (isError || !data)
     return (
       <p className="rounded-card bg-surface-2 px-4 py-5 text-center text-sm font-bold text-ink-soft">
