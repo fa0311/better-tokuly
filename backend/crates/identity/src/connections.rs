@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use futures::StreamExt as _;
 use rand::seq::SliceRandom as _;
 use serde::{Deserialize, Serialize};
-use tokuly_core::{keys::random_token, prelude::*};
+use tokuly_core::{host::same_origin, keys::random_token, prelude::*};
 use tokuly_proto::identity::{Connection, NowPlaying, PinnedSong};
 
 use crate::Identity;
@@ -97,7 +97,7 @@ fn is_own_redirect(public_url: &str, redirect_uri: &str) -> bool {
     };
     let base = ours.path().trim_end_matches('/');
     let below = target.path().strip_prefix(base).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
-    ours.origin() == target.origin() && target.username().is_empty() && target.password().is_none() && below
+    same_origin(&ours, &target) && target.username().is_empty() && target.password().is_none() && below
 }
 
 impl Identity {
@@ -560,6 +560,9 @@ mod tests {
         ] {
             assert!(!is_own_redirect(ours, theirs), "{theirs}");
         }
+        let japanese = "https://xn--y8j6b9ett.xn--w8j2f.com";
+        assert!(is_own_redirect(japanese, "https://とくりー.ゆき.com/settings/connections/callback"));
+        assert!(!is_own_redirect(japanese, "https://ゆき.com/settings/connections/callback"));
     }
 
     #[test]

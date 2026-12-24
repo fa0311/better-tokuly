@@ -28,6 +28,7 @@ use crate::{
     client::Transport,
     connection::{self, FrameSink, FrameSource, Inbound, RecvError, SendFailed, Sent},
     frames::Delivery,
+    origin::may_connect,
     outbox::CloseReason,
 };
 
@@ -60,7 +61,7 @@ async fn upgrade(
         gateway.counters.connections_refused.incr();
         (status, why).into_response()
     };
-    if !gateway.origins.allows(header(header::ORIGIN), header(header::HOST)) {
+    if !may_connect(&gateway.origins, header(header::ORIGIN), header(header::HOST)) {
         tracing::debug!(origin = header(header::ORIGIN), "WebSocket connection from a foreign origin refused");
         return refuse(StatusCode::FORBIDDEN, "origin not allowed");
     }

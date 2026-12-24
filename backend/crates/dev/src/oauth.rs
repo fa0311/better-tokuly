@@ -40,6 +40,7 @@ use oauth_as::{
 use tokuly_core::{
     api_tokens::Scopes,
     events,
+    host::Host,
     keys::{Keys, secure_eq},
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
@@ -247,6 +248,13 @@ fn client_of(app: &AppRow) -> Client {
     }
 }
 
+/// Where a redirect address leads, as the consent screen names it: another
+/// site's host, or the scheme of an app's own address.
+fn leads_to(redirect_uri: &str) -> String {
+    let Ok(url) = url::Url::parse(redirect_uri) else { return String::new() };
+    Host::of(&url).map_or_else(|| url.scheme().to_owned(), |host| host.shown())
+}
+
 /// A registered redirect URI as the library compares it. RFC 8252 section
 /// 7.3 leaves the port of a loopback redirect free; the library applies that
 /// to loopback URIs registered with a port (any port then matches any
@@ -404,14 +412,11 @@ impl Dev {
     ) -> AppResult<Consent> {
         let owner = tokuly_identity::summary(&self.core, app.owner_id).await?;
         let granted = self.remembered_consent(app.id, user_id).await?;
-        let redirect_host = redirect_uri
-            .and_then(|uri| url::Url::parse(uri).ok())
-            .map(|url| url.host_str().map(str::to_owned).unwrap_or_else(|| url.scheme().to_owned()));
         Ok(Consent {
             app: app.to_public(owner).into(),
             scopes: scopes::describe(scopes.as_slice()),
             already_granted: granted.is_some_and(|granted| scopes_of(&granted.scope).covers(scopes)),
-            redirect_host: redirect_host.unwrap_or_default(),
+            redirect_host: redirect_uri.map(leads_to).unwrap_or_default(),
             ..Default::default()
         })
     }
@@ -774,6 +779,14 @@ impl Dev {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_consent_names_where_it_leads_and_shows_a_look_alike() {
+        assert_eq!(leads_to("https://とくりー.ゆき.com/cb"), "とくりー.ゆき.com");
+        assert_eq!(leads_to("https://xn--w8j2f.com/cb"), "ゆき.com");
+        assert_eq!(leads_to("https://bаnk.example/cb"), "xn--bnk-6cd.example");
+        assert_eq!(leads_to("app.example:/cb"), "app.example");
+    }
 
     #[test]
     fn a_portless_loopback_redirect_takes_any_port() {

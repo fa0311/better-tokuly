@@ -50,7 +50,7 @@ pub struct ApiConfig {
     pub listen: std::net::SocketAddr,
     /// Extra origins allowed to call the API from browsers (comma separated).
     /// The public URL is always allowed; in development so is any localhost port.
-    #[arg(long, env = "TOKULY_CORS_ORIGINS", value_delimiter = ',', default_value = "")]
+    #[arg(long, env = "TOKULY_CORS_ORIGINS", value_parser = tokuly_core::host::setting, value_delimiter = ',', default_value = "")]
     pub cors_origins: Vec<String>,
     /// Seconds a call that is not a stream may take before the server gives
     /// up on it (DEADLINE_EXCEEDED): what a client gets that names no

@@ -465,7 +465,8 @@ message Consent {
   // so (it still has to ask).
   bool already_granted = 3;
   // Where the browser goes afterwards (host of the redirect URI), so the
-  // user sees where the code is sent.
+  // user sees where the code is sent. An international name is in its own
+  // alphabet, or `xn--…` when it could be read as another.
   string redirect_host = 4;
 }
 

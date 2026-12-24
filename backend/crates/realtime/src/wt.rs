@@ -23,6 +23,7 @@ use crate::{
     config::RealtimeConfig,
     connection::{self, FrameSink, FrameSource, Inbound, RecvError, SendFailed, Sent},
     frames::Delivery,
+    origin::may_connect,
     outbox::CloseReason,
 };
 
@@ -137,7 +138,7 @@ async fn accept(gateway: Gateway, incoming: IncomingSession) {
         gateway.counters.connections_refused.incr();
         return request.not_found().await;
     }
-    if !gateway.origins.allows(request.origin(), Some(request.authority())) {
+    if !may_connect(&gateway.origins, request.origin(), Some(request.authority())) {
         gateway.counters.connections_refused.incr();
         tracing::debug!(origin = request.origin(), "WebTransport session from a foreign origin refused");
         return request.forbidden().await;

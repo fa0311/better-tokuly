@@ -46,6 +46,7 @@ pub mod livekit;
 pub mod mail;
 pub mod model_calls;
 pub mod models;
+pub mod origins;
 pub mod outbound;
 pub mod page;
 pub mod presence;
