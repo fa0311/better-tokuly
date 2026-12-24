@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { identity, notes } from "@tokuly/api";
-import { listKeys, listQueries } from "@tokuly/core/notes";
+import { antennaQueries, listQueries } from "@tokuly/core/notes";
 import { api } from "#/lib/api";
 
 /** Lists on the web: the keys, queries and cache edits are `@tokuly/core/notes`. */
@@ -26,16 +26,7 @@ export const useListsContainingMe = (enabled = true) =>
 export const useUserSearch = (query: string) =>
   useQuery(listQueries.userSearch(profileClient, query));
 
-export function useAntennas() {
-  return useQuery({
-    queryKey: listKeys.antennas,
-    queryFn: async () => (await antennaClient().listAntennas({})).antennas,
-  });
-}
+export const useAntennas = () => useQuery(antennaQueries.mine(antennaClient));
 
-export function useAntenna(antennaId: string) {
-  return useQuery({
-    queryKey: listKeys.antenna(antennaId),
-    queryFn: async () => (await antennaClient().getAntenna({ antennaId })).antenna ?? null,
-  });
-}
+export const useAntenna = (antennaId: string) =>
+  useQuery(antennaQueries.antenna(antennaClient, antennaId));

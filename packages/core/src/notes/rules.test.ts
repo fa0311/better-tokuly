@@ -1,12 +1,16 @@
+import { create, notes } from "@tokuly/api";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
+  antennaDraft,
+  antennaInput,
   antennaNameRule,
+  antennaNeedsKeyword,
   antennaUsersRule,
   excludeWordsRule,
   keywordGroupRule,
   keywordGroupsOf,
-} from "./antenna-rules";
+} from "./rules";
 
 const reason = (rule: v.GenericSchema, value: unknown) =>
   v.safeParse(rule, value).issues?.[0]?.message;
@@ -37,5 +41,34 @@ describe("the antenna rules", () => {
         Array.from({ length: 51 }, () => ({})),
       ),
     ).toBe("INVALID_USERS");
+  });
+});
+
+describe("the antenna form", () => {
+  const antenna = create(notes.AntennaSchema, {
+    id: "a",
+    name: "ライブ",
+    keywords: [{ words: ["ライブ", "東京"] }],
+    source: notes.AntennaSource.LIST,
+    listId: "l",
+    users: [{ id: "u" }],
+  });
+
+  it("opens with what the antenna has and sends only what its source reads", () => {
+    const draft = antennaDraft(antenna);
+    expect(draft.groups).toEqual(["ライブ 東京"]);
+    expect(antennaInput(draft)).toMatchObject({ listId: "l", userIds: [] });
+    expect(antennaInput({ ...draft, source: notes.AntennaSource.USERS })).toMatchObject({
+      listId: "",
+      userIds: ["u"],
+    });
+  });
+
+  it("needs a keyword unless a list or accounts narrow the notes", () => {
+    const empty = antennaDraft();
+    expect(empty.groups).toEqual([""]);
+    expect(antennaNeedsKeyword(empty)).toBe(true);
+    expect(antennaNeedsKeyword({ ...empty, groups: ["", "ねこ"] })).toBe(false);
+    expect(antennaNeedsKeyword({ ...empty, source: notes.AntennaSource.LIST })).toBe(false);
   });
 });

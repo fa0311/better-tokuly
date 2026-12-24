@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { notesKeys } from "@tokuly/core/notes";
+import { trendingQueries } from "@tokuly/core/notes";
 import { TrendingUp } from "lucide-react";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -18,10 +18,7 @@ const RANK_TINT = ["bg-sun", "bg-lime", "bg-sky"];
 export function TrendingHashtags({ layout }: { layout: "panel" | "strip" }) {
   const { t } = useTranslation("notes");
   const trending = useTrendingHashtags();
-  const hashtags =
-    trending.data?.hashtags.flatMap((entry) =>
-      entry.hashtag ? [{ ...entry, hashtag: entry.hashtag }] : [],
-    ) ?? [];
+  const hashtags = trending.data ?? [];
 
   if (layout === "strip") {
     if (hashtags.length === 0) return null;
@@ -98,21 +95,10 @@ export function TrendingHashtags({ layout }: { layout: "panel" | "strip" }) {
   );
 }
 
-/** The language of the trends this reader sees: their app language when it has its own ranking. */
-function trendLanguage(language: string): string {
-  return language.startsWith("ja") ? "ja" : language.startsWith("en") ? "en" : "";
-}
-
 /** Notes getting attention right now, in the reader's language. Renders nothing when there are none. */
 export function TrendingNotes() {
   const { t, i18n } = useTranslation("notes");
-  const language = trendLanguage(i18n.language);
-  const query = useQuery({
-    queryKey: notesKeys.trendingNotes(language),
-    queryFn: () => noteClient().listTrendingNotes({ language, limit: 5 }),
-    staleTime: 60_000,
-  });
-  const trending = query.data?.notes ?? [];
+  const trending = useQuery(trendingQueries.notes(noteClient, i18n.language)).data ?? [];
   if (trending.length === 0) return null;
   return (
     <section aria-label={t("trending.notes")} className="mb-3" data-testid="trending-notes">

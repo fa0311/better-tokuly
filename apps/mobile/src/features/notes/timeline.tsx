@@ -28,11 +28,15 @@ type Entry = notes.TimelineEntry & { note: notes.Note };
 /** Hints closer together than this lead to one look, not several. */
 const LOOK_GAP_MS = 2500;
 
-export type TimelineRow = { kind: "pinned"; note: notes.Note } | { kind: "entry"; entry: Entry };
+export type TimelineRow =
+  | { kind: "pinned"; note: notes.Note }
+  /** Above the timeline's own notes (`leading`), which may hold it again. */
+  | { kind: "leading"; note: notes.Note }
+  | { kind: "entry"; entry: Entry };
 type Row = TimelineRow;
 
 export const rowKey = (row: Row) =>
-  row.kind === "pinned" ? `pinned:${row.note.id}` : entryKey(row.entry);
+  row.kind === "entry" ? entryKey(row.entry) : `${row.kind}:${row.note.id}`;
 
 /**
  * The rows of a timeline's pages: the pinned notes first, then the entries. A note shows once:
@@ -62,15 +66,22 @@ export function timelineRows(
 /** One row of a timeline: a pinned note, a note from another server, or a note (maybe renoted). */
 export function TimelineRowView({ row }: { row: Row }) {
   if (row.kind === "pinned") return <NoteCard note={row.note} pinned />;
+  if (row.kind === "leading") return <NoteCard note={row.note} />;
   if (row.entry.note.remote) return <RemoteNoteCard note={row.entry.note} />;
   return <NoteCard note={row.entry.note} renote={row.entry.renote} />;
 }
+
+const NONE: readonly notes.Note[] = [];
 
 export interface TimelineProps {
   source: TimelineSource;
   empty: { emoji: string; title: string; body?: string };
   /** Above the first note, from the start: also while the notes are read, and when they could not be. */
   header?: ReactElement;
+  /** Notes between the header and the timeline's own (what is talked about right now). */
+  leading?: readonly notes.Note[];
+  /** Read again with a pull, beside the timeline: what `header` and `leading` come from. */
+  alsoRefresh?(): Promise<unknown>;
   testID?: string;
 }
 
@@ -80,7 +91,14 @@ export interface TimelineProps {
  * the app coming back) the newest page is read and a pill says how many
  * notes wait on top; a pull, or the pill, puts them there.
  */
-export function Timeline({ source, empty, header, testID }: TimelineProps) {
+export function Timeline({
+  source,
+  empty,
+  header,
+  leading = NONE,
+  alsoRefresh,
+  testID,
+}: TimelineProps) {
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
   const timeline = useTimeline(source);
@@ -181,6 +199,7 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
 
   const refresh = async () => {
     setRefreshing(true);
+    const beside = alsoRefresh?.();
     try {
       await lookForNewEntries(
         queryClient,
@@ -191,6 +210,7 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
           return true;
         },
       );
+      await beside;
       toTop(true);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
@@ -200,12 +220,17 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
   };
 
   const pages = timeline.data?.pages ?? [];
-  const rows = timelineRows(pages, deleted);
+  const above = leading.filter((note) => !deleted.has(note.id));
+  const rows: Row[] = [
+    ...above.map((note): Row => ({ kind: "leading", note })),
+    ...timelineRows(pages, deleted),
+  ];
   const entries = rows.flatMap((row) => (row.kind === "entry" ? [row.entry] : []));
 
   // The viewer's own new note goes on top, which may be far above where they are reading: show it.
   // It arrives while the composer covers this screen. A scroll made then does not last: coming back
-  // into view, the list moves by what went in above its old first row. So the list starts afresh.
+  // into view, the list moves by what went in above its old first row. So the list starts afresh,
+  // at the timeline's own first note.
   const [starts, setStarts] = useState(0);
   const drawn = useRef<string[] | undefined>(undefined);
   useEffect(() => {
@@ -235,11 +260,17 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
         key={starts}
         ref={list}
         data={rows}
+        initialScrollIndex={starts > 0 && above.length > 0 ? above.length : undefined}
         keyExtractor={rowKey}
         renderItem={({ item }) => <TimelineRowView row={item} />}
         ListHeaderComponent={header}
         ListEmptyComponent={<EmptyState {...empty} />}
-        ListFooterComponent={<LoadMore query={timeline} />}
+        ListFooterComponent={
+          <>
+            {above.length > 0 && entries.length === 0 && <EmptyState {...empty} />}
+            <LoadMore query={timeline} />
+          </>
+        }
         onEndReached={() => loadMore(timeline)}
         onRefresh={() => void refresh()}
         refreshing={refreshing}
@@ -248,7 +279,7 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
           reportViewed(
             changed.flatMap((token) =>
               token.isViewable && token.item
-                ? [token.item.kind === "pinned" ? token.item.note : token.item.entry.note]
+                ? [token.item.kind === "entry" ? token.item.entry.note : token.item.note]
                 : [],
             ),
             myId,

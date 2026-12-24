@@ -7,7 +7,15 @@
  * Rendering (the server's rich text), the composer, the batching of single
  * notes and of views, and what is kept on a device stay in each app.
  */
-export { ANTENNA_SOURCES, ANTENNAS_MAX, antennaSourceKey, antennaWords } from "./antennas";
+export {
+  ANTENNA_SOURCES,
+  ANTENNAS_MAX,
+  antennaQueries,
+  antennaSourceKey,
+  antennaWords,
+  dropAntenna,
+  storeAntenna,
+} from "./antennas";
 export {
   AUDIENCE_OPTIONS,
   type Audience,
@@ -102,3 +110,4 @@ export {
   timelineQuery,
   withFreshEntries,
 } from "./timeline";
+export { type TrendingTag, trendingQueries } from "./trending";

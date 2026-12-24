@@ -1,9 +1,9 @@
-import { notes } from "@tokuly/api";
-import { protoMaxItems } from "@tokuly/core/proto-rules";
+import { type common, notes } from "@tokuly/api";
 import * as v from "valibot";
+import { protoMaxItems } from "../proto-rules";
 
 /**
- * The rules of the antenna form as it checks them before saving: the
+ * The antenna form: what it holds, and its rules as it checks them before saving: the
  * server's (notes `antennas.rs`), with its reasons as the messages. Words
  * are folded as the server compares them (NFKC, lower case); blank and
  * repeated ones are dropped before counting. Lengths count graphemes, with
@@ -81,3 +81,61 @@ export const antennaUsersRule = v.pipe(
 /** The keyword groups that are not empty, as the server keeps them. */
 export const keywordGroupsOf = (groups: string[]) =>
   groups.map(foldedWords).filter((words) => words.length > 0);
+
+/** What the form holds while an antenna is written: each field of words as it was typed. */
+export interface AntennaDraft {
+  name: string;
+  /** One text per keyword group; at least one, which may be empty. */
+  groups: string[];
+  exclude: string;
+  source: notes.AntennaSource;
+  listId: string;
+  users: common.UserSummary[];
+  withReplies: boolean;
+  mediaOnly: boolean;
+  notify: boolean;
+}
+
+/** The form as it opens: a new antenna, or the one being changed. */
+export const antennaDraft = (antenna?: notes.Antenna): AntennaDraft => ({
+  name: antenna?.name ?? "",
+  groups: antenna?.keywords.length ? antenna.keywords.map((group) => group.words.join(" ")) : [""],
+  exclude: antenna?.excludeWords.join(" ") ?? "",
+  source: antenna?.source || notes.AntennaSource.EVERYONE,
+  listId: antenna?.listId ?? "",
+  users: antenna?.users ?? [],
+  withReplies: antenna?.withReplies ?? false,
+  mediaOnly: antenna?.mediaOnly ?? false,
+  notify: antenna?.notify ?? false,
+});
+
+/** The form as it is sent: a list or accounts only with the source that reads them. */
+export const antennaInput = (draft: AntennaDraft) => ({
+  name: draft.name,
+  keywords: keywordGroupsOf(draft.groups).map((words) => ({ words })),
+  excludeWords: splitWords(draft.exclude),
+  source: draft.source,
+  listId: draft.source === notes.AntennaSource.LIST ? draft.listId : "",
+  userIds: draft.source === notes.AntennaSource.USERS ? draft.users.map((user) => user.id) : [],
+  withReplies: draft.withReplies,
+  mediaOnly: draft.mediaOnly,
+  notify: draft.notify,
+});
+
+/**
+ * Whether the antenna still needs a keyword: notes from everyone or from those followed are
+ * narrowed by keywords; a list or chosen accounts narrow them already.
+ */
+export const antennaNeedsKeyword = ({
+  source,
+  groups,
+}: Pick<AntennaDraft, "source" | "groups">): boolean =>
+  (source === notes.AntennaSource.EVERYONE || source === notes.AntennaSource.FOLLOWING) &&
+  keywordGroupsOf(groups).length === 0;
+
+/** Which field a refusal of the server belongs under. */
+export const ANTENNA_FIELD_OF_REASON = {
+  INVALID_NAME: "name",
+  INVALID_USERS: "users",
+  LIST_NOT_FOUND: "listId",
+} as const;
