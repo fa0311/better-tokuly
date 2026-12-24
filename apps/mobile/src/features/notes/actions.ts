@@ -90,23 +90,32 @@ export function useRenote(): (note: notes.Note) => Promise<void> {
   };
 }
 
-/** Deletes one of the viewer's notes; it leaves every list on screen. */
+/** Deletes one of the viewer's notes, of which only the ID may be at hand; it leaves every list on screen. */
+export async function deleteNote(
+  queryClient: QueryClient,
+  client: ReturnType<typeof noteClient>,
+  noteId: string,
+  held?: notes.Note,
+): Promise<void> {
+  const note = held ?? (await client.getNote({ noteId })).note;
+  const before = countsBefore(queryClient, {
+    replyToId: note?.replyTo?.noteId,
+    quoteOfId: note?.quote?.noteId,
+  });
+  await client.deleteNote({ noteId });
+  markNoteDeleted(queryClient, noteId);
+  if (note) settleDeletedNote(queryClient, note, before);
+}
+
 export function useDeleteNote(): (note: notes.Note) => Promise<boolean> {
   const queryClient = useQueryClient();
   return async (note) => {
-    const client = noteClient();
-    const before = countsBefore(queryClient, {
-      replyToId: note.replyTo?.noteId,
-      quoteOfId: note.quote?.noteId,
-    });
     try {
-      await client.deleteNote({ noteId: note.id });
+      await deleteNote(queryClient, noteClient(), note.id, note);
     } catch (error) {
       fail(error);
       return false;
     }
-    markNoteDeleted(queryClient, note.id);
-    settleDeletedNote(queryClient, note, before);
     return true;
   };
 }

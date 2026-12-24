@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { engagement } from "@tokuly/api";
-import { pushAfter } from "../query";
+import { pushAfter, pushToAll } from "../query";
 import { engagementKeys } from "./keys";
 import { type Engagement, reactionFields, type Subject } from "./model";
 
@@ -55,4 +55,19 @@ export function answerBookmark<A extends { bookmarked: boolean; bookmarkCount: b
     bookmarked: answer.bookmarked,
     bookmarkCount: Number(answer.bookmarkCount),
   }));
+}
+
+/** A post is off the map: it no longer offers the way there, wherever its engagement is held. */
+export function dropWhere(queryClient: QueryClient, whereId: string): void {
+  pushToAll<Engagement | null>(queryClient, engagementKeys.subjects, (held) =>
+    held?.whereId === whereId ? { ...held, whereId: "" } : held,
+  );
+}
+
+/** Asks again about every post held as being on the map, when which of them are is not known. */
+export async function rereadWheres(queryClient: QueryClient): Promise<void> {
+  await queryClient.invalidateQueries({
+    queryKey: engagementKeys.subjects,
+    predicate: ({ state }) => Boolean((state.data as Engagement | null | undefined)?.whereId),
+  });
 }

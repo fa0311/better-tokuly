@@ -46,6 +46,8 @@ export const ACTIONS = {
   author: { label: "comments:item.creator", icon: "UserRound" },
   save: { label: "common:actions.save", icon: "Bookmark" },
   share: { label: "common:actions.share", icon: "Share2" },
+  takeOff: { label: "map:happenings.takeOff", icon: "MapPinOff" },
+  delete: { label: "common:actions.delete", icon: "Trash2" },
   report: { label: "map:actions.report", icon: "Flag" },
   // With a photo or video itself: into the device's gallery, and to another app.
   keep: { label: "media:keep.save", icon: "Download" },

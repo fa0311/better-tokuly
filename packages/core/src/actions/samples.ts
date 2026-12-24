@@ -22,7 +22,7 @@ export const SAMPLES: { readonly [K in SubjectKind]: readonly Subjects[K][] } = 
     [false, true].map((channel) => ({
       kind,
       id: "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
-      at: AT,
+      onMap: true,
       placeId: "s1",
       author: { handle: "aoi", channel },
     })),

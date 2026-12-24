@@ -79,7 +79,7 @@ function boardsOf({ switchOnWrite = false } = {}) {
         }),
       }),
       listReplies: async () => ({ replies: [], page: { nextCursor: "" } }),
-      getEngagement: async () => ({}),
+      batchGetEngagement: async () => ({ engagements: [] }),
       createThread: (request: Record<string, unknown>) =>
         write("thread", request, {
           thread: create(community.ThreadSchema, { id: "t2", shortId: "new", communityId: "c1" }),

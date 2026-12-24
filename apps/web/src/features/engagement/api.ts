@@ -4,16 +4,15 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { common, engagement } from "@tokuly/api";
+import { type common, engagement } from "@tokuly/api";
 import {
   answerBookmark,
   answerReaction,
   type Engagement,
   engagementKeys,
+  engagementLoader,
   type ReactionChange,
   type Subject,
-  subjectKey,
-  toEngagement,
   type ViewerReaction,
   withCounters,
   withReactionChange,
@@ -32,72 +31,8 @@ export const reportClient = () => api().service(engagement.ReportService);
 // The keys live in `@tokuly/core/engagement`; the folder reads them from here.
 export { engagementKeys };
 
-// ───────────────────────────── Batched loading ─────────────────────────────
-
-/** `BatchGetEngagement` takes at most this many subjects. */
-const BATCH_LIMIT = 100;
-
-interface Waiter {
-  subject: Subject;
-  resolve(value: Engagement | null): void;
-  reject(error: unknown): void;
-}
-
-let waiting: Waiter[] = [];
-let scheduled = false;
-
-/** Loads one batch (subjects of one type, at most `BATCH_LIMIT`) and answers everyone waiting for one of them. */
-async function loadChunk(chunk: Subject[], waiters: Waiter[]): Promise<void> {
-  const keys = new Set(chunk.map(subjectKey));
-  const mine = waiters.filter((waiter) => keys.has(subjectKey(waiter.subject)));
-  try {
-    const response = await engagementClient().batchGetEngagement({ subjects: chunk });
-    const found = new Map<string, Engagement>();
-    for (const item of response.engagements) {
-      const type = item.subject?.type ?? common.SubjectType.UNSPECIFIED;
-      // Answers are matched by the ID as it was asked (a short ID stays a short ID).
-      found.set(`${type}:${item.requestedId || item.subject?.id}`, toEngagement(item));
-    }
-    // A subject missing from the answer is one the caller cannot see.
-    for (const waiter of mine) waiter.resolve(found.get(subjectKey(waiter.subject)) ?? null);
-  } catch (error) {
-    for (const waiter of mine) waiter.reject(error);
-  }
-}
-
-async function flush(): Promise<void> {
-  scheduled = false;
-  const waiters = waiting;
-  waiting = [];
-  const subjects = [
-    ...new Map(waiters.map((waiter) => [subjectKey(waiter.subject), waiter.subject])).values(),
-  ];
-  // One request per subject type: a batch is refused as a whole when it names a type no
-  // domain serves (yet), and that must not take the notes next to it down as well.
-  const byType = new Map<common.SubjectType, Subject[]>();
-  for (const subject of subjects)
-    byType.set(subject.type, [...(byType.get(subject.type) ?? []), subject]);
-  const chunks = [...byType.values()].flatMap((group) =>
-    Array.from({ length: Math.ceil(group.length / BATCH_LIMIT) }, (_, index) =>
-      group.slice(index * BATCH_LIMIT, (index + 1) * BATCH_LIMIT),
-    ),
-  );
-  await Promise.all(chunks.map((chunk) => loadChunk(chunk, waiters)));
-}
-
-/**
- * The engagement of one subject. Calls made in the same moment — every card
- * of a list rendering — travel together: one `BatchGetEngagement` request
- * per subject type. `null` when the subject is gone or hidden from the caller.
- */
-export function loadEngagement(subject: Subject): Promise<Engagement | null> {
-  return new Promise((resolve, reject) => {
-    waiting.push({ subject, resolve, reject });
-    if (scheduled) return;
-    scheduled = true;
-    setTimeout(() => void flush(), 10);
-  });
-}
+/** The engagement of one subject; calls of one moment travel together. `null` when it is gone or hidden from the caller. */
+export const loadEngagement = engagementLoader(engagementClient);
 
 /**
  * Counts and the caller's own reaction and bookmark for a subject. Lists need

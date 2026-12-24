@@ -289,6 +289,10 @@ message ListHappeningsRequest {
   string user_id = 4;
   // At most 100 per page.
   tokuly.common.v1.PageRequest page = 5;
+  // Only the one with this `where`, however long ago it was: the viewport, the
+  // span and the page do not count then. Nothing is listed when it is not the
+  // caller's to see (any more), whatever the reason.
+  string where_id = 6;
 }
 
 message ListHappeningsResponse {

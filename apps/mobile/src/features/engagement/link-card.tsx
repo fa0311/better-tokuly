@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { SUBJECT_TYPE_EMOJI } from "@tokuly/core/engagement";
+import { SUBJECT_TYPE_EMOJI, type Subject } from "@tokuly/core/engagement";
 import {
   actedLink,
   type LinkCard as Card,
@@ -28,6 +28,7 @@ import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { LINK_ACTIONS } from "#/seams/link-actions";
 import { engagementClient } from "./data";
+import { useShowOnMap } from "./show-on-map";
 
 /** The links of one moment (a conversation opening, a timeline page) are asked for together. */
 const loadLinkTarget = linkTargetLoader(engagementClient);
@@ -179,77 +180,97 @@ function NamedCard({
   const picked = mediaUrl(card.imageUrl);
   const image = picked === failed ? undefined : picked;
   return (
-    <Pressable
-      testID="link-card"
-      style={{ height }}
-      accessibilityRole="link"
-      accessibilityLabel={t("link.open", { title: person ? kind : `${kind} ${title}` })}
-      onLongPress={onLongPress}
-      delayLongPress={300}
-      onPress={() => (onOpen ? onOpen(url) : openPath(ownLinkPath(url)))}
-      className={`${FRAME} border-line active:bg-surface-2`}
-    >
-      {person ? (
-        <UserFace user={person} link={false} size="md" />
-      ) : image ? (
-        <Image
-          source={image}
-          contentFit="cover"
-          onError={() => setFailed(picked)}
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: 12,
-            borderWidth: 2,
-            borderColor: colors.line,
-          }}
-        />
-      ) : (
-        <View className="size-14 items-center justify-center rounded-xl border-2 border-line bg-surface-2">
-          <Text className="text-2xl">{SUBJECT_TYPE_EMOJI[card.kind]}</Text>
-        </View>
-      )}
-      <View className="min-w-0 flex-1">
-        <View className="flex-row items-center gap-1.5">
-          <Text numberOfLines={1} className="shrink text-[11px] font-black text-brand">
-            {kind}
-          </Text>
-          {state ? (
-            <Text
-              testID="link-card-state"
-              className={`overflow-hidden rounded-full px-1.5 text-[10px] font-black ${
-                card.state === "onAir" ? "bg-coral text-white" : "bg-surface-3 text-ink-soft"
-              }`}
-            >
-              {t(state)}
-            </Text>
-          ) : null}
-        </View>
+    <View className="w-80 max-w-full">
+      <Pressable
+        testID="link-card"
+        style={{ height }}
+        accessibilityRole="link"
+        accessibilityLabel={t("link.open", { title: person ? kind : `${kind} ${title}` })}
+        onLongPress={onLongPress}
+        delayLongPress={300}
+        onPress={() => (onOpen ? onOpen(url) : openPath(ownLinkPath(url)))}
+        className={`${FRAME} border-line active:bg-surface-2`}
+      >
         {person ? (
-          <>
-            <UserName user={person} link={false} size="sm" />
-            <UserHandle user={person} size="xs" />
-          </>
+          <UserFace user={person} link={false} size="md" />
+        ) : image ? (
+          <Image
+            source={image}
+            contentFit="cover"
+            onError={() => setFailed(picked)}
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 12,
+              borderWidth: 2,
+              borderColor: colors.line,
+            }}
+          />
         ) : (
-          <>
-            <Text numberOfLines={2} className="text-sm font-black text-ink">
-              {title}
-            </Text>
-            {card.owner ? (
-              <View className="mt-0.5 min-w-0 flex-row items-center gap-1">
-                <UserFace user={card.owner} link={false} size="xs" />
-                <UserName
-                  user={card.owner}
-                  link={false}
-                  size="xs"
-                  className="font-bold text-ink-soft"
-                />
-              </View>
-            ) : null}
-          </>
+          <View className="size-14 items-center justify-center rounded-xl border-2 border-line bg-surface-2">
+            <Text className="text-2xl">{SUBJECT_TYPE_EMOJI[card.kind]}</Text>
+          </View>
         )}
-      </View>
-      <ChevronRight size={20} color={colors["ink-faint"]} />
+        <View className="min-w-0 flex-1">
+          <View className="flex-row items-center gap-1.5">
+            <Text numberOfLines={1} className="shrink text-[11px] font-black text-brand">
+              {kind}
+            </Text>
+            {state ? (
+              <Text
+                testID="link-card-state"
+                className={`overflow-hidden rounded-full px-1.5 text-[10px] font-black ${
+                  card.state === "onAir" ? "bg-coral text-white" : "bg-surface-3 text-ink-soft"
+                }`}
+              >
+                {t(state)}
+              </Text>
+            ) : null}
+          </View>
+          {person ? (
+            <>
+              <UserName user={person} link={false} size="sm" />
+              <UserHandle user={person} size="xs" />
+            </>
+          ) : (
+            <>
+              <Text numberOfLines={2} className="text-sm font-black text-ink">
+                {title}
+              </Text>
+              {card.owner ? (
+                <View className="mt-0.5 min-w-0 flex-row items-center gap-1">
+                  <UserFace user={card.owner} link={false} size="xs" />
+                  <UserName
+                    user={card.owner}
+                    link={false}
+                    size="xs"
+                    className="font-bold text-ink-soft"
+                  />
+                </View>
+              ) : null}
+            </>
+          )}
+        </View>
+        <ChevronRight size={20} color={colors["ink-faint"]} />
+      </Pressable>
+      <OnMapButton subject={card.subject} />
+    </View>
+  );
+}
+
+/** A post on the map opens there too: under the arrow, where the card has nothing else. */
+function OnMapButton({ subject }: { subject: Subject }) {
+  const [entry] = useShowOnMap(subject);
+  if (!entry) return null;
+  return (
+    <Pressable
+      testID="link-card-on-map"
+      accessibilityRole="button"
+      accessibilityLabel={entry.label}
+      onPress={entry.onPress}
+      className="absolute right-0 bottom-0 size-11 items-center justify-center active:opacity-70"
+    >
+      {entry.icon}
     </Pressable>
   );
 }

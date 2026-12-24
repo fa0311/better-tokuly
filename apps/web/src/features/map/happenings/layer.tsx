@@ -55,9 +55,12 @@ function LayerCanvas() {
   const openHappening = useOpenHappening();
 
   const open = (entry: Drawn) => {
-    // The viewer's own opens as the list too: it can be taken off the map there.
-    if (entry.more === 0 && !mayTakeOff(entry.top, viewerId)) openHappening(entry.top);
-    else
+    // What of the viewer's is no post opens as the list too: it can be taken off the map there.
+    if (entry.more === 0 && (entry.top.post || !mayTakeOff(entry.top, viewerId))) {
+      // A bubble of the map takes the place of what was open; a line of a list opens on top of it.
+      useMapUi.getState().close();
+      openHappening(entry.top);
+    } else
       useMapUi.getState().open({ kind: "happenings", ids: entry.things.map((thing) => thing.id) });
   };
   const onOpen = useRef(open);

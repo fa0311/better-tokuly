@@ -8,15 +8,19 @@
 //! trace, neither in the page's length nor in its cursor.
 use std::collections::{HashMap, HashSet};
 
+use async_trait::async_trait;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::{
     prelude::*,
     presence,
-    wheres::{Source, Where},
+    wheres::{MapLayer, Source, SubjectKey, Where},
 };
 use tokuly_geo::{holders::Held, wheres::Nearby};
-use tokuly_proto::feed::{feed_event::Event as Push, *};
+use tokuly_proto::{
+    common::SubjectType,
+    feed::{feed_event::Event as Push, *},
+};
 use tokuly_social::{graph, reach};
 
 use crate::{
@@ -39,6 +43,15 @@ const MAX_BATCHES: usize = 20;
 /// remembered, so a withdrawal it has missed is told. The last time counts
 /// whatever happens; the next read sees what that one missed.
 const MAX_READS: usize = 3;
+/// What somebody posts: one author's, with one entry that says where. Of
+/// anything else (a place, a plan) many entries may be about the same.
+const POSTS: [SubjectType; 5] = [
+    SubjectType::SUBJECT_TYPE_NOTE,
+    SubjectType::SUBJECT_TYPE_STORY,
+    SubjectType::SUBJECT_TYPE_VIDEO,
+    SubjectType::SUBJECT_TYPE_SHORT,
+    SubjectType::SUBJECT_TYPE_LIVE_STREAM,
+];
 
 /// An entry with where it happened, both of which the reader may have.
 #[derive(Debug, Clone)]
@@ -111,6 +124,14 @@ impl Feed {
         }
         items.truncate(limit);
         Ok(items)
+    }
+
+    /// Those of these `Where`s of `owners` that are on the reader's map now,
+    /// however long ago they were.
+    async fn named(&self, reader: &Reader, owners: &[Uuid], where_ids: &[Uuid]) -> AppResult<Vec<OnMap>> {
+        let mut places = self.geo.seen_wheres(reader.viewer, where_ids).await?;
+        places.retain(|_, place| owners.contains(&place.owner_id));
+        self.on_map(reader, places.into_values().collect()).await
     }
 
     /// The items as the API shows them, a trip's recap with what happened
@@ -221,6 +242,45 @@ impl Feed {
     }
 }
 
+#[async_trait]
+impl MapLayer for Feed {
+    /// The reading `ListHappenings` does for one `where_id`, for the entries
+    /// about these posts.
+    async fn on_map(&self, viewer: Uuid, subjects: &[SubjectKey]) -> AppResult<HashMap<SubjectKey, Uuid>> {
+        let (types, ids): (Vec<i32>, Vec<Uuid>) =
+            subjects.iter().filter(|(kind, _)| POSTS.iter().any(|post| *post as i32 == *kind)).copied().unzip();
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        // Friends first, whom the cache knows: a page of strangers' posts ends
+        // with this one query.
+        let mut people = graph::friend_ids(&self.core, viewer).await?;
+        people.push(viewer);
+        let where_ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT a.where_id FROM activities a
+             JOIN unnest($1::int[], $2::uuid[]) AS asked (subject_type, subject_id) USING (subject_type, subject_id)
+             WHERE a.where_id IS NOT NULL AND a.user_id = ANY($3)",
+        )
+        .bind(types)
+        .bind(ids)
+        .bind(people)
+        .fetch_all(&self.core.db)
+        .await?;
+        if where_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let reader = self.reader_for(viewer).await?;
+        let mut owners = self.visible_friends(viewer, &reader.hidden).await?;
+        owners.push(viewer);
+        Ok(self
+            .named(&reader, &owners, &where_ids)
+            .await?
+            .into_iter()
+            .filter_map(|OnMap { row, place }| Some((row.subject_type.zip(row.subject_id)?, place.id)))
+            .collect())
+    }
+}
+
 /// Whether an entry's place goes with it: a place named on an entry everyone
 /// may see only while its author may tag one publicly (the reach policy,
 /// from 18). The author always has their own.
@@ -257,6 +317,7 @@ impl HappeningService for Feed {
             let page = Page::from_request(request.page.as_option(), MAX_PAGE_SIZE);
             let after: Option<(Time, Uuid)> = page.decode()?;
             let only = parse_opt_id(&request.user_id)?;
+            let one = parse_opt_id(&request.where_id)?;
             let mut people = graph::friend_ids(&self.core, user_id).await?;
             people.push(user_id);
             let mut rounds = 0;
@@ -273,8 +334,13 @@ impl HappeningService for Feed {
                     }
                     None => owners.push(user_id),
                 }
-                let query = Nearby { owners: &owners, from, to, bounds, after, limit: BATCH };
-                let mut items = self.happened(&reader, query, page.fetch() as usize).await?;
+                let mut items = match one {
+                    Some(one) => self.named(&reader, &owners, &[one]).await?,
+                    None => {
+                        let query = Nearby { owners: &owners, from, to, bounds, after, limit: BATCH };
+                        self.happened(&reader, query, page.fetch() as usize).await?
+                    }
+                };
                 let info = page.finish(&mut items, OnMap::key);
                 let (happenings, held) = self.to_happenings(&reader, &items).await?;
                 rounds += 1;

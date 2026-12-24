@@ -10,14 +10,29 @@ function reducedMotion(): boolean {
 }
 
 /**
- * Where the camera was last sent. Opening a sheet changes the map's padding
- * a moment after the tap that flew somewhere; whoever applies the padding
- * finishes that flight instead of cutting it short.
+ * Where the camera was last sent. The sheet that opens with a flight changes the map's padding only
+ * when it rests, which on a slow phone is long after the map got there; whoever applies the padding
+ * lands the flight in what is still visible. Any move of the map to somewhere else ends it.
  */
 let aim: { lng: number; lat: number; zoom: number; at: number } | null = null;
 
-export function recentAim(): { lng: number; lat: number; zoom: number } | null {
-  return aim && performance.now() - aim.at < 1500 ? aim : null;
+/** Goes with every camera call that keeps to the aim, and so with the events of that move. */
+export const AIMED = { aimed: true } as const;
+
+/** A move of the map began: one that is not {@link AIMED} gives the aim up. */
+export function onMoveStart(event: object): void {
+  if (!("aimed" in event)) aim = null;
+}
+
+/**
+ * Where to land with a new padding: during the flight always, later when it `covers` more of the map
+ * than before. When less is covered (the sheet closed) the flight is over, and the map stays.
+ */
+export function takeAim(covers: boolean): { lng: number; lat: number; zoom: number } | null {
+  const target = aim;
+  if (target && performance.now() - target.at < 1500) return target;
+  if (!covers) aim = null;
+  return aim;
 }
 
 /**
@@ -30,8 +45,8 @@ export function useFlyTo(): (lng: number, lat: number, minZoom?: number, maxZoom
   return (lng, lat, minZoom = 15, maxZoom = 22) => {
     const zoom = Math.min(Math.max(map.getZoom(), minZoom), Math.max(minZoom, maxZoom));
     aim = { lng, lat, zoom, at: performance.now() };
-    if (reducedMotion()) map.jumpTo({ center: [lng, lat], zoom });
-    else map.flyTo({ center: [lng, lat], zoom, speed: 1.6, curve: 1.4, essential: true });
+    if (reducedMotion()) map.jumpTo({ center: [lng, lat], zoom }, AIMED);
+    else map.flyTo({ center: [lng, lat], zoom, speed: 1.6, curve: 1.4, essential: true }, AIMED);
   };
 }
 

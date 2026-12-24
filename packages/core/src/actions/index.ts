@@ -7,7 +7,8 @@
  * on to. Both apps draw from these; the functions behind the actions that are no address, and the
  * drawing, are each app's.
  */
-export { ABOUT, AFTER, nextStep, type Step, type Steps } from "./next";
+export { DELETING, type DeletablePost, deletable } from "./deleting";
+export { ABOUT, AFTER, nextStep, ON_MAP, type Step, type Steps } from "./next";
 export {
   callAgain,
   messageTo,

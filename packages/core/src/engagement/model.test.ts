@@ -29,6 +29,7 @@ const base: Engagement = {
   shareCount: 0,
   bookmarked: false,
   interactionsEnabled: true,
+  whereId: "",
 };
 
 describe("withViewerReaction", () => {

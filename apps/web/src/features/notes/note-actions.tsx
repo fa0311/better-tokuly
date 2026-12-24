@@ -41,6 +41,7 @@ import {
   useCopySubjectLink,
   useEngagement,
   useShareStats,
+  useShowOnMap,
 } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -164,6 +165,7 @@ export function NoteMenu({
   const me = useMe();
   const [sheet, setSheet] = useState<Sheet>();
   const copyLink = useCopySubjectLink(noteSubject(note.id));
+  const onMap = useShowOnMap(noteSubject(note.id));
   const pin = usePin();
   const remove = useDeleteNote();
   const redraft = useRedraft();
@@ -174,6 +176,7 @@ export function NoteMenu({
   const close = () => setSheet(undefined);
 
   const actions: MenuAction[] = [
+    ...onMap,
     { label: t("menu.copyLink"), icon: <Link2 />, onSelect: () => void copyLink() },
   ];
   if (Number(note.counters?.likeCount ?? 0n) > 0)

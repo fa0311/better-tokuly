@@ -1,12 +1,20 @@
 /**
  * The happenings layer of the live map, shared by the web and the app: what
  * friends do anywhere in the product, as things drawn at their pin or at the
- * place. `listing` holds what the server says happened, `sources` makes it and
+ * place. `find` one post on it, `listing` holds what the server says happened, `sources` makes it and
  * what each feature knows into happenings, `model` says what is on the layer
  * and when it goes (the ghost rule, `docs/domains/geo.md`), `layout` what of it
  * a view shows. Drawing it, and asking the features, stay in each app.
  */
 
+export {
+  type FoundPost,
+  findPost,
+  momentOnMap,
+  type PostClients,
+  postIn,
+  postListing,
+} from "./find";
 export { AROUND_METERS, happenedAt, happenedQuery, type Spot } from "./here";
 export {
   BADGE_POINTS,
@@ -63,4 +71,5 @@ export {
   momentHappenings,
   planHappenings,
   roomHappenings,
+  type Standing,
 } from "./sources";

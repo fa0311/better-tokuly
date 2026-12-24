@@ -3,6 +3,7 @@ import { findSubject, type MapSubject } from "@tokuly/core/map";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
+import { loadNow } from "#/lib/load-module";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -42,7 +43,16 @@ export function OpenSubject({ subject, onTaken }: { subject: MapSubject | null; 
     if (!subject) return;
     asked.current = subject;
     onTaken();
-    void findSubject(queryClient, clients, subject, myId).then(
+    void findSubject(
+      queryClient,
+      {
+        ...clients,
+        post: async (post) =>
+          (await loadNow(() => import("./happenings"))).findPostHere(queryClient, post, myId ?? ""),
+      },
+      subject,
+      myId,
+    ).then(
       (found) => {
         if (asked.current !== subject) return;
         const { open } = useMapUi.getState();
@@ -69,6 +79,10 @@ export function OpenSubject({ subject, onTaken }: { subject: MapSubject | null; 
             if (center) flyTo(center.lng, center.lat, 16);
             break;
           }
+          case "post":
+            open({ kind: "post", thing: found.thing, post: found.post, point: found.point });
+            flyTo(found.point.lng, found.point.lat, 16);
+            break;
           case "at":
             open({ kind: "point", point: found.point });
             flyTo(found.point.lng, found.point.lat, 16);

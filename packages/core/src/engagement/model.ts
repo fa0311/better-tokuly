@@ -94,6 +94,8 @@ export interface Engagement {
   bookmarked: boolean;
   /** False when the subject takes no reactions right now. */
   interactionsEnabled: boolean;
+  /** The `Where` it stands at on the viewer's map right now, by its ID; empty says nothing about why. */
+  whereId: string;
 }
 
 export const LIKE: ViewerReaction = { kind: engagement.ReactionKind.LIKE, emoji: "" };
@@ -220,6 +222,7 @@ export function toEngagement(message: engagement.SubjectEngagement): Engagement 
     shareCount: Number(message.shareCount),
     bookmarked: message.bookmarked,
     interactionsEnabled: message.interactionsEnabled,
+    whereId: message.whereId,
   };
 }
 

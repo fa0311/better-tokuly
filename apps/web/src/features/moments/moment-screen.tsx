@@ -1,18 +1,17 @@
 import { Link } from "@tanstack/react-router";
-import { common, isNotFound } from "@tokuly/api";
+import { isNotFound, type moments } from "@tokuly/api";
 import { whereQuery } from "@tokuly/core/map";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
-import { Flag } from "lucide-react";
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 import { nameOf, UserName } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
-import { ReportDialog } from "#/features/engagement";
+import { ActionTiles } from "#/features/engagement";
+import { usePostActions } from "#/features/engagement/post-actions";
 import { useTranslation } from "#/lib/use-translation";
 import { useMoment, useReactions } from "./api";
 import { MomentPair } from "./pair";
@@ -28,26 +27,12 @@ export function MomentScreen({ momentId }: { momentId: string }) {
   const { t, i18n } = useTranslation("moments");
   const { data: moment, isPending, error, refetch } = useMoment(momentId);
   const reactions = useReactions(momentId, Boolean(moment && !moment.locked));
-  const [reporting, setReporting] = useState(false);
   const list = reactions.data?.pages.flatMap((page) => page.reactions) ?? [];
 
   return (
     <Page
       title={moment?.author ? t("card.by", { name: nameOf({ user: moment.author }) }) : t("title")}
       back={{ fallback: "/moments" }}
-      actions={
-        moment &&
-        !moment.mine && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("card.report")}
-            onClick={() => setReporting(true)}
-          >
-            <Flag className="size-4" />
-          </Button>
-        )
-      }
     >
       {isPending ? (
         <Skeleton className="aspect-[3/4] w-full" />
@@ -101,6 +86,7 @@ export function MomentScreen({ momentId }: { momentId: string }) {
             </Suspense>
           )}
           {reactionBlocker(moment) === null && <ReactionPicker moment={moment} />}
+          <MomentActions moment={moment} />
           {!moment.locked && (
             <section>
               <h2 className="mb-2 text-base font-black">
@@ -119,14 +105,33 @@ export function MomentScreen({ momentId }: { momentId: string }) {
               <LoadMore query={reactions} />
             </section>
           )}
-          <ReportDialog
-            subject={{ type: common.SubjectType.MOMENT, id: moment.id }}
-            open={reporting}
-            onOpenChange={setReporting}
-            label={t("card.by", { name: nameOf({ user: moment.author }) })}
-          />
         </div>
       )}
     </Page>
+  );
+}
+
+/** Everything else that can be done with it: answering its author, passing it on, seeing it on the map. */
+function MomentActions({ moment }: { moment: moments.Moment }) {
+  const { t } = useTranslation("moments");
+  const { offers, runs, dialogs } = usePostActions(
+    {
+      post: { kind: "moment", id: moment.id },
+      author: moment.author,
+      title: moment.caption,
+      whereId: moment.where?.id,
+      locked: moment.locked,
+    },
+    "page",
+  );
+  return (
+    <>
+      <ActionTiles
+        offers={offers}
+        about={t("card.by", { name: nameOf({ user: moment.author }) })}
+        runs={runs}
+      />
+      {dialogs}
+    </>
   );
 }

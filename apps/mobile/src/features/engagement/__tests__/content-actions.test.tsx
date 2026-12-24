@@ -31,16 +31,18 @@ function server({ bookmarked = false } = {}) {
       return answer;
     };
   const service = {
-    getEngagement: async () => ({
-      engagement: {
-        subject: SUBJECT,
-        reactions: { likeCount: 2n, viewerReactions: [], emojiCounts: [] },
-        commentCount: 0n,
-        shareCount: 0n,
-        bookmarkCount: bookmarked ? 1n : 0n,
-        bookmarked,
-        interactionsEnabled: true,
-      },
+    batchGetEngagement: async () => ({
+      engagements: [
+        {
+          subject: SUBJECT,
+          reactions: { likeCount: 2n, viewerReactions: [], emojiCounts: [] },
+          commentCount: 0n,
+          shareCount: 0n,
+          bookmarkCount: bookmarked ? 1n : 0n,
+          bookmarked,
+          interactionsEnabled: true,
+        },
+      ],
     }),
     setReaction: record("setReaction", {
       reactions: {

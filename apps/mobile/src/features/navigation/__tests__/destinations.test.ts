@@ -103,7 +103,7 @@ describe("where the actions of @tokuly/core/actions lead", () => {
   it("hands a new plan what it starts from, a new place its spot and the map its subject", () => {
     // The addresses that carry something: kept on the way, and read by the screen.
     const carried = LEADS.filter(({ to }) => to.includes("?"));
-    expect(carried.map(({ name }) => name)).toEqual([
+    expect([...new Set(carried.map(({ name }) => name))]).toEqual([
       "friend: plan",
       "place: happened",
       "place: plan",
@@ -111,6 +111,7 @@ describe("where the actions of @tokuly/core/actions lead", () => {
       "point: plan",
       "point: addPlace",
       "point: showOnMap",
+      "post: showOnMap",
       "community: plan",
       "group: plan",
       "gathering: showOnMap",
