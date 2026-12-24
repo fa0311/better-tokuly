@@ -76,8 +76,9 @@ function activeApi(own: number): ActiveApi {
     async settle(move) {
       settling = true;
       try {
-        // The refresh on its way, if there is one (they are single-flight); a new one is refused its token at once.
-        await held.session.refresh();
+        // The refresh on its way, if there is one, also one no call waits for any more: its late
+        // answer would land in the store of whoever is active then. A new one is refused its token.
+        await held.session.settled();
         return await move();
       } catch (error) {
         // The token is still in the active store, and the account still the one in use: it refreshes as before.

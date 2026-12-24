@@ -160,13 +160,15 @@ beside rotating refresh tokens.
   model and threat model are in `crates/identity/src/device_accounts.rs`.
 - **Refreshing.** Every `RefreshToken` rotates the session's refresh token. For 60 seconds after a rotation the
   client that made it may present the replaced token again and gets the same new one, however often and also at
-  once: the answer may have been lost on its way (the clients give a refresh up after 10 seconds,
-  `packages/api/src/session.ts`), and the tabs of a browser send the same cookie together. The period counts from
-  the rotation, a repeat does not prolong it. The same client means the same kind (web or app) and user agent
-  (`sessions.rotated_by`), not the same address: a phone loses answers while it changes networks. After the
-  period, from another client, or with an older token, it is a replay: the session is revoked for everyone
-  (`REFRESH_TOKEN_REUSE` in the security log). A refresh that failed for a reason that says nothing about the
-  session (the database did not answer) leaves the browser its cookie.
+  once: the answer may have been lost on its way (no call of a client waits for a refresh longer than 10 seconds,
+  and an answer is taken for 30, `packages/api/src/session.ts`), and the tabs of a browser send the same cookie
+  together. The period counts from the rotation, a repeat does not prolong it. The same client means the same kind
+  (web or app) and user agent (`sessions.rotated_by`), not the same address: a phone loses answers while it changes
+  networks. Both can be copied, so this stops a stolen token used without that care, not a thief who knows the
+  client; whoever has the replaced token could have used it while it was current, and gets no tokens apart from the
+  owner's. After the period, from another client, or with an older token, it is a replay: the session is revoked for
+  everyone (`REFRESH_TOKEN_REUSE` in the security log). A refresh that failed for a reason that says nothing about
+  the session (the database did not answer) leaves the browser its cookie.
 - **Opening the web from an app (hand-off).** `CreateWebHandoff` (a session's
   own, never an API token's or a hand-off web session's) makes a single-use
   code, valid for a minute, bound to the SHA-256 of a verifier the app made

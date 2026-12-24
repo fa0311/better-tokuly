@@ -41,14 +41,21 @@ type AccountChangeListener = (next: { userId: string; sessionId: string }) => vo
 const REFRESH_MARGIN_MS = 60_000;
 
 /**
- * The longest a refresh waits for its answer. The server's part is a few
- * lookups and one write, well under a second; the rest is for a slow network.
- * Every call of the account waits for it, so it is shorter than what a read
- * may take (30 s in the app), and short enough to be repeated several times
- * while the server still takes the token of a refresh whose answer was lost
- * (`ROTATION_GRACE_SECONDS` in `backend/crates/identity/src/sessions.rs`).
+ * The longest a call waits for a refresh. The server's part is a few lookups
+ * and one write, well under a second; the rest is for a slow network. Shorter
+ * than what a read may take (30 s in the app), and short enough for a few more
+ * refreshes while the server still takes the token of one whose answer was
+ * lost (`ROTATION_GRACE_SECONDS` in `backend/crates/identity/src/sessions.rs`).
  */
-const REFRESH_LIMIT_MS = 10_000;
+const REFRESH_WAIT_MS = 10_000;
+
+/**
+ * The longest the request of a refresh is left to be answered. Longer than any
+ * call waits for it: its answer holds the token the server rotated to, and a
+ * slow connection that never got to keep one would present the spent token
+ * until the server took it for stolen.
+ */
+const REFRESH_LIMIT_MS = 30_000;
 
 /** A timer this late did not run on time: the device slept, or the app was in the background. */
 const SLEPT_MS = 2_000;
@@ -65,46 +72,41 @@ const TOO_YOUNG_RECHECK_MS = 60_000;
 
 /**
  * What a refresh came to: adopted or not, rate-limited and to be tried again
- * in so long, or never answered, with the error of the request.
+ * in so long, or without an answer about the session, with the error.
  */
 type Refreshed = boolean | { retryInMs: number } | { unanswered: ConnectError };
 
-/** `ask`, given up (its request aborted) when no answer came within `REFRESH_LIMIT_MS`. */
-async function withinLimit<T>(ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const request = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Raced, not only aborted: not every `fetch` settles when it is aborted.
-  const tooLong = new Promise<never>((_resolve, reject) => {
-    const giveUp = () => {
-      // What a refused connection gives, which is how every caller treats it.
-      const error = ConnectError.from(new TypeError("Network request failed"));
-      reject(error);
-      request.abort(error);
-    };
-    const armedAtMs = Date.now();
-    timer = setTimeout(() => {
-      // Asleep meanwhile: the answer may have arrived and not been read yet, so it
-      // gets the time once more. Given up, it would be asked for after the server's grace.
-      if (Date.now() - armedAtMs > REFRESH_LIMIT_MS + SLEPT_MS)
-        timer = setTimeout(giveUp, REFRESH_LIMIT_MS);
-      else giveUp();
-    }, REFRESH_LIMIT_MS);
-  });
-  try {
-    return await Promise.race([ask(request.signal), tooLong]);
-  } finally {
-    clearTimeout(timer);
-  }
+/** What a refused connection gives, which is how every caller treats it. */
+const noAnswer = () => ConnectError.from(new TypeError("Network request failed"));
+
+/**
+ * Runs `giveUp` after `ms`; returns what cancels it. After a sleep an answer may have
+ * arrived and not been read yet, so the time is given once more then.
+ */
+function after(ms: number, giveUp: () => void): () => void {
+  const armedAtMs = Date.now();
+  let timer = setTimeout(() => {
+    if (Date.now() - armedAtMs > ms + SLEPT_MS) timer = setTimeout(giveUp, ms);
+    else giveUp();
+  }, ms);
+  return () => clearTimeout(timer);
 }
 
-/** The request got no answer from the server, which gives a reason with every refusal. */
+/** Refusals that are about the session itself, as in `ends_the_session` of the server. */
+const ABOUT_THE_SESSION = new Set([
+  Code.Unauthenticated,
+  Code.PermissionDenied,
+  Code.FailedPrecondition,
+]);
+
+/**
+ * The refresh failed without a word about the session: no answer, a proxy's
+ * page (the server gives a reason with every refusal), or a fault of the server.
+ */
 function isUnanswered(error: unknown): error is ConnectError {
-  return (
-    error instanceof ConnectError &&
-    !errorReason(error) &&
-    !isUnauthenticated(error) &&
-    !isRateLimited(error)
-  );
+  if (!(error instanceof ConnectError)) return false;
+  if (error.code === Code.Unauthenticated || error.code === Code.ResourceExhausted) return false;
+  return !errorReason(error) || !ABOUT_THE_SESSION.has(error.code);
 }
 
 /**
@@ -114,10 +116,12 @@ function isUnanswered(error: unknown): error is ConnectError {
  * valid one, transparently refreshing (single-flight) when it is about to
  * expire; `restore()` re-establishes the session on app start.
  *
- * A refresh that is not answered in time is given up: the calls that waited
- * fail as they do without a network, the session stays, and the next call
- * starts another. The server may have rotated the token all the same; it takes
- * the previous one again for a short while and answers with the same new one.
+ * A refresh that is not answered in time is no longer waited for: the calls
+ * that waited fail as they do without a network, the session stays, and the
+ * next call starts another. Its answer is still adopted when it comes late,
+ * unless other tokens were adopted since. The server may have rotated the
+ * token although no answer comes at all; it takes the previous one again for a
+ * short while and answers with the same new one.
  * Tabs of a browser, which share the cookie, need nothing else to refresh at
  * the same time.
  */
@@ -142,6 +146,12 @@ export class Session {
    * are not adopted after it, or they would sign the account back in.
    */
   private signOuts = 0;
+  /** Counts adopted tokens: a refresh asked for before the last ones has nothing newer to bring. */
+  private adoptions = 0;
+  /** The refreshes that have not ended, also those no call waits for any more. */
+  private readonly underWay = new Set<Promise<Refreshed>>();
+  /** Their requests. */
+  private readonly requests = new Set<AbortController>();
   private readonly auth: Client<typeof AuthService>;
 
   /**
@@ -218,6 +228,9 @@ export class Session {
     }
     this.accessTokenValue = response.accessToken;
     this.expiresAtMs = toMillis(response.accessTokenExpiresAt);
+    this.adoptions++;
+    // An older answer still to come would put its cookie over the one adopted now.
+    this.abortRequests();
     this.setState({ status: "signedIn", me: response.me, sessionId: response.sessionId });
     return true;
   }
@@ -299,7 +312,8 @@ export class Session {
       this.setState(
         remembered
           ? { status: "signedIn", me: remembered.me, sessionId: remembered.sessionId }
-          : { status: "signedOut", resumable: true },
+          : // Refused, but for another reason (suspended): there is nothing to resume.
+            { status: "signedOut", ...(typeof refreshed === "object" && { resumable: true }) },
       );
     return resumed;
   }
@@ -308,7 +322,7 @@ export class Session {
    * Exchanges the refresh token for a new access token. Concurrent callers
    * share one request. Resolves to false when the session is gone, or the
    * refresh did not go through this time (refused for now, or not answered
-   * within `REFRESH_LIMIT_MS`).
+   * within `REFRESH_WAIT_MS`).
    */
   async refresh(): Promise<boolean> {
     return (await this.refreshOnce()) === true;
@@ -316,27 +330,76 @@ export class Session {
 
   private refreshOnce(): Promise<Refreshed> {
     if (this.stale) return Promise.resolve(false);
-    this.refreshing ??= this.doRefresh().finally(() => {
+    this.refreshing ??= this.startRefresh().finally(() => {
       this.refreshing = null;
     });
     return this.refreshing;
   }
 
+  /** Starts a refresh and waits for it, but no longer than a call may. */
+  private async startRefresh(): Promise<Refreshed> {
+    const refresh = this.doRefresh();
+    this.underWay.add(refresh);
+    const ended = () => this.underWay.delete(refresh);
+    refresh.then(ended, ended);
+    let cancel = () => {};
+    const tooLong = new Promise<Refreshed>((resolve) => {
+      cancel = after(REFRESH_WAIT_MS, () => resolve({ unanswered: noAnswer() }));
+    });
+    try {
+      return await Promise.race([refresh, tooLong]);
+    } finally {
+      cancel();
+    }
+  }
+
+  /**
+   * Resolves once no refresh is under way, also none that calls stopped
+   * waiting for: from then on the store changes only by a new one. For whoever
+   * moves the refresh token elsewhere. Never rejects; at most `REFRESH_LIMIT_MS`.
+   */
+  async settled(): Promise<void> {
+    while (this.underWay.size > 0) await Promise.allSettled([...this.underWay]);
+  }
+
+  private abortRequests(): void {
+    for (const request of this.requests) request.abort(noAnswer());
+  }
+
+  /** Asks for the next tokens, for `REFRESH_LIMIT_MS` at most. */
+  private async requestTokens(refreshToken: string): Promise<AuthResponse> {
+    const request = new AbortController();
+    const { signal } = request;
+    // Raced, not only aborted: not every `fetch` settles when it is aborted.
+    const aborted = new Promise<never>((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason));
+    });
+    const cancel = after(REFRESH_LIMIT_MS, () => request.abort(noAnswer()));
+    this.requests.add(request);
+    try {
+      return await Promise.race([this.auth.refreshToken({ refreshToken }, { signal }), aborted]);
+    } finally {
+      cancel();
+      this.requests.delete(request);
+    }
+  }
+
   private async doRefresh(): Promise<Refreshed> {
-    const signOuts = this.signOuts;
+    const { signOuts, adoptions } = this;
     try {
       const refreshToken = this.store ? ((await this.store.get()) ?? "") : "";
       if (this.store && !refreshToken) {
         this.forget();
         return false;
       }
-      const response = await withinLimit((signal) =>
-        this.auth.refreshToken({ refreshToken }, { signal }),
-      );
+      const response = await this.requestTokens(refreshToken);
+      if (adoptions !== this.adoptions) return this.peekAccessToken() !== null;
       return await this.adoptUnlessSignedOut(response, signOuts);
     } catch (error) {
       // Signed out meanwhile: the answer is about a session that is gone here.
       if (signOuts !== this.signOuts) return false;
+      // Other tokens were adopted meanwhile (a sign-in, an earlier refresh answered late).
+      if (adoptions !== this.adoptions) return this.peekAccessToken() !== null;
       // Only a definite rejection signs the user out; a network failure keeps
       // the session so the app can retry when it is back online.
       if (isUnauthenticated(error)) {
@@ -406,6 +469,7 @@ export class Session {
    */
   async signOut(allSessions = false, allAccountsOnDevice = false): Promise<void> {
     this.signOuts++;
+    this.abortRequests();
     const token = this.peekAccessToken();
     try {
       await this.auth.signOut(

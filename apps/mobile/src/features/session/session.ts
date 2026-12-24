@@ -291,7 +291,11 @@ export function settleDeparted(): Promise<void> {
         const account = apiWith(departedTokenStore(sessionId));
         // Refused (already ended): its store forgets it. Unreachable or rate-limited: kept for
         // next time (a restore would wait out the limit, holding up the device's tokens).
-        if (!(await account.session.refresh())) continue;
+        if (!(await account.session.refresh())) {
+          // A late answer still changes the device's tokens: the queue waits for it.
+          await account.session.settled();
+          continue;
+        }
         await runBeforeEnd(account);
         await account.service(identity.AuthService).signOut({ allSessions });
         await forgetDeparted(sessionId);

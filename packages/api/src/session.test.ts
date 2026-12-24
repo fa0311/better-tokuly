@@ -331,7 +331,72 @@ describe("Session", () => {
       expect(store.token).toBe(response.refreshToken);
     });
 
-    it("is not adopted when its answer comes after all", async () => {
+    it("is adopted when its answer comes late, so that the next one sends no spent token", async () => {
+      const { fake, session, store } = await expired();
+      const late = later<AuthResponse>();
+      fake.answer = () => late.promise;
+      const refreshed = session.refresh();
+      await vi.advanceTimersByTimeAsync(LIMIT);
+      expect(await refreshed).toBe(false);
+
+      // A second one is waited for when the answer to the first comes: the call goes out with it.
+      const call = session.accessToken();
+      await vi.advanceTimersByTimeAsync(5_000);
+      const response = tokens("alice");
+      fake.answer = never;
+      late.resolve(response);
+      expect(await call).toBe(response.accessToken);
+      expect(store.token).toBe(response.refreshToken);
+      await session.settled();
+    });
+
+    it("is under way until its request ends, for whoever moves the token", async () => {
+      const { fake, session } = await expired();
+      fake.answer = never;
+      void session.refresh();
+      const settled = vi.fn();
+      void session.settled().then(settled);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledOnce();
+    });
+
+    it("does not touch a sign-in made after it was given up", async () => {
+      const { fake, transport } = server();
+      const session = new Session(transport);
+      const late = later<AuthResponse>();
+      fake.answer = () => late.promise;
+      const resumed = session.restore();
+      await vi.advanceTimersByTimeAsync(LIMIT);
+      expect(await resumed).toBe(false);
+
+      const changed = vi.fn();
+      session.onAccountChange(changed);
+      expect(await session.adopt(tokens("bob", "s2"))).toBe(true);
+      late.resolve(tokens("alice"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s2" });
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it("counts a fault of the server as no answer, but not a refusal", async () => {
+      const reason = (name: string) => ({ "x-tokuly-error": name });
+      const { fake, session } = await expired();
+      fake.answer = () =>
+        Promise.reject(new ConnectError("fault", Code.Internal, reason("INTERNAL")));
+      await expect(session.accessToken()).rejects.toMatchObject({ code: Code.Internal });
+      expect(session.state.status).toBe("signedIn");
+
+      const start = server();
+      start.fake.answer = () =>
+        Promise.reject(new ConnectError("no", Code.PermissionDenied, reason("ACCOUNT_BANNED")));
+      const suspended = new Session(start.transport);
+      expect(await suspended.restore()).toBe(false);
+      expect(suspended.state).toEqual({ status: "signedOut" });
+    });
+
+    it("is not adopted late once another was", async () => {
       const { fake, session, store } = await expired();
       const late = later<AuthResponse>();
       fake.answer = () => late.promise;

@@ -177,4 +177,13 @@ async fn a_browser_that_lost_the_answer_keeps_its_session() {
     assert_eq!(answered.status, 200, "{}", answered.reason);
     assert_eq!(answered.cookie("tokuly_rt"), lost.cookie("tokuly_rt"));
     assert_eq!(answered.body["sessionId"], signed_up.body["sessionId"]);
+
+    // Sent once more after the period it is a replay: refused for good, so the dead cookie goes.
+    let session = answered.body["sessionId"].as_str().unwrap().parse().unwrap();
+    rotated_ago(&ext, session, 61).await;
+    tab.jar.insert("tokuly_rt".into(), before);
+    let refused = tab.call(REFRESH, None, json!({})).await;
+    assert_eq!((refused.status, refused.reason.as_str()), (401, "REFRESH_INVALID"));
+    assert!(!tab.jar.contains_key("tokuly_rt"));
+    assert!(revoked(&ext, session).await);
 }

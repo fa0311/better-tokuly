@@ -64,7 +64,7 @@ describe("a call that needs a refresh nobody answers", () => {
     vi.useRealTimers();
   });
 
-  it("is not sent, fails as without a network, and has the request of the refresh aborted", async () => {
+  it("is not sent, fails as without a network, and the refresh's request ends later", async () => {
     vi.useFakeTimers();
     const sent: { path: string; signal?: AbortSignal | null }[] = [];
     const fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -81,6 +81,9 @@ describe("a call that needs a refresh nobody answers", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await call;
     expect(sent.map(({ path }) => path)).toEqual(["/tokuly.identity.v1.AuthService/RefreshToken"]);
+    // The answer holds the next token, so it is waited for longer than the call.
+    expect(sent[0]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(sent[0]?.signal?.aborted).toBe(true);
   });
 });

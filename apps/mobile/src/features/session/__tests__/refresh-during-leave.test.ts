@@ -88,6 +88,25 @@ describe("a refresh on its way while the account leaves", () => {
     expect(await activeTokenStore.get()).toBe("rt-alt-2");
   });
 
+  it("lands before the account is parked, also when no call waits for it any more", async () => {
+    jest.useFakeTimers();
+    try {
+      const refreshing = api().session.refresh();
+      await jest.advanceTimersByTimeAsync(10_000);
+      await expect(refreshing).resolves.toBe(false);
+      const switching = switchAccount("s-alt");
+      await jest.advanceTimersByTimeAsync(5_000);
+      release();
+      await jest.advanceTimersByTimeAsync(5_000);
+      await expect(switching).resolves.toBe("switched");
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(await parkedTokens()).toEqual({ "s-main": "rt-main-r" });
+    expect(await activeTokenStore.get()).toBe("rt-alt-2");
+  });
+
   it("starts no refresh once its token is about to be moved", async () => {
     const main = api();
     // Something of `main` needs a fresh access token while its refresh token goes to the parked ones.
