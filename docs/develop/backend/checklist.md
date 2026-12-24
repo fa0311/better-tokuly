@@ -78,7 +78,8 @@ request which items led to a change.
     standard's parser (the `url` and `idna` crates here, `URL` in the clients; UTS #46), never by a pattern or
     by hand. It is compared and stored in its `xn--` form, lower case, without a trailing dot; Tokuly's own
     name and a name a person typed are shown in Unicode, and another site's name in a link keeps the guard
-    against look-alikes ([federation](../../domains/federation-security.md)). The same holds for the domain of
+    against look-alikes ([federation](../../domains/federation-security.md)).
+    `tokuly_core::host` does all of it (`Host`, `Site`, `same_origin`). The same holds for the domain of
     an email address and for lists of domains. Wherever a change reads, compares, stores, shows or sends a
     host (links in mails, invitations, page cards and oEmbed, origins and cookies, sign-in addresses, deep
     links), its test uses a Japanese name.

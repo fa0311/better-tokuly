@@ -31,6 +31,7 @@ use std::{
 
 use async_trait::async_trait;
 use tokuly_core::{
+    host::Site,
     link_names::{LinkName, LinkNamer},
     prelude::*,
     subject::SubjectState as State,
@@ -116,14 +117,6 @@ fn names_its_owner(kind: SubjectType) -> bool {
     )
 }
 
-/// Whether `url` points at this instance: the same host and port as its
-/// public URL, whatever the scheme (a link typed as `http://` still names
-/// the same page).
-fn is_own(url: &Url, public_url: &str) -> bool {
-    // `port()` is `None` for the scheme's own port, so `https://host` and `http://host` agree.
-    Url::parse(public_url).is_ok_and(|own| own.host_str() == url.host_str() && own.port() == url.port())
-}
-
 /// The thing a URL of this instance names: its kind and the ID or handle in
 /// the path. `None` for other sites and for pages that are not one thing.
 pub fn subject_of(input: &str, public_url: &str) -> Option<(SubjectType, String)> {
@@ -132,7 +125,7 @@ pub fn subject_of(input: &str, public_url: &str) -> Option<(SubjectType, String)
         return None;
     }
     let url = Url::parse(input).ok()?;
-    if !matches!(url.scheme(), "http" | "https") || !is_own(&url, public_url) {
+    if !Site::of_address(public_url).is_some_and(|own| own.has(&url)) {
         return None;
     }
     let segments: Vec<&str> = url.path_segments()?.filter(|segment| !segment.is_empty()).collect();
@@ -448,6 +441,11 @@ mod tests {
         assert!(subject_of("http://tokuly.example/watch/abc", OWN).is_some());
         assert!(subject_of("  https://TOKULY.example/watch/abc#t=3 ", OWN).is_some());
         // A development stack on a port: only that port.
+        for own in ["https://とくりー.ゆき.com", "https://xn--y8j6b9ett.xn--w8j2f.com"] {
+            assert!(subject_of("https://とくりー.ゆき.com/watch/abc", own).is_some());
+            assert!(subject_of("https://xn--y8j6b9ett.xn--w8j2f.com./watch/abc", own).is_some());
+            assert!(subject_of("https://ゆき.com/watch/abc", own).is_none());
+        }
         assert!(subject_of("http://localhost:53000/watch/abc", "http://localhost:53000").is_some());
         assert!(subject_of("http://localhost:58081/watch/abc", "http://localhost:53000").is_none());
     }

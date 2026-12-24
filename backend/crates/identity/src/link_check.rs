@@ -16,6 +16,7 @@ use std::{ops::ControlFlow, time::Duration};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
+    host::same_origin,
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries, Tick},
     prelude::*,
 };
@@ -82,10 +83,7 @@ pub fn rel_me_targets(html: &str, base: &Url) -> Vec<Url> {
 /// trailing slash, query or fragment).
 pub fn is_profile_url(target: &Url, public_url: &str, handle: &str) -> bool {
     let Ok(ours) = Url::parse(public_url) else { return false };
-    let same_origin = target.scheme() == ours.scheme()
-        && target.host_str().map(str::to_ascii_lowercase) == ours.host_str().map(str::to_ascii_lowercase)
-        && target.port_or_known_default() == ours.port_or_known_default();
-    if !same_origin {
+    if !same_origin(target, &ours) {
         return false;
     }
     let base = ours.path().trim_end_matches('/');
@@ -276,6 +274,9 @@ mod tests {
         assert!(!ok("https://evil.example/u/yui"));
         assert!(!ok("https://tokuly.app.evil.example/u/yui"));
         let prefixed = Url::parse("https://example.com/app/u/yui").unwrap();
+        let japanese = Url::parse("https://とくりー.ゆき.com./@yui").unwrap();
+        assert!(is_profile_url(&japanese, "https://xn--y8j6b9ett.xn--w8j2f.com", "yui"));
+        assert!(!is_profile_url(&japanese, "https://ゆき.com", "yui"));
         assert!(is_profile_url(&prefixed, "https://example.com/app/", "yui"));
     }
 }

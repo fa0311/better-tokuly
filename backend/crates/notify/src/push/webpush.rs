@@ -16,7 +16,7 @@ use sad_web_push::{
     ContentEncoding, SubscriptionInfo, Urgency, VapidSignature, WebPushError, WebPushMessageBuilder, request_builder,
 };
 use serde_json::json;
-use tokuly_core::{egress, keys::b64url, text::shorten};
+use tokuly_core::{egress, host::Host, keys::b64url, text::shorten};
 use tokuly_proto::notify::PushChannelKind;
 
 use super::{
@@ -71,8 +71,8 @@ impl EndpointPolicy {
         let hosts: Vec<String> = cfg
             .webpush_allowed_hosts
             .split(',')
-            .map(|h| h.trim().trim_start_matches("*.").trim_matches('.').to_ascii_lowercase())
-            .filter(|h| !h.is_empty())
+            .map(|h| h.trim().trim_start_matches("*.").trim_matches('.'))
+            .filter_map(|h| if h == "*" { Some(h.to_owned()) } else { Some(Host::parse(h)?.to_string()) })
             .collect();
         Self {
             allow_insecure: cfg.webpush_allow_insecure,
@@ -324,6 +324,16 @@ mod tests {
         }
         let long = format!("https://fcm.googleapis.com/{}", "a".repeat(MAX_ENDPOINT_LEN));
         assert_eq!(policy.check(&long).unwrap_err(), EndpointError::Invalid);
+    }
+
+    #[test]
+    fn a_push_service_is_named_in_either_spelling() {
+        let policy = policy("*.とくりー.ゆき.com, ゆき.jp.", false);
+        for endpoint in ["https://とくりー.ゆき.com/x", "https://a.xn--y8j6b9ett.xn--w8j2f.com/x", "https://ゆき.jp/x"]
+        {
+            assert!(policy.check(endpoint).is_ok(), "{endpoint}");
+        }
+        assert_eq!(policy.check("https://ゆき.com/x").unwrap_err(), EndpointError::NotAllowed);
     }
 
     #[test]

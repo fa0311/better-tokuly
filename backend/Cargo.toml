@@ -146,6 +146,8 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "clo
 chrono-tz = "0.10"
 semver = { version = "1", features = ["serde"] }
 url = "2.5"
+# The two spellings of a host name (UTS #46), as `url` reads them; already in the tree through it.
+idna = "1.1"
 # HTTP header formats from their RFCs: cookies (6265), credentials (6750, 7617), Accept-Language (9110).
 cookie = "0.18"
 headers = "0.4"
@@ -178,7 +180,7 @@ unicode-properties = "0.1"
 icu_properties = "2.4"
 # How guessable a new password is (crates/identity/src/password.rs); the clients have zxcvbn-ts.
 zxcvbn = { version = "3.1.2", default-features = false }
-# UTS #39 confusable skeletons (lookalike handles).
+# UTS #39: look-alike handles and host names.
 unicode-security = "0.1.3"
 pem = "4"
 # HTTP Signatures (draft-cavage-12, RFC 9421) for federation; MIT OR Apache-2.0, on aws-lc-rs.

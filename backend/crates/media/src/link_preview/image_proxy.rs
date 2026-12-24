@@ -38,7 +38,7 @@ use axum::{
 };
 use image::{DynamicImage, ImageReader, Limits};
 use sha2::{Digest as _, Sha256};
-use tokuly_core::{auth::ClientMeta, keys, prelude::*, storage::Bucket};
+use tokuly_core::{auth::ClientMeta, host::same_origin, keys, prelude::*, storage::Bucket};
 use tokuly_proto::media::LinkPreview;
 use url::Url;
 
@@ -146,8 +146,8 @@ pub(crate) fn origin_of(core: &Core, url: &Url) -> Origin {
     if url.as_str().starts_with(&media) {
         return Origin::OwnMedia;
     }
-    let same_origin = |base: &str| Url::parse(base).is_ok_and(|base| base.origin() == url.origin());
-    if same_origin(core.cfg.public_url()) || same_origin(&media) { Origin::Own } else { Origin::Elsewhere }
+    let of = |base: &str| Url::parse(base).is_ok_and(|base| same_origin(&base, url));
+    if of(core.cfg.public_url()) || of(&media) { Origin::Own } else { Origin::Elsewhere }
 }
 
 /// The URL clients get for the picture at `target`: a URL of this

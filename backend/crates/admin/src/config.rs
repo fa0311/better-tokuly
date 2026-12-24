@@ -59,7 +59,7 @@ pub struct AdminConfig {
     /// Address of the monitoring stack's Alertmanager, inside the deployment
     /// (the Compose stack: `http://alertmanager:9093`). The staff console's
     /// dashboard then lists the alerts that fire. Empty: it shows none.
-    #[arg(long, env = "TOKULY_ADMIN_ALERTMANAGER_URL", default_value = "")]
+    #[arg(long, env = "TOKULY_ADMIN_ALERTMANAGER_URL", value_parser = tokuly_core::host::setting, default_value = "")]
     pub alertmanager_url: String,
 
     /// Whether the errors the web and the apps report about themselves are
@@ -86,6 +86,7 @@ pub struct AdminConfig {
     #[arg(
         long,
         env = "TOKULY_ADMIN_RELEASES_URL",
+        value_parser = tokuly_core::host::setting,
         default_value = "https://api.github.com/repos/fa0311/better-tokuly/releases"
     )]
     pub releases_url: String,

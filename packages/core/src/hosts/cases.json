@@ -1,0 +1,22 @@
+{
+  "about": "Names of other sites, and whether they are shown in their own alphabet or as `xn--…` because they could be read as another name. Read by the server's rule (backend/crates/core/src/host.rs, unicode-security) and the apps' (packages/core/src/hosts, safe-idn).",
+  "shown": [
+    { "name": "tokuly.example", "shown": true },
+    { "name": "とくりー.ゆき.com", "shown": true },
+    { "name": "ゆき.みんな", "shown": true },
+    { "name": "例え.jp", "shown": true },
+    { "name": "東京カフェ.jp", "shown": true },
+    { "name": "東京tower.jp", "shown": true },
+    { "name": "ゆき-カフェ.jp", "shown": true },
+    { "name": "bücher.example", "shown": true },
+    { "name": "яндекс.рф", "shown": true },
+    { "name": "ελλάδα.gr", "shown": true },
+    { "name": "한국.kr", "shown": true },
+    { "name": "ไทย.com", "shown": true },
+    { "name": "bаnk.example", "shown": false },
+    { "name": "раура.com", "shown": false },
+    { "name": "аррӏе.com", "shown": false },
+    { "name": "gıthub.com", "shown": false },
+    { "name": "とくlaу.jp", "shown": false }
+  ]
+}

@@ -23,7 +23,7 @@ use tokuly_proto::common::SubjectType;
 use url::Url;
 use uuid::Uuid;
 
-use crate::{error::AppResult, links, server_locale};
+use crate::{error::AppResult, host::Site, links, server_locale};
 
 /// What a link names, for one reader.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,11 +70,11 @@ impl LinkNames {
         viewer: Option<Uuid>,
         texts: impl IntoIterator<Item = &'a str>,
     ) -> NamedLinks {
-        let Some(origin) = Origin::of(public_url) else { return NamedLinks::default() };
+        let Some(own) = Site::of_address(public_url) else { return NamedLinks::default() };
         let mut urls = BTreeSet::new();
         let mut unasked = BTreeSet::new();
         for text in texts {
-            for link in origin.links(text) {
+            for link in own_links(&own, text) {
                 let url = &text[link.range];
                 if link.cut || urls.contains(url) {
                     continue;
@@ -86,7 +86,7 @@ impl LinkNames {
                 }
             }
         }
-        let mut named = NamedLinks { origin: Some(origin), names: BTreeMap::new(), unasked };
+        let mut named = NamedLinks { own: Some(own), names: BTreeMap::new(), unasked };
         // The guard must not live across the await.
         let namer = self.namer.read().clone();
         if let (Some(namer), false) = (namer, urls.is_empty()) {
@@ -102,45 +102,29 @@ impl LinkNames {
     }
 }
 
-/// The host and port of this instance.
-#[derive(Debug, Clone)]
-struct Origin {
-    host: String,
-    port: Option<u16>,
-}
-
 struct OwnLink {
     range: Range<usize>,
     /// The text was cut within the address, which so names nothing.
     cut: bool,
 }
 
-impl Origin {
-    fn of(public_url: &str) -> Option<Self> {
-        let url = Url::parse(public_url).ok()?;
-        Some(Self { host: url.host_str()?.to_owned(), port: url.port() })
-    }
-
-    /// The links to this instance in `text`, in order.
-    fn links<'a>(&'a self, text: &'a str) -> impl Iterator<Item = OwnLink> + 'a {
-        let may_have_one = text.contains("://");
-        may_have_one
-            .then(|| links::http_links(text))
-            .into_iter()
-            .flatten()
-            .filter(|range| {
-                Url::parse(&text[range.clone()])
-                    .is_ok_and(|url| url.host_str() == Some(self.host.as_str()) && url.port() == self.port)
-            })
-            .map(|range| OwnLink { cut: text[range.end..].starts_with('…'), range })
-    }
+/// The links to this instance (`own`) in `text`, in order.
+fn own_links<'a>(own: &'a Site, text: &'a str) -> impl Iterator<Item = OwnLink> + 'a {
+    let may_have_one = text.contains("://");
+    may_have_one
+        .then(|| links::http_links(text))
+        .into_iter()
+        .flatten()
+        .filter(|range| Url::parse(&text[range.clone()]).is_ok_and(|url| own.has(&url)))
+        .map(|range| OwnLink { cut: text[range.end..].starts_with('…'), range })
 }
 
 /// The names of the own links of some texts, for one reader
 /// ([`LinkNames::read`]).
 #[derive(Debug, Clone, Default)]
 pub struct NamedLinks {
-    origin: Option<Origin>,
+    /// This instance.
+    own: Option<Site>,
     names: BTreeMap<String, LinkName>,
     /// Addresses beyond [`MAX_NAMED`].
     unasked: BTreeSet<String>,
@@ -151,14 +135,13 @@ impl NamedLinks {
     /// order, in the language of `locale`. An address the text was cut within
     /// is only a link.
     pub fn labels(&self, text: &str, locale: &str) -> Vec<(Range<usize>, String)> {
-        let Some(origin) = &self.origin else { return Vec::new() };
-        origin
-            .links(text)
+        let Some(own) = &self.own else { return Vec::new() };
+        own_links(own, text)
             .filter_map(|link| {
                 let label = if link.cut || self.unasked.contains(&text[link.range.clone()]) {
                     a_link(locale)
                 } else {
-                    label(self.names.get(&text[link.range.clone()])?, origin, locale)
+                    label(self.names.get(&text[link.range.clone()])?, own, locale)
                 };
                 Some((link.range, label))
             })
@@ -217,7 +200,7 @@ fn a_link(locale: &str) -> String {
     format!("🔗 {}", server_locale::catalog(locale).text("links.link"))
 }
 
-fn label(name: &LinkName, origin: &Origin, locale: &str) -> String {
+fn label(name: &LinkName, own: &Site, locale: &str) -> String {
     let catalog = server_locale::catalog(locale);
     let LinkName::Thing { kind, title } = name else {
         return format!("🫥 {}", catalog.text("links.unavailable"));
@@ -225,7 +208,7 @@ fn label(name: &LinkName, origin: &Origin, locale: &str) -> String {
     let kind = kind_of(*kind);
     let kind = format!("{} {}", kind.emoji, catalog.text(&format!("links.kinds.{}", kind.key)));
     // A thing's title made from its text may hold a link again: that one is just a link.
-    let nested: Vec<_> = origin.links(title).map(|link| (link.range, a_link(locale))).collect();
+    let nested: Vec<_> = own_links(own, title).map(|link| (link.range, a_link(locale))).collect();
     let title = replace(title, &nested).split_whitespace().collect::<Vec<_>>().join(" ");
     if title.is_empty() { kind } else { catalog.format("links.line", &[("kind", &kind), ("title", &title)]) }
 }
@@ -317,6 +300,17 @@ mod tests {
         ] {
             assert_eq!(line(Some(Uuid::nil()), text, "ja").await, text);
         }
+    }
+
+    #[tokio::test]
+    async fn a_server_with_a_japanese_name_knows_its_links() {
+        let names = LinkNames::default();
+        names.register(Arc::new(Things));
+        let link = "https://xn--y8j6b9ett.xn--w8j2f.com/notes/1";
+        for own in ["https://とくりー.ゆき.com", "https://xn--y8j6b9ett.xn--w8j2f.com"] {
+            assert_ne!(names.read(own, None, [link]).await.in_line(link, "ja"), link, "{own}");
+        }
+        assert_eq!(names.read("https://ゆき.com", None, [link]).await.in_line(link, "ja"), link);
     }
 
     #[tokio::test]

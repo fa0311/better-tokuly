@@ -3,8 +3,9 @@
 //! it is stored, or an `invalid` error with the reason the API documents.
 use buffa::EnumValue;
 use chrono::Duration;
-use tokuly_core::prelude::*;
+use tokuly_core::{host, prelude::*};
 use tokuly_proto::community::{self as pb, CommunityCategory, CommunityVisibility, NotificationLevel, PostingPolicy};
+use url::Url;
 
 use crate::text;
 
@@ -371,20 +372,17 @@ pub fn place(input: &pb::EventPlace) -> AppResult<Place> {
     Ok(Place { name, address, location, place_id: place_id.to_owned() })
 }
 
-/// The link of an online event: empty, or an http(s) URL.
+/// The link of an online event: empty, or an http(s) URL, its host in the one spelling ([`host`]).
 pub fn online_url(input: &str) -> AppResult<String> {
     let url = input.trim();
     if url.is_empty() {
         return Ok(String::new());
     }
-    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"));
-    let ok = url.len() <= MAX_URL_BYTES
-        && rest.is_some_and(|rest| {
-            let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-            !host.is_empty() && !url.chars().any(|c| c.is_whitespace() || c.is_control())
-        });
-    ensure!(ok, invalid, "URL_INVALID", "the link must be an http(s) URL");
-    Ok(url.to_owned())
+    let web = Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"));
+    let plain = !url.chars().any(|c| c.is_whitespace() || c.is_control());
+    host::address(url)
+        .filter(|url| web && plain && url.len() <= MAX_URL_BYTES)
+        .ok_or_else(|| AppError::invalid("URL_INVALID", "the link must be an http(s) URL"))
 }
 
 pub fn capacity(value: i32) -> AppResult<i32> {
@@ -554,6 +552,7 @@ mod tests {
         assert_eq!(reason_of(place(&at(91.0, 0.0))), "PLACE_INVALID");
         assert_eq!(reason_of(place(&pb::EventPlace::default())), "PLACE_INVALID");
         assert_eq!(online_url(" https://meet.example.com/abc ").unwrap(), "https://meet.example.com/abc");
+        assert_eq!(online_url("https://とくりー.ゆき.com/会議").unwrap(), "https://xn--y8j6b9ett.xn--w8j2f.com/会議");
         assert_eq!(online_url("").unwrap(), "");
         for bad in ["javascript:alert(1)", "https://", "ftp://example.com", "https://exa mple.com"] {
             assert_eq!(reason_of(online_url(bad)), "URL_INVALID", "{bad}");
