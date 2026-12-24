@@ -12,7 +12,7 @@ export {
   tooYoungUntil,
   watchTooYoung,
 } from "./birthdate";
-export { type BirthdateEffect, birthdateEffects, birthdateStage } from "./birthdate-change";
+export { type BirthdateEffect, birthdateEffects } from "./birthdate-change";
 export {
   FIRST_RUN_STEPS,
   type FirstRun,

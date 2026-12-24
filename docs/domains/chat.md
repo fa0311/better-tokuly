@@ -73,8 +73,8 @@ writing assistant and Tokuly Bot.
     or of unknown age, whatever their relationship, and nobody with a person who chose that only they themselves may
     (`disappearing_messages_from`). Both are the one answer `DISAPPEARING_NOT_ALLOWED`. Someone under 18 may turn it
     on, and turning it off is always allowed to whoever may set it. When somebody joins with whom the person who
-    turned it on could not have, or a birthdate given or corrected later says so of somebody in it, it goes off by
-    itself, with a line that names nobody and no reason. What was sent with an end keeps it.
+    turned it on could not have, it goes off by itself, with a line that names nobody and no reason. What was sent
+    with an end keeps it. A birthdate that changes later leaves it on.
   - A join and the turning off are one transaction, under the lock on the conversation (`chat_conversations`,
     `FOR UPDATE`) that every send takes too and reads the time from: a message stored after the join has no end.
   - **At its end nobody can read it.** Every query reads the view `chat_live_messages`, which leaves it out by the
@@ -298,9 +298,8 @@ Consumed by durable consumer `chat`, every handler idempotent:
   a POV request is cancelled) and are deleted once both accounts are erased. Groups lose the member with the usual
   system message; a group nobody is left in is deleted and its uploads released.
 - `identity.user.created` — stores the Tokuly Bot default by age (off for minors; see Behaviour).
-- `identity.user.birthdate_given` — for a minor, turns Tokuly Bot off unless the owner chose; turns disappearing
-  messages off where they could not be turned on any more. An adult who turned out to be a minor: declines the message
-  requests of unknown adults that still wait, as the person would; conversations they accepted go on.
+- `identity.user.birthdate_given` — for a minor, turns Tokuly Bot off unless the owner chose. Conversations, message
+  requests and disappearing messages stay as they are.
 - `social.user.blocked` / `social.user.unblocked` — the direct conversation turns read-only / writable again.
 - `social.friend.accepted` — a waiting message request between the two is accepted.
 - `chat.member.joined` — asks once more whether disappearing messages may stay on with the new member, for an age that

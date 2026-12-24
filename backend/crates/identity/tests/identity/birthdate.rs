@@ -93,11 +93,10 @@ async fn waiting_request(app: &TestApp, user: &TestUser) -> Uuid {
 }
 
 #[tokio::test]
-async fn a_person_corrects_their_birthdate_once() {
+async fn a_person_corrects_their_birthdate() {
     let app = app().await;
     let (first, second, third) = (aged(30), aged(31), aged(32));
     let user = person(&app, Some(first)).await;
-    assert!(state(&app, &user).await.correction_left);
     let before = privacy(&app, &user).await;
 
     let seen = preview(&app, &user, second).await.unwrap();
@@ -108,25 +107,25 @@ async fn a_person_corrects_their_birthdate_once() {
     let done = change(&app, &user, second, "").await.unwrap();
     assert_eq!(done.route, CORRECTION);
     assert_eq!(done.me.birthdate, second.to_string());
-    assert!(!done.state.correction_left && done.state.waiting.is_unset());
+    assert!(done.state.waiting.is_unset());
     assert_eq!(privacy(&app, &user).await, before, "no limit turned, no setting either");
     let told = given(&app, &user).await;
     assert_eq!((told.len(), told[0].minor, told[0].replaces), (1, false, Some(AgeBand::Adult)));
     assert!(app.events_by("identity.birthdate.asked", user.id).await.is_empty(), "nobody has to decide");
 
-    // Once: the next one is a moderator's to decide, however small.
-    assert_eq!(preview(&app, &user, third).await.unwrap().route, REQUEST);
-    assert_eq!(change(&app, &user, third, "  ").await.unwrap_err().reason, "BIRTHDATE_REASON_REQUIRED");
-    assert_eq!(me(&app, &user).await.birthdate, second.to_string());
-    assert_eq!(change(&app, &user, third, "打ちまちがい").await.unwrap().route, REQUEST);
+    // As often as it is wrong.
+    assert_eq!(change(&app, &user, third, "").await.unwrap().route, CORRECTION);
+    assert_eq!(me(&app, &user).await.birthdate, third.to_string());
+    // Across 18 it is a moderator's to decide, who reads why.
+    assert_eq!(change(&app, &user, aged(17), "  ").await.unwrap_err().reason, "BIRTHDATE_REASON_REQUIRED");
+    assert_eq!(me(&app, &user).await.birthdate, third.to_string());
 }
 
-/// What a person given none before gave is their first answer, and may still be corrected once.
+/// What a person given none before gave is their first answer, and may be corrected.
 #[tokio::test]
-async fn giving_the_first_one_leaves_the_correction() {
+async fn the_first_one_can_be_corrected() {
     let app = app().await;
     let user = person(&app, None).await;
-    assert!(!state(&app, &user).await.correction_left);
     assert_eq!(change(&app, &user, aged(20), "").await.unwrap_err().reason, "BIRTHDATE_NOT_SET");
     let set = |to: NaiveDate| {
         let request = SetBirthdateRequest { birthdate: to.to_string(), ..Default::default() };
@@ -136,11 +135,10 @@ async fn giving_the_first_one_leaves_the_correction() {
     set(aged(20)).await.unwrap();
     assert_eq!(given(&app, &user).await[0].replaces, None);
     assert_eq!(set(aged(21)).await.unwrap_err().reason, "BIRTHDATE_ALREADY_SET");
-    assert!(state(&app, &user).await.correction_left);
     assert_eq!(change(&app, &user, aged(21), "").await.unwrap().route, CORRECTION);
 }
 
-/// Across the minimum age, 16 and 18, in either direction, nobody moves themselves, nor closer to one from below.
+/// Across the minimum age and 18, in either direction, nobody moves themselves; everything else is their own.
 #[tokio::test]
 async fn a_change_across_an_age_line_is_a_moderators_to_decide() {
     use BirthdateLimits::*;
@@ -150,14 +148,14 @@ async fn a_change_across_an_age_line_is_a_moderators_to_decide() {
         (17, 16, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
         (40, 18, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
         (18, 40, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
-        (14, 15, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
-        (16, 17, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
-        (15, 16, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
+        (14, 15, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
+        (16, 17, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
+        (15, 16, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
         (17, 18, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
         (14, 30, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
         (18, 17, REQUEST, BIRTHDATE_LIMITS_UNDER_18),
         (18, 15, REQUEST, BIRTHDATE_LIMITS_UNDER_16),
-        (16, 15, REQUEST, BIRTHDATE_LIMITS_UNDER_16),
+        (16, 15, CORRECTION, BIRTHDATE_LIMITS_UNDER_16),
         (13, 12, REQUEST, BIRTHDATE_LIMITS_TOO_YOUNG),
         (12, 13, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
     ] {
@@ -166,31 +164,6 @@ async fn a_change_across_an_age_line_is_a_moderators_to_decide() {
         assert_eq!((seen.route, seen.limits), (route.into(), limits.into()), "{from} -> {to}");
         let refused = change(&app, &user, aged(to), "").await;
         assert_eq!(refused.is_ok(), route == CORRECTION, "{from} -> {to}");
-    }
-}
-
-/// The day before a birthday is no way across it: somebody of sixteen who becomes somebody of eighteen tomorrow, or
-/// of fourteen who becomes sixteen tomorrow, waits for a moderator with the limits they had, also after a refusal.
-#[tokio::test]
-async fn nobody_makes_themselves_an_adult_from_tomorrow() {
-    let app = app().await;
-    for (from, line) in [(16, 18), (14, 16)] {
-        let user = person(&app, Some(aged(from))).await;
-        let tomorrow = Utc::now().date_naive().succ_opt().unwrap();
-        let turns = tomorrow.checked_sub_months(Months::new(12 * line)).unwrap();
-        assert_eq!(change(&app, &user, turns, "").await.unwrap_err().reason, "BIRTHDATE_REASON_REQUIRED");
-        assert_eq!(change(&app, &user, turns, "まちがえた").await.unwrap().route, REQUEST);
-        let applies = async || -> NaiveDate {
-            sqlx::query_scalar("SELECT birthdate FROM users WHERE id = $1")
-                .bind(user.id)
-                .fetch_one(&app.core.db)
-                .await
-                .unwrap()
-        };
-        assert_eq!(applies().await, aged(from), "tomorrow's limits are the ones of the date on record");
-        decide(&app, &user, false).await;
-        assert_eq!(change(&app, &user, turns, "").await.unwrap_err().reason, "BIRTHDATE_REQUEST_TOO_SOON");
-        assert_eq!(applies().await, aged(from));
     }
 }
 
@@ -214,7 +187,6 @@ async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     assert_eq!(settings.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
     let told = given(&app, &user).await;
     assert_eq!((told.len(), told[0].minor, told[0].replaces), (1, true, Some(AgeBand::Adult)));
-    assert!(told[0].turned_minor());
 
     // One at a time.
     assert_eq!(change(&app, &user, aged(14), "x").await.unwrap_err().reason, "BIRTHDATE_REQUEST_WAITING");
@@ -227,6 +199,7 @@ async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     assert!(after.waiting.is_unset() && after.next_request_at.is_set());
     assert_eq!(after.birthdate, aged(30).to_string());
     assert_eq!(change(&app, &user, aged(15), "もう一度").await.unwrap_err().reason, "BIRTHDATE_REQUEST_TOO_SOON");
+    assert_eq!(change(&app, &user, aged(31), "").await.unwrap().route, CORRECTION, "no moderator, no wait");
     sqlx::query("UPDATE birthdate_changes SET decided_at = now() - interval '31 days' WHERE user_id = $1")
         .bind(user.id)
         .execute(&app.core.db)
@@ -268,7 +241,7 @@ async fn becoming_an_adult_opens_nothing_by_itself() {
     assert_eq!(privacy(&app, &user).await, before);
     let told = given(&app, &user).await;
     assert_eq!(told.iter().map(|given| given.minor).collect::<Vec<_>>(), [true, false]);
-    assert!(told.iter().all(|given| given.replaces == Some(AgeBand::Teen16To17) && !given.turned_minor()));
+    assert!(told.iter().all(|given| given.replaces == Some(AgeBand::Teen16To17)));
 }
 
 /// Somebody who mistyped the year is held as too young; the way out is a moderator.
@@ -328,10 +301,8 @@ async fn a_moderators_correction_is_not_mixed_with_a_request() {
         stored.map(|stored| stored.replaced).map_err(|refused| refused.reason)
     };
     assert_eq!(correct(aged(30)).await, Ok(false));
-    assert!(state(&app, &user).await.correction_left, "nothing was corrected");
     assert_eq!(correct(aged(31)).await, Ok(true));
-    assert!(!state(&app, &user).await.correction_left, "what a moderator found is not for the person to change");
-    change(&app, &user, aged(32), "ちがう").await.unwrap();
+    change(&app, &user, aged(15), "ちがう").await.unwrap();
     assert_eq!(correct(aged(33)).await, Err("BIRTHDATE_REQUEST_WAITING".into()));
 }
 
@@ -339,9 +310,10 @@ async fn a_moderators_correction_is_not_mixed_with_a_request() {
 async fn two_changes_at_once_are_one() {
     let app = app().await;
     let user = person(&app, Some(aged(30))).await;
-    let (a, b) = tokio::join!(change(&app, &user, aged(31), "x"), change(&app, &user, aged(32), "x"));
-    let routes: Vec<_> = [a, b].into_iter().map(|done| done.unwrap().route.as_known().unwrap()).collect();
-    assert!(routes.contains(&CORRECTION) && routes.contains(&REQUEST), "{routes:?}");
+    let (a, b) = tokio::join!(change(&app, &user, aged(15), "x"), change(&app, &user, aged(16), "x"));
+    let (asked, refused): (Vec<_>, Vec<_>) = [a, b].into_iter().partition(Result::is_ok);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(refused[0].as_ref().unwrap_err().reason, "BIRTHDATE_REQUEST_WAITING");
 
     // Two moderators decide it differently: one of them does.
     let request = waiting_request(&app, &user).await;

@@ -564,29 +564,6 @@ pub async fn kept_from_members(core: &Core, actor: Uuid, action: Action, members
     }))
 }
 
-/// Those of `actors` the table itself keeps from doing `action` to `target`
-/// today, whatever the target's settings say: an unknown adult towards a
-/// minor. Not the opposite of [`actors_who_may`], which asks the settings,
-/// blocks and account states too.
-pub async fn denied_among(core: &Core, actors: &[Uuid], target: Uuid, action: Action) -> AppResult<HashSet<Uuid>> {
-    if actors.is_empty() {
-        return Ok(HashSet::new());
-    }
-    let ties = ties_of(core, actors, &vec![target; actors.len()]).await?;
-    let mut everyone = actors.to_vec();
-    everyone.push(target);
-    let bands = age::bands_among(core, &everyone).await?;
-    let band_of = |id: &Uuid| bands.get(id).copied().unwrap_or(AgeBand::Unknown);
-    Ok(actors
-        .iter()
-        .copied()
-        .filter(|actor| {
-            let rel = tie(&ties, *actor, target).relationship(false);
-            *actor != target && verdict(action, rel, band_of(actor), band_of(&target)) == Verdict::Deny
-        })
-        .collect())
-}
-
 /// Whether at least `n` other accounts could do `action` to `target` as
 /// the table has it, for a crowd an anonymous sender hides in. Counted
 /// short: when an adult stranger may, everyone with an account could;
