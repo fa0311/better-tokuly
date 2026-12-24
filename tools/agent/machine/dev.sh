@@ -17,6 +17,11 @@ mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; } # GNU, BSD
 BIN=${TOKULY_BIN:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/target/main/debug/tokuly}; [ -x "$BIN" ] || BIN=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/tokuly-dev-api
 # Where the web servers fetch media from: the object store infra.sh runs, on whatever port it has here.
 MEDIA_URL=$("$REPO/tools/dev/infra.sh" env | sed -n 's/^export TOKULY_S3_ENDPOINT="\(.*\)"$/\1/p')/tokuly-media
+# The name a pair of servers of your own (`api-here`, `web-build-here`, `web-here`) is opened under:
+# `localhost`, or what TOKULY_DEV_HOST says in any alphabet. Every name under `.localhost` is this machine
+# (RFC 6761, section 6.3) and a secure context, with no hosts file: `TOKULY_DEV_HOST=とくりー.ゆき.localhost`
+# is Tokuly under a Japanese name. Written as the wire has it (`xn--…`), as an Origin is.
+DEV_HOST=$(node -p 'new URL(`http://${process.argv[1]}`).hostname' "${TOKULY_DEV_HOST:-localhost}")
 # The addresses the API at port $1 hands browsers, for the web server's Content-Security-Policy.
 browser_addresses() {
   eval "$("$REPO/tools/dev/infra.sh" env | grep -E 'TOKULY_(S3_PUBLIC_ENDPOINT|LIVEKIT_PUBLIC_URL|LIVE_(WHIP|WHEP|HLS|PLAYBACK)_URL)=')"
@@ -30,7 +35,7 @@ browser_addresses() {
     curl -sI -H 'Origin: http://localhost' "$MEDIA_URL/" | grep -qi '^access-control-allow-origin' ||
       echo "the object store answers without CORS headers: restart it with this checkout's tools/dev/infra.sh" >&2
   else
-    export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$(($1 + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://localhost:$(($1 + 1))/rt/ws"
+    export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$(($1 + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://$DEV_HOST:$(($1 + 1))/rt/ws"
     [ -z "${TOKULY_LIVE_WHIP_URL:-}" ] || pair_media_urls "$1"
   fi
 }
@@ -100,7 +105,7 @@ start_metro() {
   local name=$1 checkout=$2 port=$3
   if [ "${4:-}" = --watch ]; then unset CI; else export CI=1; fi
   cd "$checkout/apps/mobile"; pnpm run --silent generated >/dev/null
-  EXPO_PUBLIC_TOKULY_URL=http://localhost:$P_WEB EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
+  EXPO_PUBLIC_TOKULY_URL=${TOKULY_DEV_APP_SERVER:-http://localhost:$P_WEB} EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
     "$DETACHED" pnpm exec expo start --dev-client --port "$port" --host localhost 7>&- >"$LOGS/$name.log" 2>&1 & record_pid "$name"
   # Expo rewrites the tracked tsconfig.json when it starts; the checkout stays clean.
   for _ in $(seq 60); do grep -q 'Logs for your project' "$LOGS/$name.log" 2>/dev/null && break; sleep 1; done
@@ -226,7 +231,8 @@ case "${1:-}" in
     # Metro for this worktree's JavaScript besides the shared one: one extra per emulator (the next waits).
     #   dev.sh metro-here <name> <port> [--watch]      stop: metro-here-stop <name>
     # Run it again to serve what changed since; `--watch` follows every edit instead, for writing a
-    # screen with the app open, and is not for Maestro flows.
+    # screen with the app open, and is not for Maestro flows. TOKULY_DEV_APP_SERVER=<origin>: the
+    # address the app starts at instead of the shared web server's.
     name=${2:?name}; port=${3:?port}; watch=${4:-}; claim "$name"
     case "$watch" in "" | --watch) ;; *) echo "dev.sh metro-here <name> <port> [--watch]" >&2; exit 2 ;; esac
     stop_one "metro-$name"
@@ -253,10 +259,10 @@ case "${1:-}" in
     first_config "$name"
     export TOKULY_VALKEY_URL="${TOKULY_VALKEY_URL%/}/$(( port % 14 + 2 ))"
     export TOKULY_NATS_PREFIX="${name//[^a-zA-Z0-9_]/_}" TOKULY_SEARCH_INDEX_PREFIX="${name//[^a-zA-Z0-9_]/_}_"
-    export TOKULY_PUBLIC_URL="http://localhost:$webport" TOKULY_API_LISTEN="127.0.0.1:$port"
+    export TOKULY_PUBLIC_URL="http://$DEV_HOST:$webport" TOKULY_API_LISTEN="127.0.0.1:$port"
     export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true
     export TOKULY_RT_WS_LISTEN="127.0.0.1:$((port + 1))" TOKULY_RT_WT_LISTEN="0.0.0.0:$((port + 2))"
-    export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$((port + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://localhost:$((port + 1))/rt/ws"
+    export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$((port + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://$DEV_HOST:$((port + 1))/rt/ws"
     [ -z "${TOKULY_MEDIAMTX_API_URL:-}" ] || pair_mediamtx "$name" "$port"
     "$DETACHED" "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & record_pid "api-$name" ;;
   api-here-stop) stop_one "api-${2:?name}"; stop_one "mediamtx-$2" ;;

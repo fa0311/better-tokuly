@@ -241,9 +241,18 @@ export async function mailpitIsUp(request: APIRequestContext): Promise<boolean> 
 export async function mailedVerificationToken(
   request: APIRequestContext,
   to: string,
+  options: { path?: string; mails?: number } = {},
+): Promise<string> {
+  return new URL(await mailedLink(request, to, options)).searchParams.get("token") ?? "";
+}
+
+/** The newest link to `path` mailed to `to`, whole; as `mailedVerificationToken` finds it. */
+export async function mailedLink(
+  request: APIRequestContext,
+  to: string,
   { path = "verify-email", mails = 1 }: { path?: string; mails?: number } = {},
 ): Promise<string> {
-  let token = "";
+  let address = "";
   await expect(async () => {
     const found = (await (
       await request.get(`${MAILPIT}/api/v1/search`, {
@@ -255,15 +264,17 @@ export async function mailedVerificationToken(
       const message = (await (await request.get(`${MAILPIT}/api/v1/message/${ID}`)).json()) as {
         Text?: string;
       };
-      const link = new RegExp(`/${path}\\?token=([\\w.~%-]+)`).exec(message.Text ?? "");
-      if (link?.[1]) {
-        token = decodeURIComponent(link[1]);
+      const link = new RegExp(`https?://[^\\s/]+/${path}\\?token=[\\w.~%-]+`).exec(
+        message.Text ?? "",
+      );
+      if (link) {
+        address = link[0];
         return;
       }
     }
-    expect(token, `a verification mail to ${to}`).not.toBe("");
+    expect(address, `a verification mail to ${to}`).not.toBe("");
   }).toPass({ timeout: 20_000 });
-  return token;
+  return address;
 }
 
 /** Makes two accounts friends (each requests the other; the second request accepts the first). */
