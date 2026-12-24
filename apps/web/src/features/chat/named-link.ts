@@ -24,8 +24,7 @@ export function useNamedLink(
   // The words are in this namespace; the line is drawn again when they arrive.
   useTranslation("engagement");
   const origin = window.location.origin;
-  const asks = Boolean(text?.includes(window.location.host)) && !isSecret(conversation);
-  const url = asks ? firstOwnLink(text ?? "", origin) : undefined;
+  const url = isSecret(conversation) ? undefined : firstOwnLink(text ?? "", origin);
   const appId = url ? readMiniAppLink(url, origin)?.appId : undefined;
   const miniApp = useMiniApp(appId ?? "");
   const target = useLinkTarget(appId ? undefined : url);

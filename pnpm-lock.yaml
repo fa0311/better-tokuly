@@ -1191,6 +1191,9 @@ importers:
       '@noble/hashes':
         specifier: 2.5.0
         version: 2.5.0
+      '@oomfware/safe-idn':
+        specifier: 0.1.2
+        version: 0.1.2
       '@protomaps/basemaps':
         specifier: 'catalog:'
         version: 5.7.2
@@ -3091,6 +3094,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@oomfware/safe-idn@0.1.2':
+    resolution: {integrity: sha512-+XsDlXr1Fbuoncc9lOQ4EiYv/0dv3Z2ygewc52XJsnwpDESSwitCS5IWx9nRPyRdQ1ia++750iEhONzuEYGR+Q==}
 
   '@oozcitak/dom@2.0.2':
     resolution: {integrity: sha512-GjpKhkSYC3Mj4+lfwEyI1dqnsKTgwGy48ytZEhm4A/xnH/8z9M3ZVXKr/YGQi3uCLs1AEBS+x5T2JPiueEDW8w==}
@@ -11907,6 +11913,8 @@ snapshots:
 
   '@noxcturnal/noxcturnal-win32-x64-msvc@0.2.2':
     optional: true
+
+  '@oomfware/safe-idn@0.1.2': {}
 
   '@oozcitak/dom@2.0.2':
     dependencies:

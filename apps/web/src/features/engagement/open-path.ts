@@ -1,4 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
+import { isOwnLink } from "@tokuly/core/links/own";
 
 /**
  * Opens a "path in the app" the server handed out (a subject's page in a
@@ -17,7 +18,7 @@ export function useOpenPath(): (path: string) => void {
       return;
     }
     if (url.protocol !== "http:" && url.protocol !== "https:") return;
-    if (url.origin !== window.location.origin)
+    if (!isOwnLink(url.href, window.location.origin))
       window.open(url.href, "_blank", "noopener,noreferrer");
     else void router.navigate({ href: url.pathname + url.search + url.hash });
   };

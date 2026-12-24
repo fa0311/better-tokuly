@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { shortAddress } from "@tokuly/core/hosts";
 import { ChevronRight, ExternalLink } from "lucide-react";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -47,7 +48,7 @@ export function SourcesScreen() {
                         {source.language}
                       </span>
                     )}
-                    {source.siteUrl.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+                    {shortAddress(source.siteUrl)}
                   </span>
                 </span>
                 <ChevronRight className="size-5 shrink-0 text-ink-faint" />

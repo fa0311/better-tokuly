@@ -13,7 +13,7 @@
 //! never the account, so a channel does not reveal who is behind it.
 use std::{collections::HashMap, time::Duration};
 
-use tokuly_core::{outbound, prelude::*, realtime::MAX_EXCEPT};
+use tokuly_core::{links, outbound, prelude::*, realtime::MAX_EXCEPT};
 use tokuly_proto::{
     common::{Author, ChannelSummary, StampRef, SubjectType, UserSummary},
     live::{
@@ -25,6 +25,7 @@ use tokuly_proto::{
 use tokuly_social::graph;
 use tokuly_stamp::SendContext;
 use tokuly_video::channels::{self, ChannelRow};
+use unicode_normalization::UnicodeNormalization as _;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::{
@@ -99,28 +100,10 @@ pub fn validate_text(input: &str, max: usize) -> AppResult<String> {
     Ok(text.to_owned())
 }
 
-/// Top-level domains that make a bare `name.tld` count as a link.
-const LINK_TLDS: [&str; 24] = [
-    "com", "net", "org", "jp", "io", "co", "me", "tv", "gg", "ly", "app", "dev", "xyz", "info", "biz", "site", "link",
-    "live", "shop", "online", "page", "cc", "to", "be",
-];
-
-/// Whether a message contains something that reads as a link.
+/// Whether a message contains something that reads as a link
+/// ([`links::contains_link`]), also one typed in full-width characters.
 pub fn contains_link(text: &str) -> bool {
-    let lower = text.to_lowercase();
-    if lower.contains("http://") || lower.contains("https://") || lower.contains("www.") {
-        return true;
-    }
-    lower.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '-')).any(|token| {
-        let token = token.trim_matches('.');
-        match token.rsplit_once('.') {
-            Some((name, tld)) => {
-                LINK_TLDS.contains(&tld)
-                    && name.rsplit('.').next().is_some_and(|label| label.chars().any(|c| c.is_ascii_alphabetic()))
-            }
-            None => false,
-        }
-    })
+    links::contains_link(&text.nfkc().collect::<String>().to_lowercase())
 }
 
 /// The banned word a message contains, if any (case-insensitive).

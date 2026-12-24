@@ -80,15 +80,6 @@ export function normalizeAddress(text: string): string {
   return trimmed.startsWith("@") ? trimmed : `@${trimmed}`;
 }
 
-/** The host a link leads to (`m.example`, with its port if it has one), shown next to it; "" if none. */
-export function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return "";
-  }
-}
-
 /** The server of an address (`@name@host` → `host`); "" for anything else. */
 export function hostOfAddress(address: string): string {
   return address.trim().replace(/^@/, "").split("@")[1] ?? "";

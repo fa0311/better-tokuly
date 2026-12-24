@@ -1,4 +1,5 @@
 import { common, video } from "@tokuly/api";
+import { shownAddress } from "../hosts";
 import { findLinks } from "../links";
 import { parseClock, parseTimeParam } from "./format";
 
@@ -18,7 +19,8 @@ export function startPosition(
 /** A piece of a creator's free text: plain, a web address, or a clock time to jump to. */
 export type DescriptionPart =
   | { kind: "text"; text: string }
-  | { kind: "link"; text: string }
+  /** A web address: what it reads as (`shownAddress`) and where it goes. */
+  | { kind: "link"; text: string; url: string }
   | { kind: "time"; text: string; seconds: number };
 
 const CLOCK = /\b(\d{1,2}:\d{2}(?::\d{2})?)\b/g;
@@ -44,7 +46,7 @@ export function descriptionParts(text: string): DescriptionPart[] {
   for (const link of findLinks(text)) {
     pushRun(position, link.start);
     pushText(link.start);
-    parts.push({ kind: "link", text: link.url });
+    parts.push({ kind: "link", text: shownAddress(link.url), url: link.url });
     last = position = link.end;
   }
   pushRun(position, text.length);

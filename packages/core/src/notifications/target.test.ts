@@ -14,6 +14,16 @@ describe("notification targets", () => {
     expect(resolve("  /map/ ")).toEqual({ type: "internal", href: "/map" });
   });
 
+  it("knows the app's server by either spelling of a Japanese name", () => {
+    for (const host of ["とくりー.ゆき.com", "xn--y8j6b9ett.xn--w8j2f.com."])
+      expect(
+        resolveTarget(`https://${host}/chat/1`, "https://xn--y8j6b9ett.xn--w8j2f.com"),
+      ).toEqual({
+        type: "internal",
+        href: "/chat/1",
+      });
+  });
+
   it("treats a full URL of the app's server as a path", () => {
     expect(resolve("https://tokuly.example/watch/7?t=30")).toEqual({
       type: "internal",

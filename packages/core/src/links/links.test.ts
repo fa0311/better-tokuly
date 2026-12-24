@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { APP_PATHS, appHasScreen, appUrl, findLinks } from ".";
+import {
+  APP_PATHS,
+  appHasScreen,
+  appUrl,
+  findLinks,
+  firstOwnLink,
+  hostOf,
+  isOwnLink,
+  mayHaveOwnLink,
+} from ".";
 import shared from "./cases.json";
 
 interface Case {
@@ -86,6 +95,59 @@ describe("findLinks", () => {
     const [link] = findLinks(text);
     expect(link).toEqual({ start: 3, end: 21, url: "https://x.example/" });
     expect(text.slice(link!.start, link!.end)).toBe(link!.url);
+  });
+});
+
+describe("a link to a server with a Japanese name", () => {
+  const origin = "https://xn--y8j6b9ett.xn--w8j2f.com";
+  const own = [
+    "https://とくりー.ゆき.com/notes/1",
+    "https://xn--y8j6b9ett.xn--w8j2f.com/notes/1",
+    "http://とくりー.ゆき.ＣＯＭ./notes/1",
+  ];
+
+  it("is ours in every spelling", () => {
+    for (const url of own) expect(isOwnLink(url, origin), url).toBe(true);
+    for (const url of [
+      "https://ゆき.com/",
+      "https://とくりー.ゆき.com:8443/",
+      "nope",
+      "ftp://とくりー.ゆき.com/",
+    ])
+      expect(isOwnLink(url, origin), url).toBe(false);
+  });
+
+  it("is found in a text, without looking through the others", () => {
+    for (const url of own.slice(0, 2)) {
+      const text = `見て${url}ね https://example.com/`;
+      expect(mayHaveOwnLink(text, origin)).toBe(true);
+      expect(firstOwnLink(text, origin)).toBe(url);
+    }
+    expect(firstOwnLink("https://とくりー.ゆき.comを見て", origin)).toBe(
+      "https://とくりー.ゆき.com",
+    );
+    for (const text of [
+      "とくりー.ゆき.com",
+      "https://ゆき.com/a",
+      "こんにちは",
+      "https://example.com/とくりー.ゆき.com",
+    ])
+      expect(mayHaveOwnLink(text, origin), text).toBe(false);
+    expect(mayHaveOwnLink("https://とくりー.ゆき.com/", "https://tokuly.example")).toBe(false);
+    // Letters another alphabet has a capital for (`ſ`, `K`) end no name.
+    for (const name of ["とくりー.ゆき.localhost", "ゆき.tokyo", "ゆき.ks"])
+      expect(mayHaveOwnLink(`見てhttps://${name}/aね`, new URL(`https://${name}`).origin)).toBe(
+        true,
+      );
+  });
+});
+
+describe("the host of an address", () => {
+  it("has its port and no trailing dot", () => {
+    expect(hostOf("https://m.example/@bob/1")).toBe("m.example");
+    expect(hostOf("http://127.0.0.1:8080/x")).toBe("127.0.0.1:8080");
+    expect(hostOf("https://とくりー.ゆき.com.:8443/x")).toBe("xn--y8j6b9ett.xn--w8j2f.com:8443");
+    expect(hostOf("not a url")).toBe("");
   });
 });
 
