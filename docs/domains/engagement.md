@@ -88,6 +88,7 @@ deleted one, one that never existed and one across a block are one answer (`avai
 else filled in). The owner is named only where the thing carries a byline by its nature (a profile, a
 note, a story, a moment): a video may be a channel's and a thread may be anonymous. A URL that is not a
 page of one thing, or of a kind no domain serves, comes back without a subject and is shown as any link.
+A playlist's card has the picture its page has: that of the first video in it the caller may watch.
 Two rules about people sit on top of the resolvers, and give the same unavailable answer. A banned account's
 profile and whatever carries its byline are unavailable to everyone, as its profile page says the user does
 not exist. A caller without an account (a crawler, another product fetching a preview) gets a profile only

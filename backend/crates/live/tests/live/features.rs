@@ -861,6 +861,45 @@ async fn a_clip_of_a_large_video_is_cut_where_it_was_asked_to_at_the_size_of_a_c
 }
 
 #[tokio::test]
+async fn a_clip_is_cut_from_a_video_of_one_segment() {
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "みじかいch").await;
+    // B-frames, as phones record them: the picture of the stored playlist does not start at zero.
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.mp4");
+    let picture = "testsrc2=size=480x320:rate=25:duration=3";
+    let encode = ["-pix_fmt", "yuv420p", "-c:v", "libx264", "-bf", "2", &source.to_string_lossy()];
+    tool("ffmpeg", &[&["-f", "lavfi", "-i", picture][..], &encode[..]].concat()).await;
+    let purpose = AssetPurpose::ASSET_PURPOSE_VIDEO;
+    let asset = tokuly_media::create_asset_from_file(core, alice.id, purpose, &source, "source.mp4").await.unwrap();
+    ctx.media.process_now(asset.id).await.unwrap();
+    let video = NewVideo { publish: true, ..NewVideo::new(id(&channel.summary.id), asset.id, "三秒") };
+    let video = NewVideo { visibility: Visibility::VISIBILITY_PUBLIC, ..video };
+    let video_id = videos::create_from_asset(core, video).await.unwrap();
+
+    let cut = CreateClipRequest {
+        video_id: video_id.to_string(),
+        title: "まんなか".into(),
+        start_seconds: 0.5,
+        duration_seconds: 2.0,
+        ..Default::default()
+    };
+    let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&alice), &cut).await.unwrap();
+    let clip_id = id(&created.clip.as_option().unwrap().id);
+    ctx.live.cut_clip(tokuly_live::events::ClipJob { clip_id }).await.unwrap();
+    let clip = clips::find_by_id(core, clip_id).await.unwrap().unwrap();
+    let made = tokuly_media::assets::find(core, clip.asset_id.expect(&clip.error)).await.unwrap().unwrap();
+    let bytes = tokuly_media::assets::read_original(core, &made, 1 << 30).await.unwrap();
+    let out = dir.path().join("clip.mp4").to_string_lossy().into_owned();
+    tokio::fs::write(&out, &bytes).await.unwrap();
+    let probed = tool("ffprobe", &["-show_entries", "format=duration", "-of", "csv=p=0", &out]).await;
+    let seconds: f64 = String::from_utf8(probed).unwrap().trim().parse().unwrap();
+    assert!((seconds - 2.0).abs() < 0.1, "{seconds}");
+}
+
+#[tokio::test]
 async fn a_channel_owner_clipping_their_own_channel_speaks_as_the_channel() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;

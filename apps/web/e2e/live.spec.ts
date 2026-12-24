@@ -1,5 +1,6 @@
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
 import { holdAnswers } from "./answers";
+import { expectOwnCard, tagsOf } from "./page-tags";
 import {
   type Account,
   expect as baseExpect,
@@ -239,6 +240,13 @@ test("going live from the browser: a viewer watches and is counted, and sees the
   const watcher = await createAccount(request, "watcher");
 
   await goLiveFromBrowser(page, request, me, stream);
+  // Its link has a card in other products while it is on air.
+  expectOwnCard(await tagsOf(request, `/live/${stream.shortId}`), {
+    path: `/live/${stream.shortId}`,
+    title: stream.title ?? "",
+    description: "ライブ",
+    type: "video.other",
+  });
 
   const viewer = await browserOf(browser, testInfo, watcher);
   await viewer.goto(`/live/${stream.shortId}`);

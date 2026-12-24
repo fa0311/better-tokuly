@@ -1,12 +1,23 @@
+import path from "node:path";
 import type { APIRequestContext } from "@playwright/test";
+import { expectOwnCard, expectPicture, expectSiteCard, tagsOf } from "./page-tags";
 import { discPicture, uploadPicture } from "./pictures";
 import { type Account, createAccount, expect, rpc, test } from "./support";
+import { makeShort, makeVideo, makeVideoChannel } from "./videos";
 
 // A link to a page of this server, pasted into another product, shows a card: the thing's own
 // when everyone may see it, the site's for anything else (`src/lib/page-card.ts`).
 
 const NOTES = "tokuly.notes.v1.NoteService";
 const COMMUNITY = "tokuly.community.v1.CommunityService";
+const VIDEOS = "tokuly.video.v1.VideoService";
+const PLAYLISTS = "tokuly.video.v1.PlaylistService";
+const CLIPS = "tokuly.live.v1.ClipService";
+const STREAMS = "tokuly.live.v1.LiveStreamService";
+const PLACES = "tokuly.geo.v1.PlaceService";
+
+/** Three seconds of video. */
+const FILM = path.join(import.meta.dirname, "fixtures", "remote-clip.mp4");
 
 const tag = () => `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -52,26 +63,20 @@ async function community(
   return { handle, name };
 }
 
-/** The `<meta>` tags of a page as a crawler gets it: no session, no script run. */
-async function tagsOf(request: APIRequestContext, path: string): Promise<Record<string, string>> {
-  const response = await request.get(path, { headers: { cookie: "" } });
-  expect(response.status()).toBe(200);
-  const html = await response.text();
-  const tags: Record<string, string> = {};
-  for (const [, , key, content] of html.matchAll(
-    /<meta[^>]*?(property|name)="([^"]+)"[^>]*?content="([^"]*)"/g,
-  ))
-    if (key) tags[key] = (content ?? "").replaceAll("&amp;", "&");
-  return tags;
-}
+/** An address where nothing is, for a page of `kind`. */
+const nowhere = (kind: string) => `/${kind}/00000000-0000-7000-8000-000000000000`;
 
-const SITE_TITLE = /^Tokuly — /;
+/** Every tag but the address and the response's own nonce. */
+const same = (tags: Record<string, string>) => ({ ...tags, "og:url": "", "csp-nonce": "" });
 
-function expectSiteCard(tags: Record<string, string>) {
-  expect(tags["og:title"]).toMatch(SITE_TITLE);
-  expect(tags["og:image"]).toMatch(/\/screenshots\/wide-map\.png$/);
-  expect(tags["og:type"]).toBe("website");
-  expect(tags.robots).toBe("noindex");
+/** The page at `path` reads like one where nothing is, to a crawler and to `/oembed`. */
+async function expectHidden(request: APIRequestContext, path: string) {
+  const tags = await tagsOf(request, path);
+  expectSiteCard(tags);
+  const missing = await tagsOf(request, nowhere(path.split("/")[1] ?? ""));
+  expect(same(tags)).toEqual(same(missing));
+  const asked = encodeURIComponent(tags["og:url"] ?? "");
+  expect((await request.get(`/oembed?url=${asked}`)).status()).toBe(404);
 }
 
 test("a public note, profile and community show their own card; what is not public shows the site's", async ({
@@ -119,8 +124,6 @@ test("a public note, profile and community show their own card; what is not publ
   expect(JSON.stringify(hidden)).not.toContain("ひみつ");
   const missing = await tagsOf(crawler, "/notes/00000000-0000-7000-8000-000000000000");
   expectSiteCard(missing);
-  // Only the address and the response's own nonce differ.
-  const same = (tags: Record<string, string>) => ({ ...tags, "og:url": "", "csp-nonce": "" });
   expect(same(missing)).toEqual(same(hidden));
 
   const profile = await tagsOf(crawler, `/u/${author.handle}`);
@@ -138,15 +141,7 @@ test("a public note, profile and community show their own card; what is not publ
   const front = await tagsOf(crawler, `/g/${club.handle}`);
   expect(front["og:title"]).toContain(club.name);
   expect(front["twitter:card"]).toBe("summary_large_image");
-  expect(front["og:image:width"]).toBe("1200");
-  expect(front["og:image:height"]).toBe("630");
-  const picture = await crawler.get(front["og:image"] ?? "");
-  expect(picture.status()).toBe(200);
-  expect(picture.headers()["content-type"]).toBe("image/jpeg");
-  // A JPEG's first frame header (SOF0) holds its height and width.
-  const jpeg = await picture.body();
-  const frame = jpeg.indexOf(Buffer.from([0xff, 0xc0]));
-  expect([jpeg.readUInt16BE(frame + 7), jpeg.readUInt16BE(frame + 5)]).toEqual([1200, 630]);
+  await expectPicture(crawler, front);
   // Only this server's public media: any other address is not a picture.
   const elsewhere = Buffer.from("https://example.com/a.png").toString("base64url");
   expect((await crawler.get(`/api/media/card-image/${elsewhere}`)).status()).toBe(404);
@@ -160,9 +155,254 @@ test("a public note, profile and community show their own card; what is not publ
 
   // Pages that name nothing keep the site's card and stay in search.
   const login = await tagsOf(crawler, "/login");
-  expect(login["og:title"]).toMatch(SITE_TITLE);
+  expect(login["og:title"]).toMatch(/^Tokuly — /);
   expect(login.robots).toBeUndefined();
   await crawler.dispose();
+});
+
+/** Cuts a clip out of a video and waits until it is made. */
+async function makeClip(request: APIRequestContext, as: Account, videoId: string, title: string) {
+  const { clip } = await rpc<{ clip: { id: string; shortId: string } }>(
+    request,
+    `${CLIPS}/CreateClip`,
+    { videoId, title, startSeconds: 0.5, durationSeconds: 2 },
+    as,
+  );
+  await expect(async () => {
+    const now = await rpc<{ clip: { status: string } }>(
+      request,
+      `${CLIPS}/GetClip`,
+      { clipId: clip.id },
+      as,
+    );
+    expect(now.clip.status).toBe("CLIP_STATUS_READY");
+  }).toPass({ timeout: 90_000 });
+  return clip;
+}
+
+/** A playlist of `videoIds`, in that order. */
+async function makePlaylist(
+  request: APIRequestContext,
+  as: Account,
+  title: string,
+  visibility: string,
+  videoIds: string[],
+) {
+  const { playlist } = await rpc<{ playlist: { id: string; shortId: string } }>(
+    request,
+    `${PLAYLISTS}/CreatePlaylist`,
+    { title, visibility },
+    as,
+  );
+  for (const videoId of videoIds)
+    await rpc(request, `${PLAYLISTS}/AddPlaylistItem`, { playlistId: playlist.id, videoId }, as);
+  return playlist;
+}
+
+test("a public video, a clip of it and a playlist show their own card; closed ones the site's", async ({
+  request,
+}) => {
+  test.setTimeout(240_000);
+  const owner = await createAccount(request, "filmer");
+  await makeVideoChannel(request, owner, `カードのチャンネル ${tag()}`);
+  const [title, secret] = [`e2e カードになる動画 ${tag()}`, `e2e ひみつ ${tag()}`];
+  const [open, closed] = await Promise.all([
+    makeVideo(request, owner, FILM, title),
+    makeVideo(request, owner, FILM, secret),
+  ]);
+  const [clip, closedClip] = await Promise.all([
+    makeClip(request, owner, open.id, `${title} の一部`),
+    makeClip(request, owner, closed.id, `${secret} の一部`),
+  ]);
+  // Closed after the clip was cut: the clip reaches whom its video reaches.
+  await rpc(
+    request,
+    `${VIDEOS}/UpdateVideo`,
+    { videoId: closed.id, visibility: "VISIBILITY_PRIVATE" },
+    owner,
+  );
+
+  const video = await tagsOf(request, `/watch/${open.shortId}`);
+  expectOwnCard(video, {
+    path: `/watch/${open.shortId}`,
+    title,
+    description: "動画",
+    type: "video.other",
+  });
+  await expectPicture(request, video);
+  await expectHidden(request, `/watch/${closed.shortId}`);
+
+  const part = await tagsOf(request, `/clip/${clip.shortId}`);
+  expectOwnCard(part, {
+    path: `/clip/${clip.shortId}`,
+    title: `${title} の一部`,
+    description: "クリップ",
+    type: "video.other",
+  });
+  await expectPicture(request, part);
+  await expectHidden(request, `/clip/${closedClip.shortId}`);
+
+  // A playlist shows the first video in it that everyone may watch, never the closed one before it.
+  const name = `e2e カードになるリスト ${tag()}`;
+  const list = await makePlaylist(request, owner, name, "VISIBILITY_PUBLIC", [closed.id, open.id]);
+  const listed = await tagsOf(request, `/playlist/${list.shortId}`);
+  expectOwnCard(listed, {
+    path: `/playlist/${list.shortId}`,
+    title: name,
+    description: "プレイリスト",
+    type: "website",
+  });
+  await expectPicture(request, listed);
+  expect(listed["og:image"]).toBe(video["og:image"]);
+  // With nothing in it for everyone it has the site's picture under its own name.
+  const bare = await makePlaylist(request, owner, name, "VISIBILITY_PUBLIC", [closed.id]);
+  const unpictured = await tagsOf(request, `/playlist/${bare.shortId}`);
+  expect(unpictured["og:title"]).toBe(`${name} · Tokuly`);
+  expect(unpictured["og:image"]).toMatch(/\/screenshots\/wide-map\.png$/);
+  const own = await makePlaylist(request, owner, secret, "VISIBILITY_PRIVATE", [open.id]);
+  await expectHidden(request, `/playlist/${own.shortId}`);
+});
+
+test("a public short shows its own card, one for friends the site's", async ({ request }) => {
+  test.setTimeout(240_000);
+  const owner = await createAccount(request, "shorter");
+  await makeVideoChannel(request, owner, `ショートのチャンネル ${tag()}`);
+  const caption = `e2e カードになるショート ${tag()}`;
+  const [open, closed] = await Promise.all([
+    makeShort(request, owner, FILM, caption),
+    makeShort(request, owner, FILM, `e2e ひみつ ${tag()}`, { visibility: "VISIBILITY_FRIENDS" }),
+  ]);
+  const tags = await tagsOf(request, `/shorts/${open.shortId}`);
+  expectOwnCard(tags, {
+    path: `/shorts/${open.shortId}`,
+    title: caption,
+    description: "ショート",
+    type: "video.other",
+  });
+  await expectPicture(request, tags);
+  await expectHidden(request, `/shorts/${closed.shortId}`);
+});
+
+test("an announced public stream shows its own card, one for friends the site's", async ({
+  request,
+}) => {
+  // On air it is looked at where one goes on air: `live.spec.ts`.
+  const owner = await createAccount(request, "streamer");
+  await makeVideoChannel(request, owner, `配信のチャンネル ${tag()}`);
+  const announce = async (title: string, visibility: string) => {
+    const thumbnailAssetId = await uploadPicture(
+      request,
+      owner,
+      discPicture("live.png"),
+      "ASSET_PURPOSE_THUMBNAIL",
+    );
+    const scheduledAt = new Date(Date.now() + 3_600_000).toISOString();
+    const { stream } = await rpc<{ stream: { summary: { shortId: string } } }>(
+      request,
+      `${STREAMS}/CreateStream`,
+      { title, visibility, thumbnailAssetId, scheduledAt },
+      owner,
+    );
+    return `/live/${stream.summary.shortId}`;
+  };
+  const title = `e2e カードになる配信 ${tag()}`;
+  const open = await announce(title, "VISIBILITY_PUBLIC");
+  const tags = await tagsOf(request, open);
+  expectOwnCard(tags, { path: open, title, description: "ライブ", type: "video.other" });
+  await expectPicture(request, tags);
+  await expectHidden(request, await announce(`e2e ひみつ ${tag()}`, "VISIBILITY_FRIENDS"));
+});
+
+test("a public place shows its own card, one for friends the site's", async ({ request }) => {
+  const owner = await createAccount(request, "placer");
+  const make = async (name: string, visibility: string) => {
+    const photoAssetId = await uploadPicture(
+      request,
+      owner,
+      discPicture("place.png"),
+      "ASSET_PURPOSE_PLACE_PHOTO",
+    );
+    const { place } = await rpc<{ place: { id: string } }>(
+      request,
+      `${PLACES}/CreatePlace`,
+      {
+        name,
+        emoji: "🍙",
+        label: "PLACE_LABEL_CUSTOM",
+        center: { lat: 35.6595, lng: 139.7005 },
+        radiusMeters: 80,
+        visibility,
+        photoAssetId,
+      },
+      owner,
+    );
+    return `/places/${place.id}`;
+  };
+  const name = `e2e カードになるスポット ${tag()}`;
+  const open = await make(name, "VISIBILITY_PUBLIC");
+  const tags = await tagsOf(request, open);
+  expectOwnCard(tags, { path: open, title: name, description: "スポット", type: "website" });
+  await expectPicture(request, tags);
+  // Where it is stays on the page: the card has no coordinates.
+  expect(JSON.stringify(tags)).not.toContain("35.6");
+  await expectHidden(request, await make(`e2e ひみつ ${tag()}`, "VISIBILITY_FRIENDS"));
+});
+
+test("the cards of a public note and video follow their account's settings: not to be found hides the profile, locked hides all", async ({
+  request,
+}) => {
+  test.setTimeout(240_000);
+  /** An account with a public note and a public video, made before `set` changes its settings. */
+  const withThings = async (name: string, set: (account: Account) => Promise<unknown>) => {
+    const account = await createAccount(request, name);
+    await makeVideoChannel(request, account, `${name}のチャンネル`);
+    const [words, title] = [`e2e ${name}のノート ${tag()}`, `e2e ${name}の動画 ${tag()}`];
+    const noteId = await post(request, account, words, "VISIBILITY_PUBLIC");
+    const video = await makeVideo(request, account, FILM, title);
+    await set(account);
+    return { account, words, title, note: `/notes/${noteId}`, video: `/watch/${video.shortId}` };
+  };
+  const [unlisted, locked] = await Promise.all([
+    withThings("unfindable", (account) =>
+      rpc(
+        request,
+        "tokuly.identity.v1.AccountService/UpdateSettings",
+        { privacyChange: { discoverableTo: "AUDIENCE_NOBODY" } },
+        account,
+      ),
+    ),
+    withThings("locked", (account) =>
+      rpc(
+        request,
+        "tokuly.social.v1.FollowService/UpdateFollowSettings",
+        { settings: { locked: true } },
+        account,
+      ),
+    ),
+  ]);
+
+  // Who finds the account is one setting, who sees a post another: what was posted for everyone has
+  // its card, a note with the byline it carries, a video without its owner. The profile has none.
+  expectOwnCard(await tagsOf(request, unlisted.note), {
+    path: unlisted.note,
+    title: unlisted.words,
+    description: `ノート · @${unlisted.account.handle}`,
+    type: "article",
+  });
+  const video = await tagsOf(request, unlisted.video);
+  expectOwnCard(video, {
+    path: unlisted.video,
+    title: unlisted.title,
+    description: "動画",
+    type: "video.other",
+  });
+  await expectPicture(request, video);
+  expect(JSON.stringify(video)).not.toContain(unlisted.account.handle);
+  await expectHidden(request, `/u/${unlisted.account.handle}`);
+
+  // What a locked account posts for everyone is for its followers and friends.
+  await expectHidden(request, locked.note);
+  await expectHidden(request, locked.video);
 });
 
 test("robots.txt opens the pages a visitor without an account can read, and nothing else", async ({

@@ -236,7 +236,8 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// [`Self::resolve`] and [`Self::state`], which it asks one by one; a
     /// domain whose things are linked often answers for all at once, since a
     /// page of notifications or search results asks for as many as it has
-    /// links.
+    /// links. The parts of [`Self::shown_now`] are not in it:
+    /// [`Subjects::cards`] adds the picture.
     async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
         let asked = futures::stream::iter(ids.to_vec()).map(|id| async move {
             let info = match self.resolve(&id, viewer).await {
@@ -468,9 +469,23 @@ impl Subjects {
         self.resolver(subject_type)?.state(id, viewer).await
     }
 
-    /// What links to `ids` show `viewer` (see [`SubjectResolver::cards`]).
+    /// What links to `ids` show `viewer` (see [`SubjectResolver::cards`]). A
+    /// card is asked for when it is shown, so a picture that comes from other
+    /// content ([`ShownNow`]) is on it too.
     pub async fn cards(&self, subject_type: SubjectType, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
-        self.resolver(subject_type)?.cards(ids, viewer).await
+        let resolver = self.resolver(subject_type)?;
+        let mut cards = resolver.cards(ids, viewer).await?;
+        let mut bare: Vec<Uuid> =
+            cards.values().filter(|(info, _)| info.image_url.is_none()).map(|(info, _)| info.id).collect();
+        bare.sort_unstable();
+        bare.dedup();
+        if !bare.is_empty() {
+            let shown = resolver.shown_now(&bare, viewer).await?;
+            for (info, _) in cards.values_mut().filter(|(info, _)| info.image_url.is_none()) {
+                info.image_url = shown.get(&info.id).and_then(|now| now.image_url.clone());
+            }
+        }
+        Ok(cards)
     }
 
     pub async fn counter_changed(

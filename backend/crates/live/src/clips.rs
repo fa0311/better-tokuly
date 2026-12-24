@@ -946,8 +946,13 @@ impl Live {
             }
             None => None,
         };
-        let from = format!("{:.3}", keyframe.unwrap_or(input.seek));
-        let mut cut = input.inputs.into_iter().fold(Args::new(), |args, input| args.arg("-ss").arg(&from).args(input));
+        let from = keyframe.unwrap_or(input.seek);
+        let mut cut = input.inputs.into_iter().fold(Args::new(), |args, input| {
+            // From the start there is nothing to seek, and ffmpeg reads nothing at all of a playlist of one
+            // segment (a video of a few seconds) that it is sent to the start of.
+            let args = if from > 0.0 { args.arg("-ss").arg(format!("{from:.3}")) } else { args };
+            args.args(input)
+        });
         if input.position > input.seek {
             cut = cut.arg("-ss").arg(format!("{:.3}", input.position - input.seek));
         }
