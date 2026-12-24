@@ -56,6 +56,12 @@ export { canSetDisappearing, disappearingTimes } from "./disappearing";
 export { applyChatEvent, type ChatSync, type EventContext, resynchronize } from "./events";
 export { isGone } from "./expiry";
 export {
+  type GoneRows,
+  goneRowsAfter,
+  goneRowsNear,
+  NO_GONE_ROWS,
+} from "./gone-rows";
+export {
   canInvite,
   GROUP_INVITE_EXPIRIES,
   GROUP_INVITE_EXPIRY_DEFAULT,

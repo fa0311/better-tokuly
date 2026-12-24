@@ -1,6 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
-import { buildRows, OPENS_BEHIND_MS, opensBehind, type Row, reachedSeq } from "@tokuly/core/chat";
+import {
+  buildRows,
+  goneRowsAfter,
+  goneRowsNear,
+  NO_GONE_ROWS,
+  OPENS_BEHIND_MS,
+  opensBehind,
+  type Row,
+  reachedSeq,
+} from "@tokuly/core/chat";
 import { useEffect, useMemo, useState } from "react";
 import { notRead } from "#/components/page";
 import { pager, useTimeline, useUnreadOf } from "./data";
@@ -39,15 +48,20 @@ export function useMessageWindow(
   if (unreadAfter === undefined && loaded && conversation)
     setUnreadAfter(unread.count > 0 ? unread.readSeq : null);
 
+  // What disappears while the conversation is open leaves its room: nothing being read moves.
+  const [gone, setGone] = useState(NO_GONE_ROWS);
+  if (loaded && gone.seen !== loaded.messages) setGone(goneRowsAfter(gone, loaded.messages));
+
   const rows: Row[] = useMemo(
     () =>
       buildRows(loaded?.messages ?? [], {
+        gone: gone.rows,
         // Messages on their way are drawn at the live end only.
         pending: loaded?.hasNewer ? [] : outgoing.map((item) => previewMessage(item, me)),
         unreadAfterSeq: unreadAfter ?? undefined,
         myId: me.id,
       }),
-    [loaded, outgoing, unreadAfter, me],
+    [loaded, gone.rows, outgoing, unreadAfter, me],
   );
 
   // A message that arrived while the first page was loading had nowhere to go: fetch it now.
@@ -67,6 +81,8 @@ export function useMessageWindow(
     hasOlder: loaded?.hasOlder ?? false,
     hasNewer: loaded?.hasNewer ?? false,
     newest: loaded?.messages.at(-1),
+    /** Closes the rooms of messages that disappeared which are not among the rows in view and next to it. */
+    keepNear: (keys: ReadonlySet<string>) => setGone((held) => goneRowsNear(held, keys)),
     loadOlder: () => {
       if (loaded?.hasOlder) void pager.loadOlder(queryClient, conversationId).catch(() => {});
     },

@@ -227,6 +227,8 @@ export interface PendingState {
 export type Row =
   | { type: "day"; key: string; at: number }
   | { type: "unread"; key: string }
+  /** The room of a message that disappeared while the conversation is open (`./gone-rows`). */
+  | { type: "gone"; key: string }
   | {
       type: "message";
       key: string;
@@ -266,64 +268,108 @@ export function isBubble(message: chat.Message): boolean {
   );
 }
 
-function sameRun(a: chat.Message, b: chat.Message): boolean {
+/** What the rows around a message need to know of it: who sent it, when, and how it is drawn. */
+export interface RowPlace {
+  senderId: string | undefined;
+  at: number;
+  bubble: boolean;
+  /** A line of the conversation itself, sent by nobody. */
+  system: boolean;
+}
+
+export const placeOf = (message: chat.Message): RowPlace => ({
+  senderId: message.sender?.id,
+  at: toMillis(message.createdAt),
+  bubble: isBubble(message),
+  system: message.kind === chat.MessageKind.SYSTEM,
+});
+
+function sameRun(a: RowPlace, b: RowPlace): boolean {
   return (
-    isBubble(a) &&
-    isBubble(b) &&
-    a.sender?.id === b.sender?.id &&
-    Math.abs(toMillis(b.createdAt) - toMillis(a.createdAt)) < RUN_GAP_MS &&
-    dayOf(toMillis(a.createdAt)) === dayOf(toMillis(b.createdAt))
+    a.bubble &&
+    b.bubble &&
+    a.senderId === b.senderId &&
+    Math.abs(b.at - a.at) < RUN_GAP_MS &&
+    dayOf(a.at) === dayOf(b.at)
   );
 }
+
+/** One entry of the conversation on its way to a row. */
+interface Entry extends RowPlace {
+  key: string;
+  seq: bigint;
+  /** None: it disappeared, and its room is left. */
+  message?: chat.Message;
+  pending?: PendingState;
+}
+
+const entryOf = (message: chat.Message, pending?: PendingState): Entry => ({
+  ...placeOf(message),
+  key: rowKey(message),
+  seq: message.seq,
+  message,
+  pending,
+});
 
 /**
  * Lays the messages out as rows: a day separator where the date changes, the
  * "unread from here" divider before the first message after `unreadAfterSeq`
- * that someone else sent, and runs of bubbles by the same sender.
+ * that someone else sent, and runs of bubbles by the same sender. The room of
+ * one that disappeared (`gone`) counts like the message for what is around it.
  */
 export function buildRows(
   messages: chat.Message[],
   options: {
     pending?: { message: chat.Message; state: PendingState }[];
+    gone?: (RowPlace & { key: string; seq: bigint })[];
     unreadAfterSeq?: bigint;
     myId: string;
   },
 ): Row[] {
   const rows: Row[] = [];
-  const all: { message: chat.Message; pending?: PendingState }[] = [
-    ...messages.map((message) => ({ message })),
-    ...(options.pending ?? []).map((entry) => ({ message: entry.message, pending: entry.state })),
+  const stored: Entry[] = messages.map((message) => entryOf(message));
+  if (options.gone?.length) {
+    stored.push(...options.gone);
+    stored.sort((a, b) => (a.seq < b.seq ? -1 : a.seq > b.seq ? 1 : 0));
+  }
+  const all = [
+    ...stored,
+    ...(options.pending ?? []).map((entry) => entryOf(entry.message, entry.state)),
   ];
   let day = "";
   let dividerPlaced = options.unreadAfterSeq === undefined;
 
   all.forEach((entry, index) => {
     const { message, pending } = entry;
-    const at = toMillis(message.createdAt);
-    const messageDay = dayOf(at);
-    if (messageDay !== day) {
-      day = messageDay;
-      rows.push({ type: "day", key: `day:${messageDay}`, at });
+    const entryDay = dayOf(entry.at);
+    if (entryDay !== day) {
+      day = entryDay;
+      rows.push({ type: "day", key: `day:${entryDay}`, at: entry.at });
     }
     if (
       !dividerPlaced &&
       !pending &&
-      message.seq > options.unreadAfterSeq! &&
-      message.sender?.id !== options.myId &&
-      message.kind !== chat.MessageKind.SYSTEM
+      entry.seq > options.unreadAfterSeq! &&
+      entry.senderId !== options.myId &&
+      !entry.system
     ) {
       dividerPlaced = true;
       rows.push({ type: "unread", key: "unread" });
     }
-    const previous = all[index - 1]?.message;
-    const next = all[index + 1]?.message;
-    const afterDivider = rows.at(-1)?.type !== "message";
+    if (!message) {
+      rows.push({ type: "gone", key: entry.key });
+      return;
+    }
+    const previous = all[index - 1];
+    const next = all[index + 1];
+    const above = rows.at(-1)?.type;
+    const afterDivider = above !== "message" && above !== "gone";
     rows.push({
       type: "message",
-      key: rowKey(message),
+      key: entry.key,
       message,
-      first: afterDivider || !previous || !sameRun(previous, message),
-      last: !next || !sameRun(message, next),
+      first: afterDivider || !previous || !sameRun(previous, entry),
+      last: !next || !sameRun(entry, next),
       pending,
     });
   });

@@ -31,6 +31,7 @@ import {
   RotateCw,
   Search,
   SmilePlus,
+  Timer,
   Trash2,
   Video,
 } from "lucide-react-native";
@@ -110,6 +111,8 @@ const ownReactions = (message: chat.Message) =>
 const AT_END_PX = 80;
 /** Opened at a message, the list shows what was said just before it too. */
 const OPENS_IN_VIEW = 160;
+/** So many rows past the view count as next to it: closing a room there changes nothing in view. */
+const ROWS_NEAR = 3;
 
 /** One conversation: its messages, paged both ways, live, and the composer. */
 export function ConversationScreen({ conversationId }: { conversationId: string }) {
@@ -486,6 +489,24 @@ function Screen({ testID, children }: { testID?: string; children: ReactNode }) 
   );
 }
 
+/** The empty room of a message that disappeared, as tall as the message was. */
+function GoneRoom({ height }: { height: number }) {
+  const { colors } = useTheme();
+  // Kept from the first time it is drawn: nothing measures this row anew.
+  const [kept] = useState(height);
+  return (
+    <View
+      testID="gone-message"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="items-center justify-center opacity-50"
+      style={{ height: kept }}
+    >
+      <Timer size={16} color={colors["ink-faint"]} />
+    </View>
+  );
+}
+
 function Open({ conversation, me }: { conversation: chat.Conversation; me: common.UserSummary }) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
@@ -505,6 +526,25 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   // The list is upside down, the newest message first: that end is where it starts, so it opens
   // there without a scroll, whatever the heights of the rows above turn out to be.
   const rows = [...window.rows].reverse();
+  // How tall each row is: the room of a message that disappeared stays as tall as the message was.
+  const [heights] = useState(() => new Map<string, number>());
+  /** The list stands still: rooms out of view, and not next to it, close. */
+  const closeRooms = () => {
+    const visible = list.current?.computeVisibleIndices();
+    if (!visible || !rows.some((row) => row.type === "gone")) return;
+    const near = rows.slice(
+      Math.max(visible.startIndex - ROWS_NEAR, 0),
+      visible.endIndex + 1 + ROWS_NEAR,
+    );
+    window.keepNear(new Set(near.map((row) => row.key)));
+  };
+  const rooms = rows.filter((row) => row.type === "gone").length;
+  useEffect(() => {
+    if (rooms === 0) return;
+    const frame = requestAnimationFrame(closeRooms);
+    return () => cancelAnimationFrame(frame);
+    // Only when one more is there: a scroll closes them as it ends.
+  }, [rooms]);
   const rowOf = (messageId: string | undefined) =>
     rows.findIndex((row) => row.type === "message" && row.message.id === messageId);
   // Where the list opens, decided once its first messages are there: the message asked for, else
@@ -813,38 +853,42 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
       case "message": {
         const item_ = outgoing.find((entry) => entry.clientId === item.message.clientId);
         return (
-          <MessageBubble
-            message={item.message}
-            marked={item.message.id === marked}
-            myId={me.id}
-            first={item.first}
-            last={item.last}
-            group={group}
-            readLabel={item.message.sender?.id === me.id ? readLabel(item.message) : undefined}
-            pending={item.pending}
-            canCall={canCall}
-            once={once}
-            canCallAgain={
-              canCall && (isGroup(conversation) || Boolean(conversation.viewer?.reach?.calls))
-            }
-            onLongPress={() => setMenuFor(item.message)}
-            onReact={(emoji) => void run(toggleReaction(queryClient, item.message, emoji))}
-            onShowReactions={() => setReactionsOf(item.message)}
-            below={
-              translated.has(item.message.id) && !item.message.deleted ? (
-                <TranslationBlock
-                  message={item.message}
-                  onHide={() => showTranslation(item.message.id, false)}
-                />
-              ) : undefined
-            }
-            onUnsent={() => {
-              if (!item_) return;
-              setUnsent(item_);
-            }}
-          />
+          <View onLayout={(event) => heights.set(item.key, event.nativeEvent.layout.height)}>
+            <MessageBubble
+              message={item.message}
+              marked={item.message.id === marked}
+              myId={me.id}
+              first={item.first}
+              last={item.last}
+              group={group}
+              readLabel={item.message.sender?.id === me.id ? readLabel(item.message) : undefined}
+              pending={item.pending}
+              canCall={canCall}
+              once={once}
+              canCallAgain={
+                canCall && (isGroup(conversation) || Boolean(conversation.viewer?.reach?.calls))
+              }
+              onLongPress={() => setMenuFor(item.message)}
+              onReact={(emoji) => void run(toggleReaction(queryClient, item.message, emoji))}
+              onShowReactions={() => setReactionsOf(item.message)}
+              below={
+                translated.has(item.message.id) && !item.message.deleted ? (
+                  <TranslationBlock
+                    message={item.message}
+                    onHide={() => showTranslation(item.message.id, false)}
+                  />
+                ) : undefined
+              }
+              onUnsent={() => {
+                if (!item_) return;
+                setUnsent(item_);
+              }}
+            />
+          </View>
         );
       }
+      case "gone":
+        return <GoneRoom key={item.key} height={heights.get(item.key) ?? 0} />;
     }
   };
 
@@ -908,6 +952,8 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                   onEndReachedThreshold={0.5}
                   onScroll={(event) => setAtEnd(event.nativeEvent.contentOffset.y <= AT_END_PX)}
                   scrollEventThrottle={100}
+                  onScrollEndDrag={closeRooms}
+                  onMomentumScrollEnd={closeRooms}
                   ListHeaderComponent={<View className="h-3" />}
                   ListFooterComponent={window.hasOlder ? <Spinner /> : <View className="h-3" />}
                 />

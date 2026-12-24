@@ -4,9 +4,12 @@ import { chat, common, errorReason, notThere } from "@tokuly/api";
 import {
   buildRows,
   canWrite,
+  goneRowsAfter,
+  goneRowsNear,
   isGone,
   isGroup,
   isSecret,
+  NO_GONE_ROWS,
   OPENS_BEHIND_MS,
   opensBehind,
   peerOf,
@@ -269,6 +272,9 @@ function OpenConversation({
   const loaded = finding || behind ? undefined : timeline.data;
   const messages = loaded?.messages ?? [];
   const hasNewer = loaded?.hasNewer ?? false;
+  // What disappears while the conversation is open leaves its room: nothing being read moves.
+  const [gone, setGone] = useState(NO_GONE_ROWS);
+  if (loaded && gone.seen !== loaded.messages) setGone(goneRowsAfter(gone, loaded.messages));
 
   // ── A secret talk: its keys are brought up to date when it opens (and once it is accepted) ──
   const secret = isSecret(conversation);
@@ -487,6 +493,7 @@ function OpenConversation({
       })
     : messages;
   const rows = buildRows(shown, {
+    gone: gone.rows,
     // A message already stored (its event beat the response) is not shown a second time as "sending".
     pending: outgoing
       .filter(
@@ -573,6 +580,7 @@ function OpenConversation({
                 onNearEnd={() => void loadNewer(queryClient, conversationId).catch(() => {})}
                 onAtEndChange={setAtEnd}
                 onSeen={noteSeen}
+                onNear={(keys) => setGone((held) => goneRowsNear(held, keys))}
                 onOpenLocation={setPlace}
               />
             )}

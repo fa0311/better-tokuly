@@ -903,14 +903,16 @@ test("a group's name and members are checked before it is made or renamed", asyn
   await expect(page.getByTestId("conversation-title")).toHaveText("図書委員");
 });
 
-test("messages are set to disappear, both see it, and a sent one leaves the screen when its time is over", async ({
+test("messages are set to disappear, both see it, and one whose time is over leaves only its room", async ({
   page,
   request,
   me,
 }) => {
   const { friend, conversationId } = await withFriend(request, me);
   await sendText(request, friend, conversationId, "のこるメッセージ");
-  // The browser's clock goes on by a minute below; the server's does not.
+  // The browser's clock goes on by a minute below; the server's does not, and is not heard from then on:
+  // it would put the browser's right, and what went too early back.
+  const line = await realtimeLine(page);
   await page.clock.install();
   await openConversation(page, conversationId);
   const mark = page.getByTestId("disappearing-mark");
@@ -943,9 +945,25 @@ test("messages are set to disappear, both see it, and a sent one leaves the scre
     (message) => message.text === "きえるメッセージ",
   );
   await expect(bubble(page, "きえるメッセージ")).toBeVisible();
+  await sendText(request, friend, conversationId, "きえるへんじ");
+  await expect(bubble(page, "きえるへんじ")).toBeVisible();
+  const stays = bubble(page, "のこるメッセージ");
+  const notice = page.getByTestId("system-message").last();
+  const before = [await stays.boundingBox(), await notice.boundingBox()];
+  await line.drop();
   await page.clock.fastForward("01:05");
   await expect(bubble(page, "きえるメッセージ")).toHaveCount(0);
-  await expect(bubble(page, "のこるメッセージ")).toBeVisible();
+  await expect(bubble(page, "きえるへんじ")).toHaveCount(0);
+  // Each leaves its room: what else is on screen stays where it was.
+  const rooms = page.getByTestId("gone-message");
+  await expect(rooms).toHaveCount(2);
+  await expect(rooms.first()).toHaveText("");
+  expect([await stays.boundingBox(), await notice.boundingBox()]).toEqual(before);
+  // Opened anew, the conversation has no trace of them.
+  await page.goto("/chat");
+  await page.getByTestId("conversation-row").first().click();
+  await expect(stays).toBeVisible();
+  await expect(rooms).toHaveCount(0);
 });
 
 test("a message from someone who is not a friend waits as a request until it is accepted", async ({
