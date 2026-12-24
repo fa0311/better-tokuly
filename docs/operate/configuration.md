@@ -83,6 +83,36 @@ docker compose exec api tokuly access-blocks list
 docker compose exec api tokuly access-blocks lift <id>
 ```
 
+## A domain name in Japanese (or any other alphabet)
+
+A server can live at `https://とくりー.ゆき.com`. Such a name has two spellings: the one people read, and the one
+machines exchange, `xn--y8j6b9ett.xn--w8j2f.com`. **Write the `xn--` one in everything you configure.** People may
+type either; the web and the app show them the Japanese one. This prints the `xn--` spelling:
+
+```sh
+docker compose run --rm --no-deps web node -p "new URL('https://とくりー.ゆき.com').host"
+```
+
+| Where | Example |
+|---|---|
+| DNS records, certificates of your own, a reverse proxy or CDN in front (`server_name`, `Host` rules) | `xn--y8j6b9ett.xn--w8j2f.com` |
+| `TOKULY_PUBLIC_URL` | `https://xn--y8j6b9ett.xn--w8j2f.com` |
+| `TOKULY_SITE_ADDRESS` (Caddy) | `xn--y8j6b9ett.xn--w8j2f.com` |
+| Where media, calls and live streams are reached (`TOKULY_S3_PUBLIC_ENDPOINT`, `TOKULY_LIVEKIT_PUBLIC_URL`, `TOKULY_LIVE_*`) | `wss://calls.xn--y8j6b9ett.xn--w8j2f.com` |
+| Other sites allowed to call the server (`TOKULY_CORS_ORIGINS`, `TOKULY_RT_ALLOWED_ORIGINS`) | `https://xn--y8j6b9ett.xn--w8j2f.com` |
+| Mail: `TOKULY_MAIL_FROM`, `TOKULY_ALERT_EMAIL_*`, the SPF, DKIM and DMARC records | `Tokuly <no-reply@xn--y8j6b9ett.xn--w8j2f.com>` |
+| The app's build: `EXPO_PUBLIC_TOKULY_URL` ([links that open the app](#tokuly-links-open-the-app)) | `https://xn--y8j6b9ett.xn--w8j2f.com` |
+
+The backend reads most of its addresses in either spelling, but other parts of the stack get the same variables as
+plain text: the certificate alert asks Caddy for the name in `TOKULY_PUBLIC_URL`, and the map's tile list repeats it.
+
+- What stands before the `@` of a mail address has to be ASCII: other letters there need every mail server on the
+  way to support them.
+- Passkeys belong to the name in `TOKULY_PUBLIC_URL`, as on any domain. Moving a running server from
+  `tokuly.example.com` to a Japanese name is a change of domain, and everyone adds their passkey again.
+- Browsers show the `xn--` spelling in the address bar for names they find easy to confuse with another. That is
+  the browser's decision and no sign of a wrong setting.
+
 ## Behind a LAN address
 
 With `TOKULY_PUBLIC_URL=http://192.168.1.10`, **passkeys do not work**: WebAuthn needs a domain name. The server
