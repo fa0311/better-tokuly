@@ -23,6 +23,7 @@
 //! | [`validate`] | validation of names, titles, tags, chapters, links, language tags |
 //! | [`channels`], [`videos`], [`playlists`], [`subtitles`], [`party`] | rows, lookups and the changes to each entity |
 //! | [`replace`] | giving a video a new file: the pending replacement, the switch, the replaced file's grace |
+//! | [`captioned`] | the streams of a video with its subtitle tracks in the HLS playlist |
 //! | [`playback`] | playback sessions, view counting, watch history |
 //! | [`feeds`] | home, subscriptions, trending, related; the trending score |
 //! | [`analytics`] | creator analytics from ClickHouse |
@@ -44,6 +45,7 @@ use tokuly_proto::common::SubjectType;
 
 pub mod access;
 pub mod analytics;
+pub mod captioned;
 pub mod channels;
 pub mod config;
 pub mod events;
@@ -77,6 +79,7 @@ pub struct VideoInner {
     pub identity: Identity,
     pub cfg: VideoConfig,
     party_stamps: RwLock<Option<Arc<dyn PartyStamps>>>,
+    tracks: captioned::Tracks,
 }
 
 /// The video domain. Cheap to clone.
@@ -113,7 +116,13 @@ impl Video {
         }]);
         core.topic_guards.register("party", party::guard(&core));
         core.topic_guards.register("video", replace::guard(&core));
-        let video = Self(Arc::new(VideoInner { core, identity, cfg, party_stamps: RwLock::new(None) }));
+        let video = Self(Arc::new(VideoInner {
+            core,
+            identity,
+            cfg,
+            party_stamps: RwLock::new(None),
+            tracks: captioned::tracks(),
+        }));
         video.register_jobs();
         Ok(video)
     }

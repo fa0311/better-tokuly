@@ -1,5 +1,3 @@
-import type { CueElement, CueNode } from "@tokuly/core/video";
-
 /**
  * A WebVTT cue's rich text, as the player draws it.
  *
@@ -18,8 +16,25 @@ import type { CueElement, CueNode } from "@tokuly/core/video";
  * hooks for the player's stylesheet, not the author's CSS.
  */
 
-export type { CueElement, CueNode } from "@tokuly/core/video";
-export { cuePlainText } from "@tokuly/core/video";
+export type CueNode = string | CueElement;
+
+export interface CueElement {
+  tag: "b" | "i" | "u" | "ruby" | "rt" | "span";
+  /** Namespaced class names from `<c.foo>`-style annotations. */
+  classes: string[];
+  /** The speaker of a `<v Name>` voice span. */
+  voice?: string;
+  /** The language of a `<lang en>` span. */
+  lang?: string;
+  children: CueNode[];
+}
+
+/** The plain text of parsed nodes, for telling an empty cue from a shown one. */
+export function cuePlainText(nodes: readonly CueNode[]): string {
+  return nodes
+    .map((node) => (typeof node === "string" ? node : cuePlainText(node.children)))
+    .join("");
+}
 
 const TAGS = new Set<string>(["b", "i", "u", "ruby", "rt", "span"]);
 const CLASS_NAME = /^[A-Za-z0-9_-]+$/;

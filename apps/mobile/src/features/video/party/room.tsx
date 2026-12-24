@@ -35,11 +35,10 @@ import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
-import { mediaUrl } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
-import { CaptionLayer, CaptionsButton, useCaptions } from "../captions";
+import { CaptionsButton, useCaptions, useStreams } from "../captions";
 import { alertError, useVideo } from "../data";
 import { useReplacedFile } from "../replaced";
 import { ChangeVideoSheet } from "./change-video-sheet";
@@ -277,7 +276,7 @@ function PartyPlayer({
   const { width } = useWindowDimensions();
   const summary = item.summary;
   const duration = summary?.durationSeconds ?? 0;
-  const uri = mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url);
+  const uri = useStreams(item);
   const poster = pictureUrl(item.playback?.poster ?? summary?.thumbnail, width);
   const player = useVideoPlayer(
     uri
@@ -398,18 +397,15 @@ function PartyPlayer({
         nativeControls={canControl}
         fullscreenOptions={{ enable: true }}
       />
-      <CaptionLayer
-        nodes={captions.nodes}
-        language={captions.track?.language}
-        raised={canControl}
-      />
-      <View className="absolute top-2 right-2">
-        <CaptionsButton
-          subtitles={item.subtitles}
-          trackId={captions.trackId}
-          onSelect={captions.select}
-        />
-      </View>
+      {!canControl && (
+        <View className="absolute top-2 right-2">
+          <CaptionsButton
+            subtitles={item.subtitles}
+            trackId={captions.trackId}
+            onSelect={captions.select}
+          />
+        </View>
+      )}
       {!canControl && (
         <View className="absolute inset-x-2 bottom-2 flex-row items-center justify-between">
           <View

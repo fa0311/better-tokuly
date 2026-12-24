@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, video } from "@tokuly/api";
 import { router } from "expo-router";
 import { AppState } from "react-native";
@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { readKept } from "#/platform/kept";
 import { testQueryClient } from "#/testing/query";
 import lifecycle from "../lifecycle";
 import { WatchScreen } from "../watch-screen";
@@ -16,6 +17,14 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() 
 jest.mock("#/features/web/handoff", () => ({
   webScreenHref: (path: string) => `/web?path=${path}`,
 }));
+
+jest.mock("#/platform/kept", () => {
+  const kept = new Map<string, string>();
+  return {
+    readKept: async (name: string) => kept.get(name) ?? null,
+    writeKept: (name: string, text: string) => kept.set(name, text),
+  };
+});
 
 // The player is the edge: the test says when it plays, and reads where it was put.
 const mockListeners = new Map<string, Set<(payload: unknown) => void>>();
@@ -30,6 +39,9 @@ const mockPlayer = {
   timeUpdateEventInterval: 0,
   staysActiveInBackground: false,
   showNowPlayingNotification: false,
+  status: "idle",
+  availableSubtitleTracks: [] as object[],
+  subtitleTrack: null as object | null,
   addListener: (event: string, listener: (payload: unknown) => void) => {
     const listeners = mockListeners.get(event) ?? new Set();
     listeners.add(listener);
@@ -39,6 +51,8 @@ const mockPlayer = {
   play: jest.fn(),
   pause: jest.fn(),
 };
+/** What the screen gave the player to play. */
+let mockSource: unknown;
 /** What the screen gave the player's view: the test calls its picture-in-picture events. */
 let mockView: { onPictureInPictureStart?(): void; onPictureInPictureStop?(): void } = {};
 jest.mock("expo-video", () => {
@@ -49,7 +63,8 @@ jest.mock("expo-video", () => {
       mockView = props;
       return require("react").createElement(View);
     },
-    useVideoPlayer: (_source: unknown, setup?: (player: typeof mockPlayer) => void) => {
+    useVideoPlayer: (source: unknown, setup?: (player: typeof mockPlayer) => void) => {
+      mockSource = source;
       const ready = React.useRef(false);
       if (!ready.current) {
         ready.current = true;
@@ -189,40 +204,51 @@ describe("WatchScreen", () => {
     expect(mockPlayer.currentTime).toBe(0);
   });
 
-  it("draws the default track's cue in step with the picture, and turns it off from the control", async () => {
-    item.subtitles = [
+  it("plays the streams with the subtitles in them and leaves showing them to the player", async () => {
+    item.subtitles = ["ja", "en"].map((language) =>
       create(video.SubtitleTrackSchema, {
-        id: "t1",
-        language: "ja",
-        label: "日本語",
-        url: "/media/v1/ja.vtt",
-        isDefault: true,
+        id: `t-${language}`,
+        language,
+        isDefault: language === "ja",
       }),
+    );
+    item.captionedHlsUrl = "/api/video/captioned/v1/s/master.m3u8";
+    const offered = [
+      { id: "subtitles:日本語", language: "ja", label: "Japanese" },
+      { id: "subtitles:English", language: "en", label: "English" },
     ];
-    const fetchSpy = jest.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      text: async () =>
-        "WEBVTT\n\n00:00:10.000 --> 00:00:12.000\n<b>花火</b>が<ruby>上<rt>あ</rt></ruby>がる\n",
-    } as never);
+    mockPlayer.availableSubtitleTracks = offered;
+    mockPlayer.subtitleTrack = null;
+    mockPlayer.status = "readyToPlay";
     try {
       use(account(), "a");
-      await open();
-      await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
-      await emit("timeUpdate", { currentTime: 11 });
-      await waitFor(() => expect(screen.getByTestId("player-captions")).toBeTruthy());
-      const layer = within(screen.getByTestId("player-captions"));
-      expect(layer.getByText("花火")).toBeTruthy();
-      expect(layer.getByText("あ")).toBeTruthy();
-      await emit("timeUpdate", { currentTime: 13 });
-      expect(screen.queryByTestId("player-captions")).toBeNull();
+      const view = await open();
+      expect(mockSource).toEqual(
+        expect.objectContaining({
+          uri: expect.stringMatching(/\/api\/video\/captioned\/v1\/s\/master\.m3u8$/),
+          contentType: "hls",
+        }),
+      );
+      // It opens with the track in the viewer's language, among those the player found.
+      await emit("availableSubtitleTracksChange", { availableSubtitleTracks: offered });
+      await waitFor(() => expect(mockPlayer.subtitleTrack).toBe(offered[0]));
 
-      await emit("timeUpdate", { currentTime: 11 });
-      await act(async () => fireEvent.press(screen.getByTestId("player-captions-button")));
-      await act(async () => fireEvent.press(screen.getByText("オフ")));
-      expect(screen.queryByTestId("player-captions")).toBeNull();
+      // What is picked in the player's own menu is what the next video opens with.
+      await emit("subtitleTrackChange", { subtitleTrack: offered[1] });
+      await view.unmount();
+      await open();
+      await emit("availableSubtitleTracksChange", { availableSubtitleTracks: offered });
+      await waitFor(() => expect(mockPlayer.subtitleTrack).toBe(offered[1]));
+      // While a video loads, "none" is nobody's choice.
+      mockPlayer.status = "loading";
+      await emit("subtitleTrackChange", { subtitleTrack: null });
+      expect(await readKept("video-captions")).toBe("en");
+      mockPlayer.status = "readyToPlay";
+      await emit("subtitleTrackChange", { subtitleTrack: null });
+      expect(await readKept("video-captions")).toBe("off");
     } finally {
-      fetchSpy.mockRestore();
       item.subtitles = [];
+      item.captionedHlsUrl = "";
     }
   });
 

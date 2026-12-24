@@ -44,6 +44,7 @@ use tokuly_social::graph::ContentAudience;
 
 use crate::{
     access::{self, PUBLIC, PUBLISHED, VideoFacts, Viewer},
+    captioned,
     channels::{self, ChannelRow},
     events::{VIDEO_CREATED, VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED, VideoEvent},
     games, locks, party, playlists, search, subtitles, validate,
@@ -461,6 +462,9 @@ pub async fn to_proto(core: &Core, viewer: &Viewer, row: &VideoRow) -> AppResult
         true => assets::videos(core, &[row.asset_id]).await?,
         false => HashMap::new(),
     };
+    let subtitles = subtitles::list(core, row.id).await?;
+    let shown = playback.get(&row.asset_id).filter(|_| block.is_none() && !subtitles.is_empty());
+    let captioned_hls_url = shown.map(|info| captioned::address(core, row.id, info)).unwrap_or_default();
     Ok(Video {
         summary: summaries_of(core, viewer, std::slice::from_ref(row), &playback).await?.pop().into(),
         description: row.description.clone(),
@@ -470,7 +474,8 @@ pub async fn to_proto(core: &Core, viewer: &Viewer, row: &VideoRow) -> AppResult
         comments_enabled: row.comments_enabled,
         playback: playback.remove(&row.asset_id).filter(|_| block.is_none()).into(),
         playback_block: block.unwrap_or(PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED).into(),
-        subtitles: subtitles::list(core, row.id).await?,
+        subtitles,
+        captioned_hls_url,
         viewer: viewer_state.into(),
         studio: studio.into(),
         allow_link: row.allow_link,

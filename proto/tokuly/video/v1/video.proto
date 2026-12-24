@@ -619,6 +619,10 @@ message Video {
   // what was commented on before may have shown something else. Unset when
   // it never was.
   google.protobuf.Timestamp replaced_at = 13;
+  // `playback.hls_url` with `subtitles` listed as tracks of the HLS master
+  // playlist, for players that show only those. It answers with the tracks as
+  // they are at each request. Empty when there are no subtitles or no streams.
+  string captioned_hls_url = 14;
 }
 
 // A file waiting to replace the one a video plays.

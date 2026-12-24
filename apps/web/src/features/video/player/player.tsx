@@ -129,10 +129,6 @@ function storedCaptions(): string | null {
   }
 }
 
-/** The track to show when the player opens: the viewer's last language, else the video's default track. */
-const initialTrack = (tracks: video.SubtitleTrack[]) =>
-  initialSubtitleTrack(tracks, storedCaptions());
-
 /**
  * The video player: adaptive HLS with its own controls — play and pause, a
  * scrub bar with chapter marks and frame previews, volume, speed, quality,
@@ -172,7 +168,9 @@ export function VideoPlayer({
   const [scrubbing, setScrubbing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [trackId, setTrackId] = useState<string | null>(() => initialTrack(subtitles));
+  const [trackId, setTrackId] = useState<string | null>(() =>
+    initialSubtitleTrack(subtitles, storedCaptions(), i18n.language),
+  );
   const [flash, setFlash] = useState<{ id: number; text: string; side?: "left" | "right" } | null>(
     null,
   );

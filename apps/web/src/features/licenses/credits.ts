@@ -314,7 +314,6 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("Valibot", "valibot", "https://valibot.dev/", "MIT"),
         library("use-debounce", "use-debounce", "https://github.com/xnimorz/use-debounce", "MIT"),
         library("WanaKana", "wanakana", "https://wanakana.com/", "MIT"),
-        library("webvtt.js", "webvtt-parser", "https://github.com/w3c/webvtt.js", "CC0-1.0"),
         library("Workbox", "workbox-window", "https://developer.chrome.com/docs/workbox", "MIT"),
         library(
           "Yet Another React Lightbox",
