@@ -101,8 +101,9 @@ fn in_a_name(c: char) -> bool {
 }
 
 /// The length of the host written in other letters than ASCII that `text`
-/// starts with. `None` for one in ASCII, which linkify reads by itself.
-fn international_host(text: &str) -> Option<usize> {
+/// starts with, whatever comes behind it. `None` for one in ASCII, whose end
+/// every finder sees by itself.
+pub fn international_host(text: &str) -> Option<usize> {
     let run = text.char_indices().take(MAX_HOST_CHARS + 1).find(|(_, c)| !in_a_name(*c)).map(|(at, _)| at);
     let run = &text[..run.unwrap_or_else(|| text.char_indices().nth(MAX_HOST_CHARS).map_or(text.len(), |(at, _)| at))];
     let run = run.trim_end_matches(['.', '-']);

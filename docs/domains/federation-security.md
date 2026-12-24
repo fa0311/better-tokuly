@@ -87,8 +87,9 @@ and only:
   element and every attribute but a link's `href` are dropped, entities decoded
   once, the text capped. Links say where they go: a label that reads like
   another site's address becomes the real one, and a link off the author's
-  server, or to an internationalised name, is followed by its host as it is
-  spelt (`xn--…`). Its original, linked from it, must be on the author's
+  server is followed by its host. A host is written in its own alphabet
+  (`ゆき.com`), but one that could be read as another stays `xn--…` and follows
+  its label too: UTS #39 says which (`tokuly_core::host::Host::shown`). Its original, linked from it, must be on the author's
   server. Its own custom emoji are drawn where the text names them, their
   pictures through this server;
 - with a few of its attachments (pictures, videos and recordings by their media

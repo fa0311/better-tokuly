@@ -298,7 +298,7 @@ async fn a_suspended_server_cannot_come_back_under_another_name_of_its() {
     let db = &ctx.app.core.db;
     // Accounts of it under a subdomain and with a trailing dot, one of them followed.
     for (uri, host) in
-        [("https://a.evil.example/users/x", "a.evil.example"), ("https://evil.example./users/y", "evil.example.")]
+        [("https://a.evil.example/users/x", "a.evil.example"), ("https://evil.example./users/y", "evil.example")]
     {
         sqlx::query(
             "INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem)
@@ -598,4 +598,27 @@ async fn a_content_warning_added_elsewhere_covers_what_the_notification_quoted()
     sensitive["sensitive"] = json!(true);
     send("Update", sensitive).await;
     assert_eq!(ctx.inbox(&yui).await[0].1, "注意書きのついた投稿");
+}
+
+/// Staff and people name a server under a Japanese name as they read it.
+#[tokio::test]
+async fn a_server_under_a_japanese_name_is_named_in_either_spelling() {
+    let ctx = start().await;
+    let moderator = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let yui = ctx.federating("yui").await;
+    let bob = known_and_read(&ctx, &yui, "xn--y8j6b9ett.xn--w8j2f.com", "bob").await;
+    let limit = json!({ "host": "とくりー.ゆき.com", "policy": "INSTANCE_POLICY_LIMIT", "reason": "迷惑な投稿" });
+    ctx.admin("SetInstancePolicy", Some(&moderator), limit).await.unwrap();
+    for host in ["xn--y8j6b9ett.xn--w8j2f.com", "とくりー.ゆき.com", "a.xn--y8j6b9ett.xn--w8j2f.com."] {
+        assert_eq!(ctx.fed.policy_of(host).await.unwrap(), Policy::Limit, "{host}");
+    }
+    for query in ["とくりー.ゆき.com", "とくりー", "XN--Y8J6B9ETT"] {
+        let listed = ctx.admin("ListInstances", Some(&moderator), json!({ "query": query })).await.unwrap();
+        assert_eq!(listed["instances"][0]["host"], "xn--y8j6b9ett.xn--w8j2f.com", "{query}");
+    }
+    let decided = json!({ "host": "とくりー。ゆき。com" });
+    let actions = ctx.admin("ListInstanceActions", Some(&moderator), decided).await.unwrap();
+    assert_eq!(actions["actions"].as_array().map_or(0, Vec::len), 1, "{actions}");
+    ctx.rpc("HideRemoteServer", Some(&yui), json!({ "host": "ゆき.com" })).await.unwrap();
+    assert!(!reads(&ctx, &yui, &bob).await);
 }

@@ -20,6 +20,7 @@
 use ego_tree::iter::Edge;
 use icu_properties::{CodePointSetData, props::BidiControl};
 use scraper::{Html, Node};
+use tokuly_core::host::{Site, shown_address};
 use url::Url;
 
 use crate::notes::RemoteEmoji;
@@ -345,15 +346,6 @@ fn split_emojis(text: &str, emojis: &[RemoteEmoji]) -> Vec<Inline> {
     out
 }
 
-/// `host[:port]` of a URL.
-fn authority_of(url: &Url) -> Option<String> {
-    let host = url.host_str()?.to_ascii_lowercase();
-    Some(match url.port() {
-        Some(port) => format!("{host}:{port}"),
-        None => host,
-    })
-}
-
 /// The host a link's label names, when it reads like an address
 /// (`example.com/x`, `https://example.com`); `None` for words.
 fn named_host(label: &str) -> Option<String> {
@@ -369,18 +361,17 @@ fn named_host(label: &str) -> Option<String> {
     if !url.username().is_empty() || url.password().is_some() {
         return Some(String::new());
     }
-    authority_of(&url).filter(|host| host.contains('.'))
-}
-
-/// Whether a host is written with letters that only look like ASCII ones
-/// may be (an internationalised name, kept as `xn--…`).
-fn international(host: &str) -> bool {
-    host.split(['.', ':']).any(|part| part.starts_with("xn--"))
+    Site::of(&url).filter(|site| site.host.as_str().contains('.')).map(|site| site.to_string())
 }
 
 /// Makes a paragraph's links say where they go: a label naming another host
 /// than its target becomes the target itself; a link to a host other than
-/// the author's own is followed by that host (`ラベル (example.org)`).
+/// the author's own is followed by that host (`ラベル (example.org)`), and so
+/// is a label in letters that look like others' (`bаnk.example`, a Cyrillic
+/// а), which names its own host faithfully but reads as another. Which names
+/// those are is UTS #39's rule, and a name is shown by it ([`Host::shown`]).
+///
+/// [`Host::shown`]: tokuly_core::host::Host::shown
 fn show_targets(paragraph: Vec<Inline>, author_host: &str) -> Vec<Inline> {
     let mut out = Vec::with_capacity(paragraph.len());
     for piece in paragraph {
@@ -388,24 +379,24 @@ fn show_targets(paragraph: Vec<Inline>, author_host: &str) -> Vec<Inline> {
             out.push(piece);
             continue;
         };
-        let Some(target) = Url::parse(&url).ok().and_then(|parsed| authority_of(&parsed)) else { continue };
+        let Ok(address) = Url::parse(&url) else { continue };
+        let Some(site) = Site::of(&address) else { continue };
+        let target = site.to_string();
         match named_host(&label) {
             Some(named)
                 if named.strip_prefix("www.").unwrap_or(&named) == target.strip_prefix("www.").unwrap_or(&target) =>
             {
                 out.push(Inline::Link { url, label });
-                // A label in letters that look like others' (`bаnk.example`, a Cyrillic а) names
-                // its own host faithfully but reads as another: the host follows as it is spelt.
-                if international(&target) && !target.eq_ignore_ascii_case(author_host) {
-                    out.push(Inline::Text(format!(" ({target})")));
+                if site.shown() != site.unicode() && target != author_host {
+                    out.push(Inline::Text(format!(" ({})", site.shown())));
                 }
             }
             // It reads like an address, of another site: show the real one.
-            Some(_) => out.push(Inline::Link { label: url.clone(), url }),
-            None if target.eq_ignore_ascii_case(author_host) => out.push(Inline::Link { url, label }),
+            Some(_) => out.push(Inline::Link { label: shown_address(&address), url }),
+            None if target == author_host => out.push(Inline::Link { url, label }),
             None => {
                 out.push(Inline::Link { url, label });
-                out.push(Inline::Text(format!(" ({target})")));
+                out.push(Inline::Text(format!(" ({})", site.shown())));
             }
         }
     }
@@ -684,6 +675,29 @@ mod tests {
         assert_eq!(
             post(r#"<p><a href="https://bank.example:8443/">bank.example</a></p>"#),
             [vec![link("https://bank.example:8443/", "https://bank.example:8443/")]]
+        );
+    }
+
+    #[test]
+    fn a_japanese_name_is_written_as_people_read_it() {
+        let post = |html: &str| read_post(html, "m.example").paragraphs;
+        // Nothing to doubt: no second spelling behind it.
+        assert_eq!(
+            post(r#"<p><a href="https://とくりー.ゆき.com/a">とくりー.ゆき.com/a</a></p>"#),
+            [vec![link("https://xn--y8j6b9ett.xn--w8j2f.com/a", "とくりー.ゆき.com/a")]]
+        );
+        assert_eq!(
+            post(r#"<p><a href="https://xn--w8j2f.com/a">ここ</a></p>"#),
+            [vec![link("https://xn--w8j2f.com/a", "ここ"), text(" (ゆき.com)")]]
+        );
+        assert_eq!(
+            post(r#"<p><a href="https://xn--w8j2f.com/a">bank.example</a></p>"#),
+            [vec![link("https://xn--w8j2f.com/a", "https://ゆき.com/a")]]
+        );
+        // The author's own server, its name with the root's dot.
+        assert_eq!(
+            read_post(r#"<p><a href="https://xn--w8j2f.com./@bob">@bob</a></p>"#, "xn--w8j2f.com").paragraphs,
+            [vec![link("https://xn--w8j2f.com./@bob", "@bob")]]
         );
     }
 

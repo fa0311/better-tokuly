@@ -5,6 +5,7 @@ mod config_file;
 mod event_keys;
 mod events_throughput;
 mod frozen_migrations;
+mod host_spelling_migrations;
 mod jobs;
 mod moments_on_map;
 mod outbox_relay;

@@ -20,6 +20,7 @@ use webfinger_rs::{Link, Rel, WebFingerResponse};
 
 use crate::{
     notes::{PublicFile, PublicNote},
+    remote::authority,
     rich_text,
 };
 
@@ -49,16 +50,8 @@ impl Urls {
     /// From the public URL of the web app (`TOKULY_PUBLIC_URL`).
     pub fn new(public_url: &str) -> Self {
         let base = public_url.trim_end_matches('/').to_owned();
-        let host = url::Url::parse(&base)
-            .ok()
-            .and_then(|url| {
-                let host = url.host_str()?.to_owned();
-                Some(match url.port() {
-                    Some(port) => format!("{host}:{port}"),
-                    None => host,
-                })
-            })
-            .unwrap_or_else(|| "localhost".to_owned());
+        let host =
+            url::Url::parse(&base).ok().and_then(|url| authority(&url)).unwrap_or_else(|| "localhost".to_owned());
         Self { base, host }
     }
 
@@ -75,10 +68,9 @@ impl Urls {
 
     /// Whether a request's `Host` names this server (the default port may be spelled out).
     pub fn is_host(&self, host: &str) -> bool {
-        let default_port = if self.base.starts_with("https://") { ":443" } else { ":80" };
-        let host = host.trim();
-        host.eq_ignore_ascii_case(&self.host)
-            || host.strip_suffix(default_port).is_some_and(|name| name.eq_ignore_ascii_case(&self.host))
+        let scheme = if self.base.starts_with("https://") { "https" } else { "http" };
+        let named = url::Url::parse(&format!("{scheme}://{}/", host.trim())).ok();
+        named.and_then(|url| authority(&url)).as_deref() == Some(self.host())
     }
 
     pub fn actor(&self, actor: Uuid) -> String {
