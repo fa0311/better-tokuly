@@ -332,6 +332,38 @@ async fn one_process_works_through_the_minute_and_another_goes_on_when_it_stops(
     stops[1].cancel();
 }
 
+kind!(Asleep, "jobtest.asleep", Tick);
+
+/// What a test asks for with `TestApp::tick`. A job for it would wait until the minute's run wakes up.
+#[tokio::test]
+async fn a_timer_works_when_a_test_says_so_while_the_run_of_its_minute_sleeps() {
+    let app = app().await;
+    let core = &app.core;
+    let runs = Arc::new(AtomicUsize::new(0));
+    let count = runs.clone();
+    core.jobs.every(Asleep, Schedule::EverySeconds(59), move || {
+        count.fetch_add(1, SeqCst);
+        async { Ok(()) }
+    });
+    let stop = CancellationToken::new();
+    core.jobs.start_kind(Asleep::KIND, &stop);
+    // The run does its work and sleeps until second 59: not too close to that.
+    let second = chrono::Timelike::second(&chrono::Utc::now());
+    if second > 50 {
+        tokio::time::sleep(Duration::from_secs(u64::from(61 - second.min(59)))).await;
+    }
+    enqueue(core, Asleep, &Tick {}).await;
+    until("the minute's run has it", async || {
+        runs.load(SeqCst) >= 1 && rows(core, "jobtest.asleep").await == [(1, 12, true)]
+    })
+    .await;
+    let before = runs.load(SeqCst);
+    app.tick("jobtest.asleep").await;
+    assert_eq!(runs.load(SeqCst), before + 1, "it is done, not queued");
+    assert_eq!(rows(core, "jobtest.asleep").await, [(1, 12, true)], "and the run is asleep all the same");
+    stop.cancel();
+}
+
 kind!(Moved, "jobtest.moved", Item, WAS_ON_THE_BUS: bool = true);
 
 #[tokio::test]

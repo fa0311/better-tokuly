@@ -100,6 +100,9 @@ divided by it (45 seconds is every 30, 50 minutes every 30, 5 hours every 4), an
   that fails is logged and the next one comes all the same; a minute in which every time failed is given up on, and seen,
   until the next minute's run takes its place.
 
+In a test, `TestApp::tick("<kind>")` does a timer's work there and then. A job queued for the kind would wait behind the
+run of the minute, which sleeps between its times.
+
 There are no interval loops for periodic domain work. What stays a loop is a process looking after itself: heartbeats,
 caches, metrics (a gauge keeps what its process measured last, so each one measures), its own disk
 (`Media::keep_scratch_tidy`), and writing out what it holds in memory (the location history of `geo`). No other process
