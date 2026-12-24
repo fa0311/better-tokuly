@@ -150,7 +150,7 @@ test("where joiners are approved, asking waits for a manager; someone removed ca
 
   await rpc(request, `${CONVERSATIONS}/RemoveMember`, { conversationId, userId: mio.userId }, me);
   await visitor.reload();
-  await expect(visitor.getByText("この招待は使えないみたい")).toBeVisible();
+  await expect(visitor.getByText("このグループから外されているよ")).toBeVisible();
 
   // Until a manager takes the removal back.
   await page.reload();
