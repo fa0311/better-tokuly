@@ -1,47 +1,60 @@
-import type { BottomTabBarProps } from "expo-router/build/layouts/Tabs";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaProvider,
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import { ScreenInsets } from "#/components/full-screen-modal";
 import { UserFace } from "#/components/identity";
-import { useKeyboardVisible } from "#/components/keyboard";
 import { CreateButton } from "#/features/create/create-button";
+import { NAV_ICONS } from "#/features/navigation/nav-icon";
+import { openTab, useMarkedTab } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
+import { logTab } from "#/lib/touch-log";
+import { useBadges } from "#/seams/badges";
+import { TABS } from "#/seams/tabs";
+
+/** The pill's height, and the gaps over and under it. */
+const PILL = 58;
+const ABOVE = 6;
+const BELOW = 8;
+
+const badgeText = (count = 0) => (count > 0 ? (count > 99 ? "99+" : String(count)) : undefined);
 
 /**
- * The primary items in the web's phone chrome: one icon-only pill, the same on every tab. Over
- * the map it floats (the map shows around it); under every other tab it is docked on the page's
- * colour and takes its own height, so nothing of a list or a composer is ever under it. The create
- * button stands beside the pill, in one spot on every tab.
+ * The primary items in the web's phone chrome: one icon-only pill, laid once over the stack of
+ * pages (`app/(app)/(pages)/_layout.tsx`), so it stays where it is while pages come and go under
+ * it, and the keyboard covers it like the rest of the page's foot. The item one came from is
+ * marked. The map shows around it; every other page ends above it (`AboveTabBar`). The
+ * create button stands beside the pill, in one spot on every page.
  */
-export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
+export function TabBar() {
+  const { t } = useTranslation();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const me = useMe();
-  const [pressedKey, setPressedKey] = useState<string | null>(null);
-  const keyboardVisible = useKeyboardVisible();
-
-  if (keyboardVisible) return null;
-
-  const floating = state.routes[state.index]?.name === "map";
+  const badges = useBadges();
+  const marked = useMarkedTab();
+  const [pressed, setPressed] = useState<string>();
   return (
     <View
       testID="tab-bar"
       pointerEvents="box-none"
-      style={[
-        floating
-          ? { position: "absolute" as const, bottom: 0, left: 0, right: 0, zIndex: 30 }
-          : { paddingTop: 6, backgroundColor: colors.bg },
-        // One row either way, so that the button is in the same spot on every tab.
-        {
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 8,
-          paddingHorizontal: 12,
-          paddingBottom: insets.bottom + 8,
-        },
-      ]}
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        paddingHorizontal: 12,
+        paddingBottom: insets.bottom + BELOW,
+      }}
     >
       <View
         accessibilityRole="tablist"
@@ -51,6 +64,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
             flexShrink: 1,
             width: "100%",
             maxWidth: 320,
+            height: PILL,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
@@ -61,45 +75,31 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
           },
         ]}
       >
-        {state.routes.map((route, index) => {
-          const { options } = descriptors[route.key]!;
-          const focused = state.index === index;
-          const color = focused ? colors["on-brand"] : colors["ink-soft"];
-          const eventTarget = route.key;
-          const badge = options.tabBarBadge;
-          const icon =
-            route.name === "me" && me?.user ? (
-              <UserFace link={false} user={me.user} size="sm" outlined />
-            ) : (
-              options.tabBarIcon?.({ focused, color, size: 24 })
-            );
-          const label = options.tabBarAccessibilityLabel ?? options.title ?? route.name;
+        {TABS.map(({ name, item, badge: counter }) => {
+          const focused = name === marked;
+          const Icon = NAV_ICONS[item.icon];
+          const badge = counter ? badgeText(badges[counter]) : undefined;
           const open = () => {
-            const event = emitter.emit({
-              type: "tabPress",
-              target: eventTarget,
-              canPreventDefault: true,
-            });
-            if (!focused && !event.defaultPrevented) navigateToTab(eventTarget);
+            logTab("tab", name);
+            openTab(name);
           };
-
           return (
             <Pressable
-              key={route.key}
+              key={name}
               accessibilityRole="tab"
-              accessibilityLabel={label}
+              accessibilityLabel={t(item.label)}
               accessibilityState={{ selected: focused }}
-              testID={options.tabBarButtonTestID}
+              testID={`tab-${name}`}
               onPress={open}
               // A press that lasts (a slow finger, or a stall between finger down and up while
               // the map first draws after sign-in) is still a press: with `onLongPress` the
               // button would fire only that and the tab would not open (#358).
               onLongPress={() => {
-                emitter.emit({ type: "tabLongPress", target: eventTarget });
+                logTab("held", name);
                 open();
               }}
-              onPressIn={() => setPressedKey(eventTarget)}
-              onPressOut={() => setPressedKey(null)}
+              onPressIn={() => setPressed(name)}
+              onPressOut={() => setPressed(undefined)}
               style={[
                 {
                   flex: 1,
@@ -110,40 +110,35 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
                   justifyContent: "center",
                   borderRadius: 999,
                   backgroundColor: focused ? colors.brand : "transparent",
-                  opacity: pressedKey === eventTarget ? 0.75 : 1,
+                  opacity: pressed === name ? 0.75 : 1,
                 },
                 focused && sticker(colors, "sm"),
               ]}
             >
-              {icon}
-              {badge !== undefined && badge !== null && (
+              {name === "me" && me?.user ? (
+                <UserFace link={false} user={me.user} size="sm" outlined />
+              ) : (
+                <Icon color={focused ? colors["on-brand"] : colors["ink-soft"]} size={24} />
+              )}
+              {badge !== undefined && (
                 <View
                   accessible={false}
-                  style={[
-                    {
-                      position: "absolute",
-                      top: -2,
-                      right: -3,
-                      minWidth: 18,
-                      height: 18,
-                      paddingHorizontal: 4,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      borderRadius: 9,
-                      backgroundColor: colors.danger,
-                      borderWidth: 1,
-                      borderColor: colors.surface,
-                    },
-                  ]}
+                  style={{
+                    position: "absolute",
+                    top: -2,
+                    right: -3,
+                    minWidth: 18,
+                    height: 18,
+                    paddingHorizontal: 4,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 9,
+                    backgroundColor: colors.danger,
+                    borderWidth: 1,
+                    borderColor: colors.surface,
+                  }}
                 >
-                  <Text
-                    style={[
-                      { color: "#ffffff", fontSize: 10, fontWeight: "900" },
-                      options.tabBarBadgeStyle,
-                    ]}
-                  >
-                    {badge}
-                  </Text>
+                  <Text style={{ color: "#ffffff", fontSize: 10, fontWeight: "900" }}>{badge}</Text>
                 </View>
               )}
             </Pressable>
@@ -151,6 +146,38 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
         })}
       </View>
       <CreateButton />
+    </View>
+  );
+}
+
+/**
+ * A page that ends above the tab bar: the bar's room is the page's own foot, in the page's colour,
+ * so it is there from the first frame and slides with the page, never the bar. Inside, the
+ * screen's foot is no edge any more: a `SafeAreaView` or an inset adds nothing for it.
+ */
+export function AboveTabBar({
+  underHeader,
+  children,
+}: {
+  /** A native header is over the page: the top is no edge either. */
+  underHeader: boolean;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  const frame = useSafeAreaFrame();
+  const { colors } = useTheme();
+  const room = ABOVE + PILL + BELOW + insets.bottom;
+  return (
+    <View style={{ flex: 1, paddingBottom: room, backgroundColor: colors.bg }}>
+      <SafeAreaProvider
+        // Known at once: the native measure comes a frame later.
+        initialMetrics={{
+          frame: { ...frame, height: frame.height - room },
+          insets: { ...insets, top: underHeader ? 0 : insets.top, bottom: 0 },
+        }}
+      >
+        <ScreenInsets.Provider value={insets}>{children}</ScreenInsets.Provider>
+      </SafeAreaProvider>
     </View>
   );
 }

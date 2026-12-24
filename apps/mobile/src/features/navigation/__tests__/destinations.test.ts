@@ -36,7 +36,7 @@ function routes(): Set<string> {
         const route = path
           .relative(root, full)
           .replace(/\.tsx$/, "")
-          .replace(/\(tabs\)\//, "")
+          .replace(/\(\w+\)\//g, "")
           .replace(/(^|\/)index$/, "");
         found.add(`/${route}`.replace(/\/$/, "") || "/");
       }

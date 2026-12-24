@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { FullScreenModal } from "#/components/full-screen-modal";
+import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { askPermission } from "#/components/permission";
 import { TextField } from "#/components/text-field";
@@ -125,7 +125,7 @@ function PlaceShareBody({
 }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const camera = useRef<CameraRef>(null);
   const [spot, setSpot] = useState<LatLng>(DEFAULT_CENTER);
   /** Whether the app knows where the phone is: until then the lead says to move the map. */
@@ -227,7 +227,7 @@ export function PlaceView({
 }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const position = place?.position;
   return (
     <FullScreenModal visible={Boolean(place && position)} onClose={onClose}>

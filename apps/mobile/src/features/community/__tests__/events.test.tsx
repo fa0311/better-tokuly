@@ -15,6 +15,7 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/session/store", () => ({ useMe: () => ({ timeZone: "Asia/Tokyo" }) }));
 jest.mock("expo-router", () => ({
+  useFocusEffect: () => undefined,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
 }));
 

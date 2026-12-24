@@ -32,7 +32,9 @@ env:
     timeout: 15000
 
 # A note posted from the channel lands in its timeline.
-- tapOn: { id: "channel-post" }
+- runFlow:
+    file: ../subflows/create.yaml
+    env: { WHAT: note }
 - extendedWaitUntil:
     visible: { id: "note-text" }
     timeout: 15000

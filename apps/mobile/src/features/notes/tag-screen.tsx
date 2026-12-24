@@ -1,10 +1,8 @@
 import { normalizeHashtag } from "@tokuly/core/notes";
-import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { EmptyState } from "#/components/page";
-import { composeHref } from "./compose-href";
+import { useCreateSubject } from "#/features/create/store";
 import { useTimeline } from "./data";
 import { Timeline } from "./timeline";
 
@@ -18,6 +16,7 @@ export function TagScreen({ tag: raw }: { tag: string }) {
 
 function TagTimeline({ tag }: { tag: string }) {
   const { t } = useTranslation("notes");
+  useCreateSubject(() => ({ note: { text: `#${tag} ` } }));
   const source = { kind: "hashtag", tag } as const;
   // The same query as the timeline's: its first page says how many notes carry the tag.
   const count = Number(useTimeline(source).data?.pages[0]?.hashtag?.noteCount ?? 0n);
@@ -34,13 +33,6 @@ function TagTimeline({ tag }: { tag: string }) {
                 <Text className="text-xs text-ink-soft">{t("tag.count", { count })}</Text>
               )}
             </View>
-            <Button
-              testID="tag-post"
-              size="sm"
-              onPress={() => router.push(composeHref({ text: `#${tag} ` }))}
-            >
-              {t("tag.post")}
-            </Button>
           </View>
         }
       />

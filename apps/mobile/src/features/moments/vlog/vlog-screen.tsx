@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { FullScreenModal } from "#/components/full-screen-modal";
+import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
@@ -305,7 +305,7 @@ function VlogTile({ vlog }: { vlog: moments.Vlog }) {
 /** A day's clips one after the other, full screen: a tap skips to the next, the last one closes. */
 function DayPlayer({ vlogs, onClose }: { vlogs: moments.Vlog[]; onClose(): void }) {
   const { t, i18n } = useTranslation("moments");
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const playable = vlogs.filter((vlog) => vlogSource(vlog));
   const [index, setIndex] = useState(0);
   const current = playable[index];

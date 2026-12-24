@@ -15,7 +15,11 @@ jest.mock("#/features/session/account", () => ({
   isActive: () => true,
 }));
 jest.mock("#/lib/realtime", () => ({ realtime: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({
+  useFocusEffect: () => undefined,
+  router: { push: jest.fn() },
+  Stack: { Screen: () => null },
+}));
 
 const S = community.MembershipStatus;
 

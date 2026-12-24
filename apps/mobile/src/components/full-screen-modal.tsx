@@ -1,8 +1,25 @@
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { Modal } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import {
+  type EdgeInsets,
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { ModalSheetHost } from "./sheet";
 import { WindowToaster } from "./toast";
+
+/** The whole screen's insets, for a part of it that has fewer (a page above the tab bar). */
+export const ScreenInsets = createContext<EdgeInsets | null>(null);
+
+/**
+ * The insets of the whole screen, wherever the caller is: for a component that draws a
+ * `FullScreenModal`. What is inside the modal has them from `useSafeAreaInsets`.
+ */
+export function useScreenInsets(): EdgeInsets {
+  const here = useSafeAreaInsets();
+  return useContext(ScreenInsets) ?? here;
+}
 
 /**
  * A screen over everything else, drawn in a window of its own (the camera, the trimmer, a photo
@@ -22,12 +39,16 @@ export function FullScreenModal({
   animation?: "slide" | "fade";
   children: ReactNode;
 }) {
+  const here = useContext(SafeAreaInsetsContext);
+  const insets = useContext(ScreenInsets) ?? here;
   return (
     <Modal visible={visible} animationType={animation} onRequestClose={onClose}>
       {visible && (
         // A modal is a window of its own: its gestures need their own root.
         <GestureHandlerRootView style={{ flex: 1 }}>
-          <ModalSheetHost>{children}</ModalSheetHost>
+          <SafeAreaInsetsContext.Provider value={insets}>
+            <ModalSheetHost>{children}</ModalSheetHost>
+          </SafeAreaInsetsContext.Provider>
           <WindowToaster shown={visible} inSheet={false} />
         </GestureHandlerRootView>
       )}

@@ -7,7 +7,7 @@ import { MembersScreen } from "../members-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/store", () => ({ useMe: () => ({ roles: [] }) }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({ useFocusEffect: () => undefined, router: { push: jest.fn() } }));
 
 /** A public community, and whether its member list was asked for (the server refuses non-members). */
 function server(status: community.MembershipStatus) {

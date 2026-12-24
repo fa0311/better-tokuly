@@ -58,6 +58,7 @@ import { toast } from "#/components/toast";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
+import { openTab } from "#/features/navigation/tabs-under";
 import { type Account, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -192,7 +193,7 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
         myId={me.id}
         onClose={() => setDialog(null)}
         // Hidden or left: the conversation is gone, and so is the way back into it.
-        onGone={() => router.dismissTo("/chats")}
+        onGone={() => openTab("chats")}
       />
     </Page>
   );

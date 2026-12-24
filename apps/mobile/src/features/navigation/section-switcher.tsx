@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { hrefOf, isNative, tabOf } from "./destinations";
+import { openTab } from "./tabs-under";
 import { useViewer } from "./viewer";
 
 /**
@@ -34,9 +35,9 @@ export function SectionSwitcher({
   const open = (to: string) => {
     if (to === current?.path) return;
     const href = hrefOf(to);
-    // A tab is under every pushed screen: navigating there goes back to it.
-    if (tabOf(to) || tabOf(current?.path ?? "")) router.navigate(href as never);
-    else if (isNative(to)) router.replace(href as never);
+    if (tabOf(to)) openTab(href);
+    // From a page to its neighbour, so back leads out of the section; a tab stays under its pages.
+    else if (isNative(to) && !tabOf(current?.path ?? "")) router.replace(href as never);
     else router.push(href as never);
   };
   return (
@@ -105,7 +106,7 @@ export function SectionPills({
 }
 
 /**
- * A screen pushed over the tabs (`app/(app)/_layout.tsx`): a sub-page of a section gets the
+ * A screen pushed over the tabs (`PageStack`): a sub-page of a section gets the
  * section's switcher above it. `route` is the route's name (`notes/lists/index`).
  */
 export function SectionFrame({ route, children }: { route: string; children: ReactNode }) {

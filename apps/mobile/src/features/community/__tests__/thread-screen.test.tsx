@@ -13,7 +13,11 @@ jest.mock("#/features/session/account", () => ({
   currentAccount: () => ({ sessionId: "s1", userId: "u1", api: mockClient }),
   isActive: () => true,
 }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({
+  useFocusEffect: () => undefined,
+  router: { push: jest.fn() },
+  Stack: { Screen: () => null },
+}));
 
 /** The boards as the server answers them, with the replies written. */
 function server(member: boolean) {

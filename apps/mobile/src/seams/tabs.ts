@@ -7,7 +7,7 @@ import tabs from "#/generated/seams/tabs";
  * the web; a feature only says which route shows one.
  *
  * The feature default-exports it from `src/features/<area>/tabs.tsx` and adds the route file
- * `app/(app)/(tabs)/<name>.tsx`:
+ * `app/(app)/(pages)/(tabs)/<name>.tsx`:
  *
  *   export default [{ name: "chats", primary: "chat" }] satisfies TabEntry[];
  *
@@ -15,7 +15,7 @@ import tabs from "#/generated/seams/tabs";
  * where its count still reaches the bar through the hub's tab.
  */
 export interface TabEntry {
-  /** The route's file name under `app/(app)/(tabs)/`; the button's test ID is `tab-<name>`. */
+  /** The route's file name under `app/(app)/(pages)/(tabs)/`; the button's test ID is `tab-<name>`. */
   name: string;
   /** The primary item the route shows. */
   primary: PrimaryId;

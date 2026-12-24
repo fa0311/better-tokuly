@@ -17,6 +17,7 @@ import { ThreadScreen } from "../thread-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("expo-router", () => ({
+  useFocusEffect: () => undefined,
   router: { push: jest.fn(), back: jest.fn() },
   Stack: { Screen: () => null },
 }));

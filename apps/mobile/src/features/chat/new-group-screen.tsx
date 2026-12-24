@@ -20,6 +20,7 @@ import { toast } from "#/components/toast";
 import { useFriends } from "#/features/friends/data";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
+import { openTab } from "#/features/navigation/tabs-under";
 import { type Account, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { AVATAR_FRAME, fitToFrame } from "#/features/settings/profile-image";
@@ -114,7 +115,7 @@ export function NewGroupScreen() {
       putConversation(queryClient, answer.conversation);
       toast.success(t("group.created"));
       // Back leads from the group to the list, not to the steps that made it.
-      router.dismissTo("/chats");
+      openTab("chats");
       router.push({ pathname: "/chat/[id]", params: { id: answer.conversation.id } });
     } catch (error) {
       const reason = errorReason(error);

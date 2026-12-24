@@ -11,11 +11,10 @@ import { FileUp, Pencil, Plus, Star, Trash2, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { FullScreenModal } from "#/components/full-screen-modal";
+import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, LoadFailed, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
@@ -210,7 +209,7 @@ function SubtitleForm({
 }) {
   const { t } = useTranslation("video");
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const firstFree =
     SUBTITLE_LANGUAGES.find((language) => !usedLanguages.has(language.tag))?.tag ?? "ja";
   const [language, setLanguage] = useState(track?.language ?? firstFree);

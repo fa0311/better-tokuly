@@ -175,7 +175,9 @@ env:
 
 # A plan of their own: confirm the date shown by the native picker, then invite the friend.
 - runFlow: ../subflows/back.yaml
-- tapOn: { id: "plans-new" }
+- runFlow:
+    file: ../subflows/create.yaml
+    env: { WHAT: plan }
 - tapOn: { id: "plan-form-title" }
 - inputText: "e2e movie"
 - runFlow:

@@ -5,11 +5,10 @@ import { Play, X } from "lucide-react-native";
 import { type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { fitContainer, Gallery } from "react-native-zoom-toolkit";
 import { BeingChecked } from "#/components/being-checked";
-import { FullScreenModal } from "#/components/full-screen-modal";
+import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { useMe } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
@@ -140,7 +139,7 @@ export function PhotoViewer({
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const window = useWindowDimensions();
   const [at, setAt] = useState(index ?? 0);
   const [shownFor, setShownFor] = useState(index);
@@ -283,7 +282,7 @@ export function PlayerModal({
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
-  const insets = useSafeAreaInsets();
+  const insets = useScreenInsets();
   const player = useVideoPlayer(source, (created) => created.play());
   useRenditionLimit(player, video);
   return (

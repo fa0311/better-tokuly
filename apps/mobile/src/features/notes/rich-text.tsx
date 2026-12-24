@@ -3,6 +3,7 @@ import { parseNoteText } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Image, Linking, Text, View } from "react-native";
+import { openHref } from "#/features/navigation/tabs-under";
 import { targetOf } from "#/features/notifications/target";
 import { SERVER_URL } from "#/lib/config";
 
@@ -18,7 +19,7 @@ function linkText(url: string): string {
 /** A link to a screen the app has opens it; anything else goes to the system browser. */
 export function openLink(url: string): void {
   const target = targetOf(url);
-  if (target?.type === "screen") router.push(target.href as never);
+  if (target?.type === "screen") openHref(target.href);
   else void Linking.openURL(url);
 }
 
