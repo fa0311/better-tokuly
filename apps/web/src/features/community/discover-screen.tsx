@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { community } from "@tokuly/api";
@@ -7,8 +8,9 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -108,41 +110,32 @@ function InviteCodeDialog({
 }) {
   const { t } = useTranslation(NS);
   const navigate = useNavigate();
-  const [value, setValue] = useState("");
-  const code = inviteCodeOf(value);
-  const go = () => {
-    if (!code) return;
-    onOpenChange(false);
-    void navigate({ to: "/join/$code", params: { code } });
-  };
+  const form = useAppForm({
+    defaultValues: { code: "" },
+    onSubmit: ({ value }) => {
+      onOpenChange(false);
+      void navigate({ to: "/join/$code", params: { code: inviteCodeOf(value.code) } });
+    },
+  });
+  const empty = useStore(form.store, (state) => inviteCodeOf(state.values.code) === "");
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("discover.enterCode")}
-      description={t("discover.enterCodeBody")}
-      footer={
-        <Button disabled={!code} onClick={go}>
-          {t("discover.openInvite")}
-        </Button>
-      }
-    >
-      <form
-        method="post"
-        onSubmit={(event) => {
-          event.preventDefault();
-          go();
-        }}
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("discover.enterCode")}
+        description={t("discover.enterCodeBody")}
+        submitLabel={t("discover.openInvite")}
+        submitProps={{ disabled: empty }}
+        cancelLabel={false}
       >
-        <TextField
-          label={t("join.codeLabel")}
-          value={value}
-          autoCapitalize="off"
-          autoComplete="off"
-          onChange={(event) => setValue(event.target.value)}
-        />
-      </form>
-    </Dialog>
+        <form.AppField name="code">
+          {(field) => (
+            <field.TextField label={t("join.codeLabel")} autoCapitalize="off" autoComplete="off" />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

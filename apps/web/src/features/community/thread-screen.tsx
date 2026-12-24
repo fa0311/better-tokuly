@@ -24,6 +24,12 @@ import {
   upsertReply,
 } from "@tokuly/core/community";
 import {
+  communityTitleRule,
+  replyBodyRule,
+  threadBodyRule,
+  threadTagsRule,
+} from "@tokuly/core/community/rules";
+import {
   ArrowDownUp,
   Bell,
   BellOff,
@@ -46,8 +52,8 @@ import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -61,7 +67,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS, useChannels, useReplies, useThread } from "./api";
-import { PostTextArea, ReplyComposer } from "./composer";
+import { PostTextArea, ReplyComposer, THREAD_FIELDS } from "./composer";
 import { useCurrentCommunity } from "./context";
 import { ContentHistoryDialog, ReasonDialog, RevealAuthorDialog } from "./mod-dialogs";
 import { Notice, PostAuthor, PostBody, PostImages, TagList } from "./parts";
@@ -389,7 +395,6 @@ function ThreadActions({
       toast(t("thread.deleted"));
       void navigate({ to: "/g/$handle", params: { handle: c.handle } });
     },
-    onError,
   });
 
   const entries: Record<ThreadAction, Omit<MenuAction, "label"> & { label?: string }> = {
@@ -446,7 +451,7 @@ function ThreadActions({
           confirmLabel={t("delete")}
           danger
           loading={remove.isPending}
-          onConfirm={() => remove.mutate("")}
+          onConfirm={() => remove.mutate("", { onError })}
         />
       ) : (
         <ReasonDialog
@@ -456,8 +461,7 @@ function ThreadActions({
           description={t("thread.deleteOtherBody")}
           confirmLabel={t("delete")}
           required
-          loading={remove.isPending}
-          onConfirm={(reason) => remove.mutate(reason)}
+          onConfirm={(reason) => remove.mutateAsync(reason)}
         />
       )}
       <ConfirmDialog
@@ -485,57 +489,69 @@ function EditThreadDialog({ thread, onClose }: { thread: community.Thread; onClo
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const [before] = useState(() => threadEditOf(thread));
-  const [{ title, body, tags }, setTyped] = useState(before);
-  const type = (typed: Partial<typeof before>) => setTyped((now) => ({ ...now, ...typed }));
-  const save = useMutation({
-    mutationFn: (changes: NonNullable<ReturnType<typeof threadChanges>>) =>
-      boardClient().updateThread({ threadId: thread.id, ...changes }),
-    onSuccess: ({ thread: next }) => {
-      if (next) storeThread(queryClient, next);
-      toast.success(t("saved"));
-      onClose();
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
-  });
-  const submit = () => {
-    const changes = threadChanges(before, { title, body, tags });
-    if (changes) save.mutate(changes);
-    else onClose();
-  };
-  return (
-    <Dialog
-      open
-      onOpenChange={(next) => !next && onClose()}
-      title={t("thread.editTitle")}
-      description={t("thread.editHint")}
-      footer={
-        <Button loading={save.isPending} disabled={!title.trim()} onClick={submit}>
-          {t("save")}
-        </Button>
+  const form = useAppForm({
+    defaultValues: before,
+    onSubmit: async ({ value, formApi }) => {
+      const changes = threadChanges(before, value);
+      if (!changes) return onClose();
+      try {
+        const { thread: next } = await boardClient().updateThread({
+          threadId: thread.id,
+          ...changes,
+        });
+        if (next) storeThread(queryClient, next);
+        toast.success(t("saved"));
+        onClose();
+      } catch (error) {
+        showRefusal(formApi, error, THREAD_FIELDS, NS);
       }
-    >
-      <div className="flex flex-col gap-4">
-        <TextField
-          label={t("compose.title")}
-          value={title}
-          maxLength={THREAD_TITLE_LENGTH}
-          onChange={(event) => type({ title: event.target.value })}
-        />
-        <PostTextArea
-          label={t("compose.body")}
-          value={body}
-          onChange={(next) => type({ body: next })}
-          maxLength={THREAD_BODY_LENGTH}
-          rows={6}
-        />
-        <TextField
-          label={t("compose.tags")}
-          hint={t("compose.tagsHint")}
-          value={tags}
-          onChange={(event) => type({ tags: event.target.value })}
-        />
-      </div>
-    </Dialog>
+    },
+  });
+  return (
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(next) => !next && onClose()}
+        title={t("thread.editTitle")}
+        description={t("thread.editHint")}
+        submitLabel={t("save")}
+        cancelLabel={false}
+      >
+        <form.AppField name="title" validators={{ onChange: communityTitleRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="community"
+              label={t("compose.title")}
+              maxLength={THREAD_TITLE_LENGTH}
+            />
+          )}
+        </form.AppField>
+
+        <form.AppField name="body" validators={{ onChange: threadBodyRule }}>
+          {(field) => (
+            <div>
+              <PostTextArea
+                label={t("compose.body")}
+                value={field.state.value}
+                onChange={field.handleChange}
+                maxLength={THREAD_BODY_LENGTH}
+                rows={6}
+              />
+              <field.Errors namespace={NS} />
+            </div>
+          )}
+        </form.AppField>
+        <form.AppField name="tags" validators={{ onChange: threadTagsRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="community"
+              label={t("compose.tags")}
+              hint={t("compose.tagsHint")}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 
@@ -557,7 +573,7 @@ function ReplyItem({
 }) {
   const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [revealing, setRevealing] = useState(false);
   const [history, setHistory] = useState(false);
@@ -575,14 +591,6 @@ function ReplyItem({
     report: !viewer?.mine,
   });
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
-  const save = useMutation({
-    mutationFn: (body: string) => boardClient().updateReply({ replyId: reply.id, body }),
-    onSuccess: ({ reply: next }) => {
-      if (next) upsertReply(queryClient, next);
-      setEditing(null);
-    },
-    onError,
-  });
   const remove = useMutation({
     mutationFn: (reason: string) => boardClient().deleteReply({ replyId: reply.id, reason }),
     onSuccess: () => {
@@ -590,11 +598,10 @@ function ReplyItem({
       dropReply(queryClient, reply);
       toast(t("reply.deleted"));
     },
-    onError,
   });
 
   const entries: Record<ReplyAction, MenuAction> = {
-    edit: { label: t("edit"), icon: <Pencil />, onSelect: () => setEditing(reply.body) },
+    edit: { label: t("edit"), icon: <Pencil />, onSelect: () => setEditing(true) },
     history: { label: t("history.action"), icon: <History />, onSelect: () => setHistory(true) },
     reveal: { label: t("reveal.action"), icon: <Eye />, onSelect: () => setRevealing(true) },
     delete: {
@@ -683,24 +690,8 @@ function ReplyItem({
           </p>
         </div>
       )}
-      {editing !== null ? (
-        <div className="mt-2 flex flex-col gap-2">
-          <PostTextArea
-            label={t("reply.editLabel")}
-            value={editing}
-            onChange={setEditing}
-            maxLength={REPLY_BODY_LENGTH}
-            rows={3}
-          />
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setEditing(null)}>
-              {t("cancel")}
-            </Button>
-            <Button size="sm" loading={save.isPending} onClick={() => save.mutate(editing.trim())}>
-              {t("save")}
-            </Button>
-          </div>
-        </div>
+      {editing ? (
+        <EditReplyForm reply={reply} onClose={() => setEditing(false)} />
       ) : (
         <PostBody body={reply.body} mentions={reply.mentions} className="mt-2" />
       )}
@@ -742,7 +733,7 @@ function ReplyItem({
           confirmLabel={t("delete")}
           danger
           loading={remove.isPending}
-          onConfirm={() => remove.mutate("")}
+          onConfirm={() => remove.mutate("", { onError })}
         />
       ) : (
         <ReasonDialog
@@ -752,8 +743,7 @@ function ReplyItem({
           description={t("thread.deleteOtherBody")}
           confirmLabel={t("delete")}
           required
-          loading={remove.isPending}
-          onConfirm={(reason) => remove.mutate(reason)}
+          onConfirm={(reason) => remove.mutateAsync(reason)}
         />
       )}
       <RevealAuthorDialog
@@ -765,5 +755,55 @@ function ReplyItem({
         onClose={() => setHistory(false)}
       />
     </article>
+  );
+}
+
+/** A reply being edited in its place. */
+function EditReplyForm({ reply, onClose }: { reply: community.Reply; onClose(): void }) {
+  const { t } = useTranslation(NS);
+  const queryClient = useQueryClient();
+  // What was there when it was opened: an edit from elsewhere does not change what is typed.
+  const [defaultValues] = useState({ body: reply.body });
+  const form = useAppForm({
+    defaultValues,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const { reply: next } = await boardClient().updateReply({
+          replyId: reply.id,
+          body: value.body.trim(),
+        });
+        if (next) upsertReply(queryClient, next);
+        onClose();
+      } catch (error) {
+        showRefusal(formApi, error, { BODY_TOO_LONG: "body", REPLY_EMPTY: "body" }, NS);
+      }
+    },
+  });
+  return (
+    <form.AppForm>
+      <form.Form className="mt-2 flex flex-col gap-2">
+        <form.AppField name="body" validators={{ onChange: replyBodyRule }}>
+          {(field) => (
+            <div>
+              <PostTextArea
+                label={t("reply.editLabel")}
+                value={field.state.value}
+                onChange={field.handleChange}
+                maxLength={REPLY_BODY_LENGTH}
+                rows={3}
+                onSubmit={() => void form.handleSubmit()}
+              />
+              <field.Errors namespace={NS} />
+            </div>
+          )}
+        </form.AppField>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            {t("cancel")}
+          </Button>
+          <form.SubmitButton size="sm">{t("save")}</form.SubmitButton>
+        </div>
+      </form.Form>
+    </form.AppForm>
   );
 }

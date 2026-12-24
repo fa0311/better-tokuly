@@ -47,7 +47,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { communityClient, moderationClient, NS, useMembers } from "./api";
 import { ReasonDialog } from "./mod-dialogs";
-import { RoleChip, useDurationLabel, useWhen } from "./parts";
+import { RoleChip, useWhen } from "./parts";
 
 const R = community.MemberRole;
 
@@ -117,14 +117,12 @@ function MemberRow({
 }) {
   const { t } = useTranslation(NS);
   const when = useWhen();
-  const durationLabel = useDurationLabel();
   const me = useMe();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const user = member.user;
   const userId = user?.id ?? "";
   const [dialog, setDialog] = useState<"remove" | "ban" | "timeout" | "transfer" | null>(null);
-  const [seconds, setSeconds] = useState<number>(TIMEOUT_DEFAULT);
   const timeoutMs = memberTimeoutMs(member, Date.now());
   const timedOut = timeoutMs > 0;
 
@@ -158,10 +156,9 @@ function MemberRow({
       drop();
       toast(t("members.removeDone", { name: nameOf({ user }) }));
     },
-    onError,
   });
   const ban = useMutation({
-    mutationFn: (reason: string) =>
+    mutationFn: ({ reason, seconds }: { reason: string; seconds: number }) =>
       moderationClient().banMember({
         communityId: c.id,
         userId,
@@ -173,10 +170,9 @@ function MemberRow({
       void queryClient.invalidateQueries({ queryKey: communityKeys.bans(c.id) });
       toast(t("members.banDone", { name: nameOf({ user }) }));
     },
-    onError,
   });
   const timeout = useMutation({
-    mutationFn: (reason: string) =>
+    mutationFn: ({ reason, seconds }: { reason: string; seconds: number }) =>
       moderationClient().timeoutMember({
         communityId: c.id,
         userId,
@@ -187,7 +183,6 @@ function MemberRow({
       store(next);
       toast(t("members.timeoutDone", { name: nameOf({ user }) }));
     },
-    onError,
   });
   const clearTimeout = useMutation({
     mutationFn: () => moderationClient().clearTimeout({ communityId: c.id, userId }),
@@ -245,10 +240,7 @@ function MemberRow({
         return {
           label: t("members.timeout"),
           icon: <Clock />,
-          onSelect: () => {
-            setSeconds(TIMEOUT_DEFAULT);
-            setDialog("timeout");
-          },
+          onSelect: () => setDialog("timeout"),
         };
       case "remove":
         return {
@@ -262,10 +254,7 @@ function MemberRow({
           label: t("members.ban"),
           icon: <Ban />,
           danger: true,
-          onSelect: () => {
-            setSeconds(BAN_DEFAULT);
-            setDialog("ban");
-          },
+          onSelect: () => setDialog("ban"),
         };
     }
   };
@@ -312,8 +301,7 @@ function MemberRow({
         title={t("members.removeTitle", { name })}
         description={t("members.removeBody")}
         confirmLabel={t("members.remove")}
-        loading={remove.isPending}
-        onConfirm={(reason) => remove.mutate(reason)}
+        onConfirm={(reason) => remove.mutateAsync(reason)}
       />
       <ReasonDialog
         open={dialog === "ban"}
@@ -322,19 +310,9 @@ function MemberRow({
         description={t("members.banBody")}
         confirmLabel={t("members.ban")}
         required
-        loading={ban.isPending}
-        onConfirm={(reason) => ban.mutate(reason)}
-      >
-        <SelectField
-          label={t("members.length")}
-          value={String(seconds)}
-          onChange={(next) => setSeconds(Number(next))}
-          options={BAN_LENGTHS.map((value) => ({
-            value: String(value),
-            label: durationLabel(value),
-          }))}
-        />
-      </ReasonDialog>
+        lengths={{ offered: BAN_LENGTHS, initial: BAN_DEFAULT }}
+        onConfirm={(reason, seconds) => ban.mutateAsync({ reason, seconds })}
+      />
       <ReasonDialog
         open={dialog === "timeout"}
         onOpenChange={(open) => !open && setDialog(null)}
@@ -342,16 +320,9 @@ function MemberRow({
         description={t("members.timeoutBody")}
         confirmLabel={t("members.timeout")}
         danger={false}
-        loading={timeout.isPending}
-        onConfirm={(reason) => timeout.mutate(reason)}
-      >
-        <SelectField
-          label={t("members.length")}
-          value={String(seconds)}
-          onChange={(next) => setSeconds(Number(next))}
-          options={TIMEOUTS.map((value) => ({ value: String(value), label: durationLabel(value) }))}
-        />
-      </ReasonDialog>
+        lengths={{ offered: TIMEOUTS, initial: TIMEOUT_DEFAULT }}
+        onConfirm={(reason, seconds) => timeout.mutateAsync({ reason, seconds })}
+      />
       <ConfirmDialog
         open={dialog === "transfer"}
         onOpenChange={(open) => !open && setDialog(null)}

@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import {
@@ -7,11 +8,11 @@ import {
   offeredWith,
   SLOW_MODES,
 } from "@tokuly/core/community";
+import { communityMutedWordRule } from "@tokuly/core/community/rules";
 import { X } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
@@ -28,23 +29,22 @@ export function SafetySection({ community: c }: { community: community.Community
   const queryClient = useQueryClient();
   const safety = useSafetySettings(c.id);
   const channels = useChannels(c.id);
-  const [word, setWord] = useState("");
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
+  const stored = ({ settings }: { settings?: community.SafetySettings }) => {
+    queryClient.setQueryData(communityKeys.safety(c.id), settings);
+    toast.success(t("saved"));
+  };
   const update = useMutation({
     mutationFn: (
-      change: { add: string } | { remove: string } | { autoHideReports: number },
+      change: { remove: string } | { autoHideReports: number },
     ): Promise<{ settings?: community.SafetySettings }> => {
       const moderation = moderationClient();
-      if ("add" in change) return moderation.addMutedWord({ communityId: c.id, word: change.add });
       if ("remove" in change)
         return moderation.removeMutedWord({ communityId: c.id, word: change.remove });
       return moderation.updateSafetySettings({ communityId: c.id, ...change });
     },
-    onSuccess: ({ settings }) => {
-      queryClient.setQueryData(communityKeys.safety(c.id), settings);
-      toast.success(t("saved"));
-    },
+    onSuccess: stored,
     onError,
   });
   const slow = useMutation({
@@ -66,40 +66,11 @@ export function SafetySection({ community: c }: { community: community.Community
   if (safety.isLoadingError)
     return <LoadFailed error={safety.error} retry={() => void safety.refetch()} namespace={NS} />;
   const words = safety.data?.mutedWords ?? [];
-  const add = () => {
-    const next = word.trim();
-    // Also a word this list shows: another moderator may have removed it since.
-    if (!next || update.isPending) return;
-    // Kept until it is stored: a word refused can be mended, one typed meanwhile stays.
-    update.mutate(
-      { add: next },
-      { onSuccess: () => setWord((typed) => (typed.trim() === next ? "" : typed)) },
-    );
-  };
   return (
     <div>
       <SectionTitle>{t("manage.safety.words")}</SectionTitle>
       <p className="px-1 text-sm text-ink-soft">{t("manage.safety.wordsHint")}</p>
-      <form
-        method="post"
-        className="mt-2 flex items-start gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          add();
-        }}
-      >
-        <TextField
-          className="min-w-0 flex-1"
-          aria-label={t("manage.safety.word")}
-          placeholder={t("manage.safety.word")}
-          value={word}
-          maxLength={MUTED_WORD_LENGTH}
-          onChange={(event) => setWord(event.target.value)}
-        />
-        <Button type="submit" className="mt-0.5" disabled={!word.trim() || update.isPending}>
-          {t("manage.safety.addWord")}
-        </Button>
-      </form>
+      <AddMutedWord communityId={c.id} onAdded={stored} />
       {words.length === 0 ? (
         <p className="mt-2 px-1 text-sm text-ink-faint">{t("manage.safety.noWords")}</p>
       ) : (
@@ -163,5 +134,54 @@ export function SafetySection({ community: c }: { community: community.Community
       </div>
       <Notice className="mt-3">{t("manage.safety.slowStaff")}</Notice>
     </div>
+  );
+}
+
+/** One more muted word: also one the list shows, another moderator may have removed it since. */
+function AddMutedWord({
+  communityId,
+  onAdded,
+}: {
+  communityId: string;
+  onAdded(response: { settings?: community.SafetySettings }): void;
+}) {
+  const { t } = useTranslation(NS);
+  const form = useAppForm({
+    defaultValues: { word: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        onAdded(await moderationClient().addMutedWord({ communityId, word: value.word.trim() }));
+        // A word typed meanwhile stays.
+        if (formApi.state.values.word === value.word) formApi.reset();
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { MUTED_WORD_INVALID: "word", TOO_MANY_MUTED_WORDS: "word" },
+          NS,
+        );
+      }
+    },
+  });
+  const empty = useStore(form.store, (state) => !state.values.word.trim());
+  return (
+    <form.AppForm>
+      <form.Form className="mt-2">
+        <FieldRow>
+          <form.AppField name="word" validators={{ onChange: communityMutedWordRule }}>
+            {(field) => (
+              <field.TextField
+                className="min-w-0 flex-1"
+                namespace="community"
+                aria-label={t("manage.safety.word")}
+                placeholder={t("manage.safety.word")}
+                maxLength={MUTED_WORD_LENGTH}
+              />
+            )}
+          </form.AppField>
+          <form.SubmitButton disabled={empty}>{t("manage.safety.addWord")}</form.SubmitButton>
+        </FieldRow>
+      </form.Form>
+    </form.AppForm>
   );
 }

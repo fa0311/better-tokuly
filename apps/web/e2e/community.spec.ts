@@ -281,8 +281,13 @@ test("an anonymous channel never names the author; an uninvolved moderator can l
   await staff.getByRole("button", { name: "スレッドのメニュー" }).click();
   await staff.getByRole("menuitem", { name: "投稿者を確認する" }).click();
   const lookup = staff.getByRole("dialog");
-  await expect(lookup.getByRole("button", { name: "記録して確認する" })).toBeDisabled();
-  await lookup.getByLabel("確認する理由（必須）").fill("通報の対応のため");
+  // Without a reason nothing is looked up: the field is marked and takes the focus.
+  const reason = lookup.getByLabel("確認する理由（必須）");
+  await lookup.getByRole("button", { name: "記録して確認する" }).click();
+  await expect(reason).toBeFocused();
+  await expect(reason).toHaveAttribute("aria-invalid", "true");
+  await expect(lookup.getByText(`@${author.handle}`)).toBeHidden();
+  await reason.fill("通報の対応のため");
   await lookup.getByRole("button", { name: "記録して確認する" }).click();
   await expect(lookup.getByText(`@${author.handle}`)).toBeVisible();
   // The footer's button (the dialog's own close control has the same name).

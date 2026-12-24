@@ -6,14 +6,16 @@ import {
   channelChanges,
   communityKeys,
 } from "@tokuly/core/community";
+import { channelDescriptionRule, channelNameRule } from "@tokuly/core/community/rules";
 import { GripVertical, Lock, Pencil, Plus, Trash2, VenetianMask } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
@@ -170,96 +172,136 @@ function ChannelDialog({
 }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [name, setName] = useState(channel?.name ?? "");
-  const [description, setDescription] = useState(channel?.description ?? "");
-  const [emoji, setEmoji] = useState(channel?.emoji ?? "💬");
-  const [staffOnly, setStaffOnly] = useState(channel?.posting === MODERATORS);
-  const [anonymous, setAnonymous] = useState(channel?.anonymous ?? false);
   // Anonymous mode is fixed once a channel has threads.
   const modeLocked = Boolean(channel && channel.threadCount > 0);
-  const save = useMutation({
-    mutationFn: async (): Promise<unknown> => {
+  const form = useAppForm({
+    defaultValues: {
+      name: channel?.name ?? "",
+      description: channel?.description ?? "",
+      emoji: channel?.emoji ?? "💬",
+      staffOnly: channel?.posting === MODERATORS,
+      anonymous: channel?.anonymous ?? false,
+    },
+    onSubmit: async ({ value, formApi }) => {
       const fields = {
-        name: name.trim(),
-        description: description.trim(),
-        emoji,
-        posting: staffOnly ? MODERATORS : community.PostingPolicy.EVERYONE,
-        anonymous,
+        name: value.name.trim(),
+        description: value.description.trim(),
+        emoji: value.emoji,
+        posting: value.staffOnly ? MODERATORS : community.PostingPolicy.EVERYONE,
+        anonymous: value.anonymous,
       };
-      return channel
-        ? boardClient().updateChannel({
+      try {
+        if (channel)
+          await boardClient().updateChannel({
             channelId: channel.id,
             ...channelChanges(channel, fields),
-          })
-        : boardClient().createChannel({ communityId, ...fields });
+          });
+        else await boardClient().createChannel({ communityId, ...fields });
+        void queryClient.invalidateQueries({ queryKey: communityKeys.channels(communityId) });
+        toast.success(channel ? t("saved") : t("manage.channels.added"));
+        onClose();
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { CHANNEL_NAME_INVALID: "name", DESCRIPTION_TOO_LONG: "description" },
+          NS,
+        );
+      }
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: communityKeys.channels(communityId) });
-      toast.success(channel ? t("saved") : t("manage.channels.added"));
-      onClose();
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={channel ? t("manage.channels.editTitle") : t("manage.channels.add")}
-      footer={
-        <Button loading={save.isPending} disabled={!name.trim()} onClick={() => save.mutate()}>
-          {channel ? t("save") : t("manage.channels.addAction")}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <div className="flex items-end gap-2">
-          <EmojiPicker
-            unicodeOnly
-            side="bottom"
-            onPick={setEmoji}
-            trigger={
-              <button
-                type="button"
-                aria-label={t("manage.channels.emoji")}
-                className="grid size-12 shrink-0 place-items-center rounded-control border-2 border-line bg-surface text-2xl"
-              >
-                {emoji || "＋"}
-              </button>
-            }
-          />
-          <TextField
-            className="min-w-0 flex-1"
-            label={t("manage.channels.name")}
-            value={name}
-            maxLength={CHANNEL_NAME_LENGTH}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
-        <TextField
-          label={t("manage.channels.description")}
-          value={description}
-          maxLength={CHANNEL_DESCRIPTION_LENGTH}
-          onChange={(event) => setDescription(event.target.value)}
-        />
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={channel ? t("manage.channels.editTitle") : t("manage.channels.add")}
+        submitLabel={channel ? t("save") : t("manage.channels.addAction")}
+        cancelLabel={false}
+      >
+        <FieldRow>
+          <form.AppField name="emoji">
+            {(field) => (
+              <field.Control>
+                {(value: string, change) => (
+                  <EmojiPicker
+                    unicodeOnly
+                    side="bottom"
+                    onPick={change}
+                    trigger={
+                      <button
+                        type="button"
+                        aria-label={t("manage.channels.emoji")}
+                        className="grid size-12 shrink-0 place-items-center rounded-control border-2 border-line bg-surface text-2xl"
+                      >
+                        {value || "＋"}
+                      </button>
+                    }
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+          <form.AppField name="name" validators={{ onChange: channelNameRule }}>
+            {(field) => (
+              <field.TextField
+                className="min-w-0 flex-1"
+                namespace="community"
+                label={t("manage.channels.name")}
+                maxLength={CHANNEL_NAME_LENGTH}
+              />
+            )}
+          </form.AppField>
+        </FieldRow>
+        <form.AppField name="description" validators={{ onChange: channelDescriptionRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="community"
+              label={t("manage.channels.description")}
+              maxLength={CHANNEL_DESCRIPTION_LENGTH}
+            />
+          )}
+        </form.AppField>
+
         <div className="rounded-2xl bg-surface-2 p-1">
-          <SwitchRow
-            label={t("manage.channels.staffOnly")}
-            hint={t("manage.channels.staffOnlyHint")}
-            checked={staffOnly}
-            onChange={setStaffOnly}
-          />
-          <SwitchRow
-            label={t("manage.channels.anonymous")}
-            hint={
-              modeLocked ? t("manage.channels.anonymousLocked") : t("manage.channels.anonymousHint")
-            }
-            checked={anonymous}
-            disabled={modeLocked}
-            onChange={setAnonymous}
-          />
+          <form.AppField name="staffOnly">
+            {(field) => (
+              <field.Control>
+                {(value: boolean, change) => (
+                  <SwitchRow
+                    label={t("manage.channels.staffOnly")}
+                    hint={t("manage.channels.staffOnlyHint")}
+                    checked={value}
+                    onChange={change}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+          <form.AppField name="anonymous">
+            {(field) => (
+              <field.Control>
+                {(value: boolean, change) => (
+                  <SwitchRow
+                    label={t("manage.channels.anonymous")}
+                    hint={
+                      modeLocked
+                        ? t("manage.channels.anonymousLocked")
+                        : t("manage.channels.anonymousHint")
+                    }
+                    checked={value}
+                    disabled={modeLocked}
+                    onChange={change}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
         </div>
-        {anonymous && <Notice>{t("anonymous.staffNote")}</Notice>}
-      </div>
-    </Dialog>
+        <form.Subscribe selector={(state) => state.values.anonymous}>
+          {(anonymous) => anonymous && <Notice>{t("anonymous.staffNote")}</Notice>}
+        </form.Subscribe>
+      </FormDialog>
+    </form.AppForm>
   );
 }

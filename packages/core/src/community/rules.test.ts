@@ -1,14 +1,24 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
+  checkInCodeRule,
   cleanLine,
   communityDescriptionRule,
+  communityMutedWordRule,
   communityNameRule,
   communityTagsRule,
+  communityTitleRule,
+  eventCapacityRule,
+  eventTimesProblem,
+  eventUrlRule,
+  joinAnswerRule,
   joinQuestionRule,
   ruleBodyRule,
   ruleTitleRule,
+  staffReasonRule,
   tagsOf,
+  threadPollRule,
+  threadTagsRule,
 } from "./rules";
 
 /** The reason a rule refuses `value` with, or undefined when it takes it. */
@@ -54,5 +64,53 @@ describe("the community rules", () => {
     expect(reason(ruleBodyRule, "あ".repeat(501))).toBe("RULE_INVALID");
     expect(reason(joinQuestionRule, "テニス歴は？")).toBeUndefined();
     expect(reason(joinQuestionRule, " ")).toBe("QUESTION_INVALID");
+  });
+});
+
+describe("the rules of threads, events and the staff's pages", () => {
+  it("want a title, all the answers, and a reason where one is asked for", () => {
+    expect(reason(communityTitleRule, " ")).toBe("TITLE_INVALID");
+    expect(reason(communityTitleRule, "あ".repeat(101))).toBe("TITLE_INVALID");
+    expect(reason(joinAnswerRule, " ")).toBe("ANSWERS_REQUIRED");
+    expect(reason(joinAnswerRule, "あ".repeat(501))).toBe("ANSWER_TOO_LONG");
+    expect(reason(staffReasonRule(false), "")).toBeUndefined();
+    expect(reason(staffReasonRule(true), " ")).toBe("REASON_REQUIRED");
+    expect(reason(staffReasonRule(true), "あ".repeat(301))).toBe("REASON_TOO_LONG");
+    expect(reason(communityMutedWordRule, "あ".repeat(41))).toBe("MUTED_WORD_INVALID");
+  });
+
+  it("take five tags on a thread", () => {
+    expect(reason(threadTagsRule, "#a #b #c #d #e")).toBeUndefined();
+    expect(reason(threadTagsRule, "#a #b #c #d #e #f")).toBe("TOO_MANY_TAGS");
+    expect(reason(threadTagsRule, "#a!")).toBe("TAG_INVALID");
+  });
+
+  it("take no poll, or one of two different options", () => {
+    const poll = { options: ["はい", "いいえ"], multiple: false, hours: 0 };
+    expect(reason(threadPollRule, undefined)).toBeUndefined();
+    expect(reason(threadPollRule, poll)).toBeUndefined();
+    expect(reason(threadPollRule, { ...poll, options: ["はい", " はい"] })).toBe("POLL_INVALID");
+  });
+
+  it("say which end of an event's times is wrong", () => {
+    const at = (date: string, time: string, endDate = "", endTime = "") =>
+      eventTimesProblem({ date, time, endDate, endTime }, "Asia/Tokyo");
+    expect(at("2026-05-01", "18:00")).toBeUndefined();
+    expect(at("", "18:00")).toBe("start");
+    expect(at("2026-05-01", "")).toBe("start");
+    expect(at("2026-05-01", "18:00", "2026-05-01", "20:00")).toBeUndefined();
+    expect(at("2026-05-01", "18:00", "2026-05-01", "18:00")).toBe("end");
+    expect(at("2026-05-01", "18:00", "2026-05-01")).toBe("end");
+    expect(at("2026-05-01", "18:00", "2026-06-02", "18:00")).toBe("end");
+  });
+
+  it("check where an online event is, how many may come, and the door's code", () => {
+    expect(reason(eventUrlRule, "")).toBeUndefined();
+    expect(reason(eventUrlRule, "https://example.com/room")).toBeUndefined();
+    expect(reason(eventUrlRule, "example.com")).toBe("URL_INVALID");
+    expect(reason(eventCapacityRule, "")).toBeUndefined();
+    expect(reason(eventCapacityRule, "100001")).toBe("CAPACITY_INVALID");
+    expect(reason(checkInCodeRule, "123456")).toBeUndefined();
+    expect(reason(checkInCodeRule, "12345")).toBe("CODE_INVALID");
   });
 });
