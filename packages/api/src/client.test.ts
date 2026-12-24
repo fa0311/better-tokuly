@@ -1,6 +1,6 @@
 import { create, toBinary } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "./client.js";
 import { AuthResponseSchema } from "./gen/tokuly/identity/v1/identity_pb.js";
 import { MediaService } from "./gen/tokuly/media/v1/media_pb.js";
@@ -56,5 +56,34 @@ describe("a stream refused for its token", () => {
     await expect(watch()).rejects.toMatchObject({ rawMessage: "sign in again" });
     await watch();
     expect(sent).toEqual(["RefreshToken", "WatchAsset at-1", "RefreshToken", "WatchAsset at-2"]);
+  });
+});
+
+describe("a call that needs a refresh nobody answers", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("is not sent, fails as without a network, and the refresh's request ends later", async () => {
+    vi.useFakeTimers();
+    const sent: { path: string; signal?: AbortSignal | null }[] = [];
+    const fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({ path: new URL(String(input)).pathname, signal: init?.signal });
+      // A connection that is neither answered nor refused, under a fetch that ignores its signal.
+      return new Promise<Response>(() => {});
+    }) as typeof globalThis.fetch;
+    const api = createApi({ baseUrl: "https://tokuly.test", client: "web", fetch });
+    const call = expect(api.service(MediaService).getAsset({ assetId: "a" })).rejects.toMatchObject(
+      {
+        cause: expect.any(TypeError),
+      },
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    await call;
+    expect(sent.map(({ path }) => path)).toEqual(["/tokuly.identity.v1.AuthService/RefreshToken"]);
+    // The answer holds the next token, so it is waited for longer than the call.
+    expect(sent[0]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sent[0]?.signal?.aborted).toBe(true);
   });
 });

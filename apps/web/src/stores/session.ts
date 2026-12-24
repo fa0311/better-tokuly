@@ -108,7 +108,10 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
     const previous = useSessionStore.getState().state;
     useSessionStore.setState({ state });
     if (state.status === "signedIn") window.localStorage.setItem(SESSION_HINT_KEY, "1");
-    else if (state.status === "signedOut") window.localStorage.removeItem(SESSION_HINT_KEY);
+    // A server that could not be asked did not end the session: the cookie is still there, and
+    // the next load asks again.
+    else if (state.status === "signedOut" && !state.resumable)
+      window.localStorage.removeItem(SESSION_HINT_KEY);
     // Only an account that was signed in leaves: an offline start, signed out with its session
     // kept, keeps its drafts.
     if (previous.status === "signedIn" && state.status === "signedOut")

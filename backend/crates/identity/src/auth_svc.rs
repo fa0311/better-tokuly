@@ -13,7 +13,7 @@ use crate::{
     Identity,
     access_blocks::{Admitted, Attempt},
     session_source::AccountChanged,
-    sessions::{Issued, REFRESH_COOKIE, cookie_value},
+    sessions::{Issued, REFRESH_COOKIE, cookie_value, ends_the_session},
     users::{self, UserRow},
 };
 
@@ -557,8 +557,9 @@ impl AuthService for Identity {
         match self.refresh_session(&presented, &meta).await {
             Ok((issued, user)) => Ok(self.auth_response(issued, &user, &meta).await?),
             Err(e) => {
+                let ended = ends_the_session(e.code);
                 let mut err = connectrpc::ConnectError::from(e);
-                if meta.is_web {
+                if meta.is_web && ended {
                     // Drop a dead cookie so the client stops presenting it.
                     if let Ok(value) = http::HeaderValue::from_str(&self.clear_refresh_cookie()) {
                         err.response_headers_mut().insert("set-cookie", value);

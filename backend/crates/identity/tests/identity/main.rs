@@ -9,6 +9,7 @@ mod handoff;
 mod identity;
 mod minors;
 mod profile_extras;
+mod refresh;
 mod registration;
 mod secret_rotation;
 mod verified_email;

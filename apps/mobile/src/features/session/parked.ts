@@ -30,8 +30,11 @@ export function asParked<T>(
     if (!(await parkedTokens())[sessionId]) return null;
     const account = apiWith(parkedTokenStore(sessionId));
     // A refresh, not a restore: that would wait out a rate limit, holding up the device's tokens.
-    if (!(await account.session.refresh()))
+    if (!(await account.session.refresh())) {
+      // A late answer still changes the device's tokens: the queue waits for it.
+      await account.session.settled();
       throw new Error("the parked session could not be resumed");
+    }
     return work(account);
   });
 }
