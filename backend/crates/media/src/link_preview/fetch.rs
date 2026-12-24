@@ -5,7 +5,7 @@
 //! [`MAX_BODY_BYTES`] of downloaded (decompressed) body and
 //! [`MAX_REDIRECTS`] redirect hops. Redirects are followed by hand so that
 //! every hop passes the SSRF checks of `tokuly_core::egress`.
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use reqwest::{StatusCode, header};
 use tokio::time::Instant;
@@ -38,7 +38,11 @@ pub enum FetchError {
     /// The URL, a redirect target or a resolved address is off limits.
     Refused(Refusal),
     /// The server answered, but not with a usable document.
-    Status(StatusCode),
+    Status {
+        status: StatusCode,
+        /// How long it asks to be left alone (`Retry-After`, RFC 9110 section 10.2.3).
+        retry_after: Option<Duration>,
+    },
     TooManyRedirects,
     Timeout,
     /// Connection, TLS or protocol failure (also: a host name that resolves
@@ -46,11 +50,43 @@ pub enum FetchError {
     Network(String),
 }
 
+impl FetchError {
+    fn status(response: &reqwest::Response) -> Self {
+        Self::Status { status: response.status(), retry_after: retry_after(response.headers(), SystemTime::now()) }
+    }
+
+    /// Whether the same request may get an answer a little later: the site
+    /// was not reached, is in trouble or asks to wait. Otherwise this is what
+    /// it says of the page, or a refusal of ours, and both stand.
+    pub fn may_pass(&self) -> bool {
+        match self {
+            Self::Timeout | Self::Network(_) => true,
+            Self::Status { status, .. } => {
+                status.is_server_error()
+                    || matches!(
+                        *status,
+                        StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_EARLY | StatusCode::TOO_MANY_REQUESTS
+                    )
+            }
+            Self::Refused(_) | Self::TooManyRedirects => false,
+        }
+    }
+}
+
+/// The wait a `Retry-After` header names, in seconds or as a date.
+fn retry_after(headers: &header::HeaderMap, now: SystemTime) -> Option<Duration> {
+    let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?.trim();
+    match value.parse() {
+        Ok(seconds) => Some(Duration::from_secs(seconds)),
+        Err(_) => httpdate::parse_http_date(value).ok()?.duration_since(now).ok(),
+    }
+}
+
 impl std::fmt::Display for FetchError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Refused(refusal) => write!(f, "refused: {refusal}"),
-            Self::Status(status) => write!(f, "HTTP {status}"),
+            Self::Status { status, .. } => write!(f, "HTTP {status}"),
             Self::TooManyRedirects => write!(f, "more than {MAX_REDIRECTS} redirects"),
             Self::Timeout => write!(f, "no answer in time"),
             Self::Network(detail) => write!(f, "network: {detail}"),
@@ -143,13 +179,13 @@ async fn fetch_unbounded(
         if status.is_redirection() {
             let location = response.headers().get(header::LOCATION).and_then(|value| value.to_str().ok());
             let Some(next) = location.and_then(|location| url.join(location).ok()) else {
-                return Err(FetchError::Status(status));
+                return Err(FetchError::status(&response));
             };
             url = next;
             continue;
         }
         if !status.is_success() {
-            return Err(FetchError::Status(status));
+            return Err(FetchError::status(&response));
         }
 
         let content_type = response
@@ -205,6 +241,21 @@ mod tests {
             }
         });
         (port, hits)
+    }
+
+    #[test]
+    fn a_wait_is_named_in_seconds_or_as_a_date() {
+        let now = httpdate::parse_http_date("Fri, 25 Dec 2026 00:00:00 GMT").unwrap();
+        let wait = |value: &'static str| {
+            let value = header::HeaderValue::from_static(value);
+            retry_after(&header::HeaderMap::from_iter([(header::RETRY_AFTER, value)]), now)
+        };
+        assert_eq!(wait("120"), Some(Duration::from_secs(120)));
+        assert_eq!(wait("Fri, 25 Dec 2026 01:00:00 GMT"), Some(Duration::from_secs(3600)));
+        for none in ["Thu, 24 Dec 2026 00:00:00 GMT", "-5", "soon", ""] {
+            assert_eq!(wait(none), None, "{none}");
+        }
+        assert_eq!(retry_after(&header::HeaderMap::new(), now), None);
     }
 
     /// The name of a redirect says nothing of where it leads: what counts is

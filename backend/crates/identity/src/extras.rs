@@ -933,7 +933,8 @@ impl Identity {
             emit_profile_updated(&mut tx, user_id, &changed).await?;
         }
         if links_to_check {
-            jobs::enqueue(&mut tx, CheckLinks, &LinkCheckJob { user_id }, EnqueueOptions::default()).await?;
+            jobs::enqueue(&mut tx, CheckLinks, &LinkCheckJob { user_id, again: false }, EnqueueOptions::default())
+                .await?;
         }
         tx.commit().await?;
         let birthdate = crate::users::get(core, user_id).await?.birthdate_shown;

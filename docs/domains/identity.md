@@ -1,7 +1,7 @@
 # identity — アカウント・プロフィール
 
 Crate `tokuly-identity`, migrations `0100_identity.sql`,
-`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0115_identity_one_set_of_defaults.sql`,
+`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0118_identity_link_looked_at_again_index.sql`,
 API `tokuly.identity.v1` (`AuthService`, `AccountService`, `ProfileService`).
 Depends on `core`, `proto` and `media`. Every other domain depends on it.
 
@@ -420,7 +420,14 @@ Consumed:
   queued in the transaction that changes the links or the handle, by
   `RecheckProfileLinks` and by the timer `identity.profile.recheck`, every six
   hours, for links that are due. One job per account; a run looks only at links
-  that are due, so running it twice fetches nothing twice.
+  that are due, so running it twice fetches nothing twice. A page that could not
+  be asked (no answer in time, a dropped connection, 408, 425, 429, 5xx:
+  `FetchError::may_pass` of `tokuly_media`, the same as for link previews) says
+  nothing: the mark stays, and a second job (`{ user_id, again }`) looks again
+  after 10 minutes and then after growing waits, or as long as `Retry-After`
+  asks. A page still without an answer a day after the first failure
+  (`failing_since`) loses the mark. A host that failed three times in a row is
+  left alone for ten minutes, but for the look a mark hangs on.
 - Hourly timer — erases accounts whose deletion grace period ran out (the
   プロフ帳 and its uploads included) and emits `identity.user.deleted`; removes
   dead letters about accounts erased in the last day that were buried after the

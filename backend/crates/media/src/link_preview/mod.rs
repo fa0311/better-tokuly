@@ -542,7 +542,7 @@ impl NoPreview {
     fn worth_asking_as_a_browser(&self) -> bool {
         match self {
             Self::NoMetadata | Self::Fetch(FetchError::Timeout | FetchError::Network(_)) => true,
-            Self::Fetch(FetchError::Status(status)) => {
+            Self::Fetch(FetchError::Status { status, .. }) => {
                 !matches!(*status, reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::GONE)
             }
             Self::NotAPage(_)
@@ -553,19 +553,10 @@ impl NoPreview {
 
     /// Whether the same request may get an answer a little later.
     fn may_pass(&self) -> bool {
-        use reqwest::StatusCode;
         match self {
-            Self::TooMany(_) | Self::Fetch(FetchError::Timeout | FetchError::Network(_)) => true,
-            Self::Fetch(FetchError::Status(status)) => {
-                status.is_server_error()
-                    || matches!(
-                        *status,
-                        StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_EARLY | StatusCode::TOO_MANY_REQUESTS
-                    )
-            }
-            Self::NoMetadata
-            | Self::NotAPage(_)
-            | Self::Fetch(FetchError::Refused(_) | FetchError::TooManyRedirects) => false,
+            Self::TooMany(_) => true,
+            Self::Fetch(error) => error.may_pass(),
+            Self::NoMetadata | Self::NotAPage(_) => false,
         }
     }
 }
