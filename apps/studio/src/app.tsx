@@ -7,6 +7,7 @@ import { BarChart3, Layers, LogOut, Radio, Scissors, ShieldCheck } from "lucide-
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
+import { ChatWindowProvider } from "#/features/chat/chat-window";
 import { followOwnStreams } from "#/features/chat/room";
 import { Rooms } from "#/features/chat/rooms";
 import { ClipDialog } from "#/features/clips/clip-dialog";
@@ -42,7 +43,11 @@ function OnServer() {
     ) : (
       <SignInScreen onChangeServer={() => setChangingServer(true)} />
     );
-  return <Studio name={session.me.user?.displayName ?? ""} />;
+  return (
+    <ChatWindowProvider>
+      <Studio name={session.me.user?.displayName ?? ""} />
+    </ChatWindowProvider>
+  );
 }
 
 function Studio({ name }: { name: string }) {

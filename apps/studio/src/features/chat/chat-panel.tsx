@@ -2,7 +2,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, live } from "@tokuly/api";
 import { authorName, CHAT_MAX_LENGTH, CHAT_ROLE_KEYS, chatLineRights } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
-import { Pin, PinOff, Send, Settings2, Timer, Trash2 } from "lucide-react";
+import {
+  PictureInPicture,
+  PictureInPicture2,
+  Pin,
+  PinOff,
+  Send,
+  Settings2,
+  Timer,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -11,6 +20,7 @@ import { LoadFailed } from "#/components/load-failed";
 import { api, chatClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useChatWindow } from "./chat-window";
 import { RestrictDialog } from "./restrict-dialog";
 import { addOwnMessage, useChat } from "./room";
 import { ChatSettingsDialog, useSaveChatSettings, useSlowModes } from "./settings-dialog";
@@ -31,6 +41,7 @@ export function ChatPanel({ stream }: { stream: live.Stream }) {
         <h2 className="sr-only">{t("chat.title")}</h2>
         <span className="flex-1" />
         {stream.viewer?.isOwner && stream.chat && <Rules stream={stream} chat={stream.chat} />}
+        <WindowButton streamId={streamId} />
       </header>
       {stream.pinnedMessage && <PinnedLine stream={stream} message={stream.pinnedMessage} />}
       <ChatLines stream={stream} onRestrict={setRestricting} />
@@ -43,6 +54,22 @@ export function ChatPanel({ stream }: { stream: live.Stream }) {
         onClose={() => setRestricting(null)}
       />
     </section>
+  );
+}
+
+/** Gives the chat a window of its own; pressed while it has one, and then closes it. */
+function WindowButton({ streamId }: { streamId: string }) {
+  const { t } = useTranslation("studio");
+  const chatWindow = useChatWindow();
+  const open = chatWindow.streamId === streamId;
+  return (
+    <IconButton
+      label={t(open ? "chat.closeWindow" : "chat.openWindow")}
+      aria-pressed={open}
+      onClick={() => chatWindow.toggle(streamId)}
+    >
+      {open ? <PictureInPicture /> : <PictureInPicture2 />}
+    </IconButton>
   );
 }
 

@@ -137,6 +137,9 @@ export default {
   chat: {
     unpin: "Unpin",
     unpinned: "Unpinned",
+    openWindow: "Open the chat in its own window",
+    closeWindow: "Close the chat window",
+    windowRefused: "The window could not be opened. Please try again.",
   },
   confirm: {
     yes: "Yes",
