@@ -151,9 +151,10 @@ Emitted:
 - `subject.deleted` — a short's row was deleted. A withdrawn short is
   announced only when the retention purge removes it.
 
-Consumed (durable consumer `shorts`; delivery is at least once and unordered,
-so every handler gives the same result for a duplicate, late or reordered
-event, or one about a row that is gone):
+Consumed (durable consumer `shorts`; delivery is at least once and ordered
+[per key](../develop/backend/cross-domain.md#keys-and-order), so every handler
+gives the same result for a duplicate or late event, or one about a row that is
+gone):
 
 - `media.asset.playable` / `.ready` / `.failed` — the draft playing the asset is published
   (length and poster copied in; what it plays is [asked for](media.md#pictures-are-copied-videos-are-asked-for)) or fails; a short waiting for it as its
@@ -178,8 +179,8 @@ event, or one about a row that is gone):
 - `video.channel.subscribed` / `.unsubscribed` — sets the follow copy to what
   `channels::is_subscribed` says now; a subscription soon after watching one of
   the channel's shorts credits that short.
-- `engagement.reaction.changed` — keeps likes (the latest change by event
-  time wins); a new like counts towards ranking once per account and week.
+- `engagement.reaction.changed` — keeps likes (the change committed
+  last wins); a new like counts towards ranking once per account and week.
 - `engagement.comment.published` — counts towards ranking once per commenter
   and week, never the owner.
 - `live.clip.deleted` — the short that plays the clip's media goes with it (a reported or mention-telling one is

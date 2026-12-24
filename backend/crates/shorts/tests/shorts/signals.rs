@@ -287,7 +287,7 @@ async fn likes_and_comments_follow_the_engagement_domain() {
     // The same event twice changes nothing.
     let at = chrono::Utc::now();
     let event = |liked: bool, at: chrono::DateTime<chrono::Utc>| tokuly_core::events::Event {
-        id: uuid::Uuid::now_v7(),
+        id: tokuly_testkit::event_id_at(at),
         topic: "engagement.reaction.changed".to_owned(),
         actor_id: Some(carol.id),
         occurred_at: at,
@@ -660,4 +660,25 @@ async fn visitors_and_brand_new_accounts_do_not_move_a_ranking() {
     assert_eq!((row.view_count, row.watch_samples, row.loop_count), (3, 1, 2));
     // The newcomer still gets a feed, and what they watched is remembered for them.
     assert!(viewer_state(&ctx.get(Some(&newcomer), &short.id).await.unwrap()).seen);
+}
+
+/// A like and its taking back whose transactions cross: the one that began
+/// first and committed last is what the short shows.
+#[tokio::test]
+async fn the_like_or_unlike_that_committed_last_holds() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let channel = ctx.channel(&alice, "ch").await;
+    let short = ctx.short(&alice, &channel, "いいねの順番").await;
+    let topic = "engagement.reaction.changed";
+    let key = tokuly_core::events::Key::of("subject", id(&short.id));
+    let [unlike, like] = ctx
+        .app
+        .crossing(key, (topic, reaction(&bob, &short.id, false)), (topic, reaction(&bob, &short.id, true)))
+        .await;
+    // The last time is the redrive of the older one.
+    for event in [unlike.clone(), like, unlike] {
+        ctx.shorts.handle_event(event).await.unwrap();
+    }
+    assert_eq!(liked(&ctx, &bob).await.len(), 1);
 }
