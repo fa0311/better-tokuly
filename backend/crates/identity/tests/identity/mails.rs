@@ -216,6 +216,50 @@ async fn a_link_that_was_made_void_while_its_mail_waited_is_not_sent() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_link_to_confirm_an_address_the_account_left_is_not_sent() {
+    let s = scene().await;
+    let (user, first) = s.signed_up().await;
+    let change = mailed_token(&s.app, user.id, "change", &first.replace("mail", "other")).await;
+    let request = VerifyEmailRequest { token: change, ..Default::default() };
+    s.app.call::<_, VerifyEmailResponse>(&format!("{AUTH}/VerifyEmail"), None, &request).await.unwrap();
+    s.work();
+    s.all_done().await;
+    assert!(s.server.sent_to(&first).is_empty());
+}
+
+/// The process died after it had made the link and before the job was settled.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reset_that_runs_again_leaves_the_link_that_is_out() {
+    let s = scene().await;
+    let (_, email) = s.signed_up().await;
+    s.ask_for_reset(&email).await;
+    let again: serde_json::Value = sqlx::query_scalar(
+        "SELECT j.payload::jsonb FROM graphile_worker._private_jobs j JOIN graphile_worker._private_tasks t ON t.id = j.task_id
+         WHERE t.identifier = 'identity.password_reset'",
+    )
+    .fetch_one(&s.app.core.db)
+    .await
+    .unwrap();
+    s.work();
+    s.all_done().await;
+    let reset =
+        |mails: Vec<String>| mails.into_iter().filter(|m| m.contains("reset-password?token=")).collect::<Vec<_>>();
+    let mailed = reset(s.server.sent_to(&email));
+    assert_eq!(mailed.len(), 1);
+
+    sqlx::query("SELECT enqueue_jobs('identity.password_reset', ARRAY[$1::jsonb], ARRAY[NULL]::text[], NULL, 12)")
+        .bind(again)
+        .execute(&s.app.core.db)
+        .await
+        .unwrap();
+    s.all_done().await;
+    assert_eq!(reset(s.server.sent_to(&email)).len(), 1, "no second mail");
+    let request =
+        ResetPasswordRequest { token: token(&mailed[0]), new_password: PASSWORD.into(), ..Default::default() };
+    s.app.call::<_, ResetPasswordResponse>(&format!("{AUTH}/ResetPassword"), None, &request).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn asking_about_an_address_does_the_same_whether_or_not_it_has_an_account() {
     let s = scene().await;
     let ((one, first), (two, taken)) = (s.signed_up().await, s.signed_up().await);
@@ -386,6 +430,7 @@ async fn an_undo_never_hands_out_an_address_nobody_proved() {
     request.client = ClientInfo { locale: "en".into(), ..Default::default() }.into();
     let auth: AuthResponse = app.call("tokuly.identity.v1.AuthService/SignUp", None, &request).await.unwrap();
     let squatter: uuid::Uuid = auth.me.as_option().unwrap().user.as_option().unwrap().id.parse().unwrap();
+    s.server.wait_for(&owners_address, 1).await;
     // ...then moves the account to their own and confirms it.
     let change = mailed_token(app, squatter, "change", &format!("{}@attacker.example", unique("own"))).await;
     let _: VerifyEmailResponse = app

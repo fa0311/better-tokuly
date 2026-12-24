@@ -247,7 +247,7 @@ impl Identity {
         });
 
         let identity = self.clone();
-        // Again after success: a second link, which takes the place of the first.
+        // Again after success: finds the link it made.
         self.core.jobs.serve(PasswordReset, mail::SENDING, move |job: PasswordResetJob| {
             let identity = identity.clone();
             async move { identity.offer_password_reset(job).await }
@@ -291,11 +291,12 @@ impl Identity {
 
     async fn send_link(&self, job: LinkMailJob) -> AppResult<()> {
         let mailed = job.mailed.open(&self.core.keys, LINK_LABEL)?;
-        // Used, replaced by a newer one, or made void by a new password since.
+        // Used, replaced by a newer one, made void by a new password, or there
+        // to confirm an address that is not the account's any more.
         let locale: Option<String> = sqlx::query_scalar(
             "SELECT u.locale FROM email_tokens t JOIN users u ON u.id = t.user_id
              WHERE t.token_hash = ANY($1) AND t.user_id = $2 AND t.used_at IS NULL AND t.expires_at > now()
-               AND u.deleted_at IS NULL",
+               AND u.deleted_at IS NULL AND (t.purpose <> 'verify' OR u.email = t.email)",
         )
         .bind(self.core.keys.token_hashes(&mailed.token))
         .bind(job.user_id)
@@ -343,6 +344,19 @@ impl Identity {
         let email = job.email.open(&self.core.keys, RESET_LABEL)?;
         let Some(user) = users::find_by_identifier(&self.core, &email).await? else { return Ok(()) };
         if user.banned_at.is_some() {
+            return Ok(());
+        }
+        // Made since it was asked for, by this job before its process died or for
+        // somebody who asked again: another one would void a link that is out.
+        let offered: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM email_tokens WHERE user_id = $1 AND purpose = $2 AND created_at >= $3)",
+        )
+        .bind(user.id)
+        .bind(Link::Reset.purpose())
+        .bind(job.asked_at)
+        .fetch_one(&self.core.db)
+        .await?;
+        if offered {
             return Ok(());
         }
         let limit = format!("reset:user:{}", user.id);

@@ -418,6 +418,8 @@ async fn a_commit_holds_up_only_the_commits_of_its_partitions() {
 /// order, not in that of the events, or each would hold what the other needs.
 #[tokio::test(flavor = "multi_thread")]
 async fn transactions_that_write_to_the_same_partitions_do_not_deadlock() {
+    // It reads its rows in the outbox, from which a relay takes them.
+    let _alone = RELAY.lock().await;
     const TOPIC: &str = "deadlocktest.thing.changed";
     let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
     let db = &app.core.db;

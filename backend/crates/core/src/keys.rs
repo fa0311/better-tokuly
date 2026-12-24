@@ -158,13 +158,15 @@ impl<T: serde::Serialize + serde::de::DeserializeOwned> Sealed<T> {
         Ok(Self { text: b64url(&keys.seal(label, &plain)), of: std::marker::PhantomData })
     }
 
-    /// What was sealed under `label`. Fails for good when neither the current
-    /// nor the previous secret opens it.
+    /// What was sealed under `label`. Neither the current nor the previous
+    /// secret opens it: an error like any other, not one that ends a job at
+    /// once, since while the secret is replaced a process that still has only
+    /// the old one may meet what another sealed under the new one.
     pub fn open(&self, keys: &Keys, label: &str) -> AppResult<T> {
         b64url_decode(&self.text)
             .and_then(|sealed| keys.open(label, &sealed))
             .and_then(|plain| serde_json::from_slice(&plain).ok())
-            .ok_or_else(|| AppError::invalid("SEALED_UNREADABLE", "sealed under another secret"))
+            .ok_or_else(|| AppError::internal(anyhow::anyhow!("{label}: sealed under another secret")))
     }
 }
 
@@ -271,6 +273,18 @@ mod tests {
         assert!(!after.verify_mac("media/link-image", b"url", &tag));
         assert!(!after.token_hashes("refresh").contains(&before.token_hash("refresh")));
         assert_eq!(after.open_previous("totp", &sealed), None);
+    }
+
+    /// A process that is not started again yet meets what one with the new
+    /// secret sealed: a job is tried again then, not given up on.
+    #[test]
+    fn a_sealed_value_opens_after_a_rotation_and_is_no_permanent_failure_before_it() {
+        let (before, rotated) = (Keys::new(OLD), Keys::new(NEW).with_previous(OLD));
+        let old = Sealed::new(&before, "mail", &"a".to_owned()).unwrap();
+        assert_eq!(old.open(&rotated, "mail").unwrap(), "a");
+        let new = Sealed::new(&rotated, "mail", &"b".to_owned()).unwrap();
+        assert!(!new.open(&before, "mail").unwrap_err().is_permanent());
+        assert!(old.open(&rotated, "other").is_err());
     }
 
     #[test]
