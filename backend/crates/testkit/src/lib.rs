@@ -283,6 +283,18 @@ impl TestApp {
         self.sign_in(id).await
     }
 
+    /// Makes `user` somebody `years` (and three months) old; `None` takes the birthdate away.
+    pub async fn aged(&self, user: &TestUser, years: Option<i32>) {
+        sqlx::query(
+            "UPDATE users SET birthdate = current_date - make_interval(years => $2, months => 3) WHERE id = $1",
+        )
+        .bind(user.id)
+        .bind(years)
+        .execute(&self.core.db)
+        .await
+        .unwrap();
+    }
+
     /// A user holding the given roles (e.g. `"admin"`, `"moderator"`).
     pub async fn user_with_roles(&self, name: &str, roles: &[&str]) -> TestUser {
         let user = self.user(name).await;

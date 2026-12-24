@@ -277,9 +277,7 @@ impl Social {
         circles::circles_changed(core, &touched_circles, &[&their_members[..], &[user_id]].concat()).await;
         // Valkey entries expire by themselves; failing here must not make the
         // whole cleanup retry.
-        for set in nearby::NEARBY_SETS {
-            let _ = set.leave(&core.cache, user_id).await;
-        }
+        let _ = nearby::NEARBY.leave(&core.cache, user_id).await;
         let _ = self.bump_attempts().leave(&core.cache, user_id).await;
 
         self.recompute_ranks(&friends).await?;
@@ -312,7 +310,7 @@ impl Social {
             .bind(map_reactions::PENDING_DAYS)
             .execute(&core.db)
             .await?;
-        for set in nearby::NEARBY_SETS {
+        for set in [nearby::NEARBY].iter().chain(&nearby::FORMER_SETS) {
             set.prune(&core.cache).await?;
         }
         self.bump_attempts().prune(&core.cache).await?;

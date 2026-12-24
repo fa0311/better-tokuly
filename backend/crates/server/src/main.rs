@@ -38,6 +38,8 @@ mod bridges;
 mod health;
 mod healthcheck;
 #[cfg(test)]
+mod one_tokuly;
+#[cfg(test)]
 mod person_reach;
 mod settings;
 #[cfg(test)]

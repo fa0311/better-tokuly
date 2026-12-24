@@ -144,30 +144,23 @@ fn calls_run() -> bool {
     cfg.calls_enabled()
 }
 
-/// Members are often strangers: one who refuses, one too young for the viewer
-/// although open to everyone, and one who takes messages of friends only.
+/// Members are often strangers: one who refuses, one who takes messages of
+/// friends only, and one who blocked the viewer.
 #[tokio::test]
 async fn a_member_who_cannot_be_reached_says_nothing_of_why() {
     let (app, domains) = every_domain().await;
     let me = app.user("me").await;
     let (open, refuses, friends_only) =
         (app.user("open").await, app.user("refuses").await, app.user("friends_only").await);
-    let (minor, blocker) = (app.user("minor").await, app.user("blocker").await);
+    let blocker = app.user("blocker").await;
     takes(&app, &open, Audience::AUDIENCE_EVERYONE).await;
     takes(&app, &blocker, Audience::AUDIENCE_EVERYONE).await;
     takes(&app, &refuses, Audience::AUDIENCE_NOBODY).await;
     takes(&app, &friends_only, Audience::AUDIENCE_FRIENDS).await;
-    // Open to everyone by their own setting: only the age keeps the adult out.
-    takes(&app, &minor, Audience::AUDIENCE_EVERYONE).await;
-    let birthdate = chrono::Utc::now().date_naive() - chrono::Months::new(12 * 15);
-    let mut tx = app.core.db.begin().await.unwrap();
-    let stored = domains.identity.correct_birthdate_on(&mut tx, minor.id, birthdate, None, "").await.unwrap();
-    tx.commit().await.unwrap();
-    domains.identity.account_changed(stored.changed).await;
     let block = BlockUserRequest { user_id: me.id.to_string(), ..Default::default() };
     done(&app, "tokuly.social.v1.FriendService/BlockUser", &blocker, &block).await;
 
-    let people: Vec<Uuid> = [&open, &refuses, &friends_only, &minor, &blocker].map(|person| person.id).into();
+    let people: Vec<Uuid> = [&open, &refuses, &friends_only, &blocker].map(|person| person.id).into();
     let community = community_with(&app, me.id, &people).await;
     let listed = members(&app, &me, &community).await;
     let of = |user: &TestUser| {
@@ -177,7 +170,7 @@ async fn a_member_who_cannot_be_reached_says_nothing_of_why() {
     // A stranger's conversation starts as a request, and nobody is called before it is answered.
     assert_eq!(of(&open), Some(raw(&PersonReach { messages: true, ..Default::default() })));
     let nothing = Some(raw(&PersonReach::default()));
-    for person in [&refuses, &friends_only, &minor, &me] {
+    for person in [&refuses, &friends_only, &me] {
         assert_eq!(of(person), nothing, "{}", person.handle);
     }
     // Where a block leaves somebody in a list, it reads as every other refusal.

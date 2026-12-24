@@ -1,5 +1,5 @@
 //! A birthdate that changes ends nothing: what other people have with the account stays on the request, the decision
-//! and a refusal, whoever they are, so nobody learns from what is left who is a minor. New contact goes by the new age.
+//! and a refusal, and new contact begins as before.
 use crate::common;
 
 use chrono::{Months, NaiveDate, Utc};
@@ -75,10 +75,9 @@ async fn begun(ctx: &Ctx, user: &TestUser) -> Vec<(String, Uuid, Uuid, bool)> {
     .unwrap()
 }
 
-/// An adult who asks to be a minor sees the same followers and requests before and after, granted or refused: strangers
-/// who are adults and strangers who are minors alike.
+/// An adult who asks to be a minor sees the same followers and requests before and after, granted or refused.
 #[tokio::test]
-async fn an_adult_who_asks_to_be_a_minor_learns_nothing_about_anybody() {
+async fn an_adult_who_asks_to_be_a_minor_keeps_what_is_there() {
     let ctx = start().await;
     for accept in [false, true] {
         let [user, adult, minor, asks, young_asks, newcomer] = futures::future::join_all(
@@ -109,20 +108,14 @@ async fn an_adult_who_asks_to_be_a_minor_learns_nothing_about_anybody() {
         says_they_are(&ctx, &user, 15).await;
         assert_eq!((begun(&ctx, &user).await, incoming().await), (before.clone(), 2), "on the request");
 
-        // What is new goes by the stricter date: it waits for ever and never arrives.
-        let refused = ctx
-            .friends::<_, SendFriendRequestResponse>("SendFriendRequest", &newcomer, &request_to(user.id))
-            .await
-            .unwrap_err();
-        assert_eq!(refused.reason, "FRIEND_REQUESTS_RESTRICTED");
+        // What is new arrives too.
+        ctx.request(&newcomer, &user).await;
         assert_eq!(ctx.follow(&newcomer, &user).await.state, FollowState::FOLLOW_STATE_REQUESTED);
-        let stored = ("follow request".to_owned(), newcomer.id, user.id, true);
-        assert!(begun(&ctx, &user).await.contains(&stored), "declined as it arrived");
+        let before = begun(&ctx, &user).await;
+        assert_eq!((before.len(), incoming().await), (9, 3));
 
         decide(&ctx, &user, accept).await;
-        let mut after = begun(&ctx, &user).await;
-        after.retain(|link| *link != stored);
-        assert_eq!((after, incoming().await), (before, 2), "granted: {accept}");
+        assert_eq!((begun(&ctx, &user).await, incoming().await), (before, 3), "granted: {accept}");
 
         // They remove whom they like themselves.
         let request = RemoveFollowerRequest { user_id: adult.id.to_string(), ..Default::default() };
@@ -131,7 +124,7 @@ async fn an_adult_who_asks_to_be_a_minor_learns_nothing_about_anybody() {
     }
 }
 
-/// The other way: somebody found to be an adult keeps what they began as a minor, and begins nothing new with minors.
+/// The other way: somebody found to be an adult keeps what they began as a minor, and goes on beginning.
 #[tokio::test]
 async fn a_minor_found_to_be_an_adult_keeps_what_is_there() {
     let ctx = start().await;
@@ -154,41 +147,5 @@ async fn a_minor_found_to_be_an_adult_keeps_what_is_there() {
     assert_eq!(begun(&ctx, &user).await, before);
     decide(&ctx, &user, true).await;
     assert_eq!(begun(&ctx, &user).await, before);
-    let refused = ctx.follows::<_, FollowResponse>("Follow", &user, &follow_request(other.id)).await.unwrap_err();
-    assert_eq!(refused.reason, "FOLLOW_NOT_ALLOWED");
-}
-
-/// While a change waits, neither age's advantage is theirs: no adult stranger reaches the possible minor, and the
-/// possible adult reaches no minor.
-#[tokio::test]
-async fn while_it_waits_neither_age_opens_anything() {
-    let ctx = start().await;
-    let [user, adult, minor] =
-        futures::future::join_all(["user", "adult", "minor"].map(|n| ctx.app.user(n))).await.try_into().ok().unwrap();
-    ctx.make_minor(&minor).await;
-    let refusal = async |from: &TestUser, to: &TestUser| {
-        ctx.friends::<_, SendFriendRequestResponse>("SendFriendRequest", from, &request_to(to.id))
-            .await
-            .err()
-            .map(|refused| (refused.status, refused.code, refused.reason, refused.message))
-    };
-    let to_a_minor = refusal(&adult, &minor).await.expect("an adult stranger does not ask a minor");
-    // An adult who says they are fifteen, and a minor who says they are twenty.
-    for (from, to) in [(30, 15), (15, 20)] {
-        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2, days => 9) WHERE id = $1")
-            .bind(user.id)
-            .bind(from)
-            .execute(&ctx.app.core.db)
-            .await
-            .unwrap();
-        says_they_are(&ctx, &user, to).await;
-        assert_eq!(refusal(&adult, &user).await.as_ref(), Some(&to_a_minor), "{from} -> {to}");
-        assert_eq!(refusal(&user, &minor).await.as_ref(), Some(&to_a_minor), "{from} -> {to}");
-        for sql in [
-            "DELETE FROM birthdate_changes WHERE user_id = $1",
-            "UPDATE users SET birthdate_on_record = NULL, birthdate_asked = NULL WHERE id = $1",
-        ] {
-            sqlx::query(sql).bind(user.id).execute(&ctx.app.core.db).await.unwrap();
-        }
-    }
+    assert_eq!(ctx.follow(&user, &other).await.state, FollowState::FOLLOW_STATE_FOLLOWING);
 }

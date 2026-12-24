@@ -315,10 +315,8 @@ pub async fn verified_among<'e>(db: impl sqlx::PgExecutor<'e>, ids: &[Uuid]) -> 
     Ok(verified.into_iter().collect())
 }
 
-/// The accounts among `ids` someone without an account may find: active,
-/// discoverable to everyone, and never a minor (nor an account without a
-/// birthdate): a guest is no minor others may meet as one. People with an
-/// account ask the reach policy (`tokuly_social::reach`) instead.
+/// The accounts among `ids` someone without an account may find: active and
+/// discoverable to everyone. People with an account ask the reach policy (`tokuly_social::reach`) instead.
 /// What is shown of a profile to someone without an account follows it.
 pub async fn findable_by_anyone_among(core: &Core, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
     if ids.is_empty() {
@@ -329,12 +327,9 @@ pub async fn findable_by_anyone_among(core: &Core, ids: &[Uuid]) -> AppResult<Ha
             .bind(ids)
             .fetch_all(&core.db)
             .await?;
-    let minors = crate::age::minors_among(core, ids).await?;
     Ok(rows
         .into_iter()
-        .filter(|(id, privacy)| {
-            !minors.contains(id) && crate::settings::findable_by_anyone(&crate::settings::privacy_from_json(privacy))
-        })
+        .filter(|(_, privacy)| crate::settings::findable_by_anyone(&crate::settings::privacy_from_json(privacy)))
         .map(|(id, _)| id)
         .collect())
 }

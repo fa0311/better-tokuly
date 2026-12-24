@@ -3,7 +3,6 @@
 use crate::common;
 
 use common::*;
-use tokuly_core::events::Event;
 use tokuly_proto::{
     chat::{chat_event::Event as Push, *},
     common::SubjectType,
@@ -98,26 +97,11 @@ impl Ctx {
         self.rows("SELECT count(*) FROM chat_messages WHERE id = $1", message_id).await > 0
     }
 
-    async fn aged(&self, user: &TestUser, years: Option<u32>) {
-        let birthdate = years.map(|years| chrono::Utc::now().date_naive() - chrono::Months::new(12 * years + 3));
-        sqlx::query("UPDATE users SET birthdate = $2 WHERE id = $1")
-            .bind(user.id)
-            .bind(birthdate)
-            .execute(&self.app.core.db)
-            .await
-            .unwrap();
-    }
-
-    async fn joined(&self, conversation_id: &str, user: &TestUser) {
-        let data = serde_json::json!({ "conversation_id": conversation_id, "user_id": user.id, "added_by": null });
-        let event = Event {
-            id: Uuid::now_v7(),
-            topic: "chat.member.joined".into(),
-            actor_id: None,
-            occurred_at: chrono::Utc::now(),
-            data,
-        };
-        self.chat.handle_event(&event).await.unwrap();
+    async fn refuses_it(&self, user: &TestUser) {
+        self.set_privacy(user, |privacy| {
+            privacy.disappearing_messages_from = Some(Audience::AUDIENCE_NOBODY.into());
+        })
+        .await;
     }
 }
 
@@ -175,69 +159,31 @@ async fn in_a_group_the_managers_set_it_and_not_to_an_hour() {
 }
 
 #[tokio::test]
-async fn an_adult_cannot_turn_it_on_with_a_minor_and_the_refusal_says_nothing() {
+async fn somebody_whose_setting_refuses_it_keeps_it_off_for_the_others() {
     let ctx = start().await;
-    let (adult, minor) = ctx.friends("adult", "minor").await;
-    let direct = ctx.direct(&adult, &minor).await;
-    ctx.aged(&minor, Some(15)).await;
-    assert_eq!(ctx.disappear_reason(&adult, &direct.id, DAY).await, "DISAPPEARING_NOT_ALLOWED");
-    // Without a birthdate they are protected like a minor.
-    ctx.aged(&minor, None).await;
-    assert_eq!(ctx.disappear_reason(&adult, &direct.id, DAY).await, "DISAPPEARING_NOT_ALLOWED");
-    // The minor may, and the adult may turn it off but not back on.
-    ctx.aged(&minor, Some(15)).await;
-    ctx.disappear_after(&minor, &direct.id, DAY).await;
-    ctx.disappear_after(&adult, &direct.id, 0).await;
-    assert_eq!(ctx.disappear_reason(&adult, &direct.id, DAY).await, "DISAPPEARING_NOT_ALLOWED");
-
-    // An adult who wants nobody to do it reads the same to whoever tries.
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
     let direct = ctx.direct(&taro, &hanako).await;
-    ctx.set_privacy(&hanako, |privacy| {
-        privacy.disappearing_messages_from = Some(Audience::AUDIENCE_NOBODY.into());
-    })
-    .await;
+    ctx.refuses_it(&hanako).await;
     assert_eq!(ctx.disappear_reason(&taro, &direct.id, DAY).await, "DISAPPEARING_NOT_ALLOWED");
+    // They may themselves; the other may turn it off but not back on.
     ctx.disappear_after(&hanako, &direct.id, DAY).await;
+    ctx.disappear_after(&taro, &direct.id, 0).await;
+    assert_eq!(ctx.disappear_reason(&taro, &direct.id, DAY).await, "DISAPPEARING_NOT_ALLOWED");
 
-    // One minor in a group is enough.
+    // One member of a group is enough.
     let (group, owner, members) = ctx.group_of("部活", 2).await;
-    ctx.aged(&members[1], Some(16)).await;
+    ctx.refuses_it(&members[1]).await;
     assert_eq!(ctx.disappear_reason(&owner, &group.id, DAY).await, "DISAPPEARING_NOT_ALLOWED");
 }
 
-/// Status, headers and body: whoever is refused cannot tell an age from a
-/// setting, nor one age from another.
-#[tokio::test]
-async fn the_refusal_is_the_same_for_an_age_and_for_a_setting() {
-    let ctx = start().await;
-    let mut answers = Vec::new();
-    for years in [Some(13), Some(17), None, Some(30)] {
-        let (adult, other) = ctx.friends("adult", "other").await;
-        let direct = ctx.direct(&adult, &other).await;
-        ctx.aged(&other, years).await;
-        if years == Some(30) {
-            ctx.set_privacy(&other, |privacy| {
-                privacy.disappearing_messages_from = Some(Audience::AUDIENCE_NOBODY.into());
-            })
-            .await;
-        }
-        let procedure = "tokuly.chat.v1.ConversationService/SetDisappearing";
-        answers.push(ctx.app.told(procedure, Some(&adult), &set(&direct.id, DAY), &[]).await);
-    }
-    assert!(answers[0].contains("DISAPPEARING_NOT_ALLOWED"), "{}", answers[0]);
-    assert!(answers.iter().all(|answer| *answer == answers[0]), "{answers:#?}");
-}
-
-/// It stays on when a birthdate changes, whoever turned it on: going off only with those a grown-up turned it on in
-/// would show who is one.
+/// It stays on when a birthdate changes, whoever turned it on, and they may turn it on again.
 #[tokio::test]
 async fn it_stays_on_when_a_birthdate_changes() {
     let _sweeps = SWEEPS.lock().await;
     let ctx = start().await;
     let user = ctx.app.user("user").await;
     let (adult, minor) = (ctx.app.user("adult").await, ctx.app.user("minor").await);
-    ctx.aged(&minor, Some(16)).await;
+    ctx.app.aged(&minor, Some(16)).await;
     let mut conversations = Vec::new();
     for other in [&adult, &minor] {
         ctx.befriend(other, &user).await;
@@ -254,12 +200,9 @@ async fn it_stays_on_when_a_birthdate_changes() {
             assert_eq!(ctx.conversation(&user, id).await.conversation.disappear_after_seconds, DAY, "{years}");
         }
     }
-    // What is new goes by the new age, and whoever may set it turns it off.
     ctx.correct_age(&user, 15).await;
     ctx.disappear_after(&user, &conversations[0], 0).await;
-    let procedure = "tokuly.chat.v1.ConversationService/SetDisappearing";
-    let answer = ctx.app.told(procedure, Some(&adult), &set(&conversations[0], DAY), &[]).await;
-    assert!(answer.contains("DISAPPEARING_NOT_ALLOWED"), "{answer}");
+    ctx.disappear_after(&adult, &conversations[0], DAY).await;
 }
 
 /// The end is fixed when the message is stored: a change of the setting that
@@ -379,28 +322,24 @@ async fn it_goes_off_when_somebody_joins_with_whom_it_could_not_be_turned_on() {
     let ctx = start().await;
     let (group, owner, _) = ctx.group_of("部活", 1).await;
     ctx.disappear_after(&owner, &group.id, DAY).await;
-    let (adult, minor) = (ctx.app.user("adult").await, ctx.app.user("minor").await);
-    for user in [&adult, &minor] {
+    let (open, refusing) = (ctx.app.user("open").await, ctx.app.user("refusing").await);
+    for user in [&open, &refusing] {
         ctx.befriend(&owner, user).await;
     }
-    ctx.aged(&minor, Some(15)).await;
+    ctx.refuses_it(&refusing).await;
     let add = |user: &TestUser| AddMembersRequest {
         conversation_id: group.id.clone(),
         user_ids: vec![user.id.to_string()],
         ..Default::default()
     };
-    let _: AddMembersResponse = ctx.call("Conversation", "AddMembers", &owner, &add(&adult)).await.unwrap();
-    ctx.joined(&group.id, &adult).await;
+    let _: AddMembersResponse = ctx.call("Conversation", "AddMembers", &owner, &add(&open)).await.unwrap();
     assert_eq!(
         ctx.conversation(&owner, &group.id).await.conversation.disappear_after_seconds,
         DAY,
-        "an adult is no matter"
+        "who has nothing against it is no matter"
     );
 
-    let _: AddMembersResponse = ctx.call("Conversation", "AddMembers", &owner, &add(&minor)).await.unwrap();
-    // At once, not when the event of the join is handled; which then finds nothing to do.
-    assert_eq!(ctx.conversation(&owner, &group.id).await.conversation.disappear_after_seconds, 0);
-    ctx.joined(&group.id, &minor).await;
+    let _: AddMembersResponse = ctx.call("Conversation", "AddMembers", &owner, &add(&refusing)).await.unwrap();
     assert_eq!(ctx.conversation(&owner, &group.id).await.conversation.disappear_after_seconds, 0);
     let lines = setting_lines(&ctx.history(&owner, &group.id).await);
     assert_eq!(lines, vec![(owner.id.to_string(), DAY), (String::new(), 0)], "one line, by nobody");
@@ -413,9 +352,9 @@ async fn a_message_stored_after_such_a_join_has_no_end() {
     let ctx = start().await;
     let (group, owner, _) = ctx.group_of("部活", 1).await;
     ctx.disappear_after(&owner, &group.id, DAY).await;
-    let minor = ctx.app.user("minor").await;
-    ctx.befriend(&owner, &minor).await;
-    ctx.aged(&minor, Some(15)).await;
+    let refusing = ctx.app.user("refusing").await;
+    ctx.befriend(&owner, &refusing).await;
+    ctx.refuses_it(&refusing).await;
     let db = &ctx.app.core.db;
     // The backend that waits for `blocker`, once there is one.
     let waiter_of = async |blocker: i32| -> i32 {
@@ -445,7 +384,7 @@ async fn a_message_stored_after_such_a_join_has_no_end() {
             .unwrap();
     let add = AddMembersRequest {
         conversation_id: group.id.clone(),
-        user_ids: vec![minor.id.to_string()],
+        user_ids: vec![refusing.id.to_string()],
         ..Default::default()
     };
     let join = ctx.call::<_, AddMembersResponse>("Conversation", "AddMembers", &owner, &add);

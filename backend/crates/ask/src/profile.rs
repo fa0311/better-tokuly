@@ -19,7 +19,7 @@ const CARD_ORDER: i32 = 40;
 #[async_trait]
 impl ProfileExtension for Ask {
     async fn enrich_profile(&self, viewer: Option<Uuid>, owner: Uuid, profile: &mut Profile) -> AppResult<()> {
-        let settings = self.box_for(viewer, owner).await?;
+        let settings = settings::load(&self.core.db, owner).await?;
         if !settings.box_open {
             return Ok(());
         }

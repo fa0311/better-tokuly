@@ -8,14 +8,13 @@
 //!   with the role.
 //! - Who may come in is decided once, in [`Chat::may_join`]: nobody in
 //!   a block with one of the group's managers or with the invite's creator,
-//!   and nobody the reach policy keeps from a member (`Action::JoinGroup`: an
-//!   adult and a minor who are strangers do not meet through an invite; and a
-//!   member's own `group_joins_from`, which anyone may use to the same effect).
+//!   and nobody a member's own `group_joins_from` keeps out (the reach
+//!   policy, `Action::JoinGroup`).
 //!   Blocks with ordinary members do not count, as when a friend adds
 //!   someone: a group is not touched by blocks.
 //! - Every refusal is the same `INVITE_INVALID`, in the preview, in joining
-//!   and in the card of a link: which rule refused (an age, a block, a
-//!   removal, a full group) is told to nobody. The rules are all asked before
+//!   and in the card of a link: which rule refused (a setting, a
+//!   block, a removal, a full group) is told to nobody. The rules are all asked before
 //!   any of them answers, so that the time a refusal takes tells it neither.
 //! - The membership is read before the conversation is locked (the policy
 //!   asks other tables through the pool, which a held transaction must not
@@ -528,8 +527,7 @@ impl Chat {
         answering.push(invite.created_by);
         let blocked: HashSet<Uuid> = graph::blocked_ids_either(core, user_id).await?.into_iter().collect();
         let removed = self.was_removed(invite.conversation_id, user_id).await?;
-        // Tokuly Bot has no age and is nobody to meet. (Another bot counts
-        // as its owner, who reads what it reads.)
+        // Tokuly Bot is nobody to meet.
         let bot = self.bot_id().await?;
         let people: Vec<Uuid> = members.iter().copied().filter(|id| *id != bot).collect();
         let kept_apart = reach::kept_from_members(core, user_id, reach::Action::JoinGroup, &people).await?;

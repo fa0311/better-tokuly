@@ -173,99 +173,6 @@ async fn a_box_is_public_and_says_whether_the_caller_can_ask() {
     assert_eq!(ctx.try_ask(&stranger, &owner, "まだ聞ける？", false).await.unwrap_err().reason, "BOX_NOT_FOUND");
 }
 
-/// Sets `user`'s birthdate to `years` ago.
-async fn aged(ctx: &Ctx, user: &TestUser, years: i32) {
-    sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
-        .bind(user.id)
-        .bind(years)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn an_unknown_adult_finds_a_minor_s_open_box_for_friends() {
-    let ctx = start().await;
-    let minor = ctx.user("Minor").await;
-    let classmates = [ctx.user("ClassmateA").await, ctx.user("ClassmateB").await, ctx.user("ClassmateC").await];
-    let (adult, bridge, fof) = (ctx.user("Adult").await, ctx.user("Bridge").await, ctx.user("Fof").await);
-    aged(&ctx, &minor, 15).await;
-    for classmate in &classmates {
-        aged(&ctx, classmate, 16).await;
-    }
-    ctx.befriend(&minor, &bridge).await;
-    ctx.befriend(&bridge, &fof).await;
-    ctx.open_box(&minor, true).await;
-
-    // An adult stranger, and someone signed out: the box reads, on its page
-    // and on the profile, as an adult's that is for friends only, and a
-    // question, signed or not, is refused with the same words.
-    let grown_up = ctx.user("Minor").await;
-    let grown_up_bridge = ctx.user("Bridge").await;
-    ctx.befriend(&grown_up, &grown_up_bridge).await;
-    ctx.open_box(&grown_up, false).await;
-    // Nor do they let strangers find them, as a minor is never found by one
-    // (someone signed out does not see the profile then).
-    sqlx::query("UPDATE users SET privacy = jsonb_build_object('discoverableTo', 'AUDIENCE_NOBODY') WHERE id = $1")
-        .bind(grown_up.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    let mut told = Vec::new();
-    for owner in [&minor, &grown_up] {
-        let mut of_owner = Vec::new();
-        for viewer in [Some(&adult), None] {
-            for (procedure, request) in [
-                ("tokuly.ask.v1.QuestionBoxService/GetBox", serde_json::json!({ "user": owner.handle })),
-                ("tokuly.identity.v1.ProfileService/GetProfile", serde_json::json!({ "handle": owner.handle })),
-                (
-                    "tokuly.ask.v1.QuestionBoxService/AskQuestion",
-                    serde_json::json!({ "user": owner.handle, "text": "？" }),
-                ),
-                (
-                    "tokuly.ask.v1.QuestionBoxService/AskQuestion",
-                    serde_json::json!({ "user": owner.handle, "text": "？", "signed": true }),
-                ),
-            ] {
-                of_owner.push(ctx.app.told(procedure, viewer, &request, &[&owner.handle]).await);
-            }
-        }
-        told.push(of_owner);
-    }
-    assert_eq!(told[0], told[1]);
-    assert!(told[0][2].contains("FRIENDS_ONLY"), "{}", told[0][2]);
-    let seen = get_box(&ctx, Some(&adult), &minor.handle).await.unwrap();
-    assert!(seen.open && !seen.can_ask && !seen.anonymous_available);
-    assert_eq!(seen.audience, AskerAudience::ASKER_AUDIENCE_FRIENDS);
-    // Signed in or not, the same box: signing out shows nothing else.
-    assert_eq!(get_box(&ctx, None, &minor.handle).await.unwrap(), seen);
-
-    // Another minor, a stranger: within the box's audience, anonymously too
-    // (every minor could have asked).
-    let seen = get_box(&ctx, Some(&classmates[0]), &minor.handle).await.unwrap();
-    assert!(seen.open && seen.can_ask && seen.anonymous_available);
-    assert!(ctx.try_ask(&classmates[0], &minor, "同じクラス？", false).await.unwrap().anonymous);
-
-    // An adult who is a friend of a friend may ask.
-    let seen = get_box(&ctx, Some(&fof), &minor.handle).await.unwrap();
-    assert!(seen.open && seen.can_ask);
-    assert!(!ctx.try_ask(&fof, &minor, "はじめまして", true).await.unwrap().anonymous);
-
-    // An adult's open box stays open to everyone.
-    ctx.open_box(&adult, true).await;
-    let seen = get_box(&ctx, Some(&classmates[1]), &adult.handle).await.unwrap();
-    assert!(seen.open && seen.can_ask && seen.anonymous_available);
-
-    // An account without a birthdate is protected the same way.
-    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1")
-        .bind(minor.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    let seen = get_box(&ctx, Some(&adult), &minor.handle).await.unwrap();
-    assert!(!seen.can_ask && seen.audience == AskerAudience::ASKER_AUDIENCE_FRIENDS);
-}
-
 #[tokio::test]
 async fn asking_is_refused_with_a_reason() {
     let ctx = start().await;
@@ -1076,9 +983,8 @@ async fn under_sixteen_an_answer_for_everyone_is_stored_for_friends() {
     assert_eq!(audience_of(settled.question.as_option().unwrap()), AnswerAudience::ANSWER_AUDIENCE_FRIENDS);
 }
 
-/// An adult who asks to be a minor finds the same questions in the box before and after, granted or refused: whether
-/// one is anonymous, and whether an adult or a minor they do not know sent it, makes no difference. A new one of an
-/// unknown adult does not get in.
+/// An adult who asks to be a minor finds the same questions in the box before and after, granted or refused, anonymous
+/// or not, and new ones arrive as before.
 #[tokio::test]
 async fn questions_stay_when_the_owners_birthdate_changes() {
     let ctx = start().await;
@@ -1089,7 +995,7 @@ async fn questions_stay_when_the_owners_birthdate_changes() {
                 .try_into()
                 .ok()
                 .unwrap();
-        aged(&ctx, &minor, 16).await;
+        ctx.app.aged(&minor, Some(16)).await;
         ctx.open_box(&owner, true).await;
         for sender in [&adult, &minor] {
             for signed in [false, true] {
@@ -1110,7 +1016,10 @@ async fn questions_stay_when_the_owners_birthdate_changes() {
             ctx.app.call("tokuly.identity.v1.AccountService/ChangeBirthdate", Some(&owner), &change).await.unwrap();
         ctx.deliver().await;
         assert_eq!(seen().await, before, "on the request");
-        ctx.try_ask(&newcomer, &owner, "はじめまして", false).await.unwrap_err();
+        ctx.try_ask(&newcomer, &owner, "はじめまして", false).await.unwrap();
+        ctx.deliver().await;
+        let before = seen().await;
+        assert_eq!(before.0.len(), 5);
 
         let request: uuid::Uuid =
             sqlx::query_scalar("SELECT id FROM birthdate_changes WHERE user_id = $1 AND state = 'waiting'")

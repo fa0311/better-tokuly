@@ -50,10 +50,8 @@ pub struct UserCreated {
 /// adult, where they are wider, are for the person's own answer only: a
 /// correction opens nothing the person did not open.
 ///
-/// With `replaces`, nothing that other people have with the account ends: a
-/// request for a change is enough to send this, so whatever a handler ended
-/// by the age of the other person would show the account's owner who is a
-/// minor (`docs/product.md`, a birthdate can be put right).
+/// With `replaces`, nothing that other people have with the account ends
+/// (`docs/product.md`, a birthdate can be put right).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BirthdateGiven {
     pub user_id: Uuid,

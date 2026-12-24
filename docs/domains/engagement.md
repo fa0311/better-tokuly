@@ -91,7 +91,7 @@ Two rules about people sit on top of the resolvers, and give the same unavailabl
 profile and whatever carries its byline are unavailable to everyone, as its profile page says the user does
 not exist. A caller without an account (a crawler, another product fetching a preview) gets a profile only
 where a stranger's search would find the account (`users::findable_by_anyone_among`: discoverable to
-everyone with the limits for minors applied, so never a minor); the web server's page card and `noindex`
+everyone); the web server's page card and `noindex`
 follow that answer. A caller with an account gets the card of any profile the app lets them open by its link.
 At most 20 links a call, 120 calls a minute per account or guest address.
 
@@ -290,7 +290,7 @@ Inbox + push, `subject` set to the subject, `data` carries the comment and the v
 |---|---|---|
 | `engagement.comment` | subject owner | a top-level comment entered public view (actor: the commenter, none for a channel identity); or a comment awaits review (no actor, not for blocked commenters) |
 | `engagement.reply` | author of the thread; author of the reply answered | a reply entered public view |
-| `engagement.mention` | `@mentioned` users who can see the subject and whom the reach policy lets the author reach (`reach::Action::Mention`; an unknown adult's `@handle` of a minor links like any other and tells nobody) | the comment entered public view, or an edit added the mention; once a day per comment and user |
+| `engagement.mention` | `@mentioned` users who can see the subject | the comment entered public view, or an edit added the mention; once a day per comment and user |
 | `engagement.heart` | comment author | the owner hearted the comment; no actor; once a day per comment |
 | `engagement.like` | subject owner (comment: its author) | someone liked or reacted with an emoji; grouped per subject naming the newest person and how many others (left out: people in a block with the owner, people the owner muted); once a day per user and subject; never for dislikes |
 

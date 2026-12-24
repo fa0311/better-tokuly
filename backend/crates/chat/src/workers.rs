@@ -27,7 +27,7 @@ use crate::{
     calls::{Ringing, RingingJob},
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, BIRTHDATE_GIVEN, CONTENT_REMOVED, FRIEND_ACCEPTED,
-        MEMBER_JOINED, USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
+        USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
     },
     send::{LinkPreview, LinkPreviewJob},
     server_notices::{NoticeBatch, Notices},
@@ -194,7 +194,6 @@ impl Chat {
                     ASSET_FAILED,
                     ASSET_DELETED,
                     CONTENT_REMOVED,
-                    MEMBER_JOINED,
                 ],
                 // Removing a member of many groups takes a moment.
                 ConsumeOptions::default(),

@@ -52,9 +52,8 @@ beside rotating refresh tokens.
   their own, decided by the age on the day the birthdate is given and stored,
   never recomputed: notes for followers, nearby discovery off, the birthday's
   year not shown to everyone, and for 13–15 a locked account (social). Their
-  settings are what they chose; who reaches them is the reach policy's
-  (`tokuly_social::reach`): other minors find and ask them within their
-  settings, adults only as friends of friends. Accounts that had the earlier
+  settings are what they chose, and who reaches them follows those
+  (`tokuly_social::reach`), as for everybody. Accounts that had the earlier
   defaults keep the friends-of-friends audiences they have stored until they
   change them. *Limits* follow the age today. An account without a birthdate is asked on its
   next sign-in and counts as a minor until it answers. The answer is given once; how it changes after that is
@@ -109,8 +108,8 @@ beside rotating refresh tokens.
   `share:`). `auto` is on where anyone may sign up and off where
   sign-ups are by invitation only or closed. `AuthCapabilities.guest_viewing` tells the web, which then
   shows the pages of one public thing without a session. A guest gets a profile (`GetProfile`) only
-  where a stranger's search would find the account (`users::findable_by_anyone_among`), never a
-  minor's: the answer is `USER_NOT_FOUND`, as for nobody.
+  where a stranger's search would find the account (`users::findable_by_anyone_among`);
+  otherwise the answer is `USER_NOT_FOUND`, as for nobody.
 - **A challenge** (`challenge`, off by default): `pow` puts a proof of work in
   front of `SignUp`, `RequestPasswordReset` and a `SignIn` after three failures
   from one address or for one account within fifteen minutes. Those answer
@@ -208,8 +207,7 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   narrower stay. A change to an adult's age changes no setting, in no domain: unlike a first answer it opens nothing
   (sharing the position, the place on a moment). A refused request brings no setting back.
 - **What other people have with the account stays**: followers, requests, questions, conversations, whichever way the
-  date moved, on the request, the decision and a refusal ([rule](../product.md#rules)). The new age counts from the next
-  attempt on: `tokuly_social::reach` reads it each time somebody begins something.
+  date moved, on the request, the decision and a refusal ([rule](../product.md#rules)).
 - **The record** (`birthdate_changes`): who, when, from which date to which, the person's reason or the moderator's
   note, refused requests included. Read by `GetCaseBirthdate` for a case about that person, and in their own export
   (`birthdate_changes`, without the moderator's name or note); erased with the account. No event and no audit entry

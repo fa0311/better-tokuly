@@ -7,14 +7,14 @@ use tokuly_core::{events, prelude::*};
 use tokuly_identity::UserRow;
 use tokuly_media::assets;
 use tokuly_proto::ask::{block_sender_request::Target, *};
-use tokuly_social::{graph, reach};
+use tokuly_social::graph;
 
 use crate::{
     Ask,
     answers::question_holder,
     events::{QUESTION_STORED, Stored},
     questions::{ANSWERED, ARCHIVED, FILTERED, INBOX, MAX_PAGE, QuestionRow, question_columns},
-    senders::{BlockTarget, MIN_ANONYMITY_SET},
+    senders::BlockTarget,
     settings, text,
 };
 
@@ -29,28 +29,11 @@ impl Ask {
         self.visible_user(reference, viewer).await?.or_not_found("BOX_NOT_FOUND", "question box not found")
     }
 
-    /// The box of `owner` as it is for `viewer`: what every reader of
-    /// someone's box goes by. A box open to everyone is, for whoever the reach
-    /// policy keeps from its owner ([`reach::Action::AskQuestion`]: an unknown
-    /// adult and a minor), one for friends, as most boxes are: nothing tells
-    /// that it was the policy. Someone without an account counts as a stranger
-    /// of unknown age, so signing out shows nothing else.
-    pub(crate) async fn box_for(&self, viewer: Option<Uuid>, owner: Uuid) -> AppResult<settings::SettingsRow> {
-        let settings = settings::load(&self.core.db, owner).await?;
-        let reachable =
-            viewer == Some(owner) || reach::may(&self.core, viewer, owner, reach::Action::AskQuestion).await?;
-        Ok(if reachable { settings } else { settings.for_friends() })
-    }
-
     /// Whether an anonymous question to `owner`'s box has a crowd to hide
-    /// in: the owner's friends for a friends-only box, everyone the reach
-    /// policy lets ask otherwise (for a minor's box: friends, friends of
-    /// friends and other minors).
+    /// in: the owner's friends for a friends-only box, everyone with an
+    /// account otherwise.
     async fn box_has_anonymity_set(&self, owner: Uuid, settings: &settings::SettingsRow) -> AppResult<bool> {
-        if settings.friends_only() {
-            return self.has_anonymity_set(owner).await;
-        }
-        reach::possible_actors_at_least(&self.core, owner, reach::Action::AskQuestion, MIN_ANONYMITY_SET).await
+        Ok(!settings.friends_only() || self.has_anonymity_set(owner).await?)
     }
 
     /// Stores a question and queues its delivery. The statements are the
@@ -147,7 +130,7 @@ impl QuestionBoxService for Ask {
         handle(async {
             let viewer = ctx.maybe_user_id()?;
             let owner = self.box_owner(request.user, viewer).await?;
-            let settings = self.box_for(viewer, owner.id).await?;
+            let settings = settings::load(&self.core.db, owner.id).await?;
             let open = settings.box_open;
             let can_ask = match viewer {
                 Some(viewer) if viewer != owner.id && open => {
@@ -189,7 +172,7 @@ impl QuestionBoxService for Ask {
             let sender = ctx.user_id()?;
             let owner = self.box_owner(request.user, Some(sender)).await?;
             ensure!(owner.id != sender, invalid, "CANNOT_ASK_SELF", "you cannot put a question into your own box");
-            let settings = self.box_for(Some(sender), owner.id).await?;
+            let settings = settings::load(&self.core.db, owner.id).await?;
             ensure!(settings.box_open, precondition, "BOX_CLOSED", "this question box is closed");
             if settings.friends_only() {
                 ensure!(
@@ -206,8 +189,7 @@ impl QuestionBoxService for Ask {
                 "SIGNED_NOT_ALLOWED",
                 "this box takes anonymous questions only"
             );
-            // Who can ask a friends-only box, or a minor's box, can be a
-            // short list. It is decided before anything that depends on a
+            // Who can ask a friends-only box can be a short list. It is decided before anything that depends on a
             // block.
             if !signed {
                 ensure!(

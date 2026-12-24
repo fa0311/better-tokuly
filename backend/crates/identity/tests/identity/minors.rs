@@ -571,9 +571,9 @@ async fn a_bot_goes_by_its_owner() {
 }
 
 /// Someone without an account opens a profile only where a stranger's search
-/// would find the account: an adult's with the defaults, never a minor's.
+/// would find the account, whatever its age.
 #[tokio::test]
-async fn a_guest_gets_no_profile_of_a_minor_or_of_an_account_strangers_cannot_find() {
+async fn a_guest_gets_a_profile_where_strangers_can_find_the_account() {
     let app = app().await;
     let adult = sign_up(&app, born(25)).await;
     let minor = sign_up(&app, born(15)).await;
@@ -589,14 +589,14 @@ async fn a_guest_gets_no_profile_of_a_minor_or_of_an_account_strangers_cannot_fi
     };
 
     assert!(profile(&adult, None).await.is_ok());
-    let refused: RpcError = profile(&minor, None).await.unwrap_err();
-    assert_eq!(refused.reason, "USER_NOT_FOUND");
-    // With an account the profile opens by its link, as before.
-    assert!(profile(&minor, Some(&adult)).await.is_ok());
+    assert!(profile(&minor, None).await.is_ok());
 
-    // An adult who is found by friends of friends only is not a guest's to see either.
+    // Who is found by friends of friends only is not a guest's to see.
     update_privacy(&app, &adult, PrivacyChange { discoverable_to: Some(FOF.into()), ..Default::default() })
         .await
         .unwrap();
-    assert_eq!(profile(&adult, None).await.unwrap_err().reason, "USER_NOT_FOUND");
+    let refused: RpcError = profile(&adult, None).await.unwrap_err();
+    assert_eq!(refused.reason, "USER_NOT_FOUND");
+    // With an account the profile opens by its link.
+    assert!(profile(&adult, Some(&minor)).await.is_ok());
 }
