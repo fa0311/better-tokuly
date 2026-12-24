@@ -38,7 +38,7 @@ services:
       retries: 30
 
   nats:
-    image: nats:2.15.3-alpine
+    image: nats:2.15.4-alpine
     command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]
     ports: ["4222:4222", "8222:8222"]
     healthcheck:
@@ -97,7 +97,7 @@ services:
     ports: ["1025:1025", "8025:8025"]
 
   livekit:
-    image: livekit/livekit-server:v1.14.0
+    image: livekit/livekit-server:v1.14.1
     command: ["--config", "/etc/livekit.yaml"]
     environment:
       LIVEKIT_KEYS: "tokulydev: tokuly-livekit-dev-secret-0123456789"

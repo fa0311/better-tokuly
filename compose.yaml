@@ -383,7 +383,7 @@ services:
 
   nats:
     logging: *logging
-    image: nats:2.15.3-alpine
+    image: nats:2.15.4-alpine
     restart: unless-stopped
     command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]
     mem_limit: ${NATS_MEM_LIMIT:-512m}
@@ -498,7 +498,7 @@ services:
   # ── Calls ──────────────────────────────────────────────────────────────────
   livekit:
     logging: *logging
-    image: livekit/livekit-server:v1.14.0
+    image: livekit/livekit-server:v1.14.1
     restart: unless-stopped
     command: ["--config", "/etc/livekit.yaml"]
     mem_limit: ${LIVEKIT_MEM_LIMIT:-512m}
