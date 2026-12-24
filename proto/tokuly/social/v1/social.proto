@@ -680,9 +680,7 @@ message GetMapViewsResponse {
 // shared with friends (and with followers), followers see what is shared
 // with followers. Following someone never gives access to their location.
 //
-// Locked accounts approve every new follower. Accounts of minors (by their
-// birthdate) are created locked and stay so until their owner unlocks them
-// (turning 18 changes nothing).
+// Locked accounts approve every new follower. An account starts unlocked.
 //
 // Every RPC needs a signed-in caller. Blocking is silent here too: a user who
 // blocked the caller looks like one that does not exist (USER_NOT_FOUND), and

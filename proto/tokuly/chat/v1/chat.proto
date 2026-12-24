@@ -1727,8 +1727,7 @@ service AssistService {
   // caller's provider route).
   rpc OpenBotConversation(OpenBotConversationRequest) returns (OpenBotConversationResponse);
   // Whether Tokuly Bot answers the caller (`AssistSettings.bot_enabled`).
-  // Off by default for a minor, on for an adult (stored when the account is
-  // made). On or not, the bot sends nothing to a recipient the caller did not
+  // On until the caller switches it off. On or not, the bot sends nothing to a recipient the caller did not
   // agree to: name the one they were shown in `agreed_recipient`. Switching
   // it off takes every agreement back.
   // Errors, with `agreed_recipient`: AI_RECIPIENT_NOT_AGREED (the text would
@@ -1802,8 +1801,8 @@ message OwnApiKey {
 }
 
 message AssistSettings {
-  reserved 4, 5, 8;
-  reserved "effective_provider", "effective_recipient", "allow_message_use_is_default";
+  reserved 4, 5, 8, 11;
+  reserved "effective_provider", "effective_recipient", "allow_message_use_is_default", "bot_enabled_is_default";
 
   // The providers the operator enabled.
   repeated AssistProviderOption providers = 1;
@@ -1818,11 +1817,8 @@ message AssistSettings {
   // Tokuly Bot's account; unset when the bot does not work on this server
   // (no AI provider, or switched off by the operator).
   tokuly.common.v1.UserSummary bot = 9;
-  // The bot answers the caller.
+  // The bot answers the caller (once they agreed to who receives their text).
   bool bot_enabled = 10;
-  // True while the caller never chose (off for a minor, on for an adult,
-  // stored when the account was made).
-  bool bot_enabled_is_default = 11;
   // What the caller lets Tokuly Bot use when it answers them.
   repeated BotTool bot_tools_allowed = 12;
   // Where the caller's text goes right now: to their choice, or to the

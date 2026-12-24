@@ -77,9 +77,6 @@ impl Federation {
         .fetch_optional(&self.core.db)
         .await?;
         let Some(user) = user else { return Ok(None) };
-        if self.is_minors_account(user_id).await? {
-            return Ok(None);
-        }
         let summary = tokuly_identity::summary(&self.core, user_id).await?;
         let avatar_url = summary.avatar.as_option().map(|image| image.url.clone()).filter(|url| !url.is_empty());
         Ok(Some(LocalActor {
@@ -168,25 +165,16 @@ impl Federation {
         self.instance_key().await?.public_key_pem().map_err(AppError::internal)
     }
 
-    /// A minor's own account does not federate (a bot goes by its owner): the
-    /// one place this domain reads the age.
-    pub(crate) async fn is_minors_account(&self, user_id: Uuid) -> AppResult<bool> {
-        tokuly_identity::age::is_minor(&self.core, user_id).await
-    }
-
-    /// Why the account cannot federate, if it cannot.
-    async fn unavailable(&self, user_id: Uuid) -> AppResult<FederationUnavailableReason> {
-        Ok(if !self.cfg.enabled {
-            FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_SERVER
-        } else if self.is_minors_account(user_id).await? {
-            FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_MINOR
-        } else {
-            FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_UNSPECIFIED
-        })
+    /// Why no account can federate here, if none can.
+    fn unavailable(&self) -> FederationUnavailableReason {
+        match self.cfg.enabled {
+            true => FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_UNSPECIFIED,
+            false => FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_SERVER,
+        }
     }
 
     pub(crate) async fn settings(&self, user_id: Uuid) -> AppResult<FederationSettings> {
-        let reason = self.unavailable(user_id).await?;
+        let reason = self.unavailable();
         let account = self.account(user_id).await?.filter(|account| account.enabled);
         let handle: String = sqlx::query_scalar("SELECT handle::text FROM users WHERE id = $1")
             .bind(user_id)
@@ -230,13 +218,7 @@ impl Federation {
         if !enabled {
             return self.withdraw(user_id).await;
         }
-        match self.unavailable(user_id).await? {
-            FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_UNSPECIFIED => {}
-            FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_MINOR => {
-                bail!(precondition, "MINORS_CANNOT_FEDERATE", "accounts under 18 cannot federate")
-            }
-            _ => bail!(precondition, "FEDERATION_UNAVAILABLE", "this server does not federate"),
-        }
+        ensure!(self.cfg.enabled, precondition, "FEDERATION_UNAVAILABLE", "this server does not federate");
         if self.account(user_id).await?.is_none() {
             let key = generate_key().await?;
             let sealed = self.core.keys.seal(ACCOUNT_KEY_LABEL, &key.to_pkcs8().map_err(AppError::internal)?);

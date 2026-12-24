@@ -113,9 +113,9 @@ impl Identity {
             extras::Viewer::Audience(tie) if tie.tier == extras::Tier::Friend => birthdays::Closeness::Friend,
             _ => birthdays::Closeness::Other,
         };
-        if let (Some(birthdate), Some(limits_by)) = (user.birthdate_shown, user.birthdate)
+        if let Some(birthdate) = user.birthdate_shown
             && let Some(shared) =
-                birthdays::share(user.id, birthdate, limits_by, &settings::privacy_from_json(&user.privacy), closeness)
+                birthdays::share(user.id, birthdate, &settings::privacy_from_json(&user.privacy), closeness)
         {
             profile.birthday = BirthdayView {
                 month: shared.month as i32,

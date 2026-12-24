@@ -552,6 +552,7 @@ mod tests {
     use tokuly_media::link_preview::image_proxy::{Kind, proxy_url};
     use tokuly_proto::{
         geo::{LocationSample, ReportLocationsRequest, ReportLocationsResponse},
+        identity::{PrivacyChange, UpdateSettingsRequest, UpdateSettingsResponse},
         social::{DiscoverNearbyRequest, DiscoverNearbyResponse},
     };
     use tokuly_testkit::{TestApp, TestUser};
@@ -1046,6 +1047,15 @@ mod tests {
         })
         .await;
         let aoi = app.user("aoi").await;
+        let discoverable = PrivacyChange { nearby_discoverable: Some(true), ..Default::default() };
+        let _: UpdateSettingsResponse = app
+            .call(
+                "tokuly.identity.v1.AccountService/UpdateSettings",
+                Some(&aoi),
+                &UpdateSettingsRequest { privacy_change: discoverable.into(), ..Default::default() },
+            )
+            .await
+            .unwrap();
         let spot = (35.6595 + rand_offset(aoi.id), 139.7005);
         let open = |at: (f64, f64)| {
             let request = DiscoverNearbyRequest {

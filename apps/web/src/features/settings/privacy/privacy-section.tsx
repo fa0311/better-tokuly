@@ -197,13 +197,6 @@ export function PrivacySection() {
             hint: t(`privacy.birthdayVisibleTo.options.${name}`),
           }))}
         />
-        <SwitchRow
-          label={t("privacy.birthdayShowYear.label")}
-          hint={t("privacy.birthdayShowYear.hint")}
-          checked={privacy.birthdayShowYear}
-          disabled={birthdayAudience === "NOBODY"}
-          onChange={(checked) => set("birthdayShowYear", checked)}
-        />
       </Group>
 
       <Group title={t("privacy.groups.other.title")} flush>
@@ -215,9 +208,9 @@ export function PrivacySection() {
           value={
             NOTE_VISIBILITIES.includes(noteVisibility)
               ? noteVisibility
-              : // Unset is the server's default (public); an audience this client does not know reads as private.
+              : // Unset is the server's default (followers); an audience this client does not know reads as private.
                 privacy.defaultNoteVisibility === common.Visibility.UNSPECIFIED
-                ? "PUBLIC"
+                ? "FOLLOWERS"
                 : "PRIVATE"
           }
           onChange={(next) => set("defaultNoteVisibility", common.Visibility[next])}

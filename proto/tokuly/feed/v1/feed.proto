@@ -473,7 +473,6 @@ service NewsService {
   rpc GetNewsTrainingConsent(GetNewsTrainingConsentRequest) returns (GetNewsTrainingConsentResponse);
   // Turns it on or off. Off holds for every export made afterwards; on again
   // counts only the clicks from then on.
-  // Errors: NEWS_TRAINING_MINORS.
   rpc SetNewsTrainingConsent(SetNewsTrainingConsentRequest) returns (SetNewsTrainingConsentResponse);
 }
 
@@ -624,10 +623,11 @@ message ListNewsSourcesResponse {
 // under a name that changes every export, nothing else about them. Off until
 // the reader turns it on; never for minors.
 message NewsTrainingConsent {
-  // The reader turned it on (always false for a minor).
+  reserved 2;
+  reserved "available";
+
+  // The reader turned it on.
   bool enabled = 1;
-  // The reader may turn it on: false for minors.
-  bool available = 2;
 }
 
 message GetNewsTrainingConsentRequest {}

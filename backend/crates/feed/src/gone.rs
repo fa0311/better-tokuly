@@ -289,14 +289,12 @@ impl Feed {
         Ok(())
     }
 
-    /// A moderator found that `user` is a minor: the places they named in
-    /// public go for everyone, what is for adults goes for them, and their
-    /// footage is not open any more.
+    /// A moderator found that `user` is a minor: what is for adults goes for
+    /// them.
     async fn recheck_minor(&self, user: Uuid) -> AppResult<()> {
-        self.drop_all_of(user, None).await?;
         for friend in graph::friend_ids(&self.core, user).await? {
             self.drop_all_of(friend, Some(&[user])).await?;
         }
-        self.recheck_made_from(SubjectType::SUBJECT_TYPE_USER, user, None).await
+        Ok(())
     }
 }

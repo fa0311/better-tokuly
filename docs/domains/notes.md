@@ -53,7 +53,7 @@ Listed notes:
   ([federation-security.md](federation-security.md)).
 - Posts from other servers arrive the other way through `tokuly_notes::remote` (a server bridge): kept apart from
   notes, shown read-only only in their readers' following timelines (the people who follow their authors there),
-  never to a reader who is a minor, with pictures and avatars through media's image proxy and videos through its
+  with pictures and avatars through media's image proxy and videos through its
   `remote_av`, never from the other server. They go when nobody reads their author and after a retention period
   (a taken-down post stays, emptied, so it is never taken again). Likes, boosts and replies elsewhere are handed
   over as counts and added to the counters; the likers and renoters lists show people here only.

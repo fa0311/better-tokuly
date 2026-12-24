@@ -6,7 +6,6 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, Utc};
 use tokuly_core::prelude::*;
-use tokuly_identity::age;
 use tokuly_proto::geo::{GetGhostSettingsResponse, GhostMode, GhostSetting};
 use tokuly_social::graph;
 
@@ -15,7 +14,6 @@ use crate::{
     ctx::{FrozenPin, GhostRule, OwnerCtx},
     fanout::{Cause, PinNews, Recipients},
     state::Pin,
-    visibility::{self, Sight},
 };
 
 const PRECISE: i32 = GhostMode::GHOST_MODE_PRECISE as i32;
@@ -72,204 +70,36 @@ impl Geo {
                 .filter(|(_, rule)| rule.active(now_ms))
                 .map(|(viewer, rule)| (viewer.to_string(), shown(rule)))
                 .collect(),
-            everyone_by_default: ghost.is_age_default(now_ms),
+            everyone_by_default: ghost.is_start(now_ms),
             ..Default::default()
         })
     }
 
-    /// The birthdate of `owner` is known, or known to be missing
-    /// (`identity.user.created`, `identity.user.birthdate_given`). What a
-    /// minor's friends see does not wait for this ([`crate::ctx`] decides
-    /// where nothing is stored); it stores the default early, so that it
-    /// stays when they turn 18. An adult loses a default stored while the
-    /// age was unknown. Idempotent.
-    pub(crate) async fn apply_age_defaults(&self, owner: Uuid, minor: bool) -> AppResult<()> {
-        if minor {
-            return self.settle_age_default_of(owner).await;
-        }
-        // Under the lock: a default being stored from the context as it was
-        // before the birthdate is in by now, or sees the new one.
-        let lifted = self
-            .with_lock(owner, move |geo, _| async move {
-                let lifted = geo.lift_age_default(owner).await;
-                // Also where nothing was stored: the context was decided by the age.
-                geo.invalidate_ctx(&[owner]).await;
-                lifted
-            })
-            .await?;
-        if lifted {
-            self.sight_changed(owner, PinNews::Shown(Recipients::Friends, Cause::Refresh)).await?;
-        }
-        Ok(())
+    /// [`Self::settle_start`] under the owner's lock (`identity.user.created`).
+    pub(crate) async fn start_hidden(&self, owner: Uuid) -> AppResult<()> {
+        self.with_lock(owner, move |geo, _| async move { geo.settle_start(owner).await }).await
     }
 
-    /// A moderator corrected the birthdate of `owner` at `at`; `before` is
-    /// the band they were in until then. An adult found to be a minor never
-    /// chose to be seen where they only had an adult's default: from now on
-    /// friends see nothing until they turn sharing on. To an adult's age, or
-    /// among minors, what is stored stays: a correction shows nobody more.
-    /// Idempotent.
-    pub(crate) async fn apply_corrected_age(
-        &self,
-        owner: Uuid,
-        before: age::AgeBand,
-        minor: bool,
-        at: DateTime<Utc>,
-    ) -> AppResult<()> {
-        if !minor {
-            // The cached context was made with the other age.
-            self.invalidate_ctx(&[owner]).await;
-            return Ok(());
-        }
-        if before.is_minor() {
-            return self.settle_age_default_of(owner).await;
-        }
-        self.with_lock(owner, move |geo, _| async move {
-            let hidden = geo.hide_by_default(owner, at).await;
-            // Nor did they choose to put where they were on what they posted
-            // (identity turned the setting off with the correction).
-            let removed = geo.forget_positions_before(owner, at).await;
-            geo.invalidate_ctx(&[owner]).await;
-            hidden.and(removed)
-        })
-        .await?;
-        // Friends who are under that default now lose the pin they have.
+    /// Stores what an account starts with where nothing is stored yet:
+    /// friends see nothing (`by_default`) until the person turns sharing on.
+    /// The context answers the same without the row; footprints and rankings
+    /// read it. The caller holds the owner's lock. Idempotent.
+    pub(crate) async fn settle_start(&self, owner: Uuid) -> AppResult<()> {
         let ctx = self.ctx_of(owner).await?;
-        let now = Utc::now();
-        let mut friends = graph::friend_ids(&self.core, owner).await?;
-        friends.retain(|friend| matches!(visibility::sight(&ctx, *friend, now), Sight::Frozen(None)));
-        self.sight_changed(owner, PinNews::Removed(&friends)).await
-    }
-
-    async fn forget_positions_before(&self, owner: Uuid, at: DateTime<Utc>) -> AppResult<()> {
-        let mut tx = self.core.db.begin().await?;
-        self.forget_positions(&mut tx, owner, DateTime::UNIX_EPOCH, at).await?;
-        Ok(tx.commit().await?)
-    }
-
-    /// Stores the default a minor starts with for someone who was an adult
-    /// until `at`, unless they chose a default themselves. The caller holds
-    /// the owner's lock.
-    async fn hide_by_default(&self, owner: Uuid, at: DateTime<Utc>) -> AppResult<()> {
-        let now = Utc::now();
-        let mut tx = self.core.db.begin().await?;
-        // A timed rule they chose runs on and ends as a minor's does.
-        sqlx::query(
-            "UPDATE geo_ghost_rules SET by_default = true WHERE owner_id = $1 AND viewer_id = $2 AND until > $3",
-        )
-        .bind(owner)
-        .bind(Uuid::nil())
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
-        // A PRECISE from after the correction is what a sample stored that
-        // came before this event did (`settle_age_default` takes a live state
-        // without a default for sharing from before the rule), no choice.
-        sqlx::query(
-            "INSERT INTO geo_ghost_rules AS r (owner_id, viewer_id, mode, since, by_default)
-             SELECT id, $2, $3, $4, true FROM users WHERE id = $1 AND deleted_at IS NULL
-             ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = NULL,
-                 frozen = NULL, by_default = true
-             WHERE NOT r.by_default AND (r.until <= $4 OR (r.until IS NULL AND r.mode = $5 AND r.since >= $6))",
-        )
-        .bind(owner)
-        .bind(Uuid::nil())
-        .bind(FROZEN as i16)
-        .bind(now)
-        .bind(PRECISE as i16)
-        .bind(at)
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
-    /// Removes the default a minor starts with. True if it was in force.
-    async fn lift_age_default(&self, owner: Uuid) -> AppResult<bool> {
-        let mut tx = self.core.db.begin().await?;
-        // A timed rule they chose runs on and ends as an adult's does.
-        sqlx::query(
-            "UPDATE geo_ghost_rules SET by_default = false
-             WHERE owner_id = $1 AND viewer_id = $2 AND by_default AND until > now()",
-        )
-        .bind(owner)
-        .bind(Uuid::nil())
-        .execute(&mut *tx)
-        .await?;
-        let lifted = sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $2 AND by_default")
-            .bind(owner)
-            .bind(Uuid::nil())
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-        tx.commit().await?;
-        Ok(lifted > 0)
-    }
-
-    /// [`Self::settle_age_default`] under the owner's lock.
-    async fn settle_age_default_of(&self, owner: Uuid) -> AppResult<()> {
-        self.with_lock(owner, move |geo, _| async move { geo.settle_age_default(owner).await }).await
-    }
-
-    /// Stores the default for everyone of a minor nothing is stored for, as
-    /// the context has it now: friends see nothing (`by_default`), or PRECISE
-    /// for who shared before that rule. From then on it does not follow the
-    /// age or the live state any more. Does nothing for anyone else. The
-    /// caller holds the owner's lock and has not stored a new live state yet:
-    /// a position without a stored default means "shared before the rule".
-    pub(crate) async fn settle_age_default(&self, owner: Uuid) -> AppResult<()> {
-        let ctx = self.ctx_of(owner).await?;
-        if !ctx.unsettled {
-            return Ok(());
-        }
-        let now = Utc::now();
-        let hidden = ctx.ghost.age_default.as_ref();
-        let since = hidden.and_then(|rule| DateTime::from_timestamp_millis(rule.since_ms)).unwrap_or(now);
+        let Some(start) = ctx.ghost.start.as_ref().filter(|_| ctx.unsettled) else { return Ok(()) };
         sqlx::query(
             "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, by_default)
-             SELECT id, $2, $3, $4, $5 FROM users WHERE id = $1 AND deleted_at IS NULL
+             SELECT id, $2, $3, $4, true FROM users WHERE id = $1 AND deleted_at IS NULL
              ON CONFLICT (owner_id, viewer_id) DO NOTHING",
         )
         .bind(owner)
         .bind(Uuid::nil())
-        .bind(hidden.map_or(PRECISE, |rule| rule.mode) as i16)
-        .bind(since)
-        .bind(hidden.is_some())
+        .bind(start.mode as i16)
+        .bind(DateTime::from_timestamp_millis(start.since_ms).unwrap_or_else(Utc::now))
         .execute(&self.core.db)
         .await?;
         self.invalidate_ctx(&[owner]).await;
         Ok(())
-    }
-
-    /// Stores the default of every minor who has none yet: accounts older
-    /// than the rule, and any whose event was lost. It must be stored before
-    /// they turn 18. Returns how many accounts it looked at.
-    pub async fn settle_age_defaults(&self) -> AppResult<u64> {
-        // Yesterday's date takes in every time zone; the context decides.
-        let adult_born_by = age::adult_if_born_by((Utc::now() - Duration::days(1)).date_naive());
-        let (mut seen, mut after) = (0, Uuid::nil());
-        loop {
-            let owners: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT u.id FROM users u LEFT JOIN users o ON o.id = u.bot_owner_id
-                 WHERE u.id > $1 AND u.deleted_at IS NULL
-                   AND (CASE WHEN u.bot THEN o.birthdate ELSE u.birthdate END <= $2) IS NOT TRUE
-                   AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules r WHERE r.owner_id = u.id AND r.viewer_id = $3)
-                 ORDER BY u.id LIMIT 500",
-            )
-            .bind(after)
-            .bind(adult_born_by)
-            .bind(Uuid::nil())
-            .fetch_all(&self.core.db)
-            .await?;
-            let Some(last) = owners.last() else { return Ok(seen) };
-            after = *last;
-            seen += owners.len() as u64;
-            for owner in owners {
-                if let Err(e) = self.settle_age_default_of(owner).await {
-                    tracing::warn!(%owner, error = %e, "could not store a minor's sharing default; will retry");
-                }
-            }
-        }
     }
 
     /// Stores a non-precise rule. A FROZEN one that follows another inherits
@@ -290,9 +120,9 @@ impl Geo {
             (true, false) => frozen_copy(ctx, rule.viewer, pin, now),
         };
         let frozen = frozen.and_then(|frozen| serde_json::to_value(frozen).ok());
-        // A timed rule over the default a minor starts with is no lasting
+        // A timed rule over what an account starts with is no lasting
         // choice: that default is back when it ends.
-        let by_default = rule.viewer.is_none() && rule.until.is_some() && ctx.ghost.age_default.is_some();
+        let by_default = rule.viewer.is_none() && rule.until.is_some() && ctx.ghost.start.is_some();
         sqlx::query(
             "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, frozen, by_default)
              VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -550,8 +380,8 @@ impl Geo {
                         .await?
                         .rows_affected();
                 }
-                // The default goes back to what it stands on: the one a
-                // minor starts with, or PRECISE.
+                // The default goes back to what it stands on: what an
+                // account starts with, or PRECISE.
                 (true, ..) => {
                     ended += sqlx::query(
                             "UPDATE geo_ghost_rules SET mode = CASE WHEN by_default THEN $3 ELSE $4 END, since = $5, until = NULL, frozen = NULL

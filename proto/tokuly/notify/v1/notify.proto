@@ -240,9 +240,7 @@ message Preferences {
   // Whether quiet hours are in effect right now.
   bool quiet_now = 5;
   // What push notifications show on the lock screen (「通知に内容を表示」).
-  // Starts as FULL for adults and SENDER_ONLY for accounts of minors (decided
-  // when the account is created and stored, never recomputed from the
-  // birthdate).
+  // Starts as FULL.
   PushPreview push_preview = 6;
 }
 

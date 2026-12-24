@@ -144,7 +144,7 @@ export function InterestsScreen() {
   );
 }
 
-/** Letting the reader's clicks train the recommendations: off until turned on, never shown to minors. */
+/** Letting the reader's clicks train the recommendations: off until turned on. */
 function TrainingConsent() {
   const { t } = useTranslation("news");
   const queryClient = useQueryClient();
@@ -155,7 +155,7 @@ function TrainingConsent() {
     onError: (error) => toast.error(errorMessage(error, { namespace: "news" })),
   });
   if (consent.isLoading) return <Held />;
-  if (!consent.data?.available) return null;
+  if (!consent.data) return null;
   return (
     <section className="rounded-card bg-surface p-1">
       <SwitchRow

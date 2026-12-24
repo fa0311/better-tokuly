@@ -162,8 +162,7 @@ test("a change across 18 waits with the minor's limits until a moderator decides
   await signInAs(page, account);
   await page.goto("/settings/birthdate");
   const dialog = await look(page, yearsAgo(15));
-  await expect(dialog).toContainText("18歳未満を守る制限がすぐにかかるよ");
-  await expect(dialog).toContainText("いまのフォロワーや届いているリクエストはそのまま");
+  await expect(dialog).toContainText("18歳以上向けのものは出てこなくなって");
   await dialog.getByLabel("変えたい理由").fill("ほんとうは15歳です");
   await dialog.getByRole("button", { name: "運営にお願いする" }).click();
   await expect(page.getByTestId("birthdate-waiting")).toContainText("ほんとうは15歳です");

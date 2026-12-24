@@ -144,7 +144,8 @@ async fn two_friends_shaking_together_bump_once() {
 async fn shakes_too_far_apart_in_space_or_time_do_not_bump() {
     // A shorter match window, so "too late" can be tested without a long sleep.
     let ctx = start_with(SocialConfig { bump_window_ms: 2000, ..Default::default() }).await;
-    let (alice, bob, carol) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("carol").await);
+    let (alice, bob, carol) =
+        (ctx.discoverable("alice").await, ctx.discoverable("bob").await, ctx.discoverable("carol").await);
     let spot = somewhere();
 
     assert!(shake(&ctx, &alice, spot).await.unwrap().is_empty());
@@ -171,7 +172,7 @@ async fn shakes_too_far_apart_in_space_or_time_do_not_bump() {
 async fn strangers_who_bump_get_a_friend_request_and_blocked_users_never_match() {
     let ctx = start().await;
     let (first, second, blocked) =
-        (ctx.app.user("first").await, ctx.app.user("second").await, ctx.app.user("blocked").await);
+        (ctx.discoverable("first").await, ctx.discoverable("second").await, ctx.discoverable("blocked").await);
     let _: BlockUserResponse = ctx
         .friends("BlockUser", &first, &BlockUserRequest { user_id: blocked.id.to_string(), ..Default::default() })
         .await
@@ -215,10 +216,10 @@ async fn strangers_who_bump_get_a_friend_request_and_blocked_users_never_match()
 async fn a_stranger_who_bumps_you_learns_nothing_of_where_you_are() {
     let ctx = start().await;
     let (alice, bob, lurker, stranger) = (
-        ctx.app.user("alice").await,
-        ctx.app.user("bob").await,
-        ctx.app.user("lurker").await,
-        ctx.app.user("stranger").await,
+        ctx.discoverable("alice").await,
+        ctx.discoverable("bob").await,
+        ctx.discoverable("lurker").await,
+        ctx.discoverable("stranger").await,
     );
     ctx.befriend(&alice, &bob).await;
 
@@ -286,7 +287,7 @@ async fn strangers_bump_only_when_both_can_be_found_nearby() {
 #[tokio::test]
 async fn a_bump_puts_a_declined_request_back_on_the_table() {
     let ctx = start().await;
-    let (asker, decliner) = (ctx.app.user("asker").await, ctx.app.user("decliner").await);
+    let (asker, decliner) = (ctx.discoverable("asker").await, ctx.discoverable("decliner").await);
     let request_id = ctx.request(&asker, &decliner).await.request.into_option().unwrap().id;
     let _: RespondFriendRequestResponse = ctx
         .friends(

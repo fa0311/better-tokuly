@@ -219,7 +219,7 @@ async fn muted_words_reports_and_takedowns_apply() {
 }
 
 #[tokio::test]
-async fn one_id_per_author_minors_see_none_and_old_posts_go() {
+async fn one_id_per_author_and_old_posts_go() {
     let ctx = start().await;
     let me = ctx.member("me").await;
     let (bob, carol) = (unique("bob"), unique("carol"));
@@ -234,24 +234,7 @@ async fn one_id_per_author_minors_see_none_and_old_posts_go() {
     assert!(store(&ctx, &real, false).await);
     assert_eq!(texts_of(&timeline(&ctx, &me, 10, "").await).len(), 2);
 
-    // A reader who is a minor today sees none of them; a report still resolves.
     let id = timeline(&ctx, &me, 10, "").await["entries"][0]["note"]["id"].as_str().unwrap().to_owned();
-    sqlx::query("UPDATE users SET birthdate = $2 WHERE id = $1")
-        .bind(me.id)
-        .bind(chrono::Utc::now().date_naive() - chrono::Duration::days(16 * 365))
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert!(texts_of(&timeline(&ctx, &me, 10, "").await).is_empty());
-    let subjects = &ctx.app.core.subjects;
-    assert!(subjects.resolve(SubjectType::SUBJECT_TYPE_NOTE, &id, Some(me.id)).await.is_err());
-    assert!(ctx.app.card_titles(SubjectType::SUBJECT_TYPE_NOTE, &[&id], Some(me.id)).await.is_empty());
-    assert!(subjects.resolve_for_report(SubjectType::SUBJECT_TYPE_NOTE, &id, Some(me.id)).await.is_ok());
-    sqlx::query("UPDATE users SET birthdate = '2000-04-02' WHERE id = $1")
-        .bind(me.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
 
     // Past the retention window (90 days by default) a post goes; a taken-down one stays, empty.
     let removal = json!({ "subject_type": SubjectType::SUBJECT_TYPE_NOTE as i32, "subject_id": id, "reason": "spam" });

@@ -1,7 +1,7 @@
 # identity — アカウント・プロフィール
 
 Crate `tokuly-identity`, migrations `0100_identity.sql`,
-`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0112_identity_rotation_used.sql`,
+`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0115_identity_one_set_of_defaults.sql`,
 API `tokuly.identity.v1` (`AuthService`, `AccountService`, `ProfileService`).
 Depends on `core`, `proto` and `media`. Every other domain depends on it.
 
@@ -21,8 +21,7 @@ beside rotating refresh tokens.
   Tags are suggested once enough people
   show them.
 - **Birthdays** follow one privacy setting that every domain reads (nobody,
-  friends or everyone; month and day, or the full date; never the year to
-  everyone under 18). A birthday is shown through
+  friends or everyone), as month and day: nobody else ever gets the year. A birthday is shown through
   `Identity::visible_birthdays`, never read raw.
 - **A settings save names what it changes.** `UpdateSettings` takes the changed
   settings only (`PrivacyChange`, `AppearanceChange`: every field optional) and
@@ -50,14 +49,15 @@ beside rotating refresh tokens.
 - **Sessions** are read and written here only. A domain that keeps something per session (push registrations, the
   devices of secret talks) joins the view `live_sessions (id)`, the sessions that are signed in; how recently
   accounts were here is answered by `tokuly_identity::activity`.
-- **Minors** (under 18, in two bands: 13–15 and 16–17) start with defaults of
-  their own, decided by the age on the day the birthdate is given and stored,
-  never recomputed: notes for followers, nearby discovery off, the birthday's
-  year not shown to everyone, and for 13–15 a locked account (social). Their
-  settings are what they chose, and who reaches them follows those
-  (`tokuly_social::reach`), as for everybody. Accounts that had the earlier
+- **Defaults** (`settings::default_privacy`) are one set for every age, chosen for a high-school student using
+  Tokuly with friends: found, asked, followed and invited by everyone; messages and calls from friends; notes for
+  followers; what one posts is on friends' maps; strangers nearby find nobody who has not turned that on. A changed
+  default comes with a migration that writes the earlier one down for the accounts there are (`0115`).
+- **Reach**: who finds, asks or messages an account follows its settings
+  (`tokuly_social::reach`), whatever its age. Accounts that had the earlier
   defaults keep the friends-of-friends audiences they have stored until they
-  change them. *Limits* follow the age today. An account without a birthdate is asked on its
+  change them.
+- **Limits** follow the age today. An account without a birthdate is asked on its
   next sign-in and counts as a minor until it answers. The answer is given once; how it changes after that is
   [below](#changing-a-birthdate). From too young to old enough the account is let in with
   its next request ([what a session may do](#what-a-session-may-do)). What it already posted for everyone stays where it is: the indexer and the audiences read at the time of
@@ -206,8 +206,7 @@ beside rotating refresh tokens.
   it ends with the app's session and refreshes only while that session is live
   and not parked. Security log entry `WEB_SIGN_IN_FROM_APP`. The model is in
   `crates/identity/src/handoff.rs`.
-- **`share_posts_on_map`** is one setting for everything posted ([geo](geo.md#where-things-happened)): on for adults,
-  off for minors and without a birthdate, who may turn it on; a birthdate changed to a minor's turns it off, one given later turns nothing on.
+- **`share_posts_on_map`** is one setting for everything posted ([geo](geo.md#where-things-happened)), on by default.
 - **No activity entries for profile edits**: an activity entry goes to friends
   as a whole, while each field has its own audience. Domains that want to react
   follow `identity.profile.updated` and read the field under its audience.
@@ -221,17 +220,14 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   unless `age::crosses_a_line`: the minimum age or 18 lies between the two dates (judged by the date in UTC and in the
   account's time zone); then a *request* with a reason. One request waits at a time
   (`BIRTHDATE_REQUEST_WAITING`), and after a refusal the next may come 30 days later (`BIRTHDATE_REQUEST_TOO_SOON`).
-  The preview tells what will begin or be narrowed, so the clients can say it before the person confirms.
+  The preview tells what will begin, so the clients can say it before the person confirms.
 - **By a moderator**: a decision on the request (`Identity::decide_birthdate_on`, on the transaction that closes its
   [case](admin.md#behaviour)), or of their own accord (`UserAdminService.SetUserBirthdate`,
   `Identity::correct_birthdate_on`; not while a request waits, which is to be decided instead).
 - **While a request waits** `users.birthdate`, which every limit reads, holds the later (younger) of the two dates, so
   a query that knows nothing of requests is as strict as either asks for. `birthdate_on_record` and `birthdate_asked`
   hold the two. The birthday others see is `birthdate_shown`, the one on record.
-- **What follows**: the limits of the new age at once, too young under the minimum age. Who counted as an adult, or
-  moves into 13–15, gets a minor's defaults as if they had answered so that day; settings that were
-  narrower stay. A change to an adult's age changes no setting, in no domain: unlike a first answer it opens nothing
-  (sharing the position, the place on a moment). A refused request brings no setting back.
+- **What follows**: the limits of the new age at once, too young under the minimum age. No setting changes, in no domain.
 - **What other people have with the account stays**: followers, requests, questions, conversations, whichever way the
   date moved, on the request, the decision and a refusal ([rule](../product.md#rules)).
 - **The record** (`birthdate_changes`): who, when, from which date to which, the person's reason or the moderator's
@@ -245,8 +241,7 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   `settings::{privacy_of, privacy_of_many}` (the stored settings; how far they
   reach toward whom is `tokuly_social::reach`'s),
   `settings::{findable_by_anyone, findable_by_friends_of_friends}`.
-- **Minors** (`age`): defaults by the age on the day of the birthdate (the two
-  events below say which group), limits by the age today: `is_minor(core, id)`,
+- **Minors** (`age`): limits by the age today: `is_minor(core, id)`,
   `minors_among(core, ids)`, `minor_on(birthdate, today)`; the band today:
   `AgeBand` (`Child13To15`, `Teen16To17`, `Adult`, `Unknown`), `bands_among`,
   `band`, `AgeBand::on`.
@@ -353,17 +348,11 @@ All are written in the transaction of the change (the outbox) except
 
 Emitted:
 
-- `identity.user.created` — a person signed up (never a bot); `minor` is
-  whether they were under 18 that day: start the account with your defaults for
-  minors; `band` the age band that day (absent in older events: go by `minor`
-  as 13–15). Carries `handle` and `invite_code`.
+- `identity.user.created` — a person signed up (never a bot). Carries `handle` and `invite_code`.
 - `identity.user.birthdate_given` — an account without a birthdate gave one
   (`SetBirthdate`), it changed or a change of it began or stopped waiting
   ([changing a birthdate](#changing-a-birthdate); `replaces` is the band whose limits applied until then, `minor` and
-  `band` go by the stricter date), or, once, an account under 18 gave it before the minors'
-  defaults existed. Apply what you would have at sign-up, by `minor` and `band`, unless the
-  person chose otherwise; with `replaces`, open nothing for an adult and end nothing that others
-  have with the account. Emitted with `identity.user.privacy_changed`.
+  `band` go by the stricter date). End nothing that others have with the account. Emitted with `identity.user.privacy_changed`.
 - `identity.birthdate.asked` — the person asked for a change that a moderator decides; the moderation console opens
   the case. Carries the request's ID, no dates.
 - `identity.user.updated` — the account's public face changed (profile fields,

@@ -28,8 +28,8 @@ use crate::{
     delivery::{self, PushJob},
     edits::{self, COMMENT_EDITED_TOPIC, INTERACTION_EDITED_TOPIC},
     events::{
-        BIRTHDATE_GIVEN_TOPIC, BirthdateGiven, FRIEND_PREFS_CHANGED_TOPIC, FriendPrefsChanged, USER_BLOCKED_TOPIC,
-        USER_CREATED_TOPIC, USER_DELETED_TOPIC, USER_UNBLOCKED_TOPIC, UserCreated, UserDeleted,
+        FRIEND_PREFS_CHANGED_TOPIC, FriendPrefsChanged, USER_BLOCKED_TOPIC, USER_DELETED_TOPIC, USER_UNBLOCKED_TOPIC,
+        UserDeleted,
     },
     inbox::{self, NewNotification, NotificationRow, Withheld},
     locks,
@@ -45,8 +45,6 @@ pub const CONSUMER_NAME: &str = "notify";
 pub const TOPICS: &[&str] = &[
     NOTIFY_TOPIC,
     FRIEND_PREFS_CHANGED_TOPIC,
-    USER_CREATED_TOPIC,
-    BIRTHDATE_GIVEN_TOPIC,
     USER_DELETED_TOPIC,
     USER_BLOCKED_TOPIC,
     USER_UNBLOCKED_TOPIC,
@@ -253,19 +251,6 @@ impl Notify {
             USER_UNBLOCKED_TOPIC => self.handle_block(&event, false).await,
             COMMENT_EDITED_TOPIC => self.handle_comment_edited(&event).await,
             INTERACTION_EDITED_TOPIC => self.handle_interaction_edited(&event).await,
-            // What a new account's pushes show starts out by its age.
-            USER_CREATED_TOPIC => {
-                let created: UserCreated = event.data()?;
-                preferences::set_initial_push_preview(&self.core, created.user_id, created.minor).await
-            }
-            // ...or by the age on the day it gave its birthdate, if later.
-            BIRTHDATE_GIVEN_TOPIC => {
-                let given: BirthdateGiven = event.data()?;
-                match given.minor {
-                    true => preferences::apply_minor_push_preview(&self.core, given.user_id).await,
-                    false => Ok(()),
-                }
-            }
             USER_DELETED_TOPIC => {
                 let deleted: UserDeleted = event.data()?;
                 self.purge_user(deleted.user_id).await

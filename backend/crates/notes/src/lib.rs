@@ -87,7 +87,7 @@ mod workers;
 
 pub use config::NotesConfig;
 
-use posting::NewNote;
+use posting::{Audience, NewNote};
 
 pub struct NotesInner {
     pub core: Core,
@@ -140,7 +140,7 @@ impl Notes {
         StoryServiceExt::register(me, router)
     }
 
-    /// Posts a plain public-by-default note for `author` and returns its ID.
+    /// Posts a plain note for everyone by `author` and returns its ID.
     ///
     /// For the demo simulator and seeding: the author is taken to have
     /// agreed to the rules (the agreement is recorded) and the posting rate
@@ -149,7 +149,10 @@ impl Notes {
     /// the API.
     pub async fn post_note(&self, author: Uuid, text: &str) -> AppResult<Uuid> {
         rules::agree(&self.core, author).await?;
-        let note = self.store_note(author, new_id(), NewNote { text: text.to_owned(), ..Default::default() }).await?;
+        let audience = Some(Audience::of(visibility::PUBLIC));
+        let note = self
+            .store_note(author, new_id(), NewNote { text: text.to_owned(), audience, ..Default::default() })
+            .await?;
         Ok(note.id)
     }
 

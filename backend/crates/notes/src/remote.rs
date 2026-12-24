@@ -7,8 +7,7 @@
 //! domain keeps its own copy of who reads whom (`note_remote_readers`) and
 //! never takes a post of an author nobody reads; an author nobody reads
 //! any more goes, with its posts. Posts are kept `remote_retention_days`
-//! after they arrived. A reader who is a minor today sees none of them
-//! (federation is for adults; the age is asked on every read).
+//! after they arrived.
 //!
 //! The text arrives sanitised into paragraphs of plain text and links
 //! ([`RemoteInline`]) and is stored as the same [`RichText`] tree local
@@ -477,16 +476,13 @@ impl RemoteRow {
 
 impl Notes {
     /// The posts of the authors `user_id` reads, newest first: up to
-    /// `limit` older than `before`. None for a reader who is a minor today.
+    /// `limit` older than `before`.
     pub(crate) async fn remote_page(
         &self,
         user_id: Uuid,
         before: Option<Uuid>,
         limit: i64,
     ) -> AppResult<Vec<RemoteRow>> {
-        if tokuly_identity::age::is_minor(&self.core, user_id).await? {
-            return Ok(Vec::new());
-        }
         let sql = format!(
             "SELECT {REMOTE_COLUMNS} FROM note_remote_notes n JOIN note_remote_authors a ON a.id = n.author_id
              WHERE n.author_id IN (SELECT author_id FROM note_remote_readers WHERE user_id = $1)
@@ -501,9 +497,9 @@ impl Notes {
             .await?)
     }
 
-    /// A post `viewer` may see: one of an author they read, unless they are
-    /// a minor today (`for_report`: any post that was not taken down — they
-    /// are public on their server).
+    /// A post `viewer` may see: one of an author they read
+    /// (`for_report`: any post that was not taken down — they are public on
+    /// their server).
     pub(crate) async fn find_remote(
         &self,
         viewer: Option<Uuid>,
@@ -521,9 +517,6 @@ impl Notes {
         for_report: bool,
     ) -> AppResult<Vec<RemoteRow>> {
         let Some(viewer) = viewer.filter(|_| !ids.is_empty()) else { return Ok(Vec::new()) };
-        if !for_report && tokuly_identity::age::is_minor(&self.core, viewer).await? {
-            return Ok(Vec::new());
-        }
         let sql = format!(
             "SELECT {REMOTE_COLUMNS} FROM note_remote_notes n JOIN note_remote_authors a ON a.id = n.author_id
              WHERE n.id = ANY($1) AND n.removed_at IS NULL

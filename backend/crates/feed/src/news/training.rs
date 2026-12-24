@@ -1,8 +1,7 @@
 //! Readers' consent to train the news recommender on their clicks (#889),
 //! and the export of what they opened for training (#845).
 //!
-//! The consent is off until the reader turns it on, and never available to
-//! minors (by age today). Turning it off deletes it: every export made
+//! The consent is off until the reader turns it on. Turning it off deletes it: every export made
 //! afterwards leaves the reader out, and turning it on again counts only the
 //! clicks from then on.
 //!
@@ -17,8 +16,7 @@
 //!   datePublished}]` for the articles clicked: the source's name, the tags
 //!   and the date. No titles, summaries or links.
 //!
-//! Only readers who said yes and are adults on the day of the export are in
-//! it, and only their clicks since they said yes. A reader's `informfully_id`
+//! Only readers who said yes are in it, and only their clicks since they said yes. A reader's `informfully_id`
 //! is made for that export alone and kept nowhere, so two exports cannot be
 //! joined on a person and nothing in one names an account.
 use std::{
@@ -89,28 +87,18 @@ struct ArticleRow {
 impl Feed {
     /// The reader's consent as they see it.
     pub(crate) async fn training_consent(&self, user_id: Uuid) -> AppResult<NewsTrainingConsent> {
-        if tokuly_identity::age::is_minor(&self.core, user_id).await? {
-            return Ok(NewsTrainingConsent { enabled: false, available: false, ..Default::default() });
-        }
         let enabled: bool =
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM news_training_opt_ins WHERE user_id = $1)")
                 .bind(user_id)
                 .fetch_one(&self.core.db)
                 .await?;
-        Ok(NewsTrainingConsent { enabled, available: true, ..Default::default() })
+        Ok(NewsTrainingConsent { enabled, ..Default::default() })
     }
 
     /// Turns the consent on or off. On while it is on keeps the moment it
     /// was turned on (the clicks since were allowed all along).
     pub(crate) async fn set_training_consent(&self, user_id: Uuid, enabled: bool) -> AppResult<NewsTrainingConsent> {
         if enabled {
-            let minor = tokuly_identity::age::is_minor(&self.core, user_id).await?;
-            ensure!(
-                !minor,
-                precondition,
-                "NEWS_TRAINING_MINORS",
-                "only people 18 and over can help train recommendations"
-            );
             sqlx::query("INSERT INTO news_training_opt_ins (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING")
                 .bind(user_id)
                 .execute(&self.core.db)
@@ -125,17 +113,15 @@ impl Feed {
     }
 
     /// What may be exported today: the clicks of the last `days` days by
-    /// readers who said yes (since they did) and are adults today.
+    /// readers who said yes (since they did).
     pub async fn news_training_set(&self, days: u32) -> AppResult<TrainingSet> {
         // Bots, banned accounts and accounts on their way out are no readers.
-        let opted_in: Vec<Uuid> = sqlx::query_scalar(
+        let readers: Vec<Uuid> = sqlx::query_scalar(
             "SELECT o.user_id FROM news_training_opt_ins o JOIN users u ON u.id = o.user_id
              WHERE NOT u.bot AND u.banned_at IS NULL AND u.deletion_scheduled_at IS NULL AND u.deleted_at IS NULL",
         )
         .fetch_all(&self.core.db)
         .await?;
-        let minors = tokuly_identity::age::minors_among(&self.core, &opted_in).await?;
-        let readers: Vec<Uuid> = opted_in.into_iter().filter(|id| !minors.contains(id)).collect();
 
         let clicks: Vec<ClickRow> = sqlx::query_as(
             "SELECT c.user_id, c.article_id, date_trunc('day', c.last_clicked_at, 'UTC') AS last_clicked_at

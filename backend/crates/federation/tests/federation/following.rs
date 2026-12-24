@@ -98,17 +98,6 @@ async fn only_accounts_that_federate_follow_out() {
     assert_eq!(ctx.rpc("FollowRemoteAccount", Some(&plain), actor.clone()).await.unwrap_err(), "FEDERATION_OFF");
     assert_eq!(ctx.rpc("LookUpRemoteAccount", None, address.clone()).await.unwrap_err(), "SIGN_IN_REQUIRED");
 
-    // A minor cannot turn federation on, so cannot follow out; one who turned 17 by an admin's fix stops.
-    let teen = ctx.federating("teen").await;
-    sqlx::query("UPDATE users SET birthdate = $2 WHERE id = $1")
-        .bind(teen.id)
-        .bind(chrono::Utc::now().date_naive() - chrono::Duration::days(17 * 365))
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(ctx.rpc("LookUpRemoteAccount", Some(&teen), address.clone()).await.unwrap_err(), "FEDERATION_OFF");
-    assert_eq!(ctx.rpc("FollowRemoteAccount", Some(&teen), actor.clone()).await.unwrap_err(), "FEDERATION_OFF");
-
     // Nobody hears of a follow by a suspended account that was queued before.
     let sus = ctx.federating("sus").await;
     ctx.rpc("FollowRemoteAccount", Some(&sus), actor.clone()).await.unwrap();

@@ -66,7 +66,7 @@ impl Kind for StuckImports {
     const KIND: JobKind = JobKind::worker("geo.stuck_imports");
 }
 
-/// Location history past its retention, minors' sharing defaults, old rows and the visit counts of places, every day.
+/// Location history past its retention, old rows and the visit counts of places, every day.
 struct Housekeeping;
 
 impl Kind for Housekeeping {
@@ -101,18 +101,16 @@ impl Geo {
         });
 
         let geo = self.clone();
-        // Again after success: what is past its retention is gone, the defaults
-        // are stored, and counting again finds the same counts.
+        // Again after success: what is past its retention is gone, and counting
+        // again finds the same counts.
         self.core.jobs.every(Housekeeping, Schedule::DailyAt(18, 26), move || {
             let geo = geo.clone();
             async move {
                 // One that fails keeps no other from running.
                 let retention = geo.enforce_retention().await;
-                let defaults = geo.settle_age_defaults().await;
                 let pruned = geo.prune().await;
                 let counted = geo.count_visits().await;
                 tracing::info!(users = retention?, "location history retention applied");
-                defaults?;
                 pruned?;
                 counted.map(drop)
             }

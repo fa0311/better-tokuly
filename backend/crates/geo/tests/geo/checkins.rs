@@ -312,13 +312,18 @@ async fn the_condition_for_lists_gives_the_rows_of_the_rule() {
         .await
         .unwrap();
     }
-    // Some of them hide from everybody.
+    // Some of them hide from everybody, the others share.
     let hiding: Vec<uuid::Uuid> = people[..40].iter().step_by(9).copied().collect();
-    sqlx::query("INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode) SELECT id, '00000000-0000-0000-0000-000000000000', 3 FROM unnest($1::uuid[]) AS id")
-        .bind(&hiding)
-        .execute(db)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode)
+         SELECT id, '00000000-0000-0000-0000-000000000000', CASE WHEN id = ANY($2) THEN 3 ELSE 1 END
+         FROM unnest($1::uuid[]) AS id ON CONFLICT DO NOTHING",
+    )
+    .bind(&people)
+    .bind(&hiding)
+    .execute(db)
+    .await
+    .unwrap();
     // Every kind of `Where`, of friends, of strangers and of the readers themselves.
     let everybody: Vec<uuid::Uuid> = people.iter().copied().chain([many.id, single.id, none.id]).collect();
     let wheres: Vec<uuid::Uuid> = sqlx::query_scalar(

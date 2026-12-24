@@ -93,10 +93,7 @@ impl ContentAudience {
 }
 
 /// SQL: whether the account `{user}` (an expression) is locked: its stored
-/// setting, unlocked without one. Accounts of 13–15-year-olds get a stored `true` when
-/// they are created (see `Social::lock_if_youngest`), never a value computed from
-/// today's date: that would unlock them on their 18th birthday and tell
-/// everyone watching when it is.
+/// setting, unlocked without one.
 macro_rules! locked_sql {
     ($user:literal) => {
         concat!("COALESCE((SELECT fs_.locked FROM follow_settings fs_ WHERE fs_.user_id = ", $user, "), false)")

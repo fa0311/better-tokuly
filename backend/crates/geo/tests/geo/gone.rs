@@ -133,19 +133,6 @@ async fn the_end_of_a_friendship_takes_all_they_did_off_the_map() {
     relay.say(&ctx, "identity.user.banned", author, json!({ "user_id": author })).await;
     let gone = scene.all_of_them();
     scene.told("suspended", std::slice::from_ref(&gone), std::slice::from_ref(&gone)).await;
-
-    // The author turns out to be a minor.
-    let mut scene = Scene::set(&ctx, relay).await;
-    let author = scene.author.id;
-    sql(&ctx, "UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1", author).await;
-    let corrected = json!({ "user_id": author, "minor": true, "replaces": "adult" });
-    relay.say(&ctx, "identity.user.birthdate_given", author, corrected).await;
-    let gone = scene.all_of_them();
-    // (The places their setting takes back are named one by one besides.)
-    for reader in [&mut scene.loses, &mut scene.keeps] {
-        assert!(reader.told().await.contains(&gone));
-        assert!(ctx.on_map(&reader.user).await.is_empty());
-    }
 }
 
 /// Hiding the position takes what Tokuly recorded by itself, by ID, and leaves

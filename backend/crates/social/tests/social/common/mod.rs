@@ -226,6 +226,13 @@ impl Ctx {
             .expect("accept");
     }
 
+    /// Someone who let people nearby find them.
+    pub async fn discoverable(&self, name: &str) -> TestUser {
+        let user = self.app.user(name).await;
+        self.set_privacy(&user, |p| p.nearby_discoverable = Some(true)).await;
+        user
+    }
+
     /// Changes one user's privacy settings through the identity API.
     pub async fn set_privacy(&self, user: &TestUser, change: impl FnOnce(&mut PrivacyChange)) {
         let mut privacy = PrivacyChange::default();

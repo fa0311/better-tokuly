@@ -137,7 +137,7 @@ async fn a_post_made_private_afterwards_stops_counting_and_showing() {
 }
 
 #[tokio::test]
-async fn blocks_minors_hidden_servers_and_muted_words_hold() {
+async fn blocks_hidden_servers_and_muted_words_hold() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
@@ -168,17 +168,6 @@ async fn blocks_minors_hidden_servers_and_muted_words_hold() {
     let listed = ctx.rpc("ListHiddenRemoteServers", Some(&yui), json!({})).await.unwrap();
     assert_eq!(listed["hosts"], json!([remote.host()]));
     ctx.rpc("UnhideRemoteServer", Some(&yui), json!({ "host": remote.host() })).await.unwrap();
-
-    // Turned 17 by an admin's fix: no longer federates, hears of nothing.
-    sqlx::query("UPDATE users SET birthdate = $2 WHERE id = $1")
-        .bind(yui.id)
-        .bind(chrono::Utc::now().date_naive() - chrono::Duration::days(17 * 365))
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    send("dave", like(&remote, "dave", "Like", &note_url)).await;
-    assert_eq!(counters(&ctx, &yui, note).await, (1, 0, 1));
-    assert!(notices(&ctx, &yui).await.is_empty());
 }
 
 #[tokio::test]

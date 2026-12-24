@@ -8,7 +8,6 @@ export default {
   offHint: "ほかのサーバーには何も出ていないよ",
   unavailable: {
     server: "このサーバーではまだ連合をしていないよ",
-    minor: "ほかのサーバーとの連合は18歳から使えるよ",
   },
   what: {
     title: "ほかのサーバーに届くもの",

@@ -13,10 +13,9 @@ keep other servers from using this one. Behaviour, events and endpoints are in
   `Delete(Person)`) still go out. Switching off tells other servers nothing:
   their copies stay until each account is turned off or erased.
 - An account only when its owner turns it on (off by default), and only while it
-  is in good standing and an adult today. Minors cannot turn it on, a bot goes
-  by its owner, and an account that is suspended, deleted or a transferred bot
-  owned by a minor is not served and sends nothing: its actor answers 404
-  exactly as an account that does not exist. Suspension sends `Delete(Person)`
+  is in good standing. An account that is suspended or deleted is not served
+  and sends nothing: its actor answers 404 exactly as an account that does not
+  exist. Suspension sends `Delete(Person)`
   like turning it off; when it is lifted, federation stays off until the owner
   turns it on again.
 - Turning it on or off is the person's own decision: API tokens cannot do it
@@ -102,7 +101,7 @@ addresses stay in the rows of the post or actor and go with them.
 Posts are the notes domain's to keep (`tokuly_notes::remote`, handed over through
 a bridge in the same transaction), shown in the followers' following timelines
 (not among friends' notes), marked as remote and read-only, under the readers'
-muted words, never to a reader who is a minor today, and kept for
+muted words, and kept for
 `TOKULY_NOTES_REMOTE_RETENTION_DAYS` after they arrived. Anyone signed in can
 report one (`SUBJECT_TYPE_NOTE`, no owner); a moderator's takedown hides it for
 good. The author's `Update` replaces it (or, when it is not public
@@ -138,7 +137,7 @@ What accounts elsewhere do to a note of ours (`Like`, `Announce`, a public
 reply) or to an account here (a public mention, a few accounts a post) is kept
 by this domain (`federation_interactions`; one like and one boost per account
 and note) only while the note is published to other servers (for a mention:
-while the account federates, never a minor's, never a suspended one's) and
+while the account federates, never a suspended one's) and
 neither side blocked the other. `Undo` and `Delete` take it back, so does an
 `Update` that makes a reply or mention non-public; deleting the note, or
 the account elsewhere going, drops it.

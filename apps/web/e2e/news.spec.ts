@@ -416,10 +416,8 @@ test.describe("reading the news", () => {
     }
   });
 
-  test("an adult may let their clicks improve the recommendations; a minor is never asked", async ({
+  test("a reader may let their clicks improve the recommendations", async ({
     page,
-    browser,
-    baseURL,
     request,
     me,
   }) => {
@@ -439,30 +437,6 @@ test.describe("reading the news", () => {
     expect(on.consent.enabled).toBe(true);
     await training.click();
     await expect(training).not.toBeChecked();
-
-    const teen = await createAccount(request, "teen", {
-      birthdate: `${new Date().getFullYear() - 15}-04-02`,
-    });
-    const context = await browser.newContext({ baseURL, locale: "ja-JP" });
-    const teenPage = await context.newPage();
-    try {
-      await signInAs(teenPage, teen);
-      await teenPage.goto("/news/interests");
-      await expect(teenPage.getByRole("button", { name: "リセットする" })).toBeVisible();
-      await expect(teenPage.getByRole("switch", { name: /おすすめの改善に協力する/ })).toHaveCount(
-        0,
-      );
-      const refused = await rpc(
-        request,
-        `${NEWS}/SetNewsTrainingConsent`,
-        { enabled: true },
-        teen,
-      ).catch((error: unknown) => error);
-      expect(refused).toBeInstanceOf(RpcError);
-      expect((refused as RpcError).reason).toBe("NEWS_TRAINING_MINORS");
-    } finally {
-      await context.close();
-    }
   });
 
   test("a filter without articles says so and leads back", async ({ page, me: _me }) => {

@@ -337,10 +337,10 @@ impl Geo {
     /// the next holder did: its batch fails and is processed again, which
     /// the pipeline's writes are built for.
     ///
-    /// The only place that writes a live state, so a minor's sharing default
-    /// is stored before their first one is, whatever created it.
+    /// The only place that writes a live state, so what an account starts
+    /// with is stored before its first one is, whatever created it.
     pub(crate) async fn save_state_locked(&self, user_id: Uuid, state: &LiveState, lock: &Lock) -> AppResult<()> {
-        self.settle_age_default(user_id).await?;
+        self.settle_start(user_id).await?;
         let bytes = serde_json::to_vec(state).map_err(|e| AppError::internal(anyhow::anyhow!("state encode: {e}")))?;
         let saved: i64 = redis::cmd("EVAL")
             .arg(SAVE_IF_HELD)

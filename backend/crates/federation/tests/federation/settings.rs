@@ -1,4 +1,4 @@
-//! The owner's switch: the server's switch, minors, keys, followers.
+//! The owner's switch: the server's switch, keys, followers.
 use serde_json::json;
 
 use crate::common::*;
@@ -24,45 +24,20 @@ async fn nothing_federates_while_the_server_does_not() {
 }
 
 #[tokio::test]
-async fn minors_cannot_turn_it_on() {
+async fn it_can_be_turned_on_at_every_age() {
     let ctx = start().await;
-    let kid = ctx.member("kid").await;
-    let born = chrono::Utc::now().date_naive() - chrono::Duration::days(365 * 15);
-    sqlx::query("UPDATE users SET birthdate = $2 WHERE id = $1")
-        .bind(kid.id)
-        .bind(born)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    let settings = ctx.rpc("GetFederationSettings", Some(&kid), json!({})).await.unwrap();
-    assert_eq!(settings["settings"]["unavailableReason"], "FEDERATION_UNAVAILABLE_REASON_MINOR");
-    assert_eq!(
-        ctx.rpc("UpdateFederationSettings", Some(&kid), json!({ "enabled": true })).await.unwrap_err(),
-        "MINORS_CANNOT_FEDERATE"
-    );
-    // No birthdate counts as under 18.
-    let unknown = ctx.member("unknown").await;
-    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1")
-        .bind(unknown.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(
-        ctx.rpc("UpdateFederationSettings", Some(&unknown), json!({ "enabled": true })).await.unwrap_err(),
-        "MINORS_CANNOT_FEDERATE"
-    );
-    // Turning it on as an adult, then the birthdate moved under 18 (an admin fix): no longer served.
-    let adult = ctx.federating("adult").await;
-    assert_eq!(ctx.get(&ctx.actor_path(&adult).await).await.status, 200);
-    sqlx::query("UPDATE users SET birthdate = $2 WHERE id = $1")
-        .bind(adult.id)
-        .bind(born)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(ctx.get(&ctx.actor_path(&adult).await).await.status, 404);
-    let settings = ctx.rpc("GetFederationSettings", Some(&adult), json!({})).await.unwrap();
-    assert_eq!(settings["settings"]["enabled"], serde_json::Value::Null);
+    for years in [Some(13), Some(16), Some(18), None] {
+        let user = ctx.member("any").await;
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(user.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let settings = ctx.rpc("UpdateFederationSettings", Some(&user), json!({ "enabled": true })).await.unwrap();
+        assert_eq!(settings["settings"]["enabled"], true, "{years:?}");
+        assert_eq!(ctx.get(&ctx.actor_path(&user).await).await.status, 200, "{years:?}");
+    }
 }
 
 #[tokio::test]

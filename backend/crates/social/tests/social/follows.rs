@@ -468,12 +468,6 @@ async fn deliver(ctx: &Ctx, user: &TestUser, topic: &str, data: serde_json::Valu
     ctx.social.handle_event(&event).await.unwrap();
 }
 
-/// Delivers `identity.user.created` for `user`, signed up as a minor or not.
-async fn created(ctx: &Ctx, user: &TestUser, minor: bool) {
-    let data = serde_json::json!({ "user_id": user.id, "handle": user.handle, "invite_code": "", "minor": minor });
-    deliver(ctx, user, "identity.user.created", data).await;
-}
-
 async fn locked(ctx: &Ctx, user: &TestUser) -> bool {
     let settings: GetFollowSettingsResponse =
         ctx.follows("GetFollowSettings", user, &GetFollowSettingsRequest::default()).await.unwrap();
@@ -481,58 +475,16 @@ async fn locked(ctx: &Ctx, user: &TestUser) -> bool {
 }
 
 #[tokio::test]
-async fn minors_start_locked_and_birthdays_change_nothing() {
+async fn an_account_starts_unlocked_at_every_age() {
     let ctx = start().await;
-    let (teen, adult, late) = (ctx.app.user("teen").await, ctx.app.user("adult").await, ctx.app.user("late").await);
-    ctx.make_minor(&teen).await;
-    created(&ctx, &teen, true).await;
-    created(&ctx, &adult, false).await;
-    assert!(locked(&ctx, &teen).await);
-    assert!(!locked(&ctx, &adult).await);
-    let peer = ctx.app.user("peer").await;
-    assert_eq!(state(&ctx.follow(&peer, &teen).await), FollowState::FOLLOW_STATE_REQUESTED);
-
-    // The 18th birthday passes: nothing anyone can see changes.
-    sqlx::query("UPDATE users SET birthdate = current_date - interval '18 years 1 day' WHERE id = $1")
-        .bind(teen.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert!(locked(&ctx, &teen).await, "the lock does not lift itself");
-    assert!(summary(&ctx, &adult, &teen).await.locked);
-    // Nor does a birthdate alone lock an account after it was created.
-    ctx.make_minor(&late).await;
-    assert!(!locked(&ctx, &late).await);
-    // A redelivered sign-up event does not undo the owner's own choice.
-    ctx.set_locked(&teen, false).await;
-    ctx.make_minor(&teen).await;
-    created(&ctx, &teen, true).await;
-    assert!(!locked(&ctx, &teen).await);
-}
-
-#[tokio::test]
-async fn an_older_account_giving_a_minors_birthdate_is_locked_then() {
-    let ctx = start().await;
-    let (teen, adult, chose) = (ctx.app.user("teen").await, ctx.app.user("adult").await, ctx.app.user("chose").await);
-    let given = |user: &TestUser, minor: bool| serde_json::json!({ "user_id": user.id, "minor": minor });
-    deliver(&ctx, &teen, "identity.user.birthdate_given", given(&teen, true)).await;
-    deliver(&ctx, &teen, "identity.user.birthdate_given", given(&teen, true)).await;
-    // What lists the account's posts is told, once.
-    let told = ctx.app.events("social.follow.settings_changed").await;
-    let told: Vec<_> = told.iter().filter(|e| e.data["user_id"] == teen.id.to_string()).collect();
-    assert_eq!(told.len(), 1);
-    assert_eq!(told[0].data["locked"], true);
-    deliver(&ctx, &adult, "identity.user.birthdate_given", given(&adult, false)).await;
-    assert!(locked(&ctx, &teen).await);
-    assert!(!locked(&ctx, &adult).await);
-    // A setting the account chose before stays, and so does a later choice
-    // when the event comes again.
-    ctx.set_locked(&chose, false).await;
-    deliver(&ctx, &chose, "identity.user.birthdate_given", given(&chose, true)).await;
-    assert!(!locked(&ctx, &chose).await);
-    ctx.set_locked(&teen, false).await;
-    deliver(&ctx, &teen, "identity.user.birthdate_given", given(&teen, true)).await;
-    assert!(!locked(&ctx, &teen).await);
+    for years in [Some(13), Some(16), Some(18), None] {
+        let user = ctx.app.user_aged("any", years).await;
+        let data = serde_json::json!({ "user_id": user.id, "handle": user.handle, "invite_code": "" });
+        deliver(&ctx, &user, "identity.user.created", data).await;
+        assert!(!locked(&ctx, &user).await, "{years:?}");
+        ctx.set_locked(&user, true).await;
+        assert!(locked(&ctx, &user).await, "{years:?}");
+    }
 }
 
 #[tokio::test]

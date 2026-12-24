@@ -52,7 +52,7 @@ const other = create(feed.NewsArticleSchema, {
  * account's own client is the one captured. `switchOnWrite` switches to
  * the other account while a write is on its way; `failWrites` refuses it.
  */
-function newsOf({ switchOnWrite = false, failWrites = false, adult = true } = {}) {
+function newsOf({ switchOnWrite = false, failWrites = false } = {}) {
   held.splice(0);
   let switched = false;
   const written: { client: "account" | "now"; name: string; request: unknown }[] = [];
@@ -64,11 +64,11 @@ function newsOf({ switchOnWrite = false, failWrites = false, adult = true } = {}
         interests: [create(feed.NewsInterestSchema, { tag: "school", score: 0.8 })],
         popular: [create(feed.NewsTagCountSchema, { tag: "festival", articleCount: 3 })],
       }),
-    getNewsTrainingConsent: async () => ({ consent: { enabled: false, available: adult } }),
+    getNewsTrainingConsent: async () => ({ consent: { enabled: false } }),
     setNewsTrainingConsent: async (request: { enabled: boolean }) => {
       written.push({ client, name: "training", request });
       if (switchOnWrite) switched = true;
-      return { consent: { enabled: request.enabled, available: true } };
+      return { consent: { enabled: request.enabled } };
     },
     resetNewsInterests: async (request: unknown) => {
       written.push({ client, name: "reset", request });
@@ -275,13 +275,6 @@ describe("the interests", () => {
     );
     await waitFor(() => expect(late).toHaveLength(1));
     expect(next.getQueryData(newsKeys.training)).toMatchObject({ enabled: false });
-  });
-
-  it("does not offer the training to a minor", async () => {
-    newsOf({ adult: false });
-    await show(<InterestsScreen />);
-    expect(await screen.findByTestId("news-reset")).toBeTruthy();
-    expect(screen.queryByTestId("news-training")).toBeNull();
   });
 });
 

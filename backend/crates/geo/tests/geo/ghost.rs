@@ -873,23 +873,15 @@ async fn ghost_settings(ctx: &Ctx, user: &TestUser) -> GetGhostSettingsResponse 
     ctx.location("GetGhostSettings", user, &GetGhostSettingsRequest::default()).await.unwrap()
 }
 
-/// Sets the birthdate `years` back from today (`None`: not given), as
-/// identity stores it, before the geo domain has looked at the account.
-async fn born(ctx: &Ctx, user: &TestUser, years: Option<i32>) {
-    sqlx::query("UPDATE users SET birthdate = (current_date - make_interval(years => $2))::date WHERE id = $1")
+/// An account as sign-up leaves it: `years` old, sharing never turned on.
+async fn fresh(ctx: &Ctx, name: &str, years: Option<i32>) -> TestUser {
+    let user = ctx.app.user_aged(name, years).await;
+    sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1")
         .bind(user.id)
-        .bind(years)
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-}
-
-/// An account that shared before the rule: a live state, nothing stored.
-async fn shared_before_the_rule(ctx: &Ctx, user: &TestUser, years: Option<i32>) {
-    ctx.at(user, somewhere()).await;
-    assert_eq!(stored_default(ctx, user).await, None);
-    born(ctx, user, years).await;
-    forget_context(ctx, user).await;
+    user
 }
 
 /// The cached context runs out (as after five minutes).
@@ -907,8 +899,8 @@ async fn stored_default(ctx: &Ctx, user: &TestUser) -> Option<(i16, bool)> {
         .unwrap()
 }
 
-fn created(user: &TestUser, minor: bool) -> serde_json::Value {
-    serde_json::json!({ "user_id": user.id, "handle": user.handle, "invite_code": "", "minor": minor })
+fn created(user: &TestUser) -> serde_json::Value {
+    serde_json::json!({ "user_id": user.id, "handle": user.handle, "invite_code": "" })
 }
 
 async fn mode_for_everyone(ctx: &Ctx, user: &TestUser) -> GhostMode {
@@ -916,12 +908,15 @@ async fn mode_for_everyone(ctx: &Ctx, user: &TestUser) -> GhostMode {
 }
 
 #[tokio::test]
-async fn a_minor_no_event_was_handled_for_is_unseen_whatever_reports() {
+async fn nobody_is_seen_before_they_turn_sharing_on_whatever_reports() {
     let ctx = start().await;
-    let (minor, unknown, friend) =
-        (ctx.app.user("minor").await, ctx.app.user("unknown").await, ctx.app.user("friend").await);
-    for (user, years) in [(&minor, Some(15)), (&unknown, None)] {
-        born(&ctx, user, years).await;
+    let friend = ctx.app.user("friend").await;
+    let (minor, adult, unknown) = (
+        fresh(&ctx, "minor", Some(15)).await,
+        fresh(&ctx, "adult", Some(30)).await,
+        fresh(&ctx, "unknown", None).await,
+    );
+    for user in [&minor, &adult, &unknown] {
         ctx.befriend(user, &friend).await;
         // Before anything is stored, the server's answer is the same.
         assert_eq!(stored_default(&ctx, user).await, None);
@@ -930,7 +925,7 @@ async fn a_minor_no_event_was_handled_for_is_unseen_whatever_reports() {
     let mut friends_app = ctx.open_app(&friend).await;
     let spot = somewhere();
     ctx.at(&friend, spot).await;
-    for user in [&minor, &unknown] {
+    for user in [&minor, &adult, &unknown] {
         // The first report, and one after it with everything read anew.
         ctx.at(user, spot).await;
         assert!(ctx.seen_by(&friend, user).await.is_none());
@@ -945,241 +940,109 @@ async fn a_minor_no_event_was_handled_for_is_unseen_whatever_reports() {
         assert_eq!(apart, None);
 
         // The event comes last and finds a live state: the default stays.
-        ctx.deliver("identity.user.created", user.id, created(user, true)).await;
+        ctx.deliver("identity.user.created", user.id, created(user)).await;
         assert!(ghost_settings(&ctx, user).await.everyone_by_default);
         assert!(ctx.seen_by(&friend, user).await.is_none());
     }
     let pushed = pins(&mut friends_app, QUIET).await;
     assert!(pushed.iter().all(|pin| pin.user_id == friend.id.to_string()), "{pushed:?}");
 
-    // Turning sharing on is the minor's choice, and a late event leaves it.
+    // Turning sharing on is a choice, and a late event leaves it.
     ctx.ghost(&minor, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
-    ctx.deliver("identity.user.created", minor.id, created(&minor, true)).await;
+    ctx.deliver("identity.user.created", minor.id, created(&minor)).await;
     assert!(ctx.seen_by(&friend, &minor).await.is_some());
 }
 
 #[tokio::test]
 async fn a_stop_before_the_first_report_does_not_pass_for_having_shared() {
     let ctx = start().await;
-    let (minor, friend) = (ctx.app.user("minor").await, ctx.app.user("friend").await);
-    born(&ctx, &minor, Some(15)).await;
-    ctx.befriend(&minor, &friend).await;
-    let _: StopSharingResponse = ctx.location("StopSharing", &minor, &StopSharingRequest::default()).await.unwrap();
+    let (user, friend) = (fresh(&ctx, "somebody", Some(20)).await, ctx.app.user("friend").await);
+    ctx.befriend(&user, &friend).await;
+    let _: StopSharingResponse = ctx.location("StopSharing", &user, &StopSharingRequest::default()).await.unwrap();
     // As a version without the rule left it: the stop in the live state, no default.
     sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1")
-        .bind(minor.id)
+        .bind(user.id)
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    forget_context(&ctx, &minor).await;
-    ctx.at(&minor, somewhere()).await;
-    assert!(ctx.seen_by(&friend, &minor).await.is_none());
-    assert!(ghost_settings(&ctx, &minor).await.everyone_by_default);
+    forget_context(&ctx, &user).await;
+    ctx.at(&user, somewhere()).await;
+    assert!(ctx.seen_by(&friend, &user).await.is_none());
+    assert!(ghost_settings(&ctx, &user).await.everyone_by_default);
 }
 
 #[tokio::test]
 async fn sharing_turned_on_before_the_first_report_counts() {
     let ctx = start().await;
-    let (minor, friend) = (ctx.app.user("minor").await, ctx.app.user("friend").await);
-    born(&ctx, &minor, Some(15)).await;
-    ctx.befriend(&minor, &friend).await;
-    ctx.ghost(&minor, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
-    forget_context(&ctx, &minor).await;
-    ctx.at(&minor, somewhere()).await;
-    assert!(ctx.seen_by(&friend, &minor).await.is_some());
-    assert_eq!(stored_default(&ctx, &minor).await, Some((1, false)));
+    let (user, friend) = (fresh(&ctx, "somebody", Some(20)).await, ctx.app.user("friend").await);
+    ctx.befriend(&user, &friend).await;
+    ctx.ghost(&user, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    forget_context(&ctx, &user).await;
+    ctx.at(&user, somewhere()).await;
+    assert!(ctx.seen_by(&friend, &user).await.is_some());
+    assert_eq!(stored_default(&ctx, &user).await, Some((1, false)));
 }
 
 #[tokio::test]
-async fn a_timed_rule_over_the_minors_default_ends_back_in_it() {
+async fn a_timed_rule_over_what_an_account_starts_with_ends_back_in_it() {
     let ctx = start().await;
-    let (minor, friend) = (ctx.app.user("minor").await, ctx.app.user("friend").await);
-    born(&ctx, &minor, Some(15)).await;
-    ctx.befriend(&minor, &friend).await;
-    ctx.at(&minor, somewhere()).await;
-    let settings = ctx.ghost(&minor, &[], GhostMode::GHOST_MODE_BLURRED, 3600).await.unwrap();
-    assert!(!settings.everyone_by_default, "for now it is the minor's own rule");
-    assert!(ctx.seen_by(&friend, &minor).await.is_some());
+    let (user, friend) = (fresh(&ctx, "somebody", Some(20)).await, ctx.app.user("friend").await);
+    ctx.befriend(&user, &friend).await;
+    ctx.at(&user, somewhere()).await;
+    let settings = ctx.ghost(&user, &[], GhostMode::GHOST_MODE_BLURRED, 3600).await.unwrap();
+    assert!(!settings.everyone_by_default, "for now it is their own rule");
+    assert!(ctx.seen_by(&friend, &user).await.is_some());
 
     sqlx::query("UPDATE geo_ghost_rules SET until = now() - interval '1 second' WHERE owner_id = $1")
-        .bind(minor.id)
+        .bind(user.id)
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    forget_context(&ctx, &minor).await;
+    forget_context(&ctx, &user).await;
     // From the moment it ends, and after the sweeper has been there.
     for swept in [false, true] {
         if swept {
             assert!(ctx.geo.expire_ghost_rules().await.unwrap() >= 1);
         }
-        assert!(ctx.seen_by(&friend, &minor).await.is_none(), "swept: {swept}");
-        assert!(ghost_settings(&ctx, &minor).await.everyone_by_default, "swept: {swept}");
+        assert!(ctx.seen_by(&friend, &user).await.is_none(), "swept: {swept}");
+        assert!(ghost_settings(&ctx, &user).await.everyone_by_default, "swept: {swept}");
         let cache = &ctx.app.core.cache;
-        assert!(!tokuly_core::geoindex::mutually_precise(cache, minor.id, friend.id).await.unwrap(), "swept: {swept}");
+        assert!(!tokuly_core::geoindex::mutually_precise(cache, user.id, friend.id).await.unwrap(), "swept: {swept}");
     }
     // Over a lasting choice it ends in PRECISE, as for everyone.
-    ctx.ghost(&minor, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
-    ctx.ghost(&minor, &[], GhostMode::GHOST_MODE_BLURRED, 3600).await.unwrap();
+    ctx.ghost(&user, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    ctx.ghost(&user, &[], GhostMode::GHOST_MODE_BLURRED, 3600).await.unwrap();
     sqlx::query("UPDATE geo_ghost_rules SET until = now() - interval '1 second' WHERE owner_id = $1")
-        .bind(minor.id)
+        .bind(user.id)
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
     assert!(ctx.geo.expire_ghost_rules().await.unwrap() >= 1);
-    assert_eq!(mode_for_everyone(&ctx, &minor).await, GhostMode::GHOST_MODE_PRECISE);
-    assert_eq!(stored_default(&ctx, &minor).await, Some((1, false)));
+    assert_eq!(mode_for_everyone(&ctx, &user).await, GhostMode::GHOST_MODE_PRECISE);
+    assert_eq!(stored_default(&ctx, &user).await, Some((1, false)));
 }
 
 #[tokio::test]
-async fn the_daily_pass_stores_the_default_so_that_turning_18_lifts_nothing() {
+async fn an_account_starts_unseen_by_friends_until_sharing_is_turned_on() {
     let ctx = start().await;
-    let (minor, shared, adult) =
-        (ctx.app.user("minor").await, ctx.app.user("shared").await, ctx.app.user("adult").await);
-    born(&ctx, &minor, Some(17)).await;
-    shared_before_the_rule(&ctx, &shared, Some(17)).await;
-    ctx.geo.settle_age_defaults().await.unwrap();
-    assert_eq!(stored_default(&ctx, &minor).await, Some((3, true)));
-    assert_eq!(stored_default(&ctx, &shared).await, Some((1, false)), "who shared goes on sharing");
-    assert_eq!(stored_default(&ctx, &adult).await, None);
-
-    born(&ctx, &minor, Some(18)).await;
-    forget_context(&ctx, &minor).await;
-    assert!(ghost_settings(&ctx, &minor).await.everyone_by_default);
-}
-
-#[tokio::test]
-async fn a_minor_starts_unseen_by_friends_until_sharing_is_turned_on() {
-    let ctx = start().await;
-    let (minor, friend) = (ctx.app.user("minor").await, ctx.app.user("friend").await);
-    born(&ctx, &minor, Some(15)).await;
-    ctx.befriend(&minor, &friend).await;
-    let created = created(&minor, true);
-    ctx.deliver("identity.user.created", minor.id, created.clone()).await;
-    let settings = ghost_settings(&ctx, &minor).await;
+    let (user, friend) = (fresh(&ctx, "somebody", Some(20)).await, ctx.app.user("friend").await);
+    ctx.befriend(&user, &friend).await;
+    let created = created(&user);
+    ctx.deliver("identity.user.created", user.id, created.clone()).await;
+    let settings = ghost_settings(&ctx, &user).await;
     assert!(settings.everyone_by_default);
     assert_eq!(settings.everyone.as_option().unwrap().mode, GhostMode::GHOST_MODE_FROZEN);
 
-    // Reporting alone shows friends nothing: the minor sees themselves only.
-    ctx.at(&minor, somewhere()).await;
-    assert!(ctx.seen_by(&friend, &minor).await.is_none());
-    assert!(ctx.my_location(&minor).await.location.as_option().is_some());
+    // Reporting alone shows friends nothing: they see themselves only.
+    ctx.at(&user, somewhere()).await;
+    assert!(ctx.seen_by(&friend, &user).await.is_none());
+    assert!(ctx.my_location(&user).await.location.as_option().is_some());
 
     // Turning sharing on is a choice: the default is gone and stays gone.
-    let settings = ctx.ghost(&minor, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    let settings = ctx.ghost(&user, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
     assert!(!settings.everyone_by_default);
-    ctx.at(&minor, offset(somewhere(), 0.0, 50.0)).await;
-    assert!(ctx.seen_by(&friend, &minor).await.is_some());
-    ctx.deliver("identity.user.created", minor.id, created).await;
-    assert!(ctx.seen_by(&friend, &minor).await.is_some(), "a repeated event changes nothing chosen");
-}
-
-#[tokio::test]
-async fn the_age_default_follows_the_age_known_and_spares_what_was_chosen_or_shared() {
-    let ctx = start().await;
-    let (adult, unknown, chose, shared) = (
-        ctx.app.user("adult").await,
-        ctx.app.user("unknown").await,
-        ctx.app.user("chose").await,
-        ctx.app.user("shared").await,
-    );
-    let given = |user: &TestUser, minor: bool| serde_json::json!({ "user_id": user.id, "minor": minor });
-
-    // An adult starts as everyone does.
-    ctx.deliver("identity.user.created", adult.id, created(&adult, false)).await;
-    assert!(ghost_settings(&ctx, &adult).await.everyone.as_option().unwrap().mode == GhostMode::GHOST_MODE_PRECISE);
-
-    // No birthdate at sign-up counts as a minor; an adult birthdate lifts the default.
-    born(&ctx, &unknown, None).await;
-    ctx.deliver("identity.user.created", unknown.id, created(&unknown, true)).await;
-    assert!(ghost_settings(&ctx, &unknown).await.everyone_by_default);
-    born(&ctx, &unknown, Some(30)).await;
-    ctx.deliver("identity.user.birthdate_given", unknown.id, given(&unknown, false)).await;
-    let settings = ghost_settings(&ctx, &unknown).await;
-    assert!(!settings.everyone_by_default);
-    assert_eq!(settings.everyone.as_option().unwrap().mode, GhostMode::GHOST_MODE_PRECISE);
-
-    // A default chosen before is kept, and so is an adult's choice.
-    born(&ctx, &chose, Some(15)).await;
-    ctx.ghost(&chose, &[], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
-    ctx.deliver("identity.user.birthdate_given", chose.id, given(&chose, true)).await;
-    let settings = ghost_settings(&ctx, &chose).await;
-    assert!(!settings.everyone_by_default);
-    assert_eq!(settings.everyone.as_option().unwrap().mode, GhostMode::GHOST_MODE_BLURRED);
-    ctx.deliver("identity.user.birthdate_given", chose.id, given(&chose, false)).await;
-    assert_eq!(ghost_settings(&ctx, &chose).await.everyone.as_option().unwrap().mode, GhostMode::GHOST_MODE_BLURRED);
-
-    // An older account that already shares keeps sharing when it gives a minor's birthdate.
-    shared_before_the_rule(&ctx, &shared, Some(15)).await;
-    ctx.deliver("identity.user.birthdate_given", shared.id, given(&shared, true)).await;
-    let settings = ghost_settings(&ctx, &shared).await;
-    assert!(!settings.everyone_by_default);
-    assert_eq!(settings.everyone.as_option().unwrap().mode, GhostMode::GHOST_MODE_PRECISE);
-}
-
-fn corrected(user: &TestUser, before: &str, minor: bool) -> serde_json::Value {
-    serde_json::json!({ "user_id": user.id, "minor": minor, "replaces": before })
-}
-
-#[tokio::test]
-async fn an_adult_found_to_be_a_minor_is_unseen_until_they_turn_sharing_on() {
-    let ctx = start().await;
-    let (sharing, reported, chose, timed, friend) = (
-        ctx.app.user("sharing").await,
-        ctx.app.user("reported").await,
-        ctx.app.user("chose").await,
-        ctx.app.user("timed").await,
-        ctx.app.user("friend").await,
-    );
-    ctx.ghost(&chose, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
-    ctx.ghost(&timed, &[], GhostMode::GHOST_MODE_BLURRED, 3600).await.unwrap();
-    for user in [&sharing, &reported, &chose, &timed] {
-        ctx.befriend(user, &friend).await;
-        ctx.at(user, somewhere()).await;
-        assert!(ctx.seen_by(&friend, user).await.is_some());
-    }
-    let at = chrono::Utc::now();
-    for user in [&sharing, &reported, &chose, &timed] {
-        born(&ctx, user, Some(14)).await;
-        forget_context(&ctx, user).await;
-    }
-    // A sample that comes before the event stores what it takes for sharing
-    // from before the rule: no choice of theirs.
-    ctx.at(&reported, offset(somewhere(), 0.0, 60.0)).await;
-    assert_eq!(stored_default(&ctx, &reported).await, Some((1, false)));
-
-    for user in [&sharing, &reported, &chose, &timed] {
-        let event = tokuly_core::events::Event {
-            id: uuid::Uuid::now_v7(),
-            topic: "identity.user.birthdate_given".into(),
-            actor_id: Some(user.id),
-            occurred_at: at,
-            data: corrected(user, "adult", true),
-        };
-        ctx.geo.handle_event(&event).await.unwrap();
-        ctx.geo.handle_event(&event).await.unwrap();
-    }
-    for user in [&sharing, &reported] {
-        assert!(ctx.seen_by(&friend, user).await.is_none());
-        assert!(ghost_settings(&ctx, user).await.everyone_by_default);
-        ctx.at(user, offset(somewhere(), 0.0, 120.0)).await;
-        assert!(ctx.seen_by(&friend, user).await.is_none());
-    }
-    // What they chose stays; a timed rule ends in the minor's default.
-    assert!(ctx.seen_by(&friend, &chose).await.is_some());
-    assert_eq!(stored_default(&ctx, &chose).await, Some((1, false)));
-    assert_eq!(stored_default(&ctx, &timed).await, Some((2, true)));
-}
-
-#[tokio::test]
-async fn a_minor_found_to_be_an_adult_is_shown_to_nobody_new() {
-    let ctx = start().await;
-    let (user, friend) = (ctx.app.user("user").await, ctx.app.user("friend").await);
-    born(&ctx, &user, Some(14)).await;
-    ctx.befriend(&user, &friend).await;
-    ctx.at(&user, somewhere()).await;
-    born(&ctx, &user, Some(20)).await;
-    ctx.deliver("identity.user.birthdate_given", user.id, corrected(&user, "child13_to15", false)).await;
-    ctx.at(&user, offset(somewhere(), 0.0, 60.0)).await;
-    assert!(ctx.seen_by(&friend, &user).await.is_none());
-    assert!(ghost_settings(&ctx, &user).await.everyone_by_default);
+    ctx.at(&user, offset(somewhere(), 0.0, 50.0)).await;
+    assert!(ctx.seen_by(&friend, &user).await.is_some());
+    ctx.deliver("identity.user.created", user.id, created).await;
+    assert!(ctx.seen_by(&friend, &user).await.is_some(), "a repeated event changes nothing chosen");
 }

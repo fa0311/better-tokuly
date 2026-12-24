@@ -644,7 +644,6 @@ export default {
   NEWS_ARTICLE_NOT_FOUND: "このニュースはもう読めないみたい",
   NEWS_RANKER_UNAVAILABLE: "いまはニュースのおすすめを選べないよ。少ししてからためしてね",
   NEWS_TRAINING_CHOICE_REQUIRED: "オンかオフをえらんでね",
-  NEWS_TRAINING_MINORS: "おすすめの改善への協力は18歳から！",
   // notelists
   ANTENNA_NOT_FOUND: "アンテナが見つからないよ",
   CANNOT_FOLLOW_OWN_LIST: "自分のリストはフォローできないよ",
@@ -918,7 +917,6 @@ export default {
   BIRTHDATE_REQUEST_WAITING: "いま運営が確認しているよ。結果を待ってね",
   BIRTHDATE_REQUEST_TOO_SOON: "この前のお願いから30日たつまでは、もう一度お願いできないよ",
   BOT_HAS_NO_BIRTHDATE: "Botの年齢は持ち主の生年月日で決まるよ",
-  BIRTHDAY_YEAR_RESTRICTED: "18歳未満は、生まれた年を「だれでも」には見せられないよ",
   CONNECTION_EXPIRED: "時間切れだよ。もう一度つないでみてね",
   CONNECTION_OF_ANOTHER_ACCOUNT: "べつのアカウントで始めた連携だよ",
   EMAIL_ALREADY_VERIFIED: "メールアドレスはもう確認済みだよ",
@@ -1123,7 +1121,6 @@ export default {
   SPENDING_LIMIT_RESTRICTED: "18歳になるまでは、上限をこれより上げたり外したりはできないよ",
   // federation
   FEDERATION_UNAVAILABLE: "このサーバーは他のサーバーとの連合をしていないよ",
-  MINORS_CANNOT_FEDERATE: "他のサーバーとの連合は18歳から使えるよ",
   FEDERATION_OFF: "先に連合をオンにしてね",
   FOLLOWER_NOT_FOUND: "このフォロワーはもういないみたい",
   INVALID_HOST: "サーバーはホスト名で書いてね（例: mastodon.example）",

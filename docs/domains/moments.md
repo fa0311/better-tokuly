@@ -89,7 +89,7 @@ Reactions are listed without people on either side of a block with the viewer
 and without suspended or deleted accounts. Unlocked moments shown to someone
 other than the owner are recorded for reports. Whether the switch starts
 on is the one setting for everything posted
-(`PrivacySettings.share_posts_on_map`), off for minors.
+(`PrivacySettings.share_posts_on_map`).
 
 ## The 2-second vlog
 

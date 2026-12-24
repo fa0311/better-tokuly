@@ -270,12 +270,12 @@ pub(crate) fn requested_audience(
 }
 
 /// The author's default audience (privacy setting `default_note_visibility`):
-/// one that names no circle and nobody; anything else reads as public, the
-/// default of defaults.
+/// one that names no circle and nobody; anything else reads as followers, what
+/// an account starts with.
 fn default_audience(setting: buffa::EnumValue<Visibility>) -> Audience {
     match requested_audience(setting, "", &[]) {
         Ok(Some(audience)) if audience.visibility != visibility::CIRCLE => audience,
-        _ => Audience::of(visibility::PUBLIC),
+        _ => Audience::of(visibility::FOLLOWERS),
     }
 }
 
@@ -1412,7 +1412,7 @@ mod tests {
             assert_eq!(reason(ask(other, "", &[])), "INVALID_VISIBILITY");
         }
         assert_eq!(reason(requested_audience(buffa::EnumValue::from(99), "", &[])), "INVALID_VISIBILITY");
-        assert_eq!(default_audience(VISIBILITY_CIRCLE.into()), Audience::of(visibility::PUBLIC));
+        assert_eq!(default_audience(VISIBILITY_CIRCLE.into()), Audience::of(visibility::FOLLOWERS));
         assert_eq!(default_audience(VISIBILITY_CLOSE_FRIENDS.into()), Audience::of(visibility::CLOSE_FRIENDS));
     }
 

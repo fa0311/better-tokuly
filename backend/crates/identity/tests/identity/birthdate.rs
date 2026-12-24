@@ -5,7 +5,7 @@ use tokuly_identity::{
     age::{self, AgeBand},
     maintenance::BirthdateGiven,
 };
-use tokuly_proto::{common::Visibility, identity::*};
+use tokuly_proto::identity::*;
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use uuid::Uuid;
 
@@ -154,8 +154,8 @@ async fn a_change_across_an_age_line_is_a_moderators_to_decide() {
         (17, 18, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
         (14, 30, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
         (18, 17, REQUEST, BIRTHDATE_LIMITS_UNDER_18),
-        (18, 15, REQUEST, BIRTHDATE_LIMITS_UNDER_16),
-        (16, 15, CORRECTION, BIRTHDATE_LIMITS_UNDER_16),
+        (18, 15, REQUEST, BIRTHDATE_LIMITS_UNDER_18),
+        (16, 15, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
         (13, 12, REQUEST, BIRTHDATE_LIMITS_TOO_YOUNG),
         (12, 13, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
     ] {
@@ -172,6 +172,7 @@ async fn a_change_across_an_age_line_is_a_moderators_to_decide() {
 async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     let app = app().await;
     let user = person(&app, Some(aged(30))).await;
+    let before = privacy(&app, &user).await;
     let asked = change(&app, &user, aged(15), "ほんとは15歳です").await.unwrap();
     assert_eq!(asked.state.waiting.birthdate, aged(15).to_string());
     assert_eq!(asked.state.waiting.reason, "ほんとは15歳です");
@@ -180,9 +181,7 @@ async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     assert!(now.minor);
     assert_eq!(now.birthdate, aged(30).to_string(), "what is on record is what is shown");
     assert_eq!(band(&app, &user).await, AgeBand::Child13To15);
-    let settings = privacy(&app, &user).await;
-    assert!(!settings.nearby_discoverable && !settings.share_posts_on_map);
-    assert_eq!(settings.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
+    assert_eq!(privacy(&app, &user).await, before, "no setting follows the age");
     let told = given(&app, &user).await;
     assert_eq!((told.len(), told[0].minor, told[0].replaces), (1, true, Some(AgeBand::Adult)));
 
@@ -192,7 +191,7 @@ async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     // Refused: an adult again, whose settings are theirs to open.
     decide(&app, &user, false).await;
     assert_eq!(band(&app, &user).await, AgeBand::Adult);
-    assert_eq!(privacy(&app, &user).await, settings);
+    assert_eq!(privacy(&app, &user).await, before);
     let after = state(&app, &user).await;
     assert!(after.waiting.is_unset() && after.next_request_at.is_set());
     assert_eq!(after.birthdate, aged(30).to_string());

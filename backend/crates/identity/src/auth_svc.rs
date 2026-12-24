@@ -324,95 +324,90 @@ impl AuthService for Identity {
         request: ServiceRequest<'_, SignUpRequest>,
     ) -> ServiceResult<AuthResponse> {
         handle(async {
-        let req = request.to_owned_message();
-        let meta = ctx.client();
-        let core = &self.core;
-        core.cache.rate_limit(&format!("signup:{}", meta.ip), 10, Duration::from_secs(3600)).await?;
-        ensure!(self.cfg.registration_open, denied, "REGISTRATION_CLOSED", "sign-ups are currently closed");
-        // Before anything the person would have to put right in vain.
-        let address = users::validate_email(&req.email).ok();
-        let admitted = self.admit(Attempt::SignUp, &meta.ip, address.as_deref()).await?;
-        self.require_challenge(&req.challenge_response).await?;
-        self.require_invitation(&req.invite_code).await?;
+            let req = request.to_owned_message();
+            let meta = ctx.client();
+            let core = &self.core;
+            core.cache.rate_limit(&format!("signup:{}", meta.ip), 10, Duration::from_secs(3600)).await?;
+            ensure!(self.cfg.registration_open, denied, "REGISTRATION_CLOSED", "sign-ups are currently closed");
+            // Before anything the person would have to put right in vain.
+            let address = users::validate_email(&req.email).ok();
+            let admitted = self.admit(Attempt::SignUp, &meta.ip, address.as_deref()).await?;
+            self.require_challenge(&req.challenge_response).await?;
+            self.require_invitation(&req.invite_code).await?;
 
-        let email = users::validate_email(&req.email)?;
-        let handle = users::handle_error(users::claimable_handle(&req.handle))?;
-        let display_name = users::validate_display_name(&req.display_name)?;
-        let client = req.client.as_option();
-        let locale = client
-            .map(|c| c.locale.as_str())
-            .filter(|l| !l.is_empty())
-            .or(Some(meta.language.as_str()).filter(|l| !l.is_empty()))
-            .and_then(|l| users::validate_locale(l).ok())
-            .unwrap_or_else(|| "ja".to_owned());
-        let time_zone = client
-            .and_then(|c| users::validate_time_zone(&c.time_zone).ok())
-            .unwrap_or_else(|| "Asia/Tokyo".to_owned());
-        // Old enough by the date where the account is, as `Identity::too_young` counts.
-        let today = tokuly_core::calendar::day_of(Utc::now(), crate::age::zone_of(&time_zone));
-        let birthdate = users::validate_birthdate(&req.birthdate, self.cfg.min_age, today)?;
-        let minor = crate::age::minor_on(Some(birthdate), Utc::now().date_naive());
-        let band = crate::age::AgeBand::on(Some(birthdate), Utc::now().date_naive());
+            let email = users::validate_email(&req.email)?;
+            let handle = users::handle_error(users::claimable_handle(&req.handle))?;
+            let display_name = users::validate_display_name(&req.display_name)?;
+            let client = req.client.as_option();
+            let locale = client
+                .map(|c| c.locale.as_str())
+                .filter(|l| !l.is_empty())
+                .or(Some(meta.language.as_str()).filter(|l| !l.is_empty()))
+                .and_then(|l| users::validate_locale(l).ok())
+                .unwrap_or_else(|| "ja".to_owned());
+            let time_zone = client
+                .and_then(|c| users::validate_time_zone(&c.time_zone).ok())
+                .unwrap_or_else(|| "Asia/Tokyo".to_owned());
+            // Old enough by the date where the account is, as `Identity::too_young` counts.
+            let today = tokuly_core::calendar::day_of(Utc::now(), crate::age::zone_of(&time_zone));
+            let birthdate = users::validate_birthdate(&req.birthdate, self.cfg.min_age, today)?;
 
-        let handle_taken: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE handle = $1::citext)")
-            .bind(&handle)
-            .fetch_one(&core.db)
+            let handle_taken: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE handle = $1::citext)")
+                .bind(&handle)
+                .fetch_one(&core.db)
+                .await?;
+            let email_taken = users::email_unavailable(core, &email, None).await?;
+            ensure!(!handle_taken, already_exists, "HANDLE_TAKEN", "this handle is already in use");
+            let handle_held = users::handle_held_from(core, &handle, None).await?;
+            ensure!(!handle_held, already_exists, "HANDLE_TAKEN", "this handle is already in use");
+            ensure!(!email_taken, already_exists, "EMAIL_TAKEN", "an account with this email already exists");
+
+            let password_hash = password::hash_new(
+                &req.password,
+                password::Owner { handle: &handle, display_name: &display_name, email: &email },
+            )
             .await?;
-        let email_taken = users::email_unavailable(core, &email, None).await?;
-        ensure!(!handle_taken, already_exists, "HANDLE_TAKEN", "this handle is already in use");
-        let handle_held = users::handle_held_from(core, &handle, None).await?;
-        ensure!(!handle_held, already_exists, "HANDLE_TAKEN", "this handle is already in use");
-        ensure!(!email_taken, already_exists, "EMAIL_TAKEN", "an account with this email already exists");
-
-        let password_hash = password::hash_new(
-            &req.password,
-            password::Owner { handle: &handle, display_name: &display_name, email: &email },
-        )
-        .await?;
-        let invite_code = req.invite_code.trim().to_owned();
-        let mut tx = core.db.begin().await?;
-        let user: UserRow = sqlx::query_as(concat!(
-            "INSERT INTO users (handle, display_name, email, password_hash, birthdate, locale, time_zone, attrs, privacy,
+            let invite_code = req.invite_code.trim().to_owned();
+            let mut tx = core.db.begin().await?;
+            let user: UserRow = sqlx::query_as(concat!(
+                "INSERT INTO users (handle, display_name, email, password_hash, birthdate, locale, time_zone, attrs,
                                 terms_agreed_version, terms_agreed_at)
-             VALUES ($1::citext, $2, $3::citext, $4, $5, $6, $7, $8, $9, $10, now()) RETURNING ",
-            users::user_columns!()
-        ))
-        .bind(&handle)
-        .bind(&display_name)
-        .bind(&email)
-        .bind(&password_hash)
-        .bind(birthdate)
-        .bind(&locale)
-        .bind(&time_zone)
-        .bind(serde_json::json!({ "invite_code": invite_code }))
-        .bind(crate::settings::sign_up_privacy(minor))
-        // `accept_terms` was checked: the terms agreed to are the current ones.
-        .bind(self.cfg.terms_version.min(i32::MAX as u32) as i32)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| {
-            let e = AppError::from(e);
-            if e.is_already_exists() { AppError::already_exists("ACCOUNT_EXISTS", "this handle or email is already in use") } else { e }
-        })?;
-        events::emit(
-            &mut *tx,
-            "identity.user.created",
-            Key::of("user", user.id),
-            Some(user.id),
-            &crate::maintenance::UserCreated {
-                user_id: user.id,
-                handle: handle.clone(),
-                invite_code,
-                minor,
-                band: Some(band),
-            },
-        )
-        .await?;
-        self.queue_link(&mut tx, user.id, Link::Verify, &email, None).await?;
-        tx.commit().await?;
+             VALUES ($1::citext, $2, $3::citext, $4, $5, $6, $7, $8, $9, now()) RETURNING ",
+                users::user_columns!()
+            ))
+            .bind(&handle)
+            .bind(&display_name)
+            .bind(&email)
+            .bind(&password_hash)
+            .bind(birthdate)
+            .bind(&locale)
+            .bind(&time_zone)
+            .bind(serde_json::json!({ "invite_code": invite_code }))
+            // `accept_terms` was checked: the terms agreed to are the current ones.
+            .bind(self.cfg.terms_version.min(i32::MAX as u32) as i32)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| {
+                let e = AppError::from(e);
+                if e.is_already_exists() {
+                    AppError::already_exists("ACCOUNT_EXISTS", "this handle or email is already in use")
+                } else {
+                    e
+                }
+            })?;
+            events::emit(
+                &mut *tx,
+                "identity.user.created",
+                Key::of("user", user.id),
+                Some(user.id),
+                &crate::maintenance::UserCreated { user_id: user.id, handle: handle.clone(), invite_code },
+            )
+            .await?;
+            self.queue_link(&mut tx, user.id, Link::Verify, &email, None).await?;
+            tx.commit().await?;
 
-        core.analytics.track(AnalyticsEvent::new("user.signup").user(Some(user.id))).await;
-        self.establish_session(&ctx, &user, client, "signup", None, req.add_account, admitted).await
+            core.analytics.track(AnalyticsEvent::new("user.signup").user(Some(user.id))).await;
+            self.establish_session(&ctx, &user, client, "signup", None, req.add_account, admitted).await
         })
         .await
     }

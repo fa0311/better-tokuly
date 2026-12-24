@@ -40,7 +40,7 @@ impl Plans {
             let current = self.plans_settings(user_id).await?.share_birthday;
             if share_birthday != current {
                 let audience = if share_birthday { Audience::AUDIENCE_FRIENDS } else { Audience::AUDIENCE_NOBODY };
-                tokuly_identity::birthdays::set_birthday_audience(&self.core, user_id, audience, None).await?;
+                tokuly_identity::birthdays::set_birthday_audience(&self.core, user_id, audience).await?;
             }
         }
         self.plans_settings(user_id).await

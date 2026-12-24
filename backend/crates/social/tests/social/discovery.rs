@@ -507,10 +507,10 @@ fn seen(snapshot: &DiscoverNearbyResponse) -> Vec<(Uuid, Relationship)> {
 async fn nearby_stream_reports_arrivals_and_departures() {
     let ctx = start().await;
     let (alice, bob, blocked, far) = (
-        ctx.app.user("alice").await,
-        ctx.app.user("bob").await,
-        ctx.app.user("blocked").await,
-        ctx.app.user("far").await,
+        ctx.discoverable("alice").await,
+        ctx.discoverable("bob").await,
+        ctx.discoverable("blocked").await,
+        ctx.discoverable("far").await,
     );
     ctx.request(&alice, &bob).await;
     let _: BlockUserResponse = ctx
@@ -571,7 +571,7 @@ async fn nearby_stream_reports_arrivals_and_departures() {
 #[tokio::test]
 async fn nearby_stream_rejects_bad_input_and_opted_out_users() {
     let ctx = start().await;
-    let (user, hermit) = (ctx.app.user("user").await, ctx.app.user("hermit").await);
+    let (user, hermit) = (ctx.discoverable("user").await, ctx.discoverable("hermit").await);
     let open = |user: Option<&TestUser>, request: DiscoverNearbyRequest| {
         let (app, user) = (&ctx.app, user.cloned());
         async move {
@@ -588,7 +588,7 @@ async fn nearby_stream_rejects_bad_input_and_opted_out_users() {
 
     // Every session is a look at a point of the client's choosing: there are
     // only so many of them.
-    let scanner = ctx.app.user("scanner").await;
+    let scanner = ctx.discoverable("scanner").await;
     for _ in 0..20 {
         open(Some(&scanner), nearby_at(somewhere())).await.unwrap();
     }
@@ -598,7 +598,7 @@ async fn nearby_stream_rejects_bad_input_and_opted_out_users() {
 #[tokio::test]
 async fn a_new_nearby_session_takes_over_from_the_previous_one() {
     let ctx = start().await;
-    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let (alice, bob) = (ctx.discoverable("alice").await, ctx.discoverable("bob").await);
     let (here, there) = (somewhere(), somewhere());
     let app = &ctx.app;
     let started = std::time::Instant::now();
@@ -642,10 +642,10 @@ async fn a_new_nearby_session_takes_over_from_the_previous_one() {
 #[tokio::test]
 async fn a_crowd_of_others_does_not_hide_the_people_one_may_meet() {
     let ctx = start().await;
-    let (me, further) = (ctx.app.user("me").await, ctx.app.user("further").await);
+    let (me, further) = (ctx.discoverable("me").await, ctx.discoverable("further").await);
     let mut blocked = Vec::new();
     for _ in 0..51 {
-        let other = ctx.app.user("blocked").await;
+        let other = ctx.discoverable("blocked").await;
         let request = BlockUserRequest { user_id: other.id.to_string(), ..Default::default() };
         let _: BlockUserResponse = ctx.friends("BlockUser", &me, &request).await.unwrap();
         blocked.push(other);
@@ -727,7 +727,7 @@ async fn counts_leave_out_whom_the_lists_leave_out() {
 #[tokio::test]
 async fn switching_nearby_discovery_off_ends_the_open_session() {
     let ctx = start().await;
-    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let (alice, bob) = (ctx.discoverable("alice").await, ctx.discoverable("bob").await);
     let spot = somewhere();
     let app = &ctx.app;
     let started = std::time::Instant::now();
@@ -768,7 +768,7 @@ async fn switching_nearby_discovery_off_ends_the_open_session() {
 #[tokio::test]
 async fn nearby_sessions_open_only_where_the_user_really_is() {
     let ctx = start().await;
-    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let (alice, bob) = (ctx.discoverable("alice").await, ctx.discoverable("bob").await);
     let spot = somewhere();
     let app = &ctx.app;
     ctx.claims.refuse(alice.id);
@@ -790,7 +790,7 @@ async fn nearby_sessions_open_only_where_the_user_really_is() {
     assert!(bob_saw[0].users.is_empty(), "a refused session never shows up on the map");
 
     let unchecked = start_unchecked().await;
-    let carol = unchecked.app.user("carol").await;
+    let carol = unchecked.discoverable("carol").await;
     let open = unchecked
         .app
         .stream::<_, DiscoverNearbyResponse>(NEARBY, Some(&carol), &nearby_at(spot), 1, Duration::from_secs(3))

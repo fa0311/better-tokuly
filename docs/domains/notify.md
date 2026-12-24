@@ -1,6 +1,6 @@
 # notify — 通知
 
-Crate `tokuly-notify`, migrations `1200_notify.sql` to `1206_notify_committed_at.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
+Crate `tokuly-notify`, migrations `1200_notify.sql` to `1207_notify_push_preview_not_by_age.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
 `PushService`), realtime `NotifyEvent`. Depends on `identity`.
 
 The one place every notification passes through: other domains request one (`notify.requested`), notify stores an
@@ -100,11 +100,7 @@ on a screen stays there.
 | `PUSH_PREVIEW_HIDDEN` 「表示しない」 | `Tokuly` and a generic line | `/notifications` |
 
 What a choice leaves out is in no push payload at all; the inbox always shows everything. The setting is read when
-the push is sent, so a change applies to queued pushes too. Default: `SENDER_ONLY` for accounts that were minors on
-the day of sign-up, `FULL` for the others, decided once at `identity.user.created` and stored (an 18th birthday
-changes nothing; see [identity](identity.md#events) and [product rules](../product.md#rules)). A minor who gives a
-birthdate later gets `SENDER_ONLY` unless they chose. A push that finds nothing stored decides the same way, so a
-minor's first push never shows everything.
+the push is sent, so a change applies to queued pushes too. Default: `FULL`.
 
 **Links.** A producer sends the text as written. In the inbox, live events and pushes, a link to one of Tokuly's own
 things reads as what it names for the recipient at that moment, in the language it is shown in
@@ -192,8 +188,6 @@ Consumed (durable consumer `notify`; the topic list is `TOPICS` in `crates/notif
   `visible_to = null` (open to everyone again) withdraws nothing but is remembered so an older narrowing handled
   later does nothing.
 - `engagement.comment.edited`, `federation.interaction.edited` — see "Edited comments and posts".
-- `identity.user.created` / `identity.user.birthdate_given` — store the push preview default (idempotent; never
-  overrides a stored or chosen value).
 - `identity.user.deleted` — deletes the user's inbox, preferences, mutes, mirrored blocks and push registrations, the
   inbox entries they caused for others, mutes on them, and remembered edits and audiences of their content.
 

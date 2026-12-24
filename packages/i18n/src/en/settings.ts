@@ -338,10 +338,6 @@ export default {
         NOBODY: "Nobody",
       },
     },
-    birthdayShowYear: {
-      label: "Show the year too",
-      hint: "Off shows the month and day only. Under 18 the year is never shown to everyone",
-    },
     audience: {
       EVERYONE: "Everyone",
       FRIENDS_OF_FRIENDS: "Friends of friends",
@@ -728,12 +724,13 @@ export default {
   },
   birthdate: {
     title: "When is your birthday?",
-    lead: "We set up protections that fit your age. You cannot freely change it later, so enter it correctly",
+    lead: "We use it to check your age. Please enter it correctly",
     label: "Date of birth",
     hint: "Nobody else sees it (whether your birthday shows is up to your privacy settings)",
     submit: "That's it!",
     later: "Later",
-    laterHint: "Until you answer, you use Tokuly with the settings for under-18s",
+    laterHint:
+      "Until you answer, things for adults are hidden and what you can spend in a month is limited",
     change: {
       title: "Date of birth",
       linkHint: "See and change the date on your account",
@@ -754,12 +751,7 @@ export default {
         asked: "It changes once the team has checked it. You hear the answer in your notifications",
         unchanged: "Your settings and what you can use do not change by themselves",
         under18:
-          "The protections for under-18s begin right away, also while you wait. The followers and requests you have stay",
-        otherServers:
-          "If you are connected to other servers, that ends right away and does not come back, even if the change is refused",
-        defaults:
-          "Who sees your posts and whether people nearby can find you are narrowed to fit the age, where they are wider now",
-        under16: "Posts and streams can no longer be open to everyone",
+          "From now on, also while you wait, things for adults are hidden and what you can spend in a month is limited",
         tooYoung:
           "This makes you younger than 13: you can no longer use Tokuly, also while you wait",
         private: "Nobody else is told that you changed it",

@@ -2,7 +2,7 @@
 //! them by address, Follow and Undo, their server's answer, and blocks
 //! either way.
 //!
-//! Only an account that federates follows out — never a minor, never one
+//! Only an account that federates follows out — never one
 //! that is suspended (see `accounts`). A follow is `pending` until the
 //! other server accepts it, then `accepted`: from then on that account's
 //! public posts are taken (`inbox`) and reach the follower's following timeline

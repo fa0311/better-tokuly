@@ -472,7 +472,11 @@ async fn posts_racing_a_lock_end_up_unlisted_and_the_pool_is_not_exhausted() {
         let ctx = &ctx;
         let author = &author;
         async move {
-            let request = CreateNoteRequest { text: format!("during {index}"), ..Default::default() };
+            let request = CreateNoteRequest {
+                text: format!("during {index}"),
+                visibility: Visibility::VISIBILITY_PUBLIC.into(),
+                ..Default::default()
+            };
             ctx.note::<_, CreateNoteResponse>("CreateNote", Some(author), &request).await
         }
     }));

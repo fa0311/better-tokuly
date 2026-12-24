@@ -19,7 +19,7 @@
 //! bot ([`BotRun::new`]).
 //!
 //! The bot stays silent when it is switched off on the server, when the
-//! asker's 「Tokuly Bot と話す」 is off (the default for minors) or, in a
+//! asker's 「Tokuly Bot と話す」 is off or, in a
 //! group, their AI assistant is — what a group sees never tells anything
 //! about one member's settings; their own client shows them a hint — when
 //! the asker is a bot or can no longer use the app (too young, suspended,
@@ -190,7 +190,8 @@ impl Chat {
         if !self.bot_available(&instance) {
             return Err(ai_disabled());
         }
-        ensure!(self.bot_enabled_for(user_id).await?, precondition, "BOT_TURNED_OFF", "you switched Tokuly Bot off");
+        let user = self.ai_user_settings(user_id).await?;
+        ensure!(user.bot_enabled, precondition, "BOT_TURNED_OFF", "you switched Tokuly Bot off");
         let bot = self.bot_id().await?;
         ensure!(
             !graph::is_blocked_either(&self.core, user_id, bot).await?,
@@ -198,7 +199,6 @@ impl Chat {
             "BOT_BLOCKED",
             "you blocked Tokuly Bot; unblock it to talk to it"
         );
-        let user = self.ai_user_settings(user_id).await?;
         let own_keys = self.ai_own_keys(user_id).await?;
         settings::route(&instance, &user, &own_keys)?;
         Ok(bot)
@@ -323,11 +323,13 @@ impl Chat {
         if self.ensure_writable(&bot_access).await.is_err()
             || tokuly_identity::users::filter_active(core, &[bot]).await?.is_empty()
             || graph::is_blocked_either(core, asker, bot).await?
-            || !self.bot_enabled_for(asker).await?
         {
             return Ok(None);
         }
         let user = self.ai_user_settings(asker).await?;
+        if !user.bot_enabled {
+            return Ok(None);
+        }
         let own_keys = self.ai_own_keys(asker).await?;
         let route = match settings::route(&instance, &user, &own_keys) {
             Ok(route) => route,

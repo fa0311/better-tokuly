@@ -316,7 +316,8 @@ async fn visibility_defaults_to_the_authors_setting_and_can_be_changed() {
         .await
         .unwrap();
 
-    let note = ctx.post(&alice, &format!("for my friends #{tag}")).await;
+    let text = format!("for my friends #{tag}");
+    let note = ctx.post_visible_to(&alice, &text, Visibility::VISIBILITY_UNSPECIFIED).await;
     assert_eq!(note.visibility, Visibility::VISIBILITY_FRIENDS);
     let note_id = id(&note.id);
     assert!(ctx.search_changes("note", note_id).await.is_empty(), "only public notes are indexed");

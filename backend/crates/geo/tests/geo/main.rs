@@ -21,6 +21,6 @@ mod places;
 mod revocation;
 mod safety;
 mod shares;
-mod sharing_default_migration;
+mod sharing_written_down_migration;
 mod trips;
 mod workers;
