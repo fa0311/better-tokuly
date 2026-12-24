@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0415_media_withdraw_kept.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0418_media_places_index.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -125,8 +125,9 @@ pictures and videos as media assets.
 
 What a domain keeps of an asset, for every domain that shows one:
 
-- **Pictures** (`Image`: the variants, a poster included) never change once the asset can be shown. A domain copies
-  them into its rows.
+- **Pictures** (`Image`: the variants, a poster included) never change once the asset can be shown, but for their
+  addresses when the [audience is narrowed](#narrowed-assets). A domain copies them into its rows, and says once which
+  columns those are (`core.copies.register`): media brings them up to date.
 - **What a video plays** (`VideoInfo`: the addresses, the renditions, the size, the MP4, the loudness) grows while the
   video is already being watched. A domain keeps the asset's ID and the poster, and asks media when it shows the video:
   `assets::videos(core, &ids)` for a page of rows, one query (`assets::video` for one row).
@@ -136,8 +137,8 @@ What a domain keeps of an asset, for every domain that shows one:
 - `AssetRow::is_playable` (`assets::require_playable` for a client's ID) says whether something can be shown. Only who
   needs what the second step makes asks for `is_ready` (`assets::require_ready`).
 
-So nothing goes stale and no event has to reach a copy. `media.asset.ready` after `media.asset.playable` is for who has
-something on a screen: chat pushes the message again. The column is private to the crate (`AssetRow::video`), so the
+So nothing goes stale and no domain has to bring a copy up to date. `media.asset.ready` after `media.asset.playable` is
+for who has something on a screen: chat pushes the message again. The column is private to the crate (`AssetRow::video`), so the
 asset's description cannot be stored elsewhere by the way.
 
 ### Holders
@@ -230,8 +231,47 @@ them goes.
 - What was deleted before deleting did this is seen to once after the update, by the job `media.withdraw_kept`.
 
 What this is not about: content that is still there and not for everyone. Friends-only posts and chat pictures are in
-the public bucket, at addresses nobody can guess and that answer whoever has them; narrowing an audience or suspending
-an account does not change an address.
+the public bucket, at addresses nobody can guess and that answer whoever has them.
+
+### Narrowed assets
+
+**When something everyone could see is only for chosen people from now on, its media gets new addresses**, and the old
+ones answer like a file that never was. Those who may still see it get the new ones with the content. That is the only
+change of audience that moves anything:
+
+| What happens | The addresses |
+|---|---|
+| the last holder that was `OPEN` becomes `CHOSEN`, or goes while a `CHOSEN` one stays | new ones |
+| another holder still shows the asset to everyone | stay until that one is narrowed or gone, too |
+| from chosen people to everyone, or from some chosen people to others | stay |
+| the account is suspended, a friendship ends, somebody blocks or leaves a group | stay |
+| from everyone to followers | stay: followers count as [`OPEN`](#holders), since anyone may follow |
+
+- **No domain does anything for it.** Every use of an upload says who sees it, and a trigger on the holders
+  (`media_asset_shown`) sees the change, whichever call made it. It writes down the address the asset goes to
+  (`media_assets.next_place`) in the same transaction.
+- **The place.** An address is `…/{asset_id}/{place}/…`, where the place is a random segment (`p-` and 32 hexadecimal
+  digits) that is new with each narrowing. An upload that was never narrowed has none: `…/{asset_id}/…`. Everything of
+  an asset is still under one prefix per kind and has one cache tag.
+- **The order** (`crates/media/src/screening/placement.rs`): every object is copied to the new place; one statement has the
+  asset say it is there; the copies of its addresses in the rows of the domains follow; then the old objects are deleted
+  and `media.asset.put_away` is sent. The worker begins within seconds, by the event of the hold, and the job
+  `media.screening` goes on within a minute where a move was interrupted. The files are complete at the place the asset
+  names at every moment. The old addresses answer until everything is copied, which depends on the number of objects:
+  about a second for a video of one minute with all its renditions, eleven for ten minutes. The playlists, the MP4 and
+  the pictures go next, the segments last (3 and 32 seconds after the change, on a development machine).
+- **What is being made meanwhile** (the second step of a video, a remake, AV1) notices, stops and starts over at the new
+  place; that costs no try. It waits for the requests it has sent, so nothing lands behind the clean-up. What it wrote at the old one is deleted.
+- **Where addresses are copied.** Each domain registers the columns that hold an `Image` or an address
+  (`core.copies.register(&[Copied::json("notes", "notes:note:", &["attachments"])])`, `crates/core/src/copies.rs`): by the
+  holder that shows the asset, or by the content that shows it (notifications, reports). **A new column that stores an
+  address needs its line there**, or it goes on naming the old one; the server's test `copied_addresses` finds a `jsonb` or
+  `…url` column that nobody said anything about. Rows that nobody registers (a page already open,
+  a push that was delivered) show nothing until they are loaded again.
+- An upload that is withheld or deleted meanwhile is moved when it is given back, straight to its new place. One
+  [with an end](#uploads-with-an-end) moves under `held/`. Private files have no permanent address, and theirs run out.
+- What was narrowed before the update that brought this keeps its addresses: nothing recorded that it had been open.
+- Files a domain writes itself follow the event: the [subtitles](video.md#registrations) of a video do.
 
 ### Uploads with an end
 
@@ -455,8 +495,9 @@ Emitted:
 - `media.asset.deleted` — the owner, another domain or the janitor removed a
   completed asset. Not for uploads aborted before completion (unless something
   held them) nor for the bulk removal of a deleted account's unheld assets.
-- `media.asset.put_away` — the files of an asset left the public bucket and are still kept: withdrawn, withheld, or shown
-  only until some time from now on. For whoever caches them; payload `AssetRef` (`asset_id`). It may come more than once.
+- `media.asset.put_away` — the files of an asset that still exists have left their public addresses: withdrawn, withheld,
+  shown only until some time from now on, or [narrowed](#narrowed-assets) and at new ones. For whoever caches them; payload
+  `AssetRef` (`asset_id`). It may come more than once, and also when nothing was public.
 
 Consumed:
 
@@ -498,7 +539,7 @@ None. The domains that own the content notify about it.
 - `media.screen` — one asset's [screening](#screening), queued as its processing ends; `media.screen_backfill` — a batch
   of older ones, which queues the next: its job says how far the backfill got.
 - `media.screening` (every minute, worker) — queues again what waited too long and moves objects a stopped process left in
-  the wrong bucket. Every worker also exports the age of the oldest waiting upload once a minute
+  the wrong bucket or at an old place. Every worker also exports the age of the oldest waiting upload once a minute
   (`tokuly.media.screening.waiting_age`).
 - `media.withdraw_kept` — queued once by migration `0415`: goes over the holders, withdraws what is only kept and moves
   its files, four assets at a time, and queues the next page; its job says how far it got.
@@ -512,7 +553,8 @@ None. The domains that own the content notify about it.
 - Object layout. Private bucket (presigned access only):
   `originals/{asset_id}/…`, and `held/` with the renditions of held, withdrawn and timed assets. Public media bucket: `img/`, `anim/`, `video/`
   (HLS ladder, storyboard, preview, clip), `audio/`, `file/` under
-  `{asset_id}/`; other domains write a few objects of their own (subtitles
+  `{asset_id}/`, and `{asset_id}/{place}/` once it was [narrowed](#narrowed-assets); other domains
+  write a few objects of their own (subtitles
   under `subtitles/<video_id>/`, official stamp art under `stamps/official/`)
   and announce their removal themselves.
 - Browser uploads PUT straight to the private bucket, so it needs a CORS rule
@@ -530,7 +572,7 @@ is cached as immutable:
 
 | File | `Cache-Control` | Why |
 |---|---|---|
-| `hls/master.m3u8` | `public, no-cache` | it gains rungs once, and changes with a remake. Kept, but asked about before every use (an `ETag`, a 304), so nobody starts a video with the one-rung list after the others are there. Its address never changes |
+| `hls/master.m3u8` | `public, no-cache` | it gains rungs once, and changes with a remake. Kept, but asked about before every use (an `ETag`, a 304), so nobody starts a video with the one-rung list after the others are there. Its address changes only when the audience is narrowed |
 | everything else: a rung's own playlist, segments, the MP4, sprites, pictures | `public, max-age=300, s-maxage=0, must-revalidate` | written once (a remake also replaces the MP4 and the preview, whole); five minutes in a browser, asked about by a CDN, so that a removal counts |
 
 A player that fetched the short list goes on playing its rung and finds the others the next time it loads the video.
@@ -548,7 +590,8 @@ so a rule that caches by file extension (`.m3u8`, `.vtt`) or ignores `Cache-Cont
 A CDN that honours these headers needs nothing else. One that caches
 `/media/*` for longer, or pulls straight from the bucket, keeps serving
 removed media and **must purge on deletion**: consume `media.asset.deleted`
-and `media.asset.put_away` (deleted, and its files kept for a moderation case)
+and `media.asset.put_away` (deleted, and its files kept for a moderation case; or
+narrowed to fewer people, and its files at new addresses, which have the same tag)
 (JetStream subjects `evt.media.asset.…`, prefixed with
 `TOKULY_NATS_PREFIX.` when set) with a durable consumer of its own, purge by
 tag `asset-<asset_id>` or by the prefixes under the media URL, and

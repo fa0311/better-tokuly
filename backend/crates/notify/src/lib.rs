@@ -18,7 +18,10 @@
 //! are registered per session ([`devices`]).
 use std::{collections::HashMap, ops::Deref, sync::Arc};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    copies::{Copied, Rows},
+    prelude::*,
+};
 use tokuly_identity::Identity;
 
 mod blocks;
@@ -123,6 +126,12 @@ impl Notify {
 
         core.content_tables.register(&[("notifications", "notifications")]);
         core.exporters.register(Arc::new(maintenance::NotifyExporter { core: core.clone() }));
+        core.copies.register(&[Copied {
+            table: "notifications",
+            rows: Rows::About { condition: "refs @> ARRAY[$1::uuid] AND image_url IS NOT NULL" },
+            json: &[],
+            text: &["image_url"],
+        }]);
         let notify = Self(Arc::new(NotifyInner { core, cfg, vapid, endpoint_policy, channels }));
         notify.register_jobs();
         Ok(notify)

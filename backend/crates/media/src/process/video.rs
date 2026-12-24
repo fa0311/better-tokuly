@@ -33,6 +33,7 @@
 //! meanwhile finds every file they were told of.
 use std::{
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 
@@ -412,7 +413,7 @@ impl Media {
         progress.set(stage::EXTRAS).await?;
 
         // ── publish ──
-        let prefix = store::video_prefix(asset.id);
+        let prefix = store::video_prefix(asset.id, &asset.place);
         let mut uploads: Vec<(PathBuf, String)> = Vec::new();
         for relative in list_files(&hls_dir)? {
             uploads.push((hls_dir.join(&relative), format!("{prefix}hls/{}", relative.to_string_lossy())));
@@ -492,7 +493,7 @@ impl Media {
         let extras = self.make_extras(work, &hls_dir, &stream, top, smallest, duration, timeout).await?;
         progress.set(stage::EXTRAS).await?;
 
-        let prefix = store::video_prefix(asset.id);
+        let prefix = store::video_prefix(asset.id, &asset.place);
         let mut uploads: Vec<(PathBuf, String)> = Vec::new();
         for rung in &added {
             for relative in list_files(&hls_dir.join(&rung.name))? {
@@ -586,7 +587,7 @@ impl Media {
         }
         progress.set(stage::TRANSCODED).await?;
 
-        let prefix = store::video_prefix(asset.id);
+        let prefix = store::video_prefix(asset.id, &asset.place);
         let mut uploads = Vec::new();
         for relative in list_files(&new_dir)? {
             uploads.push((new_dir.join(&relative), format!("{prefix}hls/{dir}/{}", relative.to_string_lossy())));
@@ -622,7 +623,7 @@ impl Media {
     /// The directory of a rendition below `hls/`.
     pub(crate) fn dir_of(&self, asset: &AssetRow, rendition: &Rendition) -> Option<String> {
         let key = self.core.storage.media_key(&rendition.url)?;
-        let below = key.strip_prefix(&store::video_prefix(asset.id))?.strip_prefix("hls/")?;
+        let below = key.strip_prefix(&store::video_prefix(asset.id, &asset.place))?.strip_prefix("hls/")?;
         Some(below.rsplit_once('/')?.0.to_owned())
     }
 
@@ -654,7 +655,7 @@ impl Media {
     async fn fetch_renditions(&self, asset: &AssetRow, dirs: &[&str], hls_dir: &Path) -> ProcessResult<()> {
         let storage = &self.core.storage;
         for dir in dirs {
-            let prefix = format!("{}hls/{dir}/", store::video_prefix(asset.id));
+            let prefix = format!("{}hls/{dir}/", store::video_prefix(asset.id, &asset.place));
             let dir = hls_dir.join(dir);
             tokio::fs::create_dir_all(&dir).await?;
             // Wherever they are, or on the way to: one that is copied is in its new place before it leaves the old one.
@@ -733,7 +734,7 @@ impl Media {
         extras: Option<&Extras>,
         progress: &Progress,
     ) -> ProcessResult<()> {
-        let prefix = store::video_prefix(asset.id);
+        let prefix = store::video_prefix(asset.id, &asset.place);
         if let Some(extras) = extras {
             uploads.push((work.join(PREVIEW), format!("{prefix}{PREVIEW}")));
             if extras.has_mp4 {
@@ -757,7 +758,7 @@ impl Media {
     /// `info` with the renditions and extras there are. Without extras it is
     /// the result of a first step.
     fn describe_video(&self, asset: &AssetRow, info: VideoInfo, stream: &Stream, extras: Option<&Extras>) -> Processed {
-        let prefix = store::video_prefix(asset.id);
+        let prefix = store::video_prefix(asset.id, &asset.place);
         let url = |path: &str| self.core.storage.media_url(&format!("{prefix}{path}"));
         let mut info = VideoInfo { renditions: stream.describe(|file| url(&format!("hls/{file}"))), ..info };
         if let Some(extras) = extras {
@@ -846,19 +847,33 @@ impl Media {
     ) -> ProcessResult<()> {
         let total = files.len().max(1);
         let storage = &self.core.storage;
+        // Told to stop, it sends nothing more but waits for what it has sent: the store may finish a request that is
+        // dropped, after whoever stops the job has cleared up what it wrote.
+        let stopped = AtomicBool::new(false);
         let mut uploads = futures::stream::iter(files)
-            .map(|(path, key)| async move {
+            .map(async |(path, key)| {
+                if stopped.load(Ordering::Relaxed) {
+                    return Ok(());
+                }
                 storage
                     .put_file(Bucket::Media, &key, &path, content_type_of(&path), Some(cache_control_of(&path)))
                     .await
             })
             .buffer_unordered(UPLOAD_CONCURRENCY);
         let mut done = 0usize;
-        while uploads.try_next().await?.is_some() {
+        let mut result = Ok(());
+        while let Some(sent) = uploads.next().await {
+            if result.is_err() {
+                continue;
+            }
             done += 1;
-            progress.within(from, to, done as f64 / total as f64).await?;
+            result = match sent {
+                Ok(()) => progress.within(from, to, done as f64 / total as f64).await,
+                Err(error) => Err(error.into()),
+            };
+            stopped.store(result.is_err(), Ordering::Relaxed);
         }
-        Ok(())
+        result
     }
 }
 

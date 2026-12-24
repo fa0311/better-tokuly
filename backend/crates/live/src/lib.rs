@@ -37,7 +37,7 @@
 //! | [`events`] | topics, payloads and job names |
 use std::{ops::Deref, sync::Arc};
 
-use tokuly_core::Core;
+use tokuly_core::{Core, copies::Copied};
 use tokuly_identity::Identity;
 use tokuly_media::Media;
 use tokuly_wallet::Wallet;
@@ -117,6 +117,10 @@ impl Live {
     pub fn new(core: Core, identity: Identity, cfg: LiveConfig, wallet: Wallet, media: Media) -> anyhow::Result<Self> {
         cfg.validate()?;
         subjects::register(&core);
+        core.copies.register(&[
+            Copied::json("live_streams", "live:stream:", &["thumbnail"]),
+            Copied::json("live_clips", "live:clip:", &["thumbnail"]),
+        ]);
         overlays::register_guards(&core);
         if !cfg.media_server_configured() {
             tracing::info!(

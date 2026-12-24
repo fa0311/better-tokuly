@@ -52,6 +52,11 @@ pub fn holders_showing(subject_type: SubjectType, subject_id: Uuid) -> Vec<Strin
     of_it.map(|(_, prefix)| format!("{prefix}{subject_id}")).collect()
 }
 
+/// What the holders of all content that shows uploads begin with.
+pub(crate) fn prefixes() -> impl Iterator<Item = &'static str> {
+    SHOWN_AS.iter().map(|(_, prefix)| *prefix)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

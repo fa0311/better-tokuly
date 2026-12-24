@@ -37,6 +37,8 @@ mod app;
 mod bot_lookups;
 mod bridges;
 #[cfg(test)]
+mod copied_addresses;
+#[cfg(test)]
 mod every_age;
 mod health;
 mod healthcheck;

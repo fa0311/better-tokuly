@@ -37,7 +37,7 @@ use std::{collections::HashSet, ops::Deref, sync::Arc};
 
 use async_trait::async_trait;
 use parking_lot::RwLock;
-use tokuly_core::{Core, prelude::*, takedown::Kept};
+use tokuly_core::{Core, copies::Copied, prelude::*, takedown::Kept};
 use tokuly_identity::Identity;
 use tokuly_media::Ffmpeg;
 use tokuly_proto::common::SubjectType;
@@ -183,6 +183,7 @@ impl Shorts {
         let clips = Clips::default();
         subjects::register(&core, clips.clone());
         core.content_tables.register(&[("shorts", "shorts")]);
+        core.copies.register(&[Copied::json("shorts", "shorts:short:", &["cover", "poster"])]);
         core.takedowns.register(&[Kept {
             holders: &["shorts:short:"],
             // Its own sound goes with it when nobody else used it.

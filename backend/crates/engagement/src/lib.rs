@@ -58,7 +58,7 @@ use std::{collections::HashMap, ops::Deref, sync::Arc};
 
 use async_trait::async_trait;
 use parking_lot::RwLock;
-use tokuly_core::prelude::*;
+use tokuly_core::{copies::Copied, prelude::*};
 use tokuly_identity::Identity;
 use tokuly_proto::common::ChannelSummary;
 
@@ -160,6 +160,7 @@ impl Engagement {
             ("reports", "reports"),
         ]);
         engagement.core.takedowns.register(cleanup::KEPT);
+        engagement.core.copies.register(&[Copied::json("comments", "engagement:comment:", &["image"])]);
         export::register(&engagement.core);
         engagement.register_jobs();
         Ok(engagement)

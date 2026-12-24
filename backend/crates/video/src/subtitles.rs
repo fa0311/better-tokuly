@@ -16,6 +16,7 @@ use fasrt::{
     },
     vtt,
 };
+use serde::{Deserialize, Serialize};
 use servo_webvtt::{
     IncrementalWebVTTParser, WebVttParserSink,
     cue::settings::{
@@ -23,7 +24,12 @@ use servo_webvtt::{
         WebVttTextAlignment, WebVttWritingDirection,
     },
 };
-use tokuly_core::{keys::sha256_hex, prelude::*, storage::Bucket};
+use tokuly_core::{
+    jobs::{self, EnqueueOptions, JobKind, Kind},
+    keys::sha256_hex,
+    prelude::*,
+    storage::Bucket,
+};
 use tokuly_media::assets;
 use tokuly_proto::{
     media::AssetPurpose,
@@ -274,6 +280,13 @@ impl SubtitleRow {
             ..Default::default()
         }
     }
+
+    /// The key for another text of this track: in the folder where its file is, so that a text it had before
+    /// the video was narrowed ([`follow_file`]) does not come back to the address everyone had.
+    fn key_beside(&self, vtt: &str) -> String {
+        let folder = self.object_key.rsplit_once('/').map_or("", |(folder, _)| folder);
+        format!("{folder}/{}", file_name(self.id, vtt))
+    }
 }
 
 /// Key prefix of every subtitle file of a video.
@@ -282,7 +295,70 @@ pub fn object_prefix(video_id: Uuid) -> String {
 }
 
 fn object_key(video_id: Uuid, subtitle_id: Uuid, vtt: &str) -> String {
-    format!("{}{subtitle_id}-{}.vtt", object_prefix(video_id), &sha256_hex(vtt.as_bytes())[..16])
+    format!("{}{}", object_prefix(video_id), file_name(subtitle_id, vtt))
+}
+
+fn file_name(subtitle_id: Uuid, vtt: &str) -> String {
+    format!("{subtitle_id}-{}.vtt", &sha256_hex(vtt.as_bytes())[..16])
+}
+
+/// Deletes subtitle files that no track names any more.
+pub(crate) struct Moved;
+
+impl Kind for Moved {
+    type Payload = MovedFiles;
+    const KIND: JobKind = JobKind::worker("video.moved_subtitles");
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct MovedFiles {
+    keys: Vec<String>,
+}
+
+/// The files of the video have left their public addresses. When that is because only chosen people see it
+/// from now on, its subtitles get addresses nobody was given, too, and the ones they had stop answering.
+pub(crate) async fn follow_file(core: &Core, asset_id: Uuid) -> AppResult<()> {
+    let narrowed: Vec<(Uuid, i32)> = sqlx::query_as("SELECT id, visibility FROM videos WHERE asset_id = $1")
+        .bind(asset_id)
+        .fetch_all(&core.db)
+        .await?;
+    for (video_id, visibility) in narrowed {
+        if assets::Audience::with_visibility(visibility) != assets::Audience::CHOSEN {
+            continue;
+        }
+        let mut tx = core.db.begin().await?;
+        let tracks: Vec<(Uuid, String)> =
+            sqlx::query_as("SELECT id, object_key FROM video_subtitles WHERE video_id = $1 ORDER BY id FOR UPDATE")
+                .bind(video_id)
+                .fetch_all(&mut *tx)
+                .await?;
+        let mut keys = Vec::with_capacity(tracks.len());
+        for (track_id, key) in tracks {
+            let name = key.rsplit('/').next().unwrap_or(&key);
+            let next = format!("{}{}/{name}", object_prefix(video_id), Uuid::new_v4().simple());
+            core.storage.copy((Bucket::Media, &key), (Bucket::Media, &next), None).await?;
+            sqlx::query("UPDATE video_subtitles SET object_key = $2 WHERE id = $1")
+                .bind(track_id)
+                .bind(&next)
+                .execute(&mut *tx)
+                .await?;
+            keys.push(key);
+        }
+        if keys.is_empty() {
+            continue;
+        }
+        jobs::enqueue(&mut tx, Moved, &MovedFiles { keys }, EnqueueOptions::default()).await?;
+        tx.commit().await?;
+    }
+    Ok(())
+}
+
+/// Handles one `video.moved_subtitles` job.
+pub(crate) async fn delete_moved(core: &Core, files: MovedFiles) -> AppResult<()> {
+    for key in &files.keys {
+        core.storage.delete(Bucket::Media, key).await?;
+    }
+    Ok(())
 }
 
 async fn store(core: &Core, key: &str, vtt: String) -> AppResult<()> {
@@ -456,7 +532,7 @@ pub async fn update(core: &Core, owner_id: Uuid, track: &SubtitleRow, edit: Subt
         Some(source) => {
             let parsed = load(core, owner_id, source).await?;
             let vtt = parsed.to_vtt();
-            let key = object_key(track.video_id, track.id, &vtt);
+            let key = track.key_beside(&vtt);
             if key != track.object_key {
                 store(core, &key, vtt).await?;
             }
@@ -483,7 +559,8 @@ pub async fn update(core: &Core, owner_id: Uuid, track: &SubtitleRow, edit: Subt
     .bind(&language)
     .bind(&label)
     .bind(edit.is_default)
-    .bind(content.as_ref().map(|(key, _)| key))
+    // The same text stays in the file it has by now, which may have been moved since `track` was read.
+    .bind(content.as_ref().map(|(key, _)| key).filter(|key| **key != track.object_key))
     .bind(content.as_ref().map(|(_, parsed)| parsed.format))
     .bind(content.as_ref().map(|(_, parsed)| parsed.cues.len() as i32))
     .execute(&mut *tx)

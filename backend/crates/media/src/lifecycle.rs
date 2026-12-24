@@ -216,15 +216,19 @@ pub(crate) async fn enqueue_rest(core: &Core, asset_id: Uuid) -> AppResult<()> {
 }
 
 /// Gives the second step of a PLAYABLE asset back, to be done again, unless
-/// another run has claimed it since (`mine`: as this one did).
+/// another run has claimed it since (`mine`: as this one did). One that ended because the asset was
+/// narrowed costs no try.
 pub(crate) async fn restart_rest(core: &Core, mine: &AssetRow) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     let row: Option<AssetRow> = sqlx::query_as(returning(&format!(
-        "UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND status = $2 AND attempts = $3 AND {AWAITS_WORK}"
+        "UPDATE media_assets SET heartbeat_at = NULL,
+                attempts = CASE WHEN place <> $4 THEN GREATEST(attempts - 1, 0) ELSE attempts END
+         WHERE id = $1 AND status = $2 AND attempts = $3 AND {AWAITS_WORK}"
     )))
     .bind(mine.id)
     .bind(AssetStatus::ASSET_STATUS_PLAYABLE as i32)
     .bind(mine.attempts)
+    .bind(&mine.place)
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(row) = row {
@@ -596,17 +600,18 @@ pub(crate) async fn is_stalled(core: &Core, asset_id: Uuid) -> AppResult<bool> {
 /// Records progress (0-99) and pushes it to clients (of a second step, which
 /// nobody waits for, only that it goes on). Returns `false` when the asset is
 /// no longer in the step the job began in (deleted, held, or finished by someone
-/// else), or another run has claimed it since (`mine`: as this one did): the job
-/// should stop.
+/// else), has left the place the job writes to (narrowed), or another run has
+/// claimed it since (`mine`: as this one did): the job should stop.
 pub(crate) async fn report_progress(core: &Core, mine: &AssetRow, percent: i32) -> AppResult<bool> {
     let row: Option<AssetRow> = sqlx::query_as(returning(&format!(
         "UPDATE media_assets SET progress = GREATEST(progress, $2), heartbeat_at = now()
-         WHERE id = $1 AND status = $3 AND attempts = $4 AND {AWAITS_WORK}"
+         WHERE id = $1 AND status = $3 AND attempts = $4 AND place = $5 AND {AWAITS_WORK}"
     )))
     .bind(mine.id)
     .bind(percent.clamp(0, 99))
     .bind(mine.status)
     .bind(mine.attempts)
+    .bind(&mine.place)
     .fetch_optional(&core.db)
     .await?;
     match row {
@@ -675,7 +680,7 @@ pub(crate) async fn finish(
 }
 
 /// PLAYABLE → READY: the second step is done. `None` when the asset was
-/// deleted, held or claimed by another run in the meantime; then what is
+/// deleted, held, narrowed or claimed by another run in the meantime; then what is
 /// stored still describes the first step.
 pub(crate) async fn complete_rest(core: &Core, mine: &AssetRow, processed: Processed) -> AppResult<Option<AssetRow>> {
     end_rest(core, mine, Some(processed)).await
@@ -695,7 +700,7 @@ async fn end_rest(core: &Core, mine: &AssetRow, processed: Option<Processed>) ->
         "UPDATE media_assets SET status = $2, url = CASE WHEN $3 THEN $4 ELSE url END, video = COALESCE($5, video),
                 rest_pending = NOT $3, heartbeat_at = NULL, ladder_version = CASE WHEN $3 THEN $8 ELSE 0 END,
                 attempts = CASE WHEN $9 THEN 0 ELSE attempts END, remake_since = CASE WHEN $9 THEN now() END
-         WHERE id = $1 AND status = $6 AND attempts = $7 AND deleted_at IS NULL AND held_at IS NULL
+         WHERE id = $1 AND status = $6 AND attempts = $7 AND place = $10 AND deleted_at IS NULL AND held_at IS NULL
            AND withdrawn_at IS NULL",
     ))
     .bind(mine.id)
@@ -707,6 +712,7 @@ async fn end_rest(core: &Core, mine: &AssetRow, processed: Option<Processed>) ->
     .bind(mine.attempts)
     .bind(VERSION)
     .bind(processed.av1_pending)
+    .bind(&mine.place)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(row) = row else { return Ok(None) };

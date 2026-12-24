@@ -34,7 +34,11 @@
 //! - [`gone`]: telling open maps what is not theirs to show any more.
 use std::{ops::Deref, sync::Arc, time::Duration};
 
-use tokuly_core::{prelude::*, takedown::Kept};
+use tokuly_core::{
+    copies::{Copied, Rows},
+    prelude::*,
+    takedown::Kept,
+};
 use tokuly_geo::Geo;
 use tokuly_identity::Identity;
 use tokuly_proto::common::SubjectType;
@@ -115,6 +119,12 @@ impl Feed {
             ..Kept::hanging("feed", "activities")
         }]);
         core.exporters.register(Arc::new(maintenance::FeedExporter { core: core.clone() }));
+        core.copies.register(&[Copied {
+            table: "activities",
+            rows: Rows::About { condition: "subject_type = $3 AND subject_id = $1::uuid" },
+            json: &[],
+            text: &["image_url"],
+        }]);
         core.subjects.register(
             SubjectType::SUBJECT_TYPE_NEWS_ARTICLE,
             Arc::new(news::articles::NewsSubjects { core: core.clone() }),

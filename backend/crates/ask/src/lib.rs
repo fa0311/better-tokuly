@@ -47,7 +47,7 @@
 //! do it at once; `polls/rounds.rs` has the case that made this a rule.)
 use std::{ops::Deref, sync::Arc};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{copies::Copied, prelude::*};
 use tokuly_identity::{Identity, UserRow, users};
 use tokuly_proto::ask::{AskEvent, ask_event::Event as Push};
 use tokuly_social::graph;
@@ -120,6 +120,11 @@ impl Ask {
             bank_ready: tokio::sync::OnceCell::new(),
         }));
         subjects::register(&core);
+        core.copies.register(&[
+            Copied::json("ask_questions", "ask:question:", &["image"]),
+            Copied::json("ask_questions", "ask:answer:", &["answer_image"]),
+            Copied::json("ask_prompt_responses", "ask:response:", &["image"]),
+        ]);
         core.exporters.register(Arc::new(export::AskExporter::new(&core, ask.retention_days())));
         identity.add_profile_extension(Arc::new(ask.clone()));
         ask.register_jobs();

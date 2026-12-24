@@ -150,6 +150,11 @@ pub(crate) async fn put_back(core: &Core, action_id: Uuid, upload: Option<Uuid>)
         .bind(asset_id)
         .execute(&mut *tx)
         .await?;
+        // The rows its domain puts back may be older than its addresses.
+        sqlx::query("UPDATE media_assets SET strays_at = now() WHERE id = $1 AND place <> ''")
+            .bind(asset_id)
+            .execute(&mut *tx)
+            .await?;
         forget_holder(&mut tx, asset_id, action_id).await?;
         // The domain let go of it when the content was removed.
         holders::end_withdrawal(&mut tx, &[asset_id]).await?;

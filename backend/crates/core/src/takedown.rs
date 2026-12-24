@@ -41,13 +41,24 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    copies::{Copied, Rows},
+    error::{AppError, AppResult},
+};
 
 /// A takedown was reversed ([`Restored`]).
 pub const RESTORED_TOPIC: &str = "admin.content.restored";
 /// Nobody can reverse the takedown any more ([`Restored`] names it): what was
 /// kept outside the database (uploads, files) goes for good.
 pub const EXPUNGED_TOPIC: &str = "admin.content.expunged";
+
+/// What was copied comes back with the addresses its uploads have by then.
+pub(crate) const COPIED: Copied = Copied {
+    table: "content_takedown_rows",
+    rows: Rows::HeldAsPart { prefix: "admin:takedown:", condition: "action_id = $1::uuid" },
+    json: &["data"],
+    text: &[],
+};
 
 /// Payload of [`RESTORED_TOPIC`] and [`EXPUNGED_TOPIC`].
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

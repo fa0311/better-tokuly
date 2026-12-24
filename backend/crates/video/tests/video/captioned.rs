@@ -176,3 +176,37 @@ async fn the_address_is_worth_what_the_address_of_the_streams_is() {
         assert_eq!(status(master.join(file).unwrap()).await, 404, "{file}");
     }
 }
+
+/// Narrowed to friends, the streams and the subtitles get new addresses, and so does the playlist that lists both.
+#[tokio::test]
+async fn the_playlist_of_a_narrowed_video_ends_and_the_new_one_has_its_tracks() {
+    let ctx = start().await;
+    let (alice, friend) = (ctx.app.user("alice").await, ctx.app.user("friend").await);
+    ctx.befriend(&alice, &friend).await;
+    let video_id = processed_video(&ctx, &alice).await;
+    let origin = edge(&ctx).await;
+    add(&ctx, &alice, &video_id, "ja", "こんにちは", true).await;
+    let before = ctx.get_video(Some(&alice), &video_id).await.unwrap();
+    let old = at(&ctx, &origin, &before.captioned_hls_url);
+    let old_track = tracks(&old).await[0].3.clone();
+
+    let narrow = UpdateVideoRequest {
+        video_id: video_id.clone(),
+        visibility: Some(tokuly_proto::common::Visibility::VISIBILITY_FRIENDS.into()),
+        ..Default::default()
+    };
+    let _: UpdateVideoResponse = ctx.call(VIDEOS, "UpdateVideo", Some(&alice), &narrow).await.unwrap();
+    let file = id(&before.studio.as_option().unwrap().asset_id);
+    tokuly_media::assets::settle_files(&ctx.app.core, &[file]).await;
+    let told = ctx.app.events("media.asset.put_away").await;
+    let told = told.into_iter().find(|event| event.data["asset_id"] == file.to_string()).expect("the files moved");
+    ctx.video.handle_event(told).await.unwrap();
+
+    for address in [old, old_track] {
+        assert_eq!(reqwest::get(address.clone()).await.unwrap().status(), 404, "{address}");
+    }
+    let after = ctx.get_video(Some(&friend), &video_id).await.unwrap();
+    assert_ne!(after.subtitles[0].url, before.subtitles[0].url);
+    let listed = tracks(&at(&ctx, &origin, &after.captioned_hls_url)).await;
+    assert!(words(&listed[0].3).await.contains("こんにちは"));
+}

@@ -4,6 +4,8 @@
 //! or processing any bytes, so a chat or video test does not have to run the
 //! upload pipeline to get something it can attach. The URLs they carry are
 //! well-formed but point at nothing.
+use std::collections::BTreeSet;
+
 use tokuly_core::{prelude::*, storage::Bucket};
 use tokuly_proto::{
     common::{Image, ImageVariant, SubjectType},
@@ -13,10 +15,15 @@ use tokuly_proto::{
 use crate::{
     Media,
     assets::{self, AssetRow},
-    lifecycle,
+    copies, lifecycle,
     screening::placement,
     store,
 };
+
+/// What is wrong with the columns that the domains of `core` registered as copies of addresses.
+pub async fn mistakes_in_copies(core: &Core) -> Vec<String> {
+    copies::mistakes(core).await.unwrap()
+}
 
 fn to_json<T: serde::Serialize>(value: &Option<T>) -> AppResult<Option<serde_json::Value>> {
     value
@@ -46,7 +53,7 @@ fn sample_image(core: &Core, asset_id: Uuid) -> Image {
 }
 
 fn sample_video(core: &Core, asset_id: Uuid, poster: Image) -> VideoInfo {
-    let prefix = store::video_prefix(asset_id);
+    let prefix = store::video_prefix(asset_id, "");
     let url = |path: &str| core.storage.media_url(&format!("{prefix}{path}"));
     VideoInfo {
         duration_seconds: 12.0,
@@ -214,7 +221,7 @@ impl<'a> Reported<'a> {
         let mut reported =
             Self { core, case: format!("admin:case:{}", new_id()), uploads: uploads.to_vec(), addresses: Vec::new() };
         for asset_id in uploads {
-            reported.store_files(*asset_id).await;
+            reported.addresses.extend(store_files(core, *asset_id).await);
         }
         let mut tx = core.db.begin().await.unwrap();
         let kept = assets::keep_shown_by(&mut tx, kind, id, &reported.case).await.unwrap();
@@ -231,46 +238,12 @@ impl<'a> Reported<'a> {
         &self.case
     }
 
-    async fn store_files(&mut self, asset_id: Uuid) {
-        let row = assets::load(self.core, asset_id).await.unwrap().expect("an upload");
-        let mut urls = vec![row.url.clone()];
-        let mut image_urls = |image: &Image| {
-            urls.push(image.url.clone());
-            urls.extend(image.variants.iter().map(|variant| variant.url.clone()));
-        };
-        if let Some(image) = row.image() {
-            image_urls(&image);
-        }
-        let video = row.video();
-        if let Some(poster) = video.as_ref().and_then(|video| video.poster.as_option()) {
-            image_urls(poster);
-        }
-        if let Some(video) = &video {
-            urls.extend([&video.hls_url, &video.mp4_url, &video.storyboard_url, &video.preview_url].map(Clone::clone));
-            urls.extend(video.renditions.iter().map(|rendition| rendition.url.clone()));
-        }
-        let mut keys: Vec<String> =
-            urls.iter().filter_map(|url| self.core.storage.media_key(url)).map(str::to_owned).collect();
-        if video.is_some_and(|video| !video.hls_url.is_empty()) {
-            let prefix = store::video_prefix(asset_id);
-            let more = ["hls/720p/init.mp4", "hls/720p/seg_00000.m4s", "storyboard/storyboard_000.webp"];
-            keys.extend(more.map(|name| format!("{prefix}{name}")));
-        }
-        keys.sort();
-        keys.dedup();
-        for key in keys {
-            self.core.storage.put(Bucket::Media, &key, "a file", "application/octet-stream").await.unwrap();
-            self.addresses.push(public_address(self.core, &key));
-        }
-        self.core.storage.put(Bucket::Private, &row.original_key, "the original", "image/jpeg").await.unwrap();
-    }
-
     /// Does what the workers do once the transaction that deleted the content is
     /// committed, and says whether any file is still at a public address.
     pub async fn is_public(&self) -> bool {
         for asset_id in &self.uploads {
             if !lifecycle::delete_if_over(self.core, *asset_id).await.unwrap() {
-                placement::place(self.core, *asset_id).await.unwrap();
+                placement::place_now(self.core, *asset_id).await.unwrap();
             }
         }
         for address in &self.addresses {
@@ -324,6 +297,117 @@ impl<'a> Reported<'a> {
                 assert!(left.is_empty(), "left behind: {left:?}");
             }
         }
+    }
+}
+
+/// Gives an upload a file at every address a real one has, and returns those addresses.
+async fn store_files(core: &Core, asset_id: Uuid) -> Vec<String> {
+    let row = assets::load(core, asset_id).await.unwrap().expect("an upload");
+    let mut keys = keys_in(core, &(&row.url, &row.image, &row.video));
+    if row.video().is_some_and(|video| !video.hls_url.is_empty()) {
+        let prefix = store::video_prefix(asset_id, &row.place);
+        let more = ["hls/720p/init.mp4", "hls/720p/seg_00000.m4s", "storyboard/storyboard_000.webp"];
+        keys.extend(more.map(|name| format!("{prefix}{name}")));
+    }
+    for key in &keys {
+        core.storage.put(Bucket::Media, key, "a file", "application/octet-stream").await.unwrap();
+    }
+    core.storage.put(Bucket::Private, &row.original_key, "the original", "image/jpeg").await.unwrap();
+    keys.iter().map(|key| public_address(core, key)).collect()
+}
+
+/// The keys of the public files whose addresses are anywhere in `shown`.
+fn keys_in(core: &Core, shown: &impl serde::Serialize) -> BTreeSet<String> {
+    fn collect(core: &Core, value: &serde_json::Value, keys: &mut BTreeSet<String>) {
+        match value {
+            serde_json::Value::String(text) => keys.extend(core.storage.media_key(text).map(str::to_owned)),
+            serde_json::Value::Array(values) => values.iter().for_each(|value| collect(core, value, keys)),
+            serde_json::Value::Object(fields) => fields.values().for_each(|value| collect(core, value, keys)),
+            _ => {}
+        }
+    }
+    let mut keys = BTreeSet::new();
+    collect(core, &serde_json::to_value(shown).expect("a response"), &mut keys);
+    keys
+}
+
+/// Uploads that everyone can see, whose content is about to be narrowed. Every
+/// domain that lets people do that has a test that goes through this:
+///
+/// ```text
+/// let public = Narrowed::new(core, &[photo.id]).await;
+/// // … its author makes the note one for friends …
+/// public.moved().await;
+/// public.is_seen_anew_in(&note_as_a_friend_gets_it).await;
+/// ```
+pub struct Narrowed<'a> {
+    core: &'a Core,
+    uploads: Vec<Uuid>,
+    addresses: Vec<String>,
+}
+
+impl<'a> Narrowed<'a> {
+    /// Each of `uploads` gets a file at every address a real one has.
+    pub async fn new(core: &'a Core, uploads: &[Uuid]) -> Narrowed<'a> {
+        let mut addresses = Vec::new();
+        for asset_id in uploads {
+            addresses.extend(store_files(core, *asset_id).await);
+        }
+        for address in &addresses {
+            assert!(answers(address).await, "{address} is public while everyone may see it");
+        }
+        Self { core, uploads: uploads.to_vec(), addresses }
+    }
+
+    /// Does what the workers do once the content was narrowed.
+    pub async fn work(&self) {
+        for asset_id in &self.uploads {
+            placement::place_now(self.core, *asset_id).await.unwrap();
+        }
+    }
+
+    /// Whether all the addresses everyone had still answer; they do so all, or none.
+    pub async fn is_public(&self) -> bool {
+        let mut answered = 0;
+        for address in &self.addresses {
+            answered += usize::from(answers(address).await);
+        }
+        assert!(answered == 0 || answered == self.addresses.len(), "{answered} of {}", self.addresses.len());
+        answered > 0
+    }
+
+    /// The content was narrowed: after the workers were there, every address everyone had answers as one
+    /// of a file that never was, and whoever knows the uploads by their ID learns nothing from it.
+    pub async fn moved(&self) {
+        self.work().await;
+        let nowhere = public_address(self.core, &store::image_key(new_id(), 512, "0000000000000000"));
+        let never_was = status(&nowhere).await;
+        for address in &self.addresses {
+            assert_eq!(status(address).await, never_was, "{address} is told from a file that never was");
+        }
+        for asset_id in &self.uploads {
+            let row = assets::load(self.core, *asset_id).await.unwrap().expect("an upload");
+            assert!(!row.is_shown_to_others(), "`GetAsset` does not say the new addresses to a stranger");
+            for prefix in store::public_prefixes(*asset_id) {
+                let keys = self.core.storage.list_prefix(Bucket::Media, &prefix).await.unwrap();
+                for key in keys {
+                    assert!(store::is_at_place(&key, &prefix, &row.place), "left behind: {key}");
+                }
+            }
+        }
+    }
+
+    /// Someone who may see the content gets `shown`: there are addresses of uploads in it, everyone had
+    /// none of them, and all of them answer. Returns how many.
+    pub async fn is_seen_anew_in(&self, shown: &impl serde::Serialize) -> usize {
+        let keys = keys_in(self.core, shown);
+        assert!(!keys.is_empty(), "the content shows no upload");
+        for key in &keys {
+            let address = public_address(self.core, key);
+            assert!(!self.addresses.contains(&address), "{address} is one everyone had");
+            assert!(answers(&address).await, "{address} does not work");
+        }
+        keys.len()
     }
 }
 

@@ -142,8 +142,8 @@ async fn delete_and_redraft_keeps_the_content_and_its_uploads() {
     assert_eq!(gone.unwrap_err(), "DRAFT_NOT_FOUND");
 }
 
-/// Readers of the deleted note have seen its picture, so it goes with the note
-/// once the draft made of it does without; a picture only the draft had stays usable.
+/// Readers of the deleted note have seen its picture, so it leaves its address with the note, and only the
+/// draft made of it has a new one. It is over once the draft does without; a picture only the draft had stays usable.
 #[tokio::test]
 async fn a_picture_of_a_redrafted_note_is_over_once_it_leaves_the_draft() {
     let ctx = start().await;
@@ -152,6 +152,7 @@ async fn a_picture_of_a_redrafted_note_is_over_once_it_leaves_the_draft() {
     let note = ctx.post_with(&alice, "", |request| request.asset_ids = vec![posted.clone()]).await;
     let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_NOTE;
     let reported = tokuly_media::testing::Reported::new(&ctx.app.core, kind, id(&note.id), &[id(&posted)]).await;
+    let public = tokuly_media::testing::Narrowed::new(&ctx.app.core, &[id(&posted)]).await;
     let response: RedraftNoteResponse = ctx
         .note("RedraftNote", Some(&alice), &RedraftNoteRequest { note_id: note.id.clone(), ..Default::default() })
         .await
@@ -165,7 +166,10 @@ async fn a_picture_of_a_redrafted_note_is_over_once_it_leaves_the_draft() {
         draft_call::<_, SaveDraftResponse>(&ctx, "SaveDraft", &alice, &request).await.unwrap()
     };
     save(vec![posted.clone(), added.clone()]).await;
-    assert!(reported.is_public().await, "the draft still has it");
+    public.moved().await;
+    let draft = save(vec![posted.clone(), added.clone()]).await.draft;
+    let has = draft.attachments.iter().find(|attachment| attachment.asset_id == posted);
+    public.is_seen_anew_in(has.expect("the draft still has it")).await;
     save(vec![]).await;
     reported.is_only_the_cases().await;
     assert_eq!(save(vec![added]).await.draft.attachments.len(), 1, "only the draft had this one");

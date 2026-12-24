@@ -7,6 +7,7 @@ mod limits;
 mod link_preview;
 mod measure;
 mod moved_jobs;
+mod narrowed;
 mod playable;
 mod remake;
 mod remote_av;

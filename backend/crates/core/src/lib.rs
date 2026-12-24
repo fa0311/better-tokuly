@@ -21,6 +21,7 @@ pub mod calendar;
 pub mod color;
 pub mod config;
 pub mod content_tables;
+pub mod copies;
 mod core;
 pub mod ctx;
 pub mod db;

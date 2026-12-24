@@ -51,7 +51,10 @@ use std::{
     time::Instant,
 };
 
-use tokuly_core::Core;
+use tokuly_core::{
+    Core,
+    copies::{Copied, Rows},
+};
 use tokuly_identity::Identity;
 use tokuly_proto::moments::{MomentsEvent, moments_event::Event as Push};
 use uuid::Uuid;
@@ -111,6 +114,20 @@ impl Moments {
         cfg.validate()?;
         let moments = Self(Arc::new(MomentsInner { core, identity, cfg, regions_refreshed: Mutex::new(None) }));
         subjects::register(&moments);
+        moments.core.copies.register(&[
+            Copied::json("moments", "moments:moment:", &["back", "front"]),
+            Copied::json("moment_reactions", "moments:reaction:", &["image"]),
+            Copied {
+                table: "moment_realmojis",
+                rows: Rows::HeldAsPart {
+                    prefix: "moments:realmoji:",
+                    condition: "user_id = split_part($1, ':', 1)::uuid AND emoji = split_part($1, ':', 2)::smallint",
+                },
+                json: &["image"],
+                text: &[],
+            },
+            Copied::json("moment_vlogs", "moments:vlog:", &["poster"]),
+        ]);
         moments.register_jobs();
         Ok(moments)
     }

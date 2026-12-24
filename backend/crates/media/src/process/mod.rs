@@ -416,7 +416,12 @@ impl Media {
                     tracing::warn!(asset_id = %row.id, error = %e, "the janitor moves what a late job wrote for an upload that was put away");
                 }
             }
-            Ok(Some(_)) => {}
+            // Narrowed meanwhile: what lies at its old place is for nobody.
+            Ok(Some(_)) => {
+                if let Err(e) = crate::screening::placement::leave_old_place(&self.core, asset).await {
+                    tracing::warn!(asset_id = %asset.id, error = %e, "what a job wrote at the old place of an upload is deleted later");
+                }
+            }
             Err(e) => tracing::warn!(asset_id = %asset.id, error = %e, "could not check a cancelled job's asset"),
         }
     }

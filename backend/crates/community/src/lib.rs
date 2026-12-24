@@ -36,7 +36,7 @@
 //! | `cleanup`, `workers` | reactions to other domains' events; background workers and jobs |
 use std::{ops::Deref, sync::Arc, time::Duration};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{copies::Copied, prelude::*};
 use tokuly_identity::Identity;
 use tokuly_proto::common::SubjectType;
 
@@ -105,6 +105,13 @@ impl Community {
         let community = Self(Arc::new(CommunityInner { core: core.clone(), identity: identity.clone(), cfg }));
         subjects::register(&community);
         core.takedowns.register(cleanup::KEPT);
+        core.copies.register(&[
+            Copied::json("communities", "community:icon:", &["icon"]),
+            Copied::json("communities", "community:banner:", &["banner"]),
+            Copied::json("community_events", "community:event:", &["cover"]),
+            Copied::json("community_threads", "community:thread:", &["images"]),
+            Copied::json("community_replies", "community:reply:", &["images"]),
+        ]);
         identity.add_profile_extension(Arc::new(community.clone()));
         core.exporters.register(Arc::new(export::CommunityExporter::new(community.clone())));
         community.register_jobs();

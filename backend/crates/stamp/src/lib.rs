@@ -29,7 +29,10 @@
 //! | [`official`] | the built-in official packs, drawn in code or embedded as generated art |
 use std::{ops::Deref, sync::Arc};
 
-use tokuly_core::Core;
+use tokuly_core::{
+    Core,
+    copies::{Copied, Rows},
+};
 use tokuly_identity::Identity;
 
 pub mod access;
@@ -93,6 +96,15 @@ impl Stamp {
             "the stamp pack and personal stamp limits must be positive"
         );
         subjects::register(&core, &identity);
+        core.copies.register(&[
+            Copied::json("stamps", "stamp:", &["image"]).and_text(&["image_url", "animation_url"]),
+            Copied {
+                table: "stamp_packs",
+                rows: Rows::HeldAsPart { prefix: "stamp:", condition: "cover_stamp_id = $1::uuid" },
+                json: &["cover"],
+                text: &[],
+            },
+        ]);
         let stamp = Self(Arc::new(StampInner { core, identity, cfg, media: std::sync::OnceLock::new() }));
         stamp.register_jobs();
         Ok(stamp)

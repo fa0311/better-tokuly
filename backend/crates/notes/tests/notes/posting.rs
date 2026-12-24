@@ -823,3 +823,37 @@ async fn a_post_whose_client_hung_up_is_there_for_the_retry() {
         .unwrap();
     assert_eq!(count, 1);
 }
+
+#[tokio::test]
+async fn a_note_narrowed_to_friends_is_at_none_of_the_addresses_everyone_had() {
+    let ctx = start().await;
+    let (alice, friend) = (ctx.member("alice").await, ctx.member("friend").await);
+    let stranger = ctx.member("stranger").await;
+    ctx.befriend(&alice, &friend).await;
+    let uploads = [ctx.note_image(&alice).await, ctx.note_image(&alice).await];
+    let with_video = [ctx.note_video(&alice).await];
+    let change = |note: &Note, visibility: Visibility| SetNoteVisibilityRequest {
+        note_id: note.id.clone(),
+        visibility: visibility.into(),
+        ..Default::default()
+    };
+    for (uploads, files) in [(uploads.to_vec(), 8), (with_video.to_vec(), 9)] {
+        let note = ctx.post_with(&alice, "for everyone", |request| request.asset_ids = uploads.clone()).await;
+        let assets: Vec<Uuid> = uploads.iter().map(|asset_id| id(asset_id)).collect();
+        let public = tokuly_media::testing::Narrowed::new(&ctx.app.core, &assets).await;
+        let narrow = change(&note, Visibility::VISIBILITY_FRIENDS);
+        let _: SetNoteVisibilityResponse = ctx.note("SetNoteVisibility", Some(&alice), &narrow).await.unwrap();
+        public.moved().await;
+        for viewer in [&alice, &friend] {
+            let seen = ctx.get_note(Some(viewer), &note.id).await.unwrap();
+            assert_eq!(public.is_seen_anew_in(&seen.attachments).await, files);
+        }
+        assert_eq!(ctx.get_note(Some(&stranger), &note.id).await.unwrap_err().reason, "NOTE_NOT_FOUND");
+
+        let widen = change(&note, Visibility::VISIBILITY_PUBLIC);
+        let _: SetNoteVisibilityResponse = ctx.note("SetNoteVisibility", Some(&alice), &widen).await.unwrap();
+        public.work().await;
+        let seen = ctx.get_note(Some(&stranger), &note.id).await.unwrap();
+        assert_eq!(public.is_seen_anew_in(&seen.attachments).await, files, "the same as before, for everyone");
+    }
+}

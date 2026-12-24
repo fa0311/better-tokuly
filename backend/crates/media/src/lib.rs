@@ -43,6 +43,7 @@ use tokuly_proto::{common::SubjectType, media::VideoInfo};
 
 pub mod assets;
 pub mod config;
+mod copies;
 pub mod cutout;
 mod dot_lottie;
 pub mod events;
