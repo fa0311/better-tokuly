@@ -48,8 +48,9 @@ iOS and images belong to the Mac ([`mac.md`](mac.md)); Linux lanes wire finished
 
 Copy this section into each delegate's brief.
 
-- A worktree and a build directory of your own, `CARGO_TARGET_DIR=$TOKULY_DEV_HOME/target/<name>`, with
-  `CARGO_INCREMENTAL=0`; delete `debug/incremental` and the directory when done; never `cargo clean` anything
+- A worktree and a build directory of your own, `CARGO_TARGET_DIR=$TOKULY_DEV_HOME/target/<name>`, and
+  delete the directory when done (incremental builds are off in the workspace's profile, and the disk guard
+  removes a crate's earlier builds as you edit); never `cargo clean` anything
   else. A big compilation waits for memory in `rustc-gate` by itself (`rustc-gate: … waits for memory`): no wait
   loops of your own.
 - Told to build on the second machine: every `cargo` command goes through

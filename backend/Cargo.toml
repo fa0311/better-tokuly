@@ -260,6 +260,9 @@ insta = "1.49"
 [profile.dev]
 debug = "line-tables-only"
 split-debuginfo = "unpacked"
+# Incremental state is several GB per build directory and switches the shared compiler cache off
+# for the crate; many agents build here, each in its own directory. Said here, not in each brief.
+incremental = false
 
 # Keep dependencies reasonably fast in dev builds (crypto, image, protobuf).
 [profile.dev.package."*"]
