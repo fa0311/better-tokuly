@@ -69,11 +69,11 @@ pub(crate) fn teaser(row: &MessageRow) -> Localized {
 /// What a message is, with `caption` for what it says.
 pub(crate) fn described(row: &MessageRow, caption: String) -> Localized {
     match row.kind {
-        msg::STAMP => Localized::new("スタンプを送信しました", "Sent a stamp"),
-        msg::LOCATION => Localized::new("📍 位置情報を送信しました", "📍 Shared a location"),
+        msg::STAMP => Localized::new("スタンプを送信したよ", "Sent a stamp"),
+        msg::LOCATION => Localized::new("📍 位置情報を送信したよ", "📍 Shared a location"),
         msg::HELLO => Localized::new("👋 やっほー！", "👋 Hello!"),
         // Nobody but the members' devices can read it: a locked placeholder.
-        msg::ENCRYPTED => Localized::new("🔒 シークレットメッセージが届きました！", "🔒 Sent a secret message"),
+        msg::ENCRYPTED => Localized::new("🔒 シークレットメッセージが届いたよ！", "🔒 Sent a secret message"),
         msg::MEDIA => {
             let attachments = row.attachments();
             let count = attachments.len();
@@ -83,16 +83,16 @@ pub(crate) fn described(row: &MessageRow, caption: String) -> Localized {
                 .unwrap_or(AssetKind::ASSET_KIND_FILE);
             let (icon, ja, en) = match first {
                 AssetKind::ASSET_KIND_IMAGE | AssetKind::ASSET_KIND_ANIMATION if count > 1 => {
-                    ("📷", format!("写真を{count}枚送信しました"), format!("Sent {count} photos"))
+                    ("📷", format!("写真を{count}枚送信したよ"), format!("Sent {count} photos"))
                 }
                 AssetKind::ASSET_KIND_IMAGE | AssetKind::ASSET_KIND_ANIMATION => {
-                    ("📷", "写真を送信しました".to_owned(), "Sent a photo".to_owned())
+                    ("📷", "写真を送信したよ".to_owned(), "Sent a photo".to_owned())
                 }
-                AssetKind::ASSET_KIND_VIDEO => ("🎬", "動画を送信しました".to_owned(), "Sent a video".to_owned()),
+                AssetKind::ASSET_KIND_VIDEO => ("🎬", "動画を送信したよ".to_owned(), "Sent a video".to_owned()),
                 AssetKind::ASSET_KIND_AUDIO => {
-                    ("🎤", "ボイスメッセージを送信しました".to_owned(), "Sent a voice message".to_owned())
+                    ("🎤", "ボイスメッセージを送信したよ".to_owned(), "Sent a voice message".to_owned())
                 }
-                _ => ("📎", "ファイルを送信しました".to_owned(), "Sent a file".to_owned()),
+                _ => ("📎", "ファイルを送信したよ".to_owned(), "Sent a file".to_owned()),
             };
             if caption.is_empty() {
                 Localized::new(format!("{icon} {ja}"), format!("{icon} {en}"))
@@ -115,7 +115,7 @@ pub(crate) fn secret_invitation(
         recipient,
         KIND_SECRET,
         Localized::same(name_of(sender)),
-        Localized::new("🔒 シークレットトークに招待されました！", "🔒 Invited you to a secret talk"),
+        Localized::new("🔒 シークレットトークに招待されたよ！", "🔒 Invited you to a secret talk"),
         conversation_path(conversation_id),
     )
     .actor(sender_id)
@@ -143,12 +143,12 @@ pub(crate) fn message(
         // hear from this person at all: it does not quote them.
         KIND_REQUEST => (
             Localized::same(sender_name),
-            Localized::new("メッセージリクエストが届きました！", "Message request: sent you a message"),
+            Localized::new("メッセージリクエストが届いたよ！", "Message request: sent you a message"),
         ),
         KIND_MENTION => (
             Localized::same(conv.name.clone()),
             Localized::new(
-                format!("{sender_name}さんがあなたをメンションしました: "),
+                format!("{sender_name}さんがあなたをメンションしたよ: "),
                 format!("{sender_name} mentioned you: "),
             ),
         ),
@@ -174,7 +174,7 @@ pub(crate) fn message(
 /// message has disappeared, however long the phone was offline.
 fn quoting(mut request: NotificationRequest, row: &MessageRow, image_url: Option<String>) -> NotificationRequest {
     if let Some(at) = row.expires_at {
-        let lead = std::mem::replace(&mut request.body, Localized::new("メッセージがあります", "There is a message"));
+        let lead = std::mem::replace(&mut request.body, Localized::new("メッセージがあるよ", "There is a message"));
         let left = u32::try_from((at - now()).num_seconds()).unwrap_or(0).max(1);
         return request.quoting_subject(lead).ttl(left);
     }
@@ -196,7 +196,7 @@ pub(crate) fn reaction(
     let name = name_of(reactor);
     let title = if conv.is_group() { Localized::same(conv.name.clone()) } else { Localized::same(name.clone()) };
     let lead =
-        Localized::new(format!("{name}さんが{emoji}でリアクションしました: "), format!("{name} reacted {emoji} to: "));
+        Localized::new(format!("{name}さんが{emoji}でリアクションしたよ: "), format!("{name} reacted {emoji} to: "));
     let request = NotificationRequest::new(recipient, KIND_REACTION, title, lead, conversation_path(conv.id))
         .actor(reactor_id)
         .subject(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, row.id)
@@ -237,10 +237,7 @@ pub(crate) fn added_to_group(
         recipient,
         KIND_GROUP,
         Localized::same(conv.name.clone()),
-        Localized::new(
-            format!("{name}さんがあなたをグループに追加しました！"),
-            format!("{name} added you to the group"),
-        ),
+        Localized::new(format!("{name}さんがあなたをグループに追加したよ！"), format!("{name} added you to the group")),
         conversation_path(conv.id),
     )
     .actor(adder_id)
@@ -272,14 +269,14 @@ pub(crate) fn incoming_call(
 ) -> NotificationRequest {
     let name = name_of(caller);
     let body = match (conv.is_group(), video) {
-        (false, false) => Localized::new("📞 音声通話の着信です！", "📞 Incoming voice call"),
-        (false, true) => Localized::new("📹 ビデオ通話の着信です！", "📹 Incoming video call"),
+        (false, false) => Localized::new("📞 音声通話がきてるよ！", "📞 Incoming voice call"),
+        (false, true) => Localized::new("📹 ビデオ通話がきてるよ！", "📹 Incoming video call"),
         (true, false) => Localized::new(
-            format!("📞 {name}さんがグループ通話を始めました！"),
+            format!("📞 {name}さんがグループ通話を始めたよ！"),
             format!("📞 {name} started a group call"),
         ),
         (true, true) => Localized::new(
-            format!("📹 {name}さんがグループビデオ通話を始めました！"),
+            format!("📹 {name}さんがグループビデオ通話を始めたよ！"),
             format!("📹 {name} started a group video call"),
         ),
     };
@@ -307,14 +304,14 @@ pub(crate) fn answered_elsewhere(recipient: Uuid, conversation_id: Uuid, call_id
         recipient,
         conversation_id,
         call_id,
-        Localized::new("ほかの端末で応答しました", "Answered on another device"),
+        Localized::new("ほかの端末で応答したよ", "Answered on another device"),
     )
 }
 
 /// The recipient's call stops ringing: they were taken out of the
 /// conversation (or left it) while it rang. Nothing is shown.
 pub(crate) fn no_longer_rung(recipient: Uuid, conversation_id: Uuid, call_id: Uuid) -> NotificationRequest {
-    ring_stopped(recipient, conversation_id, call_id, Localized::new("通話は終わりました", "The call is over"))
+    ring_stopped(recipient, conversation_id, call_id, Localized::new("通話は終わったよ", "The call is over"))
 }
 
 /// A silent push that takes a ringing call off the recipient's devices.
@@ -349,14 +346,11 @@ pub(crate) fn missed_call(
     let name = name_of(caller);
     let body = if video {
         Localized::new(
-            format!("{name}さんからのビデオ通話に出られませんでした"),
+            format!("{name}さんからのビデオ通話に出られなかったよ"),
             format!("Missed video call from {name}"),
         )
     } else {
-        Localized::new(
-            format!("{name}さんからの音声通話に出られませんでした"),
-            format!("Missed voice call from {name}"),
-        )
+        Localized::new(format!("{name}さんからの音声通話に出られなかったよ"), format!("Missed voice call from {name}"))
     };
     let request =
         NotificationRequest::new(recipient, KIND_CALL, call_title(caller, conv), body, conversation_path(conv.id))
@@ -393,16 +387,16 @@ pub(crate) fn pov(
     let (body, what) = match notice {
         PovNotice::Requested => (
             Localized::new(
-                "📸 POVリクエストが届きました！今いる場所を見せてね",
+                "📸 POVリクエストが届いたよ！今いる場所を見せてね",
                 "📸 wants your POV — show where you are right now!",
             ),
             "requested",
         ),
         PovNotice::Answered => (
-            Localized::new("📸 POVが届きました！24時間で消えるよ", "📸 sent their POV — it disappears in 24 hours!"),
+            Localized::new("📸 POVが届いたよ！24時間で消えるよ", "📸 sent their POV — it disappears in 24 hours!"),
             "answered",
         ),
-        PovNotice::Saved => (Localized::new("あなたのPOVを保存しました✨", "saved your POV ✨"), "saved"),
+        PovNotice::Saved => (Localized::new("あなたのPOVを保存したよ✨", "saved your POV ✨"), "saved"),
     };
     NotificationRequest::new(recipient, KIND_POV, Localized::same(name), body, conversation_path(conversation_id))
         .actor(actor_id)
@@ -493,7 +487,7 @@ mod tests {
         assert_eq!(teaser(&row(msg::STAMP, "", vec![])).en, "Sent a stamp");
         assert_eq!(teaser(&row(msg::HELLO, "", vec![])).ja, "👋 やっほー！");
         let photos = vec![attachment(AssetKind::ASSET_KIND_IMAGE), attachment(AssetKind::ASSET_KIND_IMAGE)];
-        assert_eq!(teaser(&row(msg::MEDIA, "", photos.clone())).ja, "📷 写真を2枚送信しました");
+        assert_eq!(teaser(&row(msg::MEDIA, "", photos.clone())).ja, "📷 写真を2枚送信したよ");
         assert_eq!(teaser(&row(msg::MEDIA, "見て！", photos)).en, "📷 見て！");
         assert_eq!(
             teaser(&row(msg::MEDIA, "", vec![attachment(AssetKind::ASSET_KIND_AUDIO)])).en,
@@ -501,7 +495,7 @@ mod tests {
         );
         assert_eq!(
             teaser(&row(msg::MEDIA, "", vec![attachment(AssetKind::ASSET_KIND_FILE)])).ja,
-            "📎 ファイルを送信しました"
+            "📎 ファイルを送信したよ"
         );
     }
 

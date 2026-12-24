@@ -46,8 +46,14 @@ it("speaks casually: no です / ます", () => {
 
 const crates = join(repo, "backend/crates");
 
-/** The Japanese the server writes itself: its Rust sources without their comments and unit tests. */
-const serverLines = readdirSync(crates, { recursive: true, encoding: "utf8" })
+/** The server's own catalogue without its mail bodies, which stay polite. */
+const catalogueLines = readFileSync(join(crates, "core/locales/ja.json"), "utf8")
+  .split("\n")
+  .map((text, index) => ({ where: `backend/crates/core/locales/ja.json:${index + 1}`, text }))
+  .filter(({ text }) => !/^\s*"mail\./.test(text));
+
+/** The Japanese in the server's Rust sources, without their comments and unit tests. */
+const sourceLines = readdirSync(crates, { recursive: true, encoding: "utf8" })
   .filter((name) => /^[^/]+\/src\/.*\.rs$/.test(name) && !/tests?\.rs$/.test(name))
   .flatMap((name) => {
     const source =
@@ -58,13 +64,12 @@ const serverLines = readdirSync(crates, { recursive: true, encoding: "utf8" })
       .filter(({ text }) => !/^\s*\/\//.test(text));
   });
 
-/**
- * Where the server stays polite, or lets someone else speak. Mail bodies (`core/locales`) are not
- * Rust and are polite too.
- */
+/** The Japanese the server writes itself. */
+const serverLines = [...sourceLines, ...catalogueLines];
+
+/** Where the server stays polite, or lets someone else speak. */
 const POLITE_SERVER_FILES = [
   "backend/crates/admin/src/notices.rs", // a warning, a removal or a suspension told to the person
-  "backend/crates/chat/src/notices.rs", // still to be rewritten (#1490)
   "backend/crates/chat/src/assist/", // names the polite tone to the model
   "backend/crates/demo/src/", // what the demo's people say
   "backend/crates/stamp/src/official/", // what the characters of the official stamps say

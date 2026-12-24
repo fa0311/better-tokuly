@@ -268,7 +268,7 @@ async fn stamps_media_and_locations_are_sent() {
     assert_eq!(stamp.kind, MessageKind::MESSAGE_KIND_STAMP);
     assert_eq!(stamp.stamp.id, stamp_id);
     assert!(!stamp.stamp.image_url.is_empty());
-    assert_eq!(ctx.notifications(&hanako).await.last().unwrap().body.ja, "スタンプを送信しました");
+    assert_eq!(ctx.notifications(&hanako).await.last().unwrap().body.ja, "スタンプを送信したよ");
 
     // Photos with a caption: several uploads in one message, all held.
     let (first, second) = (ctx.photo(&taro).await, ctx.photo(&taro).await);

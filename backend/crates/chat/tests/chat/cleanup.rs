@@ -683,7 +683,7 @@ async fn messages_are_subjects_for_the_members_who_can_see_them() {
     let photo = ctx.photo(&owner).await;
     let with_photo = ctx.send(&owner, &media_request(&group.id, &[&photo], "")).await.unwrap();
     let info = subjects.resolve(chat_message, &with_photo.message.id, Some(member.id)).await.unwrap();
-    assert_eq!(info.title, "📷 写真を送信しました");
+    assert_eq!(info.title, "📷 写真を送信したよ");
     assert!(info.image_url.is_some());
     let _: DeleteMessageResponse = ctx
         .call(
@@ -695,7 +695,7 @@ async fn messages_are_subjects_for_the_members_who_can_see_them() {
         .await
         .unwrap();
     let info = subjects.resolve_for_report(chat_message, &with_photo.message.id, Some(member.id)).await.unwrap();
-    assert_eq!(info.title, "📷 写真を送信しました");
+    assert_eq!(info.title, "📷 写真を送信したよ");
     assert!(info.image_url.is_none(), "the upload itself is released");
     assert_eq!(
         subjects.resolve(chat_message, &with_photo.message.id, Some(member.id)).await.unwrap_err().reason,

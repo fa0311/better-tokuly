@@ -41,7 +41,7 @@ const push = (call: string) => ({
   kind: "chat.call",
   title: "はなこ",
   body:
-    call === "missed" ? "はなこさんからの音声通話に出られませんでした" : "📞 音声通話の着信です！",
+    call === "missed" ? "はなこさんからの音声通話に出られなかったよ" : "📞 音声通話がきてるよ！",
   path: "/chat/c1",
   channel_id: "chat",
   tag: "tag-1",
@@ -191,7 +191,7 @@ describe("calls ringing while the app is closed", () => {
     expect(showIncomingCall).not.toHaveBeenCalled();
     expect(showNotice).toHaveBeenCalledWith("tag-1", {
       title: "はなこ",
-      body: "📞 音声通話の着信です！",
+      body: "📞 音声通話がきてるよ！",
       path: "/chat/c1",
       channel: "chat",
     });
@@ -202,7 +202,7 @@ describe("calls ringing while the app is closed", () => {
     expect(endIncomingCall).toHaveBeenCalledWith(CALL_ID);
     expect(showNotice).toHaveBeenCalledWith(
       "tag-1",
-      expect.objectContaining({ body: expect.stringContaining("出られませんでした") }),
+      expect.objectContaining({ body: expect.stringContaining("出られなかったよ") }),
     );
   });
 
