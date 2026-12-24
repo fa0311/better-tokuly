@@ -6,6 +6,8 @@
 //! - [`Live::new`] takes the wallet (gifts move coins); [`Live::register`]
 //!   adds the seven Connect services; [`Live::http_routes`] is the hook the
 //!   media server calls (mount at `/hooks/live`, not on the public edge);
+//!   [`Live::playback_routes`] is HLS playback in several qualities (mount at
+//!   `/live/hls`);
 //!   [`Live::spawn_workers`] starts the reconciler, the jobs and the event
 //!   consumer in worker processes.
 //! - [`clips`]: [`clips::find`] and [`clips::ClipRow`] for the shorts domain
@@ -22,6 +24,7 @@
 //! | [`streams`] | stream rows, lookups, create / update / delete, stream keys |
 //! | [`lifecycle`] | going on air, ending, following the media server, viewer samples, the media timeline |
 //! | [`media_server`], [`hooks`] | MediaMTX: URLs handed to clients, its control API, the auth hook it calls |
+//! | [`ladder`], `hls` | the lower qualities of a stream on air, and the HLS playback that offers them |
 //! | [`audience`] | who is watching (Valkey) |
 //! | [`chat`], [`polls`], [`gifts`], [`tiers`] | live chat and its moderation, polls, gifts and the gift ladder |
 //! | [`recordings`], [`clips`] | recordings on disk, the archive job, clips (ffmpeg through the media domain's wrapper) |
@@ -48,7 +51,9 @@ pub mod clips;
 pub mod config;
 pub mod events;
 pub mod gifts;
+mod hls;
 pub mod hooks;
+pub mod ladder;
 pub mod lifecycle;
 pub mod media_server;
 pub mod overlays;
@@ -85,6 +90,8 @@ pub struct LiveInner {
     pub(crate) media: Media,
     /// The widgets of the channels that were recently pushed to.
     pub(crate) overlay_topics: overlays::TopicCache,
+    /// Passing the media server's HLS on to players.
+    pub(crate) hls: hls::Passing,
     /// How often this process has looked at the media server.
     pub(crate) reconcile_runs: std::sync::atomic::AtomicU64,
 }
@@ -116,6 +123,7 @@ impl Live {
                 "no media server configured (TOKULY_MEDIAMTX_API_URL): streams can be managed but not go on air"
             );
         }
+        let hls = hls::Passing::new()?;
         let live = Self(Arc::new(LiveInner {
             core,
             identity,
@@ -123,6 +131,7 @@ impl Live {
             wallet,
             media,
             overlay_topics: Default::default(),
+            hls,
             reconcile_runs: Default::default(),
         }));
         live.register_jobs();

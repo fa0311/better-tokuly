@@ -8,7 +8,38 @@
 //! `TOKULY_MEDIAMTX_API_URL` is set. Without it streams can be created and
 //! managed, but nothing can go on air. The public URLs default to the ports
 //! of `infra/mediamtx/mediamtx.yml` on localhost.
+use std::str::FromStr;
+
 use clap::Args;
+
+/// The lower qualities of a stream unless the operator names others.
+const DEFAULT_LADDER: &str = "720:2200,480:1000,240:350";
+
+/// One lower quality of streams on air, written `<height>:<kbps>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Quality {
+    /// The short side of the picture, in pixels.
+    pub height: u32,
+    /// The most it may take.
+    pub max_kbps: u32,
+}
+
+impl FromStr for Quality {
+    type Err = anyhow::Error;
+
+    fn from_str(text: &str) -> anyhow::Result<Self> {
+        let parsed = text.trim().split_once(':').and_then(|(height, kbps)| {
+            Some(Self { height: height.trim().parse().ok()?, max_kbps: kbps.trim().parse().ok()? })
+        });
+        let quality = parsed.ok_or_else(|| anyhow::anyhow!("{text:?} is not <height>:<kbps>"))?;
+        anyhow::ensure!(
+            (144..=2160).contains(&quality.height) && quality.height % 2 == 0,
+            "the height of {text:?} must be an even number between 144 and 2160"
+        );
+        anyhow::ensure!((100..=50_000).contains(&quality.max_kbps), "{text:?} must have between 100 and 50000 kbps");
+        Ok(quality)
+    }
+}
 
 #[derive(Debug, Clone, Args)]
 pub struct LiveConfig {
@@ -94,6 +125,42 @@ pub struct LiveConfig {
         default_value = "http://localhost:9996"
     )]
     pub playback_url: String,
+
+    /// Where this server reaches the media server's RTMP and HLS itself, to
+    /// make and pass on lower qualities, e.g. `rtmp://mediamtx:1935` and
+    /// `http://mediamtx:8888`. Empty: where encoders and players do.
+    #[arg(id = "mediamtx_rtmp_url", long = "mediamtx-rtmp-url", env = "TOKULY_MEDIAMTX_RTMP_URL", default_value = "")]
+    pub mediamtx_rtmp_url: String,
+
+    /// See `mediamtx_rtmp_url`.
+    #[arg(id = "mediamtx_hls_url", long = "mediamtx-hls-url", env = "TOKULY_MEDIAMTX_HLS_URL", default_value = "")]
+    pub mediamtx_hls_url: String,
+
+    /// Lower qualities a stream on air is offered in beside its own, for
+    /// viewers whose connection is too slow for it: `<height>:<kbps>`, comma
+    /// separated. The height is the short side of the picture; a stream gets
+    /// those smaller than itself. Empty: none, players read the media server
+    /// directly.
+    #[arg(
+        id = "live_ladder",
+        long = "live-ladder",
+        env = "TOKULY_LIVE_LADDER",
+        value_delimiter = ',',
+        default_value = DEFAULT_LADDER
+    )]
+    pub ladder: Vec<String>,
+
+    /// Streams each media worker makes lower qualities of at the same time;
+    /// further ones have only their own quality until one ends. One costs
+    /// about a CPU core, or an encode session of the GPU per quality
+    /// (docs/operate/hardware.md). 0: none, as with an empty `ladder`.
+    #[arg(
+        id = "live_ladder_streams",
+        long = "live-ladder-streams",
+        env = "TOKULY_LIVE_LADDER_STREAMS",
+        default_value_t = 2
+    )]
+    pub ladder_streams: usize,
 
     /// Directory the media server records into, as this process sees it.
     /// The media server's `recordPath` must be `<this>/%path/%s-%f`.
@@ -205,6 +272,10 @@ impl Default for LiveConfig {
             whep_url: "http://localhost:8889".to_owned(),
             hls_url: "http://localhost:8888".to_owned(),
             playback_url: "http://localhost:9996".to_owned(),
+            mediamtx_rtmp_url: String::new(),
+            mediamtx_hls_url: String::new(),
+            ladder: DEFAULT_LADDER.split(',').map(str::to_owned).collect(),
+            ladder_streams: 2,
             recordings_dir: "/recordings".to_owned(),
             reconcile_interval_seconds: 3,
             reconnect_grace_seconds: 60,
@@ -224,6 +295,33 @@ impl LiveConfig {
     /// Whether a media server is configured at all.
     pub fn media_server_configured(&self) -> bool {
         !self.mediamtx_api_url.trim().is_empty()
+    }
+
+    /// The lower qualities of streams, the best first; none when they are off.
+    pub fn qualities(&self) -> Vec<Quality> {
+        if !self.media_server_configured() || self.ladder_streams == 0 {
+            return Vec::new();
+        }
+        self.named_qualities().unwrap_or_default()
+    }
+
+    fn named_qualities(&self) -> anyhow::Result<Vec<Quality>> {
+        let named = self.ladder.iter().filter(|text| !text.trim().is_empty());
+        let mut qualities = named.map(|text| text.parse()).collect::<anyhow::Result<Vec<Quality>>>()?;
+        qualities.sort_by_key(|quality| std::cmp::Reverse(quality.height));
+        Ok(qualities)
+    }
+
+    /// The media server's RTMP as this server reaches it.
+    pub(crate) fn internal_rtmp_url(&self) -> &str {
+        let own = self.mediamtx_rtmp_url.trim();
+        (if own.is_empty() { self.rtmp_url.as_str() } else { own }).trim_end_matches('/')
+    }
+
+    /// The media server's HLS as this server reaches it.
+    pub(crate) fn internal_hls_url(&self) -> &str {
+        let own = self.mediamtx_hls_url.trim();
+        (if own.is_empty() { self.hls_url.as_str() } else { own }).trim_end_matches('/')
     }
 
     pub fn validate(&self) -> anyhow::Result<()> {
@@ -248,6 +346,8 @@ impl LiveConfig {
             ("TOKULY_LIVE_WHEP_URL", &self.whep_url, &["http://", "https://"][..]),
             ("TOKULY_LIVE_HLS_URL", &self.hls_url, &["http://", "https://"][..]),
             ("TOKULY_LIVE_PLAYBACK_URL", &self.playback_url, &["http://", "https://"][..]),
+            ("TOKULY_MEDIAMTX_RTMP_URL", &self.internal_rtmp_url().to_owned(), &["rtmp://", "rtmps://"][..]),
+            ("TOKULY_MEDIAMTX_HLS_URL", &self.internal_hls_url().to_owned(), &["http://", "https://"][..]),
         ] {
             anyhow::ensure!(
                 schemes.iter().any(|scheme| url.starts_with(scheme)),
@@ -255,6 +355,12 @@ impl LiveConfig {
                 schemes.join(" or ")
             );
         }
+        let qualities = self.named_qualities().map_err(|error| anyhow::anyhow!("TOKULY_LIVE_LADDER: {error}"))?;
+        anyhow::ensure!(
+            qualities.windows(2).all(|pair| pair[0].height > pair[1].height && pair[0].max_kbps > pair[1].max_kbps),
+            "TOKULY_LIVE_LADDER must name each height once, and the larger one with more kbps"
+        );
+        anyhow::ensure!(qualities.len() <= 6, "TOKULY_LIVE_LADDER can name at most 6 qualities");
         anyhow::ensure!(
             self.reconcile_interval_seconds >= 1,
             "TOKULY_LIVE_RECONCILE_INTERVAL_SECONDS must be at least 1"
@@ -279,6 +385,8 @@ impl LiveConfig {
     /// money and privacy floors never belong here (backend/README.md,
     /// "Declaring a setting").
     pub const CONSOLE_EDITABLE: &'static [&'static str] = &[
+        "ladder",
+        "ladder_streams",
         "reconcile_interval_seconds",
         "reconnect_grace_seconds",
         "max_hours",
@@ -290,6 +398,10 @@ impl LiveConfig {
         "report_interval_seconds",
         "announce_batch_size",
     ];
+
+    /// Settings whose empty value means something (no lower qualities) and
+    /// must not fall back to the default.
+    pub const EMPTY_IS_A_VALUE: &'static [&'static str] = &["ladder"];
 }
 
 #[cfg(test)]
@@ -314,6 +426,43 @@ mod tests {
         cfg.mediamtx_api_secret = "fedcba9876543210".into();
         cfg.validate().unwrap();
         cfg.hls_url = "localhost:8888".into();
+        assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn the_lower_qualities_are_read_best_first_and_can_be_off() {
+        let on = LiveConfig { mediamtx_api_url: "http://mediamtx:9997".into(), ..Default::default() };
+        let named = |cfg: &LiveConfig| cfg.qualities().iter().map(|q| (q.height, q.max_kbps)).collect::<Vec<_>>();
+        assert_eq!(named(&on), [(720, 2200), (480, 1000), (240, 350)]);
+        assert_eq!(named(&LiveConfig { ladder_streams: 0, ..on.clone() }), []);
+        assert_eq!(named(&LiveConfig { ladder: vec![String::new()], ..on.clone() }), []);
+        assert_eq!(named(&LiveConfig::default()), [], "nothing to make without a media server");
+        let of = |ladder: &str| LiveConfig {
+            ladder: ladder.split(',').map(str::to_owned).collect(),
+            mediamtx_api_url: on.mediamtx_api_url.clone(),
+            hook_secret: "0123456789abcdef".into(),
+            mediamtx_api_secret: "fedcba9876543210".into(),
+            ..Default::default()
+        };
+        let turned = of(" 360:700 ,1080:4000");
+        turned.validate().unwrap();
+        assert_eq!(named(&turned), [(1080, 4000), (360, 700)]);
+        for wrong in ["720", "720p:2200", "721:2200", "720:20", "100:200", "720:2200,720:1000", "720:1000,480:1000"] {
+            assert!(of(wrong).validate().is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn the_media_server_is_reached_where_the_clients_do_unless_told() {
+        let mut cfg = LiveConfig::default();
+        assert_eq!(
+            (cfg.internal_rtmp_url(), cfg.internal_hls_url()),
+            ("rtmp://localhost:1935", "http://localhost:8888")
+        );
+        cfg.mediamtx_rtmp_url = "rtmp://mediamtx:1935/".into();
+        cfg.mediamtx_hls_url = "http://mediamtx:8888/".into();
+        assert_eq!((cfg.internal_rtmp_url(), cfg.internal_hls_url()), ("rtmp://mediamtx:1935", "http://mediamtx:8888"));
+        cfg.mediamtx_hls_url = "mediamtx:8888".into();
         assert!(cfg.validate().is_err());
     }
 }

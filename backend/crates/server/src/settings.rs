@@ -246,6 +246,7 @@ pub fn sections() -> Vec<SectionSpec> {
         SectionSpec::new("live", LiveConfig::augment_args)
             .processes(WITH_MEDIA)
             .editable(LiveConfig::CONSOLE_EDITABLE)
+            .empty_is_value(LiveConfig::EMPTY_IS_A_VALUE)
             .check(check!(LiveConfig)),
         SectionSpec::new("shorts", ShortsConfig::augment_args)
             .processes(WITH_MEDIA)
@@ -585,6 +586,8 @@ mod tests {
         ("media", "work_dir"),
         ("live", "recordings_dir"),
         ("live", "mediamtx_api_url"),
+        ("live", "mediamtx_rtmp_url"),
+        ("live", "mediamtx_hls_url"),
         ("search", "index_prefix"),
         ("quest", "keyspace"),
         ("wallet", "dev_provider"),

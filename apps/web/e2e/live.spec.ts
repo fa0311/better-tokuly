@@ -257,6 +257,44 @@ test("going live from the browser: a viewer watches and is counted, and sees the
   await viewer.context().close();
 });
 
+test("a stream on air plays in a lower quality the viewer picks, and nothing moves", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me, { lowLatency: false });
+  await goLiveFromBrowser(page, request, me, stream);
+
+  const watcher = await createAccount(request, "watcher");
+  const viewer = await browserOf(browser, testInfo, watcher);
+  const player = viewer.getByTestId("live-player");
+  const settings = player.getByRole("button", { name: "設定" });
+  // A server makes the qualities of so many streams at once: those of other tests may come first.
+  await expect(async () => {
+    await viewer.goto(`/live/${stream.shortId}`);
+    await expect(settings).toBeVisible();
+  }).toPass({ timeout: 90_000 });
+  await expect(player).toHaveAttribute("data-transport", "hls");
+  await expect(player).toHaveAttribute("data-playing", "true", { timeout: 45_000 });
+  const pictureHeight = () =>
+    player.locator("video").evaluate((video: HTMLVideoElement) => video.videoHeight);
+  const box = await player.boundingBox();
+
+  await player.hover();
+  await settings.click();
+  await viewer.getByRole("menuitem", { name: "画質" }).click();
+  await viewer.getByRole("menuitemradio", { name: "240p" }).click();
+  await expect(player).toHaveAttribute("data-quality", "240");
+  await expect.poll(pictureHeight).toBe(240);
+  await expect(player).toHaveAttribute("data-playing", "true");
+  expect(await player.boundingBox()).toEqual(box);
+
+  await endStream(page);
+  await viewer.context().close();
+});
+
 test("a new stream opens on the camera's picture and is made when it goes on air", async ({
   page,
   request,

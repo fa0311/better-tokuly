@@ -1725,6 +1725,28 @@
 # (TOKULY_LIVE_PLAYBACK_URL; restart: api, worker, media)
 # playback_url = "http://localhost:9996"
 
+# Where this server reaches the media server's RTMP and HLS itself, to make and pass on lower
+# qualities, e.g. `rtmp://mediamtx:1935` and `http://mediamtx:8888`. Empty: where encoders and
+# players do.
+# (TOKULY_MEDIAMTX_RTMP_URL; restart: api, worker, media)
+# mediamtx_rtmp_url = ""
+
+# See `mediamtx_rtmp_url`.
+# (TOKULY_MEDIAMTX_HLS_URL; restart: api, worker, media)
+# mediamtx_hls_url = ""
+
+# Lower qualities a stream on air is offered in beside its own, for viewers whose connection is too
+# slow for it: `<height>:<kbps>`, comma separated. The height is the short side of the picture; a
+# stream gets those smaller than itself. Empty: none, players read the media server directly.
+# (TOKULY_LIVE_LADDER; console; empty is a value; restart: api, worker, media)
+# ladder = ["720:2200", "480:1000", "240:350"]
+
+# Streams each media worker makes lower qualities of at the same time; further ones have only their
+# own quality until one ends. One costs about a CPU core, or an encode session of the GPU per
+# quality (docs/operate/hardware.md). 0: none, as with an empty `ladder`.
+# (TOKULY_LIVE_LADDER_STREAMS; console; restart: api, worker, media)
+# ladder_streams = 2
+
 # Directory the media server records into, as this process sees it. The media server's `recordPath`
 # must be `<this>/%path/%s-%f`.
 # (TOKULY_LIVE_RECORDINGS_DIR; restart: api, worker, media)

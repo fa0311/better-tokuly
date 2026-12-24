@@ -13,7 +13,8 @@ becomes a video.
 - Streams: title, description, genre/game, thumbnail, audience (including friends-only), scheduled start with
   reminders, DVR, auto-archive to a video. Ingest over RTMP, SRT or WHIP through MediaMTX with a public path
   `live/<short_id>` and a secret stream key (rotatable); playback over LL-HLS or WebRTC (WHEP). Lifecycle: upcoming →
-  on air → ended → archived. Viewer counts (concurrent, peak), likes, per-stream analytics for the streamer.
+  on air → ended → archived. HLS has lower qualities beside the encoder's own, for connections too slow for it
+  ([below](#lower-qualities)). Viewer counts (concurrent, peak), likes, per-stream analytics for the streamer.
 - Chat: guests read, members post; stamps, pinned message, slow mode, members-only, link policy, banned words,
   timeouts and bans, moderators, deletion, replay synced to archive playback. Polls, a viewer list for the streamer and
   moderators, and raids to another stream at the end.
@@ -67,8 +68,8 @@ its control API:
 
 | `action` | Allowed when |
 |---|---|
-| `publish` | the path is a stream that is not over, deleted or suspended, and the credential (`token`, or `password` for SRT) is its stream key |
-| `read` | the stream is on air and open to everyone (and its owner not locked); otherwise a valid playback token (`?t=` or bearer) of a viewer who may watch now |
+| `publish` | the path is a stream that is not over, deleted or suspended, and the credential (`token`, or `password` for SRT) is its stream key; on `ladder/<short_id>/<height>p` the credential is the ID of the run that makes the stream's lower qualities now |
+| `read` | the stream is on air and open to everyone (and its owner not locked); otherwise a valid playback token (`?t=` or bearer) of a viewer who may watch now. The run that makes the lower qualities may read its source. A lower quality is read by no one but this server |
 | `playback` | as `read`, with DVR on, and `start` after `started_at` and within the DVR window |
 | `api`, `metrics`, `pprof` | user `tokuly` with `TOKULY_MEDIAMTX_API_SECRET` (the worker) |
 
@@ -112,10 +113,37 @@ starts the reconnect grace of a stream on air; a publisher on a path nobody may 
 compared, so a restart of MediaMTX or of the worker loses nothing; when MediaMTX is unreachable for minutes its
 encoders are taken for gone.
 
-Viewer count is the largest of: readers of the path, connections subscribed to `live:<id>`, and players reporting with
+Viewer count is the largest of: readers of the path (with those this server passes HLS on to), connections subscribed to `live:<id>`, and players reporting with
 `ReportWatching`. The streamer counts in none of them. Guests are whatever `client_id` a request names, so only a few
 anonymous viewers per address count in one stream's audience, and directories ("live now", by game, by category) rank
 by the signed-in viewers among the heartbeats (`ranked_viewer_count`), which costs a real account per viewer to move.
+
+### Lower qualities
+
+A stream on air is offered in the qualities of `TOKULY_LIVE_LADDER` that are smaller than its own picture; nothing is
+enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
+
+- **Making**: a connected encoder queues the job `live.ladder`. It reads the stream over RTMP and publishes one path
+  per quality to the same MediaMTX, picture only: the sound is the source's in every quality. Timestamps and key
+  frames are the source's, so a player changes between qualities at any key frame. One run has a stream at a time
+  (`live_streams.ladder_run`, renewed every ten seconds); the ID is also its credential at the hook. It starts over when
+  the picture grows (a browser starts small) and ends with the encoder's connection. A stream beyond
+  `TOKULY_LIVE_LADDER_STREAMS` per media worker waits in the queue and has its own quality alone until its turn.
+- **Encoder**: the GPU one of the media domain while live streams have a session free, otherwise libx264
+  (`Ffmpeg::encode_live`). Live streams never take the last share of sessions, which is an upload's.
+- **Playing**: `Playback.hls_url` is `/live/hls/<short_id>/index.m3u8` on this server's API. It lists the source and
+  the qualities that answer now, in one playlist, and passes their files on from MediaMTX. Within twenty seconds of the
+  encoder's connection it waits up to eight for them. Every playlist opens a session whose name says for whom; `may_read`, the check of the
+  hook, is asked again every five seconds of its use, so a viewer who may no longer watch is cut off here as on the
+  media server. The files of MediaMTX are fetched with `hlsCDNSecret`, which must equal `TOKULY_LIVE_HOOK_SECRET`;
+  when MediaMTX does not take it, players are sent to it for the source alone and the log says so.
+- **Off** (`TOKULY_LIVE_LADDER_STREAMS=0` or an empty ladder): `Playback.hls_url` is MediaMTX's own and
+  `has_lower_qualities` is false.
+- **Not touched by it**: the path of the stream itself. WebRTC, rewinding, clips and the archive have the quality the encoder
+  sent; the archive gets its renditions as any video does.
+- **The web player** chooses by the connection and by its own size, and has the choice in the menu of the gear. A
+  WebRTC viewer whose picture keeps standing still is moved to HLS; one who saves data or is on mobile data starts
+  there. The apps hand the playlist to the player of the system, which chooses by itself.
 
 ### Gifts and money
 
@@ -303,6 +331,8 @@ is public).
 - Job `live.clip` (media role) — queued with the clip; cuts a clip and stores it as an asset. A recording is a stream copy when a keyframe is
   near enough, else `Ffmpeg::encode_cut` of the media domain; a video is always `encode_cut`, from the best rung no
   larger than a clip is kept (`Media::cut_source`), never from the original or the largest rung.
+- Job `live.ladder` (media role) — queued with the encoder's connection; makes the stream's
+  [lower qualities](#lower-qualities) for as long as the encoder is there.
 - Job `live.reconcile` (`TOKULY_LIVE_RECONCILE_INTERVAL_SECONDS`) — the reconciler: follows MediaMTX, ends abandoned and
   over-long streams, samples viewers. A lock in Valkey (10 seconds at most) keeps a worker that was taken for dead, and
   wakes up, from applying what it saw beside the one that took over.
@@ -330,7 +360,8 @@ is public).
 
 Groups: MediaMTX API and secrets (`TOKULY_MEDIAMTX_API_URL`, `TOKULY_LIVE_HOOK_SECRET`, `TOKULY_MEDIAMTX_API_SECRET`:
 both secrets 16+ characters and different, required when the API URL is set; without the URL streams can be managed
-but `GetIngestInfo` / `StartStream` answer `MEDIA_SERVER_NOT_CONFIGURED`), public ingest and playback URLs, recordings
-directory, reconcile cadence and reconnect grace, stream length, DVR window, recording and deleted-stream retention,
+but `GetIngestInfo` / `StartStream` answer `MEDIA_SERVER_NOT_CONFIGURED`), public ingest and playback URLs, MediaMTX's RTMP and HLS as this server reaches them
+(`TOKULY_MEDIAMTX_RTMP_URL`, `TOKULY_MEDIAMTX_HLS_URL`), the lower qualities (`TOKULY_LIVE_LADDER`,
+`TOKULY_LIVE_LADDER_STREAMS`), recordings directory, reconcile cadence and reconnect grace, stream length, DVR window, recording and deleted-stream retention,
 per-channel stream and raid limits, announce batch size. Keys and defaults are in
 `tokuly.example.toml`.

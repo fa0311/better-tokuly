@@ -8,7 +8,9 @@
 //! | `action` | Allowed when |
 //! |---|---|
 //! | `publish` | the path is a stream that is not over or suspended, and the credential is its stream key |
+//! | `publish` of `ladder/<short_id>/<height>p` | the credential is that of the run that makes the stream's lower qualities ([`crate::ladder`]) |
 //! | `read` | the stream is on air and open to everyone with the link, or the request carries a valid playback token |
+//! | `read` with the credential of that run | the stream is not over or suspended |
 //! | `playback` | as `read`; the stream is on air with DVR on, and the requested start lies after the stream went on air and inside the DVR window |
 //! | `api`, `metrics`, `pprof` | the caller presents the control API secret (the worker does) |
 //!
@@ -112,6 +114,39 @@ pub enum Refusal {
 const ACCESS_CACHE_SECONDS: i64 = 10;
 /// What a session without a viewer is remembered as.
 const ANONYMOUS: &str = "-";
+/// What the session of the run that makes a stream's lower qualities is remembered as.
+const SERVER: &str = "server";
+
+/// Whose a media session is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Holder {
+    /// The viewer whose token opened it.
+    Viewer(Uuid),
+    /// Nobody's: the stream was open to everyone then.
+    Anyone,
+    /// This server's own ([`crate::ladder`]).
+    Server,
+}
+
+impl std::fmt::Display for Holder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Viewer(viewer) => viewer.fmt(f),
+            Self::Anyone => f.write_str(ANONYMOUS),
+            Self::Server => f.write_str(SERVER),
+        }
+    }
+}
+
+impl From<&str> for Holder {
+    fn from(text: &str) -> Self {
+        match text.parse() {
+            Ok(viewer) => Self::Viewer(viewer),
+            Err(_) if text == SERVER => Self::Server,
+            Err(_) => Self::Anyone,
+        }
+    }
+}
 
 /// Counts the changes to who may watch an owner's streams; part of the
 /// key of every cached answer, so a change makes them all unreachable.
@@ -170,7 +205,8 @@ impl Live {
     }
 
     async fn authorize_publish(&self, request: &AuthRequest) -> AppResult<Result<(), Refusal>> {
-        let stream = match self.stream_of_path(&request.path).await? {
+        let quality_of = Self::stream_path_of_quality(&request.path);
+        let stream = match self.stream_of_path(quality_of.as_deref().unwrap_or(&request.path)).await? {
             Ok(stream) => stream,
             Err(refusal) => return Ok(Err(refusal)),
         };
@@ -178,6 +214,10 @@ impl Live {
             return Ok(Err(Refusal::StreamOver));
         }
         let key = if request.token.is_empty() { &request.password } else { &request.token };
+        if quality_of.is_some() {
+            // The stream key opens the stream, not what is made from it.
+            return Ok(if self.makes_ladder(stream.id, key).await? { Ok(()) } else { Err(Refusal::WrongKey) });
+        }
         Ok(if streams::key_matches(&self.core, &stream, key) { Ok(()) } else { Err(Refusal::WrongKey) })
     }
 
@@ -189,25 +229,19 @@ impl Live {
         if stream.is_ended() {
             return Ok(Err(Refusal::StreamOver));
         }
+        if !dvr && self.makes_ladder(stream.id, &request.token).await? {
+            self.remember_session(&stream, request, Holder::Server).await?;
+            return Ok(Ok(()));
+        }
         let query = parse_query(&request.query);
         let param = |name: &str| query.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str());
         let presented = [param("t"), Some(request.token.as_str()), Some(request.password.as_str())];
         let holder =
             presented.into_iter().flatten().find_map(|token| self.playback_token_viewer(&stream.short_id, token));
-        // A valid token is worth what its viewer may do right now.
-        let viewer = match holder {
-            Some(holder) if self.may_watch(&stream, holder).await? => Some(holder),
-            _ => None,
+        let viewer = match self.may_read(&stream, holder).await? {
+            Ok(viewer) => viewer,
+            Err(refusal) => return Ok(Err(refusal)),
         };
-        if viewer.is_none() {
-            // Without a token only what everyone may watch, and only on air.
-            if !stream.open_now(&self.core).await? {
-                return Ok(Err(Refusal::NoToken));
-            }
-            if !stream.is_live() {
-                return Ok(Err(Refusal::NotOnAir));
-            }
-        }
         if dvr {
             if !stream.dvr_enabled {
                 return Ok(Err(Refusal::DvrOff));
@@ -227,23 +261,49 @@ impl Live {
             }
         }
         // Remember whose session this is (or that it is nobody's), so it can be cut later.
-        if let (Some(session), false) = (request.id.as_deref().filter(|id| !id.is_empty()), dvr) {
-            let key = sessions_key(stream.id);
-            let whose = viewer.map(|viewer| viewer.to_string()).unwrap_or_else(|| ANONYMOUS.to_owned());
-            redis::pipe()
-                .cmd("HSET")
-                .arg(&key)
-                .arg(session)
-                .arg(whose)
-                .ignore()
-                .cmd("EXPIRE")
-                .arg(&key)
-                .arg(86_400)
-                .ignore()
-                .query_async::<()>(&mut self.core.cache.conn())
-                .await?;
+        if !dvr {
+            self.remember_session(&stream, request, viewer.map_or(Holder::Anyone, Holder::Viewer)).await?;
         }
         Ok(Ok(()))
+    }
+
+    /// Whether a stream that is not over may be read now by the `holder` of a
+    /// valid playback token, or by whoever has none. Returns whom it is read
+    /// for: a token is worth what its viewer may do right now, and the token
+    /// of someone who may do nothing special opens what is open to everyone.
+    pub(crate) async fn may_read(
+        &self,
+        stream: &StreamRow,
+        holder: Option<Uuid>,
+    ) -> AppResult<Result<Option<Uuid>, Refusal>> {
+        if let Some(holder) = holder
+            && self.may_watch(stream, holder).await?
+        {
+            return Ok(Ok(Some(holder)));
+        }
+        // Without a token only what everyone may watch, and only on air.
+        if !stream.open_now(&self.core).await? {
+            return Ok(Err(Refusal::NoToken));
+        }
+        Ok(if stream.is_live() { Ok(None) } else { Err(Refusal::NotOnAir) })
+    }
+
+    async fn remember_session(&self, stream: &StreamRow, request: &AuthRequest, holder: Holder) -> AppResult<()> {
+        let Some(session) = request.id.as_deref().filter(|id| !id.is_empty()) else { return Ok(()) };
+        let key = sessions_key(stream.id);
+        redis::pipe()
+            .cmd("HSET")
+            .arg(&key)
+            .arg(session)
+            .arg(holder.to_string())
+            .ignore()
+            .cmd("EXPIRE")
+            .arg(&key)
+            .arg(86_400)
+            .ignore()
+            .query_async::<()>(&mut self.core.cache.conn())
+            .await?;
+        Ok(())
     }
 
     /// Whether `viewer_id` may watch `stream` right now: what
@@ -293,16 +353,11 @@ impl Live {
         Ok(())
     }
 
-    /// The media sessions of a stream the hook let in, by session ID, with
-    /// the viewer whose token opened each (`None`: nobody's, the stream was
-    /// open to everyone then).
-    pub(crate) async fn known_sessions(
-        &self,
-        stream_id: Uuid,
-    ) -> AppResult<std::collections::HashMap<String, Option<Uuid>>> {
+    /// The media sessions of a stream the hook let in, by session ID.
+    pub(crate) async fn known_sessions(&self, stream_id: Uuid) -> AppResult<std::collections::HashMap<String, Holder>> {
         let entries: Vec<(String, String)> =
             redis::cmd("HGETALL").arg(sessions_key(stream_id)).query_async(&mut self.core.cache.conn()).await?;
-        Ok(entries.into_iter().map(|(session, viewer)| (session, viewer.parse().ok())).collect())
+        Ok(entries.into_iter().map(|(session, viewer)| (session, Holder::from(viewer.as_str()))).collect())
     }
 
     pub(crate) async fn forget_sessions(&self, stream_id: Uuid, sessions: &[String]) -> AppResult<()> {
@@ -374,6 +429,13 @@ async fn auth(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whose_a_session_is_reads_back() {
+        for holder in [Holder::Viewer(Uuid::now_v7()), Holder::Anyone, Holder::Server] {
+            assert_eq!(Holder::from(holder.to_string().as_str()), holder);
+        }
+    }
 
     #[test]
     fn query_strings_are_split_and_decoded() {

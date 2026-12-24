@@ -9,15 +9,21 @@ import {
   Play,
   Radio,
   Rewind,
+  Settings,
   Volume2,
   VolumeX,
   Zap,
 } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { SettingsMenu } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
+import { type QualityLevel, qualityLevels } from "#/features/video/player/levels";
+import { useQualitySetting } from "#/features/video/player/settings-menu";
 import { cn } from "#/lib/cn";
-import { loadHls } from "#/lib/hls";
+import { createHls, loadHls, onWeakConnection } from "#/lib/hls";
 import { useTranslation } from "#/lib/use-translation";
+import { keepsUp, type Received, receivedOf, WATCHED_SECONDS } from "./keeps-up";
+import { patientAbr } from "./patient-abr";
 
 /** What other code can ask of a mounted live player. */
 export interface LivePlayerHandle {
@@ -46,6 +52,8 @@ type Transport = "webrtc" | "hls";
 
 /** Past this many seconds behind, the slider means "rewind" rather than "live". */
 const LIVE_EDGE_SECONDS = 4;
+/** How long a stream in one quality may stand still before its qualities are read again. */
+const STILL_ALONE_MS = 6000;
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
 
@@ -57,7 +65,9 @@ export function retryDelay(failures: number): number {
 /**
  * Plays a stream that is on air: WebRTC (WHEP) for sub-second latency where
  * the streamer asked for it, Low-Latency HLS otherwise or when WebRTC does
- * not connect, and the recording (DVR) for rewinding. Shows how far behind
+ * not connect, and the recording (DVR) for rewinding. HLS has lower qualities
+ * where the server makes them, and follows the connection; WebRTC has not, so a
+ * connection that is too slow for it is moved to HLS. Shows how far behind
  * the picture is and brings the viewer back to the live edge.
  */
 export function LivePlayer({
@@ -72,6 +82,7 @@ export function LivePlayer({
   className,
 }: LivePlayerProps) {
   const { t } = useTranslation("live");
+  const { t: videoText } = useTranslation("video");
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const latest = useRef({ playback, onSessionLost });
@@ -80,7 +91,18 @@ export function LivePlayer({
   });
 
   const canWebrtc = Boolean(playback.whepUrl) && typeof RTCPeerConnection !== "undefined";
-  const [transport, setTransport] = useState<Transport>(lowLatency && canWebrtc ? "webrtc" : "hls");
+  const [transport, setTransport] = useState<Transport>(() =>
+    lowLatency && canWebrtc && !(playback.hasLowerQualities && onWeakConnection())
+      ? "webrtc"
+      : "hls",
+  );
+  /** The qualities HLS offers, which one plays and which the viewer chose (its height; `null`: automatic). */
+  const [levels, setLevels] = useState<QualityLevel[]>([]);
+  const [playingLevel, setPlayingLevel] = useState(-1);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const hlsPlayer = useRef<Hls | null>(null);
+  const chosenNow = useRef<number | null>(null);
   /** Rewinding: the wall-clock moment the recording is played from; `null` at the live edge. */
   const [rewindFromMs, setRewindFromMs] = useState<number | null>(null);
   /** Changing it opens a new media session (a retry after the last one broke). */
@@ -117,6 +139,7 @@ export function LivePlayer({
     let hls: Hls | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let latencyTimer: ReturnType<typeof setInterval> | undefined;
+    let watchTimer: ReturnType<typeof setInterval> | undefined;
     const urls = latest.current.playback;
     setWaiting(true);
     setLatency(null);
@@ -171,6 +194,18 @@ export function LivePlayer({
           if (abort.signal.aborted) return opened.close();
           session = opened;
           setLatency(0);
+          let looks: Received[] = [];
+          watchTimer = setInterval(async () => {
+            const { hasLowerQualities, hlsUrl } = latest.current.playback;
+            // A hidden page or a paused player decodes nothing, however fast the connection.
+            if (!hasLowerQualities || !hlsUrl || document.hidden || element.paused) {
+              looks = [];
+              return;
+            }
+            const look = receivedOf(await opened.connection.getStats());
+            if (look) looks = [...looks, look].slice(-WATCHED_SECONDS);
+            if (!abort.signal.aborted && !keepsUp(looks)) setTransport("hls");
+          }, 1000);
           opened.connection.addEventListener("connectionstatechange", () => {
             const state = opened.connection.connectionState;
             if (state === "failed" || state === "closed" || state === "disconnected") again(true);
@@ -193,9 +228,33 @@ export function LivePlayer({
             start();
             return;
           }
-          const player = new HlsPlayer({ lowLatencyMode: true, backBufferLength: 30 });
+          const player = createHls(HlsPlayer, {
+            lowLatencyMode: true,
+            backBufferLength: 30,
+            abrController: patientAbr(HlsPlayer),
+            // About a second is loaded ahead: a connection that slows down has to show before that.
+            abrEwmaFastLive: 0.5,
+            abrEwmaSlowLive: 2,
+          });
           hls = player;
-          player.on(HlsPlayer.Events.MANIFEST_PARSED, start);
+          hlsPlayer.current = player;
+          const offered = () =>
+            qualityLevels(
+              // Named after the short side, also for a stream held upright.
+              player.levels.map(({ width, height, codecSet }) => ({
+                height: Math.min(width, height),
+                codecSet,
+              })),
+              player.loadLevel,
+            );
+          player.on(HlsPlayer.Events.MANIFEST_PARSED, () => {
+            const parsed = offered();
+            setLevels(parsed);
+            const level = parsed.find(({ height }) => height === chosenNow.current);
+            if (level) player.loadLevel = level.index;
+            start();
+          });
+          player.on(HlsPlayer.Events.LEVEL_SWITCHED, (_event, { level }) => setPlayingLevel(level));
           player.on(HlsPlayer.Events.ERROR, (_event, data) => {
             // Refused by the media server: the viewer may have lost access (unfriended, blocked,
             // the stream made private). The page reads the stream again to find out.
@@ -223,6 +282,11 @@ export function LivePlayer({
       abort.abort();
       clearTimeout(retry);
       clearInterval(latencyTimer);
+      clearInterval(watchTimer);
+      hlsPlayer.current = null;
+      setLevels([]);
+      setPlayingLevel(-1);
+      setChoosing(false);
       session?.close();
       hls?.destroy();
       element.srcObject = null;
@@ -256,6 +320,21 @@ export function LivePlayer({
       document.removeEventListener("fullscreenchange", onFullscreen);
     };
   }, []);
+
+  // The playlist is read once, and the server may not have had the lower qualities yet. A picture that
+  // stands still for want of one asks again.
+  const alone =
+    waiting &&
+    !paused &&
+    transport === "hls" &&
+    rewindFromMs === null &&
+    playback.hasLowerQualities &&
+    levels.length === 1;
+  useEffect(() => {
+    if (!alone) return;
+    const timer = setTimeout(() => setAttempt((value) => value + 1), STILL_ALONE_MS);
+    return () => clearTimeout(timer);
+  }, [alone]);
 
   /** Seconds the picture on screen lies behind the live edge. */
   const behind = () => {
@@ -292,6 +371,21 @@ export function LivePlayer({
     else void frame.current?.requestFullscreen?.().catch(() => {});
   };
 
+  const chooseLevel = (index: number) => {
+    const height = levels.find((level) => level.index === index)?.height ?? null;
+    chosenNow.current = height;
+    setChosen(height);
+    // From the next segment on: what is loaded plays out, so the picture does not stop.
+    if (hlsPlayer.current) hlsPlayer.current.nextLevel = index;
+  };
+  const quality = useQualitySetting({
+    levels,
+    level: levels.find(({ height }) => height === chosen)?.index ?? -1,
+    playingLevel,
+    onLevel: chooseLevel,
+  });
+  const playingHeight = levels.find((level) => level.index === playingLevel)?.height;
+
   const atLive = rewindFromMs === null;
   const shownBehind = dragging ?? Math.round(behind());
   const latencyText = !atLive
@@ -313,6 +407,7 @@ export function LivePlayer({
       data-testid="live-player"
       data-transport={atLive ? transport : "dvr"}
       data-playing={!waiting && !paused}
+      data-quality={playingHeight}
     >
       <video
         ref={video}
@@ -340,7 +435,7 @@ export function LivePlayer({
         </button>
       )}
 
-      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/75 to-transparent px-3 pt-8 pb-2 transition-opacity focus-within:opacity-100 group-hover:opacity-100 md:opacity-0 [@media(hover:none)]:opacity-100">
+      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/75 to-transparent px-3 pt-8 pb-2 transition-opacity focus-within:opacity-100 has-[[data-popup-open]]:opacity-100 group-hover:opacity-100 md:opacity-0 [@media(hover:none)]:opacity-100">
         {dvrSeconds >= 10 && (
           <input
             type="range"
@@ -410,6 +505,27 @@ export function LivePlayer({
             {latencyText}
           </span>
           <span className="flex-1" />
+          {/* First in the group that is aligned to the end: it comes and goes without moving the others. */}
+          {levels.length > 1 && (
+            <SettingsMenu
+              open={choosing}
+              onOpenChange={setChoosing}
+              trigger={
+                <button
+                  type="button"
+                  aria-label={videoText("player.settings")}
+                  title={videoText("player.settings")}
+                  className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/20"
+                >
+                  <Settings className="size-5" />
+                </button>
+              }
+              container={fullscreen ? frame : undefined}
+              title={videoText("player.settings")}
+              settings={[quality]}
+              data-testid="live-settings"
+            />
+          )}
           {atLive && canWebrtc && Boolean(playback.hlsUrl) && (
             <button
               type="button"

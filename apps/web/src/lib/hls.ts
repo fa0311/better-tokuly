@@ -61,7 +61,16 @@ function connection(): Connection {
 }
 
 /**
- * An hls.js player for an upload. Its first segment is of the best rung that
+ * Whether this browser is on a connection to be careful with: a phone's, or
+ * one whose owner asked to save data.
+ */
+export function onWeakConnection(): boolean {
+  const { cellular, saving } = connection();
+  return Boolean(cellular || saving);
+}
+
+/**
+ * An hls.js player for an upload or a stream on air. Its first segment is of the best rung that
  * fits the element (in device pixels) and the connection, instead of the
  * lowest as a test or whichever the playlist names first; what it measures is
  * remembered for the next video.

@@ -133,6 +133,8 @@ x-backend: &backend
     # the secret it presents to the API's hook, the secret the worker presents
     # to it, and the addresses encoders are told to use (players': above).
     TOKULY_MEDIAMTX_API_URL: http://mediamtx:9997
+    TOKULY_MEDIAMTX_RTMP_URL: rtmp://mediamtx:1935
+    TOKULY_MEDIAMTX_HLS_URL: http://mediamtx:8888
     TOKULY_LIVE_HOOK_SECRET: ${TOKULY_LIVE_HOOK_SECRET:?run tools/init-env.sh first}
     TOKULY_MEDIAMTX_API_SECRET: ${TOKULY_MEDIAMTX_API_SECRET:?run tools/init-env.sh first}
     TOKULY_LIVE_RTMP_URL: ${TOKULY_LIVE_RTMP_URL:-rtmp://localhost:1935}
@@ -545,6 +547,8 @@ services:
     mem_limit: ${MEDIAMTX_MEM_LIMIT:-512m}
     environment:
       MTX_AUTHHTTPADDRESS: http://mediamtx:${TOKULY_LIVE_HOOK_SECRET:?run tools/init-env.sh first}@api:8081/hooks/live/auth
+      # The API reads HLS with it, to pass it on in several qualities.
+      MTX_HLSCDNSECRET: ${TOKULY_LIVE_HOOK_SECRET:?run tools/init-env.sh first}
       # The name or address viewers reach this machine under (WebRTC).
       MTX_WEBRTCADDITIONALHOSTS: ${TOKULY_LIVE_PUBLIC_HOST:-localhost}
     ports:

@@ -123,6 +123,7 @@ services:
     environment:
       # The hook of the API on the host, with the development hook secret.
       MTX_AUTHHTTPADDRESS: http://mediamtx:tokuly-live-hook-dev-secret-0123456789@api:8081/hooks/live/auth
+      MTX_HLSCDNSECRET: tokuly-live-hook-dev-secret-0123456789
       MTX_WEBRTCADDITIONALHOSTS: localhost
     extra_hosts: ["api:host-gateway"]
     # The control API (9997) only on this machine: the API on the host reads it.
