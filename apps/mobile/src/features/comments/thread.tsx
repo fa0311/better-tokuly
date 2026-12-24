@@ -17,9 +17,11 @@ import { toast } from "#/components/toast";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
+import { StampImage } from "#/features/stamps/stamp-image";
 import { useTheme } from "#/lib/theme";
 import { useAttention } from "#/lib/use-attention";
 import { type CommentOrder, useCommentActions, useReplies, useThread } from "./data";
+import { CommentPicture } from "./picture";
 
 export interface CommentThreadProps {
   subject: Subject;
@@ -302,7 +304,7 @@ function Composer({
   );
 }
 
-/** One comment: who wrote it and when, its text, its like, its replies and its menu. */
+/** One comment: who wrote it and when, its text, stamp and picture, its like, its replies and its menu. */
 function CommentRow({
   subject,
   comment,
@@ -344,12 +346,21 @@ function CommentRow({
           </Text>
         }
       >
-        {renderText ? (
-          renderText(comment.text)
-        ) : (
-          <Text className="text-base leading-6 text-ink">{comment.text}</Text>
-        )}
+        {comment.text !== "" &&
+          (renderText ? (
+            renderText(comment.text)
+          ) : (
+            <Text className="text-base leading-6 text-ink">{comment.text}</Text>
+          ))}
         <TextLinkCard text={comment.text} />
+        {comment.stamp && (
+          <View className="mt-1.5">
+            <StampImage stamp={comment.stamp} size={reply ? 88 : 112} />
+          </View>
+        )}
+        {comment.image && (
+          <CommentPicture image={comment.image} mine={comment.viewer?.isAuthor ?? false} />
+        )}
       </UserByline>
       <View className="flex-row items-center pl-9">
         <Pressable
