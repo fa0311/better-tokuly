@@ -1,0 +1,16 @@
+[
+  {
+    "name": "SQLCipher",
+    "version": "4.17.0",
+    "license": "BSD-3-Clause",
+    "url": "https://github.com/sqlcipher/sqlcipher",
+    "textFile": "SQLCipher.txt"
+  },
+  {
+    "name": "OpenSSL",
+    "version": "3.6.2",
+    "license": "Apache-2.0",
+    "url": "https://www.openssl.org",
+    "textFile": "../modules/tokuly-trim/notices/Apache-2.0.txt"
+  }
+]

@@ -21,7 +21,13 @@ class Directory {
   get exists() {
     return [...files.keys()].some((path) => path.startsWith(`${this.path}/`));
   }
+  get uri() {
+    return `file:///${this.path}`;
+  }
   create() {}
+  delete() {
+    for (const path of files.keys()) if (path.startsWith(`${this.path}/`)) files.delete(path);
+  }
   list() {
     return [...files.keys()]
       .filter((path) => path.startsWith(`${this.path}/`))

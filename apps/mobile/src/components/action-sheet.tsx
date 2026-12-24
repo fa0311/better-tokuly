@@ -1,7 +1,7 @@
 import { Check } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useRef } from "react";
-import { Pressable, Text } from "react-native";
+import { Pressable, ScrollView, Text } from "react-native";
 
 import { useTheme } from "#/lib/theme";
 import { Sheet, type SheetRef } from "./sheet";
@@ -73,35 +73,38 @@ export function ActionSheet({
         <Text className="px-4 pb-2 text-center text-sm leading-5 text-ink-soft">{description}</Text>
       )}
       {children}
-      {actions.map((action) => (
-        <Pressable
-          key={action.key}
-          testID={`sheet-${action.key}`}
-          accessibilityRole="button"
-          accessibilityState={
-            action.disabled || action.checked
-              ? { disabled: action.disabled, selected: action.checked }
-              : undefined
-          }
-          accessibilityHint={action.refused}
-          disabled={action.disabled}
-          onPress={() => {
-            if (pendingAction.current !== null) return;
+      {/* More than the sheet has room for scrolls; the title and what is over the actions stay. */}
+      <ScrollView className="shrink grow-0">
+        {actions.map((action) => (
+          <Pressable
+            key={action.key}
+            testID={`sheet-${action.key}`}
+            accessibilityRole="button"
+            accessibilityState={
+              action.disabled || action.checked
+                ? { disabled: action.disabled, selected: action.checked }
+                : undefined
+            }
+            accessibilityHint={action.refused}
+            disabled={action.disabled}
+            onPress={() => {
+              if (pendingAction.current !== null) return;
 
-            pendingAction.current = action.onPress;
-            sheet.current?.close();
-          }}
-          className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:bg-surface-2 ${action.disabled ? "opacity-40" : action.refused ? "opacity-55" : ""}`}
-        >
-          {action.icon}
-          <Text
-            className={`shrink grow text-base font-black ${action.destructive ? "text-danger" : "text-ink"}`}
+              pendingAction.current = action.onPress;
+              sheet.current?.close();
+            }}
+            className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:bg-surface-2 ${action.disabled ? "opacity-40" : action.refused ? "opacity-55" : ""}`}
           >
-            {action.label}
-          </Text>
-          {action.checked && <Check size={20} color={colors.brand} />}
-        </Pressable>
-      ))}
+            {action.icon}
+            <Text
+              className={`shrink grow text-base font-black ${action.destructive ? "text-danger" : "text-ink"}`}
+            >
+              {action.label}
+            </Text>
+            {action.checked && <Check size={20} color={colors.brand} />}
+          </Pressable>
+        ))}
+      </ScrollView>
     </Sheet>
   );
 }

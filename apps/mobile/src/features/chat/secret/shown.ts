@@ -1,0 +1,82 @@
+import { chat, type common } from "@tokuly/api";
+import { isSecret, type Timeline } from "@tokuly/core/chat";
+import { membersOf } from "@tokuly/secret-talk/client";
+import { showSecret } from "@tokuly/secret-talk/view";
+import { useCallback, useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { nameOf } from "#/components/identity";
+import { SERVER_URL } from "#/lib/config";
+import { useOutgoing } from "../outbox";
+import { secretTalks, useSecretPlain, useTalkDevices, useTalkStatus } from "./talk";
+
+/** The messages of a conversation as this phone shows them; `reading` until it knows how. */
+export interface Shown {
+  of(timeline: Timeline | undefined): chat.Message[];
+  reading: boolean;
+}
+
+const NONE: Record<string, never> = {};
+const messagesOf = (timeline: Timeline | undefined) => timeline?.messages ?? [];
+
+/**
+ * An open conversation's messages: a secret talk's as they read on this phone (its keys are brought
+ * up to date when it opens, and once it is accepted), any other's as the server has them.
+ */
+export function useShown(conversation: chat.Conversation, me: common.UserSummary): Shown {
+  const { t } = useTranslation("chat");
+  const { id } = conversation;
+  const secret = isSecret(conversation);
+  const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
+  const plain = useSecretPlain(id);
+  const status = useTalkStatus(id);
+  const devices = useTalkDevices(id);
+  const outgoing = useOutgoing(id);
+  const members = membersOf(conversation).join();
+  useEffect(() => {
+    if (secret && accepted) secretTalks.sync(id, members.split(","), me.id);
+  }, [secret, accepted, id, members, me.id]);
+
+  const { members: people } = conversation;
+  const words = useMemo(
+    () => ({
+      unreadable: t("secret.unreadable"),
+      before: t("secret.before"),
+      decrypting: t("secret.decrypting"),
+      device: (change: "joined" | "left", person: common.UserSummary | undefined) =>
+        person?.id === me.id
+          ? t(`secret.devices.${change}You`)
+          : t(`secret.devices.${change}`, { name: nameOf({ user: person }) }),
+    }),
+    [t, me.id],
+  );
+  const of = useCallback(
+    (timeline: Timeline | undefined) => {
+      const messages = messagesOf(timeline);
+      if (!secret) return messages;
+      // One's own message that the server has and this phone did not read back yet: the bubble that
+      // is on its way stands for it, so it does not turn into a placeholder in between.
+      const sending = new Set(outgoing.map((item) => item.clientId));
+      return showSecret(
+        messages.filter(
+          (message) => message.sender?.id !== me.id || !sending.has(message.clientId),
+        ),
+        {
+          plain: plain ?? NONE,
+          status,
+          myId: me.id,
+          people,
+          words,
+          origins: [new URL(SERVER_URL).origin],
+          devices,
+          hasOlder: timeline?.hasOlder ?? false,
+          hasNewer: timeline?.hasNewer ?? false,
+        },
+      );
+    },
+    [secret, outgoing, plain, status, me.id, people, words, devices],
+  );
+  return {
+    of,
+    reading: secret && accepted && !plain && status !== "failed",
+  };
+}

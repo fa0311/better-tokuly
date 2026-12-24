@@ -3,7 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
-import { REPORT_TEXT_MAX, reportTextRule } from "@tokuly/core/engagement/rules";
+import {
+  REPORT_TEXT_MAX,
+  reportRoom,
+  reportText,
+  reportTextRule,
+} from "@tokuly/core/engagement/rules";
 import { Flag } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -59,9 +64,6 @@ export interface ReportDialogProps {
   attached?: string;
 }
 
-/** How an attachment is set apart from what the person wrote. */
-const ATTACHED_SEPARATOR = "\n\n---\n";
-
 /**
  * Reports a subject to the moderation team: pick what is wrong, optionally
  * say more. The report then shows up under "my reports" with its status.
@@ -77,10 +79,7 @@ export function ReportDialog({
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  // What is attached takes its share of the text, up to half of it.
-  const attachment = attached ? attached.slice(0, REPORT_TEXT_MAX / 2) : "";
-  const taken = attachment ? attachment.length + ATTACHED_SEPARATOR.length : 0;
-  const textMax = REPORT_TEXT_MAX - taken;
+  const textMax = reportRoom(attached);
   const form = useAppForm({
     defaultValues: {
       category: undefined as engagement.ReportCategory | undefined,
@@ -88,12 +87,11 @@ export function ReportDialog({
       forward: false,
     },
     onSubmit: async ({ value, formApi }) => {
-      const text = value.text.trim();
       try {
         await reportClient().createReport({
           subject,
           category: value.category,
-          text: attachment ? `${text}${ATTACHED_SEPARATOR}${attachment}` : text,
+          text: reportText(value.text, attached),
           forwardToRemote: Boolean(remote) && value.forward,
         });
         void queryClient.invalidateQueries({ queryKey: engagementKeys.reports });
@@ -149,7 +147,10 @@ export function ReportDialog({
             );
           })}
         </ChoiceGroup>
-        <form.AppField name="text" validators={{ onChange: reportTextRule(taken) }}>
+        <form.AppField
+          name="text"
+          validators={{ onChange: reportTextRule(REPORT_TEXT_MAX - textMax) }}
+        >
           {(field) => (
             <field.TextArea
               className="mt-4"
@@ -161,7 +162,7 @@ export function ReportDialog({
             />
           )}
         </form.AppField>
-        {attachment && (
+        {attached && (
           <p className="mt-3 rounded-2xl bg-surface-2 px-3 py-2.5 text-xs text-ink-soft">
             {t("report.attached")}
           </p>

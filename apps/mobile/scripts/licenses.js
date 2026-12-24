@@ -1,7 +1,8 @@
 // Writes the open-source notices the app shows (Settings → licences) from what the build
 // bundles: every production dependency of the app, found the way Node resolves it (through
 // pnpm's links), with its licence and licence text; plus the native libraries our own local
-// modules add (`modules/*/notices/notices.json`). Run by app.config.ts, so every build, export
+// modules add (`modules/*/notices/notices.json`) and those that packages build in without
+// a package of their own (`notices/notices.json`). Run by app.config.ts, so every build, export
 // and dev server has them, and by the typecheck and test scripts.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -84,12 +85,14 @@ function collect() {
   return [...found.values()];
 }
 
-/** The native libraries of the app's own modules, which no package.json names. */
+/** The native libraries which no package.json names: the app's own modules', and those built into packages. */
 function nativeNotices() {
   const modules = path.join(APP, "modules");
-  if (!fs.existsSync(modules)) return [];
-  return fs.readdirSync(modules).flatMap((module) => {
-    const notices = path.join(modules, module, "notices");
+  const owners = fs.existsSync(modules)
+    ? fs.readdirSync(modules).map((module) => path.join(modules, module))
+    : [];
+  return [APP, ...owners].flatMap((owner) => {
+    const notices = path.join(owner, "notices");
     const list = path.join(notices, "notices.json");
     if (!fs.existsSync(list)) return [];
     return readJson(list).map(({ textFile, ...entry }) => ({

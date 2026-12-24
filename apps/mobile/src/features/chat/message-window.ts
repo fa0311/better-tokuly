@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { notRead } from "#/components/page";
 import { pager, useTimeline, useUnreadOf } from "./data";
 import { previewMessage, useOutgoing } from "./outbox";
+import type { Shown } from "./secret/shown";
 
 /**
  * The rows of an open conversation and the paging around them: the held
@@ -26,6 +27,8 @@ export function useMessageWindow(
   conversationId: string,
   conversation: chat.Conversation | undefined,
   me: common.UserSummary,
+  /** How its messages are shown (`useShown`). */
+  shown: Shown,
 ) {
   const queryClient = useQueryClient();
   const timeline = useTimeline(conversationId);
@@ -52,16 +55,17 @@ export function useMessageWindow(
   const [gone, setGone] = useState(NO_GONE_ROWS);
   if (loaded && gone.seen !== loaded.messages) setGone(goneRowsAfter(gone, loaded.messages));
 
+  const messages = useMemo(() => shown.of(loaded), [shown.of, loaded]);
   const rows: Row[] = useMemo(
     () =>
-      buildRows(loaded?.messages ?? [], {
+      buildRows(messages, {
         gone: gone.rows,
         // Messages on their way are drawn at the live end only.
         pending: loaded?.hasNewer ? [] : outgoing.map((item) => previewMessage(item, me)),
         unreadAfterSeq: unreadAfter ?? undefined,
         myId: me.id,
       }),
-    [loaded, gone.rows, outgoing, unreadAfter, me],
+    [messages, loaded, gone.rows, outgoing, unreadAfter, me],
   );
 
   // A message that arrived while the first page was loading had nowhere to go: fetch it now.
@@ -76,8 +80,8 @@ export function useMessageWindow(
     timeline,
     /** Nothing to show yet, not even a message on its way. */
     unread: (notRead(timeline) || behind) && rows.length === 0,
-    /** The first messages are there, but "unread from here" has no row among them yet. */
-    settling: loaded !== undefined && unreadAfter === undefined,
+    /** The first messages are there, but what they say, or "unread from here", is not known yet. */
+    settling: loaded !== undefined && (unreadAfter === undefined || shown.reading),
     hasOlder: loaded?.hasOlder ?? false,
     hasNewer: loaded?.hasNewer ?? false,
     newest: loaded?.messages.at(-1),

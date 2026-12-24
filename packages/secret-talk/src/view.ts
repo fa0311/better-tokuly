@@ -7,6 +7,7 @@
  */
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { chat, common, create, toMillis } from "@tokuly/api";
+import { bigEmojiCount } from "@tokuly/core/chat";
 import type { Plain, TalkDevices } from "./engine";
 import type { TalkStatus } from "./state";
 
@@ -166,6 +167,7 @@ export function showSecret(
         ...message,
         kind: payload.t === "text" ? chat.MessageKind.TEXT : chat.MessageKind.STAMP,
         text: payload.t === "text" ? (edited ?? payload.text) : "",
+        bigEmojiCount: payload.t === "text" ? bigEmojiCount(edited ?? payload.text) : 0,
         editedAt: edited !== undefined ? message.createdAt : undefined,
         stamp:
           payload.t === "stamp"

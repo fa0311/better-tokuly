@@ -1,5 +1,6 @@
 import { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
+import { reportText } from "@tokuly/core/engagement/rules";
 import * as WebBrowser from "expo-web-browser";
 import { useTranslation } from "react-i18next";
 import { ActionSheet } from "#/components/action-sheet";
@@ -30,10 +31,13 @@ const REPORT_CATEGORIES = [
  */
 export function ReportSheet({
   subject,
+  attached,
   onClose,
 }: {
   /** What is reported; `null` closes the sheet. */
   subject: Subject | null;
+  /** Content the server cannot see (a secret talk's message, as this phone reads it): it goes along, and the sheet says so. */
+  attached?: string;
   onClose(): void;
 }) {
   const { t } = useTranslation("engagement");
@@ -41,7 +45,11 @@ export function ReportSheet({
     if (!subject) return;
     try {
       const sent = await asAccount((account) =>
-        account.api.service(engagement.ReportService).createReport({ subject, category, text: "" }),
+        account.api.service(engagement.ReportService).createReport({
+          subject,
+          category,
+          text: reportText("", attached),
+        }),
       );
       if (sent) toast.success(t("report.sent"));
     } catch (error) {
@@ -52,6 +60,7 @@ export function ReportSheet({
     <ActionSheet
       visible={subject !== null}
       title={t("report.title")}
+      description={attached && t("report.attached")}
       onClose={onClose}
       actions={[
         ...REPORT_CATEGORIES.map(([key, category]) => ({

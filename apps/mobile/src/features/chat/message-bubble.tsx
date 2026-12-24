@@ -167,12 +167,15 @@ function ReplyQuote({
   reply,
   myId,
   onBrand,
+  secret,
 }: {
   reply: chat.ReplyReference;
   myId: string;
   onBrand: boolean;
+  /** Of a secret talk: what a link in it leads to is not asked of the server. */
+  secret: boolean;
 }) {
-  const link = useNamedLink(reply.text);
+  const link = useNamedLink(secret ? undefined : reply.text);
   return (
     <View
       className={`rounded-xl border-l-4 px-2 py-1 ${onBrand ? "border-on-brand/60 bg-black/10" : "border-brand bg-surface-2"} ${
@@ -257,7 +260,10 @@ export function MessageBubble({
     return (
       <Text className="px-8 py-2 text-center text-xs font-bold text-ink-soft">
         {message.kind === chat.MessageKind.SYSTEM
-          ? systemText(message.system, myId)
+          ? // A secret talk's own notices (a device came or went) are made on this phone, in words already.
+            message.system
+            ? systemText(message.system, myId)
+            : message.text
           : contentText(message, myId)}
       </Text>
     );
@@ -327,7 +333,14 @@ export function MessageBubble({
               </Text>
             </View>
           )}
-          {message.replyTo && <ReplyQuote reply={message.replyTo} myId={myId} onBrand={onBrand} />}
+          {message.replyTo && (
+            <ReplyQuote
+              reply={message.replyTo}
+              myId={myId}
+              onBrand={onBrand}
+              secret={message.encrypted !== undefined}
+            />
+          )}
           {povGone ? (
             <Text
               testID="pov-reply-gone"
@@ -359,6 +372,17 @@ export function MessageBubble({
             <Text className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-soft"}`}>
               {t("message.deleted")}
             </Text>
+          ) : message.kind === chat.MessageKind.ENCRYPTED ? (
+            // A secret talk's message this phone cannot read (yet): the view put why in its text.
+            <Text
+              testID="secret-placeholder"
+              className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-soft"}`}
+            >
+              {message.text}
+            </Text>
+          ) : hasText && message.encrypted ? (
+            // No link cards in a secret talk: fetching one would tell the server what was said.
+            <MessageText message={message} mine={mine} />
           ) : hasText && alone ? (
             // Nothing but a mini app's link (sent from the store): its card, and the
             // address only when the card cannot show.

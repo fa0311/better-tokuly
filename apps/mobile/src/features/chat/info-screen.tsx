@@ -6,6 +6,7 @@ import {
   groupInviteQueries,
   isGroup,
   isMuted,
+  isSecret,
   manages,
   peerOf,
   putAnswer,
@@ -117,26 +118,29 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
 
       {group && <GroupActions conversation={conversation} myId={me.id} />}
 
-      <View className="flex-row gap-2">
-        <Shortcut
-          testID="info-search"
-          icon={<Search size={20} color={colors.ink} />}
-          label={t("info.search")}
-          onPress={() => openPanel("search")}
-        />
-        <Shortcut
-          testID="info-pins"
-          icon={<Pin size={20} color={colors.ink} />}
-          label={t("info.pins")}
-          onPress={() => openPanel("pins")}
-        />
-        <Shortcut
-          testID="info-media"
-          icon={<Images size={20} color={colors.ink} />}
-          label={t("info.media")}
-          onPress={() => openPanel("media")}
-        />
-      </View>
+      {/* The server cannot search, pin or list what a secret talk says. */}
+      {!isSecret(conversation) && (
+        <View className="flex-row gap-2">
+          <Shortcut
+            testID="info-search"
+            icon={<Search size={20} color={colors.ink} />}
+            label={t("info.search")}
+            onPress={() => openPanel("search")}
+          />
+          <Shortcut
+            testID="info-pins"
+            icon={<Pin size={20} color={colors.ink} />}
+            label={t("info.pins")}
+            onPress={() => openPanel("pins")}
+          />
+          <Shortcut
+            testID="info-media"
+            icon={<Images size={20} color={colors.ink} />}
+            label={t("info.media")}
+            onPress={() => openPanel("media")}
+          />
+        </View>
+      )}
 
       {accepted && viewer && (
         <Section>

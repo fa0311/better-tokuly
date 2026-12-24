@@ -11,6 +11,7 @@ import {
   runBeforeEnd,
   runBeforeLeave,
   runForget,
+  runKeepOnly,
   runWhileNobodyIn,
 } from "#/seams/lifecycle";
 import { type Account, accountsOnDevice, currentAccount } from "./account";
@@ -44,6 +45,7 @@ function bindStore(nextGeneration = false): void {
     const leaving = currentAccount();
     rememberSession(state);
     useSessionStore.setState({ state });
+    if (state.status === "signedOut" && !state.setAside) runKeepOnly(null);
     if (state.status === "signedOut" && state.setAside)
       // At a start nobody was in use yet, and an earlier launch may have left something to take back.
       void parkSetAside(leaving ?? { sessionId: state.setAside, userId: "", api: api() });
@@ -83,6 +85,7 @@ export async function startSession(): Promise<void> {
     if (await activeTokenStore.get()) await api().session.restore(await rememberedAccount());
     else api().session.assumeSignedOut();
     void sweepKeptFiles();
+    runKeepOnly(activeSessionId());
     void settleDeparted();
     if (api().session.state.status === "signedOut") void runWhileNobodyIn();
   } catch (error) {

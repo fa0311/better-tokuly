@@ -8,6 +8,7 @@ import { testQueryClient } from "#/testing/query";
 import { useLive } from "../live";
 import { useMessageWindow } from "../message-window";
 import { useOutbox } from "../outbox";
+import type { Shown } from "../secret/shown";
 
 /** A conversation of messages 1…60 on the server, paged 20 at a time; Aoi has read up to 55. */
 const ALL = Array.from({ length: 60 }, (_, index) =>
@@ -61,6 +62,7 @@ const conversation = create(chat.ConversationSchema, {
 });
 
 let queryClient: QueryClient;
+const shown: Shown = { of: (timeline) => timeline?.messages ?? [], reading: false };
 // Nothing of a test (garbage-collection timers of the cache) outlives it.
 afterEach(() => queryClient.clear());
 
@@ -69,7 +71,7 @@ function render() {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useMessageWindow("c1", conversation, me), { wrapper });
+  return renderHook(() => useMessageWindow("c1", conversation, me, shown), { wrapper });
 }
 
 const seqs = (rows: ReturnType<typeof useMessageWindow>["rows"]) =>
@@ -97,7 +99,7 @@ describe("the message window", () => {
     const ready: string[][] = [];
     await renderHook(
       () => {
-        const window = useMessageWindow("c1", unread, me);
+        const window = useMessageWindow("c1", unread, me, shown);
         if (!window.unread && !window.settling) ready.push(window.rows.map((row) => row.type));
       },
       { wrapper },

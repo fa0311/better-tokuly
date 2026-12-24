@@ -41,6 +41,8 @@ is its own duty:
 - **Nothing stays in memory.** A store outside the signed-in tree (friends' positions, who is
   typing) is emptied in `forget()` of `lifecycle.ts`, which runs after every leave, before the
   next account's screens mount.
+- **Kept for the account in use alone** (a secret talk's keys): `beforeLeave` removes it, and `keepOnly(sessionId)`
+  whatever is not of that session, at each start and when the server ends the session in use (`null`).
 - **Everything belongs to the account that started it.** An upload, a post in progress, a
   playback or view report is only ever sent as that account, stops when another takes over, and
   is thrown away when the account leaves the device.

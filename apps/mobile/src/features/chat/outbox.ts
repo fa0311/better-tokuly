@@ -4,6 +4,7 @@ import {
   ATTACHMENT_ASSET_KIND,
   ATTACHMENT_PURPOSE,
   type AttachmentKind,
+  isSecret,
   type OutgoingMessage,
   type OutgoingPlace,
   type PendingState,
@@ -19,6 +20,7 @@ import {
   storeUpdated,
 } from "@tokuly/core/chat";
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
+import { payloadOf } from "@tokuly/secret-talk/client";
 import { randomUUID } from "expo-crypto";
 import { useEffect } from "react";
 import { AppState } from "react-native";
@@ -29,6 +31,7 @@ import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { type LocalFile, uploadAndProcess, uploadFile } from "#/lib/upload";
 import { chatSync, fetchConversation } from "./data";
+import { secretTalks } from "./secret/talk";
 
 /** A picture, a video, a voice message or a file waiting to go out with a message. */
 export interface OutgoingFile extends LocalFile {
@@ -54,6 +57,8 @@ export interface Outgoing extends OutgoingMessage {
   files: OutgoingFile[];
   /** Who wrote it: its files and the message itself go to that account's server, or nowhere. */
   account: Account;
+  /** It goes into a secret talk, encrypted on this phone; it is never written to the device in the clear. */
+  secret?: boolean;
   /** It got no answer and waits to be sent again by itself (`resendWaiting`); until then it can be discarded. */
   waiting?: boolean;
   /** How often it was sent again by itself while the network was there. */
@@ -122,7 +127,7 @@ export function previewMessage(
   item: Outgoing,
   me: common.UserSummary,
 ): { message: chat.Message; state: PendingState } {
-  const drawn = preview(item, item.files.map(localAttachment), me);
+  const drawn = preview(item, item.files.map(localAttachment), me, item.secret);
   return item.waiting ? { ...drawn, state: { status: "waiting" } } : drawn;
 }
 
@@ -173,6 +178,16 @@ function deliver(
     // The queue is emptied when its account leaves; whatever outlived that is nobody's to send.
     if (!isActive(item.account)) return settle(conversationId, clientId);
     try {
+      if (item.secret) {
+        const conversation = readConversation(queryClient, conversationId);
+        if (!conversation) throw new Error("the conversation is not loaded");
+        const { userId } = item.account;
+        const message = await secretTalks.send(conversation, userId, clientId, payloadOf(item));
+        if (!isActive(item.account)) return;
+        storeCreated(queryClient, message);
+        settle(conversationId, clientId);
+        return;
+      }
       const assetIds = await upload(item);
       if (!find(conversationId, clientId)) return; // Discarded while its files went up.
       // Another account took over while the files went up: nothing is sent in its name.
@@ -244,6 +259,7 @@ export function send(
 ): void {
   const account = currentAccount();
   if (!account) return;
+  const conversation = readConversation(queryClient, conversationId);
   const item: Outgoing = {
     clientId: randomUUID(),
     conversationId,
@@ -256,6 +272,7 @@ export function send(
     povRequestId: draft.povRequestId,
     viewOnce: draft.viewOnce,
     account,
+    secret: conversation !== undefined && isSecret(conversation),
     status: "sending",
     progress: 0,
   };
@@ -308,7 +325,9 @@ let keptFor: string | null = null;
 function keptText(sessionId: string): string | null {
   const items = Object.values(useOutbox.getState().items)
     .flat()
-    .filter((item) => item.account.sessionId === sessionId && item.files.length === 0)
+    .filter(
+      (item) => item.account.sessionId === sessionId && item.files.length === 0 && !item.secret,
+    )
     .map(
       ({ account: _account, waiting: _waiting, tries: _tries, progress: _progress, ...item }) =>
         item,

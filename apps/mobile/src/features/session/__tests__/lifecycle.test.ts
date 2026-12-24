@@ -5,13 +5,14 @@ import { VAULT } from "#/features/session/vault";
 import { api, resetApi } from "#/lib/api";
 import { LEAVE_TIMEOUT_MS } from "#/seams/lifecycle";
 import type { Account } from "../account";
-import { enterAccount, settleDeparted, signOut } from "../session";
+import { enterAccount, settleDeparted, signOut, startSession } from "../session";
 import { useSessionStore } from "../store";
 import { departedTokens, parkedTokens } from "../vault";
 
 /** Two features' hooks (`lifecycle.ts`), as the registry lists them. */
 const mockBeforeLeave = jest.fn<Promise<void> | void, [Account]>();
 const mockBeforeEnd = jest.fn<Promise<unknown>, []>();
+const mockKeepOnly = jest.fn<void, [string | null]>();
 const mockOtherBeforeLeave = jest.fn<Promise<void> | void, [Account]>();
 jest.mock("#/generated/seams/lifecycle", () => ({
   __esModule: true,
@@ -19,6 +20,7 @@ jest.mock("#/generated/seams/lifecycle", () => ({
     {
       beforeLeave: (account: Account) => mockBeforeLeave(account),
       beforeEnd: () => mockBeforeEnd(),
+      keepOnly: (sessionId: string | null) => mockKeepOnly(sessionId),
     },
     { beforeLeave: (account: Account) => mockOtherBeforeLeave(account) },
   ],
@@ -68,6 +70,7 @@ beforeEach(async () => {
   ended.clear();
   mockBeforeLeave.mockReset();
   mockOtherBeforeLeave.mockReset();
+  mockKeepOnly.mockReset();
   mockBeforeEnd.mockReset().mockResolvedValue(undefined);
   const { writeJson } = jest.requireActual("#/platform/secure-storage");
   await writeJson(VAULT.parked, {});
@@ -169,5 +172,21 @@ describe("a feature's beforeEnd", () => {
     await settleDeparted();
     expect(calls).toEqual(["RemoveDeviceAccount as main"]);
     expect(await departedTokens()).toEqual({});
+  });
+});
+
+describe("a feature's keepOnly", () => {
+  it("names the session in use at a start", async () => {
+    await startSession();
+    expect(mockKeepOnly.mock.calls).toEqual([["s-main"]]);
+  });
+
+  it("names nobody when the server ended the session in use", async () => {
+    await startSession();
+    mockKeepOnly.mockClear();
+    ended.add("main");
+    await api().session.refresh();
+    expect(useSessionStore.getState().state.status).toBe("signedOut");
+    expect(mockKeepOnly.mock.calls).toEqual([[null]]);
   });
 });

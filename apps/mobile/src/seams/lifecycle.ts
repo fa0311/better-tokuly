@@ -51,6 +51,12 @@ export interface AccountLifecycle {
    */
   forget?(): void;
   /**
+   * What the feature keeps on the device for the account in use alone, as its secret talks: all that
+   * is not of `sessionId` goes. Asked at a start, and with `null` when the server ended the session
+   * that was in use (an account that leaves otherwise has its `beforeLeave`).
+   */
+  keepOnly?(sessionId: string | null): Promise<void> | void;
+  /**
    * Secure-storage entries the feature keeps for this device's accounts
    * (an unanswered gift). The first launch of an install forgets them with
    * the accounts: the iOS keychain outlives an uninstall.
@@ -96,6 +102,14 @@ export function runForget(lifecycles = LIFECYCLES): void {
       console.error("lifecycle: forgetting an account failed", error);
     }
   }
+}
+
+/** Removes what the features keep for an account that is not in use any more; a failure waits for the next start. */
+export function runKeepOnly(sessionId: string | null, lifecycles = LIFECYCLES): void {
+  for (const { keepOnly } of lifecycles)
+    void (async () => keepOnly?.(sessionId))().catch((error) =>
+      console.error("lifecycle: removing what was kept failed", error),
+    );
 }
 
 /** With nobody in use the features settle what they owe for the accounts set aside; one that fails stops no other. */

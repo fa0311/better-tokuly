@@ -95,6 +95,8 @@ import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import { useMessageWindow } from "./message-window";
 import { discard, type Outgoing, retry, send, useOutgoing } from "./outbox";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
+import { SecretBanner } from "./secret/banner";
+import { useShown } from "./secret/shown";
 import { dayLabel, titleOf } from "./text";
 import { useOnceViewer } from "./view-once";
 
@@ -140,24 +142,6 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
         <NotRead query={conversation} namespace="chat" />
       </Screen>
     );
-  // Secret talks are end-to-end encrypted; the app cannot read them yet.
-  if (isSecret(conversation.data))
-    return (
-      <Screen>
-        <ScreenHeader fallback="/chats">{null}</ScreenHeader>
-        <EmptyState
-          emoji="🔒"
-          title={t("secret.mobileTitle")}
-          body={t("secret.mobileBody")}
-          action={
-            // What can read one's secret talks is what one is signed in on.
-            <Button variant="secondary" onPress={() => router.push("/settings/security")}>
-              {t("secret.mobileDevices")}
-            </Button>
-          }
-        />
-      </Screen>
-    );
   return <Open conversation={conversation.data} me={me} />;
 }
 
@@ -185,8 +169,11 @@ function Header({
   const peerOnline = usePersonOnline(peer?.id);
   const [dialog, setDialog] = useState<ConversationDialog>(null);
   const menu = useConversationMenu(conversation, setDialog);
+  const secret = isSecret(conversation);
   const person =
-    !isGroup(conversation) && !conversation.readOnly && !peer?.deleted ? peer : undefined;
+    !isGroup(conversation) && !secret && !conversation.readOnly && !peer?.deleted
+      ? peer
+      : undefined;
   const groupActions = useGroupActions(conversation);
   const entries: SheetAction[] = [
     ...useSlotActions(groupActions.menu, groupActions.runs),
@@ -196,25 +183,32 @@ function Header({
       icon: <Info size={20} color={colors.ink} />,
       onPress: () => router.push({ pathname: "/chat/[id]/info", params: { id: conversation.id } }),
     },
-    {
-      key: "search",
-      label: t("info.search"),
-      icon: <Search size={20} color={colors.ink} />,
-      onPress: () =>
-        router.push({ pathname: "/chat/[id]/search", params: { id: conversation.id } }),
-    },
-    {
-      key: "pins",
-      label: t("info.pins"),
-      icon: <Pin size={20} color={colors.ink} />,
-      onPress: () => router.push({ pathname: "/chat/[id]/pins", params: { id: conversation.id } }),
-    },
-    {
-      key: "media",
-      label: t("info.media"),
-      icon: <Images size={20} color={colors.ink} />,
-      onPress: () => router.push({ pathname: "/chat/[id]/media", params: { id: conversation.id } }),
-    },
+    // The server cannot search, pin or list what a secret talk says.
+    ...(secret
+      ? []
+      : [
+          {
+            key: "search",
+            label: t("info.search"),
+            icon: <Search size={20} color={colors.ink} />,
+            onPress: () =>
+              router.push({ pathname: "/chat/[id]/search", params: { id: conversation.id } }),
+          },
+          {
+            key: "pins",
+            label: t("info.pins"),
+            icon: <Pin size={20} color={colors.ink} />,
+            onPress: () =>
+              router.push({ pathname: "/chat/[id]/pins", params: { id: conversation.id } }),
+          },
+          {
+            key: "media",
+            label: t("info.media"),
+            icon: <Images size={20} color={colors.ink} />,
+            onPress: () =>
+              router.push({ pathname: "/chat/[id]/media", params: { id: conversation.id } }),
+          },
+        ]),
     ...(onRequestPov
       ? [
           {
@@ -438,7 +432,7 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
   );
   const [choosing, setChoosing] = useState(false);
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
-  if (!callsEnabled || !canWrite(conversation) || !accepted) return null;
+  if (!callsEnabled || !canWrite(conversation) || !accepted || isSecret(conversation)) return null;
   return (
     <>
       <IconButton
@@ -514,7 +508,8 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const queryClient = useQueryClient();
   const active = useAppActive();
   const { editWindowSeconds, callsEnabled, assistEnabled } = useCapabilities();
-  const window = useMessageWindow(conversation.id, conversation, me);
+  const secret = isSecret(conversation);
+  const window = useMessageWindow(conversation.id, conversation, me, useShown(conversation, me));
   const outgoing = useOutgoing(conversation.id);
   const cursors = useLive((state) => state.cursors[conversation.id]);
   const list = useRef<FlashListRef<Row>>(null);
@@ -598,9 +593,10 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
   const pendingRequest = viewer?.requestState === chat.RequestState.PENDING;
   const writable = canWrite(conversation);
-  // A POV is asked of the one other person, or of everyone in a group, by someone who may write there.
-  const canCall = callsEnabled && writable && accepted;
-  const canAskPov = writable && accepted;
+  // A POV is asked of the one other person, or of everyone in a group, by someone who may write there;
+  // a secret talk has neither calls nor POVs.
+  const canCall = callsEnabled && writable && accepted && !secret;
+  const canAskPov = writable && accepted && !secret;
   const requestPov = canAskPov ? () => setAskingPov(true) : undefined;
   const adds = useChatAdds(conversation, me?.id ?? "", canAskPov);
 
@@ -800,14 +796,15 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         icon: icon(Eye),
         onPress: () => setReceiptsOf(message),
       });
-    if (message.reactions.length > 0)
+    // Who reacted in a secret talk is only on the devices; the server's list is empty.
+    if (message.reactions.length > 0 && !message.encrypted)
       actions.push({
         key: "reactions",
         label: t("message.reactions"),
         icon: icon(SmilePlus),
         onPress: () => setReactionsOf(message),
       });
-    if (!own && !message.deleted && message.sender)
+    if (!own && !message.deleted && message.sender && message.kind !== chat.MessageKind.ENCRYPTED)
       actions.push({
         key: "report",
         label: t("message.report"),
@@ -870,7 +867,9 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
               }
               onLongPress={() => setMenuFor(item.message)}
               onReact={(emoji) => void run(toggleReaction(queryClient, item.message, emoji))}
-              onShowReactions={() => setReactionsOf(item.message)}
+              onShowReactions={
+                item.message.encrypted ? undefined : () => setReactionsOf(item.message)
+              }
               below={
                 translated.has(item.message.id) && !item.message.deleted ? (
                   <TranslationBlock
@@ -906,9 +905,12 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         <KeyboardAvoidingView className="flex-1">
           <Header conversation={conversation} myId={me.id} onRequestPov={requestPov} />
           <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />
+          {secret && !pendingRequest && <SecretBanner conversation={conversation} myId={me.id} />}
           <View className="flex-1">
-            {window.unread || opensAt === undefined ? (
+            {window.unread ? (
               <NotRead query={window.timeline} namespace="chat" />
+            ) : opensAt === undefined ? (
+              <Spinner />
             ) : rows.length === 0 ? (
               <EmptyState
                 emoji={group ? "🎉" : "👋"}
@@ -919,7 +921,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                 }
                 body={group ? t("empty.group.body") : t("empty.direct.body")}
                 action={
-                  !group && writable && !pendingRequest ? (
+                  !group && !secret && writable && !pendingRequest ? (
                     <Button testID="say-hello" loading={waving} onPress={() => void sayHello()}>
                       {t("hello.wave")}
                     </Button>
@@ -970,9 +972,13 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
           {pendingRequest ? (
             <View className="gap-2 border-t border-line bg-surface px-4 py-3">
               <Text className="font-black text-ink">
-                {t("request.title", { name: titleOf(conversation, me.id) })}
+                {t(secret ? "secret.requestTitle" : "request.title", {
+                  name: titleOf(conversation, me.id),
+                })}
               </Text>
-              <Text className="text-sm text-ink-soft">{t("request.lead")}</Text>
+              <Text className="text-sm text-ink-soft">
+                {t(secret ? "secret.requestLead" : "request.lead")}
+              </Text>
               <View className="flex-row gap-2">
                 <Button
                   size="sm"
@@ -1003,6 +1009,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
               editing={editing}
               requestLeft={viewer?.requestMessagesLeft ?? -1}
               group={isGroup(conversation)}
+              secret={secret}
               onRequestPov={requestPov}
               mayShowOnce={(files) => mayShowOnce(conversation, me.id, files)}
               adds={adds}
@@ -1091,6 +1098,11 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />
         <ReportSheet
           subject={reporting && { type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
+          attached={
+            reporting?.encrypted
+              ? `${nameOf({ user: reporting.sender })}: ${reporting.stamp ? `[${reporting.stamp.name}]` : reporting.text}`
+              : undefined
+          }
           onClose={() => setReporting(null)}
         />
       </Screen>

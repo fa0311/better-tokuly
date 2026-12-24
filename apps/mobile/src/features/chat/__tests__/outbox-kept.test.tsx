@@ -1,6 +1,7 @@
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import { chat, create } from "@tokuly/api";
+import { chatKeys } from "@tokuly/core/chat";
 import type { ReactNode } from "react";
 import { rememberSession } from "#/features/session/kept";
 import { files } from "#/testing/files";
@@ -27,6 +28,10 @@ jest.mock("expo-file-system", () => require("#/testing/files").fileSystem);
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/lib/realtime", () => ({ realtime: () => ({ sendTyping: jest.fn() }) }));
 jest.mock("#/lib/upload", () => ({ uploadAndProcess: jest.fn(), uploadFile: jest.fn() }));
+const mockSecretSend = jest.fn();
+jest.mock("../secret/talk", () => ({
+  secretTalks: { send: (...args: unknown[]) => mockSecretSend(...args) },
+}));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "client-1" }));
 jest.mock("../data", () => ({
   messageClient: () => ({ sendMessage: jest.fn() }),
@@ -126,6 +131,28 @@ describe("text on its way when the app closes", () => {
     });
     await settled();
     expect(keptFile()).toBeUndefined();
+  });
+
+  it("is never written to the device when it goes into a secret talk", async () => {
+    const running = await start();
+    const talk = create(chat.ConversationSchema, {
+      id: "s1",
+      kind: chat.ConversationKind.SECRET,
+      members: [{ id: "u1" }, { id: "u2" }],
+    });
+    running.queryClient.setQueryData(chatKeys.conversation("s1"), talk);
+    onlineManager.setOnline(false);
+    mockSecretSend.mockRejectedValueOnce(new TypeError("Network request failed"));
+    send(running.queryClient, "s1", { text: "ひみつ" });
+    await settled();
+    // Encrypted by the engine, never handed to the server as it is.
+    expect(mockSecretSend).toHaveBeenCalledWith(talk, "u1", "client-1", {
+      t: "text",
+      text: "ひみつ",
+    });
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(useOutbox.getState().items.s1).toHaveLength(1);
+    expect([...files.values()].join()).not.toContain("ひみつ");
   });
 
   it("goes with the account that signs out", async () => {

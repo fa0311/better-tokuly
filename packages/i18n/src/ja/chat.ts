@@ -274,10 +274,6 @@ export default {
       left: "{{name}}の端末が外れたよ",
       leftYou: "あなたの端末が外れたよ",
     },
-    mobileDevices: "ログイン中のデバイスを見る",
-    mobileTitle: "シークレットトークはWebでひらいてね！",
-    mobileBody:
-      "アプリはまだシークレットトークに対応していないよ。ブラウザのTokulyで読んだり送ったりできるよ。",
   },
   gone: {
     title: "このトークはひらけないよ",
