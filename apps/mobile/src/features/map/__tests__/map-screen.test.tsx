@@ -102,7 +102,7 @@ jest.mock("#/lib/realtime", () => ({
     start: () => undefined,
   }),
 }));
-const NOTHING = { happenings: [], viewerRooms: new Set() };
+const NOTHING = { happenings: [], rooms: new Set() };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -356,8 +356,8 @@ describe("the happenings layer", () => {
       where: undefined,
       room: "call:1",
     };
-    const viewerRooms = new Set(["call:1"]);
-    mockSources.mockReturnValue({ happenings: [joined], viewerRooms });
+    const rooms = new Set(["call:1"]);
+    mockSources.mockReturnValue({ happenings: [joined], rooms });
     await map();
     expect(drawn()).toEqual([]);
     await act(() => arrives(pin(now - 1_000)));

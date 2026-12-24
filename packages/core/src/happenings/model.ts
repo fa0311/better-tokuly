@@ -7,7 +7,18 @@ import { isBlurred, pinState } from "../map/model";
  * What the layer shows, the most urgent first: a pin shows one of these at a
  * time. An SOS is drawn by the pin itself and silences everything else there.
  */
-export const HAPPENING_KINDS = ["live", "together", "plan", "story", "post", "other"] as const;
+export const HAPPENING_KINDS = [
+  "live",
+  // In a call or a room with the viewer; in a room the viewer could enter; ...
+  "together",
+  "room",
+  "plan",
+  "story",
+  // ...what they listen to, while they do.
+  "music",
+  "post",
+  "other",
+] as const;
 export type HappeningKind = (typeof HAPPENING_KINDS)[number];
 
 export interface Point {
@@ -72,7 +83,7 @@ export interface Happening {
   picture?: string;
   /** Its own words (a title, a summary), for a reader and a screen reader. */
   title: string;
-  /** With whom, for `together`: the call or room both are in. */
+  /** The call or room they are in, for `together` and `room`. */
   room?: string;
 }
 
@@ -86,7 +97,13 @@ const HOUR = 60 * MINUTE;
 export const STAYS_MS = 48 * HOUR;
 /** A story is gone from everywhere after its day. */
 export const STORY_LASTS_MS = 24 * HOUR;
-const ENDS_BY_ITSELF: ReadonlySet<HappeningKind> = new Set(["live", "together", "plan"]);
+const ENDS_BY_ITSELF: ReadonlySet<HappeningKind> = new Set([
+  "live",
+  "together",
+  "room",
+  "plan",
+  "music",
+]);
 /** A plan or an event stands on the map this long before it begins. */
 export const AHEAD_MS = 72 * HOUR;
 /** Younger than this, a thing that comes onto the layer pops; older, it is simply there. */
@@ -162,8 +179,11 @@ export interface LayerInput {
    * that what was there already is a first look and does not pop.
    */
   happenings: readonly Happening[] | undefined;
-  /** The calls and rooms the viewer is in; `together` with anyone ends when they leave. */
-  viewerRooms?: ReadonlySet<string>;
+  /**
+   * The calls and rooms the viewer is told of now: the ones they are in and the ones they could enter.
+   * Who is in any other is on the map no more.
+   */
+  rooms?: ReadonlySet<string>;
 }
 
 /**
@@ -176,14 +196,14 @@ export interface LayerInput {
  * look the same, and take nothing away.
  *
  * **What the server gives without a place is drawn at the pin, so the pin
- * vouches for it** (who is in a call with the viewer): it is as of the last
+ * vouches for it** (who is in a call or a room, what they listen to): it is as of the last
  * moment the server showed where they are, appears once a position recorded
  * at or after its beginning has arrived, and changes or ends with the next
  * one. Freezing a pin is never told to the viewer, and must not show here
  * either: a frozen pin is one that stops being renewed.
  */
 export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
-  const { viewerId, now, friendIds, pins, happenings, viewerRooms } = input;
+  const { viewerId, now, friendIds, pins, happenings, rooms } = input;
   if (!happenings) return NO_HAPPENINGS;
   const known = previous.viewerId === viewerId ? previous.people : {};
   const people: Record<string, Part> = {};
@@ -215,7 +235,11 @@ export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
     const same = known[id]?.recordedAt === sight.seenAt ? known[id] : undefined;
     // A clock that runs ahead must not vouch for what comes after a pin froze.
     const seenAt = same ? same.seenAt : Math.min(sight.seenAt, now);
-    for (const thing of same?.things ?? []) things.set(thing.id, thing);
+    for (const thing of same?.things ?? []) {
+      // Whether the viewer is in the room too is not the friend's doing, and needs no sight of them.
+      const { kind } = theirs.find(({ id }) => id === thing.id) ?? thing;
+      things.set(thing.id, { ...thing, kind });
+    }
     for (const thing of theirs) {
       if (thing.where || thing.startedAt > seenAt || things.has(thing.id)) continue;
       const over = thing.endedAt !== undefined && thing.endedAt <= seenAt;
@@ -224,7 +248,7 @@ export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
       things.set(thing.id, { ...thing, endedAt: undefined });
     }
     const vouched = [...things.values()].filter(
-      (thing) => runs(thing, now) && (!thing.room || viewerRooms?.has(thing.room)),
+      (thing) => runs(thing, now) && (!thing.room || rooms?.has(thing.room)),
     );
     people[id] = { recordedAt: sight.seenAt, seenAt, things: vouched };
     shown.push(...vouched);
@@ -285,7 +309,9 @@ export function arrivals(previous: LayerState, next: LayerState, now: number): H
   if (previous.viewerId !== next.viewerId) return [];
   const before = new Set(previous.shown.map((happening) => happening.id));
   return next.shown.filter(
-    ({ id, user, where, startedAt }) =>
+    ({ id, kind, user, where, startedAt }) =>
+      // The next song is no news.
+      kind !== "music" &&
       !before.has(id) &&
       previous.known[id] !== startedAt &&
       now - startedAt < FRESH_MS &&
@@ -296,15 +322,30 @@ export function arrivals(previous: LayerState, next: LayerState, now: number): H
   );
 }
 
-/** The people in one room or call with the viewer whose pins are joined by a line, by room. */
-export function gatheredRooms(shown: readonly Happening[]): Map<string, string[]> {
-  const rooms = new Map<string, string[]>();
-  for (const { kind, room, user } of shown) {
-    if (kind !== "together" || !room || !user) continue;
-    const people = rooms.get(room) ?? [];
-    if (!people.includes(user.id)) rooms.set(room, [...people, user.id]);
+/**
+ * Whose pins a line joins, because they are in one call or room: the viewer with everyone else in
+ * theirs, and friends in a room the viewer is not in one with the next, so that the line goes
+ * through all of them.
+ */
+export function joinedPairs(
+  shown: readonly Happening[],
+  viewerId: string,
+): [from: string, to: string][] {
+  const rooms = new Map<string, { with: boolean; people: Set<string> }>();
+  for (const { kind, room: id, user } of shown) {
+    if ((kind !== "together" && kind !== "room") || !id || !user) continue;
+    const room = rooms.get(id) ?? { with: false, people: new Set() };
+    room.with ||= kind === "together";
+    room.people.add(user.id);
+    rooms.set(id, room);
   }
-  return rooms;
+  return [...rooms.values()].flatMap((room) => {
+    // By ID: who joined last does not turn the line around.
+    const people = [...room.people].sort();
+    return room.with
+      ? people.map((id): [string, string] => [viewerId, id])
+      : people.slice(1).map((id, index): [string, string] => [people[index] as string, id]);
+  });
 }
 
 /** How long until a planned thing begins, in the one unit that says it. */

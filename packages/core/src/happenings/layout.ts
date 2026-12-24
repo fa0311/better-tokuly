@@ -224,7 +224,7 @@ function shownOf(here: readonly Happening[], popping?: ReadonlySet<string>): Hap
 
 /** What goes on right now, as against what was posted: this much stays in calm mode. */
 function isRunning({ kind }: Happening): boolean {
-  return kind === "live" || kind === "together" || kind === "plan";
+  return ["live", "together", "room", "plan", "music"].includes(kind);
 }
 
 /** On the corner of its own face; at a place above the spot, or below it where someone's face is above. */

@@ -66,6 +66,11 @@ service FriendService {
   // Relationship details between the caller and one friend.
   // Errors: NOT_FRIENDS.
   rpc GetFriendship(GetFriendshipRequest) returns (GetFriendshipResponse);
+  // What friends listen to right now, for the live map: of the friends who
+  // connected a music service and share it (`share_now_playing`), as on their
+  // profile. A friend who listens to nothing, or whose service does not answer
+  // in time, is left out.
+  rpc ListFriendsPlaying(ListFriendsPlayingRequest) returns (ListFriendsPlayingResponse);
   // Per-friend preferences (nickname, favorite, mute).
   // Errors: NOT_FRIENDS, NICKNAME_TOO_LONG, TOO_MANY_FAVORITES.
   rpc UpdateFriendPrefs(UpdateFriendPrefsRequest) returns (UpdateFriendPrefsResponse);
@@ -271,6 +276,18 @@ message RemoveFriendRequest {
 }
 
 message RemoveFriendResponse {}
+
+message ListFriendsPlayingRequest {}
+
+message FriendPlaying {
+  tokuly.common.v1.UserSummary user = 1;
+  // `playing` is always true.
+  tokuly.identity.v1.NowPlaying now_playing = 2;
+}
+
+message ListFriendsPlayingResponse {
+  repeated FriendPlaying friends = 1;
+}
 
 message GetFriendshipRequest {
   string user_id = 1;

@@ -66,6 +66,7 @@ pub use graph::InteractionKind;
 pub struct SocialInner {
     pub core: Core,
     pub cfg: SocialConfig,
+    pub identity: Identity,
     /// Checks positions claimed for nearby discovery and bumps (see [`claims`]).
     position_check: claims::Slot,
     /// Who may message and call whom (see [`reachable`]).
@@ -106,6 +107,7 @@ impl Social {
         let social = Self(Arc::new(SocialInner {
             core: core.clone(),
             cfg,
+            identity: identity.clone(),
             position_check: claims::Slot::new(),
             reach_answers: reachable::Slot::new(),
             follow_signals: RwLock::new(follow_suggestions::built_in()),

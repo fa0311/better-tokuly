@@ -26,7 +26,7 @@ export const mapLookQuery = (client: ClientSource<typeof feed.HappeningService>)
 
 /**
  * What of the layer is new to the viewer: it began after they last looked, and they have not opened
- * it since (`opened`). Their own things are not, and neither is a plan, which is about what comes.
+ * it since (`opened`). Their own things are not, and neither is a plan, which is about what comes, nor a song.
  * Until the server has said since when, nothing is. `before` is given back when nothing changed, so
  * that a pin that moves draws nothing again.
  */
@@ -42,7 +42,12 @@ export function unseenOf(
     shown
       .filter(
         ({ id, kind, user, startedAt }) =>
-          kind !== "plan" && user && user.id !== viewerId && startedAt > from && !opened.has(id),
+          kind !== "plan" &&
+          kind !== "music" &&
+          user &&
+          user.id !== viewerId &&
+          startedAt > from &&
+          !opened.has(id),
       )
       .map(({ id }) => id),
   );

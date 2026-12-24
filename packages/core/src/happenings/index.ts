@@ -47,10 +47,10 @@ export {
   type FlagSubject,
   type Flight,
   flightEnds,
-  gatheredRooms,
   HAPPENING_KINDS,
   type Happening,
   type HappeningKind,
+  joinedPairs,
   type LayerInput,
   type LayerState,
   mayTakeOff,
@@ -73,8 +73,11 @@ export {
   giftFlight,
   listedHappenings,
   merged,
+  musicHappenings,
+  openRooms,
   planHappenings,
   roomHappenings,
   type Standing,
+  type Venue,
 } from "./sources";
 export { mapLookQuery, unseenOf } from "./unseen";

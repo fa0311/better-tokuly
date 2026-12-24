@@ -3,8 +3,8 @@ import {
   BUBBLE_POINTS,
   type Drawn,
   drawnAt,
-  gatheredRooms,
   type Happening,
+  joinedPairs,
   layOut,
   type PinHost,
 } from "@tokuly/core/happenings";
@@ -63,7 +63,7 @@ interface Speech {
  */
 export class HappeningsCanvas {
   readonly element = document.createElement("canvas");
-  /** The lines to whom the viewer talks with, below: they stay while the voices on them run. */
+  /** The lines between those who talk, below: they stay while the voices on them run. */
   private readonly ropes = document.createElement("canvas");
   /** For browser tests and the console: what is really drawn, and what a frame costs. */
   readonly probe = { drawn: [] as readonly Drawn[], frames: 0, spentMs: 0, ropes: 0 };
@@ -498,7 +498,7 @@ export class HappeningsCanvas {
     this.stroke(face.x, face.y, size, 22, gradient, 5);
   }
 
-  /** From the viewer to everyone who is in a call or a room with them, with voices running along. */
+  /** Between those who are in one call or room, with voices running along. */
   private lines(hosts: Map<string, PinHost>, now: number, motion: number): void {
     const ropes = this.ropesBetween(hosts);
     const drawnFor = ropes
@@ -516,11 +516,11 @@ export class HappeningsCanvas {
   private ropesBetween(hosts: Map<string, PinHost>): [PinHost, PinHost][] {
     const { viewerId, shown, sosIds } = this.scene;
     const hostOf = (id: string) => [...hosts.values()].find((host) => host.memberIds.includes(id));
-    const mine = hostOf(viewerId);
-    if (!mine) return [];
-    return [...gatheredRooms(shown).values()].flat().flatMap((id) => {
-      const theirs = sosIds.has(id) ? undefined : hostOf(id);
-      return theirs && theirs !== mine ? [[mine, theirs] as [PinHost, PinHost]] : [];
+    return joinedPairs(shown, viewerId).flatMap((pair) => {
+      const [from, to] = pair.map((id) =>
+        id !== viewerId && sosIds.has(id) ? undefined : hostOf(id),
+      );
+      return from && to && from !== to ? [[from, to] as [PinHost, PinHost]] : [];
     });
   }
 

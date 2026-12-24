@@ -1,5 +1,5 @@
 import type { geo } from "@tokuly/api";
-import { type Drawn, gatheredRooms, type Happening, type PinHost } from "@tokuly/core/happenings";
+import { type Drawn, type Happening, joinedPairs, type PinHost } from "@tokuly/core/happenings";
 import { nameOf } from "#/components/identity";
 import type { Crowd } from "../crowds";
 
@@ -167,7 +167,7 @@ export function samePlaced(one: Placed, other: Placed): boolean {
   );
 }
 
-/** A line of the layer: whom it goes to, and its way. */
+/** A line of the layer: whom it joins, and its way. */
 export interface Line {
   id: string;
   spots: Spot[];
@@ -182,18 +182,18 @@ export function sameLine(one: Line, other: Line): boolean {
   return one.id === other.id && same(0) && same(-1);
 }
 
-/** One line between the viewer and somebody in a call or a room with them, bent like a thrown rope. */
+/** One line between two who are in one call or room, bent like a thrown rope. */
 export function gatheredLines(
   shown: readonly Happening[],
   hosts: readonly Host[],
   viewerId: string,
 ): Line[] {
   const hostOf = (id: string) => hosts.find((host) => host.memberIds.includes(id));
-  const mine = hostOf(viewerId);
-  if (!mine) return [];
-  return [...gatheredRooms(shown).values()].flat().flatMap((id) => {
-    const theirs = hostOf(id);
-    return theirs && theirs !== mine ? [{ id, spots: bent(mine.spot, theirs.spot) }] : [];
+  return joinedPairs(shown, viewerId).flatMap((pair) => {
+    const [from, to] = pair.map(hostOf);
+    return from && to && from !== to
+      ? [{ id: pair.join(" "), spots: bent(from.spot, to.spot) }]
+      : [];
   });
 }
 

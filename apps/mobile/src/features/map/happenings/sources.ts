@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { feed, plans } from "@tokuly/api";
+import { feed, plans, social } from "@tokuly/api";
 import { communityQueries } from "@tokuly/core/community";
+import { friendKeys, friendQueries } from "@tokuly/core/friends";
 import {
   type Area,
   applyFeedEvent,
@@ -12,6 +13,8 @@ import {
   happeningQueries,
   listedHappenings,
   merged,
+  musicHappenings,
+  openRooms,
   planHappenings,
   roomHappenings,
 } from "@tokuly/core/happenings";
@@ -31,15 +34,18 @@ import { useStoryTray } from "#/features/stories/data";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
 
-/** What nobody announces (a stream ended, a friend left the room) is asked for this often while the map is on screen. */
+/** What nobody announces: a stream ended, a friend left the room or plays a song. */
+const PULLED_KEYS = [liveKeys.friends, spacesKeys.friendsInRooms, friendKeys.playing];
+/** It is asked for this often while the map is on screen. */
 const ASK_EVERY_MS = 60_000;
 
 const happeningClient = () => api().service(feed.HappeningService);
+const friendClient = () => api().service(social.FriendService);
 
 export interface Sources {
   /** `undefined` until every feature has answered once (or failed to). */
   happenings: Happening[] | undefined;
-  viewerRooms: ReadonlySet<string>;
+  rooms: ReadonlySet<string>;
 }
 
 /**
@@ -67,7 +73,8 @@ export function useHappeningSources(
   const call = useLive((state) => (callId ? state.calls[callId] : undefined));
   const venueKind = useAudioSession((state) => state.active?.kind);
   const venueId = useAudioSession((state) => state.active?.id);
-  const inRooms = useFriendsInRooms(venueId !== undefined);
+  const inRooms = useFriendsInRooms();
+  const listening = useQuery(friendQueries.playing(friendClient));
 
   useEffect(() => {
     const client = realtime();
@@ -93,15 +100,13 @@ export function useHappeningSources(
     };
   }, [queryClient]);
 
-  // A stream that ended is no longer among the friends' streams, and who came into or left the
-  // viewer's room not among those in it; nothing says so to a map.
-  const inside = venueId !== undefined;
+  // A stream that ended is no longer among the friends' streams, and who left a room not among
+  // those in one; nor does anything say to a map what friends listen to.
   useEffect(() => {
     if (!watched) return;
-    const keys = [liveKeys.friends, ...(inside ? [spacesKeys.friendsInRooms] : [])];
-    const timer = setInterval(() => void reread(queryClient, keys), ASK_EVERY_MS);
+    const timer = setInterval(() => void reread(queryClient, PULLED_KEYS), ASK_EVERY_MS);
     return () => clearInterval(timer);
-  }, [queryClient, watched, inside]);
+  }, [queryClient, watched]);
 
   const answered =
     [newest, streams, stories, planned, events].every((query) => query.isFetched) &&
@@ -116,16 +121,14 @@ export function useHappeningSources(
         ? merged(
             callHappenings(call, viewerId),
             roomHappenings(inRooms.data ?? [], venue),
+            musicHappenings(listening.data ?? []),
             listedHappenings(newest.data ?? [], standing),
             listedHappenings(here.data ?? [], standing),
             planHappenings(planned.data?.pages[0]?.plans ?? [], zone),
             eventHappenings(events.data?.pages[0]?.items ?? []),
           )
         : undefined,
-      viewerRooms: new Set([
-        ...(call ? [`call:${call.id}`] : []),
-        ...(venue ? [`${venue.kind}:${venue.id}`] : []),
-      ]),
+      rooms: openRooms(call, inRooms.data ?? [], venue),
     };
   }, [
     answered,
@@ -134,6 +137,7 @@ export function useHappeningSources(
     stories.data,
     streams.data,
     inRooms.data,
+    listening.data,
     planned.data,
     events.data,
     zone,
