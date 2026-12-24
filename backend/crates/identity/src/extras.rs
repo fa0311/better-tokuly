@@ -490,7 +490,7 @@ pub struct Extras {
 }
 
 impl Extras {
-    /// Loads the プロフ帳 of `user_id`; `birthdate` is the account's (for the zodiac).
+    /// Loads the プロフ帳 of `user_id`; `birthdate` is the one shown (for the zodiac).
     pub async fn load(core: &Core, user_id: Uuid, birthdate: Option<NaiveDate>) -> AppResult<Self> {
         let row: Option<ExtrasRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {EXTRAS_COLUMNS} FROM profile_extras WHERE user_id = $1"
@@ -945,7 +945,7 @@ impl Identity {
             jobs::enqueue(&mut tx, CheckLinks, &LinkCheckJob { user_id }, EnqueueOptions::default()).await?;
         }
         tx.commit().await?;
-        let birthdate = crate::users::get(core, user_id).await?.birthdate;
+        let birthdate = crate::users::get(core, user_id).await?.birthdate_shown;
         self.own_extras(user_id, birthdate).await
     }
 

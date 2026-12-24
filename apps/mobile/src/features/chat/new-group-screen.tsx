@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import { Camera, Check } from "lucide-react-native";
 import { type ComponentRef, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, ScrollView, Text, type TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, type TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as v from "valibot";
 import { Button } from "#/components/button";
@@ -19,14 +19,14 @@ import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useFriends } from "#/features/friends/data";
 import { useAddMedia } from "#/features/media/add-media";
+import { usePictureUpload } from "#/features/media/picture-upload";
 import type { LocalMedia } from "#/features/media/posts";
 import { openTab } from "#/features/navigation/tabs-under";
-import { type Account, isActive } from "#/features/session/account";
+import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
-import { AVATAR_FRAME, fitToFrame } from "#/features/settings/profile-image";
+import { AVATAR_FRAME } from "#/features/settings/profile-image";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { uploadAndProcess } from "#/lib/upload";
 import { conversationClient, useCapabilities } from "./data";
 
 /** Which field a refusal belongs under. */
@@ -51,7 +51,6 @@ export function NewGroupScreen() {
   const [query, setQuery] = useState("");
   const [members, setMembers] = useState<common.UserSummary[]>([]);
   const [icon, setIcon] = useState<{ assetId: string; uri: string } | null>(null);
-  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<{ name?: string; members?: string }>({});
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
@@ -60,23 +59,16 @@ export function NewGroupScreen() {
     friend.user ? [friend.user] : [],
   );
 
-  // The picture is the account's that chose it: after a switch nothing is uploaded or shown.
+  const upload = usePictureUpload({
+    purpose: media.AssetPurpose.AVATAR,
+    namespace: "chat",
+    frame: AVATAR_FRAME,
+  });
   const choose = async (picture: LocalMedia, account: Account) => {
-    setUploading(true);
-    try {
-      const file = await fitToFrame(picture, AVATAR_FRAME);
-      if (!isActive(account)) return;
-      const asset = await uploadAndProcess(file, {
-        purpose: media.AssetPurpose.AVATAR,
-        api: account.api,
-      });
-      if (isActive(account)) setIcon({ assetId: asset.id, uri: file.uri });
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "chat" }));
-    } finally {
-      setUploading(false);
-    }
+    const sent = await upload.send(picture, account);
+    if (sent) setIcon({ assetId: sent.asset.id, uri: sent.uri });
   };
+  const shown = upload.sending ?? icon?.uri;
   const picker = useAddMedia({
     rules: { kinds: ["image"], max: 1, aspect: 1 },
     onAdd: ([picture], account) => void (picture && choose(picture, account)),
@@ -141,22 +133,21 @@ export function NewGroupScreen() {
               testID="group-icon"
               accessibilityRole="button"
               accessibilityLabel={t("group.chooseIcon")}
-              disabled={uploading}
+              disabled={upload.busy}
               onPress={picker.open}
-              className="size-20 items-center justify-center rounded-2xl border-2 border-dashed border-ink-faint bg-surface active:bg-surface-2"
+              className="size-20 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-ink-faint bg-surface active:bg-surface-2"
             >
-              {uploading ? (
-                <ActivityIndicator color={colors.brand} />
-              ) : icon ? (
+              {shown ? (
                 <Image
                   testID="group-icon-chosen"
-                  source={{ uri: icon.uri }}
+                  source={{ uri: shown }}
                   contentFit="cover"
                   style={{ width: 76, height: 76, borderRadius: 14 }}
                 />
               ) : (
                 <Camera size={26} color={colors["ink-soft"]} />
               )}
+              {upload.veil}
             </Pressable>
             <View className="min-w-0 flex-1">
               <TextField
@@ -233,7 +224,7 @@ export function NewGroupScreen() {
             testID="group-create"
             block
             loading={busy}
-            disabled={uploading}
+            disabled={upload.busy}
             onPress={() => void make()}
           >
             {t("group.create")}

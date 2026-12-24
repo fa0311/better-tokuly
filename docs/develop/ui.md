@@ -244,11 +244,15 @@ polish.
   (`#/components/ui/steady-text` on the web, `#/components/steady-text` in the app): it has the room of the longest
   it may become.
 - **The owner of an upload reads that it is being checked**, never an error or an endless spinner, and the same
-  words whether it waits or is withheld ([media](../domains/media.md#screening)). On both clients `UploadVeil`
-  lies over a picked picture until it can be used, and `BeingChecked` stands in for the owner's own picture that
-  `useOwnPicture` found withheld (`#/components/being-checked`, `#/lib/withheld`). In the app a post on its way
-  says so in its pill (`PostsPill`). A picture that can go to chosen people only says so on itself while the note is
-  for everyone (`NotForEveryone`), and the post button stays usable.
+  words whether it waits or is withheld ([media](../domains/media.md#screening)). On both clients:
+  - a form that takes a picture sends it with `usePictureUpload` (`#/components/picture-upload` on the web,
+    `#/features/media/picture-upload` in the app; `usePictureUploads` for several, on the web) and draws its
+    `veil` over the picture's box, an `UploadVeil`; the form is not saved while it is `busy`;
+  - a picture in use whose owner may be looking is an `OwnPicture`, a face or an icon an `OwnFace`, and on the
+    web a background an `OwnBackdrop` (`#/components/being-checked`): `BeingChecked` stands in its box while
+    the server withholds it. Where none of them fits, `useOwnPicture` (`#/lib/withheld`) tells;
+  - in the app a post on its way says so in its pill (`PostsPill`). A picture that can go to chosen people only says so on
+    itself while the note is for everyone (`NotForEveryone`), and the post button stays usable.
 - **Nothing starts by itself under the person's hands.** While someone writes a comment or has a sheet, a menu or
   a dialog open, the next video waits (`@tokuly/core/attention`: overlays say so by themselves, a composer with
   `useAttention`).
@@ -267,7 +271,8 @@ polish.
   are, also when the new view is shorter than the page was scrolled. A tab list in a header stuck to the top
   of the page brings the page back to the top of the new view.
 - A conversation opens at the first unread message, or at the newest one, and stays there while older
-  messages load above it.
+  messages load above it. In the app its list is `inverted`, the newest message first: the end it opens at is
+  where a list starts, so no scroll has to find it among rows whose heights are not known yet.
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route

@@ -8,6 +8,8 @@ export interface LightboxItem {
   attachment: media.Attachment;
   /** Line under the picture: who sent it and when, or the caption. */
   caption?: string;
+  /** The viewer sent it: a withheld picture says so. */
+  mine?: boolean;
   /** The message it belongs to, for "show in chat". */
   messageId?: string;
 }

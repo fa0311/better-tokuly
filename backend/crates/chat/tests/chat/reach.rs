@@ -8,8 +8,8 @@ use tokuly_proto::{
     chat::*,
     common::PersonReach,
     identity::{
-        Audience, GetProfileRequest, GetProfileResponse, SearchUsersRequest, SearchUsersResponse,
-        get_profile_request::By,
+        Audience, ChangeBirthdateRequest, ChangeBirthdateResponse, GetProfileRequest, GetProfileResponse,
+        SearchUsersRequest, SearchUsersResponse, get_profile_request::By,
     },
     social::{ListFriendsRequest, ListFriendsResponse},
 };
@@ -361,4 +361,36 @@ async fn nobody_signed_in_is_told_nothing() {
         ctx.app.call("tokuly.identity.v1.ProfileService/SearchUsers", None, &search).await.unwrap();
     assert!(found.results.iter().any(|hit| hit.user.id == person.id.to_string()));
     assert!(found.results.iter().all(|hit| hit.reach.is_unset()));
+}
+
+/// An adult's account that turns out to be a minor's: the message requests of unknown adults end as if declined,
+/// which they cannot tell; what was answered goes on.
+#[tokio::test]
+async fn requests_of_unknown_adults_end_when_a_minor_turns_out_to_be_one() {
+    let ctx = start().await;
+    let [user, asks, talks] =
+        futures::future::join_all(["user", "asks", "talks"].map(|n| ctx.app.user(n))).await.try_into().ok().unwrap();
+    ctx.open_to_everyone(&user).await;
+    let (asked, talked) = (ctx.direct(&asks, &user).await, ctx.direct(&talks, &user).await);
+    for (from, conversation) in [(&asks, &asked), (&talks, &talked)] {
+        ctx.text(from, &conversation.id, "こんにちは").await;
+    }
+    let accept = RespondToRequestRequest { conversation_id: talked.id.clone(), accept: true, ..Default::default() };
+    let _: serde_json::Value = ctx.call("Conversation", "RespondToRequest", &user, &accept).await.unwrap();
+    let before = ctx.conversation(&asks, &asked.id).await;
+    assert_eq!(ctx.list(&user, ConversationFilter::CONVERSATION_FILTER_REQUESTS).await.conversations.len(), 1);
+
+    let birthdate = (chrono::Utc::now().date_naive() - chrono::Months::new(12 * 15 + 1)).to_string();
+    let change = ChangeBirthdateRequest { birthdate, reason: "まちがえた".into(), ..Default::default() };
+    let _: ChangeBirthdateResponse =
+        ctx.app.call("tokuly.identity.v1.AccountService/ChangeBirthdate", Some(&user), &change).await.unwrap();
+    let told = ctx.app.events_by("identity.user.birthdate_given", user.id).await.pop().unwrap();
+    for _ in 0..2 {
+        ctx.chat.handle_event(&told).await.unwrap();
+    }
+
+    assert!(ctx.list(&user, ConversationFilter::CONVERSATION_FILTER_REQUESTS).await.conversations.is_empty());
+    let kept = ctx.list(&user, ConversationFilter::CONVERSATION_FILTER_INBOX).await;
+    assert_eq!(kept.conversations.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), [talked.id.as_str()]);
+    assert_eq!(ctx.conversation(&asks, &asked.id).await, before, "the one who asked sees no difference");
 }

@@ -120,6 +120,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListCases", Session, SignedIn),
         ("GetCase", Session, SignedIn),
         ("GetReportedProfile", Session, SignedIn),
+        ("GetCaseBirthdate", Session, SignedIn),
         ("ViewCaseUpload", Session, SignedIn),
         ("ListCaseReports", Session, SignedIn),
         ("AssignCase", Session, SignedIn),
@@ -709,6 +710,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("UpdateSettings", Write, SignedIn),
         // Decides once and for good which protections for minors apply.
         ("SetBirthdate", Session, SignedIn),
+        ("GetBirthdate", Session, SignedIn),
+        ("PreviewBirthdateChange", Session, SignedIn),
+        ("ChangeBirthdate", Session, SignedIn),
         ("ChangePassword", Session, SignedIn),
         ("ChangeEmail", Session, SignedIn),
         ("ListSessions", Session, SignedIn),

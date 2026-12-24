@@ -4,6 +4,7 @@ import { waveformBars } from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { CircleAlert, Download, FileText, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { OwnPicture } from "#/components/being-checked";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
@@ -36,8 +37,11 @@ export function VisualTile({
   className,
   onOpen,
   label,
+  mine = false,
 }: {
   attachment: media.Attachment;
+  /** The viewer sent it: a withheld picture says so. */
+  mine?: boolean;
   pixels: number;
   className?: string;
   onOpen?(): void;
@@ -67,13 +71,14 @@ export function VisualTile({
       style={picture?.dominantColor ? { background: picture.dominantColor } : undefined}
     >
       {source ? (
-        <img
+        <OwnPicture
+          image={picture}
+          mine={mine}
           src={source}
           alt=""
           className="size-full object-cover"
           loading="lazy"
           decoding="async"
-          draggable={false}
         />
       ) : localVideo ? (
         // A video that is still on its way up: its first frame stands in for the poster.

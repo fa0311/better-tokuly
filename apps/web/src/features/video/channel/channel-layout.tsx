@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { common, isNotFound, type video } from "@tokuly/api";
 import { Clapperboard, Pencil } from "lucide-react";
+import { ABOVE_FACE, OwnBackdrop, OwnFace } from "#/components/being-checked";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
 import {
   ProfileActionLink,
@@ -16,6 +17,7 @@ import {
 } from "#/components/profile";
 import { EmptyState } from "#/components/ui/page";
 import { useSubjectMenu } from "#/features/engagement";
+import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, videoKeys } from "../api";
 import { formatCount } from "../format";
@@ -75,9 +77,19 @@ export function ChannelLayout({ handle }: { handle: string }) {
         color: channel.banner?.url
           ? channel.banner.dominantColor
           : `linear-gradient(120deg, ${summary.icon?.dominantColor || "var(--brand)"}, var(--pink))`,
+        over: <OwnBackdrop image={channel.banner} mine={isOwner} checkedClassName={ABOVE_FACE} />,
       }}
       // Own layout, not UserRow or UserByline: the channel page's own heading: the face over the banner, the name as the title.
-      face={<UserFace channel={summary} link={false} size="xl" outlined />}
+      face={
+        <OwnFace
+          image={summary.icon}
+          mine={isOwner}
+          url={pictureUrl(summary.icon, 96)}
+          checkedClassName="rounded-[1.6rem]"
+        >
+          <UserFace channel={summary} link={false} size="xl" outlined />
+        </OwnFace>
+      }
       name={
         <span data-testid="channel-name">
           <UserName channel={summary} link={false} />

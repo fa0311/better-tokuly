@@ -15,7 +15,7 @@ use crate::{Admin, staff::Staff};
 macro_rules! action_columns {
     () => {
         "id, kind, moderator_id, target_user_id, target_hidden, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, created_at, \
-         CASE WHEN kind IN (2, 3, 4, 5, 7) AND target_user_id IS NOT NULL \
+         CASE WHEN kind IN (2, 3, 4, 5, 8) AND target_user_id IS NOT NULL \
               THEN created_at + make_interval(days => appeal_days) END AS appeal_until, undone_at, \
          (SELECT p.id FROM moderation_appeals p WHERE p.action_id = moderation_actions.id) AS appeal_id, \
          COALESCE((SELECT CASE WHEN p.answered_at IS NOT NULL THEN 3 WHEN p.taken_at IS NOT NULL THEN 2 ELSE 1 END \

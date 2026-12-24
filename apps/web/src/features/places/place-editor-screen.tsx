@@ -25,6 +25,7 @@ import {
 import { Crosshair, ImagePlus, LocateFixed, SmilePlus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -47,7 +48,6 @@ import {
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { currentPosition, DEFAULT_CENTER, type LatLng, placeClient, placeKeys } from "./api";
@@ -125,7 +125,10 @@ function PlaceEditor({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [form, setForm] = useState(initial);
-  const [uploading, setUploading] = useState(false);
+  const picture = usePictureUpload({
+    purpose: media.AssetPurpose.PLACE_PHOTO,
+    namespace: "places",
+  });
   const photo = useAddMedia({
     rules: PHOTO,
     onAdd: ([file]) => void pickPhoto(file),
@@ -169,16 +172,10 @@ function PlaceEditor({
 
   const pickPhoto = async (file: File | undefined) => {
     if (!file) return;
-    setUploading(true);
-    try {
-      const asset = await uploadAndProcess(file, { purpose: media.AssetPurpose.PLACE_PHOTO });
-      set({ photoAssetId: asset.id, photoUrl: URL.createObjectURL(file) });
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "places" }));
-    } finally {
-      setUploading(false);
-    }
+    const sent = await picture.send(file);
+    if (sent) set({ photoAssetId: sent.asset.id, photoUrl: sent.url });
   };
+  const photoUrl = picture.sending ?? form.photoUrl;
 
   return (
     <Page title={title} back={placeId ? `/places/${placeId}` : "/places"} wide>
@@ -356,12 +353,11 @@ function PlaceEditor({
           <div>
             <p className="px-1 text-sm font-bold text-ink-soft">{t("editor.photo")}</p>
             <div className="mt-1.5 flex items-center gap-3">
-              {form.photoUrl ? (
-                <img
-                  src={form.photoUrl}
-                  alt=""
-                  className="sticker-sm size-20 rounded-2xl object-cover"
-                />
+              {photoUrl ? (
+                <span className="sticker-sm relative size-20 overflow-hidden rounded-2xl">
+                  <img src={photoUrl} alt="" className="size-full object-cover" />
+                  {picture.veil}
+                </span>
               ) : (
                 <span className="grid size-20 place-items-center rounded-2xl border-2 border-dashed border-line text-ink-faint">
                   <ImagePlus className="size-6" />
@@ -369,10 +365,10 @@ function PlaceEditor({
               )}
               <div className="flex flex-col items-start gap-1">
                 {photo.node}
-                <Button variant="secondary" size="sm" loading={uploading} onClick={photo.open}>
-                  {form.photoUrl ? t("editor.photoChange") : t("editor.photoAdd")}
+                <Button variant="secondary" size="sm" loading={picture.busy} onClick={photo.open}>
+                  {photoUrl ? t("editor.photoChange") : t("editor.photoAdd")}
                 </Button>
-                {form.photoUrl && (
+                {photoUrl && !picture.busy && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -391,7 +387,7 @@ function PlaceEditor({
             size="lg"
             block
             loading={save.isPending}
-            disabled={!placeFormValid(form) || uploading}
+            disabled={!placeFormValid(form) || picture.busy}
           >
             {placeId ? t("editor.save") : t("editor.create")}
           </Button>

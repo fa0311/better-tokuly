@@ -107,7 +107,7 @@ impl Quest {
                 }
             }
         }
-        let birthdate: Option<NaiveDate> = sqlx::query_scalar("SELECT birthdate FROM users WHERE id = $1")
+        let birthdate: Option<NaiveDate> = sqlx::query_scalar("SELECT birthdate_shown FROM users WHERE id = $1")
             .bind(user)
             .fetch_optional(&self.core.db)
             .await?

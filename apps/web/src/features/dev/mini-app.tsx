@@ -130,7 +130,8 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
   const state = review?.state ?? dev.MiniAppReviewState.DRAFT;
   const live = review?.live;
   const liveOrigin = live ? new URL(live.launchUrl).origin : "";
-  const ready = draft.name.trim().length > 0 && draft.launchUrl.trim().length > 0;
+  const [uploading, setUploading] = useState(false);
+  const ready = !uploading && draft.name.trim().length > 0 && draft.launchUrl.trim().length > 0;
   const toggle = (scope: string) =>
     set(
       "scopes",
@@ -200,6 +201,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
           purpose={media.AssetPurpose.CHANNEL_ICON}
           value={draft.iconAssetId}
           onChange={(assetId) => set("iconAssetId", assetId)}
+          onBusy={setUploading}
         />
         <TextField
           label={t("miniApp.name")}

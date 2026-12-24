@@ -11,6 +11,7 @@ import { signOut } from "#/features/session/session";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { BirthdateChange } from "./birthdate-screen";
 import { DeletionScheduled } from "./deletion";
 
 /**
@@ -44,7 +45,27 @@ export function TooYoungGate({ children }: { children: ReactNode }) {
 function TooYoung({ me }: { me: identity.Me }) {
   const { t } = useTranslation("settings");
   const [leaving, setLeaving] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
 
+  // The one page of the settings such an account reaches: whoever mistyped the date asks for another.
+  if (correcting) {
+    return (
+      <SafeAreaView edges={["top"]} className="flex-1 bg-bg">
+        <Page testID="too-young-birthdate">
+          <Text className="pt-4 text-2xl font-black text-ink">{t("birthdate.change.title")}</Text>
+          <BirthdateChange />
+          <Button
+            testID="too-young-back"
+            variant="ghost"
+            block
+            onPress={() => setCorrecting(false)}
+          >
+            {t("tooYoung.back")}
+          </Button>
+        </Page>
+      </SafeAreaView>
+    );
+  }
   return (
     // No header above it: the gate stands in for the whole stack.
     <SafeAreaView edges={["top"]} className="flex-1 bg-bg">
@@ -54,7 +75,14 @@ function TooYoung({ me }: { me: identity.Me }) {
         </Text>
         <Text className="text-2xl font-black text-ink">{t("tooYoung.title")}</Text>
         <Text className="text-sm leading-relaxed text-ink-soft">{t("tooYoung.lead")}</Text>
-        <Text className="text-xs text-ink-soft">{t("tooYoung.birthdate")}</Text>
+        <Button
+          testID="too-young-correct"
+          variant="secondary"
+          block
+          onPress={() => setCorrecting(true)}
+        >
+          {t("tooYoung.correct")}
+        </Button>
         {me.deletionScheduledAt ? <DeletionScheduled me={me} /> : <Deletion me={me} />}
         <Button
           testID="too-young-sign-out"

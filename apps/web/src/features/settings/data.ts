@@ -1,6 +1,7 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { create, identity, social } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
+import { birthdateKey } from "@tokuly/core/session";
 import {
   type SettingsChange,
   type SettingsGroup,
@@ -21,6 +22,7 @@ export const friendClient = () => api().service(social.FriendService);
 /** Query keys of everything the settings screens read. */
 export const keys = {
   settings: ["identity", "settings"] as const,
+  birthdate: birthdateKey,
   sessions: ["identity", "sessions"] as const,
   passkeys: ["identity", "passkeys"] as const,
   securityEvents: ["identity", "security-events"] as const,
@@ -33,6 +35,7 @@ export const keys = {
 /** Everything cached here that belongs to the signed-in account alone (the profile is public). */
 export const PRIVATE_KEYS = [
   keys.settings,
+  keys.birthdate,
   keys.sessions,
   keys.passkeys,
   keys.securityEvents,

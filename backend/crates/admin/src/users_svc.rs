@@ -211,17 +211,12 @@ impl UserAdminService for Admin {
             // counts against the same limit.
             self.limit_sanctions(&staff).await?;
             let mut tx = self.core.db.begin().await?;
-            let stored = self.identity.correct_birthdate_on(&mut tx, target.id, birthdate).await?;
-            if stored.previous != Some(birthdate) {
-                // Both dates, so that a wrong correction can be put back; they
-                // go when the account is erased (`Admin::forget_user`).
-                Audit::by(&staff, "user.birthdate_changed")
-                    .user(target.id)
-                    .reason(note)
-                    .before(serde_json::json!({ "birthdate": stored.previous.map(|d| d.to_string()) }))
-                    .after(serde_json::json!({ "birthdate": birthdate.to_string() }))
-                    .record(&mut *tx)
-                    .await?;
+            let stored =
+                self.identity.correct_birthdate_on(&mut tx, target.id, birthdate, Some(staff.id), &note).await?;
+            if stored.replaced {
+                // The dates are in identity's record, for a case about the
+                // person (`Admin::case_birthdate`), and not in the log.
+                Audit::by(&staff, "user.birthdate_changed").user(target.id).reason(note).record(&mut *tx).await?;
                 outbound::notify(&mut *tx, &notices::birthdate_corrected(target.id)).await?;
             }
             tx.commit().await?;

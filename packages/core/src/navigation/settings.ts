@@ -166,6 +166,17 @@ const PAGES = {
       ],
     },
   },
+  birthdate: {
+    group: "account",
+    icon: "UserRound",
+    tint: "sky",
+    label: "settings:birthdate.change.title",
+    hint: "settings:birthdate.change.linkHint",
+    keywords: {
+      ja: ["生年月日", "誕生日を変える", "生年月日を直す", "年齢"],
+      en: ["date of birth", "birthdate", "change birthday", "age"],
+    },
+  },
   "security-log": {
     group: "account",
     icon: "ScrollText",

@@ -5,12 +5,14 @@ import { parseStampWords } from "@tokuly/core/stamps/rules";
 import { ImagePlus } from "lucide-react";
 import { type DragEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { CutoutEditor, type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { uploadAndProcess } from "#/lib/upload";
+import { useUploadState } from "#/lib/upload-stage";
 import { useTranslation } from "#/lib/use-translation";
 import { libraryClient } from "../api";
 import { EMPTY_META, StampMetaFields } from "../stamp-meta";
@@ -46,7 +48,8 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
   const [step, setStep] = useState<Step>("pick");
   const [file, setFile] = useState<File | null>(null);
   const [cutout, setCutout] = useState<Blob | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sending = useUploadState();
   const preview = useObjectUrl(cutout);
 
   // Every opening starts from scratch.
@@ -57,7 +60,7 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
       setStep("pick");
       setFile(null);
       setCutout(null);
-      setProgress(null);
+      setBusy(false);
     }
   }
 
@@ -78,14 +81,13 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
     defaultValues: EMPTY_META,
     onSubmit: async ({ value }) => {
       if (!cutout) return;
-      setProgress(0);
+      setBusy(true);
       try {
         const extension = cutout.type === "image/webp" ? "webp" : "png";
         const upload = new File([cutout], `stamp.${extension}`, { type: cutout.type });
-        // The upload is most of the wait; processing the small image takes a moment more.
         const asset = await uploadAndProcess(upload, {
           purpose: media.AssetPurpose.STAMP,
-          onProgress: (fraction) => setProgress(fraction * 0.9),
+          ...sending.begin(),
         });
         await onSubmit({
           assetId: asset.id,
@@ -98,12 +100,11 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
         const message = refuseFields(form, error, STAMP_META_FIELDS, "stamps");
         if (message) toast.error(message);
       } finally {
-        setProgress(null);
+        setBusy(false);
       }
     },
   });
 
-  const busy = progress !== null;
   return (
     <Dialog
       open={open}
@@ -135,7 +136,7 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
         <form.AppForm>
           <form.Form className="flex flex-col gap-4">
             <div
-              className="sticker mx-auto grid size-40 place-items-center rounded-[1.75rem] bg-surface"
+              className="sticker relative mx-auto grid size-40 place-items-center overflow-hidden rounded-[1.75rem] bg-surface"
               style={{
                 backgroundImage:
                   "repeating-conic-gradient(var(--surface-3) 0% 25%, transparent 0% 50%)",
@@ -150,22 +151,9 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
                   data-testid="cutout-preview"
                 />
               )}
+              {busy && <UploadVeil {...sending.state} />}
             </div>
             <StampMetaFields form={form} />
-            {busy && (
-              <div
-                role="progressbar"
-                aria-valuenow={Math.round((progress ?? 0) * 100)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-2"
-              >
-                <div
-                  className="h-full bg-lime transition-[width] duration-200"
-                  style={{ width: `${Math.max(6, Math.round((progress ?? 0) * 100))}%` }}
-                />
-              </div>
-            )}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setStep("edit")} disabled={busy}>
                 {t("common:actions.back")}

@@ -16,8 +16,9 @@ import { Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
-import { UserFace, UserName } from "#/components/identity";
+import { UserName } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
@@ -29,6 +30,7 @@ import { listQuery } from "#/features/shorts/data";
 import { ShortTile, watch } from "#/features/shorts/grid";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
+import { useOwnPicture } from "#/lib/withheld";
 import { useChannelPage, useChannelPlaylists, useChannelVideos } from "./data";
 import { PlaylistRow } from "./playlist-row";
 import { SubscribeButton } from "./subscribe-button";
@@ -75,6 +77,8 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
   const page = useChannelPage(handle);
   const channel = page.data?.channel;
   const summary = channel?.summary;
+  const isOwner = channel?.viewer?.isOwner ?? false;
+  const ownBanner = useOwnPicture(channel?.banner, isOwner);
   const [tab, setTab] = useState<Tab>(TABS.find((key) => key === initial) ?? "videos");
   const [sort, setSort] = useState<video.ChannelVideoSort>(ChannelVideoSort.NEWEST);
   const videos = useChannelVideos(handle, tab === "videos" ? summary?.id : undefined, sort);
@@ -138,7 +142,6 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
             ? playlists
             : null;
   const banner = pictureUrl(channel.banner, width);
-  const isOwner = channel.viewer?.isOwner ?? false;
 
   return (
     <View className="flex-1 bg-bg" testID="channel-screen">
@@ -162,10 +165,12 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
             <ProfileHeader
               banner={{
                 url: banner,
+                onError: ownBanner.onError,
+                over: ownBanner.withheld && <BeingChecked />,
                 color: channel.banner?.dominantColor || summary.icon?.dominantColor,
               }}
               // The channel's own page: its face and name are not links to it.
-              face={<UserFace link={false} channel={summary} size="xl" outlined />}
+              face={<OwnFace mine={isOwner} link={false} channel={summary} size="xl" outlined />}
               name={<UserName testID="channel-name" link={false} channel={summary} size="xl" />}
               handle={<ProfileHandle text={`@${summary.handle}`} />}
               counts={

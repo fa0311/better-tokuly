@@ -1,14 +1,7 @@
 import { type common, media, type notes } from "@tokuly/api";
 import { ChevronLeft, ChevronRight, Play, Volume2, VolumeX, X } from "lucide-react";
-import {
-  type ImgHTMLAttributes,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { BeingChecked } from "#/components/being-checked";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { BeingChecked, OwnPicture } from "#/components/being-checked";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { useAutoplay } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
@@ -128,7 +121,7 @@ export function ImageGrid({
               )}
               style={{ background: attachment.image?.dominantColor || undefined }}
             >
-              <OwnedPicture
+              <OwnPicture
                 image={attachment.image}
                 mine={mine}
                 src={pictureUrl(attachment.image, images.length === 1 ? 640 : 320)}
@@ -162,22 +155,6 @@ export function ImageGrid({
       )}
     </>
   );
-}
-
-/** An `<img>` of the note, or in its place that it is being checked, where the viewer posted it. */
-function OwnedPicture({
-  image,
-  mine,
-  checkedClassName,
-  ...props
-}: ImgHTMLAttributes<HTMLImageElement> & {
-  image: common.Image | undefined;
-  mine: boolean;
-  checkedClassName?: string;
-}) {
-  const { withheld, onError } = useOwnPicture(image, mine);
-  if (withheld) return <BeingChecked className={checkedClassName} />;
-  return <img draggable={false} onError={onError} {...props} alt={props.alt} />;
 }
 
 /** Pictures full screen: swipe or use the arrows to move between them, Escape or the cross to leave. */
@@ -249,7 +226,7 @@ export function ImageViewer({
             className="relative grid size-full shrink-0 snap-center place-items-center p-2"
             onClick={(event) => event.target === event.currentTarget && onClose()}
           >
-            <OwnedPicture
+            <OwnPicture
               image={image}
               mine={mine}
               checkedClassName="bg-transparent text-white/80"

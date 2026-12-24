@@ -12,6 +12,7 @@ import {
 import { Bell, CheckCheck, Clock, DoorOpen, Settings, ShieldAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { ABOVE_FACE, OwnBackdrop, OwnFace } from "#/components/being-checked";
 import { ProfileCount, ProfileCounts, ProfileLayout } from "#/components/profile";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
@@ -53,12 +54,30 @@ export function CommunityProfile({
   const { t } = useTranslation(NS);
   const membership = useMembership(c);
   const category = categoryOf(c.category);
+  // Whoever could have chosen its pictures: only the one who did is told.
+  const staff = isStaff(c);
+  const banner = imageUrl(c.banner, 1280) ?? undefined;
   return (
     <ProfileLayout
       testId="community-page"
       wide
-      banner={{ url: imageUrl(c.banner, 1280) ?? undefined, color: "var(--brand-soft)" }}
-      face={<CommunityIcon community={c} size="xl" />}
+      banner={{
+        url: banner,
+        color: "var(--brand-soft)",
+        over: (
+          <OwnBackdrop image={c.banner} mine={staff} url={banner} checkedClassName={ABOVE_FACE} />
+        ),
+      }}
+      face={
+        <OwnFace
+          image={c.icon}
+          mine={staff}
+          url={imageUrl(c.icon, 112) ?? undefined}
+          checkedClassName="rounded-[2rem]"
+        >
+          <CommunityIcon community={c} size="xl" />
+        </OwnFace>
+      }
       name={<EmojiText text={c.name} />}
       handle={<span className="truncate">+{c.handle}</span>}
       facts={

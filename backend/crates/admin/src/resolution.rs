@@ -25,9 +25,9 @@ use crate::{
 };
 
 use ModerationActionKind::{
-    MODERATION_ACTION_KIND_BAN as BAN, MODERATION_ACTION_KIND_DISMISS as DISMISS,
-    MODERATION_ACTION_KIND_REMOVE_CONTENT as REMOVE_CONTENT, MODERATION_ACTION_KIND_SUSPEND as SUSPEND,
-    MODERATION_ACTION_KIND_WARN as WARN,
+    MODERATION_ACTION_KIND_BAN as BAN, MODERATION_ACTION_KIND_CHANGE_BIRTHDATE as CHANGE_BIRTHDATE,
+    MODERATION_ACTION_KIND_DISMISS as DISMISS, MODERATION_ACTION_KIND_REMOVE_CONTENT as REMOVE_CONTENT,
+    MODERATION_ACTION_KIND_SUSPEND as SUSPEND, MODERATION_ACTION_KIND_WARN as WARN,
 };
 
 /// A moderator's decision on a case, validated.
@@ -36,7 +36,7 @@ pub(crate) struct Resolution {
     pub action: ModerationActionKind,
     /// Whether the content is taken down (always true for REMOVE_CONTENT).
     pub remove_content: bool,
-    /// Shown to the owner; empty only for dismissals.
+    /// Shown to the owner; may be empty for a dismissal and a birthdate.
     pub reason: String,
     /// Internal.
     pub note: String,
@@ -53,12 +53,22 @@ impl Resolution {
         note: &str,
         suspension_seconds: i64,
     ) -> AppResult<Self> {
-        let action =
-            action.as_known().filter(|a| matches!(a, DISMISS | REMOVE_CONTENT | WARN | SUSPEND | BAN)).ok_or_else(
-                || AppError::invalid("ACTION_INVALID", "action must be DISMISS, REMOVE_CONTENT, WARN, SUSPEND or BAN"),
-            )?;
-        ensure!(!(action == DISMISS && remove_content), invalid, "ACTION_INVALID", "a dismissal cannot remove content");
-        let reason = reason_text(reason, action != DISMISS)?;
+        let action = action
+            .as_known()
+            .filter(|a| matches!(a, DISMISS | REMOVE_CONTENT | WARN | SUSPEND | BAN | CHANGE_BIRTHDATE))
+            .ok_or_else(|| {
+                AppError::invalid(
+                    "ACTION_INVALID",
+                    "action must be DISMISS, REMOVE_CONTENT, WARN, SUSPEND, BAN or CHANGE_BIRTHDATE",
+                )
+            })?;
+        ensure!(
+            !(matches!(action, DISMISS | CHANGE_BIRTHDATE) && remove_content),
+            invalid,
+            "ACTION_INVALID",
+            "this action cannot remove content"
+        );
+        let reason = reason_text(reason, !matches!(action, DISMISS | CHANGE_BIRTHDATE))?;
         let note = note_text(note)?;
         let suspension = if action == SUSPEND {
             Some(suspension_duration(suspension_seconds)?)
@@ -95,6 +105,14 @@ pub(crate) struct Takedown {
     pub action: ActionRow,
     /// The open case the takedown resolved, if there was one.
     pub resolved_case: Option<CaseRow>,
+}
+
+/// What follows once a resolution has committed.
+struct Afterwards {
+    /// The owner was suspended ([`Admin::after_suspension`]).
+    suspended: Option<(AccountChanged, ActionRow)>,
+    /// A change of a birthdate was decided (`Identity::account_changed`).
+    birthdate: Option<AccountChanged>,
 }
 
 /// The content a takedown removes.
@@ -149,18 +167,20 @@ impl Admin {
             self.limit_sanctions(staff).await?;
         }
         let mut tx = self.core.db.begin().await?;
-        let (resolved, suspended) = self.resolve_on(&mut tx, staff, case_id, resolution, owner.as_ref()).await?;
+        let (resolved, afterwards) = self.resolve_on(&mut tx, staff, case_id, resolution, owner.as_ref()).await?;
         tx.commit().await?;
 
-        if let (Some((changed, action)), Some(owner)) = (suspended, &owner) {
+        if let Some(changed) = afterwards.birthdate {
+            self.identity.account_changed(changed).await;
+        }
+        if let (Some((changed, action)), Some(owner)) = (afterwards.suspended, &owner) {
             self.after_suspension(owner, changed, &action).await;
         }
         Ok(resolved)
     }
 
-    /// Resolves a case inside the caller's transaction. Once the owner was
-    /// suspended, the second part is what follows after the commit
-    /// ([`Self::after_suspension`]).
+    /// Resolves a case inside the caller's transaction. The second part is
+    /// what follows after the commit.
     async fn resolve_on(
         &self,
         tx: &mut PgConnection,
@@ -168,7 +188,7 @@ impl Admin {
         case_id: Uuid,
         resolution: &Resolution,
         owner: Option<&Target>,
-    ) -> AppResult<(Resolved, Option<(AccountChanged, ActionRow)>)> {
+    ) -> AppResult<(Resolved, Afterwards)> {
         let case = self.lock_case(&mut *tx, case_id).await?;
         // Re-checked under the lock: another moderator may have been faster.
         ensure!(case.is_open(), precondition, "CASE_ALREADY_RESOLVED", "this case has already been resolved");
@@ -197,8 +217,12 @@ impl Admin {
                     .texts("", &resolution.note);
                 actions.push(dismissal.insert(&mut *tx).await?);
             }
+            (CHANGE_BIRTHDATE, _) => {
+                actions.push(Self::birthdate_action(staff, &case, resolution).insert(&mut *tx).await?);
+            }
             _ => {}
         }
+        let birthdate = self.decide_birthdate(&mut *tx, staff, &case, resolution).await?;
         if resolution.remove_content {
             let removal = Removal {
                 subject_type: case.subject_type,
@@ -244,7 +268,7 @@ impl Admin {
             }))
             .record(&mut *tx)
             .await?;
-        Ok((Resolved { case: resolved, actions, answered }, suspended))
+        Ok((Resolved { case: resolved, actions, answered }, Afterwards { suspended, birthdate }))
     }
 
     /// Takes content down by reference. An open case about the same subject
@@ -265,6 +289,12 @@ impl Admin {
             invalid,
             "ACTION_NOT_APPLICABLE",
             "an account cannot be removed as content; suspend or ban it instead"
+        );
+        ensure!(
+            subject_type != SubjectType::SUBJECT_TYPE_BIRTHDATE_REQUEST,
+            invalid,
+            "ACTION_NOT_APPLICABLE",
+            "a change of a birthdate is decided in its case"
         );
         let subject = self.locate_subject(staff, subject_type, reference).await?;
 
@@ -344,6 +374,7 @@ impl Admin {
             "ACTION_NOT_APPLICABLE",
             "an account cannot be removed as content; suspend or ban it instead"
         );
+        self.check_birthdate_resolution(staff, case, resolution).await?;
         // Whatever else is decided about a known picture, only finding that it
         // is none gives it back.
         ensure!(
@@ -529,6 +560,7 @@ pub(crate) fn action_name(action: ModerationActionKind) -> &'static str {
         WARN => "warn",
         SUSPEND => "suspend",
         BAN => "ban",
+        CHANGE_BIRTHDATE => "change_birthdate",
         ModerationActionKind::MODERATION_ACTION_KIND_UNSUSPEND => "unsuspend",
         ModerationActionKind::MODERATION_ACTION_KIND_HOLD => "hold",
         ModerationActionKind::MODERATION_ACTION_KIND_UNSPECIFIED => "unspecified",

@@ -8,6 +8,7 @@ import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/captions.css";
 import "yet-another-react-lightbox/plugins/counter.css";
+import { OwnBackdrop } from "#/components/being-checked";
 import { attachVideo, useVideoSource } from "#/lib/hls";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
@@ -124,6 +125,20 @@ export function LightboxView({
       // The arrows on wide screens only: on a phone, a swipe.
       className="[&_.yarl\_\_navigation\_next]:hidden [&_.yarl\_\_navigation\_prev]:hidden md:[&_.yarl\_\_navigation\_next]:block md:[&_.yarl\_\_navigation\_prev]:block"
       render={{
+        // Drawn after the slide, so that it covers the mark of a picture that did not load.
+        slideFooter: ({ slide }) => {
+          const entry = items[slides.indexOf(slide as SlideImage)];
+          return (
+            entry && (
+              <OwnBackdrop
+                image={pictureOf(entry.attachment)}
+                mine={entry.mine ?? false}
+                url={(slide as SlideImage).src || undefined}
+                checkedClassName="bg-black text-white/80"
+              />
+            )
+          );
+        },
         // A double tap, a pinch or the wheel zooms: the toolbar keeps to saving and closing.
         buttonZoom: () => null,
         iconPrev: () => (

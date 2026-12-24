@@ -235,7 +235,7 @@ async fn a_minor_giving_the_birthdate_gets_the_defaults_for_minors_then() {
 
     let again = set_birthdate(&app, &old, "2000-01-01").await.unwrap_err();
     assert_eq!((again.code.as_str(), again.reason.as_str()), ("failed_precondition", "BIRTHDATE_ALREADY_SET"));
-    assert_eq!(me_birthdate(&app, &old).await, birthdate.to_string(), "it cannot be changed");
+    assert_eq!(me_birthdate(&app, &old).await, birthdate.to_string(), "a first answer is given once");
 }
 
 /// The defaults for minors only narrow: what the account already keeps
@@ -406,7 +406,7 @@ async fn a_corrected_birthdate_holds_the_account_and_lets_it_go_again() {
     let user = sign_up(&app, born(15)).await;
     let correct = async |birthdate: NaiveDate| {
         let mut tx = app.core.db.begin().await.unwrap();
-        let stored = app.identity.correct_birthdate_on(&mut tx, user.id, birthdate).await.unwrap();
+        let stored = app.identity.correct_birthdate_on(&mut tx, user.id, birthdate, None, "").await.unwrap();
         tx.commit().await.unwrap();
         app.identity.account_changed(stored.changed).await;
     };
@@ -438,7 +438,7 @@ async fn an_answer_given_while_too_young_stays_void_after_a_correction() {
     let answers = async || app.identity.answers_of(&[user.id]).await.unwrap()[&user.id];
     let correct = async |birthdate: NaiveDate, commit: bool| {
         let mut tx = app.core.db.begin().await.unwrap();
-        let stored = app.identity.correct_birthdate_on(&mut tx, user.id, birthdate).await.unwrap();
+        let stored = app.identity.correct_birthdate_on(&mut tx, user.id, birthdate, None, "").await.unwrap();
         if commit {
             tx.commit().await.unwrap();
             app.identity.account_changed(stored.changed).await;

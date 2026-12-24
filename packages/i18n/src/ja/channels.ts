@@ -49,7 +49,6 @@ export default {
     bannerPick: "画像をえらぶ",
     bannerChange: "画像を変える",
     bannerRemove: "画像をはずす",
-    uploading: "アップロード中…",
     cancel: "キャンセル",
     create: "つくる",
     save: "保存",

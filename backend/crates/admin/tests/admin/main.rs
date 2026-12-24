@@ -4,6 +4,7 @@ mod access_blocks;
 mod announcements;
 mod appeals;
 mod appeals_alone;
+mod birthdate;
 mod client_errors;
 mod common;
 mod concurrency;

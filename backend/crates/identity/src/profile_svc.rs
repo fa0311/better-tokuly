@@ -102,7 +102,7 @@ impl Identity {
         }
         // The プロフ帳, by what the viewer is to the owner (blocks never get
         // here: such a viewer cannot see the profile at all).
-        let book = extras::Extras::load(&self.core, user.id, user.birthdate).await?;
+        let book = extras::Extras::load(&self.core, user.id, user.birthdate_shown).await?;
         let as_viewer = match profile.relationship.as_known() {
             Some(Relationship::RELATIONSHIP_SELF) => extras::Viewer::Owner,
             _ => self.audience_viewer(viewer, user.id, &book.card_circles(), profile.relationship.as_known()).await?,
@@ -113,9 +113,9 @@ impl Identity {
             extras::Viewer::Audience(tie) if tie.tier == extras::Tier::Friend => birthdays::Closeness::Friend,
             _ => birthdays::Closeness::Other,
         };
-        if let Some(birthdate) = user.birthdate
+        if let (Some(birthdate), Some(limits_by)) = (user.birthdate_shown, user.birthdate)
             && let Some(shared) =
-                birthdays::share(user.id, birthdate, &settings::privacy_from_json(&user.privacy), closeness)
+                birthdays::share(user.id, birthdate, limits_by, &settings::privacy_from_json(&user.privacy), closeness)
         {
             profile.birthday = BirthdayView {
                 month: shared.month as i32,
@@ -187,7 +187,7 @@ impl Identity {
     pub async fn extras_for_moderation(&self, user_id: Uuid) -> AppResult<ProfileExtras> {
         let user = users::get(&self.core, user_id).await?;
         ensure!(user.deleted_at.is_none(), not_found, "USER_NOT_FOUND", "user not found");
-        Ok(extras::Extras::load(&self.core, user.id, user.birthdate).await?.view(&extras::Viewer::Moderator))
+        Ok(extras::Extras::load(&self.core, user.id, user.birthdate_shown).await?.view(&extras::Viewer::Moderator))
     }
 
     /// Relationship and mutual-friend count of `viewer` to each of

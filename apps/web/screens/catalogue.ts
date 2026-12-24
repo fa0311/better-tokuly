@@ -489,6 +489,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/settings.account.tsx": owner(),
     "_app/settings.accounts.tsx": owner(),
     "_app/settings.profile.tsx": owner(),
+    "_app/settings.birthdate.tsx": owner(),
     "_app/settings.profile-book.tsx": redirect("/settings/profile"),
     "_app/settings.security.index.tsx": owner(),
     "_app/settings.security.log.tsx": owner(),

@@ -1,6 +1,7 @@
 //! Background work of the admin domain (worker processes only):
 //!
-//! - an event consumer filing reports and what screening found into the
+//! - an event consumer filing reports, what screening found and the changes of a
+//!   birthdate people ask for into the
 //!   moderation queue, erasing
 //!   personal data of deleted accounts and promoting the configured
 //!   first-deployment admin when that address is verified;
@@ -23,7 +24,7 @@ use tokuly_core::{
 use crate::{
     Admin,
     announcements::{Broadcast, BroadcastJob},
-    events::{ASSET_FLAGGED, REPORT_CREATED, USER_CREATED, USER_DELETED, USER_EMAIL_VERIFIED},
+    events::{ASSET_FLAGGED, BIRTHDATE_ASKED, REPORT_CREATED, USER_CREATED, USER_DELETED, USER_EMAIL_VERIFIED},
 };
 
 /// Durable consumer name on the `EVENTS` stream.
@@ -44,6 +45,7 @@ impl Admin {
         match event.topic.as_str() {
             REPORT_CREATED => self.on_report_created(&event).await,
             ASSET_FLAGGED => self.on_asset_flagged(&event).await,
+            BIRTHDATE_ASKED => self.on_birthdate_asked(&event).await,
             USER_CREATED | USER_EMAIL_VERIFIED => self.grant_bootstrap_admin().await.map(drop),
             USER_DELETED => self.on_user_deleted(&event).await,
             _ => Ok(()),
@@ -122,7 +124,7 @@ impl Admin {
             core_events::consume(
                 admin.core.bus.clone(),
                 EVENT_CONSUMER,
-                &[REPORT_CREATED, ASSET_FLAGGED, USER_CREATED, USER_EMAIL_VERIFIED, USER_DELETED],
+                &[REPORT_CREATED, ASSET_FLAGGED, BIRTHDATE_ASKED, USER_CREATED, USER_EMAIL_VERIFIED, USER_DELETED],
                 ConsumeOptions::default(),
                 admin.core.shutdown.clone(),
                 move |event| {

@@ -3,20 +3,23 @@ import { beingChecked, shownUpload } from "@tokuly/core/media";
 import { useEffect, useRef, useState } from "react";
 import type { UploadStage } from "#/components/being-checked";
 
-interface UploadState {
+/** The props of an `UploadVeil`. */
+export interface UploadState {
   stage: UploadStage;
   /** 0..1 while the bytes go up. */
   progress: number;
 }
 
-const UPLOAD_START: UploadState = { stage: "uploading", progress: 0 };
+export const UPLOAD_START: UploadState = { stage: "uploading", progress: 0 };
 
-const sentState = (sent: number): UploadState => ({
+/** Where an upload is once `sent` (0..1) of its bytes are up. */
+export const sentState = (sent: number): UploadState => ({
   stage: sent < 1 ? "uploading" : "processing",
   progress: sent,
 });
 
-const assetState = (asset: media.Asset): UploadState => ({
+/** Where it is by what the server says of the asset. */
+export const assetState = (asset: media.Asset): UploadState => ({
   stage: beingChecked(asset) ? "checking" : "processing",
   progress: 1,
 });

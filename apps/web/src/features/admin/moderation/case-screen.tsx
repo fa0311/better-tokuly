@@ -26,6 +26,7 @@ import { ToneChip } from "../ui/tone";
 import { UserCell } from "../ui/user";
 import { UserPicker } from "../ui/user-picker";
 import { ActionList } from "./action-list";
+import { BirthdateRecord } from "./birthdate-record";
 import {
   CaseStateChip,
   CategoryChips,
@@ -190,6 +191,12 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
               !moderationCase.conflictOfInterest &&
               moderationCase.subject?.type === common.SubjectType.USER && (
                 <ReportedProfile moderationCase={moderationCase} />
+              )}
+            {isOpen &&
+              !moderationCase.conflictOfInterest &&
+              (moderationCase.subject?.type === common.SubjectType.USER ||
+                moderationCase.subject?.type === common.SubjectType.BIRTHDATE_REQUEST) && (
+                <BirthdateRecord caseId={moderationCase.id} />
               )}
             {/* Who reported it, and what staff noted, is for whoever handles the case. */}
             {!moderationCase.conflictOfInterest && (
@@ -459,6 +466,8 @@ function ResolutionCard({
 }) {
   const { t } = useTranslation("admin");
   const [reopening, setReopening] = useState(false);
+  // A change of a birthdate holds no content, and once decided it is not opened again (the server refuses).
+  const decided = moderationCase.subject?.type === common.SubjectType.BIRTHDATE_REQUEST;
   const reopen = useMutation({
     mutationFn: (note: string) =>
       moderationClient().reopenCase({ caseId: moderationCase.id, note }),
@@ -475,13 +484,15 @@ function ResolutionCard({
         <Fact label={t("moderation.resolution.outcome")}>
           <CaseStateChip moderationCase={moderationCase} />
         </Fact>
-        <Fact label={t("moderation.resolution.content")}>
-          {t(
-            moderationCase.contentRemoved
-              ? "moderation.resolution.removed"
-              : "moderation.resolution.kept",
-          )}
-        </Fact>
+        {!decided && (
+          <Fact label={t("moderation.resolution.content")}>
+            {t(
+              moderationCase.contentRemoved
+                ? "moderation.resolution.removed"
+                : "moderation.resolution.kept",
+            )}
+          </Fact>
+        )}
         {moderationCase.resolutionReason && (
           <Fact label={t("common.reasonShort")}>
             <span className="whitespace-pre-wrap">{moderationCase.resolutionReason}</span>
@@ -494,17 +505,19 @@ function ResolutionCard({
           {formatDateTime(moderationCase.resolvedAt)}
         </Fact>
       </dl>
-      <div className="border-t-2 border-line p-4">
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={<RotateCcw className="size-4" />}
-          onClick={() => setReopening(true)}
-        >
-          {t("moderation.reopen.open")}
-        </Button>
-        <p className="mt-2 text-xs text-ink-faint">{t("moderation.reopen.hint")}</p>
-      </div>
+      {!decided && (
+        <div className="border-t-2 border-line p-4">
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<RotateCcw className="size-4" />}
+            onClick={() => setReopening(true)}
+          >
+            {t("moderation.reopen.open")}
+          </Button>
+          <p className="mt-2 text-xs text-ink-faint">{t("moderation.reopen.hint")}</p>
+        </div>
+      )}
       <ActionDialog
         open={reopening}
         onOpenChange={setReopening}

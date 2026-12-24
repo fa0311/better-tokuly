@@ -1,7 +1,7 @@
 //! Friends' birthdays, and the setting that shares one's own.
 //!
 //! Birthdays and who sees them belong to the account: identity's
-//! `users.birthdate` and its privacy setting (`tokuly_identity::birthdays`),
+//! `users.birthdate_shown` and its privacy setting (`tokuly_identity::birthdays`),
 //! read through identity's batched API. This domain only offers the switch
 //! on its own settings screen ("share with friends"), which writes that
 //! setting. Only the month and the day are shown here, whatever the owner
@@ -61,10 +61,11 @@ impl Plans {
 
     /// `user_id`'s own birthday, when their account has one.
     pub(crate) async fn own_birthday(&self, user_id: Uuid) -> AppResult<Option<SharedBirthday>> {
-        let birthdate: Option<Option<NaiveDate>> = sqlx::query_scalar("SELECT birthdate FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_optional(&self.core.db)
-            .await?;
+        let birthdate: Option<Option<NaiveDate>> =
+            sqlx::query_scalar("SELECT birthdate_shown FROM users WHERE id = $1")
+                .bind(user_id)
+                .fetch_optional(&self.core.db)
+                .await?;
         Ok(birthdate.flatten().map(|birthdate| SharedBirthday {
             user_id,
             month: birthdate.month(),

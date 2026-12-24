@@ -11,6 +11,7 @@ import {
   putAnswer,
 } from "@tokuly/core/chat";
 import { GROUP_NAME_MAX, groupNameRule } from "@tokuly/core/chat/rules";
+import { Image } from "expo-image";
 import { router } from "expo-router";
 import {
   Camera,
@@ -57,15 +58,15 @@ import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { useAddMedia } from "#/features/media/add-media";
+import { usePictureUpload } from "#/features/media/picture-upload";
 import type { LocalMedia } from "#/features/media/posts";
 import { openTab } from "#/features/navigation/tabs-under";
-import { type Account, isActive } from "#/features/session/account";
+import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { AVATAR_FRAME, fitToFrame } from "#/features/settings/profile-image";
+import { AVATAR_FRAME } from "#/features/settings/profile-image";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { uploadAndProcess } from "#/lib/upload";
 import { useConversationActions } from "./actions";
 import { useAddMembers } from "./add-members";
 import { InviteBotButton } from "./bot";
@@ -283,28 +284,33 @@ function GroupIdentity({
       conversationClient().updateGroup({ conversationId: conversation.id, ...change }),
     );
 
+  const upload = usePictureUpload({
+    purpose: media.AssetPurpose.AVATAR,
+    namespace: "chat",
+    frame: AVATAR_FRAME,
+  });
+  /** The new icon, up and being saved. */
+  const [chosen, setChosen] = useState<string>();
   // The icon is the account's that chose it: after a switch nothing is uploaded or changed.
   const changeIcon = async (image: LocalMedia | null, account?: Account) => {
     setSaving(true);
     try {
       let assetId = "";
       if (image && account) {
-        const file = await fitToFrame(image, AVATAR_FRAME);
-        if (!isActive(account)) return;
-        const asset = await uploadAndProcess(file, {
-          purpose: media.AssetPurpose.AVATAR,
-          api: account.api,
-        });
-        if (!isActive(account)) return;
-        assetId = asset.id;
+        const sent = await upload.send(image, account);
+        if (!sent) return;
+        assetId = sent.asset.id;
+        setChosen(sent.uri);
       }
       await asAccount(() => update({ iconAssetId: assetId }), account);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));
     } finally {
+      setChosen(undefined);
       setSaving(false);
     }
   };
+  const shown = upload.sending ?? chosen;
   const icon = useAddMedia({
     rules: { kinds: ["image"], max: 1, aspect: 1 },
     onAdd: ([image], account) => void changeIcon(image, account),
@@ -339,9 +345,19 @@ function GroupIdentity({
           accessibilityLabel={t("group.chooseIcon")}
           disabled={saving}
           onPress={icon.open}
-          className={saving ? "opacity-60" : ""}
+          className={saving && !shown ? "opacity-60" : ""}
         >
           <ConversationAvatar conversation={conversation} myId={me.id} size="xl" />
+          {shown && (
+            <View className="absolute inset-0 overflow-hidden rounded-3xl">
+              <Image
+                source={{ uri: shown }}
+                contentFit="cover"
+                style={{ width: "100%", height: "100%" }}
+              />
+              {upload.veil}
+            </View>
+          )}
           <View className="absolute right-0 bottom-0 size-8 items-center justify-center rounded-full bg-ink">
             <Camera size={16} color={colors.surface} />
           </View>

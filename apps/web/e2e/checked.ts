@@ -1,5 +1,5 @@
-import { create, toBinary } from "@bufbuild/protobuf";
-import type { Page } from "@playwright/test";
+import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import type { Page, Route } from "@playwright/test";
 import { media } from "@tokuly/api";
 
 const { PROCESSING, READY } = media.AssetStatus;
@@ -28,14 +28,22 @@ export async function answerChecks(
   assetId: () => string | undefined,
   state: () => (typeof CHECK)[keyof typeof CHECK],
 ): Promise<void> {
-  const asset = () => ({ id: assetId() ?? "", ...state() });
+  /** The request's own message, without the envelope a stream puts around it. */
+  const asked = (route: Route, stream: boolean): string => {
+    const url = new URL(route.request().url());
+    const sent =
+      route.request().postDataBuffer() ??
+      Buffer.from(url.searchParams.get("message") ?? "", "base64url");
+    return fromBinary(media.GetAssetRequestSchema, stream ? sent.subarray(5) : sent).assetId;
+  };
+  const asset = (route: Route, stream = false) => ({ id: asked(route, stream), ...state() });
   await page.route("**/tokuly.media.v1.MediaService/GetAsset*", (route) =>
     route.fulfill({
       contentType: "application/proto",
       body: Buffer.from(
         toBinary(
           media.GetAssetResponseSchema,
-          create(media.GetAssetResponseSchema, { asset: asset() }),
+          create(media.GetAssetResponseSchema, { asset: asset(route) }),
         ),
       ),
     }),
@@ -47,7 +55,7 @@ export async function answerChecks(
       head.writeUInt32BE(data.length, 1);
       return Buffer.concat([head, data]);
     };
-    const update = create(media.WatchAssetResponseSchema, { asset: asset() });
+    const update = create(media.WatchAssetResponseSchema, { asset: asset(route, true) });
     // The stream ends after one word, as a connection that is cut does: the page asks again.
     return route.fulfill({
       contentType: "application/connect+proto",

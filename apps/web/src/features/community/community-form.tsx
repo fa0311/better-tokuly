@@ -1,5 +1,5 @@
 import { useStore } from "@tanstack/react-form";
-import { community, media } from "@tokuly/api";
+import { type common, community, media } from "@tokuly/api";
 import {
   type ArtDraft,
   CATEGORIES,
@@ -25,16 +25,14 @@ import {
 } from "@tokuly/core/community/rules";
 import { SCHOOL_NAME_MAX, schoolNameRule } from "@tokuly/core/profile/rules";
 import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
+import { OwnPicture } from "#/components/being-checked";
 import { type HandleCheck, HandleField, useHandleValidators } from "#/components/handle-field";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { withForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { communityClient, NS } from "./api";
@@ -208,7 +206,8 @@ export const CommunityFields = withForm({
                     shape="icon"
                     purpose={media.AssetPurpose.COMMUNITY_ICON}
                     draft={draft}
-                    currentUrl={imageUrl(current?.icon, 96)}
+                    current={current?.icon}
+                    pixels={96}
                     onChange={change}
                   />
                 )}
@@ -224,7 +223,8 @@ export const CommunityFields = withForm({
                     shape="banner"
                     purpose={media.AssetPurpose.COMMUNITY_BANNER}
                     draft={draft}
-                    currentUrl={imageUrl(current?.banner, 320)}
+                    current={current?.banner}
+                    pixels={320}
                     onChange={change}
                   />
                 )}
@@ -386,14 +386,17 @@ function ArtField({
   shape,
   purpose,
   draft,
-  currentUrl,
+  current,
+  pixels,
   onChange,
 }: {
   label: string;
   shape: "icon" | "banner";
   purpose: media.AssetPurpose;
   draft: ArtDraft;
-  currentUrl?: string;
+  /** The stored picture, and how large it is drawn. */
+  current: common.Image | undefined;
+  pixels: number;
   onChange(next: ArtDraft): void;
 }) {
   const { t } = useTranslation(NS);
@@ -402,36 +405,41 @@ function ArtField({
     onAdd: ([file]) => void pick(file),
     label,
   });
-  const [uploading, setUploading] = useState(false);
-  const url = draft === null ? undefined : (draft?.preview ?? currentUrl);
+  const picture = usePictureUpload({ purpose, namespace: NS });
+  const url =
+    picture.sending ?? (draft === null ? undefined : (draft?.preview ?? imageUrl(current, pixels)));
   const pick = async (file: File) => {
-    setUploading(true);
-    try {
-      const asset = await uploadAndProcess(file, { purpose });
-      onChange({ assetId: asset.id, preview: URL.createObjectURL(file) });
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: NS }));
-    } finally {
-      setUploading(false);
-    }
+    const sent = await picture.send(file);
+    if (sent) onChange({ assetId: sent.asset.id, preview: sent.url });
   };
   return (
     <div className={cn("flex flex-col gap-1.5", shape === "banner" && "min-w-0 flex-1")}>
       <p className="px-1 text-sm font-bold text-ink-soft">{label}</p>
       <div
         className={cn(
-          "grid place-items-center overflow-hidden border-2 border-line bg-surface-2 text-xs text-ink-faint",
+          "relative grid place-items-center overflow-hidden border-2 border-line bg-surface-2 text-xs text-ink-faint",
           shape === "icon" ? "size-24 rounded-[1.4rem]" : "h-24 w-full rounded-2xl",
         )}
       >
-        {url ? <img src={url} alt="" className="size-full object-cover" /> : t("art.none")}
+        {url ? (
+          <OwnPicture
+            image={picture.busy || draft ? undefined : current}
+            mine
+            src={url}
+            alt=""
+            className="size-full object-cover"
+          />
+        ) : (
+          t("art.none")
+        )}
+        {picture.veil}
       </div>
       {input.node}
       <div className="flex gap-1.5">
-        <Button variant="secondary" size="sm" loading={uploading} onClick={input.open}>
+        <Button variant="secondary" size="sm" loading={picture.busy} onClick={input.open}>
           {url ? t("art.change") : t("art.choose")}
         </Button>
-        {url && (
+        {url && !picture.busy && (
           <Button variant="ghost" size="sm" onClick={() => onChange(null)}>
             {t("art.remove")}
           </Button>

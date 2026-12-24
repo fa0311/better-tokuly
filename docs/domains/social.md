@@ -31,7 +31,10 @@ Three relationships, none of which implies another:
   an hour, 1,000 a day and 10 a day to one person; friend requests 60, 200 and 5. A follow from another server needs
   `follows_from` everyone, else its server gets a `Reject` without a reason. Follows
   and requests made before the rule are kept: the minor sees each follower and can remove them, and a waiting
-  request is approved only by the minor, not by unlocking. Further: removable followers, a per-followee mute
+  request is approved only by the minor, not by unlocking. Those made while a minor's account counted as an adult's
+  are not: when its birthdate changes to a minor's, the job `social.begin_limits` (`age_limits.rs`) ends the follows of
+  unknown adults as if the person had removed them and declines what they wait for (follow requests, and friend
+  requests except from who met them in person: QR, invite link, nearby, bump). Nobody is told. Further: removable followers, a per-followee mute
   (optionally timed) and post notifications.
 - **Circles** are the built-in close-friends list and custom lists. Members
   are the owner's friends and followers only, and anyone whose tie ends
@@ -240,7 +243,8 @@ Consumed (durable consumer `social`, every handler idempotent):
   audience does not apply, since they handed out the link).
 - `identity.user.birthdate_given` — locked follow settings for 13–15, as
   above (unless settings exist); `social.follow.settings_changed` with it, so
-  that what an account corrected to that age had listed comes off the lists.
+  that what an account corrected to that age had listed comes off the lists. An
+  adult who turned out to be a minor: queues `social.begin_limits`.
 - `identity.user.deleted` — deletes every row about the user (friendships,
   requests, blocks, intros, bumps, map reactions and views, follows and
   requests, settings, their circles and memberships in others'), drops cached

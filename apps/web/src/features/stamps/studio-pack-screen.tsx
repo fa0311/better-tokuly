@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
@@ -39,7 +40,6 @@ import { Sortable } from "#/components/ui/sortable";
 import { useFilePicker } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { studioClient, usePack } from "./api";
@@ -70,6 +70,12 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   const [making, setMaking] = useState(false);
   const [editingStamp, setEditingStamp] = useState<string>();
   const [upload, setUpload] = useState<{ done: number; total: number } | null>(null);
+  const picture = usePictureUpload({
+    purpose: media.AssetPurpose.STAMP,
+    namespace: "stamps",
+    // Said once for all of them, at the end.
+    onRefused: () => {},
+  });
   const fileInput = useFilePicker({
     accept: READY_MADE,
     multiple: true,
@@ -152,12 +158,9 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     const ready: { assetId: string; name: string }[] = [];
     let failed = 0;
     for (const [index, file] of accepted.entries()) {
-      try {
-        const asset = await uploadAndProcess(file, { purpose: media.AssetPurpose.STAMP });
-        ready.push({ assetId: asset.id, name: nameFromFile(file.name) });
-      } catch {
-        failed++;
-      }
+      const sent = await picture.send(file);
+      if (sent) ready.push({ assetId: sent.asset.id, name: nameFromFile(file.name) });
+      else failed++;
       setUpload({ done: index + 1, total: accepted.length });
     }
     try {
@@ -341,6 +344,13 @@ export function StudioPackScreen({ packId }: { packId: string }) {
                 {upload ? t("studio.pack.uploading", upload) : t("studio.pack.addFiles")}
               </Button>
               {fileInput.node}
+              {/* The one on its way, in a place it always has. */}
+              <span className="relative size-20 overflow-hidden rounded-2xl">
+                {picture.sending && (
+                  <img src={picture.sending} alt="" className="size-full object-contain" />
+                )}
+                {picture.veil}
+              </span>
             </div>
             <p className="mb-2 px-1 text-xs leading-relaxed text-ink-faint">
               {inReview

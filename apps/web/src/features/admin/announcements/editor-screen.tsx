@@ -4,6 +4,7 @@ import { admin, type common, fromDate, isNotFound, media } from "@tokuly/api";
 import { CalendarClock, ExternalLink, ImagePlus, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextArea, TextField } from "#/components/ui/field";
@@ -20,7 +21,6 @@ import {
 } from "#/features/announcements";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { announcementAdminClient } from "../api";
 import { formatDateTime, fromLocalInput } from "../format";
@@ -191,6 +191,11 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
     onError,
   });
 
+  const headerUpload = usePictureUpload({
+    purpose: media.AssetPurpose.THUMBNAIL,
+    namespace: "admin",
+  });
+
   const missingTitle = !draft.title.ja.trim();
   const missingBody = !draft.body.ja.trim();
   const submit = () => {
@@ -223,7 +228,7 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
           <Button
             size="sm"
             icon={<Save className="size-4" />}
-            disabled={Boolean(announcement) && !dirty}
+            disabled={headerUpload.busy || (Boolean(announcement) && !dirty)}
             loading={save.isPending}
             onClick={submit}
           >
@@ -258,7 +263,11 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
                     />
                   </div>
                 </div>
-                <HeaderImage image={draft.image} onChange={(image) => set({ image })} />
+                <HeaderImage
+                  image={draft.image}
+                  picture={headerUpload}
+                  onChange={(image) => set({ image })}
+                />
               </div>
             </Section>
 
@@ -364,9 +373,12 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
 /** The optional header image: uploaded through the media service, attached as its `Image`. */
 function HeaderImage({
   image,
+  picture,
   onChange,
 }: {
   image?: common.Image;
+  /** The upload of a new one: the editor waits for it before it saves. */
+  picture: ReturnType<typeof usePictureUpload>;
   onChange(image: common.Image | undefined): void;
 }) {
   const { t } = useTranslation("admin");
@@ -375,33 +387,23 @@ function HeaderImage({
     onAdd: ([file]) => void upload(file),
     label: t("announcements.image.choose"),
   });
-  const [progress, setProgress] = useState<number | null>(null);
 
   const upload = async (file: File) => {
-    setProgress(0);
-    try {
-      const asset = await uploadAndProcess(file, {
-        purpose: media.AssetPurpose.THUMBNAIL,
-        onProgress: setProgress,
-      });
-      if (asset.image?.url) onChange(asset.image);
-      else toast.error(t("announcements.image.failed"));
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "admin" }));
-    } finally {
-      setProgress(null);
-    }
+    const sent = await picture.send(file);
+    if (!sent) return;
+    if (sent.asset.image?.url) onChange(sent.asset.image);
+    else toast.error(t("announcements.image.failed"));
   };
+  const shown = picture.sending ?? image?.url;
 
   return (
     <div className="flex flex-col gap-2">
       <p className="px-1 text-[11px] font-bold text-ink-faint">{t("announcements.image.label")}</p>
-      {image?.url ? (
-        <img
-          src={image.url}
-          alt=""
-          className="aspect-[16/7] w-full rounded-xl border-2 border-line object-cover"
-        />
+      {shown ? (
+        <div className="relative aspect-[16/7] w-full overflow-hidden rounded-xl border-2 border-line">
+          <img src={shown} alt="" className="size-full object-cover" />
+          {picture.veil}
+        </div>
       ) : (
         <div className="grid aspect-[16/7] w-full place-items-center rounded-xl border-2 border-dashed border-line text-xs text-ink-faint">
           {t("announcements.image.none")}
@@ -413,14 +415,12 @@ function HeaderImage({
           size="sm"
           variant="secondary"
           icon={<ImagePlus className="size-4" />}
-          loading={progress !== null}
+          loading={picture.busy}
           onClick={input.open}
         >
-          {progress !== null
-            ? t("announcements.image.uploading", { percent: Math.round(progress * 100) })
-            : t(image ? "announcements.image.replace" : "announcements.image.choose")}
+          {t(image ? "announcements.image.replace" : "announcements.image.choose")}
         </Button>
-        {image && progress === null && (
+        {image && !picture.busy && (
           <Button
             size="sm"
             variant="ghost"

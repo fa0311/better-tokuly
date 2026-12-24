@@ -6,19 +6,18 @@ import { deviceOptions } from "@tokuly/webrtc";
 import { Check, ImagePlus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
 import { SelectField } from "#/components/ui/select";
-import { Spinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { CircleField, LockedNote } from "#/features/video/audience";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { ChatSettingsFields } from "../chat/chat-settings";
 import { CATEGORIES, VISIBILITIES } from "../labels";
@@ -201,23 +200,23 @@ export function StageSettings({
   const status = props.stream?.summary?.status ?? StreamStatus.UPCOMING;
   const ended = status === StreamStatus.ENDED;
   const [picked, setPicked] = useState<{ assetId: string; url: string }>();
-  const thumbnail =
+  const picture = usePictureUpload({ purpose: media.AssetPurpose.THUMBNAIL, namespace: "live" });
+  const pick = async (image: File) => {
+    const sent = await picture.send(image);
+    if (!sent) return;
+    setPicked({ assetId: sent.asset.id, url: sent.url });
+    set({ thumbnailAssetId: sent.asset.id });
+  };
+  const chosen =
     draft.thumbnailAssetId === undefined
       ? imageUrl(props.stream?.summary?.thumbnail, 320)
       : draft.thumbnailAssetId === picked?.assetId
         ? picked?.url
         : undefined;
-  const upload = useMutation({
-    mutationFn: (image: File) => uploadAndProcess(image, { purpose: media.AssetPurpose.THUMBNAIL }),
-    onSuccess: (asset, image) => {
-      setPicked({ assetId: asset.id, url: URL.createObjectURL(image) });
-      set({ thumbnailAssetId: asset.id });
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
-  });
+  const thumbnail = picture.sending ?? chosen;
   const file = useAddMedia({
     rules: THUMBNAIL,
-    onAdd: ([image]) => upload.mutate(image),
+    onAdd: ([image]) => void pick(image),
     label: t("form.thumbnailChoose"),
   });
   const devices = (kind: MediaDeviceKind, fallback: string) =>
@@ -235,7 +234,7 @@ export function StageSettings({
           <Button
             block
             loading={done.isPending}
-            disabled={upload.isPending || (props.stream && Object.keys(edits).length === 0)}
+            disabled={picture.busy || (props.stream && Object.keys(edits).length === 0)}
             onClick={() => done.mutate()}
           >
             {t(props.stream ? "form.save" : "stage.choose")}
@@ -291,17 +290,13 @@ export function StageSettings({
                           <ImagePlus className="size-6" />
                         </span>
                       )}
-                      {upload.isPending && (
-                        <span className="absolute inset-0 grid place-items-center bg-overlay">
-                          <Spinner className="size-6 text-white" />
-                        </span>
-                      )}
+                      {picture.veil}
                     </span>
                     {file.node}
                     <Button
                       variant="secondary"
                       size="sm"
-                      loading={upload.isPending}
+                      loading={picture.busy}
                       onClick={file.open}
                     >
                       {t("form.thumbnailChoose")}
@@ -309,7 +304,7 @@ export function StageSettings({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className={cn(!thumbnail && "invisible")}
+                      className={cn((!thumbnail || picture.busy) && "invisible")}
                       icon={<Trash2 className="size-4" />}
                       onClick={() => set({ thumbnailAssetId: "" })}
                     >

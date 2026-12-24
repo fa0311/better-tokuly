@@ -1,13 +1,13 @@
-import { type common, media, type notes } from "@tokuly/api";
-import { Image, type ImageProps } from "expo-image";
+import { media, type notes } from "@tokuly/api";
+import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Play } from "lucide-react-native";
-import { type ReactElement, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { scheduleOnRN } from "react-native-worklets";
 import { fitContainer, Gallery } from "react-native-zoom-toolkit";
-import { BeingChecked } from "#/components/being-checked";
+import { BeingChecked, OwnPicture } from "#/components/being-checked";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { type MediaSaid, ViewerControls } from "#/features/media/viewer-actions";
 import { useMe } from "#/features/session/store";
@@ -79,7 +79,7 @@ export function NoteMedia({ note }: { note: notes.Note }) {
                       aspectRatio: shown.length === 1 ? 4 / 3 : row.length === 1 ? 2 : 1,
                     }}
                   >
-                    <OwnedPicture
+                    <OwnPicture
                       image={attachment.image}
                       mine={mine}
                       checked={<BeingChecked wide={shown.length === 1} />}
@@ -111,17 +111,6 @@ export function NoteMedia({ note }: { note: notes.Note }) {
       />
     </View>
   );
-}
-
-/** A picture of the note, or in its place that it is being checked, where the viewer posted it. */
-function OwnedPicture({
-  image,
-  mine,
-  checked,
-  ...props
-}: ImageProps & { image: common.Image | undefined; mine: boolean; checked: ReactElement }) {
-  const { withheld, onError } = useOwnPicture(image, mine);
-  return withheld ? checked : <Image {...props} onError={onError} />;
 }
 
 /**
@@ -216,7 +205,7 @@ function ViewerPhoto({
   );
   const box = ratio ? fitContainer(ratio, window) : window;
   return (
-    <OwnedPicture
+    <OwnPicture
       image={stored}
       mine={mine}
       checked={

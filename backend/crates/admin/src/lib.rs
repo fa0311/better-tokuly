@@ -52,6 +52,7 @@ mod announcements_svc;
 mod appeals;
 mod appeals_svc;
 mod audit;
+mod birthdate;
 mod cases;
 mod cleanup;
 mod client_errors;

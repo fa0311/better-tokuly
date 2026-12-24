@@ -8,8 +8,9 @@ import {
   type ValidationLogicFn,
 } from "@tanstack/react-form";
 import { errorReason } from "@tokuly/api";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef } from "react";
+import { type FormEvent, type ReactNode, useContext, useEffect, useId, useRef } from "react";
 import * as v from "valibot";
+import { createStore, type StoreApi, useStore as useHolds } from "zustand";
 import { formIsLive } from "#/lib/early-submit";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useHydrating } from "#/lib/use-hydrating";
@@ -309,8 +310,31 @@ function Form({
   );
 }
 
+/** How many things on their way each form waits for. */
+const holds = new WeakMap<object, StoreApi<number>>();
+function holdsOf(form: object): StoreApi<number> {
+  const known = holds.get(form) ?? createStore<number>(() => 0);
+  holds.set(form, known);
+  return known;
+}
+
 /**
- * The submit button: busy while submitting, off while a check runs, and
+ * Keeps the form around this, if there is one, from being sent while `hold`: a picture still on its
+ * way would be left out of what is saved.
+ */
+export function useHoldSubmit(hold: boolean): void {
+  const form = useContext(formContext) as object | null;
+  useEffect(() => {
+    if (!form || !hold) return;
+    const store = holdsOf(form);
+    store.setState(store.getState() + 1, true);
+    return () => store.setState(store.getState() - 1, true);
+  }, [form, hold]);
+}
+
+/**
+ * The submit button: busy while submitting, off while a check runs or an
+ * upload is on its way (`useHoldSubmit`), and
  * after a submit was tried, while a rule is still broken. Before that it
  * stays on: pressing it shows what is wrong (an error waits for its field to
  * be left), where a button turned off would not say why.
@@ -322,12 +346,13 @@ function SubmitButton({ disabled, ...props }: Omit<ButtonProps, "type" | "loadin
     state.submissionAttempts > 0 && !state.canSubmit,
     state.isValidating,
   ]);
+  const held = useHolds(holdsOf(form)) > 0;
   return (
     <Button
       {...props}
       type="submit"
       loading={submitting}
-      disabled={disabled || blocked || validating}
+      disabled={disabled || blocked || validating || held}
     />
   );
 }

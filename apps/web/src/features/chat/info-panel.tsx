@@ -228,7 +228,7 @@ function GroupIdentity() {
         <GroupIconPicker
           imageUrl={conversation.icon?.url}
           disabled={saving}
-          onUploaded={(assetId) => void changeIcon(assetId)}
+          onUploaded={changeIcon}
         />
       ) : (
         <ConversationAvatar conversation={conversation} myId={me.id} size="xl" />

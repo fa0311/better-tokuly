@@ -20,6 +20,8 @@ pub(crate) const KIND_CONTENT_HELD: &str = "system.content_held";
 pub(crate) const KIND_CONTENT_RELEASED: &str = "system.content_released";
 pub(crate) const KIND_BIRTHDATE_CORRECTED: &str = "system.birthdate_corrected";
 pub(crate) const KIND_APPEAL_ANSWERED: &str = "system.appeal_answered";
+pub(crate) const KIND_BIRTHDATE_CHANGED: &str = "system.birthdate_changed";
+pub(crate) const KIND_BIRTHDATE_KEPT: &str = "system.birthdate_kept";
 pub(crate) const KIND_REPORT_RESOLVED: &str = "system.report_resolved";
 pub(crate) const KIND_SECURITY_RELEASE: &str = "system.security_release";
 /// Not a `system.` kind on purpose: notify files `announcement.*` under the
@@ -62,6 +64,41 @@ pub(crate) fn birthdate_corrected(user_id: Uuid) -> NotificationRequest {
         Localized::new(
             "運営が登録内容を確認し、生年月日を修正しました。年齢に応じて、使える機能や公開範囲が変わることがあります。",
             "The Tokuly team reviewed your account and corrected your date of birth. What you can use and who sees your posts may change with your age.",
+        ),
+        INBOX_PATH,
+    )
+}
+
+/// "The date of birth you asked for is on record" — inbox and push, without
+/// the date.
+pub(crate) fn birthdate_changed(user_id: Uuid) -> NotificationRequest {
+    NotificationRequest::new(
+        user_id,
+        KIND_BIRTHDATE_CHANGED,
+        Localized::new("生年月日の変更が完了しました", "Your date of birth was changed"),
+        Localized::new(
+            "運営が内容を確認し、申請のとおりに変更しました。公開範囲などの設定は、ご自身で変更するまでそのままです。",
+            "The Tokuly team reviewed your request and made the change. Your settings stay as they are until you change them.",
+        ),
+        INBOX_PATH,
+    )
+}
+
+/// "Your date of birth stays as it was" — inbox and push, without the date.
+pub(crate) fn birthdate_kept(user_id: Uuid, reason: &str) -> NotificationRequest {
+    let (ja, en) = match reason {
+        "" => (String::new(), String::new()),
+        reason => (format!("理由: {reason}"), format!(" Reason: {reason}")),
+    };
+    NotificationRequest::new(
+        user_id,
+        KIND_BIRTHDATE_KEPT,
+        Localized::new("生年月日は変更されませんでした", "Your date of birth was not changed"),
+        Localized::new(
+            format!("運営が内容を確認しましたが、変更できませんでした。登録済みの生年月日のままです。{ja}"),
+            format!(
+                "The Tokuly team reviewed your request and could not make the change. The date on record stays.{en}"
+            ),
         ),
         INBOX_PATH,
     )

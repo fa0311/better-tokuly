@@ -912,6 +912,12 @@ export default {
   SORT_UNKNOWN: "その並び順はえらべないよ",
   // settings
   BIRTHDATE_ALREADY_SET: "生年月日はもう登録されているよ",
+  BIRTHDATE_NOT_SET: "生年月日がまだ登録されていないよ",
+  BIRTHDATE_UNCHANGED: "いま登録している生年月日と同じだよ",
+  BIRTHDATE_REASON_REQUIRED: "変えたい理由を書いてね",
+  BIRTHDATE_REASON_TOO_LONG: "理由は500文字までにしてね",
+  BIRTHDATE_REQUEST_WAITING: "いま運営が確認しているよ。結果を待ってね",
+  BIRTHDATE_REQUEST_TOO_SOON: "この前のお願いから30日たつまでは、もう一度お願いできないよ",
   BOT_HAS_NO_BIRTHDATE: "Botの年齢は持ち主の生年月日で決まるよ",
   BIRTHDAY_YEAR_RESTRICTED: "18歳未満は、生まれた年を「だれでも」には見せられないよ",
   CONNECTION_EXPIRED: "時間切れだよ。もう一度つないでみてね",
