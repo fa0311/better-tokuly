@@ -92,7 +92,8 @@ export interface LayoutInput {
  * pops and then the most urgent in bubbles up to the budget where they do not
  * cover each other, the next as badges, and what is left not at all. Calm:
  * badges only, for what goes on right now (a stream, a call, a plan). Nothing
- * lies on the pin of someone with a running SOS.
+ * lies on the pin of someone with a running SOS, and nothing points at it: a pin
+ * that lies under theirs, whose bubble would read as theirs, is silent too.
  */
 export function layOut(input: LayoutInput): Drawn[] {
   const { shown, hosts, sosIds, project, zoom, width, height, calm, popping } = input;
@@ -118,7 +119,7 @@ export function layOut(input: LayoutInput): Drawn[] {
 
   const alarms = hosts.filter((host) => host.memberIds.some((id) => sosIds.has(id)));
   for (const host of hosts) {
-    if (alarms.includes(host)) continue;
+    if (alarms.some((alarm) => isUnder(host, alarm))) continue;
     const here = host.memberIds.flatMap((id) => atPins.get(id) ?? []).sort(byUrgency);
     const urgent = here[0];
     if (!urgent) continue;
@@ -241,6 +242,11 @@ function standsOn(host: PinHost, ground: { x: number; y: number }): boolean {
   return (
     Math.abs(ground.x - host.x) < host.size / 2 && below > -host.size / 2 && below < host.size * 1.8
   );
+}
+
+/** Whether this pin is the other one, or so close that what stands on it seems to stand on the other. */
+function isUnder(pin: PinHost, other: PinHost): boolean {
+  return Math.max(Math.abs(pin.x - other.x), Math.abs(pin.y - other.y)) < other.size / 2;
 }
 
 /** Whether a bubble or badge of this size would sit on this face. */

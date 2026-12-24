@@ -124,6 +124,11 @@ describe("one thing at a pin", () => {
       expect(Math.max(Math.abs(x - 100), Math.abs(y - 300))).toBeGreaterThanOrEqual(reach);
     }
     expect(drawn.some(({ key }) => key === "pin:aoi")).toBe(false);
+    // Nor on the pin of somebody else right under theirs: it would read as theirs.
+    const under = [host("aoi", 100, 300), host("mei", 104, 296)];
+    expect(
+      layOut(view({ shown: shown.slice(0, 2), hosts: under, sosIds: new Set(["aoi"]) })),
+    ).toEqual([]);
     // Nor on a stack one of whose people has one.
     const stack = [host("s", 100, 300, ["aoi", "mei"])];
     expect(
