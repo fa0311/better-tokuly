@@ -38,6 +38,14 @@ for (const [a, b] of [
   call("tokuly.social.v1.FriendService/SendFriendRequest", { userId: b.id }, a.token);
   call("tokuly.social.v1.FriendService/SendFriendRequest", { userId: a.id }, b.token);
 }
+for (const who of [hina, kai]) {
+  // An account starts hidden from its friends' maps.
+  call(
+    "tokuly.geo.v1.LocationService/SetGhostMode",
+    { userIds: [], mode: "GHOST_MODE_PRECISE" },
+    who.token,
+  );
+}
 function report(who, lat, lng, minutesAgo) {
   const sample = {
     position: { lat, lng },

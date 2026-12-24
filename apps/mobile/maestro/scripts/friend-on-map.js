@@ -46,6 +46,12 @@ if (STEP === "accounts") {
     recordedAt: new Date().toISOString(),
     foreground: true,
   };
+  // An account starts hidden from its friends' maps.
+  call(
+    "tokuly.geo.v1.LocationService/SetGhostMode",
+    { userIds: [], mode: "GHOST_MODE_PRECISE" },
+    output.friendToken,
+  );
   call("tokuly.geo.v1.LocationService/ReportLocations", { samples: [at] }, output.friendToken);
 } else if (STEP === "note") {
   const NOTES = "tokuly.notes.v1.NoteService";

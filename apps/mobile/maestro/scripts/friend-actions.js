@@ -29,6 +29,12 @@ const me = signUp("me");
 const friend = signUp("fr");
 call("tokuly.social.v1.FriendService/SendFriendRequest", { userId: friend.id }, me.token);
 call("tokuly.social.v1.FriendService/SendFriendRequest", { userId: me.id }, friend.token);
+// An account starts hidden from its friends' maps.
+call(
+  "tokuly.geo.v1.LocationService/SetGhostMode",
+  { userIds: [], mode: "GHOST_MODE_PRECISE" },
+  friend.token,
+);
 call(
   "tokuly.geo.v1.LocationService/ReportLocations",
   {

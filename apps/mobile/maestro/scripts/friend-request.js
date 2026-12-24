@@ -33,6 +33,12 @@ call(
   { userId: me.id, source: "FRIEND_SOURCE_HANDLE" },
   friend.token,
 );
+// An account starts hidden from its friends' maps.
+call(
+  "tokuly.geo.v1.LocationService/SetGhostMode",
+  { userIds: [], mode: "GHOST_MODE_PRECISE" },
+  friend.token,
+);
 call(
   "tokuly.geo.v1.LocationService/ReportLocations",
   {
