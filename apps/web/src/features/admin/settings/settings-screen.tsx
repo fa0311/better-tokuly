@@ -129,6 +129,7 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
         <Section>
           <div className="flex flex-col gap-2 px-4 py-3 text-sm">
             <p>{t("settings.intro")}</p>
+            {listing.isLoading && <Held />}
             {listing.data && (
               <p className="text-xs text-ink-soft">
                 {listing.data.filePath

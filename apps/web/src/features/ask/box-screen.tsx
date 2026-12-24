@@ -71,7 +71,7 @@ export function BoxScreen({ handle }: { handle: string }) {
 
   if (isPending) {
     return (
-      <Page title={t("title")} back="/ask">
+      <Page title={t("title")} back="/ask" wide>
         <Skeleton className="h-24" />
         <Skeleton className="mt-4 h-56" />
       </Page>
