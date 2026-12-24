@@ -144,12 +144,17 @@ export const PendingGiftSchema = v.object({
 });
 export type PendingGift = v.InferOutput<typeof PendingGiftSchema>;
 
-/** Whether the gift the server answered with is the one that was asked for. */
+/**
+ * Whether the gift the server answered with is the one that was asked for.
+ * The server writes a message on one line, so line breaks do not count.
+ */
 export function sameGift(
   attempt: Omit<GiftAsked, "streamId">,
   gift: { coins: bigint; message: string },
 ): boolean {
-  return gift.coins === attempt.coins && gift.message === attempt.message;
+  return (
+    gift.coins === attempt.coins && gift.message === attempt.message.replace(/\s/g, " ").trim()
+  );
 }
 
 // ───────────────────────────── Chat ─────────────────────────────

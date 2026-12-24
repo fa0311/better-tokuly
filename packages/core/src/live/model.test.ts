@@ -101,6 +101,9 @@ describe("gift tiers", () => {
     const attempt = { key: "k", coins: 20n, message: "b" };
     expect(sameGift(attempt, { coins: 20n, message: "b" })).toBe(true);
     expect(sameGift(attempt, { coins: 10n, message: "a" })).toBe(false);
+    // Written on two lines, answered on one.
+    const lines = { coins: 20n, message: "a\nb" };
+    expect(sameGift(lines, { coins: 20n, message: "a b" })).toBe(true);
   });
 
   it("makes idempotency keys the server accepts", () => {
