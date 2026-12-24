@@ -102,6 +102,8 @@ are handled while the server's switch is off too, publications are not):
   author federates and everyone may see it.
 - `subject.restricted` — a published note that was marked for adults is
   withdrawn (`Delete`).
+- `subject.unrestricted` — a withdrawn note whose mark was taken off (by its
+  author or by a won appeal) goes out again, if everyone may see it.
 - `notes.note.visibility_changed` — a published note nobody outside its
   audience may see any more is withdrawn (`Delete`); a withdrawn one everyone
   may see again is published again.

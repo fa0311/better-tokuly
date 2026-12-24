@@ -122,10 +122,7 @@ pub async fn mark_by_owner(
     );
     let sql = format!("UPDATE {} SET adults_only = $2 WHERE id = $1", marks.table);
     sqlx::query(AssertSqlSafe(sql)).bind(id).bind(adults_only).execute(&mut *conn).await?;
-    if adults_only {
-        outbound::subject_restricted(&mut *conn, subject_type, id).await?;
-    }
-    Ok(())
+    tell(conn, subject_type, id, adults_only).await
 }
 
 /// A moderator marks a subject, or takes back such a mark (then the owner's
@@ -139,8 +136,16 @@ pub async fn mark_by_staff(
 ) -> AppResult<bool> {
     let sql = format!("UPDATE {} SET adults_only = $2, adults_only_by_staff = $2 WHERE id = $1", marks.table);
     let found = sqlx::query(AssertSqlSafe(sql)).bind(id).bind(adults_only).execute(&mut *conn).await?.rows_affected();
-    if found > 0 && adults_only {
-        outbound::subject_restricted(&mut *conn, subject_type, id).await?;
+    if found > 0 {
+        tell(conn, subject_type, id, adults_only).await?;
     }
     Ok(found > 0)
+}
+
+/// Tells whoever shows the subject elsewhere that its mark changed.
+async fn tell(conn: &mut PgConnection, subject_type: SubjectType, id: Uuid, adults_only: bool) -> AppResult<()> {
+    match adults_only {
+        true => outbound::subject_restricted(conn, subject_type, id).await,
+        false => outbound::subject_unrestricted(conn, subject_type, id).await,
+    }
 }

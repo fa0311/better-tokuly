@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::{
     events::Event,
     jobs::{self, EnqueueOptions, JobKind, Kind},
-    outbound::{SUBJECT_RESTRICTED_TOPIC, SubjectDeleted},
+    outbound::{SUBJECT_RESTRICTED_TOPIC, SUBJECT_UNRESTRICTED_TOPIC, SubjectDeleted},
     prelude::*,
 };
 use tokuly_proto::common::SubjectType;
@@ -38,6 +38,7 @@ pub(crate) const NOTE_TOPICS: &[&str] = &[
     "notes.note.edited",
     "notes.note.deleted",
     SUBJECT_RESTRICTED_TOPIC,
+    SUBJECT_UNRESTRICTED_TOPIC,
 ];
 
 #[derive(Debug, Deserialize)]
@@ -94,10 +95,10 @@ impl Federation {
         if publishes && !self.cfg.enabled {
             return Ok(());
         }
-        if event.topic == SUBJECT_RESTRICTED_TOPIC {
-            let restricted: SubjectDeleted = event.data()?;
-            return match restricted.subject_type == SubjectType::SUBJECT_TYPE_NOTE as i32 {
-                true => self.note_restricted(restricted.subject_id).await,
+        if [SUBJECT_RESTRICTED_TOPIC, SUBJECT_UNRESTRICTED_TOPIC].contains(&event.topic.as_str()) {
+            let marked: SubjectDeleted = event.data()?;
+            return match marked.subject_type == SubjectType::SUBJECT_TYPE_NOTE as i32 {
+                true => self.note_mark_changed(marked.subject_id).await,
                 false => Ok(()),
             };
         }
@@ -129,8 +130,8 @@ impl Federation {
     }
 
     /// A note became for adults only: other servers do not know their readers'
-    /// ages, so it is nobody's there any more.
-    pub async fn note_restricted(&self, note_id: Uuid) -> AppResult<()> {
+    /// ages, so it is nobody's there any more. Without the mark it goes out again.
+    pub async fn note_mark_changed(&self, note_id: Uuid) -> AppResult<()> {
         let author: Option<Uuid> = sqlx::query_scalar("SELECT author_id FROM federation_notes WHERE note_id = $1")
             .bind(note_id)
             .fetch_optional(&self.core.db)

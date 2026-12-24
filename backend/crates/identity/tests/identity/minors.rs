@@ -1,7 +1,11 @@
 //! Accounts by age: the same settings to start with, what is limited under 18,
 //! and accounts that give their birthdate after sign-up.
 use chrono::{Months, NaiveDate, Utc};
-use tokuly_core::calendar::{day_of, start_of_day};
+use tokuly_core::{
+    adults_only,
+    calendar::{day_of, start_of_day},
+    prelude::Uuid,
+};
 use tokuly_identity::{age::zone_of, maintenance::BirthdateGiven};
 use tokuly_proto::{common::Visibility, identity::*};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
@@ -139,6 +143,36 @@ async fn the_note_default_takes_followers() {
     .await
     .unwrap();
     assert_eq!(saved.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
+}
+
+/// 18 begins with the birthday, and a bot is as old as its owner.
+#[tokio::test]
+async fn eighteen_begins_on_the_birthday() {
+    let app = app().await;
+    let person = app.user("person").await;
+    let bot = app.user("bot").await;
+    let db = &app.core.db;
+    sqlx::query("UPDATE users SET bot = true, bot_owner_id = $2, birthdate = NULL WHERE id = $1")
+        .bind(bot.id)
+        .bind(person.id)
+        .execute(db)
+        .await
+        .unwrap();
+    for (days, of_age) in [(-1, true), (0, true), (1, false)] {
+        sqlx::query("UPDATE users SET birthdate = (current_date - interval '18 years')::date + $2::int WHERE id = $1")
+            .bind(person.id)
+            .bind(days)
+            .execute(db)
+            .await
+            .unwrap();
+        for account in [person.id, bot.id] {
+            assert_eq!(adults_only::may_see(&app.core, Some(account)).await.unwrap(), of_age, "{days} days");
+            let among = adults_only::who_may_see(db, &[account]).await.unwrap();
+            assert_eq!(!among.is_empty(), of_age, "{days} days");
+        }
+    }
+    assert!(!adults_only::may_see(&app.core, None).await.unwrap(), "a visitor");
+    assert!(!adults_only::may_see(&app.core, Some(Uuid::now_v7())).await.unwrap(), "nobody");
 }
 
 #[tokio::test]

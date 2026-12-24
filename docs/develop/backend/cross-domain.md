@@ -116,13 +116,15 @@ birthdate (a bot by its owner's); not to a younger account, one without a birthd
   pack, a recording by its stream, a clip and a short from it by their own mark and their source's. A mini app's mark is
   part of its reviewed manifest, with staff's beside it ([mini apps](../miniapps.md#adults-only)).
 - **Lists** leave it out and say nothing about it: `adults_only_shown!(alias, owner)` in SQL that has the viewer in `$1`,
-  `adults_only::may_see(core, viewer)` for rows already read.
+  `adults_only::may_see(core, viewer)` for rows already read. A number beside a list (a channel's videos, a hashtag's
+  notes or shorts) counts what the list has for that viewer.
 - **Copies** another domain keeps (search, notifications, the feed, the map, link cards) are left out by
   `core.subjects.withheld(subjects, viewer)` and by `resolve`, which finds nothing.
 - **Its address** answers `ADULTS_ONLY` (`adults_only::refused()`) to whom only the mark keeps out; whoever could not
   open it anyway gets the usual "not found". The apps show one line for it.
 - **Marking** goes through `adults_only::mark_by_owner` and `mark_by_staff`. A mark on something already posted emits
-  `subject.restricted` in the same transaction, for whoever has to take back what others have open.
+  `subject.restricted` in the same transaction, for whoever has to take back what others have open; taking it off emits
+  `subject.unrestricted`, for whoever may show it again.
 - **Other products** read the mark in the form they know. A web page of something marked, or one that refuses it, has
   the [RTA label](https://www.rtalabel.org) in its `rating` tag (`AdultsRating`), which parental controls look for; an
   emoji pack says `isSensitive`. A marked note goes to no other server: ActivityPub's `sensitive` asks for a warning
@@ -292,7 +294,7 @@ fit their order; "new" is an entity the transaction creates.
 | `stamp.creator.trust_changed` | `user` | the creator |
 | `stamp.pack.deleted`, `stamp.pack.installed`, `stamp.pack.published`, `stamp.pack.purchased`, `stamp.pack.rejected`, `stamp.pack.removed`, `stamp.pack.submitted`, `stamp.pack.uninstalled`, `stamp.pack.unpublished` | `stamp_pack` | the pack |
 | `subject.deleted` | `subject` | the subject's row, deleted |
-| `subject.restricted` | `subject` | the subject's row, marked for adults only |
+| `subject.restricted`, `subject.unrestricted` | `subject` | the subject's row, marked for adults only or no longer |
 | `video.channel.created`, `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed`, `video.channel.updated` | `channel` | the channel |
 | `video.owner.suspended` | `user` | the channels and videos of the account |
 | `video.playlist.deleted` | `playlist` | the playlist |
@@ -401,6 +403,7 @@ These topics are requests to the generic domains, written through `tokuly_core::
 | `search.changed` | `outbound::index` / `unindex` | search |
 | `subject.deleted` | `outbound::subject_deleted` / `subjects_deleted` | engagement |
 | `subject.restricted` | `adults_only::mark_by_owner` / `mark_by_staff` | federation, feed, live, video |
+| `subject.unrestricted` | `adults_only::mark_by_owner` / `mark_by_staff` | federation |
 
 A domain emits `subject.deleted` in the transaction that deletes a subject for good, whoever deleted it, so
 that the generic domains drop what they attached to it:

@@ -8,10 +8,12 @@
 //!
 //! A hashtag is in the search index (`kind: "hashtag"`) for as long as at
 //! least one public note carries it.
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
-    db,
+    adults_only, db,
     outbound::{self, SearchDoc},
     prelude::*,
 };
@@ -179,8 +181,37 @@ pub(crate) async fn find(core: &Core, tag: &str) -> AppResult<Option<HashtagRow>
         .await?)
 }
 
-/// Hashtags starting with `prefix` that public notes carry, most used first.
-pub(crate) async fn complete(core: &Core, prefix: &str, limit: i64) -> AppResult<Vec<Hashtag>> {
+/// The counts of `rows` as `viewer` sees them: without the notes for adults
+/// only that are kept from them, so that a count never disagrees with the page
+/// behind it.
+pub(crate) async fn counted_for(
+    core: &Core,
+    viewer: Option<Uuid>,
+    mut rows: Vec<HashtagRow>,
+) -> AppResult<Vec<HashtagRow>> {
+    if rows.is_empty() || adults_only::may_see(core, viewer).await? {
+        return Ok(rows);
+    }
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let kept: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT nh.hashtag_id, count(*) FROM note_hashtags nh JOIN notes n ON n.id = nh.note_id
+         WHERE nh.hashtag_id = ANY($1) AND n.listed AND n.adults_only AND n.author_id IS DISTINCT FROM $2
+         GROUP BY nh.hashtag_id",
+    )
+    .bind(ids)
+    .bind(viewer)
+    .fetch_all(&core.db)
+    .await?;
+    let kept: HashMap<Uuid, i64> = kept.into_iter().collect();
+    for row in &mut rows {
+        row.note_count = (row.note_count - kept.get(&row.id).copied().unwrap_or(0)).max(0);
+    }
+    Ok(rows)
+}
+
+/// Hashtags starting with `prefix` that public notes carry, most used first,
+/// without those of which nothing is left for `viewer` to see.
+pub(crate) async fn complete(core: &Core, viewer: Option<Uuid>, prefix: &str, limit: i64) -> AppResult<Vec<Hashtag>> {
     // `%` and `_` in what the user typed are literal characters, not wildcards.
     let pattern = db::like_prefix(prefix);
     let rows: Vec<HashtagRow> = sqlx::query_as(
@@ -192,7 +223,8 @@ pub(crate) async fn complete(core: &Core, prefix: &str, limit: i64) -> AppResult
     .bind(limit)
     .fetch_all(&core.db)
     .await?;
-    Ok(rows.iter().map(HashtagRow::to_proto).collect())
+    let rows = counted_for(core, viewer, rows).await?;
+    Ok(rows.iter().filter(|row| row.note_count > 0).map(HashtagRow::to_proto).collect())
 }
 
 /// SQL: who a use is counted as, for the account in alias `u`: itself, or —
@@ -214,22 +246,24 @@ fn counts(u: &str, min_age_hours: i64) -> String {
     )
 }
 
-/// The current trending ranking, best first, and when it was computed.
+/// The current trending ranking, best first, and when it was computed. The
+/// ranking is everybody's, the counts are what `viewer` may see.
 pub(crate) async fn trending(
     core: &Core,
+    viewer: Option<Uuid>,
     language: &str,
     limit: i64,
 ) -> AppResult<(Vec<TrendingHashtag>, Option<DateTime<Utc>>)> {
     #[derive(sqlx::FromRow)]
     struct Trend {
-        tag: String,
-        note_count: i64,
+        #[sqlx(flatten)]
+        hashtag: HashtagRow,
         rank: i32,
         recent_note_count: i64,
         computed_at: DateTime<Utc>,
     }
     let rows: Vec<Trend> = sqlx::query_as(
-        "SELECT h.tag, h.note_count, t.rank, t.recent_note_count, t.computed_at
+        "SELECT h.id, h.tag, h.note_count, h.created_at, t.rank, t.recent_note_count, t.computed_at
          FROM hashtag_trends t JOIN hashtags h ON h.id = t.hashtag_id
          WHERE h.note_count > 0 AND t.language = $2
          ORDER BY t.rank LIMIT $1",
@@ -239,10 +273,12 @@ pub(crate) async fn trending(
     .fetch_all(&core.db)
     .await?;
     let computed_at = rows.first().map(|row| row.computed_at);
+    let counted = counted_for(core, viewer, rows.iter().map(|row| row.hashtag.clone()).collect()).await?;
     let hashtags = rows
-        .into_iter()
-        .map(|row| TrendingHashtag {
-            hashtag: Hashtag { tag: row.tag, note_count: row.note_count, ..Default::default() }.into(),
+        .iter()
+        .zip(&counted)
+        .map(|(row, hashtag)| TrendingHashtag {
+            hashtag: hashtag.to_proto().into(),
             rank: row.rank,
             recent_note_count: row.recent_note_count,
             ..Default::default()

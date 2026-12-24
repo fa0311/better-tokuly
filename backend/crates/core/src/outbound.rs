@@ -10,6 +10,7 @@
 //! - [`index`] / [`unindex`] → `search.changed` → search index
 //! - [`subject_deleted`] → `subject.deleted` → whatever other domains attached to the subject
 //! - [`subject_restricted`] → `subject.restricted` → whoever shows it on something that is open
+//! - [`subject_unrestricted`] → `subject.unrestricted` → whoever took it back from others then
 use serde::{Deserialize, Serialize};
 use sqlx::PgExecutor;
 use tokuly_proto::common::SubjectType;
@@ -27,6 +28,8 @@ pub const SEARCH_TOPIC: &str = "search.changed";
 pub const SUBJECT_DELETED_TOPIC: &str = "subject.deleted";
 /// A subject became for adults only.
 pub const SUBJECT_RESTRICTED_TOPIC: &str = "subject.restricted";
+/// Topic of [`subject_unrestricted`].
+pub const SUBJECT_UNRESTRICTED_TOPIC: &str = "subject.unrestricted";
 
 /// Text in both supported languages; the recipient's locale picks one.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -467,6 +470,17 @@ pub async fn subject_restricted<'e, E: PgExecutor<'e>>(
 ) -> AppResult<()> {
     let subject = SubjectDeleted { subject_type: subject_type as i32, subject_id };
     events::emit(executor, SUBJECT_RESTRICTED_TOPIC, Key::of("subject", subject_id), None, &subject).await
+}
+
+/// Says that a subject is not for adults only any more: what was taken back
+/// from others for it may go out again. Payload as [`SubjectDeleted`].
+pub async fn subject_unrestricted<'e, E: PgExecutor<'e>>(
+    executor: E,
+    subject_type: SubjectType,
+    subject_id: Uuid,
+) -> AppResult<()> {
+    let subject = SubjectDeleted { subject_type: subject_type as i32, subject_id };
+    events::emit(executor, SUBJECT_UNRESTRICTED_TOPIC, Key::of("subject", subject_id), None, &subject).await
 }
 
 /// [`subject_deleted`] for many subjects of one type (a cascade, a retention

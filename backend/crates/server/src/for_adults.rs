@@ -4,7 +4,11 @@
 //! vlogs, which only friends see, are in the moments crate's own tests; clips
 //! are in those of the live crate.
 use serde_json::{Value, json};
-use tokuly_core::adults_only;
+use tokuly_core::{
+    adults_only,
+    events::Event,
+    outbound::{Localized, NOTIFY_TOPIC, NotificationRequest},
+};
 use tokuly_proto::{
     common::SubjectType::{self, *},
     media::{AssetKind, AssetPurpose},
@@ -260,6 +264,126 @@ async fn what_is_for_adults_is_shown_from_18_on_and_to_nobody_else() {
                 let opened = ask(&app, Some(viewer), procedure, request).await;
                 assert!(opened.is_ok(), "{procedure} without the mark: {opened:?}");
             }
+        }
+    }
+}
+
+/// What shows a number or a name beside the lists says no more than the lists do.
+#[tokio::test]
+async fn counts_and_suggestions_know_nothing_of_what_is_for_adults() {
+    let (app, _domains) = every_domain().await;
+    let author = app.user_aged("author", Some(30)).await;
+    let adult = app.user_aged("adult", Some(18)).await;
+    let minor = app.user_aged("minor", Some(17)).await;
+    let rules = ask(&app, Some(&author), "notes.v1.NoteService/GetNoteRules", &json!({})).await.unwrap();
+    let agree = json!({ "version": rules["version"] });
+    ask(&app, Some(&author), "notes.v1.NoteService/AgreeToNoteRules", &agree).await.unwrap();
+
+    // A tag with one of each, and one that only something for adults carries.
+    let (both, only) = (unique("both"), unique("only"));
+    let request = json!({ "handle": unique("v"), "name": "チャンネル" });
+    let channel = make(&app, &author, "video.v1.ChannelService/CreateChannel", "/channel/summary/id", request).await;
+    let public = "VISIBILITY_PUBLIC";
+    for (words, adults_only) in [(format!("#{both}"), false), (format!("#{both} #{only}"), true)] {
+        let note = json!({ "text": words, "visibility": public, "adultsOnly": adults_only });
+        make(&app, &author, "notes.v1.NoteService/CreateNote", "/note/id", note).await;
+        let asset = tokuly_media::testing::ready_video(&app.core, author.id, AssetPurpose::ASSET_PURPOSE_SHORT);
+        let short = json!({
+            "channelId": channel, "visibility": public, "caption": words, "adultsOnly": adults_only,
+            "assetId": asset.await.unwrap().id,
+        });
+        make(&app, &author, "shorts.v1.ShortService/CreateShort", "/short/id", short).await;
+    }
+    let asset = tokuly_media::testing::ready_video(&app.core, author.id, AssetPurpose::ASSET_PURPOSE_VIDEO);
+    let video = json!({
+        "channelId": channel, "title": "動画", "visibility": public, "adultsOnly": true,
+        "assetId": asset.await.unwrap().id,
+    });
+    let video = make(&app, &author, "video.v1.VideoService/CreateVideo", "/video/summary/id", video).await;
+    ask(&app, Some(&author), "video.v1.VideoService/PublishVideo", &json!({ "videoId": video })).await.unwrap();
+    let trailer = json!({ "channelId": channel, "trailerVideoId": video });
+    ask(&app, Some(&author), "video.v1.ChannelService/UpdateChannel", &trailer).await.unwrap();
+
+    for (viewer, all) in [(Some(&author), true), (Some(&adult), true), (Some(&minor), false), (None, false)] {
+        let who = viewer.map_or("a visitor", |viewer| viewer.handle.as_str());
+        let answer = async |procedure: &str, request: Value| match ask(&app, viewer, procedure, &request).await {
+            Ok(answer) => answer,
+            Err(reason) => json!({ "refused": reason }),
+        };
+        // (`int64` is text in the JSON form, and zero is left out.)
+        let number =
+            |value: &Value| value.as_str().and_then(|text| text.parse().ok()).or(value.as_i64()).unwrap_or_default();
+        let uses = if all { 2 } else { 1 };
+        let notes = answer("notes.v1.NoteService/GetHashtagTimeline", json!({ "tag": both })).await;
+        assert_eq!(number(&notes["hashtag"]["noteCount"]), uses, "{who}: {notes}");
+        assert_eq!(notes["entries"].as_array().map_or(0, Vec::len) as i64, uses, "{who}");
+        let shorts = answer("shorts.v1.ShortDiscoveryService/GetHashtag", json!({ "tag": both })).await;
+        assert_eq!(number(&shorts["hashtag"]["shortCount"]), uses, "{who}: {shorts}");
+        for (procedure, tag) in
+            [("notes.v1.NoteService/SearchHashtags", &only), ("shorts.v1.ShortDiscoveryService/SuggestHashtags", &only)]
+        {
+            let suggested = answer(procedure, json!({ "prefix": tag })).await;
+            assert_eq!(suggested.to_string().contains(tag.as_str()), all, "{procedure} for {who}: {suggested}");
+        }
+        let page = answer("video.v1.ChannelService/GetChannel", json!({ "channelId": channel })).await;
+        let page = &page["channel"];
+        assert_eq!(number(&page["videoCount"]), i64::from(all), "{who}: {page}");
+        assert_eq!(page["trailerVideoId"].as_str().is_some_and(|id| !id.is_empty()), all, "{who}: {page}");
+        if viewer.is_none_or(|viewer| viewer.id != author.id) {
+            let limit = json!({ "limit": 50 });
+            let recommended = answer("video.v1.ChannelService/ListRecommendedChannels", limit).await;
+            assert_eq!(recommended.to_string().contains(&channel), all, "{who}: {recommended}");
+        }
+    }
+}
+
+/// A notification about something for adults is in no inbox of anybody else,
+/// and no webhook of theirs hears of it either.
+#[tokio::test]
+async fn nobody_else_is_told_of_what_is_for_adults() {
+    let (app, domains) = every_domain().await;
+    let author = app.user_aged("author", Some(30)).await;
+    let moderator = app.user_with_roles("moderator", &["moderator"]).await;
+    app.aged(&moderator, Some(30)).await;
+    let adult = app.user_aged("adult", Some(18)).await;
+    let minor = app.user_aged("minor", Some(17)).await;
+    for person in [&adult, &minor] {
+        sqlx::query(
+            "INSERT INTO dev_webhooks (account_id, url, description, event_types, secret_sealed, secret_hint)
+             VALUES ($1, 'https://hooks.example/tokuly', '', ARRAY['notification.created'], '', '')",
+        )
+        .bind(person.id)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    }
+    for thing in post_everything(&app, &author, &moderator).await {
+        if thing.kind == SUBJECT_TYPE_UNSPECIFIED {
+            continue;
+        }
+        for (person, told) in [(&adult, true), (&minor, false)] {
+            let title = unique("title");
+            let request = NotificationRequest::new(
+                person.id,
+                "video.published",
+                Localized::same(title.clone()),
+                Localized::same("body"),
+                "/watch/1",
+            )
+            .actor(author.id)
+            .subject(thing.kind, Uuid::parse_str(&thing.id).unwrap());
+            let event = Event {
+                id: Uuid::now_v7(),
+                topic: NOTIFY_TOPIC.to_owned(),
+                actor_id: Some(author.id),
+                occurred_at: chrono::Utc::now(),
+                data: serde_json::to_value(&request).unwrap(),
+            };
+            domains.notify.handle_request(&event).await.unwrap();
+            let inbox = ask(&app, Some(person), "notify.v1.InboxService/ListNotifications", &json!({})).await.unwrap();
+            assert_eq!(inbox.to_string().contains(&title), told, "{:?} in the inbox: {inbox}", thing.kind);
+            let sent = domains.dev.fan_out(&event).await.unwrap();
+            assert_eq!(sent == 1, told, "{:?} to a webhook", thing.kind);
         }
     }
 }
