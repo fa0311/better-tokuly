@@ -35,6 +35,7 @@ import { useSubjectLive } from "#/features/engagement/live";
 import { useAutoplay } from "#/features/settings/preferences";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { feedClient, reportStay, useSaveShort, useShortShareLink } from "./data";
@@ -90,6 +91,7 @@ const BELOW_TOP_BAR = 52;
  * One short of a swipe feed. The one on screen plays (looping, with the
  * feed's sound setting; with autoplay off it waits for a tap) and the next one
  * loads ahead; the others show their cover. A double tap likes; every stay is measured and reported.
+ * It fills a phone's screen; a wider window has it whole in the middle, as the web does.
  */
 export function ShortSlide({
   entry,
@@ -109,8 +111,13 @@ export function ShortSlide({
   const live = load === "playing" || load === "preloading";
   const cover = pictureUrl(short.cover, 400);
   const insets = useSafeAreaInsets();
+  const wide = useLayout().widthClass !== "compact";
   return (
-    <View testID={`short-slide-${index}`} style={{ height }} className="bg-black">
+    <View
+      testID={`short-slide-${index}`}
+      style={{ height, width: "100%", maxWidth: wide ? (height * 9) / 16 : undefined }}
+      className="self-center bg-black"
+    >
       {live ? (
         <Player entry={entry} playing={load === "playing"} source={source} cover={cover} />
       ) : load === "cover" && cover ? (
@@ -256,51 +263,59 @@ function Overlay({ entry }: { entry: FeedEntry }) {
   const shareLink = useShortShareLink(short);
   const parts = captionParts(short.caption, short.hashtags, short.mentions);
   const _count = (value: number) => compactCount(value, i18n.language);
+  // The system's bar lies over a page that covers the tab bar: a tablet's is taller than a phone's.
+  const { bottom } = useSafeAreaInsets();
   return (
     <>
-      <ContentActions layout="rail" onMedia className="absolute right-3 bottom-24">
-        <LikeAction subject={subject} testID="short-like" />
-        <CommentAction
-          subject={subject}
-          off={!short.commentsEnabled}
-          count={Number(short.commentCount)}
-          testID="short-comments"
-        />
-        <ShareAction
-          subject={subject}
-          title={short.caption}
-          record={shareLink}
-          count={Number(short.shareCount)}
-          showCount
-          testID="short-share"
-        />
-        <SaveAction
-          subject={subject}
-          own={{
-            saved: short.viewer?.saved ?? false,
-            count: Number(short.saveCount),
-            onChange: () =>
-              void save().catch((error) =>
-                toast.error(errorMessage(error, { namespace: "shorts" })),
-              ),
-          }}
-          showCount
-          testID="short-save"
-        />
-        <MoreAction
-          subject={subject}
-          label={short.caption}
-          report={!short.viewer?.isOwner}
-          testID="short-more"
-        />
-        <ActionButton
-          icon={muted ? VolumeX : Volume2}
-          label={t(muted ? "player.unmute" : "player.mute")}
-          onPress={toggle}
-          testID="short-sound"
-        />
-      </ContentActions>
-      <View pointerEvents="box-none" className="absolute right-20 bottom-6 left-4 gap-2">
+      <View pointerEvents="box-none" className="absolute right-3" style={{ bottom: bottom + 96 }}>
+        <ContentActions layout="rail" onMedia>
+          <LikeAction subject={subject} testID="short-like" />
+          <CommentAction
+            subject={subject}
+            off={!short.commentsEnabled}
+            count={Number(short.commentCount)}
+            testID="short-comments"
+          />
+          <ShareAction
+            subject={subject}
+            title={short.caption}
+            record={shareLink}
+            count={Number(short.shareCount)}
+            showCount
+            testID="short-share"
+          />
+          <SaveAction
+            subject={subject}
+            own={{
+              saved: short.viewer?.saved ?? false,
+              count: Number(short.saveCount),
+              onChange: () =>
+                void save().catch((error) =>
+                  toast.error(errorMessage(error, { namespace: "shorts" })),
+                ),
+            }}
+            showCount
+            testID="short-save"
+          />
+          <MoreAction
+            subject={subject}
+            label={short.caption}
+            report={!short.viewer?.isOwner}
+            testID="short-more"
+          />
+          <ActionButton
+            icon={muted ? VolumeX : Volume2}
+            label={t(muted ? "player.unmute" : "player.mute")}
+            onPress={toggle}
+            testID="short-sound"
+          />
+        </ContentActions>
+      </View>
+      <View
+        pointerEvents="box-none"
+        className="absolute right-20 left-4 gap-2"
+        style={{ bottom: bottom + 24 }}
+      >
         <View className="flex-row items-center gap-2">
           {entry.friend ? <UserFace user={entry.friend} size="xs" /> : null}
           <UserName testID="short-channel" channel={channel} className="font-black text-white" />

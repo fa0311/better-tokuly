@@ -22,6 +22,7 @@ import Svg, { Defs, FeColorMatrix, Filter, G, Image, Path } from "react-native-s
 import { ChoiceChips } from "#/components/choice-chips";
 import { ColorSwatches } from "#/components/color-swatches";
 import { IconButton } from "#/components/icon-button";
+import { useUprightClip } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import { deleteFile } from "#/platform/transfer";
 
@@ -53,6 +54,7 @@ export function LookEditor({
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
   const [ink, setInk] = useState<VlogInk>();
   const matrix = filterMatrix(look.filter);
+  const upright = useUprightClip();
 
   const pen = Gesture.Pan()
     .withTestId("vlog-pen")
@@ -80,6 +82,7 @@ export function LookEditor({
           onLayout={({ nativeEvent: { layout } }) =>
             setBox({ width: layout.width, height: layout.height })
           }
+          style={upright}
           className="aspect-[3/4] w-4/5 self-center overflow-hidden rounded-card bg-black"
         >
           {/* The video would take the touch itself, and swallow the first press after a line. */}

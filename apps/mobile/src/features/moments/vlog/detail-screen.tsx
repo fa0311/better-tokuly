@@ -16,6 +16,7 @@ import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePostActions } from "#/features/engagement/post-actions";
 import { ReactionBar } from "#/features/engagement/reactions";
 import { notThere } from "#/lib/errors";
+import { useUprightClip } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import { useVlog, vlogSource } from "./data";
 
@@ -93,6 +94,7 @@ function Vlog({ vlog, title }: { vlog: moments.Vlog; title: string }) {
     "page",
   );
   const source = vlogSource(vlog);
+  const upright = useUprightClip();
 
   return (
     <>
@@ -113,7 +115,10 @@ function Vlog({ vlog, title }: { vlog: moments.Vlog; title: string }) {
       {source ? (
         <Clip source={source} />
       ) : (
-        <View className="aspect-[3/4] w-full items-center justify-center rounded-card bg-surface">
+        <View
+          style={upright}
+          className="aspect-[3/4] w-full items-center justify-center self-center rounded-card bg-surface"
+        >
           <Text className="text-sm text-ink-soft">{t("vlog.detail.unavailable")}</Text>
         </View>
       )}
@@ -161,7 +166,8 @@ function Clip({ source }: { source: string }) {
       accessibilityRole="button"
       accessibilityLabel={t(isPlaying ? "vlog.detail.pause" : "vlog.detail.play")}
       onPress={() => (player.playing ? player.pause() : player.play())}
-      className="aspect-[3/4] w-full overflow-hidden rounded-card bg-black"
+      style={useUprightClip()}
+      className="aspect-[3/4] w-full self-center overflow-hidden rounded-card bg-black"
     >
       <VideoView
         player={player}

@@ -176,6 +176,14 @@ export function stageHeight(width: number, window: number, fold: Fold | null, to
   return Math.min((width * 9) / 16, window / 2);
 }
 
+/**
+ * The widest an upright clip (3:4) gets, as a style: never taller than 70 % of the window, so that it is
+ * seen whole on a wide one. Every phone's page is narrower than that.
+ */
+export function useUprightClip() {
+  return { maxWidth: useWindowDimensions().height * 0.7 * 0.75 };
+}
+
 /** How many tiles stand side by side: a phone's number, and more as soon as each stays `tile` wide. */
 export const tilesAcross = (width: number, { phone, tile }: { phone: number; tile: number }) =>
   Math.max(phone, Math.floor(width / tile));
