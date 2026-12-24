@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use chrono::{Duration, NaiveDate};
 use chrono_tz::Tz;
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 use tokuly_proto::school::{ClassNow, ScheduledClass, TimetableDay};
 
 use super::{
@@ -67,7 +67,7 @@ impl Calendar {
     }
 
     pub fn today(&self, at: Time) -> NaiveDate {
-        local::local_date(at, self.tz)
+        calendar::day_of(at, self.tz)
     }
 
     fn term_for(&self, date: NaiveDate) -> Option<&TermData> {

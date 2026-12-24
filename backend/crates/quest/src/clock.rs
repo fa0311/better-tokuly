@@ -2,9 +2,10 @@
 //!
 //! Everything in the quest domain turns over at the player's local midnight:
 //! the daily XP caps and missions, the week (Monday to Sunday), the season
-//! (calendar month) and each friend's part of a streak day. These helpers
-//! are pure; [`crate::Quest::zone_of`] supplies the zone.
-use chrono::{DateTime, Datelike as _, Duration, NaiveDate, NaiveTime, TimeZone as _, Timelike as _, Utc};
+//! (calendar month) and each friend's part of a streak day. Where a day begins
+//! is [`tokuly_core::calendar`]'s; the arithmetic on dates is here, and
+//! [`crate::Quest::zone_of`] supplies the zone.
+use chrono::{DateTime, Datelike as _, Duration, NaiveDate, NaiveTime, TimeZone as _, Utc};
 use chrono_tz::Tz;
 
 /// The zone of accounts that never set one, and of unparsable values.
@@ -13,32 +14,6 @@ pub const DEFAULT_ZONE: Tz = chrono_tz::Asia::Tokyo;
 /// Parses a stored zone name, falling back to [`DEFAULT_ZONE`].
 pub fn parse_zone(name: &str) -> Tz {
     name.parse().unwrap_or(DEFAULT_ZONE)
-}
-
-/// The calendar date it is at `at` for someone living in `zone`.
-pub fn local_date(at: DateTime<Utc>, zone: Tz) -> NaiveDate {
-    at.with_timezone(&zone).date_naive()
-}
-
-/// The hour of the day (0-23) at `at` in `zone`.
-pub fn local_hour(at: DateTime<Utc>, zone: Tz) -> u32 {
-    at.with_timezone(&zone).hour()
-}
-
-/// The first instant of `date` in `zone`. Where clocks jump forward over
-/// midnight the day starts at the first wall-clock time that exists.
-pub fn start_of_day(date: NaiveDate, zone: Tz) -> DateTime<Utc> {
-    let midnight = date.and_time(NaiveTime::MIN);
-    (0..24 * 4)
-        .map(|quarter| midnight + Duration::minutes(15 * quarter))
-        .find_map(|wall_clock| zone.from_local_datetime(&wall_clock).earliest())
-        .map(|start| start.with_timezone(&Utc))
-        .unwrap_or_else(|| Utc.from_utc_datetime(&midnight))
-}
-
-/// The instant `date` is over in `zone`: the start of the next day.
-pub fn end_of_day(date: NaiveDate, zone: Tz) -> DateTime<Utc> {
-    start_of_day(next_day(date), zone)
 }
 
 pub fn next_day(date: NaiveDate) -> NaiveDate {
@@ -98,39 +73,12 @@ pub fn month_over_everywhere(month: NaiveDate) -> DateTime<Utc> {
 
 #[cfg(test)]
 mod tests {
+    use tokuly_core::calendar::day_of;
+
     use super::*;
 
     fn date(y: i32, m: u32, d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, d).unwrap()
-    }
-
-    fn utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(y, m, d, h, min, 0).unwrap()
-    }
-
-    #[test]
-    fn the_same_instant_is_a_different_date_in_different_zones() {
-        let at = utc(2026, 11, 22, 16, 30);
-        assert_eq!(local_date(at, chrono_tz::Asia::Tokyo), date(2026, 11, 23));
-        assert_eq!(local_date(at, chrono_tz::Europe::London), date(2026, 11, 22));
-        assert_eq!(local_date(at, chrono_tz::America::Los_Angeles), date(2026, 11, 22));
-        assert_eq!(local_hour(at, chrono_tz::Asia::Tokyo), 1);
-    }
-
-    #[test]
-    fn days_start_and_end_at_local_midnight() {
-        let day = date(2026, 11, 22);
-        assert_eq!(start_of_day(day, chrono_tz::Asia::Tokyo), utc(2026, 11, 21, 15, 0));
-        assert_eq!(end_of_day(day, chrono_tz::Asia::Tokyo), utc(2026, 11, 22, 15, 0));
-        assert_eq!(start_of_day(day, chrono_tz::UTC), utc(2026, 11, 22, 0, 0));
-    }
-
-    #[test]
-    fn a_day_that_skips_midnight_starts_when_the_clock_exists() {
-        // Clocks in Beirut went from 00:00 straight to 01:00 on 2022-03-27.
-        let start = start_of_day(date(2022, 3, 27), chrono_tz::Asia::Beirut);
-        assert_eq!(local_date(start, chrono_tz::Asia::Beirut), date(2022, 3, 27));
-        assert_eq!(local_date(start - Duration::seconds(1), chrono_tz::Asia::Beirut), date(2022, 3, 26));
     }
 
     #[test]
@@ -154,11 +102,11 @@ mod tests {
     #[test]
     fn a_month_is_over_everywhere_twelve_hours_after_utc() {
         let over = month_over_everywhere(date(2026, 11, 1));
-        assert_eq!(over, utc(2026, 12, 1, 12, 0));
+        assert_eq!(over, Utc.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap());
         // The westernmost zone is still in November one second earlier.
         let baker = chrono_tz::Etc::GMTPlus12;
-        assert_eq!(local_date(over - Duration::seconds(1), baker), date(2026, 11, 30));
-        assert_eq!(local_date(over, baker), date(2026, 12, 1));
+        assert_eq!(day_of(over - Duration::seconds(1), baker), date(2026, 11, 30));
+        assert_eq!(day_of(over, baker), date(2026, 12, 1));
     }
 
     #[test]

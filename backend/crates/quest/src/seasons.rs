@@ -13,6 +13,7 @@ use chrono::{DateTime, Datelike as _, NaiveDate, Utc};
 use chrono_tz::Tz;
 use tokuly_core::{
     analytics::AnalyticsEvent,
+    calendar,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -116,7 +117,7 @@ impl Quest {
             badge: badge.into(),
             r#final: finished,
             badge_won,
-            ends_at: opt_ts(zone.map(|zone| clock::end_of_day(clock::month_end(month), zone))),
+            ends_at: opt_ts(zone.map(|zone| calendar::end_of_day(clock::month_end(month), zone))),
             ..Default::default()
         }
     }
@@ -137,7 +138,7 @@ impl Quest {
     /// The running season: the caller's XP this month and their rank among
     /// the friends who earned any.
     pub(crate) async fn current_season(&self, user_id: Uuid, zone: Tz, now: DateTime<Utc>) -> AppResult<pb::Season> {
-        let month = clock::month_start(clock::local_date(now, zone));
+        let month = clock::month_start(calendar::day_of(now, zone));
         let group = self.leaderboard_group(user_id).await?;
         let ranked = rank(&self.xp_since(&group, month, clock::month_end(month)).await?);
         let (xp, my_rank) =
@@ -272,7 +273,7 @@ impl Quest {
         let won = rank <= badge_rank(group_size);
         let champion = won && rank == 1 && group_size >= CHAMPION_GROUP;
         let zone = self.zone_of(user_id).await?;
-        let today = clock::local_date(now(), zone.unwrap_or(clock::DEFAULT_ZONE));
+        let today = calendar::day_of(now(), zone.unwrap_or(clock::DEFAULT_ZONE));
         let season = clock::month_id(month);
 
         let mut tx = db.begin().await?;

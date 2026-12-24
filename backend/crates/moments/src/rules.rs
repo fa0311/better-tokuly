@@ -1,10 +1,10 @@
 //! Everything free of I/O: the prompt regions and when their prompts go
 //! out, how late a moment is, what a request may contain, and what a
 //! locked viewer gets of a picture.
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Offset as _, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 use rand::{Rng, RngExt as _};
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 use tokuly_proto::{common::Image, moments::RealmojiEmoji};
 
 /// The longest caption, in characters.
@@ -50,7 +50,7 @@ pub fn band_of(offset_minutes: i32) -> &'static Band {
 
 /// The UTC offset of `zone` at `now`, in minutes east.
 pub fn offset_minutes(zone: Tz, now: DateTime<Utc>) -> i32 {
-    now.with_timezone(&zone).offset().fix().local_minus_utc() / 60
+    (calendar::clocks_at(now, zone) - now.naive_utc()).num_minutes() as i32
 }
 
 /// The date `now` falls on in `band`: the date at its western edge (the

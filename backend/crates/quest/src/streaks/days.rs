@@ -42,7 +42,9 @@
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 
-use crate::clock::{end_of_day, local_date, next_day, previous_day};
+use tokuly_core::calendar::{day_of, end_of_day};
+
+use crate::clock::{next_day, previous_day};
 
 /// Streak lengths that are celebrated (and come with a badge).
 pub const MILESTONES: &[i32] = &[3, 7, 30, 100, 365, 500, 1000];
@@ -254,7 +256,7 @@ impl Days {
     /// them), and settles. Reporting the same part again changes nothing.
     pub fn act(&mut self, side: Side, at: DateTime<Utc>, zones: Zones, limits: Limits) -> Vec<Step> {
         let mut steps = self.settle(at, zones, limits);
-        let date = local_date(at, zones.of(side));
+        let date = day_of(at, zones.of(side));
         if self.settled.is_some_and(|settled| date <= settled) {
             return steps;
         }
@@ -276,7 +278,7 @@ impl Days {
     /// are added on top, and both have today to continue. Returns the
     /// restored length.
     pub fn restore(&mut self, now: DateTime<Utc>, zones: Zones, limits: Limits) -> i32 {
-        let today = local_date(now, zones.lo).max(local_date(now, zones.hi));
+        let today = day_of(now, zones.lo).max(day_of(now, zones.hi));
         let floor = previous_day(today);
         let settled = self.settled.map_or(floor, |settled| settled.max(floor));
         self.count += self.lost_count;
@@ -420,7 +422,7 @@ mod tests {
         assert_eq!(steps, vec![Step::Completed { date: date(10), days: 1 }]);
         // Tokyo is ahead: it does its part for the 11th before London has
         // even started that date.
-        assert_eq!(local_date(london(10, 23, 0), TOKYO), date(11));
+        assert_eq!(day_of(london(10, 23, 0), TOKYO), date(11));
         days.act(Side::Lo, london(10, 23, 0), zones, limits());
         assert_eq!(days.lo_days, vec![date(11)]);
         assert_eq!(days.waiting_on(), Missing { lo: false, hi: true });
@@ -582,7 +584,7 @@ mod tests {
     /// calendar and count consecutive dates both acted on, as known at `now`.
     fn reference(zones: Zones, events: &[(Side, DateTime<Utc>)], now: DateTime<Utc>, limits: Limits) -> (i32, i32) {
         let dates_of = |side: Side| -> BTreeSet<NaiveDate> {
-            events.iter().filter(|(s, _)| *s == side).map(|(_, at)| local_date(*at, zones.of(side))).collect()
+            events.iter().filter(|(s, _)| *s == side).map(|(_, at)| day_of(*at, zones.of(side))).collect()
         };
         let (lo, hi) = (dates_of(Side::Lo), dates_of(Side::Hi));
         let Some(first) = lo.iter().chain(hi.iter()).min().copied() else { return (0, 0) };
@@ -604,7 +606,7 @@ mod tests {
                     break;
                 }
             }
-            if date > local_date(now, zones.lo).max(local_date(now, zones.hi)) {
+            if date > day_of(now, zones.lo).max(day_of(now, zones.hi)) {
                 break;
             }
             date = next_day(date);
@@ -664,7 +666,7 @@ mod tests {
             }
             // Every completed date was reported exactly once.
             let dates_of = |side: Side| -> BTreeSet<NaiveDate> {
-                events.iter().filter(|(s, _)| *s == side).map(|(_, at)| local_date(*at, zones.of(side))).collect()
+                events.iter().filter(|(s, _)| *s == side).map(|(_, at)| day_of(*at, zones.of(side))).collect()
             };
             let both = dates_of(Side::Lo).intersection(&dates_of(Side::Hi)).count();
             assert!(total_completed <= both, "seed {seed}");
@@ -687,7 +689,7 @@ mod tests {
                 let day = first + Duration::days(offset);
                 for side in [Side::Lo, Side::Hi] {
                     // Some moment of that local day, from just after midnight to just before the next.
-                    let start = crate::clock::start_of_day(day, zones.of(side));
+                    let start = tokuly_core::calendar::start_of_day(day, zones.of(side));
                     let length = (end_of_day(day, zones.of(side)) - start).num_minutes();
                     events.push((side, start + Duration::minutes(rng.below(length as u64) as i64)));
                 }

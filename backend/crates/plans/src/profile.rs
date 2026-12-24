@@ -5,7 +5,7 @@
 //! Everything here is among friends: the cards are shown to the owner and to
 //! their friends, never to strangers or anonymous visitors.
 use async_trait::async_trait;
-use tokuly_core::{outbound::Localized, prelude::*};
+use tokuly_core::{calendar, outbound::Localized, prelude::*};
 use tokuly_identity::ProfileExtension;
 use tokuly_proto::{
     common::LocalizedText,
@@ -67,7 +67,7 @@ impl ProfileExtension for Plans {
             // someone the partner is hidden from.
             if viewer == partner_id || !graph::is_blocked_either(core, viewer, partner_id).await? {
                 let partner = tokuly_identity::summary(core, partner_id).await?;
-                let days = couple.days(dates::day_in(zone, now));
+                let days = couple.days(calendar::day_of(now, zone));
                 let title = if couple.title.is_empty() {
                     Localized::new("カップル", "Couple")
                 } else {
@@ -101,7 +101,7 @@ impl ProfileExtension for Plans {
                 path: countdown_path(countdown.id),
                 data: data([
                     ("countdown_id", countdown.id.to_string()),
-                    ("date", dates::format_date(countdown.next_date(dates::day_in(zone, now)))),
+                    ("date", dates::format_date(countdown.next_date(calendar::day_of(now, zone)))),
                     ("days_left", days_left.to_string()),
                 ]),
                 order: COUNTDOWN_ORDER + position as i32,

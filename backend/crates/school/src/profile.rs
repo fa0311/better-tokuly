@@ -5,7 +5,7 @@
 //! study visibility setting, the audience of the term, the exam's
 //! "show on profile". A stranger's view of a profile gets nothing from here.
 use async_trait::async_trait;
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 use tokuly_identity::ProfileExtension;
 use tokuly_proto::{
     common::LocalizedText,
@@ -176,7 +176,7 @@ impl ProfileExtension for School {
             }
         }
 
-        let today = local::local_date(at, local::time_zone(core, owner).await?);
+        let today = calendar::day_of(at, local::time_zone(core, owner).await?);
         if let Some(exam) = self.profile_exam(owner, today).await? {
             profile.cards.push(exam_card(&exam, today, own));
         }

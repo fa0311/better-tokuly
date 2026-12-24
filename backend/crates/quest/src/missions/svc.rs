@@ -2,7 +2,7 @@
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 use tokuly_proto::quest::*;
 
 use crate::{Quest, clock};
@@ -23,15 +23,15 @@ impl MissionService for Quest {
             // Coins of a claim that never reached the wallet are paid now.
             self.pay_unpaid_of(user_id).await;
             let board = self.mission_board(user_id, zone, now).await?;
-            let today = clock::local_date(now, zone);
+            let today = calendar::day_of(now, zone);
             ok(ListMissionsResponse {
                 daily: board.daily.iter().map(|mission| mission.to_proto(zone, now)).collect(),
                 weekly: board.weekly.as_ref().map(|mission| mission.to_proto(zone, now)).into(),
                 daily_bonus: board.daily_bonus().into(),
                 rerolls_left: board.rerolls_left(),
                 unclaimed: board.unclaimed.iter().map(|mission| mission.to_proto(zone, now)).collect(),
-                daily_resets_at: ts(clock::end_of_day(today, zone)),
-                weekly_resets_at: ts(clock::end_of_day(clock::week_end(today), zone)),
+                daily_resets_at: ts(calendar::end_of_day(today, zone)),
+                weekly_resets_at: ts(calendar::end_of_day(clock::week_end(today), zone)),
                 ..Default::default()
             })
         })

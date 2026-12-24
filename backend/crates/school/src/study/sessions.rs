@@ -15,7 +15,7 @@ use chrono::{DateTime, Duration, Utc};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     analytics::AnalyticsEvent,
-    events,
+    calendar, events,
     outbound::{self, ActivityAudience, ActivityEntry, Localized},
     prelude::*,
 };
@@ -474,8 +474,8 @@ impl School {
         // Did this session carry the day past the goal?
         if settings.daily_goal_minutes > 0 {
             let tz = local::time_zone_on(tx, user_id).await?;
-            let day = local::local_date(ended_at, tz);
-            let (day_from, day_to) = (local::day_start(day, tz), local::day_start(day + Duration::days(1), tz));
+            let day = calendar::day_of(ended_at, tz);
+            let (day_from, day_to) = (calendar::start_of_day(day, tz), calendar::end_of_day(day, tz));
             let of_session: i64 = sqlx::query_scalar(
                 "SELECT COALESCE(floor(sum(EXTRACT(EPOCH FROM LEAST(ended_at, $3) - GREATEST(started_at, $2)))), 0)::bigint
                  FROM school_study_segments WHERE session_id = $1 AND started_at < $3 AND ended_at > $2",

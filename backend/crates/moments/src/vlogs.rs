@@ -18,7 +18,7 @@ use std::{collections::HashSet, time::Duration};
 use chrono::{Months, NaiveDate, Timelike};
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
-    events,
+    calendar, events,
     jobs::{self, EnqueueOptions, JobKind, Kind},
     prelude::*,
     wheres::Where,
@@ -163,7 +163,7 @@ impl Moments {
             .bind(user_id)
             .fetch_optional(&core.db)
             .await?;
-        let local = now().with_timezone(&zone.and_then(|zone| zone.parse().ok()).unwrap_or(DEFAULT_ZONE));
+        let local = calendar::clocks_at(now(), zone.and_then(|zone| zone.parse().ok()).unwrap_or(DEFAULT_ZONE));
 
         let spot = core.wheres.here(user_id, now(), request.on_map).await?;
 
@@ -180,7 +180,7 @@ impl Moments {
         .bind(&caption)
         .bind(stored_audience)
         .bind(circle_id)
-        .bind(local.date_naive())
+        .bind(local.date())
         .bind(local.hour() as i16)
         .fetch_optional(&mut *tx)
         .await?;
@@ -189,7 +189,7 @@ impl Moments {
         assets::attach(&mut *tx, asset_id, &vlog_holder(vlog_id), assets::Shown::CHOSEN).await?;
         core.wheres.record(&mut tx, user_id, Some((SubjectType::SUBJECT_TYPE_VLOG as i32, vlog_id)), spot).await?;
         let posted =
-            VlogPosted { vlog_id, owner_id: user_id, date: local.date_naive(), audience: i32::from(stored_audience) };
+            VlogPosted { vlog_id, owner_id: user_id, date: local.date(), audience: i32::from(stored_audience) };
         events::emit(&mut *tx, VLOG_POSTED, Key::of("vlog", vlog_id), Some(user_id), &posted).await?;
         let when_it_is_over = EnqueueOptions { run_at: Some(expires_at(posted_at)) };
         jobs::enqueue(&mut tx, Expire, &ExpireJob { vlog_id }, when_it_is_over).await?;

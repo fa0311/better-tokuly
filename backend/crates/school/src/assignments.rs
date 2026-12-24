@@ -6,11 +6,12 @@
 //! the assignment was saved is never sent late.
 use std::collections::HashMap;
 
-use chrono::{DateTime, Duration, NaiveTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use chrono_tz::Tz;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
+    calendar,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -55,11 +56,8 @@ const COLUMNS: &str = "id, user_id, subject_id, title, memo, due_at, done_at, re
 /// that is not in the future is skipped, and so is an evening reminder that
 /// would come after the one-hour one.
 pub(crate) fn reminder_times(due_at: Time, tz: Tz, evening_hour: u32, at: Time) -> (Option<Time>, Option<Time>) {
-    let day_before = local::local_date(due_at, tz) - Duration::days(1);
-    let evening = local::local_instant(
-        day_before.and_time(NaiveTime::from_hms_opt(evening_hour, 0, 0).unwrap_or(NaiveTime::MIN)),
-        tz,
-    );
+    let day_before = calendar::day_of(due_at, tz) - Duration::days(1);
+    let evening = calendar::at_hour(day_before, evening_hour, tz);
     let hour = due_at - Duration::hours(1);
     (Some(evening).filter(|moment| *moment > at && *moment < hour), Some(hour).filter(|moment| *moment > at))
 }
@@ -72,7 +70,7 @@ pub(crate) fn urgency(due_at: Time, done: bool, at: Time, tz: Tz) -> AssignmentU
     if due_at < at {
         return AssignmentUrgency::ASSIGNMENT_URGENCY_OVERDUE;
     }
-    match (local::local_date(due_at, tz) - local::local_date(at, tz)).num_days() {
+    match (calendar::day_of(due_at, tz) - calendar::day_of(at, tz)).num_days() {
         0 => AssignmentUrgency::ASSIGNMENT_URGENCY_TODAY,
         1 => AssignmentUrgency::ASSIGNMENT_URGENCY_TOMORROW,
         2..=7 => AssignmentUrgency::ASSIGNMENT_URGENCY_THIS_WEEK,
@@ -406,7 +404,7 @@ impl School {
         let timely = at <= row.due_at && at - moment <= Duration::hours(MAX_LATENESS_HOURS);
         if timely {
             let tz = local::time_zone_on(&mut tx, row.user_id).await?;
-            let due = row.due_at.with_timezone(&tz).format("%-H:%M").to_string();
+            let due = calendar::clocks_at(row.due_at, tz).format("%-H:%M").to_string();
             let (body, when) = if hour_due {
                 (Localized::new(format!("あと1時間: {}", row.title), format!("Due in an hour: {}", row.title)), "hour")
             } else {

@@ -7,7 +7,7 @@
 //! setting. Only the month and the day are shown here, whatever the owner
 //! shares with friends.
 use chrono::{Datelike as _, NaiveDate};
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 use tokuly_identity::birthdays::Closeness;
 use tokuly_proto::{identity::Audience, plans::*};
 use tokuly_social::graph;
@@ -79,7 +79,7 @@ impl Plans {
         let shared = self.shared_birthdays(viewer).await?;
         let users: Vec<Uuid> = shared.iter().map(|birthday| birthday.user_id).collect();
         let summaries = tokuly_identity::summaries(core, &users).await?;
-        let today = dates::day_in(dates::zone_of(core, viewer).await?, now());
+        let today = calendar::day_of(now(), dates::zone_of(core, viewer).await?);
         let mut birthdays: Vec<(NaiveDate, SharedBirthday)> = shared
             .into_iter()
             .map(|birthday| (dates::next_yearly(birthday.month, birthday.day, today), birthday))

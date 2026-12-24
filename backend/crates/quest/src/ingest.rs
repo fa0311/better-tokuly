@@ -16,9 +16,9 @@
 //! cannot be read, is a no-op.
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Timelike as _, Utc};
 use serde::Deserialize;
-use tokuly_core::{analytics::AnalyticsEvent, events::Event, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, calendar, events::Event, prelude::*};
 use tokuly_social::graph;
 
 use crate::{
@@ -152,7 +152,7 @@ impl Quest {
         // Accounts that are gone (or banned) earn nothing.
         let Some(account) = self.account_of(deed.user).await? else { return Ok(()) };
         let zone = account.zone;
-        let day = clock::local_date(at, zone);
+        let day = calendar::day_of(at, zone);
         // Something that counts once and was counted before earns nothing
         // again: no XP, no progress, no part of a streak.
         if let Some(once) = &deed.once
@@ -160,7 +160,7 @@ impl Quest {
         {
             return Ok(());
         }
-        let hour = rule.timed.then(|| clock::local_hour(at, zone));
+        let hour = rule.timed.then(|| calendar::clocks_at(at, zone).hour());
         let counts: Vec<(Metric, i64)> =
             rule.counts.iter().map(|count| (count.metric(), count.for_amount(deed.amount))).collect();
         let dedupe = format!("{}:{}:{}", event.id, rule.key, deed.user);

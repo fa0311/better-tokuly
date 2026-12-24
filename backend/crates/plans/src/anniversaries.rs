@@ -15,7 +15,7 @@ use chrono::NaiveDate;
 use chrono_tz::Tz;
 use sqlx::PgConnection;
 use tokuly_core::{
-    events as bus,
+    calendar, events as bus,
     outbound::{self, NotificationRequest},
     prelude::*,
 };
@@ -165,9 +165,9 @@ pub(crate) fn notice_due(
         .filter_map(|zone| {
             // Today's milestone may still be ahead (before the morning hour) or
             // already past; the one after it is certainly ahead.
-            milestones::upcoming(start, count_start_day, dates::day_in(zone, now), 2)
+            milestones::upcoming(start, count_start_day, calendar::day_of(now, zone), 2)
                 .into_iter()
-                .map(|milestone| dates::local_instant(milestone.date, morning_hour, zone))
+                .map(|milestone| calendar::at_hour(milestone.date, morning_hour, zone))
                 .find(|due| *due > now)
         })
         .min()
@@ -235,7 +235,7 @@ impl Plans {
     async fn anniversary_for(&self, row: &AnniversaryRow, viewer: Uuid) -> AppResult<Anniversary> {
         let core = &self.core;
         let partner = tokuly_identity::summary(core, row.partner_of(viewer)).await?;
-        let today = dates::day_in(dates::zone_of(core, viewer).await?, now());
+        let today = calendar::day_of(now(), dates::zone_of(core, viewer).await?);
         Ok(row.to_proto(viewer, partner, today))
     }
 
@@ -325,11 +325,11 @@ impl Plans {
             )
             .await?;
         let zone = dates::zone_of(core, user_id).await?;
-        let today = dates::day_in(zone, now());
+        let today = calendar::day_of(now(), zone);
         let start = if start.is_empty() {
             // The day the friendship began, on the caller's calendar.
             let since = self.friendship(user_id, friend).await?.since;
-            since.map(|since| dates::day_in(zone, since)).unwrap_or(today).min(today)
+            since.map(|since| calendar::day_of(since, zone)).unwrap_or(today).min(today)
         } else {
             start_date(start, today)?
         };
@@ -381,7 +381,7 @@ impl Plans {
                 StdDuration::from_secs(24 * 3600),
             )
             .await?;
-        let today = dates::day_in(dates::zone_of(core, user_id).await?, now());
+        let today = calendar::day_of(now(), dates::zone_of(core, user_id).await?);
         let start = if start.is_empty() { today } else { start_date(start, today)? };
 
         let mut tx = core.db.begin().await?;
@@ -517,7 +517,7 @@ impl Plans {
         let anniversary_id = parse_id(&req.anniversary_id)?;
         // Every change is pushed to the other person.
         core.cache.rate_limit(&format!("plans:counter:update:{user_id}"), 120, StdDuration::from_secs(3600)).await?;
-        let today = dates::day_in(dates::zone_of(core, user_id).await?, now());
+        let today = calendar::day_of(now(), dates::zone_of(core, user_id).await?);
 
         let mut tx = core.db.begin().await?;
         let mut row = self.anniversary_of(&mut tx, anniversary_id, user_id, true).await?;
@@ -612,7 +612,7 @@ impl Plans {
         let rows = self.anniversaries_of(user_id).await?;
         let partners: Vec<Uuid> = rows.iter().map(|row| row.partner_of(user_id)).collect();
         let summaries = tokuly_identity::summaries(core, &partners).await?;
-        let today = dates::day_in(dates::zone_of(core, user_id).await?, now());
+        let today = calendar::day_of(now(), dates::zone_of(core, user_id).await?);
         Ok(rows
             .iter()
             .map(|row| row.to_proto(user_id, tokuly_identity::users::pick(&summaries, row.partner_of(user_id)), today))
@@ -652,10 +652,10 @@ impl Plans {
             let zone_of = |user_id: Uuid| locals.get(&user_id).map(|local| local.zone).unwrap_or(dates::FALLBACK_ZONE);
             for user_id in [row.user_lo, row.user_hi].into_iter().filter(|_| row.is_active()) {
                 let zone = zone_of(user_id);
-                let today = dates::day_in(zone, now);
+                let today = calendar::day_of(now, zone);
                 // Only on the day itself, from the morning hour on.
                 let Some(milestone) = milestones::on(row.start_date, row.count_start_day, today)
-                    .filter(|_| now >= dates::local_instant(today, self.cfg.morning_hour, zone))
+                    .filter(|_| now >= calendar::at_hour(today, self.cfg.morning_hour, zone))
                 else {
                     continue;
                 };

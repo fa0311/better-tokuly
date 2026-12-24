@@ -16,7 +16,7 @@ use chrono::{Duration, NaiveDate, TimeZone as _, Utc};
 use chrono_tz::Tz;
 use sqlx::PgConnection;
 use tokuly_core::{
-    events as bus,
+    calendar, events as bus,
     outbound::{self, ActivityAudience, ActivityEntry, NotificationRequest},
     prelude::*,
     wheres::NamedPlace,
@@ -262,7 +262,7 @@ impl Schedule {
         match &self.when {
             When::Undecided => None,
             When::At { start, .. } => Some(*start),
-            When::On { start, .. } => Some(dates::day_start(*start, self.zone)),
+            When::On { start, .. } => Some(calendar::start_of_day(*start, self.zone)),
         }
     }
 
@@ -271,7 +271,7 @@ impl Schedule {
         match &self.when {
             When::Undecided => None,
             When::At { start, end } => Some(end.unwrap_or(*start + Duration::hours(DEFAULT_LENGTH_HOURS))),
-            When::On { start, end } => Some(dates::day_end(end.unwrap_or(*start), self.zone)),
+            When::On { start, end } => Some(calendar::end_of_day(end.unwrap_or(*start), self.zone)),
         }
     }
 
@@ -311,7 +311,7 @@ impl Schedule {
         let day_before = match &self.when {
             When::Undecided => None,
             When::At { start, .. } => Some(*start - Duration::days(1)),
-            When::On { start, .. } => start.pred_opt().map(|eve| dates::local_instant(eve, day_before_hour, self.zone)),
+            When::On { start, .. } => start.pred_opt().map(|eve| calendar::at_hour(eve, day_before_hour, self.zone)),
         };
         let before = match &self.when {
             When::At { start, .. } if remind_minutes_before > 0 => {

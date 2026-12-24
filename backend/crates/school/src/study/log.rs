@@ -2,7 +2,7 @@
 //! and listing them.
 use chrono::Duration;
 use sqlx::{PgConnection, Postgres, Transaction};
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar, prelude::*};
 use tokuly_proto::{
     common::PageInfo,
     school::{
@@ -292,8 +292,8 @@ impl School {
         let at = self.now();
         let subject_id = parse_opt_id(&request.subject_id)?;
         let tz = local::time_zone(core, user_id).await?;
-        let from = local::parse_opt_date(&request.from_date)?.map(|date| local::day_start(date, tz));
-        let to = local::parse_opt_date(&request.to_date)?.map(|date| local::day_start(date + Duration::days(1), tz));
+        let from = local::parse_opt_date(&request.from_date)?.map(|date| calendar::start_of_day(date, tz));
+        let to = local::parse_opt_date(&request.to_date)?.map(|date| calendar::end_of_day(date, tz));
         let cursor: Option<(Time, Uuid)> = page.decode()?;
         let mut rows: Vec<SessionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {} FROM school_study_sessions

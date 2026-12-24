@@ -16,6 +16,7 @@ use chrono::NaiveDate;
 use sqlx::PgConnection;
 use tokuly_core::{
     analytics::AnalyticsEvent,
+    calendar,
     outbound::{self, ActivityEntry, Localized},
     prelude::*,
 };
@@ -335,7 +336,7 @@ impl Quest {
     /// XP the player earned on their current local day.
     pub(crate) async fn xp_today(&self, user_id: Uuid) -> AppResult<i64> {
         let zone = self.zone_of(user_id).await?.unwrap_or(crate::clock::DEFAULT_ZONE);
-        let today = crate::clock::local_date(now(), zone);
+        let today = calendar::day_of(now(), zone);
         Ok(sqlx::query_scalar("SELECT COALESCE(sum(xp), 0)::bigint FROM quest_xp_days WHERE user_id = $1 AND day = $2")
             .bind(user_id)
             .bind(today)
