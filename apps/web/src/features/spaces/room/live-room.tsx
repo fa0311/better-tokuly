@@ -28,6 +28,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { OfflineLine } from "#/components/ui/offline-line";
 import { HeaderButton, PageHeader } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
@@ -218,7 +219,8 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
           </HeaderButton>
         }
         heading={
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="relative flex min-w-0 flex-1 items-center gap-2 self-stretch">
+            <OfflineLine className="absolute inset-x-0 bottom-0.5" />
             <LiveBadge />
             <span
               className="inline-flex items-center gap-1 text-sm font-black text-ink-soft"

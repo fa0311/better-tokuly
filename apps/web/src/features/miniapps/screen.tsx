@@ -18,6 +18,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LogoMark } from "#/components/ui/logo";
 import { Menu } from "#/components/ui/menu";
+import { OfflineInstead } from "#/components/ui/offline-line";
 import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
@@ -343,11 +344,13 @@ function Frame({
                 <p className="truncate font-black">
                   <EmojiText text={miniApp.name} />
                 </p>
-                <p className="truncate text-[11px] font-bold text-ink-faint">
-                  {draft
-                    ? t("draft", { origin: miniApp.origin })
-                    : t("byline", { handle: miniApp.developer?.handle ?? "" })}
-                </p>
+                <OfflineInstead>
+                  <p className="truncate text-[11px] font-bold text-ink-faint">
+                    {draft
+                      ? t("draft", { origin: miniApp.origin })
+                      : t("byline", { handle: miniApp.developer?.handle ?? "" })}
+                  </p>
+                </OfflineInstead>
               </div>
             </div>
           }

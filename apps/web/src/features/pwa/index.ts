@@ -13,6 +13,7 @@
  */
 
 export { useAppStoreUrl } from "#/lib/app-store";
+export { useOnline } from "#/lib/online";
 export {
   hasGuide,
   type InstallWay,
@@ -21,5 +22,4 @@ export {
   useInstallWay,
   useIsStandalone,
 } from "./install";
-export { useOnline } from "./online";
 export { OpenInApp } from "./open-in-app";

@@ -43,6 +43,7 @@ import { onDemand } from "#/components/on-demand";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
+import { OfflineInstead } from "#/components/ui/offline-line";
 import { NothingStrip } from "#/features/create/nothing";
 import { useCreateSubject } from "#/features/create/store";
 import { openQuickSearch } from "#/features/search";
@@ -773,9 +774,11 @@ function MapTitle() {
           </h1>
         )}
       </div>
-      <p className="h-5 truncate text-sm font-bold text-ink-soft drop-shadow-[0_1px_0_var(--surface)]">
-        {region}
-      </p>
+      <OfflineInstead className="text-sm text-ink drop-shadow-[0_1px_0_var(--surface)]">
+        <p className="h-5 truncate text-sm font-bold text-ink-soft drop-shadow-[0_1px_0_var(--surface)]">
+          {region}
+        </p>
+      </OfflineInstead>
     </div>
   );
 }

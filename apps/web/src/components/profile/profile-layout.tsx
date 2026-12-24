@@ -3,6 +3,7 @@ import { ChevronRight, Lock, MoreHorizontal } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { OfflineLine } from "#/components/ui/offline-line";
 import { EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
@@ -101,7 +102,11 @@ export function ProfileLayout({
           <div className="fills-down min-w-0">
             <header data-testid="profile-header">
               {/* A flex box: neither a line's height nor a ring's negative margin moves the face. */}
-              <div className="relative -mt-12 flex md:-mt-14">{face}</div>
+              <div className="relative -mt-12 flex gap-3 md:-mt-14">
+                {face}
+                {/* Beside the face, under the banner: nothing else stands there. */}
+                <OfflineLine className="mb-3 self-end" />
+              </div>
               <h1 className="mt-3 flex min-w-0 text-2xl font-black leading-tight">{name}</h1>
               <div className="flex flex-wrap items-center gap-x-2 font-bold text-ink-soft">
                 {handle}

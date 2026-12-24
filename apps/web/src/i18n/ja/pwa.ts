@@ -140,10 +140,6 @@ export default {
     later: "あとで",
   },
 
-  offline: {
-    label: "オフラインだよ",
-  },
-
   // The hand-over of a page to the phone app (`OpenInApp`).
   openInApp: "アプリで開く",
 

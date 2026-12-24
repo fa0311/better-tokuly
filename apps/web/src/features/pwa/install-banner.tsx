@@ -10,10 +10,10 @@ import {
   useFloatingNudge,
   useNudgeResting,
 } from "#/lib/nudge";
+import { useOnline } from "#/lib/online";
 import { useTranslation } from "#/lib/use-translation";
 import { hasGuide, openInstallGuide, promptInstall, useInstallWay } from "./install";
 import { installOffer } from "./install-offer";
-import { useOnline } from "./online";
 import { OpenInApp } from "./open-in-app";
 
 /** The app gets this long to settle after it starts before the offer may slide in. */

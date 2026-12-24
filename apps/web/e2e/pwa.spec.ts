@@ -371,22 +371,6 @@ test("the offline page speaks English to people who use the app in English", asy
   await expect(page.getByRole("heading", { level: 1, name: "Friends" })).toBeVisible();
 });
 
-test("a pill says so while the device is offline, and only then", async ({
-  page,
-  context,
-  me: _me,
-}) => {
-  await page.goto("/me");
-  await expect(page.getByTestId("me-hub")).toBeVisible();
-  const pill = page.getByRole("status").filter({ hasText: "オフラインだよ" });
-  await expect(pill).toHaveCount(0);
-
-  await context.setOffline(true);
-  await expect(pill).toBeVisible();
-  await context.setOffline(false);
-  await expect(pill).toHaveCount(0);
-});
-
 test("a new version announces itself and takes over only when asked", async ({ page, me: _me }) => {
   await openApp(page, "/me");
   await controlled(page);

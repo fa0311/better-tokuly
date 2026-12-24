@@ -24,6 +24,7 @@ import { UserFace, UserName } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { OfflineInstead } from "#/components/ui/offline-line";
 import { PageHeader, Skeleton, useDefaultBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
@@ -212,9 +213,14 @@ export function PartyRoomView({
               </span>
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-xl leading-tight font-black">{t("party.title")}</h1>
-                <p className="truncate text-xs font-bold text-ink-soft" data-testid="party-count">
-                  {t("party.watching", { count: party.memberCount })}
-                </p>
+                <OfflineInstead>
+                  <span
+                    className="block truncate text-xs font-bold text-ink-soft"
+                    data-testid="party-count"
+                  >
+                    {t("party.watching", { count: party.memberCount })}
+                  </span>
+                </OfflineInstead>
               </div>
             </div>
           }
