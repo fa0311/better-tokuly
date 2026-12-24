@@ -1,5 +1,4 @@
-import { equals } from "@bufbuild/protobuf";
-import { Code, ConnectError, identity, type MessageInitShape } from "@tokuly/api";
+import type { identity, MessageInitShape } from "@tokuly/api";
 
 export {
   autoplays,
@@ -63,44 +62,6 @@ export function withSettingsChange<G extends SettingsGroup>(
   return { ...settings, [group]: next };
 }
 
-/**
- * What the server answered to the save of `change`, once it is sure that the
- * change is in it. A server older than this client takes a request it does
- * not understand for one that changes nothing and answers with success: that
- * is an error here, or a privacy setting would look saved and not be.
- */
-export function savedSettings<G extends SettingsGroup>(
-  response: identity.UpdateSettingsResponse,
-  group: G,
-  change: SettingsChange<G>,
-): identity.Settings {
-  const { settings } = response;
-  if (settings && holds(settings, group, change)) return settings;
-  throw new ConnectError("the server did not keep the settings it was sent", Code.Unimplemented, {
-    "x-tokuly-error": "SETTINGS_INVALID",
-  });
-}
-
-/** Making `change` to `settings` would change nothing. */
-function holds<G extends SettingsGroup>(
-  settings: identity.Settings,
-  group: G,
-  change: SettingsChange<G>,
-): boolean {
-  const { privacy, appearance } = withSettingsChange(settings, group, change);
-  if (group === "privacy")
-    return (
-      !!settings.privacy &&
-      !!privacy &&
-      equals(identity.PrivacySettingsSchema, settings.privacy, privacy)
-    );
-  return (
-    !!settings.appearance &&
-    !!appearance &&
-    equals(identity.AppearanceSettingsSchema, settings.appearance, appearance)
-  );
-}
-
 type Layer = (settings: identity.Settings) => identity.Settings;
 
 /**
@@ -125,8 +86,8 @@ export class UnsavedSettings {
   }
 
   /** The server took the change and has `settings` now. */
-  saved(layer: Layer, settings: identity.Settings): void {
-    this.known = settings;
+  saved(layer: Layer, settings: identity.Settings | undefined): void {
+    this.known = settings ?? this.known;
     this.refused(layer);
   }
 

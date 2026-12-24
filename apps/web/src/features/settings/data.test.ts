@@ -81,18 +81,6 @@ describe("a settings change", () => {
     });
   });
 
-  it("is not taken for saved when the server answers without it", async () => {
-    const queryClient = new QueryClient();
-    queryClient.setQueryData(keys.settings, settings("light"));
-    saves.length = 0;
-    const saved = changeSettings(queryClient, "appearance", { theme: "dark" });
-    await vi.waitFor(() => expect(saves).toHaveLength(1));
-    // An older server: success, and the settings as they were.
-    saves.shift()?.(settings("light"));
-    expect(await saved).toBe(false);
-    expect(theme(queryClient)).toBe("light");
-  });
-
   it("is off the screen at once when it fails, the one behind it staying", async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(keys.settings, settings("light"));

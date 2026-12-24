@@ -47,8 +47,8 @@ everywhere.
 - **Stuck work** counts from when the waiting began, never from creation: a picture media has not finished, an entry
   the job has not unpacked, an import or export whose job started and did not get through, each after six hours.
   Work that only waits for a worker (QUEUED) is left alone.
-- **Pictures** are held under media holder `emoji:<emoji_id>` (purpose `ASSET_PURPOSE_CUSTOM_EMOJI`, or
-  `ASSET_PURPOSE_STAMP`, still accepted) and the uploaded pack under `emoji:import:<import_id>`, attached and
+- **Pictures** are held under media holder `emoji:<emoji_id>` (purpose `ASSET_PURPOSE_CUSTOM_EMOJI`)
+  and the uploaded pack under `emoji:import:<import_id>`, attached and
   released in the transaction that stores or deletes the reference.
 
 ## For other domains

@@ -30,7 +30,7 @@ pictures and videos as media assets.
   CPU) and returns its mask; every editor applies it (the stamp maker, the
   editor after taking or choosing a picture). Nothing is stored. Where the
   model cannot run it answers `CUTOUT_UNAVAILABLE` and the editors cut by
-  colour; 20 a minute per account, shared with the deprecated stamp RPC. The
+  colour; 20 a minute per account. The
   model runs in the [models role](../develop/backend/cross-domain.md#models),
   is loaded on use and released when idle
   ([hardware](../operate/hardware.md#what-stays-in-gpu-memory)).
@@ -572,9 +572,6 @@ Pictures of [link previews](#link-previews) do not go this way: they also stand 
   and runs out). Each is brought to one frame, rate and sound first, one at a time, so that memory does not grow with
   their number; ffmpeg's `concat` demuxer then reads them as one input, encoded once more, since pieces of different
   encoders share no parameter sets and cannot be copied behind each other. The domain removes the file.
-- `Media::cut_out(user_id, picture)` is the cut-out under its per-account
-  limit, for a domain that answers it itself (the stamp domain's deprecated
-  `CutOutSubject`).
 
 ## Events
 

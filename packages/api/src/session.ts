@@ -454,8 +454,7 @@ export class Session {
       const response = await this.requestTokens(refreshToken);
       if (adoptions !== this.adoptions) return this.peekAccessToken() !== null;
       if (response.mfaRequired) {
-        // A server from before `setAside` does not say which session asks: nothing changes then.
-        if (response.sessionId && signOuts === this.signOuts) this.forget(response.sessionId);
+        if (signOuts === this.signOuts) this.forget(response.sessionId);
         return false;
       }
       return await this.adoptUnlessSignedOut(response, signOuts);

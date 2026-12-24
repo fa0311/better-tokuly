@@ -123,7 +123,7 @@ export async function uploadPicture(
   request: APIRequestContext,
   as: Account,
   file: TestFile,
-  purpose = "ASSET_PURPOSE_STAMP",
+  purpose = "ASSET_PURPOSE_CUSTOM_EMOJI",
 ): Promise<string> {
   const created = await rpc<{
     assetId: string;

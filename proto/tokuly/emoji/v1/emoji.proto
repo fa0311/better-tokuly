@@ -371,8 +371,7 @@ message ClearRecentEmojiResponse {}
 //
 // The picture is a media upload with `ASSET_PURPOSE_CUSTOM_EMOJI` (a still
 // PNG, WebP, JPEG or GIF, or an animated GIF, APNG or WebP) that finished
-// processing; an upload made with `ASSET_PURPOSE_STAMP` is taken too. While an
-// emoji exists it keeps its upload in use.
+// processing. While an emoji exists it keeps its upload in use.
 service EmojiSubmissionService {
   // The caller as a submitter: whether their emoji skip review, how many are
   // waiting, and the limits that apply.
@@ -443,8 +442,8 @@ message SubmitEmojiRequest {
   // The name rules are at the top of this file, plus at least one letter or
   // digit. Capitals are accepted and lowered.
   string name = 1;
-  // A READY upload owned by the caller, with `ASSET_PURPOSE_CUSTOM_EMOJI` or
-  // `ASSET_PURPOSE_STAMP`.
+  // A READY upload owned by the caller, with
+  // `ASSET_PURPOSE_CUSTOM_EMOJI`.
   string asset_id = 2;
   // A category from `ListCategories`, or empty.
   string category = 3;
@@ -645,8 +644,8 @@ message ListEmojiResponse {
 
 message AddEmojiRequest {
   string name = 1;
-  // A READY upload owned by the caller, with `ASSET_PURPOSE_CUSTOM_EMOJI` or
-  // `ASSET_PURPOSE_STAMP`.
+  // A READY upload owned by the caller, with
+  // `ASSET_PURPOSE_CUSTOM_EMOJI`.
   string asset_id = 2;
   string category = 3;
   repeated string aliases = 4;

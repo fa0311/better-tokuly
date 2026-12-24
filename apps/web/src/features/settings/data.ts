@@ -5,7 +5,6 @@ import { birthdateKey } from "@tokuly/core/session";
 import {
   type SettingsChange,
   type SettingsGroup,
-  savedSettings,
   settingsKey,
   settingsQuery,
   settingsRequest,
@@ -134,7 +133,7 @@ export function changeSettings<G extends SettingsGroup>(
     if (activeSession() !== session) return false;
     try {
       const response = await accountClient().updateSettings(settingsRequest(group, change));
-      unsaved.saved(layer, savedSettings(response, group, change));
+      unsaved.saved(layer, response.settings);
       if (activeSession() !== session) return true;
       // A read that began before the save would answer after it with the old value.
       void queryClient.cancelQueries({ queryKey: keys.settings });

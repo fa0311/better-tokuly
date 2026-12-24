@@ -1330,7 +1330,7 @@ async fn an_answer_is_kept_with_its_wording_and_a_raised_one_asks_again() {
     let (ctx, stub) = start_with_stub(|_| {}).await;
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
     let answer = |allow: bool, wording: i32| SetAiMessageConsentRequest { allow, wording, ..Default::default() };
-    // An app from before the question names no wording.
+    // 0: no wording named.
     for wording in [0, 1, 2, 3, 5] {
         assert_eq!(
             ctx.reason("Assist", "SetAiMessageConsent", &hanako, &answer(true, wording)).await,
