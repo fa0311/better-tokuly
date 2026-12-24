@@ -2,12 +2,12 @@ import { media } from "@tokuly/api";
 import { playTime, waveformBars } from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { useEvent, useEventListener } from "expo";
-import { Image } from "expo-image";
 import { useVideoPlayer } from "expo-video";
 import { CircleAlert, Download, FileText, Pause, Play } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
+import { BeingChecked, OwnPicture } from "#/components/being-checked";
 import { Spinner } from "#/components/page";
 import type { MediaSaid } from "#/features/media/viewer-actions";
 import { PhotoViewer, VideoModal } from "#/features/notes/media";
@@ -99,7 +99,10 @@ function Visuals({
             className="items-center justify-center bg-black"
           >
             {picture && (
-              <Image
+              <OwnPicture
+                image={picture}
+                mine={mine}
+                checked={<BeingChecked wide={single} />}
                 source={pictureUrl(picture, width) ?? absolute(picture.url)}
                 placeholder={picture.thumbhash ? { thumbhash: picture.thumbhash } : undefined}
                 contentFit="cover"
@@ -140,6 +143,7 @@ function Visuals({
         attachments={photos}
         index={photo}
         said={() => said}
+        mine={mine}
         onClose={() => setPhoto(undefined)}
       />
       {video && <VideoModal attachment={video} said={said} onClose={() => setVideo(undefined)} />}

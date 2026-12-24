@@ -4,6 +4,7 @@ import { common, type media, type notes, toMillis } from "@tokuly/api";
 import { plainLink } from "@tokuly/core/media";
 import { EyeOff, Link2, MapPin, Pin, Play, Repeat2 } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
+import { OwnPicture } from "#/components/being-checked";
 import { handleOf, nameOf, UserFace, UserHandle, UserLink, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
@@ -295,7 +296,7 @@ export function NoteBody({
         )}
       />
       {embedded ? (
-        <EmbeddedMedia attachments={note.attachments} />
+        <EmbeddedMedia attachments={note.attachments} mine={mine} />
       ) : video ? (
         <NoteVideo attachment={video} mine={mine} />
       ) : (
@@ -341,7 +342,7 @@ export function NoteBody({
 }
 
 /** Media inside a quote: small squares, a play mark on a video. They do not open; the quote itself does. */
-function EmbeddedMedia({ attachments }: { attachments: media.Attachment[] }) {
+function EmbeddedMedia({ attachments, mine }: { attachments: media.Attachment[]; mine: boolean }) {
   if (attachments.length === 0) return null;
   return (
     <div className="flex gap-1.5">
@@ -350,7 +351,9 @@ function EmbeddedMedia({ attachments }: { attachments: media.Attachment[] }) {
           key={attachment.assetId || index}
           className="relative size-16 overflow-hidden rounded-xl border-2 border-ink bg-surface-3"
         >
-          <img
+          <OwnPicture
+            image={attachmentImage(attachment)}
+            mine={mine}
             src={pictureUrl(attachmentImage(attachment), 64)}
             alt=""
             loading="lazy"

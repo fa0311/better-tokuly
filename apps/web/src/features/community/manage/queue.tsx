@@ -114,7 +114,7 @@ function QueueItem({
       <PostBody body={post.body} mentions={post.mentions} className="mt-2" />
       {post.images.length > 0 && (
         <div className="mt-2">
-          <PostImages images={post.images} />
+          <PostImages images={post.images} mine={post.viewer?.mine ?? false} />
         </div>
       )}
       <div className="mt-3 flex flex-wrap justify-end gap-2">

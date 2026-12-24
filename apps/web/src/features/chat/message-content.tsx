@@ -157,8 +157,9 @@ export function VisualGrid({
   message: chat.Message;
   attachments: media.Attachment[];
 }) {
-  const { openMedia } = useConversationContext();
+  const { openMedia, me } = useConversationContext();
   const { t } = useTranslation("chat");
+  const mine = message.sender?.id === me.id;
   const count = attachments.length;
   const label = (attachment: media.Attachment) =>
     attachment.kind === media.AssetKind.VIDEO ? t("media.openVideo") : t("media.openPhoto");
@@ -184,6 +185,7 @@ export function VisualGrid({
           pixels={300}
           label={label(only)}
           onOpen={() => openMedia({ message, index: 0 })}
+          mine={mine}
           className="size-full rounded-2xl"
         />
       </div>
@@ -203,6 +205,7 @@ export function VisualGrid({
           pixels={140}
           label={label(attachment)}
           onOpen={() => openMedia({ message, index: indexOf(attachment) })}
+          mine={mine}
           className="aspect-square"
         />
       ))}

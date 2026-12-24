@@ -1,15 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type common, media, type notes } from "@tokuly/api";
+import { media, type notes } from "@tokuly/api";
 import { Check, ImagePlus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { OwnPicture } from "#/components/being-checked";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { TextArea, TextField } from "#/components/ui/field";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import {
   CHANNEL_COLORS,
@@ -40,8 +41,15 @@ export function ChannelForm({
   const [name, setName] = useState(channel?.name ?? "");
   const [description, setDescription] = useState(channel?.description ?? "");
   const [color, setColor] = useState(channel?.color ?? "");
-  const [banner, setBanner] = useState<common.Image | undefined>(channel?.banner);
-  const [uploading, setUploading] = useState(false);
+  const [banner, setBanner] = useState(() => {
+    const now = channel?.banner;
+    return now && { url: pictureUrl(now, 640), assetId: now.assetId };
+  });
+
+  const picture = usePictureUpload({
+    purpose: media.AssetPurpose.NOTE_IMAGE,
+    namespace: "channels",
+  });
   const picker = useAddMedia({
     rules: BANNER,
     onAdd: ([file]) => void pick(file),
@@ -71,18 +79,12 @@ export function ChannelForm({
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
-    setUploading(true);
-    try {
-      const asset = await uploadAndProcess(file, { purpose: media.AssetPurpose.NOTE_IMAGE });
-      setBanner(asset.image ? { ...asset.image, assetId: asset.id } : undefined);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "channels" }));
-    } finally {
-      setUploading(false);
-    }
+    const sent = await picture.send(file);
+    if (sent) setBanner({ url: sent.url, assetId: sent.asset.id });
   };
 
   const trimmed = name.trim();
+  const shown = picture.sending ?? banner?.url;
   return (
     <form
       method="post"
@@ -96,29 +98,29 @@ export function ChannelForm({
         <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("form.banner")}</p>
         <div
           className="relative grid h-28 place-items-center overflow-hidden rounded-card border-2 border-line bg-surface-2"
-          style={banner ? undefined : { backgroundColor: color || undefined }}
+          style={shown ? undefined : { backgroundColor: color || undefined }}
         >
-          {banner && (
-            <img
-              src={pictureUrl(banner, 640)}
+          {shown && (
+            <OwnPicture
+              image={banner?.assetId === channel?.banner?.assetId ? channel?.banner : undefined}
+              mine
+              src={shown}
               alt=""
               className="absolute inset-0 size-full object-cover"
             />
           )}
-          <div className="relative flex gap-2">
+          {picture.veil}
+          <div className={cn("relative flex gap-2", picture.busy && "invisible")}>
             <Button
               type="button"
               variant="secondary"
               size="sm"
               icon={<ImagePlus className="size-4" />}
-              loading={uploading}
               onClick={picker.open}
             >
-              {uploading
-                ? t("form.uploading")
-                : t(banner ? "form.bannerChange" : "form.bannerPick")}
+              {t(banner ? "form.bannerChange" : "form.bannerPick")}
             </Button>
-            {banner && !uploading && (
+            {banner && (
               <Button
                 type="button"
                 variant="secondary"
@@ -173,7 +175,7 @@ export function ChannelForm({
             {t("form.cancel")}
           </Button>
         )}
-        <Button type="submit" loading={save.isPending} disabled={!trimmed || uploading}>
+        <Button type="submit" loading={save.isPending} disabled={!trimmed || picture.busy}>
           {t(channel ? "form.save" : "form.create")}
         </Button>
       </div>

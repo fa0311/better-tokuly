@@ -1,11 +1,14 @@
 import { FlashList } from "@shopify/flash-list";
+import { useQueryClient } from "@tanstack/react-query";
 import { common, video } from "@tokuly/api";
+import { beingChecked } from "@tokuly/core/media";
 import {
   formatCount,
   offeredVisibilities,
   STUDIO_FILTERS,
   type StudioFilter,
   VIDEO_VISIBILITIES,
+  videoKeys,
 } from "@tokuly/core/video";
 import { router } from "expo-router";
 import { ChartNoAxesColumn, Eye, Pencil, Plus, Upload } from "lucide-react-native";
@@ -21,7 +24,8 @@ import { Tabs } from "#/components/tabs";
 import { PostsPill } from "#/features/media/posts-pill";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
-import { alertError } from "../data";
+import { useWatchedAsset } from "#/lib/withheld";
+import { alertError, useVideo } from "../data";
 import { Thumbnail } from "../video-card";
 import { ChannelPicker } from "./channel-picker";
 import { studioVideos, useStudioActions, useStudioChannel, useStudioVideos } from "./data";
@@ -321,7 +325,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
                 <Text numberOfLines={2} className="text-sm leading-snug font-black text-ink">
                   {nameOf(item)}
                 </Text>
-                <VideoStateChips summary={item} />
+                <ListedVideoState summary={item} />
                 <Text className="text-xs font-bold text-ink-soft">
                   {t("card.views", {
                     count: Number(item.viewCount),
@@ -374,4 +378,16 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
       />
     </>
   );
+}
+
+/** The chips of a video in the list. Only the video itself names its upload, so one on its way is read. */
+function ListedVideoState({ summary }: { summary: video.VideoSummary }) {
+  const queryClient = useQueryClient();
+  const processing = summary.processing === ProcessingState.PROCESSING;
+  const { data } = useVideo(processing ? summary.shortId : "");
+  const asset = useWatchedAsset(
+    processing ? data?.studio?.assetId || undefined : undefined,
+    () => void queryClient.invalidateQueries({ queryKey: videoKeys.studio }),
+  );
+  return <VideoStateChips summary={summary} checking={beingChecked(asset)} />;
 }

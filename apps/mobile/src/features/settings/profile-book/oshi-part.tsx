@@ -10,18 +10,15 @@ import { Image } from "expo-image";
 import { ImagePlus, Plus, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { Section } from "#/components/page";
-import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
-import { isActive } from "#/features/session/account";
+import { usePictureUpload } from "#/features/media/picture-upload";
 import { mediaUrl } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { uploadAndProcess } from "#/lib/upload";
-import { AVATAR_FRAME, fitToFrame } from "../profile-image";
+import { AVATAR_FRAME } from "../profile-image";
 import {
   AudienceRow,
   allValid,
@@ -204,48 +201,41 @@ function OshiImage({
 }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const [busy, setBusy] = useState(false);
+  const picture = usePictureUpload({
+    purpose: media.AssetPurpose.AVATAR,
+    namespace: NS,
+    frame: AVATAR_FRAME,
+  });
   const adding = useAddMedia({
     rules: { kinds: ["image"], max: 1, aspect: AVATAR_FRAME.aspect },
     onAdd: async ([image], account) => {
-      setBusy(true);
       onUploading(true);
-      try {
-        const file = await fitToFrame(image, AVATAR_FRAME);
-        const asset = await uploadAndProcess(file, {
-          purpose: media.AssetPurpose.AVATAR,
-          api: account.api,
-        });
-        if (isActive(account)) onUploaded(asset);
-      } catch (error) {
-        if (isActive(account)) toast.error(errorMessage(error, { namespace: NS }));
-      } finally {
-        setBusy(false);
-        onUploading(false);
-      }
+      const sent = await picture.send(image, account);
+      if (sent) onUploaded(sent.asset);
+      onUploading(false);
     },
   });
+  const shown = picture.sending ?? mediaUrl(imageUrl);
   return (
     <>
       <Pressable
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={t("oshi.image")}
-        disabled={busy}
+        disabled={picture.busy}
         onPress={adding.open}
         className="size-16 items-center justify-center overflow-hidden rounded-xl border-2 border-ink bg-surface-2 active:opacity-70"
       >
-        {busy ? (
-          <ActivityIndicator color={colors.brand} />
-        ) : imageUrl ? (
+        {shown ? (
           <Image
-            source={{ uri: mediaUrl(imageUrl) }}
+            source={{ uri: shown }}
             style={{ width: "100%", height: "100%" }}
             contentFit="cover"
           />
         ) : (
           <ImagePlus size={22} color={colors.ink} />
         )}
+        {picture.veil}
       </Pressable>
       {adding.node}
     </>

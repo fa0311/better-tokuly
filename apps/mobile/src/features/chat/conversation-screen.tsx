@@ -33,10 +33,10 @@ import {
   Trash2,
   Video,
 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Platform, Pressable, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
@@ -106,7 +106,7 @@ const ownReactions = (message: chat.Message) =>
 /** How close to the newest message still counts as "at the bottom". */
 const AT_END_PX = 80;
 /** Opened at a message, the list shows what was said just before it too. */
-const OPENS_IN_VIEW = { viewOffset: -160 };
+const OPENS_IN_VIEW = 160;
 
 /** One conversation: its messages, paged both ways, live, and the composer. */
 export function ConversationScreen({ conversationId }: { conversationId: string }) {
@@ -117,7 +117,7 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
   // The header keeps its place, with the way back, while the conversation is read and when it is gone.
   if (!conversation.data && !notRead(conversation))
     return (
-      <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
+      <Screen>
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>
         <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />
         <View className="items-center">
@@ -125,22 +125,22 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
             {t("gone.back")}
           </Button>
         </View>
-      </SafeAreaView>
+      </Screen>
     );
   if (!conversation.data)
     return (
-      <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
+      <Screen>
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>
         <NotRead query={conversation} namespace="chat" />
-      </SafeAreaView>
+      </Screen>
     );
   // Secret talks are end-to-end encrypted; the app cannot read them yet.
   if (isSecret(conversation.data))
     return (
-      <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
+      <Screen>
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>
         <EmptyState emoji="🔒" title={t("secret.mobileTitle")} body={t("secret.mobileBody")} />
-      </SafeAreaView>
+      </Screen>
     );
   return <Open conversation={conversation.data} me={me} />;
 }
@@ -456,6 +456,23 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
   );
 }
 
+/**
+ * The whole screen inside the bars of the phone. It pads by the insets React knows before the first frame: a
+ * `SafeAreaView` pads a moment after it, and the list, which has its place by then, would move.
+ */
+function Screen({ testID, children }: { testID?: string; children: ReactNode }) {
+  const { top, bottom } = useSafeAreaInsets();
+  return (
+    <View
+      testID={testID}
+      className="flex-1 bg-bg"
+      style={{ paddingTop: top, paddingBottom: bottom }}
+    >
+      {children}
+    </View>
+  );
+}
+
 function Open({ conversation, me }: { conversation: chat.Conversation; me: common.UserSummary }) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
@@ -471,24 +488,40 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   // A message asked for from search, pins or media: the timeline holds it by now.
   const id = conversation.id;
   const jump = useJump((state) => (state.target?.conversationId === id ? state.target : null));
+  // The list is upside down, the newest message first: that end is where it starts, so it opens
+  // there without a scroll, whatever the heights of the rows above turn out to be.
+  const rows = [...window.rows].reverse();
   const rowOf = (messageId: string | undefined) =>
-    window.rows.findIndex((row) => row.type === "message" && row.message.id === messageId);
+    rows.findIndex((row) => row.type === "message" && row.message.id === messageId);
   // Where the list opens, decided once its first messages are there: the message asked for, else
   // the row of "unread from here" (`null`: nothing was unread, it opens at the newest message).
-  const [opensAt, setOpensAt] = useState<{ index: number; messageId?: string } | null>();
+  const [opensAt, setOpensAt] = useState<{ row: string; messageId?: string } | null>();
   if (opensAt === undefined && !window.unread && !window.settling) {
-    const asked = rowOf(jump?.messageId);
-    const unread = window.rows.findIndex((row) => row.type === "unread");
+    const asked = rows[rowOf(jump?.messageId)];
+    const unread = rows.find((row) => row.type === "unread");
     const at =
-      jump && asked >= 0
-        ? { index: asked, messageId: jump.messageId }
-        : unread >= 0
-          ? { index: unread }
+      jump && asked
+        ? { row: asked.key, messageId: jump.messageId }
+        : unread
+          ? { row: unread.key }
           : null;
     setOpensAt(at);
-    // Opened further up, it is not at the end, and nothing that changes the list's height takes it there.
+    // Opened further up, it is not at the end, and what arrives does not take it there.
     setAtEnd(at === null);
   }
+  // A row further up is scrolled to; the list is covered until it stands there.
+  const [placed, setPlaced] = useState(false);
+  const place = async () => {
+    const index = opensAt ? rows.findIndex((row) => row.key === opensAt.row) : 0;
+    if (index > 0)
+      await list.current?.scrollToIndex({
+        index,
+        animated: false,
+        viewPosition: 1,
+        viewOffset: opensAt?.messageId ? OPENS_IN_VIEW : 0,
+      });
+    setPlaced(true);
+  };
   const [replyTo, setReplyTo] = useState<chat.Message | null>(null);
   const [editing, setEditing] = useState<chat.Message | null>(null);
   const [menuFor, setMenuFor] = useState<chat.Message | null>(null);
@@ -536,7 +569,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const openedThere = useRef(false);
   const jumpIndex = jump ? rowOf(jump.messageId) : -1;
   useEffect(() => {
-    if (!jump || jumpIndex < 0 || opensAt === undefined) return;
+    if (!jump || jumpIndex < 0 || !placed) return;
     useJump.getState().done();
     setMarked(jump.messageId);
     if (opensAt?.messageId === jump.messageId && !openedThere.current) {
@@ -546,7 +579,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
     requestAnimationFrame(() =>
       list.current?.scrollToIndex({ index: jumpIndex, animated: true, viewPosition: 0.5 }),
     );
-  }, [jump, jumpIndex, opensAt]);
+  }, [jump, jumpIndex, placed, opensAt]);
   useEffect(() => {
     if (!marked) return;
     const timer = setTimeout(() => setMarked(null), 2200);
@@ -554,7 +587,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   }, [marked]);
 
   // Reading: at the bottom of a conversation on screen, what arrives is read as it comes.
-  const reading = active && atEnd && !window.hasNewer && !window.unread;
+  const reading = active && placed && atEnd && !window.hasNewer && !window.unread;
   useEffect(() => {
     useLive.getState().setReading(reading ? id : null);
     return () => useLive.getState().setReading(null);
@@ -614,17 +647,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
     void run(
       showMessage(queryClient, id, messageId).then(() => useJump.getState().ask(id, messageId)),
     );
-  const toEnd = () => list.current?.scrollToEnd({ animated: true });
-  // The keyboard takes from the list's height, and the list follows what is added at its end but
-  // not that: at the end before it came up, it is at the end after.
-  const height = useRef(0);
-  const follows = (next: number): boolean => {
-    const shrank = next < height.current;
-    height.current = next;
-    if (!shrank || !atEnd) return false;
-    void list.current?.scrollToEnd({ animated: false });
-    return true;
-  };
+  const toEnd = () => list.current?.scrollToOffset({ offset: 0, animated: true });
 
   const showTranslation = (messageId: string, shown: boolean) =>
     setTranslated((before) => {
@@ -812,64 +835,64 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         jumpTo,
       }}
     >
-      <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg" testID="conversation-screen">
+      <Screen testID="conversation-screen">
         <KeyboardAvoidingView className="flex-1">
           <Header conversation={conversation} myId={me.id} onRequestPov={requestPov} />
           <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />
           <View className="flex-1">
             {window.unread || opensAt === undefined ? (
               <NotRead query={window.timeline} namespace="chat" />
-            ) : (
-              <FlashList
-                ref={list}
-                testID="message-list"
-                // With the keyboard up, a press on a message is a press on it, not only "close the keyboard".
-                keyboardShouldPersistTaps="handled"
-                data={window.rows}
-                keyExtractor={(row) => row.key}
-                getItemType={(row) => row.type}
-                renderItem={renderRow}
-                extraData={marked}
-                initialScrollIndex={opensAt?.index}
-                initialScrollIndexParams={opensAt?.messageId ? OPENS_IN_VIEW : undefined}
-                maintainVisibleContentPosition={{
-                  startRenderingFromBottom: opensAt == null,
-                  // Only from the end it follows what is added there.
-                  autoscrollToBottomThreshold: atEnd ? 0.2 : 0,
-                }}
-                onStartReached={window.loadOlder}
-                onStartReachedThreshold={0.5}
-                onEndReached={window.loadNewer}
-                onLayout={(event) => void follows(event.nativeEvent.layout.height)}
-                onScroll={(event) => {
-                  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-                  if (follows(layoutMeasurement.height)) return;
-                  setAtEnd(
-                    contentOffset.y + layoutMeasurement.height >= contentSize.height - AT_END_PX,
-                  );
-                }}
-                scrollEventThrottle={100}
-                ListHeaderComponent={window.hasOlder ? <Spinner /> : <View className="h-3" />}
-                ListFooterComponent={<View className="h-3" />}
-                ListEmptyComponent={
-                  <EmptyState
-                    emoji={group ? "🎉" : "👋"}
-                    title={
-                      group
-                        ? t("empty.group.title")
-                        : t("empty.direct.title", { name: titleOf(conversation, me.id) })
-                    }
-                    body={group ? t("empty.group.body") : t("empty.direct.body")}
-                    action={
-                      !group && writable && !pendingRequest ? (
-                        <Button testID="say-hello" loading={waving} onPress={() => void sayHello()}>
-                          {t("hello.wave")}
-                        </Button>
-                      ) : undefined
-                    }
-                  />
+            ) : rows.length === 0 ? (
+              <EmptyState
+                emoji={group ? "🎉" : "👋"}
+                title={
+                  group
+                    ? t("empty.group.title")
+                    : t("empty.direct.title", { name: titleOf(conversation, me.id) })
+                }
+                body={group ? t("empty.group.body") : t("empty.direct.body")}
+                action={
+                  !group && writable && !pendingRequest ? (
+                    <Button testID="say-hello" loading={waving} onPress={() => void sayHello()}>
+                      {t("hello.wave")}
+                    </Button>
+                  ) : undefined
                 }
               />
+            ) : (
+              <>
+                <FlashList
+                  ref={list}
+                  testID="message-list"
+                  inverted
+                  // Android turns an inverted list all the way round, its bar to the left edge.
+                  showsVerticalScrollIndicator={Platform.OS !== "android"}
+                  // With the keyboard up, a press on a message is a press on it, not only "close the keyboard".
+                  keyboardShouldPersistTaps="handled"
+                  data={rows}
+                  keyExtractor={(row) => row.key}
+                  getItemType={(row) => row.type}
+                  renderItem={renderRow}
+                  extraData={marked}
+                  // At the newest message what arrives pushes the others up; further up, and on the
+                  // way back from the history, what is on screen stays where it is.
+                  maintainVisibleContentPosition={{ disabled: atEnd && !window.hasNewer }}
+                  onLoad={() => void place()}
+                  onStartReached={window.loadNewer}
+                  onStartReachedThreshold={0.5}
+                  onEndReached={window.loadOlder}
+                  onEndReachedThreshold={0.5}
+                  onScroll={(event) => setAtEnd(event.nativeEvent.contentOffset.y <= AT_END_PX)}
+                  scrollEventThrottle={100}
+                  ListHeaderComponent={<View className="h-3" />}
+                  ListFooterComponent={window.hasOlder ? <Spinner /> : <View className="h-3" />}
+                />
+                {!placed && (
+                  <View className="absolute inset-0 bg-bg">
+                    <Spinner />
+                  </View>
+                )}
+              </>
             )}
             {!pendingRequest && <AiLeftOutBanner conversation={conversation} />}
           </View>
@@ -997,7 +1020,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
           subject={reporting && { type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
           onClose={() => setReporting(null)}
         />
-      </SafeAreaView>
+      </Screen>
     </PovProvider>
   );
 }

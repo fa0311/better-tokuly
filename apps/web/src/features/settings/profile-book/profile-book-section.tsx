@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
@@ -56,7 +57,6 @@ import { SwitchRow } from "#/components/ui/switch";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { accountClient, api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 
@@ -621,7 +621,6 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
   const { t } = useTranslation(NS);
   const { base, save } = usePart(extras);
   /** The row whose picture is being uploaded. */
-  const [uploading, setUploading] = useState<number | null>(null);
   const form = useAppForm({
     defaultValues: oshiValues(base),
     onSubmit: async ({ value, formApi }) => {
@@ -646,19 +645,6 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
   });
   const saving = useStore(form.store, (state) => state.isSubmitting);
   const oshi = useStore(form.store, (state) => state.values.oshi);
-  const pick = async (index: number, file: File | undefined) => {
-    if (!file) return;
-    setUploading(index);
-    try {
-      const asset = await uploadAndProcess(file, { purpose: media.AssetPurpose.AVATAR });
-      form.setFieldValue(`oshi[${index}].imageAssetId`, asset.id);
-      form.setFieldValue(`oshi[${index}].imageUrl`, asset.url);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: NS }));
-    } finally {
-      setUploading(null);
-    }
-  };
   return (
     <Part saving={saving} title={t("oshi.title")} lead={t("oshi.lead")}>
       <form.AppForm>
@@ -674,8 +660,10 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
                     >
                       <OshiImage
                         imageUrl={o.imageUrl}
-                        uploading={uploading === index}
-                        onPick={(file) => void pick(index, file)}
+                        onPicked={(assetId, url) => {
+                          form.setFieldValue(`oshi[${index}].imageAssetId`, assetId);
+                          form.setFieldValue(`oshi[${index}].imageUrl`, url);
+                        }}
                       />
                       <form.AppField
                         name={`oshi[${index}].name`}
@@ -1133,30 +1121,34 @@ function SongGroup({ extras }: { extras: identity.ProfileExtras }) {
 /** An oshi's picture: a square, taken or chosen and cut like a profile picture. */
 function OshiImage({
   imageUrl,
-  uploading,
-  onPick,
+  onPicked,
 }: {
   imageUrl?: string;
-  uploading: boolean;
-  onPick(file: File): void;
+  onPicked(assetId: string, url: string): void;
 }) {
   const { t } = useTranslation(NS);
-  const adding = useAddMedia({ rules: OSHI_IMAGE, onAdd: ([file]) => onPick(file) });
+  const adding = useAddMedia({ rules: OSHI_IMAGE, onAdd: ([file]) => void pick(file) });
+  const picture = usePictureUpload({ purpose: media.AssetPurpose.AVATAR, namespace: NS });
+  const url = picture.sending ?? imageUrl;
+  const pick = async (file: File) => {
+    const sent = await picture.send(file);
+    if (sent) onPicked(sent.asset.id, sent.url);
+  };
   return (
     <>
       <button
         type="button"
         onClick={adding.open}
         aria-label={t("oshi.image")}
-        className="pressable grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-surface-2"
+        disabled={picture.busy}
+        className="pressable relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-surface-2"
       >
-        {imageUrl ? (
-          <img src={imageUrl} alt="" className="size-full object-cover" />
-        ) : uploading ? (
-          <RefreshCw className="size-5 animate-spin" />
+        {url ? (
+          <img src={url} alt="" className="size-full object-cover" />
         ) : (
           <ImagePlus className="size-5" />
         )}
+        {picture.veil}
       </button>
       {adding.node}
     </>

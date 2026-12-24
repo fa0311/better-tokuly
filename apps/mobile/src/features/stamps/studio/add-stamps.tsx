@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { media, stamp } from "@tokuly/api";
 import { isStampFile, nameFromFile, packChanged, STAMP_ADD_BATCH } from "@tokuly/core/stamps";
-import { FilePlus2, Images, Scissors } from "lucide-react-native";
-import { useState } from "react";
+import { Image } from "expo-image";
+import { FilePlus2, ImagePlus, Images, Scissors } from "lucide-react-native";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
@@ -10,10 +11,11 @@ import { Button } from "#/components/button";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import { pickFiles } from "#/features/media/files";
+import { usePictureUpload } from "#/features/media/picture-upload";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
-import { type LocalFile, uploadAndProcess } from "#/lib/upload";
+import type { LocalFile } from "#/lib/upload";
 import { NS } from "../data";
 import { useStampMaker } from "../maker";
 
@@ -63,31 +65,31 @@ export function AddStamps({
     },
   });
 
+  /** Why some could not be used, each reason once. */
+  const refusals = useRef(new Set<string>());
+  const picture = usePictureUpload({
+    purpose: media.AssetPurpose.STAMP,
+    namespace: NS,
+    // Said once for all of them, at the end.
+    onRefused: (message) => refusals.current.add(message),
+  });
   const add = async (chosen: NewStamp[], account: Account) => {
     const accepted = chosen.slice(0, room);
     if (accepted.length < chosen.length) toast(t("studio.pack.tooMany", { count: room }));
     if (accepted.length === 0) return;
     setUpload({ done: 0, total: accepted.length });
     const ready: { assetId: string; name: string }[] = [];
-    /** Why some could not be used, each reason once. */
-    const refusals = new Set<string>();
+    refusals.current.clear();
     for (const [index, { file, name }] of accepted.entries()) {
       // One file that cannot be a stamp does not keep the others out; they are counted at the end.
       // The chooser offers every file of the phone: what is no picture never leaves it.
       if (!isStampFile(file.name, file.type)) {
-        refusals.add(reasonText("UNSUPPORTED_CONTENT_TYPE", { namespace: NS }) ?? "");
+        refusals.current.add(reasonText("UNSUPPORTED_CONTENT_TYPE", { namespace: NS }) ?? "");
         setUpload({ done: index + 1, total: accepted.length });
         continue;
       }
-      try {
-        const asset = await uploadAndProcess(file, {
-          purpose: media.AssetPurpose.STAMP,
-          api: account.api,
-        });
-        ready.push({ assetId: asset.id, name });
-      } catch (error) {
-        refusals.add(errorMessage(error, { namespace: NS }));
-      }
+      const sent = await picture.send({ ...file, contentType: file.type }, account);
+      if (sent) ready.push({ assetId: sent.asset.id, name });
       if (!isActive(account)) return;
       setUpload({ done: index + 1, total: accepted.length });
     }
@@ -109,7 +111,7 @@ export function AddStamps({
     const failed = accepted.length - ready.length;
     if (failed > 0)
       toast.error(t("studio.pack.uploadFailed", { count: failed }), {
-        description: [...refusals].join("\n"),
+        description: [...refusals.current].join("\n"),
       });
   };
 
@@ -144,7 +146,20 @@ export function AddStamps({
 
   const closed = !allowed || room === 0 || upload !== undefined;
   return (
-    <View className="flex-row flex-wrap gap-2">
+    <View className="flex-row flex-wrap items-center gap-2">
+      {/* The one on its way, in a place it always has. */}
+      <View className="size-20 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-line">
+        {picture.sending ? (
+          <Image
+            source={picture.sending}
+            style={{ width: "100%", height: "100%" }}
+            contentFit="contain"
+          />
+        ) : (
+          <ImagePlus size={24} color={colors["ink-faint"]} />
+        )}
+        {picture.veil}
+      </View>
       <Button
         testID="studio-add"
         size="sm"

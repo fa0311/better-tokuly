@@ -12,11 +12,13 @@ import {
   linkUrlRule,
 } from "@tokuly/core/video/rules";
 import { ImagePlus, Plus, Star, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import type * as v from "valibot";
+import { OwnPicture } from "#/components/being-checked";
 import { type HandleCheck, HandleField, useHandleValidators } from "#/components/handle-field";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
@@ -24,12 +26,10 @@ import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
-import { Spinner } from "#/components/ui/spinner";
 import { selectStudioChannel } from "#/features/creator-studio/channel-selection";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, useMyChannels, videoKeys } from "../api";
 import { afterChannelCreation, type NewChannelSearch } from "./channel-create-search";
@@ -277,6 +277,7 @@ function ChannelForm({
                       label={t("studio.channel.icon")}
                       shape="icon"
                       purpose={media.AssetPurpose.CHANNEL_ICON}
+                      current={summary?.icon}
                       draft={icon}
                       onChange={change}
                     />
@@ -292,6 +293,7 @@ function ChannelForm({
                       label={t("studio.channel.banner")}
                       shape="banner"
                       purpose={media.AssetPurpose.CHANNEL_BANNER}
+                      current={channel?.banner}
                       draft={banner}
                       onChange={change}
                     />
@@ -449,12 +451,15 @@ function ArtField({
   label,
   shape,
   purpose,
+  current,
   draft,
   onChange,
 }: {
   label: string;
   shape: "icon" | "banner";
   purpose: media.AssetPurpose;
+  /** The stored picture. */
+  current: common.Image | undefined;
   draft: ArtDraft;
   onChange(draft: ArtDraft): void;
 }) {
@@ -464,21 +469,14 @@ function ArtField({
     onAdd: ([file]) => void choose(file),
     label,
   });
-  // The preview is a blob URL of this page: release it when it is replaced or the form goes away.
-  const preview = draft.url.startsWith("blob:") ? draft.url : undefined;
-  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+  const picture = usePictureUpload({ purpose, namespace: "video" });
+  const url = picture.sending ?? draft.url;
 
   const choose = async (file: File) => {
-    const previous = draft;
-    const url = URL.createObjectURL(file);
-    onChange({ url, uploading: true });
-    try {
-      const asset = await uploadAndProcess(file, { purpose });
-      onChange({ url, assetId: asset.id, uploading: false });
-    } catch (error) {
-      onChange(previous);
-      toast.error(errorMessage(error, { namespace: "video" }));
-    }
+    // Marked in the draft too: leaving the form asks while a picture is on its way.
+    onChange({ ...draft, uploading: true });
+    const sent = await picture.send(file);
+    onChange(sent ? { url: sent.url, assetId: sent.asset.id, uploading: false } : draft);
   };
 
   return (
@@ -490,30 +488,32 @@ function ArtField({
           shape === "icon" ? "size-28 rounded-[1.6rem]" : "aspect-[4/1] w-full rounded-2xl",
         )}
       >
-        {draft.url ? (
-          <img src={draft.url} alt="" className="size-full object-cover" />
+        {url ? (
+          <OwnPicture
+            image={url === current?.url ? current : undefined}
+            mine
+            src={url}
+            alt=""
+            className="size-full object-cover"
+          />
         ) : (
           <span className="grid size-full place-items-center text-ink-faint">
             <ImagePlus className="size-7" />
           </span>
         )}
-        {draft.uploading && (
-          <span className="absolute inset-0 grid place-items-center bg-overlay text-white">
-            <Spinner className="size-6" />
-          </span>
-        )}
+        {picture.veil}
       </div>
       <div className="flex gap-2">
         <Button
           variant="secondary"
           size="sm"
           icon={<ImagePlus className="size-4" />}
-          disabled={draft.uploading}
+          disabled={picture.busy}
           onClick={input.open}
         >
-          {draft.url ? t("studio.channel.changeImage") : t("studio.channel.chooseImage")}
+          {url ? t("studio.channel.changeImage") : t("studio.channel.chooseImage")}
         </Button>
-        {draft.url && !draft.uploading && (
+        {url && !picture.busy && (
           <Button
             variant="ghost"
             size="sm"

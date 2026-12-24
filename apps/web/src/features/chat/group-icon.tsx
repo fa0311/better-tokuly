@@ -1,12 +1,9 @@
 import { media } from "@tokuly/api";
 import { Camera, Users } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { Spinner } from "#/components/ui/spinner";
+import { usePictureUpload } from "#/components/picture-upload";
 import { type MediaRules, useAddMedia } from "#/features/media";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
-import { errorMessage } from "./errors";
 
 const ICON: MediaRules = {
   kinds: ["image"],
@@ -26,7 +23,8 @@ export function GroupIconPicker({
   disabled,
 }: {
   imageUrl?: string;
-  onUploaded(assetId: string, previewUrl: string): void;
+  /** Its promise is the save: the chosen picture stays up until then. */
+  onUploaded(assetId: string, previewUrl: string): void | Promise<void>;
   disabled?: boolean;
 }) {
   const { t } = useTranslation("chat");
@@ -35,38 +33,38 @@ export function GroupIconPicker({
     onAdd: ([file]) => void choose(file),
     testId: "group-icon-input",
   });
-  const [uploading, setUploading] = useState(false);
+  const picture = usePictureUpload({ purpose: media.AssetPurpose.AVATAR, namespace: "chat" });
+  const [saving, setSaving] = useState<string>();
+  const url = picture.sending ?? saving ?? imageUrl;
 
   const choose = async (file: File | undefined) => {
     if (!file) return;
-    setUploading(true);
-    try {
-      const asset = await uploadAndProcess(file, { purpose: media.AssetPurpose.AVATAR });
-      onUploaded(asset.id, asset.image?.url || URL.createObjectURL(file));
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setUploading(false);
-    }
+    const sent = await picture.send(file);
+    if (!sent) return;
+    setSaving(sent.url);
+    await onUploaded(sent.asset.id, sent.url);
+    setSaving(undefined);
   };
 
   return (
     <>
       <button
         type="button"
-        disabled={disabled || uploading}
+        disabled={disabled || picture.busy}
         onClick={input.open}
         aria-label={t("group.chooseIcon")}
-        className="pressable sticker relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-[1.4rem] bg-sky text-[#17122b] disabled:opacity-60"
+        aria-busy={picture.busy}
+        className="pressable sticker relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-[1.4rem] bg-sky text-[#17122b] disabled:opacity-60 aria-busy:opacity-100"
       >
-        {imageUrl ? (
-          <img src={imageUrl} alt="" className="size-full object-cover" />
+        {url ? (
+          <img src={url} alt="" className="size-full object-cover" />
         ) : (
           <Users className="size-9" />
         )}
         <span className="absolute right-0 bottom-0 grid size-7 place-items-center rounded-tl-xl bg-ink text-surface">
-          {uploading ? <Spinner className="size-4" /> : <Camera className="size-4" />}
+          <Camera className="size-4" />
         </span>
+        {picture.veil}
       </button>
       {input.node}
     </>

@@ -166,7 +166,7 @@ export function ProfileImages({ me }: { me: identity.Me }) {
         {uploading === "banner" ? (
           <UploadVeil {...upload.state} />
         ) : (
-          bannerPicture.withheld && <BeingChecked wide />
+          bannerPicture.withheld && <BeingChecked />
         )}
       </View>
       <View className="-mt-8 px-4">

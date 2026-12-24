@@ -198,7 +198,7 @@ function ThreadBody({
         <PostBody body={thread.body} mentions={thread.mentions} className="mt-3 text-[16px]" />
         {thread.images.length > 0 && (
           <div className="mt-3">
-            <PostImages images={thread.images} />
+            <PostImages images={thread.images} mine={viewer?.mine ?? false} />
           </div>
         )}
         {thread.stamp && (
@@ -703,7 +703,7 @@ function ReplyItem({
       )}
       {reply.images.length > 0 && (
         <div className="mt-2">
-          <PostImages images={reply.images} />
+          <PostImages images={reply.images} mine={viewer?.mine ?? false} />
         </div>
       )}
       {reply.stamp && (

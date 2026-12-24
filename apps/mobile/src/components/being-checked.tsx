@@ -1,5 +1,7 @@
 import type { common } from "@tokuly/api";
+import { Image, type ImageProps } from "expo-image";
 import { Clock3 } from "lucide-react-native";
+import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useTheme } from "#/lib/theme";
@@ -44,6 +46,22 @@ export function BeingChecked({
   );
 }
 
+/** An `Image` of an upload, or `checked` in its place while the server withholds it from its owner. */
+export function OwnPicture({
+  image,
+  mine,
+  checked = <BeingChecked />,
+  ...props
+}: ImageProps & {
+  image: common.Image | undefined;
+  /** The viewer uploaded it. Nobody else is told that it is withheld. */
+  mine: boolean;
+  checked?: ReactElement;
+}) {
+  const { withheld, onError } = useOwnPicture(image, mine);
+  return withheld ? checked : <Image {...props} onError={onError} />;
+}
+
 /**
  * Lies over the preview of a picked picture or video until it can be used:
  * how much is up, then that it is processed, then that it is being checked,
@@ -84,26 +102,28 @@ export function UploadVeil({
 }
 
 /**
- * The viewer's own face where its picture is looked at closely (their profile, its settings): it
+ * The viewer's own face (or their channel's) where its picture is looked at closely (their profile, its settings): it
  * says that the picture is being checked instead of falling back to the initial.
  */
 export function OwnFace({
   user,
+  channel,
   mine = true,
   over,
   ...props
 }: Omit<UserFaceProps, "user" | "onPictureError"> & {
-  user: common.UserSummary | undefined;
+  user?: common.UserSummary;
   /** False on somebody else's profile: only a face. */
   mine?: boolean;
 }) {
-  const { withheld, onError } = useOwnPicture(user?.avatar, mine);
+  const { withheld, onError } = useOwnPicture(channel ? channel.icon : user?.avatar, mine);
   return (
     <UserFace
       // Shown again, its picture is read again.
       key={String(withheld)}
       {...props}
       user={user}
+      channel={channel}
       onPictureError={onError}
       over={over ?? (withheld && <BeingChecked />)}
     />

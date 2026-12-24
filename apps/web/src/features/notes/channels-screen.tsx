@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
 import { Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
+import { OwnBackdrop } from "#/components/being-checked";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
@@ -124,12 +125,18 @@ export function ChannelRow({ channel }: { channel: notes.NoteChannel }) {
       className="sticker pressable block overflow-hidden rounded-card bg-surface"
     >
       <div
-        className="h-12 bg-surface-2 bg-cover bg-center"
+        className="relative h-12 bg-surface-2 bg-cover bg-center"
         style={{
           backgroundColor: channel.color || undefined,
           backgroundImage: channel.banner ? `url(${pictureUrl(channel.banner, 640)})` : undefined,
         }}
-      />
+      >
+        <OwnBackdrop
+          image={channel.banner}
+          mine={channel.isOwner || channel.isModerator}
+          url={pictureUrl(channel.banner, 640)}
+        />
+      </div>
       <div className="px-4 py-3">
         <p className="flex items-center gap-2 font-black">
           <ChannelDot color={channel.color} />

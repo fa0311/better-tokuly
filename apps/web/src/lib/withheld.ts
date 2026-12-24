@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, media } from "@tokuly/api";
 import { beingChecked, LONG_CHECK_MS } from "@tokuly/core/media";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { api } from "./api";
+import { waitForAsset } from "./upload";
 
 /** How often a withheld upload is asked for again: it comes back without a push. */
 const ASK_AGAIN_MS = 60_000;
@@ -70,4 +71,26 @@ export function useTakesLong(checking: boolean): boolean {
     };
   }, [checking]);
   return checking && long;
+}
+
+/**
+ * One of the viewer's own uploads as the server last told it, live while `assetId` is given.
+ * `onEnd` runs once it is ready, failed or no longer told about.
+ */
+export function useWatchedAsset(
+  assetId: string | undefined,
+  onEnd?: () => void,
+): media.Asset | undefined {
+  const [asset, setAsset] = useState<media.Asset>();
+  const ended = useEffectEvent(() => onEnd?.());
+  useEffect(() => {
+    if (!assetId) return;
+    const abort = new AbortController();
+    const end = () => {
+      if (!abort.signal.aborted) ended();
+    };
+    waitForAsset(assetId, setAsset, abort.signal).then(end, end);
+    return () => abort.abort();
+  }, [assetId]);
+  return asset && asset.id === assetId ? asset : undefined;
 }

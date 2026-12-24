@@ -369,6 +369,7 @@ function OpenConversation({
     const items = message.attachments.filter(isVisual).map((attachment, position) => ({
       key: `${message.id}:${position}`,
       attachment,
+      mine: message.sender?.id === me.id,
       caption: [sender, message.text].filter(Boolean).join(" · "),
     }));
     setMedia({ items, index });

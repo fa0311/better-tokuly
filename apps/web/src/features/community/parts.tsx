@@ -9,13 +9,13 @@ import {
   safeColor,
   splitMentions,
 } from "@tokuly/core/community";
-import { beingChecked } from "@tokuly/core/media";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { EyeOff, ImagePlus, Lock, Users, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { UploadVeil } from "#/components/being-checked";
+import { OwnPicture } from "#/components/being-checked";
 import { UserByline, UserLink } from "#/components/identity";
+import { type FormPicture, PictureVeil, usePictureUploads } from "#/components/picture-upload";
 import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
 import { EmojiText } from "#/features/emoji";
@@ -23,9 +23,7 @@ import { TextLinkCard } from "#/features/engagement";
 import { useAddMedia } from "#/features/media";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { NS } from "./api";
 
@@ -342,7 +340,7 @@ export function PostBody({
 }
 
 /** The pictures of a post; a tap shows one large. */
-export function PostImages({ images }: { images: common.Image[] }) {
+export function PostImages({ images, mine }: { images: common.Image[]; mine: boolean }) {
   const { t } = useTranslation(NS);
   const [open, setOpen] = useState<common.Image>();
   if (images.length === 0) return null;
@@ -355,10 +353,16 @@ export function PostImages({ images }: { images: common.Image[] }) {
             type="button"
             onClick={() => setOpen(image)}
             aria-label={t("post.openImage", { index: index + 1 })}
-            className="overflow-hidden rounded-2xl border-2 border-line bg-surface-2"
+            className={cn(
+              "relative overflow-hidden rounded-2xl border-2 border-line bg-surface-2",
+              // A withheld picture leaves the box nothing to be as high as.
+              images.length === 1 && "min-h-32",
+            )}
             style={image.dominantColor ? { background: image.dominantColor } : undefined}
           >
-            <img
+            <OwnPicture
+              image={image}
+              mine={mine}
               src={imageUrl(image, 320)}
               alt=""
               loading="lazy"
@@ -376,7 +380,18 @@ export function PostImages({ images }: { images: common.Image[] }) {
         title={t("post.image")}
         className="sm:w-[min(56rem,calc(100vw-2rem))]"
       >
-        {open && <img src={open.url} alt="" className="mx-auto max-h-[70dvh] rounded-2xl" />}
+        {open && (
+          <div className="relative grid min-h-48 place-items-center">
+            <OwnPicture
+              image={open}
+              mine={mine}
+              src={open.url}
+              alt=""
+              checkedClassName="rounded-2xl"
+              className="max-h-[70dvh] rounded-2xl"
+            />
+          </div>
+        )}
       </Dialog>
     </>
   );
@@ -414,16 +429,6 @@ export function TagList({
 
 // ───────────── Uploads ─────────────
 
-export interface PendingImage {
-  /** Local key of the picture. */
-  key: string;
-  preview: string;
-  /** Set once the upload finished. */
-  assetId?: string;
-  /** Processed, and being looked at before it can be attached. */
-  checking?: boolean;
-}
-
 /**
  * The pictures being attached to a post. Every picture is uploaded afresh
  * for the post it goes into and never offered again afterwards — an upload
@@ -432,62 +437,24 @@ export interface PendingImage {
  */
 export function useImageAttachments(max: number) {
   const { t } = useTranslation(NS);
-  const [images, setImages] = useState<PendingImage[]>([]);
-  const aborts = useRef(new Map<string, AbortController>());
-
-  useEffect(() => {
-    const controllers = aborts.current;
-    return () => {
-      for (const controller of controllers.values()) controller.abort();
-    };
-  }, []);
-
-  const add = (files: FileList | File[]) => {
-    const room = max - images.length;
-    const chosen = [...files].filter((file) => file.type.startsWith("image/"));
-    if (chosen.length > room) toast.error(t("compose.tooManyImages", { count: max }));
-    for (const file of chosen.slice(0, Math.max(0, room))) {
-      const key = crypto.randomUUID();
-      const preview = URL.createObjectURL(file);
-      const abort = new AbortController();
-      aborts.current.set(key, abort);
-      setImages((current) => [...current, { key, preview }]);
-      uploadAndProcess(file, {
-        purpose: media.AssetPurpose.NOTE_IMAGE,
-        signal: abort.signal,
-        onUpdate: (asset) =>
-          setImages((current) =>
-            current.map((image) =>
-              image.key === key ? { ...image, checking: beingChecked(asset) } : image,
-            ),
-          ),
-      })
-        .then((asset) =>
-          setImages((current) =>
-            current.map((image) => (image.key === key ? { ...image, assetId: asset.id } : image)),
-          ),
-        )
-        .catch((error) => {
-          if (abort.signal.aborted) return;
-          toast.error(errorMessage(error, { namespace: NS }));
-          setImages((current) => current.filter((image) => image.key !== key));
-        })
-        .finally(() => aborts.current.delete(key));
-    }
-  };
-  const remove = (key: string) => {
-    aborts.current.get(key)?.abort();
-    setImages((current) => current.filter((image) => image.key !== key));
-  };
+  const { pictures, busy, assetIds, add, remove, reset } = usePictureUploads({
+    purpose: media.AssetPurpose.NOTE_IMAGE,
+    namespace: NS,
+  });
+  const room = Math.max(0, max - pictures.length);
   return {
-    images,
-    add,
+    images: pictures,
+    add(files: FileList | File[]) {
+      const chosen = [...files].filter((file) => file.type.startsWith("image/"));
+      if (chosen.length > room) toast.error(t("compose.tooManyImages", { count: max }));
+      add(chosen.slice(0, room));
+    },
     remove,
-    reset: () => setImages([]),
-    uploading: images.some((image) => !image.assetId),
-    assetIds: images.flatMap((image) => (image.assetId ? [image.assetId] : [])),
-    full: images.length >= max,
-    room: Math.max(0, max - images.length),
+    reset,
+    uploading: busy,
+    assetIds,
+    full: room === 0,
+    room,
   };
 }
 
@@ -495,7 +462,7 @@ export function ImageAttachmentRow({
   images,
   onRemove,
 }: {
-  images: PendingImage[];
+  images: FormPicture[];
   onRemove(key: string): void;
 }) {
   const { t } = useTranslation(NS);
@@ -505,16 +472,11 @@ export function ImageAttachmentRow({
       {images.map((image) => (
         <div key={image.key} className="relative">
           <img
-            src={image.preview}
+            src={image.url}
             alt=""
             className="size-20 rounded-2xl border-2 border-line object-cover"
           />
-          {!image.assetId && (
-            <UploadVeil
-              stage={image.checking ? "checking" : "processing"}
-              className="rounded-2xl"
-            />
-          )}
+          <PictureVeil picture={image} className="rounded-2xl" />
           <button
             type="button"
             onClick={() => onRemove(image.key)}
