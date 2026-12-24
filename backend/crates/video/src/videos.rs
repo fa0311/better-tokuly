@@ -192,6 +192,11 @@ impl VideoRow {
         self.status == DRAFT
     }
 
+    /// Whether its publication was asked for and the time for it has come.
+    fn is_due(&self) -> bool {
+        self.status == SCHEDULED && self.scheduled_at.is_none_or(|at| at <= now())
+    }
+
     pub fn is_ready(&self) -> bool {
         self.processing == READY
     }
@@ -1059,6 +1064,10 @@ pub async fn publish_due(core: &Core) -> AppResult<u64> {
     let mut published = 0;
     for video_id in due {
         let mut tx = core.db.begin().await?;
+        // Since it was listed its owner may have taken it back, or put it off.
+        if !find_in(&mut tx, video_id).await?.is_some_and(|video| video.is_due()) {
+            continue;
+        }
         let row = publish_now_in(core, &mut tx, video_id).await?;
         tx.commit().await?;
         if let Some(row) = row {
@@ -1130,8 +1139,9 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
     // Chapters were accepted before the length was known; drop what does not fit.
     fit_chapters_in(&mut tx, video, duration).await?;
     let mut row = find_in(&mut tx, video.id).await?.ok_or_else(not_found)?;
-    let due = row.status == SCHEDULED && row.scheduled_at.is_none_or(|at| at <= now());
-    if due && let Some(published) = publish_now_in(core, &mut tx, row.id).await? {
+    if row.is_due()
+        && let Some(published) = publish_now_in(core, &mut tx, row.id).await?
+    {
         row = published;
     }
     let named = named(&row.title);
