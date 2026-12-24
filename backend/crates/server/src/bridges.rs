@@ -174,6 +174,10 @@ impl RemoteTimeline for PostsFromOtherServers {
         tokuly_notes::remote::remove_reader(tx, user_id, actor_uri).await
     }
 
+    async fn author_changed(&self, tx: &mut PgConnection, changed: &RemoteAuthor) -> AppResult<()> {
+        tokuly_notes::remote::author_changed(tx, &remote_author(changed)).await
+    }
+
     async fn store(&self, tx: &mut PgConnection, post: &RemotePost, edit: bool) -> AppResult<bool> {
         tokuly_notes::remote::store(tx, &remote_post(post), edit).await
     }

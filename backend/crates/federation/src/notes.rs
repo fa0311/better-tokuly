@@ -201,6 +201,9 @@ pub trait RemoteTimeline: Send + Sync + 'static {
     async fn add_reader(&self, tx: &mut PgConnection, user_id: Uuid, author: &RemoteAuthor) -> AppResult<()>;
     /// `user_id` no longer reads the author of `actor_uri` (`None`: anyone).
     async fn remove_reader(&self, tx: &mut PgConnection, user_id: Uuid, actor_uri: Option<&str>) -> AppResult<()>;
+    /// The author reads otherwise now (name, avatar, address): on every post
+    /// of theirs that is kept.
+    async fn author_changed(&self, tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<()>;
     /// A new post (`edit` false) or a new version of one (`edit` true).
     /// Whether it was taken.
     async fn store(&self, tx: &mut PgConnection, post: &RemotePost, edit: bool) -> AppResult<bool>;
@@ -234,6 +237,10 @@ impl RemoteTimeline for NoTimeline {
     }
 
     async fn remove_reader(&self, _: &mut PgConnection, _: Uuid, _: Option<&str>) -> AppResult<()> {
+        Ok(())
+    }
+
+    async fn author_changed(&self, _: &mut PgConnection, _: &RemoteAuthor) -> AppResult<()> {
         Ok(())
     }
 

@@ -41,7 +41,12 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
 - People elsewhere follow it (accepted at once); the owner can remove or block them.
 - It follows accounts elsewhere, found by address: their public posts reach its
   following timeline as read-only text, marked as remote and reportable, their
-  pictures through this server's image proxy. Accounts elsewhere can be reported;
+  pictures through this server's image proxy. A changed name, avatar or address
+  (`Update` of the account) shows on every post of theirs. An account that moves (`Move`, confirmed by
+  the new one's `alsoKnownAs`) takes along who follows it here, as new
+  follows its server is asked for, and who blocked it; the old one's posts leave the
+  timeline with the follow. A deleted account goes with its posts, also when its
+  server no longer shows its key. Accounts elsewhere can be reported;
   a moderator's removal suspends them here. Blocks hold both ways.
 - Likes, boosts, public replies and mentions from elsewhere count on our notes and
   are notified. Staff silence, limit or suspend whole servers; anyone can hide a
@@ -151,6 +156,8 @@ hidden.
   reports to their moderators. Everything else finds its first effect there and changes nothing.
 - Job `federation.publish_note` (`{ note_id, author_id, publication, until }`), one a
   note — looks every 20 seconds whether the note's video has its file, then sends it.
+- Job `federation.follow_move` (`{ from, to }`), one a moved account — blocks and follows
+  of the old account become ones of the new.
 - Job `federation.announce_profile` (`{ user_id }`), one an account — sends the actor to
   its followers' servers if it changed.
 - Timer `federation.measure`, every minute — how many deliveries wait.

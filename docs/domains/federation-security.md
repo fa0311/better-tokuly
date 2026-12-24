@@ -219,7 +219,12 @@ Ed25519; `Content-Digest` of B.2).
   must carry its signed `created`), a digest that matches the body, a `Host` that
   is this server, and a key whose owner is the activity's actor and lives on the
   actor's server. A failing cached key is fetched again once (rotation on the
-  other side).
+  other side). One exception: an account's own `Delete` is believed with the key last
+  seen of it when its server answers that the account is not there (404 or 410).
+- An actor changes only by its own signed `Update`, checked like a fetched document. A
+  `Move` counts only when the new account, read from its server then, names
+  the old one (`alsoKnownAs`), so nobody is sent followers they did not ask for, and at most a few times a
+  day per account; follows go neither to a limited or suspended server nor past a block.
 - A signed request is taken once: its key and what it signed (inbox, date,
   digest) are remembered for as long as its date can be accepted, and a repeat is
   refused.
@@ -277,5 +282,5 @@ Values are settings or constants in the crate; the rules:
 Understood from other servers: `Follow` (accepted at once, but not from a limited
 server) and its `Undo`; `Accept` and `Reject` of a follow sent from here;
 `Create`, `Update` and `Delete` of posts, replies and mentions; `Like` and
-`Announce` of our notes and their `Undo`; `Block` and its `Undo`; `Delete` of the
-actor itself. Everything else is acknowledged and ignored.
+`Announce` of our notes and their `Undo`; `Block` and its `Undo`; `Update`,
+`Move` and `Delete` of the actor itself. Everything else is acknowledged and ignored.
