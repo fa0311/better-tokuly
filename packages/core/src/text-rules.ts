@@ -119,9 +119,9 @@ export function webAddressRule({
     v.string(),
     v.transform(serverTrim),
     v.check((text) => !required || text !== "", typeof required === "string" ? required : reason),
+    v.maxBytes(maxBytes, reason),
     v.check((text) => {
       if (text === "") return true;
-      if (bytes(text) > maxBytes) return false;
       try {
         const url = new URL(text);
         const known = url.protocol === "https:" || (!httpsOnly && url.protocol === "http:");

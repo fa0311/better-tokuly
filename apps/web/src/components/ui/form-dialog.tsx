@@ -29,7 +29,7 @@ export function FormDialog({
   ...dialog
 }: Omit<DialogProps, "footer" | "dismissible"> & {
   submitLabel: ReactNode;
-  submitProps?: Omit<ButtonProps, "type" | "loading" | "variant" | "children">;
+  submitProps?: Omit<ButtonProps, "type" | "loading" | "variant" | "children" | "name" | "value">;
   /** Instead of キャンセル, where the way out has a better name; false where closing it is enough. */
   cancelLabel?: string | false;
   /** Styles the submit button as destructive. */
