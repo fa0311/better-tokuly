@@ -1,4 +1,5 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { publishedPack } from "./stamp-packs";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 
 /**
@@ -116,6 +117,9 @@ test("a page opened from another arrives with its words", async ({ page, me }) =
   }
 });
 
+/** The errors that say something: a form's own (`FormError`) is there, empty, from the start. */
+const said = (within: Locator) => within.getByRole("alert").filter({ hasText: /\S/ });
+
 /** The boxes of some controls, rounded: what a press beside them must not change. */
 async function places(page: Page, testIds: readonly string[]) {
   const boxes: Record<string, number[]> = {};
@@ -156,7 +160,7 @@ test("an error of a form takes the room kept for it: the button stays under the 
   await page.getByLabel("パスワード", { exact: true }).fill("not-the-password");
   const before = await place();
   await button.click();
-  await expect(page.locator("form").getByRole("alert")).toBeVisible();
+  await expect(said(page.locator("form"))).toBeVisible();
   expect(await place()).toBe(before);
 
   // The box's own error: the terms are agreed to no more.
@@ -166,7 +170,7 @@ test("an error of a form takes the room kept for it: the button stays under the 
   const beforeBox = await place();
   await box.uncheck();
   await box.blur();
-  await expect(page.locator("form").getByRole("alert")).toBeVisible();
+  await expect(said(page.locator("form"))).toBeVisible();
   expect(await place()).toBe(beforeBox);
 });
 
@@ -193,7 +197,7 @@ async function errorsMoveNothing(
   wrong: () => Promise<void>,
   right: () => Promise<void>,
 ) {
-  const errors = page.locator("main").getByRole("alert");
+  const errors = said(page.locator("main"));
   await expect(errors).toHaveCount(0);
   const before = await laidOut(page);
   await wrong();
@@ -224,7 +228,7 @@ test("the errors of fields come and go and nothing moves: signed out", async ({ 
     async () => {
       await page.locator("input[name=handle]").fill("a");
       await send.click();
-      await expect(page.locator("main").getByRole("alert")).toHaveCount(6);
+      await expect(said(page.locator("main"))).toHaveCount(6);
     },
     async () => {
       await page.locator("input[name=displayName]").fill("ためし");
@@ -259,7 +263,7 @@ test("the errors of fields come and go and nothing moves: the profile's forms", 
       await title.fill("ブログ");
       await url.fill("no address");
       await url.blur();
-      await expect(page.locator("main").getByRole("alert")).toHaveCount(4);
+      await expect(said(page.locator("main"))).toHaveCount(4);
     },
     async () => {
       await name.fill("ためし");
@@ -269,3 +273,122 @@ test("the errors of fields come and go and nothing moves: the profile's forms", 
     },
   );
 });
+
+/** Where everything of a part of the page is laid out, but for the errors themselves. */
+function everyPlace(within: Locator): Promise<string[]> {
+  return within.evaluate((root) =>
+    [...root.querySelectorAll<HTMLElement>("*")]
+      .filter((element) => !element.closest("svg, [role=alert]"))
+      .map((element) => {
+        let y = 0;
+        for (let at: Element | null = element; at instanceof HTMLElement; at = at.offsetParent)
+          y += at.offsetTop;
+        const { offsetHeight = 0 } = element;
+        // Its own words, without its children's: an error's stand in a box that was there.
+        const words = [...element.childNodes]
+          .map((node) => (node instanceof Text ? node.data : ""))
+          .join("")
+          .slice(0, 20);
+        return `${element.tagName.toLowerCase()} ${words}: ${y}, ${offsetHeight} high`;
+      }),
+  );
+}
+
+/** Brings the form's own error: its words come, and everything else is where it was. */
+async function errorMovesNothing(within: Locator, wrong: () => Promise<void>): Promise<void> {
+  const page = within.page();
+  await page.waitForLoadState("networkidle");
+  const before = await everyPlace(within);
+  await wrong();
+  await expect(said(page.locator("body")).first()).toBeVisible();
+  expect(await everyPlace(within)).toEqual(before);
+}
+
+/** The server fails at `method`: a refusal that is about no field. */
+async function failAt(page: Page, method: string): Promise<void> {
+  await page.route(`**/api/**/${method}`, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ code: "internal", message: "e2e" }),
+    }),
+  );
+}
+
+for (const width of [320, 360])
+  test.describe(`a form's own error at ${width} px`, () => {
+    test.use({ viewport: { width, height: 1200 } });
+
+    test("approving another device's login", async ({ page, request, me }) => {
+      void me;
+      const { userCode } = await rpc<{ userCode: string }>(
+        request,
+        "tokuly.identity.v1.AuthService/StartDeviceLogin",
+        { client: { deviceName: "TV" } },
+      );
+      await failAt(page, "ApproveDeviceLogin");
+      await page.goto(`/settings/security/device?code=${userCode}`);
+      await expect(page.getByTestId("device-code")).toBeVisible();
+      await errorMovesNothing(page.locator("main"), () =>
+        page.getByRole("button", { name: "拒否する" }).click(),
+      );
+    });
+
+    test("an app that asks for access", async ({ page, request, me }) => {
+      const { app } = await rpc<{ app: { id: string } }>(
+        request,
+        "tokuly.dev.v1.AppService/CreateApp",
+        {
+          name: "Layout",
+          description: "e2e",
+          redirectUris: ["https://client.e2e.test/callback"],
+          scopes: ["identity:read"],
+          clientType: "APP_CLIENT_TYPE_PUBLIC",
+        },
+        me,
+      );
+      await failAt(page, "DenyAuthorization");
+      const query = new URLSearchParams({
+        response_type: "code",
+        client_id: app.id,
+        redirect_uri: "https://client.e2e.test/callback",
+        scope: "identity:read",
+        // Of no verifier: nothing is exchanged here.
+        code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+        code_challenge_method: "S256",
+      });
+      await page.goto(`/oauth/authorize?${query}`);
+      await expect(page.getByRole("button", { name: "許可する", exact: true })).toBeVisible();
+      await errorMovesNothing(page.locator("body"), () =>
+        page.getByRole("button", { name: "許可しない" }).click(),
+      );
+    });
+
+    test("a pack that costs more than there is", async ({ page, request, me }) => {
+      void me;
+      const pack = await publishedPack(request, { price: 40, stamps: 1 });
+      // The balance answers when the dialog is up: what it lacks is said then.
+      let answer = () => {};
+      const asked = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      await page.route("**/api/**/GetBalance", async (route) => {
+        await asked;
+        await route.continue();
+      });
+      await page.goto(`/stamps/${pack.shortId}`);
+      await page.getByRole("button", { name: "40コインで購入" }).click();
+      const dialog = page.getByRole("dialog", { name: "コインで購入する" });
+      await expect(dialog.getByTestId("purchase-price")).toBeVisible();
+      // It comes up from below: where it is once it stands.
+      let before = await dialog.boundingBox();
+      await expect(async () => {
+        const last = before;
+        before = await dialog.boundingBox();
+        expect(before).toEqual(last);
+      }).toPass();
+      answer();
+      await expect(said(dialog)).toHaveText("コインが40枚たりないよ…");
+      expect(await dialog.boundingBox()).toEqual(before);
+    });
+  });

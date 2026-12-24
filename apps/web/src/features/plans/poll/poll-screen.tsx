@@ -1043,9 +1043,14 @@ function EditPollDialog({
               );
             })}
           </ul>
-          {removeIds.length > 0 && (
-            <p className="px-1 text-xs font-bold text-danger">{t("poll.removeSlotHint")}</p>
-          )}
+          <p
+            className={cn(
+              "px-1 text-xs font-bold text-danger",
+              removeIds.length === 0 && "invisible",
+            )}
+          >
+            {t("poll.removeSlotHint")}
+          </p>
           {dayPoll && (
             <div className="rounded-card border-2 border-line p-2">
               <p className="px-1 pb-1 text-sm font-bold text-ink-soft">{t("poll.addSlots")}</p>

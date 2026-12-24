@@ -890,7 +890,7 @@ test("a group's name and members are checked before it is made or renamed", asyn
   await expect(dialog.getByText("グループ名は1〜50文字で入力してね")).toBeVisible();
   await dialog.getByLabel("グループ名").fill("図書委員");
   await dialog.getByRole("button", { name: "aoi" }).click();
-  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   await dialog.getByRole("button", { name: "グループをつくる", exact: true }).click();
   await expect(page.getByTestId("conversation-title")).toHaveText("図書委員");
 

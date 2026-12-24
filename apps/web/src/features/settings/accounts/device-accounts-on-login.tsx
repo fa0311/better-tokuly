@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { deviceAccountsQuery } from "@tokuly/core/session";
 import { useState } from "react";
 import { UserRow } from "#/components/identity";
+import { FormError } from "#/components/ui/form";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -52,11 +53,11 @@ export function DeviceAccountsOnLogin({ to }: { to?: string }) {
           </li>
         ))}
       </ul>
-      {switchTo.error && (
-        <p role="alert" className="mt-2 text-sm font-bold text-danger">
-          {errorMessage(switchTo.error, { namespace: "accounts" })}
-        </p>
-      )}
+      <div className="mt-2">
+        <FormError
+          error={switchTo.error && errorMessage(switchTo.error, { namespace: "accounts" })}
+        />
+      </div>
     </section>
   );
 }

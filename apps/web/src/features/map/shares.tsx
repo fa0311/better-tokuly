@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { copyText } from "#/lib/clipboard";
@@ -116,14 +116,16 @@ export function SharesPanel() {
                 />
               )}
             </form.AppField>
+            <FormError
+              error={
+                sharing !== "sharing" && sharing !== "starting" && sharing !== "undelivered"
+                  ? t("shares.notSharing")
+                  : undefined
+              }
+            />
             <form.SubmitButton className="mt-3" block icon={<Link2 className="size-4" />}>
               {t("shares.create")}
             </form.SubmitButton>
-            {sharing !== "sharing" && sharing !== "starting" && sharing !== "undelivered" && (
-              <p className="mt-2 text-[11px] leading-relaxed font-bold text-danger">
-                {t("shares.notSharing")}
-              </p>
-            )}
           </form.Form>
         </form.AppForm>
       </SheetSection>

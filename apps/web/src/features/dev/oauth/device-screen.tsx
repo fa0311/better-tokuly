@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
-import { useAppForm } from "#/components/ui/form";
+import { FormError, useAppForm } from "#/components/ui/form";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -134,7 +134,7 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
         <span className="mt-1 block font-mono text-lg tracking-widest">{code}</span>
       </Notice>
       <ConsentDetails consent={consent.data} />
-      {problem && <Notice tone="danger">{problem}</Notice>}
+      <FormError error={problem} />
       <AnswerButtons busy={busy} onAnswer={(choice) => void answer(choice)} />
     </div>
   );

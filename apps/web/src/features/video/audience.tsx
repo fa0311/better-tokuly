@@ -47,8 +47,9 @@ export function CircleField({
   value: string;
   onChange(circleId: string): void;
   label: string;
+  /** Said under the choice when the caller has no circle to pick. */
   emptyText: string;
-  /** Shown when `value` names a circle the caller no longer has. */
+  /** Said there when `value` names a circle the caller no longer has. */
   missingText: string;
 }) {
   const circles = useOwnCircles();
@@ -61,30 +62,19 @@ export function CircleField({
   useEffect(() => {
     if (autoPick) onChange(autoPick);
   }, [autoPick, onChange]);
-  if (circles.isSuccess && list.length === 0) {
-    return (
-      <p role="alert" className="text-sm font-normal text-danger">
-        {emptyText}
-      </p>
-    );
-  }
+  const none = circles.isSuccess && list.length === 0;
   return (
-    <div className="flex flex-col gap-1">
-      <SelectField
-        label={label}
-        value={choice.selected}
-        onChange={onChange}
-        options={list.map((circle) => ({
-          value: circle.id,
-          label: `${circle.emoji ? `${circle.emoji} ` : ""}${circle.name}`,
-        }))}
-      />
-      {choice.missing && (
-        <p role="alert" className="text-sm font-normal text-danger" data-testid="circle-missing">
-          {missingText}
-        </p>
-      )}
-    </div>
+    <SelectField
+      label={label}
+      value={choice.selected}
+      onChange={onChange}
+      disabled={none}
+      error={none ? emptyText : choice.missing ? missingText : undefined}
+      options={list.map((circle) => ({
+        value: circle.id,
+        label: `${circle.emoji ? `${circle.emoji} ` : ""}${circle.name}`,
+      }))}
+    />
   );
 }
 

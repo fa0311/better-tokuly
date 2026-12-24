@@ -19,6 +19,7 @@ import { type KeyboardEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Chip } from "#/components/ui/card";
+import { FieldMessage } from "#/components/ui/field";
 import { useFieldContext, useFieldError, withForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { Spinner } from "#/components/ui/spinner";
@@ -262,6 +263,7 @@ export const EmojiFields = withForm({
 /** The picture, uploaded at once; the form waits for it. */
 function PictureInput({ name, maxBytes }: { name: string; maxBytes: number }) {
   const { t } = useTranslation("emoji");
+  const id = useId();
   const field = useFieldContext<EmojiPicture>();
   const value = useStore(field.store, (state) => state.value);
   const missing = useFieldError(false, "emoji");
@@ -303,6 +305,7 @@ function PictureInput({ name, maxBytes }: { name: string; maxBytes: number }) {
           onClick={fileInput.open}
           aria-label={t(picture ? "form.changePicture" : "form.choosePicture")}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           className={cn(
             "pressable relative grid size-28 shrink-0 place-items-center overflow-hidden rounded-card border-2 border-dashed border-ink-faint bg-surface-2",
             picture && "border-solid border-ink bg-surface",
@@ -319,13 +322,11 @@ function PictureInput({ name, maxBytes }: { name: string; maxBytes: number }) {
           {upload.veil}
         </button>
         <div className="min-w-0 flex-1 self-center text-sm text-ink-soft">
-          <p>{t("form.pictureHint", { size: Math.round(maxBytes / 1024) })}</p>
-          {error && (
-            <p role="alert" className="mt-1 font-bold text-danger">
-              {error}
-            </p>
-          )}
+          {t("form.pictureHint", { size: Math.round(maxBytes / 1024) })}
         </div>
+      </div>
+      <div className="mt-1.5">
+        <FieldMessage id={id} error={error} />
       </div>
       {fileInput.node}
       {picture && (

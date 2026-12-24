@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { type admin, common, create, identity } from "@tokuly/api";
 import { BookHeart } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ProfileBook } from "#/features/profile";
 import { errorMessage } from "#/lib/errors";
@@ -18,6 +19,7 @@ export function ReportedProfile({ moderationCase }: { moderationCase: admin.Mode
   const { t } = useTranslation("admin");
   const look = useMutation({
     mutationFn: () => moderationClient().getReportedProfile({ caseId: moderationCase.id }),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
   });
   const data = look.data;
   const user = data?.user;
@@ -56,11 +58,6 @@ export function ReportedProfile({ moderationCase }: { moderationCase: admin.Mode
           >
             {t("moderation.profileBook.open")}
           </Button>
-          {look.error && (
-            <p role="alert" className="text-sm font-bold text-danger">
-              {errorMessage(look.error, { namespace: "admin" })}
-            </p>
-          )}
         </div>
       )}
     </Section>

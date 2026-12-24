@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { scannedFriendPath } from "@tokuly/core/friends";
 import { useEffect, useRef, useState } from "react";
 import { Dialog } from "#/components/ui/dialog";
+import { FormError } from "#/components/ui/form";
 import { Spinner } from "#/components/ui/spinner";
 import {
   CameraPermission,
@@ -134,15 +135,7 @@ export function Scanner({ reader }: { reader: () => Promise<QrReader> }) {
         )}
         <span aria-hidden className="absolute inset-[15%] rounded-2xl border-4 border-white/90" />
       </div>
-      {refused && (
-        <p
-          role="alert"
-          data-testid="scan-refused"
-          className="rounded-full bg-danger px-4 py-2 text-center text-sm font-black text-white"
-        >
-          {t("scan.refused")}
-        </p>
-      )}
+      <FormError data-testid="scan-refused" error={refused ? t("scan.refused") : undefined} />
     </div>
   );
 }
