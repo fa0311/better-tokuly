@@ -4,7 +4,8 @@
 //! - unfinished uploads older than the upload lifetime are aborted;
 //! - failed assets that nothing holds are removed after a week;
 //! - finished assets that nothing has held for the unattached lifetime are
-//!   deleted (uploads that were never used, media of deleted content);
+//!   deleted (uploads that were never used, media of deleted content), and
+//!   withdrawn ones that nothing keeps at once;
 //! - deleted assets whose objects could not be removed at once are purged,
 //!   and those purged while an upload URL was still valid are purged again;
 //! - what a late PUT stored under the upload key of a completed upload is
@@ -34,7 +35,7 @@ const FAILED_RETENTION_SECONDS: i64 = 7 * 24 * 3600;
 pub struct Sweep {
     pub expired_uploads: u64,
     pub expired_failures: u64,
-    /// READY assets deleted because nothing held them for too long.
+    /// READY assets deleted because nothing held them for too long, or because their content is over.
     pub unattached_assets: u64,
     pub purged_assets: u64,
     pub requeued_assets: u64,
@@ -68,6 +69,18 @@ impl Media {
         for failed in lifecycle::old_failures(core, FAILED_RETENTION_SECONDS, BATCH).await? {
             if lifecycle::delete_if_unheld(core, failed.id).await? {
                 sweep.expired_failures += 1;
+            }
+        }
+
+        loop {
+            let over = lifecycle::withdrawn(core, BATCH).await?;
+            for asset_id in &over {
+                if lifecycle::delete_if_unheld(core, *asset_id).await? {
+                    sweep.unattached_assets += 1;
+                }
+            }
+            if (over.len() as i64) < BATCH {
+                break;
             }
         }
 

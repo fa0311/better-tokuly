@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use sqlx::PgConnection;
 use tokuly_core::{
     export::DataExporter,
     prelude::*,
@@ -16,7 +17,7 @@ use crate::{
     Chat, access,
     assist::consent::message_use_answers,
     disappearing, invites,
-    model::{MessageRow, msg, removed, request},
+    model::{MessageRow, removed, request},
     notices, render,
 };
 
@@ -29,11 +30,13 @@ const NO_OWNER: Uuid = Uuid::nil();
 /// (`tokuly_admin::ReportEvidence`). Returns how many were held. A message
 /// that shows none, is gone already, or whose uploads were taken down holds
 /// nothing.
-pub async fn hold_message_media(conn: &mut sqlx::PgConnection, message_id: Uuid, holder: &str) -> AppResult<usize> {
-    let assets: Vec<Uuid> = sqlx::query_scalar("SELECT asset_id FROM chat_message_assets WHERE message_id = $1")
-        .bind(message_id)
-        .fetch_all(&mut *conn)
-        .await?;
+pub async fn hold_message_media(conn: &mut PgConnection, message_id: Uuid, holder: &str) -> AppResult<usize> {
+    // In ID order, like everything that locks several uploads.
+    let assets: Vec<Uuid> =
+        sqlx::query_scalar("SELECT asset_id FROM chat_message_assets WHERE message_id = $1 ORDER BY asset_id")
+            .bind(message_id)
+            .fetch_all(&mut *conn)
+            .await?;
     let mut held = 0;
     for asset_id in assets {
         match tokuly_media::assets::keep(&mut *conn, asset_id, holder).await {
@@ -114,27 +117,25 @@ pub(crate) const REMOVED_TEXT_RETENTION_DAYS: i32 = 30;
 /// always known).
 pub(crate) const MAX_EDITED_TEXTS: i64 = 20;
 
-/// Characters of each version in a subject's title.
+/// Characters of a message in a subject's title. A report has all of it: once
+/// the message disappeared nothing else does.
 const TITLE_CHARS: usize = 80;
 
-/// What a message says, as a report is filed with it: its text, or the line
-/// notifications describe it with.
+/// What a message says, as a report is filed with it: its text in full, with
+/// the words notifications describe the rest of it with.
 pub(crate) fn reported_text(row: &MessageRow) -> String {
-    match row.kind {
-        msg::TEXT => row.text.clone(),
-        _ => notices::teaser(row).ja,
-    }
+    notices::described(row, row.text.trim().to_owned()).ja
 }
 
 /// The title of a report about a message that had several versions, oldest
-/// first: each distinct version, shortened, joined by arrows. `truncated`
+/// first: each distinct version in full, joined by arrows. `truncated`
 /// says that edits after the kept ones were not recorded.
 pub(crate) fn report_title(versions: &[String], truncated: bool) -> String {
     let mut distinct: Vec<String> = Vec::with_capacity(versions.len());
     for version in versions {
-        let version = excerpt(version, TITLE_CHARS);
-        if distinct.last() != Some(&version) {
-            distinct.push(version);
+        let version = version.trim();
+        if distinct.last().is_none_or(|last| last != version) {
+            distinct.push(version.to_owned());
         }
     }
     let count = distinct.len();
@@ -225,6 +226,20 @@ impl SubjectResolver for MessageSubjects {
 
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         self.lookup(id, viewer, true).await
+    }
+
+    /// The job that erases what disappeared and whoever unsends the message
+    /// lock its row for themselves, so they wait for the report or are done.
+    /// Unsent, a message is still there and can be reported, without uploads.
+    async fn hold_for_report(&self, conn: &mut PgConnection, id: Uuid, holder: &str) -> AppResult<bool> {
+        let there: Option<Uuid> = sqlx::query_scalar("SELECT id FROM chat_messages WHERE id = $1 FOR SHARE")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?;
+        if there.is_some() {
+            hold_message_media(conn, id, holder).await?;
+        }
+        Ok(there.is_some())
     }
 }
 
@@ -363,7 +378,7 @@ mod tests {
         );
         assert_eq!(report_title(&versions(&["同じ", "同じ"]), false), "同じ");
         let long = "あ".repeat(200);
-        assert!(report_title(&versions(&[&long, "短い"]), false).chars().count() < 100);
+        assert!(report_title(&versions(&[&long, "短い"]), false).contains(&long), "a report has all of it");
         assert!(report_title(&versions(&["一", "二", "最後"]), true).contains("記録なし"));
     }
 }

@@ -91,16 +91,21 @@ the person sees is [identity](identity.md#behaviour)'s.
 - A block is deleted 30 days after it ended, and its address or domain is taken out of its audit entries then; who,
   when and why stays.
 
-**Evidence.** An unsend, edit or deletion by the owner does not take the evidence with it: a case holds its
+**Evidence.** An unsend, edit or deletion by the owner does not take the evidence with it. A report about a chat
+message, which can go at any moment, holds its uploads from the transaction it is stored in
+(`SubjectResolver::hold_for_report`, holder `engagement:report:<id>`); the case takes them over when the report arrives,
+however late (`ReportEvidence::take_over`). A case holds its
 subject's uploads under the media holder `admin:case:<case id>` from the first report until the evidence retention
 has passed after resolution (a reopened case keeps them). The bridged `ReportEvidence` lookup supplies the uploads
 (chat messages, whose sender can take uploads back, and flagged uploads); what was unsent before the report cannot be held.
-A chat message that [disappears](chat.md#behaviour) is no exception: reported while it is there, or within ten
-minutes after, its text is in the report and its uploads stay with the case as long as any evidence does, while it
-leaves everybody's conversation in its time. **Of a message that disappeared and was not reported staff see nothing**:
-no screen or RPC shows it, and once erased it is in no table; only database backups made before still hold it until they
-are replaced. If the server takes longer than ten minutes to work through reports, the uploads of a message that
-was erased meanwhile are lost to the case; its text is not. A takedown
+A chat message that [disappears](chat.md#behaviour) is no exception. **Reported** while it is there, or within ten
+minutes after its end, staff see all of its text with every kept version, who sent it, and its uploads, for as long as
+the case keeps its evidence, while it leaves everybody's conversation in its time; not the messages around it. A report
+that comes later than that is refused, and its writer told that the message is gone. **Not reported, staff see
+nothing** of a message that disappeared: no screen or RPC shows it, and once erased it is in no table; only database
+backups made before still hold it until they are replaced. The one exception is an upload that matched the list of
+[known hashes](media.md#screening): it is held with its case whatever became of its message, and one that
+disappeared before it was looked at is looked at before it is deleted. A takedown
 still deletes the uploads. `ReportCreated.reported_content` keeps every version of content edited or withdrawn
 since, from the latest report that carried it, shown like the reports (in `GetCase` only, not in a case about the
 caller).
@@ -180,7 +185,7 @@ let router = admin.register(router);
 admin.spawn_workers();                                                 // worker processes
 admin.grant_bootstrap_admin().await?;                                  // at startup; Ok(true) when it granted
 admin.set_hidden_owners(Arc<dyn HiddenOwners>);                        // owners of content reported without one, and who is involved
-admin.set_report_evidence(Arc<dyn ReportEvidence>);                    // hold / release uploads of reported content
+admin.set_report_evidence(Arc<dyn ReportEvidence>);                    // hold / take over / release uploads of reported content
 admin.set_reported_subjects(Arc<dyn ReportedSubjects>);                // reported content its owner hid, as reporters see it
 admin.ensure_admin(handle_or_email).await?;                            // unconditional promotion, for tools and tests
 ```

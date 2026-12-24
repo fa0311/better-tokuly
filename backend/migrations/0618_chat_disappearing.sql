@@ -13,9 +13,10 @@ ALTER TABLE chat_messages
 
 -- The messages that are there to be read. Every query that shows, counts or passes on messages reads this, never
 -- the table (a test in `disappearing.rs` lists the exceptions). It has the columns of today: one added to the table
--- later is added here too (`CREATE OR REPLACE VIEW`).
+-- later is added here too (`CREATE OR REPLACE VIEW`). `expired_at`: what was taken away does not come back when the
+-- clock is set back.
 CREATE VIEW chat_live_messages AS
-SELECT * FROM chat_messages WHERE expires_at IS NULL OR expires_at > now();
+SELECT * FROM chat_messages WHERE expired_at IS NULL AND (expires_at IS NULL OR expires_at > now());
 
 -- A member's unread count (`stored`, of all messages or of those that mention them) without the messages whose time
 -- is over and which the job has not taken out of it yet. The job stores what this says.

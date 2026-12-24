@@ -11,16 +11,20 @@
 //! safe to run again:
 //!
 //! 1. **Settles** it: stores the unread counts without it, takes away its
-//!    reactions and its pin, closes the POV request it was, and says that it
+//!    reactions and its pin, withdraws its uploads (their addresses stop
+//!    answering, `tokuly_media::assets`), closes the POV request it was, and says that it
 //!    is gone (`chat.message.deleted`, which withdraws its notifications and
 //!    drops a push still waiting; `subject.deleted`; a realtime event).
 //! 2. **Erases** it [`REPORT_GRACE_MINUTES`] later: the row, with everything
 //!    that hangs on it, and the hold on its uploads, which media then deletes.
 //!
 //! The minutes between are for reports. Whoever had the message on the screen
-//! when they opened the report form can send it, and the case takes its own
-//! hold on the uploads (`hold_message_media`) before this one ends. Nobody
-//! can read the message in that time, staff included.
+//! when they opened the report form can send it. The report carries the text
+//! and takes its own hold on the uploads in the transaction it is stored in,
+//! under a lock on the message ([`crate::subjects`]): it comes before the
+//! erasing, which then leaves the uploads to it, or after, and is told that the
+//! message is gone. How long the report takes to become a case does not
+//! matter. Nobody can read the message in these minutes, staff included.
 use std::time::Duration;
 
 use sqlx::{Postgres, Transaction};
@@ -241,15 +245,41 @@ impl Chat {
     /// them on could not have done so with the person who joined (or is gone
     /// themselves). One place for every way into a group.
     pub(crate) async fn on_member_joined(&self, joined: MemberJoined) -> AppResult<()> {
-        let conversation_id = joined.conversation_id;
-        let Some(conv) = access::find_conversation(&self.core, conversation_id).await? else { return Ok(()) };
-        if conv.disappear_after_seconds == 0 || joined.user_id == self.bot_id().await? {
+        if joined.user_id == self.bot_id().await? {
             return Ok(());
         }
-        if let Some(set_by) = conv.disappear_set_by
-            && !reach::kept_from_members(&self.core, set_by, reach::Action::Disappearing, &[joined.user_id]).await?
-        {
+        self.decide_again(joined.conversation_id, joined.user_id).await
+    }
+
+    /// `identity.user.birthdate_given`: somebody's age is known now, or was
+    /// corrected. Where disappearing messages are on, the same is asked again.
+    pub(crate) async fn on_age_known(&self, user_id: Uuid) -> AppResult<()> {
+        let conversations: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT c.id FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
+             WHERE m.user_id = $1 AND c.disappear_after_seconds <> 0 ORDER BY c.id",
+        )
+        .bind(user_id)
+        .fetch_all(&self.core.db)
+        .await?;
+        for conversation_id in conversations {
+            self.decide_again(conversation_id, user_id).await?;
+        }
+        Ok(())
+    }
+
+    /// Turns disappearing messages off when whoever turned them on could not
+    /// do so any more because of `changed`, or is gone themselves.
+    async fn decide_again(&self, conversation_id: Uuid, changed: Uuid) -> AppResult<()> {
+        let Some(conv) = access::find_conversation(&self.core, conversation_id).await? else { return Ok(()) };
+        if conv.disappear_after_seconds == 0 {
             return Ok(());
+        }
+        if let Some(set_by) = conv.disappear_set_by {
+            // Something about whoever turned them on matters with everybody.
+            let with = if changed == set_by { self.people_in(conversation_id).await? } else { vec![changed] };
+            if !reach::kept_from_members(&self.core, set_by, reach::Action::Disappearing, &with).await? {
+                return Ok(());
+            }
         }
         let mut tx = self.core.db.begin().await?;
         let Some(mut locked) = access::lock_conversation_if_present(&mut tx, conversation_id).await? else {
@@ -362,6 +392,8 @@ impl Chat {
             .bind(&ids)
             .execute(&mut *tx)
             .await?;
+        // Nobody fetches its uploads any more either, whoever kept their addresses.
+        assets::withdraw(&mut tx, &ids.iter().copied().map(message_holder).collect::<Vec<_>>()).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE message_id = ANY($1)").bind(&ids).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM chat_pins WHERE message_id = ANY($1)").bind(&ids).execute(&mut *tx).await?;
 
@@ -432,17 +464,7 @@ impl Chat {
             return Ok(0);
         }
         let ids: Vec<Uuid> = gone.iter().map(|message| message.id).collect();
-        // In upload ID order, like a conversation that goes
-        // (`conversations::delete_conversation`): a forward holds the same uploads.
-        let holds: Vec<(Uuid, Uuid)> = sqlx::query_as(
-            "SELECT asset_id, message_id FROM chat_message_assets WHERE message_id = ANY($1) ORDER BY asset_id, message_id",
-        )
-        .bind(&ids)
-        .fetch_all(&mut *tx)
-        .await?;
-        for (asset_id, message_id) in holds {
-            assets::detach(&mut *tx, asset_id, &message_holder(message_id)).await?;
-        }
+        assets::detach_holders(&mut *tx, &ids.iter().copied().map(message_holder).collect::<Vec<_>>()).await?;
         // Its earlier versions, reactions and uploads' rows go with it (`ON DELETE CASCADE`).
         sqlx::query("DELETE FROM chat_messages WHERE id = ANY($1)").bind(&ids).execute(&mut *tx).await?;
 
@@ -494,7 +516,7 @@ mod tests {
             ("send.rs", 2, "a client ID is unique among all rows"),
             ("server_notices.rs", 1, "a notice's key is unique among all rows"),
             ("links.rs", 0, "updates only"),
-            ("subjects.rs", 0, "exports leave out what disappeared"),
+            ("subjects.rs", 1, "a report locks what it is about"),
         ];
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut found: BTreeMap<String, usize> = BTreeMap::new();

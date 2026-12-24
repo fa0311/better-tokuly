@@ -60,7 +60,10 @@ or they own the subject — can report it after it was hidden, after a block, ed
 after a block began never reached the other side and is not theirs to report. What an edit replaced and what a
 deletion removed are kept for 30 days and go to moderators only (`reported_content`); a takedown, the purge of the
 subject and the erasure of the author forget them at once. Reports can ask for an account or post on another server
-to be reported there too (`forward_to_remote`, honoured by federation).
+to be reported there too (`forward_to_remote`, honoured by federation). In the transaction that stores a report the
+owning domain keeps what a case needs (`hold_for_report`; holder `engagement:report:<id>`), or the report fails with
+`SUBJECT_NOT_FOUND` because the subject went meanwhile. The reporter's own copy of a chat message keeps none of its text
+once the message was unsent or disappeared.
 
 **Counters** are exact by construction: they move in the transaction that changes what they count. `comment_count`
 counts published top-level comments plus their published replies (hiding a thread subtracts its replies).
@@ -178,6 +181,9 @@ reactions, the feed's entries, search results, one's own reports.
   moderators only as `reported_content`; the reporter's copy shows what `resolve` answers now, or a generic label.
 - `behind_warning(ids, viewer)` (optional) answers which of the subjects have a content warning now, each with what
   names it instead of its words. A domain whose content can have one answers.
+- `hold_for_report(conn, id, holder)` (optional) keeps, on the transaction that stores the report, the uploads a case
+  about the subject needs, or answers that it went meanwhile. For content that can go at any moment: answer under the
+  lock its removal takes, so that of a report and a removal one comes first and the other sees it.
 - `state(id, viewer)` (optional) says what is going on with a subject that happens at a time (`Upcoming`, `OnAir`,
   `Ended`; `SubjectState::at` for one with a start and an end), for the card of a link to it; `Removed` for one
   that only still resolves for the viewer so that they can report it (deleted, or no longer theirs to see),

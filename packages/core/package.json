@@ -75,6 +75,7 @@
     "./proto-rules": "./src/proto-rules.ts",
     "./*/forget": "./src/*/forget.ts",
     "./server": "./src/server/index.ts",
+    "./server/clock": "./src/server/clock.ts",
     "./nudge": "./src/nudge/index.ts"
   },
   "scripts": {

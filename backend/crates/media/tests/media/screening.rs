@@ -940,3 +940,114 @@ async fn how_long_uploads_wait_is_told_after_ten_minutes() {
         .unwrap();
     assert!(screening::stalled_since(core).await.unwrap().is_some());
 }
+
+/// What a message that disappears does to its uploads (`assets::withdraw`).
+#[tokio::test]
+async fn a_withdrawn_upload_is_there_for_nobody_and_goes_once_no_evidence_keeps_it() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let photo = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, 40.0).await;
+    let photo = s.screen(&photo).await;
+    let id = asset_id(&photo);
+    let (first, second) = ("chat:message:1".to_owned(), "chat:message:2".to_owned());
+    let (report, case) = ("engagement:report:1", "admin:case:1");
+    for holder in [&first, &second] {
+        s.attach(&photo, holder, Shown::CHOSEN).await;
+    }
+    let mut conn = core.db.acquire().await.unwrap();
+
+    // A forward is a message of its own, and shows it on.
+    assets::withdraw(&mut conn, std::slice::from_ref(&first)).await.unwrap();
+    s.h.media.sweep_screening().await.unwrap();
+    assert!(s.served(&photo).await);
+    assets::keep(&core.db, id, report).await.unwrap();
+
+    assets::withdraw(&mut conn, std::slice::from_ref(&second)).await.unwrap();
+    assets::withdraw(&mut conn, std::slice::from_ref(&second)).await.unwrap();
+    s.h.media.sweep_screening().await.unwrap();
+    assert!(!s.served(&photo).await, "whoever kept the address gets nothing");
+    assert!(s.h.get_asset(&s.owner, &photo.id).await.is_err(), "its owner included");
+    assert!(assets::find_many(core, &[id]).await.unwrap().is_empty());
+    let exporter = core.exporters.all().into_iter().find(|exporter| exporter.name() == "media").unwrap();
+    assert!(!exporter.export(s.owner.id).await.unwrap().to_string().contains(&photo.id));
+    let again = assets::attach(&core.db, id, "chat:message:3", Shown::CHOSEN).await;
+    assert_eq!(again.unwrap_err().reason, "ASSET_NOT_FOUND", "there is no way back");
+
+    // The messages are erased, the report becomes a case.
+    assert_eq!(assets::detach_holders(&mut *conn, &[first, second]).await.unwrap(), 2);
+    assets::hand_over(&mut conn, report, case).await.unwrap();
+    assets::hand_over(&mut conn, report, case).await.unwrap();
+    s.h.media.sweep().await.unwrap();
+    let holders = [case.to_owned()];
+    let evidence = assets::view(core, &holders, id).await.unwrap().expect("the case still has it");
+    assert!(s.h.http.get(evidence.image().unwrap().url).send().await.unwrap().status().is_success());
+
+    // Nothing keeps it any more: gone at the next sweep.
+    assert_eq!(assets::detach_holder(&mut *conn, case).await.unwrap(), 1);
+    drop(conn);
+    s.h.media.sweep().await.unwrap();
+    assert!(
+        core.storage.list_prefix(Bucket::Private, "held/").await.unwrap().iter().all(|key| !key.contains(&photo.id))
+    );
+    let deleted: bool = sqlx::query_scalar("SELECT purged_at IS NOT NULL FROM media_assets WHERE id = $1")
+        .bind(id)
+        .fetch_one(&core.db)
+        .await
+        .unwrap();
+    assert!(deleted);
+}
+
+#[tokio::test]
+async fn what_is_withdrawn_before_it_was_screened_is_screened_before_it_goes() {
+    let s = start_screening().await;
+    let known = hex::encode(hashes::hash(&shapes(40.0)).unwrap());
+    hashes::replace(&s.h.app.core, &hashes::parse(&known).unwrap()).await.unwrap();
+    let photo = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, 40.0).await;
+    let message = "chat:message:1".to_owned();
+    s.attach(&photo, &message, Shown::CHOSEN).await;
+    let mut conn = s.h.app.core.db.acquire().await.unwrap();
+    assets::withdraw(&mut conn, std::slice::from_ref(&message)).await.unwrap();
+    assets::detach_holder(&mut *conn, &message).await.unwrap();
+    drop(conn);
+    s.h.media.sweep_screening().await.unwrap();
+    s.h.media.sweep().await.unwrap();
+
+    s.h.media.screen_waiting(asset_id(&photo)).await.unwrap();
+    let flagged = s.flagged(&photo).await;
+    assert!(flagged.len() == 1 && flagged[0].matched, "a short time does not get it past the list");
+    s.h.media.sweep().await.unwrap();
+    assert!(assets::is_attached(&s.h.app.core, asset_id(&photo)).await.unwrap(), "kept for its case");
+    // Let go by a moderator, it does not come back.
+    s.decide(CONTENT_RELEASED, &photo).await;
+    assert!(!s.served(&photo).await);
+}
+
+#[tokio::test]
+async fn what_a_second_step_wrote_for_a_withdrawn_video_does_not_stay_public() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let dir = fixture_dir();
+    let clip = video(dir.path(), "v.mp4", VideoSpec { size: "320x240", seconds: 2, rate: 10, audio: false }).await;
+    let asset =
+        s.h.upload(&s.owner, AssetPurpose::ASSET_PURPOSE_CHAT_VIDEO, "v.mp4", "video/mp4", read(&clip).await).await;
+    let id = asset_id(&asset);
+    process_step(&s.h.media, id).await.unwrap();
+    let message = "chat:message:1".to_owned();
+    s.attach(&asset, &message, Shown::CHOSEN).await;
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), Some(id));
+    let mut conn = core.db.acquire().await.unwrap();
+    assets::withdraw(&mut conn, std::slice::from_ref(&message)).await.unwrap();
+    drop(conn);
+    s.h.media.sweep_screening().await.unwrap();
+    let late = format!("video/{id}/hls/1080p/seg_00000.m4s");
+    core.storage.put(Bucket::Media, &late, "late", "video/iso.segment").await.unwrap();
+    release_claim(core, id).await.unwrap();
+    sqlx::query("UPDATE media_assets SET heartbeat_at = heartbeat_at - interval '1 hour' WHERE id = $1")
+        .bind(id)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    s.h.media.sweep_screening().await.unwrap();
+    assert!(core.storage.list_prefix(Bucket::Media, &format!("video/{id}/")).await.unwrap().is_empty());
+    assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), None, "nothing more is made of it");
+}

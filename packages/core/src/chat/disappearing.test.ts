@@ -1,8 +1,9 @@
-import { QueryClient } from "@tanstack/query-core";
+import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import { chat, create, fromDate } from "@tokuly/api";
 import type { i18n } from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeKept, encodeKept, KEPT_VERSION } from "../query";
+import { noteServerTime } from "../server/clock";
 import { readConversation } from "./conversation-cache";
 import { messagesExpired, watchDisappearing } from "./disappeared";
 import { canSetDisappearing, disappearingTimes } from "./disappearing";
@@ -84,6 +85,7 @@ afterEach(() => {
   stop();
   stop = () => {};
   client.clear();
+  noteServerTime(1, 1);
   vi.useRealTimers();
 });
 
@@ -200,6 +202,45 @@ describe("a message whose time is over", () => {
       expect(fetchConversation).toHaveBeenCalledTimes(1);
       expect(preview(client)).toBeUndefined();
     });
+  });
+});
+
+describe("a device whose clock is wrong", () => {
+  it("behind: shows what is over no longer than until the server says what time it is", () => {
+    hold(windowOf([message(1), message(2, 5)]));
+    watch();
+    noteServerTime(NOW + 6 * MINUTE);
+    expect(texts(client)).toEqual(["text 1"]);
+    // And from then on it goes by the server's time.
+    hold(windowOf([message(1), message(3, 8)]));
+    vi.advanceTimersByTime(2 * MINUTE - 1);
+    expect(texts(client)).toEqual(["text 1", "text 3"]);
+    vi.advanceTimersByTime(1);
+    expect(texts(client)).toEqual(["text 1"]);
+  });
+
+  it("ahead: what it took away too early is read again, once", async () => {
+    const page = create(chat.ListMessagesResponseSchema, { messages: [message(1), message(2, 5)] });
+    const fetchPage = vi.fn(async () => page);
+    sync = { ...sync, pager: new MessagePager(fetchPage) };
+    hold(windowOf([message(1), message(2, 5)]));
+    const onScreen = new QueryObserver(client, {
+      queryKey: chatKeys.timeline("c"),
+      queryFn: () => windowOf([]),
+      staleTime: Number.POSITIVE_INFINITY,
+    });
+    const leave = onScreen.subscribe(() => {});
+    vi.setSystemTime(NOW + 60 * MINUTE);
+    watch();
+    vi.advanceTimersByTime(1);
+    expect(texts(client)).toEqual(["text 1"]);
+    noteServerTime(NOW);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(texts(client)).toEqual(["text 1", "text 2"]);
+    noteServerTime(NOW, NOW + 30 * MINUTE);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    leave();
   });
 });
 

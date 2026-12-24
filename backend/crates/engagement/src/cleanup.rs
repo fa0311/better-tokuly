@@ -145,6 +145,7 @@ impl Engagement {
         let mut tx = self.core.db.begin().await?;
         let mut effects = Effects::default();
         purge_subject(&mut tx, &mut effects, key).await?;
+        reports::withhold_message(&mut tx, key).await?;
         tx.commit().await?;
         self.subject_gone(key, effects).await;
         Ok(())

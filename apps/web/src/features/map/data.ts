@@ -10,6 +10,7 @@ import {
   sosTold,
 } from "@tokuly/core/map";
 import { journal, pushTo, reread, rereadOnWelcome } from "@tokuly/core/query";
+import { noteServerTime, serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
@@ -18,7 +19,6 @@ import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import { serverNow, setServerTime } from "./clock";
 import { emitEffect } from "./effects";
 
 export { useNow } from "./clock";
@@ -270,7 +270,7 @@ async function readPositions(cancelled: () => boolean): Promise<true> {
   const ticket = useLocations.getState().askSnapshot();
   const response = await locationClient().listFriendLocations({});
   if (!cancelled()) {
-    setServerTime(toMillis(response.serverTime));
+    noteServerTime(toMillis(response.serverTime));
     useLocations.getState().setSnapshot(response, ticket);
   }
   return true;
@@ -356,8 +356,7 @@ export function useFriendPositionsHousekeeping(): void {
     };
     const offFrame = client.onFrame((frame) => {
       if (frame.topic) return;
-      if (frame.body.case === "welcome") setServerTime(toMillis(frame.body.value.serverTime));
-      else if (frame.body.case === "geo") {
+      if (frame.body.case === "geo") {
         const { event, removalSequence } = frame.body.value;
         if (event.case === "location") useLocations.getState().upsert(event.value, removalSequence);
         else if (event.case === "locationRemovedUserId") forget(event.value, removalSequence);

@@ -1,4 +1,5 @@
 import { type chat, type Timestamp, toMillis } from "@tokuly/api";
+import { serverNow } from "../server/clock";
 import { reachedSeq } from "./model";
 import type { Timeline } from "./timeline";
 
@@ -20,7 +21,7 @@ export function goneAt(nowMs: number, ids: ReadonlySet<string> = new Set()): IsG
 }
 
 /** Whether a message disappeared: one a screen still has in hand (being answered, say). */
-export const isGone = (message: Pick<chat.Message, "expiresAt">, nowMs = Date.now()): boolean =>
+export const isGone = (message: Pick<chat.Message, "expiresAt">, nowMs = serverNow()): boolean =>
   goneAt(nowMs)({ expiresAt: message.expiresAt });
 
 /** The message as it is without what it quotes, when that is gone. */

@@ -73,21 +73,31 @@ writing assistant and Tokuly Bot.
     or of unknown age, whatever their relationship, and nobody with a person who chose that only they themselves may
     (`disappearing_messages_from`). Both are the one answer `DISAPPEARING_NOT_ALLOWED`. Someone under 18 may turn it
     on, and turning it off is always allowed to whoever may set it. When somebody joins with whom the person who
-    turned it on could not have, it goes off by itself, with a line that names nobody.
+    turned it on could not have, or a birthdate given or corrected later says so of somebody in it, it goes off by
+    itself, with a line that names nobody and no reason. What was sent with an end keeps it.
   - **At its end nobody can read it.** Every query reads the view `chat_live_messages`, which leaves it out by the
     clock, so it does not matter when the job runs: messages, search, pins, shared media, the list's preview, quotes
     ("not available"), what an AI is sent, exports. A source test fails on a query of `chat_messages` without a reason.
-    Unread counts leave it out by `chat_unread_now`. The conversation keeps its place in the list.
+    Unread counts leave it out by `chat_unread_now`. The conversation keeps its place in the list. What was taken
+    away does not come back when the server's clock is set back.
   - The job `chat.disappear` then **settles** it within about ten seconds (stored counts, reactions, pin, the POV
     request it was; `chat.message.deleted` withdraws its notifications and a push still waiting) and ten minutes later
-    **erases** it: the row with its earlier versions, and the hold on its uploads, which media deletes as any upload
-    nobody holds.
-  - Those ten minutes are for reports: whoever had it on the screen when it went can still report it, and the case
-    gets its text and takes its own hold on the uploads. Nobody reads it in that time, staff included. What staff see:
-    [admin](admin.md#behaviour).
-  - Clients take it out of what they hold by their own clock, also offline and from the copy on the device
+    **erases** it: the row with its earlier versions, and the hold on its uploads, which media then deletes within
+    minutes.
+  - **Its uploads.** Pictures, videos and voice messages have addresses that anyone who has one can fetch, and files
+    get one for an hour. Settling the message [withdraws](media.md#withdrawn-assets) them: these addresses answer
+    nothing from some seconds after the end, unless another message (a forward) still shows the same upload. A copy in
+    a browser's own cache lasts up to five minutes more.
+  - The ten minutes are for reports: whoever had it on the screen when it went can still report it. The report carries
+    its text in full and takes hold of the uploads in the transaction it is stored in, under a lock on the message's row
+    that the erasing waits for (`SubjectResolver::hold_for_report`): so either the report has everything, however late a
+    case is opened, or the reporter is told that the message is gone. Nobody reads it in that time, staff included. What
+    staff see: [admin](admin.md#behaviour).
+  - Clients take it out of what they hold by themselves, also offline and from the copy on the device
     (`packages/core/src/chat/expiry.ts`, `disappeared.ts`): each message, quote and shared upload says when it goes.
-    A device whose clock is wrong is wrong by as much until the server's `messages_expired` arrives. A notification
+    They go by the server's clock (`@tokuly/core/server/clock`, set by every welcome and pong). A device whose clock is
+    wrong and that has not reached the server since it started is wrong by as much; the first welcome puts both right:
+    what is over goes, what went too early is read again. A notification
     already on a phone's lock screen, a picture somebody saved and a screenshot are out of reach, and the setting says so.
 - A member can mark a conversation as unread. The mark (`chat_members.marked_unread`, beside `read_seq`) counts as
   one message where the conversation counts, until the conversation is opened, read or answered. It is the member's
@@ -281,7 +291,8 @@ Consumed by durable consumer `chat`, every handler idempotent:
   a POV request is cancelled) and are deleted once both accounts are erased. Groups lose the member with the usual
   system message; a group nobody is left in is deleted and its uploads released.
 - `identity.user.created` — stores the Tokuly Bot default by age (off for minors; see Behaviour).
-- `identity.user.birthdate_given` — for a minor, turns Tokuly Bot off unless the owner chose.
+- `identity.user.birthdate_given` — for a minor, turns Tokuly Bot off unless the owner chose; turns disappearing
+  messages off where they could not be turned on any more.
 - `social.user.blocked` / `social.user.unblocked` — the direct conversation turns read-only / writable again.
 - `social.friend.accepted` — a waiting message request between the two is accepted.
 - `chat.member.joined` — turns disappearing messages off where the new member does not allow them (see Behaviour).
@@ -362,7 +373,8 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 
 - Subject `SUBJECT_TYPE_CHAT_MESSAGE` (reports only): resolves for members who can see the message (not from before
   they joined or cleared history, not declined) and for reports also a deleted message while its kept text lives; an
-  edited or deleted message reports as its version history. Owner is the sender; notices resolve nowhere.
+  edited or deleted message reports as its version history. A report holds its uploads from its own transaction on
+  (`hold_for_report`). Owner is the sender; notices resolve nowhere.
 - Subject `SUBJECT_TYPE_GROUP_INVITE`, named by its code: the card of a link to it, with the group's name and picture, to
   whoever the invite's page would let in. No comments, reactions or reports.
 - Exporter `chat`: conversations (with role and preferences), invites made, waiting join requests, groups joined by an

@@ -199,6 +199,185 @@ async fn an_adult_cannot_turn_it_on_with_a_minor_and_the_refusal_says_nothing() 
     assert_eq!(ctx.disappear_reason(&owner, &group.id, DAY).await, "DISAPPEARING_NOT_ALLOWED");
 }
 
+/// Status, headers and body: whoever is refused cannot tell an age from a
+/// setting, nor one age from another.
+#[tokio::test]
+async fn the_refusal_is_the_same_for_an_age_and_for_a_setting() {
+    let ctx = start().await;
+    let mut answers = Vec::new();
+    for years in [Some(13), Some(17), None, Some(30)] {
+        let (adult, other) = ctx.friends("adult", "other").await;
+        let direct = ctx.direct(&adult, &other).await;
+        ctx.aged(&other, years).await;
+        if years == Some(30) {
+            ctx.set_privacy(&other, |privacy| {
+                privacy.disappearing_messages_from = Some(Audience::AUDIENCE_NOBODY.into());
+            })
+            .await;
+        }
+        let procedure = "tokuly.chat.v1.ConversationService/SetDisappearing";
+        answers.push(ctx.app.told(procedure, Some(&adult), &set(&direct.id, DAY), &[]).await);
+    }
+    assert!(answers[0].contains("DISAPPEARING_NOT_ALLOWED"), "{}", answers[0]);
+    assert!(answers.iter().all(|answer| *answer == answers[0]), "{answers:#?}");
+}
+
+/// A birthdate given or corrected later asks the same as somebody who joins.
+#[tokio::test]
+async fn it_goes_off_when_an_age_turns_out_to_be_one_it_could_not_be_turned_on_with() {
+    let _sweeps = SWEEPS.lock().await;
+    let ctx = start().await;
+    let told = async |user: &TestUser, minor: bool| {
+        let event = Event {
+            id: Uuid::now_v7(),
+            topic: "identity.user.birthdate_given".into(),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data: serde_json::json!({ "user_id": user.id, "minor": minor }),
+        };
+        ctx.chat.handle_event(&event).await.unwrap();
+    };
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    ctx.disappear_after(&taro, &direct.id, DAY).await;
+    let before = ctx.text(&taro, &direct.id, "まだ大人").await;
+    told(&hanako, false).await;
+    assert_eq!(ctx.conversation(&taro, &direct.id).await.conversation.disappear_after_seconds, DAY);
+    ctx.aged(&hanako, Some(15)).await;
+    told(&hanako, true).await;
+    told(&hanako, true).await;
+    assert_eq!(ctx.conversation(&taro, &direct.id).await.conversation.disappear_after_seconds, 0);
+    let messages = ctx.history(&taro, &direct.id).await;
+    assert_eq!(setting_lines(&messages), vec![(taro.id.to_string(), DAY), (String::new(), 0)], "by nobody, once");
+    // What was sent with an end keeps it.
+    assert_eq!(ctx.message(&hanako, &before.id).await.expires_at, before.expires_at);
+    ctx.time_passes(&[&before.id]).await;
+    assert!(!ctx.texts(&hanako, &direct.id).await.contains(&"まだ大人".to_owned()));
+
+    // Who turned it on turns out to be the grown-up of the two.
+    let (minor, friend) = ctx.friends("minor", "friend").await;
+    for user in [&minor, &friend] {
+        ctx.aged(user, Some(16)).await;
+    }
+    let direct = ctx.direct(&minor, &friend).await;
+    ctx.disappear_after(&minor, &direct.id, DAY).await;
+    ctx.aged(&minor, Some(30)).await;
+    told(&minor, false).await;
+    assert_eq!(ctx.conversation(&friend, &direct.id).await.conversation.disappear_after_seconds, 0);
+}
+
+/// The end is fixed when the message is stored: a change of the setting that
+/// commits first counts, an edit moves nothing, and a forward is a message of
+/// the conversation it goes to.
+#[tokio::test]
+async fn the_end_is_the_one_of_the_conversation_at_the_moment_it_is_stored() {
+    let _sweeps = SWEEPS.lock().await;
+    let ctx = start().await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let life = |message: &Message| {
+        message.expires_at.as_option().map(|at| at.seconds - message.created_at.as_option().unwrap().seconds)
+    };
+
+    // The message is on its way while the setting changes.
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("UPDATE chat_conversations SET disappear_after_seconds = $2 WHERE id = $1::uuid")
+        .bind(&direct.id)
+        .bind(HOUR)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let (meanwhile, ()) = tokio::join!(ctx.text(&taro, &direct.id, "途中"), async {
+        tokio::time::sleep(SOON).await;
+        tx.commit().await.unwrap();
+    });
+    assert_eq!(life(&meanwhile), Some(i64::from(HOUR)));
+
+    let edit = EditMessageRequest { message_id: meanwhile.id.clone(), text: "直した".into(), ..Default::default() };
+    let edited: EditMessageResponse = ctx.call("Message", "EditMessage", &taro, &edit).await.unwrap();
+    assert_eq!(edited.message.expires_at, meanwhile.expires_at);
+
+    // Forwarded to where nothing disappears, and to where it takes a day.
+    let (jiro, saburo) = (ctx.app.user("jiro").await, ctx.app.user("saburo").await);
+    for friend in [&jiro, &saburo] {
+        ctx.befriend(&taro, friend).await;
+    }
+    let (stays, day) = (ctx.direct(&taro, &jiro).await, ctx.direct(&taro, &saburo).await);
+    ctx.disappear_after(&taro, &day.id, DAY).await;
+    let forward = ForwardMessagesRequest {
+        message_ids: vec![meanwhile.id.clone()],
+        conversation_ids: vec![stays.id.clone(), day.id.clone()],
+        client_id: client_id(),
+        ..Default::default()
+    };
+    let _: ForwardMessagesResponse = ctx.call("Message", "ForwardMessages", &taro, &forward).await.unwrap();
+    let copy = |messages: Vec<Message>| messages.into_iter().find(|message| message.text == "直した").unwrap();
+    let (kept, for_a_day) = (copy(ctx.history(&jiro, &stays.id).await), copy(ctx.history(&saburo, &day.id).await));
+    assert_eq!((life(&kept), life(&for_a_day)), (None, Some(i64::from(DAY))));
+
+    ctx.time_passes(&[&meanwhile.id]).await;
+    ctx.chat.disappear().await.unwrap();
+    assert!(ctx.texts(&hanako, &direct.id).await.is_empty());
+    assert_eq!(ctx.message(&jiro, &kept.id).await.text, "直した", "the forwarder's own message");
+}
+
+/// Exactly what is over, and nothing of it again when the clock is set back.
+#[tokio::test]
+async fn the_job_takes_what_is_over_and_nothing_else() {
+    let _sweeps = SWEEPS.lock().await;
+    let ctx = start().await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let never = ctx.text(&taro, &direct.id, "ずっと").await;
+    ctx.disappear_after(&taro, &direct.id, HOUR).await;
+    let mut sent = Vec::new();
+    for text in ["これから", "ちょうど", "通報の時間", "おわり"] {
+        sent.push(ctx.text(&taro, &direct.id, text).await.id);
+    }
+    let db = &ctx.app.core.db;
+    let put = async |id: &str, sql: &'static str| {
+        sqlx::query(sql).bind(id.parse::<Uuid>().unwrap()).execute(db).await.unwrap();
+    };
+    // At the very second it is over; one microsecond before it is not.
+    let mut tx = db.begin().await.unwrap();
+    let mut there = async |at: &'static str| -> i64 {
+        sqlx::query(at).bind(sent[1].parse::<Uuid>().unwrap()).execute(&mut *tx).await.unwrap();
+        sqlx::query_scalar("SELECT count(*) FROM chat_live_messages WHERE id = $1::uuid")
+            .bind(&sent[1])
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap()
+    };
+    assert_eq!(there("UPDATE chat_messages SET expires_at = now() + interval '1 microsecond' WHERE id = $1").await, 1);
+    assert_eq!(there("UPDATE chat_messages SET expires_at = now() WHERE id = $1").await, 0);
+    tx.commit().await.unwrap();
+
+    put(&sent[0], "UPDATE chat_messages SET expires_at = now() + interval '1 minute' WHERE id = $1").await;
+    put(&sent[2], "UPDATE chat_messages SET expires_at = now() - interval '595 seconds', expired_at = now() - interval '595 seconds' WHERE id = $1").await;
+    put(&sent[3], "UPDATE chat_messages SET expires_at = now() - interval '10 minutes', expired_at = now() - interval '10 minutes' WHERE id = $1").await;
+    ctx.chat.disappear().await.unwrap();
+    let mut left = Vec::new();
+    for id in [&never.id, &sent[0], &sent[1], &sent[2], &sent[3]] {
+        let state: Option<bool> =
+            sqlx::query_scalar("SELECT expired_at IS NOT NULL FROM chat_messages WHERE id = $1::uuid")
+                .bind(id)
+                .fetch_optional(db)
+                .await
+                .unwrap();
+        left.push(state);
+    }
+    assert_eq!(left, [Some(false), Some(false), Some(true), Some(true), None]);
+    assert_eq!(ctx.texts(&hanako, &direct.id).await, vec!["ずっと", "これから"]);
+
+    // The server's clock is set back an hour: the end is ahead again.
+    put(&sent[1], "UPDATE chat_messages SET expires_at = now() + interval '1 hour', expired_at = now() + interval '1 hour' WHERE id = $1").await;
+    assert_eq!(ctx.texts(&hanako, &direct.id).await, vec!["ずっと", "これから"], "what is gone stays gone");
+    let get = GetMessageRequest { message_id: sent[1].clone(), ..Default::default() };
+    assert_eq!(ctx.reason("Message", "GetMessage", &hanako, &get).await, "MESSAGE_NOT_FOUND");
+    ctx.chat.disappear().await.unwrap();
+    assert!(ctx.stored(&sent[1]).await && ctx.stored(&never.id).await);
+}
+
 #[tokio::test]
 async fn it_goes_off_when_somebody_joins_with_whom_it_could_not_be_turned_on() {
     let ctx = start().await;
@@ -272,6 +451,31 @@ async fn no_read_returns_a_message_whose_time_is_over_before_any_job_ran() {
     let get = GetMessageRequest { message_id: gone.id.clone(), ..Default::default() };
     assert_eq!(ctx.reason("Message", "GetMessage", &hanako, &get).await, "MESSAGE_NOT_FOUND");
     assert_eq!(ctx.reason("Message", "AddReaction", &hanako, &react).await, "MESSAGE_NOT_FOUND");
+    let id = || gone.id.clone();
+    let edit = EditMessageRequest { message_id: id(), text: "のこす".into(), ..Default::default() };
+    assert_eq!(ctx.reason("Message", "EditMessage", &taro, &edit).await, "MESSAGE_NOT_FOUND");
+    let delete = DeleteMessageRequest { message_id: id(), ..Default::default() };
+    assert_eq!(ctx.reason("Message", "DeleteMessage", &taro, &delete).await, "MESSAGE_NOT_FOUND");
+    let unreact = RemoveReactionRequest { message_id: id(), emoji: "❤️".into(), ..Default::default() };
+    assert_eq!(ctx.reason("Message", "RemoveReaction", &hanako, &unreact).await, "MESSAGE_NOT_FOUND");
+    let reactions = ListReactionsRequest { message_id: id(), ..Default::default() };
+    assert_eq!(ctx.reason("Message", "ListReactions", &hanako, &reactions).await, "MESSAGE_NOT_FOUND");
+    let receipts = ListReadReceiptsRequest { message_id: id(), ..Default::default() };
+    assert_eq!(ctx.reason("Message", "ListReadReceipts", &taro, &receipts).await, "MESSAGE_NOT_FOUND");
+    assert_eq!(ctx.reason("Message", "PinMessage", &taro, &pin).await, "MESSAGE_NOT_FOUND");
+    let answer = SendMessageRequest {
+        conversation_id: direct.id.clone(),
+        client_id: client_id(),
+        text: "いまさら".into(),
+        reply_to_message_id: id(),
+        ..Default::default()
+    };
+    assert!(ctx.send(&hanako, &answer).await.is_err(), "nothing to answer any more");
+    // As a thing that others link to, save or look at in the console.
+    let (subjects, kind) = (&ctx.app.core.subjects, SubjectType::SUBJECT_TYPE_CHAT_MESSAGE);
+    assert!(subjects.resolve(kind, &gone.id, Some(hanako.id)).await.is_err());
+    assert!(subjects.cards(kind, &[id()], Some(hanako.id)).await.unwrap().is_empty());
+    assert!(subjects.seen_among(kind, &[id().parse().unwrap()], Some(taro.id)).await.unwrap().is_empty());
     let quote = ctx.message(&taro, &reply.id).await.reply_to;
     assert!(quote.unavailable && quote.text.is_empty() && quote.thumbnail_url.is_empty());
     let search =

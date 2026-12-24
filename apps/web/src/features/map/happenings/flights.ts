@@ -1,11 +1,11 @@
 import type { common } from "@tokuly/api";
 import { bumpFlight, type Flight, giftFlight, takeOff } from "@tokuly/core/happenings";
+import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { nameOf } from "#/components/identity";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { serverNow } from "../clock";
 import { emitEffect } from "../effects";
 import { useHappenings } from "../happenings-store";
 

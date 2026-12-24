@@ -10,6 +10,7 @@ import {
   roundOpensAt,
   stillCooling,
 } from "@tokuly/core/ask";
+import { serverNow } from "@tokuly/core/server/clock";
 import { Flame, Shuffle, SkipForward } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -25,7 +26,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { complimentClient } from "./api";
 import { localized } from "./model";
 import { askError, toastError } from "./parts";
-import { serverNow } from "./server-clock";
 
 /** Tile colours of the four choices, in order. */
 const TINTS = ["bg-sky", "bg-pink", "bg-lime", "bg-sun"] as const;

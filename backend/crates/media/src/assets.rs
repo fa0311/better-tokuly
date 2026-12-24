@@ -71,6 +71,18 @@
 //! refuses it with `ASSET_BEING_CHECKED`, whichever domain asks. What only
 //! keeps the files, for a moderation case say, calls [`keep`].
 //!
+//! # Withdrawn assets
+//!
+//! Content that is over for good while its files are still kept (a message
+//! that disappeared, and waits for a report on its way) is not to be fetched by
+//! somebody who kept its address. Its domain says so with [`withdraw`]: the
+//! holder only keeps the files from then on, and once no other holder shows the
+//! asset it is withdrawn. Its objects are put away like those of a held one, it
+//! is not there for anyone, its owner included, and [`attach`] answers
+//! `ASSET_NOT_FOUND`. There is no way back. Evidence can still [`keep`] it, and
+//! moderators of the case see it ([`view`]). When the last holder lets go, the
+//! janitor deletes it at its next sweep, without the lifetime of an unused upload.
+//!
 //! [`attach`], [`detach`] and [`detach_holder`] take a connection, so
 //! they join the caller's transaction: a reference and its hold are stored
 //! or rolled back together. All three are idempotent.
@@ -92,7 +104,9 @@ use tokuly_proto::{
 };
 
 pub use crate::gate::{Audience, Shown, admit, admit_held_by, admit_opened};
-pub use crate::holders::{attach, detach, detach_holder, is_attached, keep, set_shown};
+pub use crate::holders::{
+    attach, detach, detach_holder, detach_holders, hand_over, is_attached, keep, set_shown, withdraw,
+};
 pub use crate::lifecycle::delete;
 pub use crate::screening::{Evidence, Screening, evidence, holders_of, view};
 use crate::store;
@@ -130,6 +144,8 @@ pub struct AssetRow {
     pub holder_count: i32,
     /// Withheld from everyone but its owner and moderators (`crate::screening`).
     pub held: bool,
+    /// Its content is over and nobody is shown it any more (module documentation).
+    pub(crate) withdrawn: bool,
     /// Its files are made and it is not let out yet: only its check is left.
     pub made: bool,
     /// Its score forbids open content (`crate::gate`), whether or not somebody tried.
@@ -145,7 +161,7 @@ macro_rules! asset_columns {
             "id, owner_id, purpose, kind, status, content_type, size_bytes, file_name, sha256, original_key, multipart_id, \
              part_size, part_count, progress, error, attempts, ",
             $results,
-            ", holder_count, held_at IS NOT NULL AS held, \
+            ", holder_count, held_at IS NOT NULL AS held, withdrawn_at IS NOT NULL AS withdrawn, \
              status = 2 AND processed_at IS NOT NULL AS made, \
              EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = media_assets.id AND ",
             $crate::gate::score_forbids!(),
@@ -175,6 +191,11 @@ impl AssetRow {
     /// which the first rendition is there and the rest is being made.
     pub fn is_playable(&self) -> bool {
         self.is_ready() || self.has_status(AssetStatus::ASSET_STATUS_PLAYABLE)
+    }
+
+    /// Whether its objects belong out of everyone's reach (`crate::screening::placement`).
+    pub(crate) fn is_put_away(&self) -> bool {
+        self.held || self.withdrawn
     }
 
     /// Whether anything holds the asset (as of when the row was read).
@@ -251,7 +272,7 @@ impl AssetRow {
     /// even that it exists.
     pub(crate) fn is_shown_to_others(&self) -> bool {
         let purpose = self.asset_purpose();
-        !self.held
+        !self.is_put_away()
             && (!self.chosen_only || self.is_attached())
             && purpose != AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT
             && (self.is_playable() || !crate::screening::waits(purpose))
@@ -325,9 +346,9 @@ impl AssetRow {
         }
     }
 
-    /// Gives a ready private file its temporary download URL. A held one gets none.
+    /// Gives a ready private file its temporary download URL. One that is put away gets none.
     pub(crate) async fn sign_private_url(&mut self, core: &Core) -> AppResult<()> {
-        if self.is_ready() && self.is_private_file() && !self.held {
+        if self.is_ready() && self.is_private_file() && !self.is_put_away() {
             self.url = store::presigner(core)
                 .presign_download(&self.original_key, &self.file_name, &self.content_type, PRIVATE_URL_TTL)
                 .await?;
@@ -336,7 +357,7 @@ impl AssetRow {
     }
 }
 
-/// The row as stored, without a presigned URL. `None` for deleted assets.
+/// The row as stored, without a presigned URL, also of a withdrawn asset. `None` for deleted ones.
 pub(crate) async fn load(core: &Core, asset_id: Uuid) -> AppResult<Option<AssetRow>> {
     let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ASSET_COLUMNS} FROM media_assets WHERE id = $1 AND deleted_at IS NULL"
@@ -348,7 +369,7 @@ pub(crate) async fn load(core: &Core, asset_id: Uuid) -> AppResult<Option<AssetR
 }
 
 pub async fn find(core: &Core, asset_id: Uuid) -> AppResult<Option<AssetRow>> {
-    let Some(mut row) = load(core, asset_id).await? else { return Ok(None) };
+    let Some(mut row) = load(core, asset_id).await?.filter(|row| !row.withdrawn) else { return Ok(None) };
     row.sign_private_url(core).await?;
     Ok(Some(row))
 }
@@ -358,7 +379,7 @@ pub async fn find_many(core: &Core, asset_ids: &[Uuid]) -> AppResult<Vec<AssetRo
         return Ok(Vec::new());
     }
     let mut rows: Vec<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {ASSET_COLUMNS} FROM media_assets WHERE id = ANY($1) AND deleted_at IS NULL"
+        "SELECT {ASSET_COLUMNS} FROM media_assets WHERE id = ANY($1) AND deleted_at IS NULL AND withdrawn_at IS NULL"
     )))
     .bind(asset_ids)
     .fetch_all(&core.db)
@@ -379,7 +400,7 @@ pub async fn videos(core: &Core, asset_ids: &[Uuid]) -> AppResult<HashMap<Uuid, 
     }
     let rows: Vec<(Uuid, serde_json::Value)> = sqlx::query_as(
         "SELECT id, video FROM media_assets
-         WHERE id = ANY($1) AND status IN (3, 5) AND video IS NOT NULL AND deleted_at IS NULL",
+         WHERE id = ANY($1) AND status IN (3, 5) AND video IS NOT NULL AND deleted_at IS NULL AND withdrawn_at IS NULL",
     )
     .bind(asset_ids)
     .fetch_all(&core.db)

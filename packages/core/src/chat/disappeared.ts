@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/query-core";
-import type { chat } from "@tokuly/api";
+import { type chat, toMillis } from "@tokuly/api";
 import { pushTo } from "../query";
+import { onClockCorrected, serverNow } from "../server/clock";
 import { patchConversation, readConversation } from "./conversation-cache";
 import type { ChatSync } from "./events";
 import {
@@ -21,6 +22,9 @@ import type { Timeline } from "./timeline";
 
 /** What this module needs of an app's [`ChatSync`]. */
 type Fetch = Pick<ChatSync, "fetchConversation">;
+
+/** And to read again what a wrong clock had taken away. */
+type Again = Pick<ChatSync, "fetchConversation" | "pager">;
 
 /** Timers count no further than this (2^31 - 1 ms). */
 const LONGEST_WAIT_MS = 2_147_483_647;
@@ -68,6 +72,22 @@ function read(queryClient: QueryClient, sync: Fetch, conversationId: string): vo
   void sync.fetchConversation(queryClient, conversationId).catch(() => {});
 }
 
+/**
+ * This device's clock ran ahead and took messages away that are still there:
+ * whatever holds messages is read again, the window on screen in place.
+ */
+function readAgain(queryClient: QueryClient, sync: Again): void {
+  void queryClient.invalidateQueries({
+    queryKey: chatKeys.all,
+    predicate: ({ queryKey }) => holdsMessages(queryKey) && queryKey[1] !== "timeline",
+  });
+  for (const query of queryClient.getQueryCache().findAll({ queryKey: chatKeys.timelines })) {
+    if (query.getObserversCount() === 0)
+      queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
+    else void sync.pager.showNewest(queryClient, query.queryKey[2] as string).catch(() => {});
+  }
+}
+
 /** The server says that these messages disappeared, whatever this device's clock says. */
 export function messagesExpired(
   queryClient: QueryClient,
@@ -82,15 +102,19 @@ export function messagesExpired(
 }
 
 /**
- * Keeps the cache free of messages whose time is over, by the clock of the
- * device and so also without a network: at the moment the first of what is
- * held goes, and at once for what was kept from an earlier run. Returns what
- * ends it.
+ * Keeps the cache free of messages whose time is over, also without a network:
+ * at the moment the first of what is held goes, and at once for what was kept
+ * from an earlier run. It goes by the server's clock (`../server/clock`): where
+ * this device's turns out to be behind, what is over goes as soon as that is
+ * known; where it is ahead, what it took away too early comes back. Returns
+ * what ends it.
  */
-export function watchDisappearing(queryClient: QueryClient, sync: Fetch): () => void {
+export function watchDisappearing(queryClient: QueryClient, sync: Again): () => void {
   const cache = queryClient.getQueryCache();
-  /** Messages whose place in a preview was asked for: once, also where this clock runs ahead of the server's. */
+  /** Messages whose place in a preview was asked for: once, also where this clock is a little ahead. */
   const asked = new Set<string>();
+  /** The latest end of what the clock took away. */
+  let takenUntil = Number.NEGATIVE_INFINITY;
   let at = Number.POSITIVE_INFINITY;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -98,7 +122,7 @@ export function watchDisappearing(queryClient: QueryClient, sync: Fetch): () => 
     if (next >= at) return;
     clearTimeout(timer);
     at = next;
-    timer = setTimeout(sweep, Math.min(Math.max(next - Date.now(), 0), LONGEST_WAIT_MS));
+    timer = setTimeout(sweep, Math.min(Math.max(next - serverNow(), 0), LONGEST_WAIT_MS));
   };
   const planAll = () => {
     for (const { queryKey, state } of cache.findAll({ queryKey: chatKeys.all }))
@@ -106,7 +130,13 @@ export function watchDisappearing(queryClient: QueryClient, sync: Fetch): () => 
   };
   const sweep = () => {
     at = Number.POSITIVE_INFINITY;
-    for (const [messageId, conversationId] of clearGone(queryClient, goneAt(Date.now()))) {
+    const over = goneAt(serverNow());
+    const gone: IsGone = (item) => {
+      const taken = over(item);
+      if (taken && item.expiresAt) takenUntil = Math.max(takenUntil, toMillis(item.expiresAt));
+      return taken;
+    };
+    for (const [messageId, conversationId] of clearGone(queryClient, gone)) {
       if (asked.has(messageId)) continue;
       asked.add(messageId);
       read(queryClient, sync, conversationId);
@@ -120,9 +150,19 @@ export function watchDisappearing(queryClient: QueryClient, sync: Fetch): () => 
     const { queryKey, state } = event.query;
     if (holdsMessages(queryKey)) plan(nextGone(queryKey, state.data));
   });
+  const unfollow = onClockCorrected(() => {
+    if (takenUntil > serverNow()) {
+      takenUntil = Number.NEGATIVE_INFINITY;
+      asked.clear();
+      readAgain(queryClient, sync);
+    }
+    clearTimeout(timer);
+    sweep();
+  });
   planAll();
   return () => {
     unsubscribe();
+    unfollow();
     clearTimeout(timer);
   };
 }

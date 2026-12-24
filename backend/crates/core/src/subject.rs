@@ -15,6 +15,7 @@ use async_trait::async_trait;
 use buffa::Enumeration as _;
 use futures::{StreamExt as _, TryStreamExt as _};
 use parking_lot::RwLock;
+use sqlx::PgConnection;
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
@@ -96,6 +97,17 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// but a report may see that.
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         self.resolve(id, viewer).await
+    }
+
+    /// Keeps, on the transaction that files a report about the subject,
+    /// whatever a case about it needs and the subject could take with it: its
+    /// uploads, under `holder`. `false` when the subject went since it was
+    /// resolved, and with it what would be kept: then there is nothing to
+    /// report. A domain whose content goes by itself or can be withdrawn
+    /// answers under the lock that its removal takes, so that of a report and
+    /// a removal one comes first and the other sees it.
+    async fn hold_for_report(&self, _conn: &mut PgConnection, _id: Uuid, _holder: &str) -> AppResult<bool> {
+        Ok(true)
     }
 
     /// Of `ids`, the subjects that are open to everyone right now, for a page
@@ -260,6 +272,22 @@ impl Subjects {
             .resolve_for_report(id, viewer)
             .await?
             .ok_or_else(|| AppError::not_found("SUBJECT_NOT_FOUND", "the item does not exist or is not visible to you"))
+    }
+
+    /// Has the owning domain keep what a report about the subject needs, on
+    /// the report's transaction (see [`SubjectResolver::hold_for_report`]), or
+    /// fails with `not_found` when it is gone.
+    pub async fn hold_for_report(
+        &self,
+        conn: &mut PgConnection,
+        subject_type: SubjectType,
+        id: Uuid,
+        holder: &str,
+    ) -> AppResult<()> {
+        if self.resolver(subject_type)?.hold_for_report(conn, id, holder).await? {
+            return Ok(());
+        }
+        Err(AppError::not_found("SUBJECT_NOT_FOUND", "the item is gone; there is nothing left to report"))
     }
 
     /// Of `ids`, those everyone may open right now (see

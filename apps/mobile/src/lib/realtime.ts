@@ -1,4 +1,5 @@
-import { realtime as rt } from "@tokuly/api";
+import { realtime as rt, toMillis } from "@tokuly/api";
+import { noteServerTime } from "@tokuly/core/server/clock";
 import { RealtimeClient } from "@tokuly/realtime";
 import { addNetworkStateListener } from "expo-network";
 import { AppState } from "react-native";
@@ -26,6 +27,11 @@ export function realtime(): RealtimeClient {
       appVersion,
       deviceId: device,
       webTransport: false,
+    });
+    // First of all that listen: whoever reacts to a welcome asks what time it is.
+    client.onFrame(({ body }) => {
+      if (body.case === "welcome" || body.case === "pong")
+        noteServerTime(toMillis(body.value.serverTime));
     });
     client.setForeground(AppState.currentState === "active");
   }

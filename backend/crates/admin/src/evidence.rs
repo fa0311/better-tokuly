@@ -6,8 +6,11 @@
 //! its own, a sender who unsends a reported message takes the photo with it
 //! two days later, and the case has nothing left to judge.
 //!
-//! So every case holds the uploads of its subject from the moment a report
-//! files into it, under the holder `admin:case:<case id>`, and lets go
+//! So a report about content that can go at any moment holds its uploads from
+//! the transaction it is sent in (`SubjectResolver::hold_for_report`), however
+//! long its way to the queue takes. The case takes them over when the report
+//! files into it ([`ReportEvidence::take_over`]), and holds what the subject
+//! has then, under the holder `admin:case:<case id>`. It lets go
 //! `TOKULY_MODERATION_EVIDENCE_DAYS` after the case is resolved (a reopened
 //! case keeps them). This domain may not depend on media or on the content
 //! domains, so the server hands in the lookup ([`ReportEvidence`]); without
@@ -44,6 +47,11 @@ pub trait ReportEvidence: Send + Sync + 'static {
         subject_id: Uuid,
         holder: &str,
     ) -> AppResult<()>;
+
+    /// Has `holder` keep what the report kept since it was sent
+    /// (`SubjectResolver::hold_for_report`), whatever became of the subject
+    /// meanwhile. On the transaction that files the report.
+    async fn take_over(&self, conn: &mut PgConnection, report_id: Uuid, holder: &str) -> AppResult<()>;
 
     /// Lets go of everything `holder` holds.
     async fn release(&self, conn: &mut PgConnection, holder: &str) -> AppResult<()>;
@@ -116,6 +124,20 @@ impl Admin {
             .execute(&mut *conn)
             .await?;
         Ok(())
+    }
+
+    /// Moves to the case what one of its reports holds, on the transaction
+    /// filing it.
+    pub(crate) async fn take_over_evidence(
+        &self,
+        conn: &mut PgConnection,
+        case_id: Uuid,
+        report_id: Uuid,
+    ) -> AppResult<()> {
+        match self.evidence.get() {
+            Some(evidence) => evidence.take_over(conn, report_id, &case_holder(case_id)).await,
+            None => Ok(()),
+        }
     }
 
     /// The uploads of a case, for a moderator who may look at it.

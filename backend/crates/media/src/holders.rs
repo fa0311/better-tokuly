@@ -43,7 +43,7 @@ fn check_holder(holder: &str) -> AppResult<()> {
 
 /// Records that `holder` uses the asset and who it shows it to. Attaching the
 /// same holder again changes nothing but that. Fails with `ASSET_NOT_FOUND`
-/// when the asset does not exist or was deleted, and with
+/// when the asset does not exist, was deleted or withdrawn, and with
 /// `ASSET_BEING_CHECKED` when it is withheld and `holder` did not use it
 /// before, or when it may not be shown openly (yet) and the gate was not asked
 /// or something changed since (`crate::gate`).
@@ -64,6 +64,73 @@ where
     hold(db, asset_id, holder, Shown::CHOSEN, true).await
 }
 
+/// The content behind each of `holders` is over for good: from now on they
+/// only keep the files, until [`detach_holder`]. An asset that no other holder
+/// shows is withdrawn with it ([`crate::assets`], "Withdrawn assets").
+pub async fn withdraw(conn: &mut PgConnection, holders: &[String]) -> AppResult<()> {
+    let assets = lock_held_by(&mut *conn, holders).await?;
+    if assets.is_empty() {
+        return Ok(());
+    }
+    sqlx::query("UPDATE media_asset_holders SET keeps = true WHERE holder = ANY($1)")
+        .bind(holders)
+        .execute(&mut *conn)
+        .await?;
+    let withdrawn: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE media_assets a SET withdrawn_at = now()
+         WHERE id = ANY($1) AND withdrawn_at IS NULL AND deleted_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM media_asset_holders h WHERE h.asset_id = a.id AND NOT h.keeps)
+         RETURNING id",
+    )
+    .bind(&assets)
+    .fetch_all(&mut *conn)
+    .await?;
+    for asset_id in withdrawn {
+        screening::hold_changed(&mut *conn, asset_id).await?;
+    }
+    Ok(())
+}
+
+/// What `from` holds is kept by `to` from now on, without a moment in between
+/// in which nothing does.
+pub async fn hand_over(conn: &mut PgConnection, from: &str, to: &str) -> AppResult<()> {
+    check_holder(to)?;
+    let assets = lock_held_by(&mut *conn, &[from.to_owned()]).await?;
+    if assets.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO media_asset_holders (asset_id, holder, open, unnamed, keeps)
+         SELECT asset_id, $2, open, unnamed, true FROM media_asset_holders WHERE holder = $1
+         ON CONFLICT (asset_id, holder) DO NOTHING",
+    )
+    .bind(from)
+    .bind(to)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("DELETE FROM media_asset_holders WHERE holder = $1").bind(from).execute(&mut *conn).await?;
+    sqlx::query(
+        "UPDATE media_assets a SET holder_count = (SELECT count(*) FROM media_asset_holders h WHERE h.asset_id = a.id)
+         WHERE id = ANY($1)",
+    )
+    .bind(&assets)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Locks what any of `holders` holds, in ID order like every other statement here.
+async fn lock_held_by(conn: &mut PgConnection, holders: &[String]) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM media_assets
+         WHERE id IN (SELECT asset_id FROM media_asset_holders WHERE holder = ANY($1))
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(holders)
+    .fetch_all(conn)
+    .await?)
+}
+
 async fn hold<'a, A>(db: A, asset_id: Uuid, holder: &str, shown: Shown, only_keeps: bool) -> AppResult<()>
 where
     A: Acquire<'a, Database = Postgres>,
@@ -72,9 +139,10 @@ where
     let mut tx = db.begin().await?;
     let asset: Option<(bool, bool)> = sqlx::query_as(
         "SELECT status IN (3, 5) AND screening_since IS NOT NULL, held_at IS NOT NULL FROM media_assets
-         WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+         WHERE id = $1 AND deleted_at IS NULL AND ($2 OR withdrawn_at IS NULL) FOR UPDATE",
     )
     .bind(asset_id)
+    .bind(only_keeps)
     .fetch_optional(&mut *tx)
     .await?;
     let (unscreened, withheld) = asset.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
@@ -83,13 +151,14 @@ where
         return Err(being_checked());
     }
     let added = sqlx::query(
-        "INSERT INTO media_asset_holders (asset_id, holder, open, unnamed) VALUES ($1, $2, $3, $4)
+        "INSERT INTO media_asset_holders (asset_id, holder, open, unnamed, keeps) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (asset_id, holder) DO NOTHING",
     )
     .bind(asset_id)
     .bind(holder)
     .bind(shown.open)
     .bind(shown.unnamed)
+    .bind(only_keeps)
     .execute(&mut *tx)
     .await?
     .rows_affected()
@@ -103,13 +172,16 @@ where
             .execute(&mut *tx)
             .await?;
     } else {
-        sqlx::query("UPDATE media_asset_holders SET open = $3, unnamed = $4 WHERE asset_id = $1 AND holder = $2")
-            .bind(asset_id)
-            .bind(holder)
-            .bind(shown.open)
-            .bind(shown.unnamed)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE media_asset_holders SET open = $3, unnamed = $4, keeps = $5 WHERE asset_id = $1 AND holder = $2",
+        )
+        .bind(asset_id)
+        .bind(holder)
+        .bind(shown.open)
+        .bind(shown.unnamed)
+        .bind(only_keeps)
+        .execute(&mut *tx)
+        .await?;
     }
     screening::settle(&mut tx, asset_id, None).await?;
     tx.commit().await?;
@@ -178,25 +250,31 @@ pub async fn detach<'e, E: PgExecutor<'e>>(executor: E, asset_id: Uuid, holder: 
 /// Releases every asset `holder` uses, for when the holding thing itself is
 /// deleted. Returns how many assets it held.
 pub async fn detach_holder<'e, E: PgExecutor<'e>>(executor: E, holder: &str) -> AppResult<u64> {
+    detach_holders(executor, &[holder.to_owned()]).await
+}
+
+/// [`detach_holder`] for many at once.
+pub async fn detach_holders<'e, E: PgExecutor<'e>>(executor: E, holders: &[String]) -> AppResult<u64> {
     // Assets are locked in ID order, so two bulk releases that overlap
     // cannot wait on each other in a circle.
     let released: i64 = sqlx::query_scalar(
         "WITH asset AS (
              SELECT id FROM media_assets
-             WHERE id IN (SELECT asset_id FROM media_asset_holders WHERE holder = $1)
+             WHERE id IN (SELECT asset_id FROM media_asset_holders WHERE holder = ANY($1))
              ORDER BY id FOR UPDATE
          ), released AS (
-             DELETE FROM media_asset_holders WHERE holder = $1 AND asset_id IN (SELECT id FROM asset)
+             DELETE FROM media_asset_holders WHERE holder = ANY($1) AND asset_id IN (SELECT id FROM asset)
              RETURNING asset_id
          ), counted AS (
-             UPDATE media_assets
-             SET holder_count = GREATEST(holder_count - 1, 0),
-                 detached_at = CASE WHEN holder_count <= 1 THEN now() ELSE detached_at END
-             WHERE id IN (SELECT asset_id FROM released)
+             UPDATE media_assets a
+             SET holder_count = GREATEST(a.holder_count - r.holds, 0),
+                 detached_at = CASE WHEN a.holder_count <= r.holds THEN now() ELSE a.detached_at END
+             FROM (SELECT asset_id, count(*)::int AS holds FROM released GROUP BY asset_id) r
+             WHERE a.id = r.asset_id
          )
          SELECT count(*) FROM released",
     )
-    .bind(holder)
+    .bind(holders)
     .fetch_one(executor)
     .await?;
     Ok(released as u64)

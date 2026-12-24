@@ -1,4 +1,5 @@
-import { common, realtime as rt } from "@tokuly/api";
+import { common, realtime as rt, toMillis } from "@tokuly/api";
+import { noteServerTime } from "@tokuly/core/server/clock";
 import { RealtimeClient, type ServerFrame, type ServerFrameBody } from "@tokuly/realtime";
 import { api } from "#/lib/api";
 import { loadNow } from "#/lib/load-module";
@@ -35,6 +36,11 @@ export function realtime(): RealtimeClient {
       platform: common.Platform.WEB,
       appVersion: "web",
       deviceId: deviceId(),
+    });
+    // First of all that listen: whoever reacts to a welcome asks what time it is.
+    client.onFrame(({ body }) => {
+      if (body.case === "welcome" || body.case === "pong")
+        noteServerTime(toMillis(body.value.serverTime));
     });
     const connection = client;
     restartWhenSessionChanges(api().session, () => connection.restart());

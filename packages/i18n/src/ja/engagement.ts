@@ -164,6 +164,7 @@ export default {
     unavailable: "もう見られなくなったみたい",
   },
   errors: {
+    SUBJECT_NOT_FOUND: "もうなくなっているか、見られなくなったよ",
     EMOJI_INVALID: "絵文字を1つえらんでね",
     SHARE_TARGET_INVALID: "シェアできなかった…もう一度ためしてね",
     NOT_SUBJECT_OWNER: "投稿した人だけが見られるよ",

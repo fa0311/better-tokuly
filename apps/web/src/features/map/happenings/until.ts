@@ -1,7 +1,7 @@
 import { countdown, type Happening } from "@tokuly/core/happenings";
+import { serverNow } from "@tokuly/core/server/clock";
 import { useCallback } from "react";
 import { useTranslation } from "#/lib/use-translation";
-import { serverNow } from "../clock";
 import { useNow } from "../data";
 
 /** How long until a planned thing begins ("あと2時間"), again each minute. */

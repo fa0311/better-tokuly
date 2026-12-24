@@ -475,6 +475,8 @@ async fn deleted_accounts_are_scrubbed_from_the_moderation_record() {
 #[derive(Default)]
 struct FakeEvidence {
     calls: std::sync::Mutex<Vec<String>>,
+    /// The reports whose hold went to a case, and its holder.
+    taken_over: std::sync::Mutex<Vec<(Uuid, String)>>,
 }
 
 #[async_trait::async_trait]
@@ -497,6 +499,16 @@ impl tokuly_admin::ReportEvidence for FakeEvidence {
         Ok(())
     }
 
+    async fn take_over(
+        &self,
+        _conn: &mut sqlx::PgConnection,
+        report_id: Uuid,
+        holder: &str,
+    ) -> tokuly_core::AppResult<()> {
+        self.taken_over.lock().unwrap().push((report_id, holder.to_owned()));
+        Ok(())
+    }
+
     async fn release(&self, _conn: &mut sqlx::PgConnection, holder: &str) -> tokuly_core::AppResult<()> {
         self.calls.lock().unwrap().push(format!("release {holder}"));
         Ok(())
@@ -512,13 +524,17 @@ async fn reported_uploads_are_held_until_long_after_the_case_is_resolved() {
     let (first, second) = (app.user("rep1").await, app.user("rep2").await);
     let message = (SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, Uuid::now_v7());
     let report = report_event(first.id, message, owner.id, "HARASSMENT", "写真で脅されています");
+    let another = report_event(second.id, message, owner.id, "HARASSMENT", "");
+    let reports = [&report, &another].map(|event| event.data["report_id"].as_str().unwrap().parse::<Uuid>().unwrap());
     admin.handle_event(report.clone()).await.unwrap();
     admin.handle_event(report).await.unwrap();
-    admin.handle_event(report_event(second.id, message, owner.id, "HARASSMENT", "")).await.unwrap();
+    admin.handle_event(another).await.unwrap();
     let case = case_of_owner(&app, &moderator, owner.id).await.remove(0);
     let holder = format!("admin:case:{}", case.id);
     // Held by every report as it is filed (a redelivery files nothing).
     assert_eq!(*evidence.calls.lock().unwrap(), vec![format!("hold {holder}"), format!("hold {holder}")]);
+    // And what each report held on its way is the case's.
+    assert_eq!(*evidence.taken_over.lock().unwrap(), reports.map(|id| (id, holder.clone())));
 
     // Resolving does not let go: the evidence stays for the retention period.
     resolve(&app, &moderator, resolution(&case, WARN, "脅迫")).await.unwrap();
