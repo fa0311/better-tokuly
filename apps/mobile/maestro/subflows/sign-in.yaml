@@ -7,8 +7,9 @@ name: Sign in with a handle and the password, onto the map
 - inputText: ${ACCOUNT}
 - tapOn: { id: "sign-in-password" }
 - inputText: ${PASSWORD}
-- hideKeyboard
-- tapOn: { id: "sign-in-submit" }
+# The return key of the password signs in, on both systems: no keyboard to put away, which on
+# an iPhone covers the button.
+- pressKey: Enter
 - runFlow: save-password-not-now.yaml
 - extendedWaitUntil:
     visible: { id: "map-screen" }

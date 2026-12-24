@@ -37,7 +37,7 @@ env:
   # about 13 minutes before its first flow (services, stack, simulator, app), and the iOS flows
   # take about twice their Android time (maestro-durations.txt): about 130 minutes together,
   # so about 26 minutes a shard. More shards would cost 13 minutes of macOS time each.
-  MAESTRO_SHARDS: 5
+  MAESTRO_SHARDS: 8
 
 jobs:
   app:
@@ -122,7 +122,7 @@ jobs:
           retention-days: 3
 
   maestro:
-    name: iOS end to end ${{ matrix.shard }}/5
+    name: iOS end to end ${{ matrix.shard }}/8
     needs: [app, backend]
     runs-on: macos-26
     # Every step has a limit of its own too: nothing here may wait forever (a simulator that
@@ -130,9 +130,9 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      # Five, as MAESTRO_SHARDS says (a matrix cannot read the workflow's env).
+      # Eight, as MAESTRO_SHARDS says (a matrix cannot read the workflow's env).
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       SHARD: ${{ matrix.shard }}
     steps:
@@ -236,7 +236,6 @@ jobs:
           FLOWS="$flows" perl -0pi -e 's|^  - flows/\*\.yaml\n|$ENV{FLOWS}\n|m or die' apps/mobile/maestro/config.yaml
           cat apps/mobile/maestro/config.yaml
 
-      # On failure, also what the simulator shows and what the app logged.
       # Maestro's driver (an XCTest runner it installs on the simulator) takes a while to
       # start on these runners; its default wait is too short.
       - name: Maestro flows
@@ -245,11 +244,15 @@ jobs:
           MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000"
         run: |
           maestro test apps/mobile/maestro --platform ios --device "$UDID" --env SERVER="$SERVER" \
-            --format junit --output "$RUNNER_TEMP/maestro.xml" --debug-output "$RUNNER_TEMP/maestro" || {
-            xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/maestro-screen.png"
-            xcrun simctl spawn "$UDID" log show --last 30m --style compact --predicate 'process == "Tokuly"' > "$RUNNER_TEMP/maestro-app-log.txt" || true
-            exit 1
-          }
+            --format junit --output "$RUNNER_TEMP/maestro.xml" --debug-output "$RUNNER_TEMP/maestro"
+
+      # In a step of its own, so that flows which ran out of time leave it too.
+      - name: What the simulator shows and the app logged
+        timeout-minutes: 5
+        if: failure()
+        run: |
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/maestro-screen.png" || true
+          xcrun simctl spawn "$UDID" log show --last 40m --style compact --predicate 'process == "Tokuly"' > "$RUNNER_TEMP/maestro-app-log.txt" || true
 
       - name: Keep the Maestro output
         timeout-minutes: 5
@@ -261,6 +264,8 @@ jobs:
           path: |
             ${{ runner.temp }}/maestro*
             ~/.maestro/tests
+          # .maestro is a hidden folder, which the action leaves out unless told otherwise.
+          include-hidden-files: true
           retention-days: 7
       - name: Keep the stack's logs
         timeout-minutes: 5

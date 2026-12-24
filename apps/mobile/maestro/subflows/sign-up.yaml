@@ -6,22 +6,22 @@ name: Sign up a new adult account from the welcome screen
 - tapOn: { id: "welcome-sign-up" }
 - tapOn: { id: "sign-up-display-name" }
 - inputText: "Maestro"
-- hideKeyboard
+- runFlow: done-typing.yaml
 - runFlow:
     file: tap-in-view.yaml
     env: { ID: sign-up-handle }
 - inputText: ${output.handle}
-- hideKeyboard
+- runFlow: done-typing.yaml
 - runFlow:
     file: tap-in-view.yaml
     env: { ID: sign-up-email }
 - inputText: ${output.handle + '@e2e.tokuly.test'}
-- hideKeyboard
+- runFlow: done-typing.yaml
 - runFlow:
     file: tap-in-view.yaml
     env: { ID: sign-up-password }
 - inputText: ${PASSWORD}
-- hideKeyboard
+- runFlow: done-typing.yaml
 - runFlow:
     file: tap-in-view.yaml
     env: { ID: sign-up-birthdate }
