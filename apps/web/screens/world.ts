@@ -9,7 +9,7 @@ import {
   inviteCode,
   join,
 } from "../e2e/communities";
-import { postMoment, promptReached } from "../e2e/moments";
+import { postMoment, postVlog, promptReached } from "../e2e/moments";
 import { discPicture, type Rgb, uploadPicture } from "../e2e/pictures";
 import { ALL_WEEKDAYS, createSubject, createTerm, tokyoDate } from "../e2e/school";
 import { draftPack, grantCoins, publishedPack } from "../e2e/stamp-packs";
