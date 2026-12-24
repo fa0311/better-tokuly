@@ -6,6 +6,7 @@ import { Volume2, VolumeX } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { VideoStage } from "#/components/video-stage";
 import { mediaUrl } from "#/lib/config";
 
 /** How long to wait before opening the media again after the n-th failure in a row. */
@@ -100,7 +101,7 @@ export function LivePlayer({
   });
 
   return (
-    <View testID="live-player" className="aspect-video w-full bg-black">
+    <VideoStage testID="live-player">
       <VideoView player={player} style={{ flex: 1 }} contentFit="contain" nativeControls={false} />
       {waiting && (
         <View className="absolute inset-0 items-center justify-center">
@@ -136,6 +137,6 @@ export function LivePlayer({
           {muted ? <VolumeX size={18} color="#ffffff" /> : <Volume2 size={18} color="#ffffff" />}
         </Pressable>
       </View>
-    </View>
+    </VideoStage>
   );
 }

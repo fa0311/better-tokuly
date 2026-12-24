@@ -167,6 +167,15 @@ export function sheetHeight(window: number, keyboard: number, fold: Fold | null)
   return Math.min(most, window - fold.end - GRIP);
 }
 
+/**
+ * How tall a video of the page's `width` is, `top` below the window's upper edge: 16:9, at most half of
+ * the window, so that what belongs to it is seen beneath it; to the fold while one lies across.
+ */
+export function stageHeight(width: number, window: number, fold: Fold | null, top: number) {
+  if (fold?.runs === "across" && fold.start > top) return fold.start - top;
+  return Math.min((width * 9) / 16, window / 2);
+}
+
 /** How many tiles stand side by side: a phone's number, and more as soon as each stays `tile` wide. */
 export const tilesAcross = (width: number, { phone, tile }: { phone: number; tile: number }) =>
   Math.max(phone, Math.floor(width / tile));

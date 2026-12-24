@@ -7,9 +7,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { useLayout } from "#/lib/layout";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { ANNOUNCEMENT_CATEGORIES, categoryKey, NS, useAnnouncements } from "./data";
 import { AnnouncementCard } from "./parts";
+
+/** Two columns from here on: each as wide as the narrowest phone. */
+const TWO_FROM = 640;
 
 /**
  * `/announcements`: the product update log, pinned announcements first, as on the web. The
@@ -19,6 +23,15 @@ export function AnnouncementsScreen({ category }: { category?: admin.Announcemen
   const { t, i18n } = useTranslation(NS);
   const list = useAnnouncements(i18n.language, category);
   const announcements = list.data?.pages.flatMap((page) => page.announcements) ?? [];
+  const two = useLayout().width >= TWO_FROM;
+  // The first and the pinned ones have the whole width; of the others the last one too, when it
+  // would stand alone. As on the web.
+  const leads = announcements.filter(({ pinned }, index) => pinned || index === 0).length;
+  const spansRow = (index: number) =>
+    index < leads ||
+    (!list.hasNextPage &&
+      index === announcements.length - 1 &&
+      (announcements.length - leads) % 2 === 1);
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
@@ -26,8 +39,22 @@ export function AnnouncementsScreen({ category }: { category?: admin.Announcemen
         testID="announcements"
         data={announcements}
         keyExtractor={(announcement) => announcement.id}
-        renderItem={({ item }) => (
-          <View className="pb-4">
+        numColumns={two ? 2 : 1}
+        overrideItemLayout={(layout, _item, index) => {
+          layout.span = two && spansRow(index) ? 2 : 1;
+        }}
+        extraData={`${two} ${announcements.length} ${list.hasNextPage}`}
+        renderItem={({ item, index }) => (
+          <View
+            className="pb-4"
+            style={
+              two && !spansRow(index)
+                ? (index - leads) % 2 === 0
+                  ? { paddingRight: 8 }
+                  : { paddingLeft: 8 }
+                : undefined
+            }
+          >
             <AnnouncementCard announcement={item} />
           </View>
         )}
@@ -55,7 +82,14 @@ export function AnnouncementsScreen({ category }: { category?: admin.Announcemen
           list.isPending ? (
             <View className="gap-4" testID="announcements-loading">
               <Skeleton className="h-44 w-full rounded-card" />
-              <Skeleton className="h-44 w-full rounded-card" />
+              {two ? (
+                <View className="flex-row gap-4">
+                  <Skeleton className="h-44 flex-1 rounded-card" />
+                  <Skeleton className="h-44 flex-1 rounded-card" />
+                </View>
+              ) : (
+                <Skeleton className="h-44 w-full rounded-card" />
+              )}
             </View>
           ) : list.isLoadingError ? (
             <LoadFailed

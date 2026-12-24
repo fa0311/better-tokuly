@@ -9,6 +9,7 @@ import {
   sheetHeight,
   sheetPlace,
   sideOf,
+  stageHeight,
   tilesAcross,
   useLayout,
   widthClassOf,
@@ -87,6 +88,13 @@ it("puts a sheet's content beside an upright fold and under a lying one", () => 
   expect(sheetHeight(673, 0, tabletop)).toBeLessThanOrEqual(337);
   // The keyboard takes the lower half: what is left is over the fold anyway.
   expect(sheetHeight(673, 300, tabletop)).toBeCloseTo(317.05);
+});
+
+it("gives a video 16:9, half of a short window at most, and all there is above a lying fold", () => {
+  expect(stageHeight(411, 914, null, 60)).toBeCloseTo(231.2, 1);
+  expect(stageHeight(672, 415, null, 60)).toBe(207.5);
+  expect(stageHeight(672, 673, tabletop, 88)).toBe(248);
+  expect(stageHeight(337, 841, book, 88)).toBeCloseTo(189.6, 1);
 });
 
 it("shows a phone's number of tiles, and more where each stays as wide", () => {
