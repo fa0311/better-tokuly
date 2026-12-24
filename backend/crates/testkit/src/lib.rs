@@ -492,14 +492,28 @@ impl TestApp {
         self.core.analytics.drain().await.expect("testkit: analytics drain")
     }
 
-    /// Has the timer of this kind done its work as soon as the test's workers
-    /// ([`Core::start_jobs`]) get to it, instead of at its next time.
+    /// Does the work of the timer of this kind, as at one of its times. It is done when this returns.
     pub async fn tick(&self, kind: &str) {
-        sqlx::query("SELECT enqueue_jobs($1, ARRAY['{}'::jsonb], NULL, now(), 1)")
-            .bind(kind)
-            .execute(&self.core.db)
-            .await
-            .expect("testkit: queue a timer's run");
+        self.core.jobs.work_now(kind).await.expect("testkit: a timer's work");
+    }
+
+    /// Waits until somebody is subscribed to a subject of the bus that keeps nothing: what is published there before
+    /// is lost. An empty message is what asks.
+    pub async fn subscribed(&self, subject: &str) {
+        let bus = &self.core.bus;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            let request = async_nats::Request::new().timeout(Some(Duration::from_millis(100)));
+            match bus.client.send_request(bus.subject(subject), request).await {
+                Err(e) if e.kind() == async_nats::RequestErrorKind::NoResponders => {}
+                // Somebody has it, and does not answer.
+                Err(e) if e.kind() == async_nats::RequestErrorKind::TimedOut => return,
+                Err(e) => panic!("testkit: ask who listens to {subject}: {e}"),
+                Ok(_) => return,
+            }
+            assert!(tokio::time::Instant::now() < deadline, "nobody subscribed to {subject}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     /// Domain events currently in the outbox whose topic starts with

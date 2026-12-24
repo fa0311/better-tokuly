@@ -43,8 +43,10 @@ async fn the_workers_pick_up_signals_jobs_and_events() {
     let conversation_id: Uuid = direct.id.parse().unwrap();
     ctx.chat.spawn_workers();
     ctx.app.core.start_jobs(tokuly_core::jobs::JOB_ROLES);
-    // Subscriptions and consumers need a moment to exist.
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    // What the gateway publishes is not kept for who comes later. Jobs and events are.
+    for subject in [TYPING_SUBJECT, CONVERSATION_PRESENCE_SUBJECT] {
+        ctx.app.subscribed(subject).await;
+    }
     let bus = &ctx.app.core.bus;
     let mut hanako_events = ctx.listen(&hanako).await;
 

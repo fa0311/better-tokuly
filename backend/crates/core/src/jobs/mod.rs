@@ -19,7 +19,7 @@
 //! Kinds that have not moved yet are on JetStream ([`JobOptions`],
 //! [`Jobs::handle`], [`Jobs::enqueue`]).
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     future::Future,
     sync::{Arc, LazyLock},
     time::{Duration, Instant},
@@ -254,6 +254,8 @@ pub struct Jobs {
     wakes: wake::Wakes,
     alive: alive::Alive,
     declared: Arc<Mutex<Vec<Declared>>>,
+    /// What each kind that runs by the clock does at one of its times ([`Self::every`]).
+    timers: Arc<Mutex<HashMap<&'static str, Work>>>,
     /// The kinds this process takes jobs of right now.
     taking: Arc<Mutex<BTreeSet<&'static str>>>,
     /// When this process last took jobs of every kind it is meant to
@@ -265,6 +267,7 @@ pub struct Jobs {
 }
 
 type Run = Arc<dyn Fn(Jobs, CancellationToken) -> BoxFuture<'static, ()> + Send + Sync>;
+type Work = Arc<dyn Fn() -> BoxFuture<'static, AppResult<()>> + Send + Sync>;
 
 /// A kind with what does it ([`Jobs::serve`], [`Jobs::handle`]).
 #[derive(Clone)]
@@ -284,6 +287,7 @@ impl Jobs {
             wakes: Default::default(),
             alive: Default::default(),
             declared: Default::default(),
+            timers: Default::default(),
             taking: Default::default(),
             round_at: Default::default(),
             workers: TaskTracker::new(),
@@ -316,7 +320,20 @@ impl Jobs {
         Fut: Future<Output = AppResult<()>> + Send + 'static,
     {
         let options = ServeOptions { concurrency: 1, time_limit: Duration::from_secs(3600) };
+        let handler: Work = Arc::new(move || handler().boxed());
+        self.timers.lock().insert(K::KIND.name, handler.clone());
         self.serve_with::<K, _, _>(options, Some(schedule), move |Tick {}| handler());
+    }
+
+    /// Does the work of the timer `name` once, here and now, whoever else is at it and whether or not this process
+    /// takes its jobs (for tests). A job queued for it would wait for the run of this minute, which sleeps between
+    /// the times of a kind that is faster than that.
+    ///
+    /// # Panics
+    /// When no such timer is declared.
+    pub async fn work_now(&self, name: &str) -> AppResult<()> {
+        let work = self.timers.lock().get(name).cloned();
+        work.unwrap_or_else(|| panic!("no timer is called {name}"))().await
     }
 
     fn serve_with<K, F, Fut>(&self, options: ServeOptions, schedule: Option<Schedule>, handler: F)
