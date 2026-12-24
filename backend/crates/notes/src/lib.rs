@@ -117,6 +117,7 @@ impl Notes {
         cfg.validate()?;
         let notes = Self(Arc::new(NotesInner { core, identity, cfg, antenna_index: Default::default() }));
         subjects::register(&notes);
+        notes.core.content_tables.register(&[("notes", "notes"), ("stories", "stories")]);
         notes.core.takedowns.register(cleanup::KEPT);
         notes.register_jobs();
         Ok(notes)

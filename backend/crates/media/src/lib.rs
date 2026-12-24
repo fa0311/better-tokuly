@@ -154,6 +154,7 @@ impl Media {
             cfg.ffmpeg_threads,
             cfg.encode_settings(),
         ));
+        core.content_tables.register(&[("media_assets", "media_assets")]);
         core.takedowns.register_kept_by_domain(SubjectType::SUBJECT_TYPE_UPLOAD);
         core.exporters.register(Arc::new(MediaExport { core: core.clone() }));
         let originals = store::OriginalStore::new(&core.cfg);

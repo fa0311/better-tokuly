@@ -108,6 +108,7 @@ impl Feed {
         let news_ranker =
             NewsRanker::configured(&cfg, core.cfg.model_policy()).map(|model| core.models.register(model));
 
+        core.content_tables.register(&[("activities", "activities"), ("news_articles", "news_articles")]);
         core.takedowns.register(&[Kept {
             // Where it happened goes with an entry, also where it is no subject's.
             needs: &[("geo_wheres", "where_id")],

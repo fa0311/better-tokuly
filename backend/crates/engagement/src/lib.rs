@@ -154,6 +154,11 @@ impl Engagement {
             Self(Arc::new(EngagementInner { core, identity, cfg, multi_reaction_types, channels: RwLock::new(None) }));
         subjects::register(&engagement);
         engagement.core.link_names.register(Arc::new(engagement.clone()));
+        engagement.core.content_tables.register(&[
+            ("comments", "comments"),
+            ("reactions", "reactions"),
+            ("reports", "reports"),
+        ]);
         engagement.core.takedowns.register(cleanup::KEPT);
         export::register(&engagement.core);
         engagement.register_jobs();

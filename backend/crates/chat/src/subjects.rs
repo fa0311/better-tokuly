@@ -28,6 +28,11 @@ const NO_OWNER: Uuid = Uuid::nil();
 /// Registers the chat subject resolver and data exporter.
 pub(crate) fn register(core: &Core, identity: &Identity) {
     core.subjects.register(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, Arc::new(MessageSubjects { core: core.clone() }));
+    core.content_tables.register(&[
+        ("conversations", "chat_conversations"),
+        ("chat_messages", "chat_messages"),
+        ("calls", "chat_calls"),
+    ]);
     core.exporters.register(Arc::new(ChatExporter { core: core.clone(), identity: identity.clone() }));
 }
 

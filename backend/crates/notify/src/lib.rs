@@ -113,6 +113,7 @@ impl Notify {
         }
         let channels = channels.into_iter().map(|channel| (channel.kind() as i32, channel)).collect();
 
+        core.content_tables.register(&[("notifications", "notifications")]);
         core.exporters.register(Arc::new(maintenance::NotifyExporter { core: core.clone() }));
         let notify = Self(Arc::new(NotifyInner { core, cfg, vapid, endpoint_policy, channels }));
         notify.register_jobs();

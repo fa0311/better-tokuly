@@ -1,7 +1,6 @@
 //! Server stats for the operations dashboard: accounts, content volume, the
 //! moderation queue, event/job backlogs and dependency health.
 use std::{
-    collections::HashMap,
     future::Future,
     time::{Duration, Instant},
 };
@@ -23,46 +22,6 @@ use crate::Admin;
 /// How long a dependency probe or the JetStream listing may take before it
 /// is reported as failed; the dashboard must stay responsive during outages.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
-
-/// Tables larger than this are reported from the planner's row estimate
-/// instead of an exact (and slow) `count(*)`.
-const EXACT_COUNT_LIMIT: i64 = 1_000_000;
-
-/// Content worth a number on the dashboard, in display order: the key
-/// reported to clients and the table it lives in. Other domains own these
-/// tables, and not every deployment (or test database) has all of them, so
-/// each is counted only if it exists. Where a domain might reasonably have
-/// prefixed its table, both spellings are listed and the first that exists
-/// is used.
-const CONTENT_TABLES: &[(&str, &[&str])] = &[
-    ("friendships", &["friendships"]),
-    ("conversations", &["conversations", "chat_conversations"]),
-    ("chat_messages", &["chat_messages", "messages"]),
-    ("calls", &["calls", "chat_calls"]),
-    ("notes", &["notes"]),
-    ("stories", &["stories", "note_stories"]),
-    ("channels", &["channels", "video_channels"]),
-    ("videos", &["videos"]),
-    ("playlists", &["playlists", "video_playlists"]),
-    ("watch_parties", &["watch_parties", "video_watch_parties"]),
-    ("live_streams", &["live_streams", "streams"]),
-    ("live_chat_messages", &["live_chat_messages", "live_messages"]),
-    ("live_gifts", &["live_gifts", "gifts"]),
-    ("clips", &["clips", "live_clips"]),
-    ("shorts", &["shorts"]),
-    ("comments", &["comments", "engagement_comments"]),
-    ("reactions", &["reactions", "engagement_reactions"]),
-    ("reports", &["reports", "engagement_reports"]),
-    ("stamp_packs", &["stamp_packs"]),
-    ("stamps", &["stamps"]),
-    ("media_assets", &["media_assets"]),
-    ("places", &["places", "geo_places"]),
-    ("visits", &["visits", "geo_visits"]),
-    ("notifications", &["notifications"]),
-    ("activities", &["activities", "feed_activities", "activity_log"]),
-    ("news_articles", &["news_articles", "feed_news_articles"]),
-    ("wallet_entries", &["wallet_entries"]),
-];
 
 const STREAMS: &[&str] = &[STREAM_EVENTS, STREAM_JOBS, STREAM_ANALYTICS, STREAM_LOCATIONS];
 
@@ -176,43 +135,16 @@ impl Admin {
         })
     }
 
-    /// Row counts of the content tables that exist in this database.
+    /// How much there is of what each domain has.
     async fn content_counts(&self) -> AppResult<Vec<ContentCount>> {
-        let candidates: Vec<&str> = CONTENT_TABLES.iter().flat_map(|(_, tables)| tables.iter().copied()).collect();
-        // `to_regclass` yields NULL for a missing table, which the join drops.
-        // `reltuples` is the planner's row estimate (-1 before the first ANALYZE).
-        let existing: HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
-            "SELECT t.name, greatest(c.reltuples, 0)::bigint
-             FROM unnest($1::text[]) AS t(name)
-             JOIN pg_class c ON c.oid = to_regclass('public.' || t.name)",
-        )
-        .bind(&candidates)
-        .fetch_all(&self.core.db)
-        .await?
-        .into_iter()
-        .collect();
-
-        let mut counts = Vec::new();
-        for (key, tables) in CONTENT_TABLES {
-            // `table` comes from our own list, never from database output, so
-            // it is safe to interpolate below.
-            let Some((table, estimate)) =
-                tables.iter().find_map(|table| existing.get(*table).map(|estimate| (*table, *estimate)))
-            else {
-                continue;
-            };
-            let (count, approximate) = if estimate > EXACT_COUNT_LIMIT {
-                (estimate, true)
-            } else {
-                let exact: i64 =
-                    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM public.{table}")))
-                        .fetch_one(&self.core.db)
-                        .await?;
-                (exact, false)
-            };
-            counts.push(ContentCount { name: (*key).to_owned(), count, approximate, ..Default::default() });
-        }
-        Ok(counts)
+        let counts = self.core.content_tables.count(&self.core.db).await?;
+        let proto = |c: tokuly_core::content_tables::ContentCount| ContentCount {
+            name: c.name.to_owned(),
+            count: c.count,
+            approximate: c.approximate,
+            ..Default::default()
+        };
+        Ok(counts.into_iter().map(proto).collect())
     }
 
     async fn moderation_stats(&self) -> AppResult<ModerationStats> {
@@ -359,19 +291,5 @@ mod tests {
         let stuck = probe("stuck", std::future::pending()).await;
         assert!(!stuck.reachable);
         assert!(stuck.detail.contains("no answer"), "{}", stuck.detail);
-    }
-
-    #[test]
-    fn content_tables_are_plain_identifiers_with_unique_keys() {
-        // Table names are interpolated into SQL, so nothing but identifiers may ever be listed.
-        let mut keys = Vec::new();
-        for (key, tables) in CONTENT_TABLES {
-            assert!(!tables.is_empty(), "{key} names no table");
-            for table in *tables {
-                assert!(table.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'), "{table}");
-            }
-            assert!(!keys.contains(key), "{key} is listed twice");
-            keys.push(key);
-        }
     }
 }

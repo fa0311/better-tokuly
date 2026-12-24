@@ -719,6 +719,22 @@ mod tests {
         );
     }
 
+    /// The dashboard shows what every domain has, under names the web has
+    /// words for (`dashboard.content.names`), from tables that exist.
+    #[tokio::test]
+    async fn the_dashboard_counts_the_content_of_every_domain() {
+        let app = TestApp::start(MIGRATIONS, |_, _, router| router).await;
+        let _domains = Domains::new(app.core.clone(), Settings::parse_from(["tokuly"]).domains).expect("domains");
+        let counts = app.core.content_tables.count(&app.core.db).await.unwrap();
+        let words = include_str!("../../../../apps/web/src/i18n/en/admin.ts");
+        let words = words.split_once("approximate: \"").unwrap().1.split_once("names: {").unwrap().1;
+        let words = words.split_once('}').unwrap().0;
+        let named: std::collections::BTreeSet<&str> =
+            words.lines().filter_map(|line| line.trim().split_once(": ")).map(|(name, _)| name).collect();
+        assert_eq!(counts.iter().map(|c| c.name).collect::<std::collections::BTreeSet<_>>(), named);
+        assert_eq!(counts.len(), named.len(), "each once");
+    }
+
     /// Everything a suspended account can call with the token its refused
     /// sign-in hands out, over every RPC of the API: `DecisionService`, and
     /// nothing else. The token goes both ways a caller could try it, as the

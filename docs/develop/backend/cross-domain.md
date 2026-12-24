@@ -81,6 +81,7 @@ nothing is pushed when a setting changes, a frame that goes to several people le
 | Product analytics | `core.analytics.track(AnalyticsEvent::new("video.view").user(…).subject("video", id))` |
 | Comments, likes, reports on your content | a `SubjectResolver` for your `SubjectType` in `core.subjects` |
 | Personal data export | a `DataExporter` in `core.exporters` |
+| A number on the staff dashboard for something you have | `core.content_tables.register(…)`, and its name in the web's `dashboard.content.names` |
 | Extra profile fields | implement `tokuly_identity::ProfileExtension` |
 
 Every domain handles `identity.user.deleted` by deleting or anonymizing that user's data.

@@ -182,6 +182,7 @@ impl Shorts {
         cfg.validate()?;
         let clips = Clips::default();
         subjects::register(&core, clips.clone());
+        core.content_tables.register(&[("shorts", "shorts")]);
         core.takedowns.register(&[Kept {
             holders: &["shorts:short:"],
             // Its own sound goes with it when nobody else used it.

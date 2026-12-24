@@ -20,6 +20,7 @@ use crate::{access::Viewer, packs, stamps, store};
 pub fn register(core: &Core, identity: &Identity) {
     core.subjects.register(SubjectType::SUBJECT_TYPE_STAMP_PACK, Arc::new(PackSubjects { core: core.clone() }));
     core.subjects.register(SubjectType::SUBJECT_TYPE_STAMP, Arc::new(StampSubjects { core: core.clone() }));
+    core.content_tables.register(&[("stamp_packs", "stamp_packs"), ("stamps", "stamps")]);
     core.exporters.register(Arc::new(StampExporter { core: core.clone() }));
     identity.add_profile_extension(Arc::new(PackCount { core: core.clone() }));
 }
