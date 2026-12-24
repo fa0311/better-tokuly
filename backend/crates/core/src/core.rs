@@ -119,7 +119,8 @@ impl Core {
     async fn assemble(cfg: Config, settings: Settings, cache: Cache) -> anyhow::Result<Self> {
         cfg.validate()?;
         let keys = Keys::new(&cfg.secret).with_previous(&cfg.secret_previous);
-        let db = db::connect(&cfg.database_url, cfg.database_max_connections).await?;
+        let written = events::Written::default();
+        let db = db::connect(&cfg.database_url, cfg.database_max_connections, written.clone()).await?;
         let cache = cache.with_rate_limits(cfg.rate_limits);
         if !cfg.rate_limits {
             tracing::warn!(
@@ -177,6 +178,7 @@ impl Core {
             shutdown: CancellationToken::new(),
         }));
         failed::register_pruning(&core);
+        tokio::spawn(written.announce(core.bus.clone(), core.shutdown.clone()));
         core.spawn_system_listeners().await?;
         Ok(core)
     }

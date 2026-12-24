@@ -11,8 +11,8 @@
 //! transactions committed, one at a time, across every instance of it:
 //!
 //! - the outbox numbers its rows (`seq`) while their transaction commits, one
-//!   transaction at a time (the trigger `outbox_order`), and one relay at a
-//!   time publishes them in that order;
+//!   transaction at a time in each partition (the trigger `outbox_order`), and
+//!   one relay at a time publishes them in that order;
 //! - the subject is `evt.<partition>.<topic>`, the partition a function of the
 //!   key ([`PARTITIONS`]);
 //! - a consumer is one JetStream consumer per partition, each with a single
@@ -33,6 +33,7 @@
 mod consumer;
 mod drain;
 mod relay;
+mod signal;
 
 use chrono::{DateTime, Utc};
 use connectrpc::ErrorCode;
@@ -40,7 +41,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
-pub(crate) use self::consumer::parse_name as parse_consumer_name;
+pub(crate) use self::{consumer::parse_name as parse_consumer_name, signal::Written};
 pub use self::{
     consumer::{ConsumeOptions, consume},
     relay::{relay_running, run_outbox_relay},
@@ -57,7 +58,8 @@ use crate::{
 /// still unhandled in the old ones, and the two are not ordered with each
 /// other. A change therefore needs what the introduction of partitions had:
 /// a release that drains what was published under the old number before (or
-/// next to, with handlers that stand the crossing) reading the new one. Fewer
+/// next to, with handlers that stand the crossing) reading the new one. The
+/// function `outbox_partition` of the database follows it. Fewer
 /// partitions also leave consumers (`<durable>-p<k>`) and buried letters
 /// behind on numbers nobody reads.
 pub const PARTITIONS: u8 = 16;
@@ -101,13 +103,21 @@ impl Key {
     pub fn kind(&self) -> &'static str {
         self.kind
     }
+
+    /// The partition of the events with this key; `None` without one, where
+    /// each event goes by its own ID.
+    pub fn partition(&self) -> Option<u8> {
+        self.id.map(partition_of)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Event {
-    /// A UUIDv7 made while the transaction committed: of two events the one
-    /// that committed later has the higher ID, as far as the clock of the
-    /// database server never goes back.
+    /// A UUIDv7 made while the transaction committed: of two events of a key
+    /// the one that committed later has the higher ID, as far as the clock of
+    /// the database server never goes back. Of two events of different keys
+    /// that holds when one had committed before the other began to; commits
+    /// that overlap have no order.
     pub id: Uuid,
     pub topic: String,
     /// The user who caused the event, when there is one.
@@ -136,8 +146,8 @@ pub fn committed_at(event_id: Uuid, occurred_at: DateTime<Utc>) -> DateTime<Utc>
 impl Event {
     /// When the transaction committed, read from the ID: what to compare to
     /// tell which of two events of a key is the later one, also when one of
-    /// them was redriven. An ID that holds no time (not a UUIDv7) gives
-    /// `occurred_at`.
+    /// them was redriven ([`Self::id`] says what it means between keys). An ID
+    /// that holds no time (not a UUIDv7) gives `occurred_at`.
     pub fn committed_at(&self) -> DateTime<Utc> {
         committed_at(self.id, self.occurred_at)
     }
@@ -170,6 +180,7 @@ where
 {
     debug_assert!(is_topic(topic), "event topics look like `domain.entity.verb`: {topic}");
     let data = serde_json::to_value(data).map_err(|e| AppError::internal(anyhow::anyhow!("event serialize: {e}")))?;
+    signal::writing();
     sqlx::query("INSERT INTO outbox (topic, key, actor_id, data) VALUES ($1, $2, $3, $4)")
         .bind(topic)
         .bind(key.id)
@@ -187,10 +198,15 @@ pub async fn publish(bus: &Bus, key: Key, event: &Event) -> AppResult<()> {
     bus.publish_durable(subject(key.id, event.id, &event.topic), payload, Some(&event.id.to_string())).await
 }
 
-/// The partition of a key, or of the event itself when it has none: the
-/// lowest bits of the ID, which are random in every version we make.
+/// The partition of a key, or of the event itself when it has none.
 fn partition(key: Option<Uuid>, event_id: Uuid) -> u8 {
-    (key.unwrap_or(event_id).as_u128() % u128::from(PARTITIONS)) as u8
+    partition_of(key.unwrap_or(event_id))
+}
+
+/// The lowest bits of the ID, which are random in every version we make. The
+/// outbox numbers its rows by the same (`outbox_partition` in the database).
+fn partition_of(id: Uuid) -> u8 {
+    (id.as_u128() % u128::from(PARTITIONS)) as u8
 }
 
 /// The subject an event is published on.
