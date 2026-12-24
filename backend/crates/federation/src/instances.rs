@@ -35,7 +35,10 @@ use tokuly_proto::{
     federation::{Instance, InstanceAction, InstancePolicy},
 };
 
-use crate::{Federation, remote::authority};
+use crate::{
+    Federation,
+    remote::{authority, authority_named},
+};
 
 /// Longest reason kept with a decision.
 const MAX_REASON_CHARS: usize = 500;
@@ -132,10 +135,7 @@ pub fn normalize_host(text: &str) -> Option<String> {
     let text = text.trim().to_lowercase();
     let text = text.strip_prefix("https://").or_else(|| text.strip_prefix("http://")).unwrap_or(&text);
     let text = text.strip_suffix('/').unwrap_or(text);
-    if text.contains(['@', '/', '\\', '?', '#', '%']) {
-        return None;
-    }
-    let host = authority(&url::Url::parse(&format!("https://{text}/")).ok()?)?;
+    let host = authority_named("https", text)?;
     host.contains(['.', ':']).then_some(host)
 }
 

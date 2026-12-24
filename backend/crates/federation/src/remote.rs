@@ -13,7 +13,10 @@
 //! share of the host's own server. Over all requesters one host is asked
 //! at most [`FETCHES_PER_HOST_TOTAL`] times a minute, so no sender with
 //! many addresses can make this server hammer a third one.
-use std::{net::IpAddr, time::Duration};
+use std::{
+    net::{IpAddr, Ipv4Addr},
+    time::Duration,
+};
 
 use axum::http::Method;
 use icu_properties::{
@@ -196,12 +199,23 @@ fn requester_key(requester: Option<&str>) -> String {
 pub fn parse_address(address: &str) -> Option<(String, String)> {
     let (name, host) = address.trim().strip_prefix('@').unwrap_or(address.trim()).split_once('@')?;
     let name = clean_username(&Value::from(name))?;
-    // Nothing but a host and a port: what else an address may have, the parser would take off.
-    if host.contains(|c: char| c.is_whitespace() || matches!(c, '@' | '/' | '\\' | '?' | '#' | '%')) {
+    let named = authority_named("https", host)?;
+    // The URL standard reads a number as an IPv4 address (`@bob@2` as `0.0.0.2`); a person
+    // who writes one means something else, unless it is written as one.
+    let is_ip = named.starts_with('[') || named.split(':').next().is_some_and(|host| host.parse::<Ipv4Addr>().is_ok());
+    let as_written = !is_ip || named.eq_ignore_ascii_case(host);
+    (as_written && named.len() <= MAX_HOST_BYTES).then_some((name, named))
+}
+
+/// The server `text` (`host[:port]`, in any alphabet) names, reached over
+/// `scheme`. `None` for more than a host and a port: what else an address may
+/// have, the parser would take off.
+pub fn authority_named(scheme: &str, text: &str) -> Option<String> {
+    let more = |c: char| c.is_whitespace() || matches!(c, '@' | '/' | '\\' | '?' | '#' | '%');
+    if text.contains(more) {
         return None;
     }
-    let host = authority(&url::Url::parse(&format!("https://{host}/")).ok()?)?;
-    (host.len() <= MAX_HOST_BYTES).then_some((name, host))
+    authority(&url::Url::parse(&format!("{scheme}://{text}/")).ok()?)
 }
 
 /// The server of a URL as it is named everywhere here: `host[:port]` in the
@@ -846,7 +860,10 @@ mod tests {
         ] {
             assert_eq!(parse_address(written), Some(("bob".into(), "xn--y8j6b9ett.xn--w8j2f.com".into())), "{written}");
         }
-        assert_eq!(parse_address("@bob@ゆき.com/x"), None);
+        for bad in ["@bob@ゆき.com/x", "@bob@2", "@bob@1.5", "@bob@２", "@bob@0x7f.1"] {
+            assert_eq!(parse_address(bad), None, "{bad}");
+        }
+        assert_eq!(parse_address("@bob@192.0.2.1:8443"), Some(("bob".into(), "192.0.2.1:8443".into())));
     }
 
     #[test]

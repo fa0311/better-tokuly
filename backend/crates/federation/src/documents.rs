@@ -20,7 +20,7 @@ use webfinger_rs::{Link, Rel, WebFingerResponse};
 
 use crate::{
     notes::{PublicFile, PublicNote},
-    remote::authority,
+    remote::{authority, authority_named},
     rich_text,
 };
 
@@ -69,8 +69,7 @@ impl Urls {
     /// Whether a request's `Host` names this server (the default port may be spelled out).
     pub fn is_host(&self, host: &str) -> bool {
         let scheme = if self.base.starts_with("https://") { "https" } else { "http" };
-        let named = url::Url::parse(&format!("{scheme}://{}/", host.trim())).ok();
-        named.and_then(|url| authority(&url)).as_deref() == Some(self.host())
+        authority_named(scheme, host.trim()).as_deref() == Some(self.host())
     }
 
     pub fn actor(&self, actor: Uuid) -> String {
@@ -615,6 +614,7 @@ mod tests {
         assert_eq!(Urls::new("http://localhost:8080").address("yui"), "@yui@localhost:8080");
         assert!(urls.is_host("Tokuly.example") && urls.is_host("tokuly.example:443"));
         assert!(!urls.is_host("elsewhere.example") && !urls.is_host("tokuly.example:8443"));
+        assert!(!urls.is_host("m.example@tokuly.example") && !urls.is_host("tokuly.example/m.example"));
     }
 
     #[test]
