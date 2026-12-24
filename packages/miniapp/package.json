@@ -1,16 +1,39 @@
 {
   "name": "@tokuly/miniapp",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
-  "description": "The mini-app bridge: the SDK a mini app runs inside Tokuly, and the messages it exchanges with Tokuly.",
+  "description": "The SDK for mini apps that run inside Tokuly.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fa0311/better-tokuly.git",
+    "directory": "packages/miniapp"
+  },
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./protocol": "./src/protocol.ts"
+    "./protocol": "./src/protocol.ts",
+    "./outside": "./scripts/outside.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./protocol": {
+        "types": "./dist/protocol.d.ts",
+        "default": "./dist/protocol.js"
+      }
+    }
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -19,7 +42,9 @@
     "valibot": "catalog:"
   },
   "devDependencies": {
+    "@types/node": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   }
 }

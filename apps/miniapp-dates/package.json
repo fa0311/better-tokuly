@@ -1,0 +1,22 @@
+{
+  "name": "@tokuly/miniapp-dates",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "日程調整: a sample mini app that finds a day everybody can make.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tokuly/miniapp": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,19 +1,8 @@
-import type { APIRequestContext, Page } from "@playwright/test";
 import { PROTOCOL } from "@tokuly/miniapp/protocol";
 import { type SampleServer, serveSample } from "../../miniapp-sample/serve";
-import {
-  type Account,
-  adminAccount,
-  befriend,
-  createAccount,
-  expect,
-  RpcError,
-  rpc,
-  takePolicyViolations,
-  test,
-} from "./support";
+import { approvedMiniApp, directWith, frameOf, frameTakesInput, MINI_APPS } from "./mini-apps";
+import { befriend, createAccount, expect, rpc, takePolicyViolations, test } from "./support";
 
-const MINI_APPS = "tokuly.dev.v1.MiniAppService";
 const MESSAGES = "tokuly.chat.v1.MessageService";
 
 /**
@@ -50,64 +39,6 @@ const ask = (call, id) => new Promise((resolve) => {
 })();
 document.getElementById("leave").onclick = () => { location.href = "http://127.0.0.2:9/"; };
 </script>`;
-
-/** An approved mini app of a fresh developer, at `path` of the sample server. */
-async function approvedMiniApp(
-  request: APIRequestContext,
-  sample: SampleServer,
-  { path, scopes, name = "割り勘" }: { path: string; scopes: string[]; name?: string },
-): Promise<string> {
-  const developer = await createAccount(request, "dev");
-  const { app } = await rpc<{ app: { id: string } }>(
-    request,
-    "tokuly.dev.v1.AppService/CreateApp",
-    {
-      name: "割り勘",
-      redirectUris: ["https://example.com/callback"],
-      scopes: ["notes:read"],
-      clientType: "APP_CLIENT_TYPE_PUBLIC",
-    },
-    developer,
-  );
-  let revision: number;
-  try {
-    const { review } = await rpc<{ review: { revision: number } }>(
-      request,
-      `${MINI_APPS}/SetMiniAppManifest`,
-      { appId: app.id, name, launchUrl: `${sample.origin}${path}`, scopes },
-      developer,
-    );
-    revision = review.revision;
-  } catch (error) {
-    if (!(error instanceof RpcError) || error.reason !== "LAUNCH_URL_INVALID") throw error;
-    test.skip(
-      true,
-      "the API refuses loopback mini apps; run it with TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true",
-    );
-    return "";
-  }
-  await rpc(request, `${MINI_APPS}/SubmitMiniApp`, { appId: app.id }, developer);
-  const admin = await adminAccount(request);
-  await rpc(
-    request,
-    "tokuly.dev.v1.MiniAppReviewService/ReviewMiniApp",
-    { appId: app.id, revision, approve: true },
-    admin,
-  );
-  return app.id;
-}
-
-async function directWith(request: APIRequestContext, as: Account, other: Account) {
-  const { conversation } = await rpc<{ conversation: { id: string } }>(
-    request,
-    "tokuly.chat.v1.ConversationService/OpenDirect",
-    { userId: other.userId },
-    as,
-  );
-  return conversation.id;
-}
-
-const frameOf = (page: Page) => page.frameLocator('[data-testid="mini-app-frame"]');
 
 test.describe("mini apps", () => {
   let sample: SampleServer;
@@ -173,6 +104,7 @@ test.describe("mini apps", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     // Friends: only the ones the person picks.
+    await frameTakesInput(page);
     await frameOf(page).getByRole("button", { name: "ともだちをえらぶ" }).click();
     const picker = page.getByRole("dialog");
     await expect(picker).toContainText("ともだちをえらぼう");
@@ -341,6 +273,7 @@ test.describe("mini apps", () => {
     expect(answered).toBe(0);
 
     // The frame cannot leave for an origin the page does not allow.
+    await frameTakesInput(page);
     await frameOf(page).getByRole("button", { name: "leave" }).click();
     await expect
       .poll(() => takePolicyViolations(/frame-src|127\.0\.0\.2/).length)

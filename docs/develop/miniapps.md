@@ -12,6 +12,7 @@ through a message bridge.
 | Web host | `apps/web/src/features/miniapps` (`/miniapps/<id>`, `/admin/mini-apps`); the manifest form is on `/developers/apps/<id>` |
 | Mobile host | `apps/mobile/src/features/miniapps` (`/miniapps/<id>`), `patches/react-native-webview@14.0.1.patch` |
 | Sample (割り勘, split the bill), development only | `apps/miniapp-sample` |
+| Samples built the way an outside developer builds: 日程調整 (find a date) and ぴったり5秒 (a small game) | `apps/miniapp-dates`, `apps/miniapp-five` |
 
 ## Review
 
@@ -184,3 +185,18 @@ run the API with `TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true`, submit it, approve i
 and send `<web origin>/miniapps/<app id>` into the chat. The browser tests
 (`apps/web/e2e/miniapps.spec.ts`, [`docs/develop/testing.md`](testing.md#web)) start the same
 server.
+
+### The samples and the SDK as a package
+
+`apps/miniapp-dates` and `apps/miniapp-five` import nothing but the SDK, and are built with Vite. Neither has a
+server: what a card has to remember is in its path. `pnpm --filter @tokuly/miniapp-dates dev` serves one (ports 5181
+and 5182); `VITE_TOKULY_ORIGINS` names the Tokuly it opens in, the local dev servers by default.
+
+Inside the workspace `@tokuly/miniapp` is its source. What npm gets is built on packing (`dist`, through
+`publishConfig`), and `packages/miniapp/scripts/outside.ts` packs it and builds the samples against the result in a
+folder of their own: the package's own test does that, and `apps/web/e2e/miniapps-samples.spec.ts` opens them in
+Tokuly. Publishing a version, with an npm account that may publish under `@tokuly`:
+
+```sh
+pnpm --filter @tokuly/miniapp publish
+```

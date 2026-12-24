@@ -1,0 +1,20 @@
+{
+  "name": "@tokuly/miniapp-five",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ぴったり5秒: a sample mini app, a small game friends challenge each other to.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tokuly/miniapp": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}
