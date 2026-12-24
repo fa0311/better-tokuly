@@ -489,7 +489,7 @@ async fn playlists_can_be_edited_and_deleted_by_their_owner() {
 }
 
 #[tokio::test]
-async fn a_playlists_picture_in_search_is_what_a_visitor_gets_now() {
+async fn a_playlists_picture_in_search_and_on_a_card_is_what_a_visitor_gets_now() {
     let ctx = start().await;
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     let channel = ctx.channel(&alice, "ch").await;
@@ -503,7 +503,12 @@ async fn a_playlists_picture_in_search_is_what_a_visitor_gets_now() {
         let viewer = viewer.map(|user| user.id);
         let subjects = &ctx.app.core.subjects;
         let mut now = subjects.shown_now(SubjectType::SUBJECT_TYPE_PLAYLIST, &[list], viewer).await.unwrap();
-        now.remove(&list).expect("a playlist that exists")
+        let now = now.remove(&list).expect("a playlist that exists");
+        // The card of a link to it has the same picture.
+        let link = [playlist.short_id.clone()];
+        let cards = subjects.cards(SubjectType::SUBJECT_TYPE_PLAYLIST, &link, viewer).await.unwrap();
+        assert_eq!(cards[&playlist.short_id].0.image_url, now.image_url);
+        now
     };
     let shown = async |playlist: &Playlist| shown_to(playlist, None).await;
     let picture = async |playlist: &Playlist| shown(playlist).await.image_url;
