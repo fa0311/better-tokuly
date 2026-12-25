@@ -70,7 +70,8 @@ pub struct NoteVisibilityChanged {
     /// that a public note of a locked account reads 6 (followers).
     pub visibility: i32,
     /// Who besides the author may still see the note: `None` when everyone
-    /// may (public, author not locked); otherwise every one of them, as the
+    /// may (public, author not locked);
+    /// otherwise every one of them, as the
     /// social graph's audience gives them (followers and friends, friends,
     /// close friends, circle members, the people a direct note names), plus
     /// for a reply the author of the note answered, minus anyone in a block
@@ -127,6 +128,8 @@ pub struct StoryExpired {
 // ── consumed ──
 
 pub const USER_DELETED: &str = "identity.user.deleted";
+pub const USER_BANNED: &str = "identity.user.banned";
+pub const USER_UNBANNED: &str = "identity.user.unbanned";
 pub const USER_BLOCKED: &str = "social.user.blocked";
 pub const FOLLOW_SETTINGS_CHANGED: &str = "social.follow.settings_changed";
 pub const ASSET_DELETED: &str = "media.asset.deleted";

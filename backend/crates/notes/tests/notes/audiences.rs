@@ -4,7 +4,7 @@ use crate::common;
 
 use common::*;
 use tokuly_proto::{
-    common::Visibility,
+    common::{SubjectType, Visibility},
     identity::{GetProfileRequest, GetProfileResponse, get_profile_request::By},
     notes::*,
 };
@@ -208,6 +208,100 @@ async fn locking_applies_at_once_and_unlocking_lists_the_notes_again() {
     assert_eq!(changes.len(), 2);
     assert_eq!(changes[1].data["visibility"], 1);
     assert!(changes[1].data["visible_to"].is_null());
+}
+
+/// Suspends `user`'s account or ends that, and tells the notes domain unless `missed`.
+async fn suspend(ctx: &Ctx, user: &TestUser, suspended: bool, missed: bool) {
+    sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+        .bind(user.id)
+        .bind(suspended)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    if missed {
+        return;
+    }
+    let event = tokuly_core::events::Event {
+        id: uuid::Uuid::now_v7(),
+        topic: if suspended { "identity.user.banned" } else { "identity.user.unbanned" }.into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: serde_json::json!({ "user_id": user.id }),
+    };
+    // Twice, as events may arrive.
+    ctx.notes.handle_event(event.clone()).await.unwrap();
+    ctx.notes.handle_event(event).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_suspended_accounts_notes_are_in_no_count_until_it_is_back() {
+    let ctx = start().await;
+    let author = ctx.member("author").await;
+    let tag = unique("suspended");
+    let note = ctx.post(&author, &format!("いる #{tag}")).await;
+    ctx.post_with(&author, &format!("自分だけ #{tag}"), |request| {
+        request.visibility = Visibility::VISIBILITY_PRIVATE.into()
+    })
+    .await;
+    let told = async || ctx.app.events_by("notes.note.visibility_changed", author.id).await.len();
+    let state = async || (hashtag_count(&ctx, &tag).await, ctx.is_indexed("note", id(&note.id)).await);
+
+    // Heard of, or missed and found by the job.
+    for missed in [false, true] {
+        for (suspended, expected) in [(true, (0, false)), (false, (1, true))] {
+            suspend(&ctx, &author, suspended, missed).await;
+            if missed {
+                assert!(ctx.notes.sync_standings().await.unwrap() >= 1);
+            }
+            assert_eq!(state().await, expected, "suspended: {suspended}, missed: {missed}");
+        }
+    }
+    assert_eq!(told().await, 0, "every domain hides the account by itself");
+
+    // Locked while suspended: that counts, and is told, when the account is back.
+    suspend(&ctx, &author, true, false).await;
+    ctx.set_locked(&author, true).await;
+    ctx.deliver_lock_change(&author).await;
+    assert_eq!((state().await, told().await), ((0, false), 0));
+    suspend(&ctx, &author, false, false).await;
+    assert_eq!((state().await, told().await), ((0, false), 1));
+    ctx.set_locked(&author, false).await;
+    ctx.deliver_lock_change(&author).await;
+    assert_eq!((state().await, told().await), ((1, true), 2));
+}
+
+#[tokio::test]
+async fn a_note_taken_down_comes_back_listed_as_its_author_is_now() {
+    let ctx = start().await;
+    let author = ctx.member("author").await;
+    let tag = unique("restored");
+    // Suspended before the takedown and back before its reversal, and the other way round.
+    for (at_takedown, at_reversal) in [(true, false), (false, true)] {
+        let note = ctx.post(&author, &format!("戻る #{tag}")).await;
+        suspend(&ctx, &author, at_takedown, false).await;
+        let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_NOTE, &note.id).await;
+        deliver(&ctx, "admin.content.removed", &takedown.removed).await;
+        suspend(&ctx, &author, at_reversal, false).await;
+        ctx.app.reverse_takedown(&takedown).await;
+        deliver(&ctx, "admin.content.restored", &takedown.restored).await;
+        assert_eq!(ctx.is_indexed("note", id(&note.id)).await, !at_reversal);
+        assert_eq!(hashtag_count(&ctx, &tag).await, i64::from(!at_reversal));
+        suspend(&ctx, &author, false, false).await;
+        assert_eq!(hashtag_count(&ctx, &tag).await, 1);
+        let request = DeleteNoteRequest { note_id: note.id.clone(), ..Default::default() };
+        let _: DeleteNoteResponse = ctx.note("DeleteNote", Some(&author), &request).await.unwrap();
+    }
+}
+
+async fn deliver(ctx: &Ctx, topic: &str, data: &serde_json::Value) {
+    let event = tokuly_core::events::Event {
+        id: uuid::Uuid::now_v7(),
+        topic: topic.to_owned(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: data.clone(),
+    };
+    ctx.notes.handle_event(event).await.unwrap();
 }
 
 #[tokio::test]

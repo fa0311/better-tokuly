@@ -10,10 +10,11 @@ use tokuly_core::{
 use tokuly_proto::{common::SubjectType, media::Attachment, notes::StoryItem};
 
 use crate::{
-    Notes,
+    Notes, authors,
     events::{ContentRemoved, RemovalReason},
     model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, to_json},
     posting::search_doc,
+    visibility,
 };
 
 /// Notes and stories deleted per transaction when an account is erased.
@@ -184,7 +185,6 @@ impl Notes {
     /// where it was counted, and found again; nobody is told a second time.
     /// Other servers were told to delete it and are not told again.
     pub(crate) async fn on_content_restored(&self, restored: Restored) -> AppResult<()> {
-        // Whoever locked their account meanwhile has no listed notes.
         let author = {
             let mut conn = self.core.db.acquire().await?;
             takedown::values(&mut conn, restored.action_id, "notes", "author_id").await?.first().copied()
@@ -197,10 +197,17 @@ impl Notes {
             Some(author) => Some(tokuly_identity::summary(&self.core, author).await?),
             None => None,
         };
+        // Listed as its author's notes are today, not as when it was taken down: whoever locked their
+        // account meanwhile, or is suspended, has no listed notes.
         let unlisted = [("notes", serde_json::json!({ "listed": false }))];
         let mut tx = self.core.db.begin().await?;
-        let with = if locked { unlisted.as_slice() } else { &[] };
-        let back = takedown::put_back(&mut tx, restored.action_id, "notes", with).await?;
+        let mut lists = !locked;
+        if let Some(author) = &author {
+            let author = Uuid::parse_str(&author.id)?;
+            authors::lock_author(&mut tx, author, false).await?;
+            lists &= authors::known(&mut tx, author).await?.is_none_or(authors::Known::lists);
+        }
+        let back = takedown::put_back(&mut tx, restored.action_id, "notes", &unlisted).await?;
         if back > 0 && restored.subject_type == SubjectType::SUBJECT_TYPE_STORY as i32 {
             // Without those whose account was erased meanwhile.
             sqlx::query(
@@ -219,11 +226,16 @@ impl Notes {
         // Without those whose account was erased meanwhile.
         let sql = format!(
             "UPDATE notes AS n SET like_count = (SELECT count(*) FROM note_likes WHERE note_id = n.id),
-                    renote_count = (SELECT count(*) FROM note_renotes WHERE note_id = n.id)
-             WHERE n.id = $1 RETURNING {NOTE_COLUMNS}"
+                    renote_count = (SELECT count(*) FROM note_renotes WHERE note_id = n.id),
+                    listed = $2 AND n.visibility = {public}
+             WHERE n.id = $1 RETURNING {NOTE_COLUMNS}",
+            public = visibility::PUBLIC,
         );
-        let note: Option<NoteRow> =
-            sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(restored.subject_id).fetch_optional(&mut *tx).await?;
+        let note: Option<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(restored.subject_id)
+            .bind(lists)
+            .fetch_optional(&mut *tx)
+            .await?;
         let (Some(note), Some(author)) = (note, author) else { return Ok(()) };
         let touched = self.count_again(&mut tx, &note, &author).await?;
         tx.commit().await?;

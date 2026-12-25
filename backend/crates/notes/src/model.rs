@@ -102,7 +102,7 @@ pub struct NoteRow {
     pub visibility: i32,
     pub circle_id: Option<Uuid>,
     pub direct_user_ids: Vec<Uuid>,
-    /// Everyone may see it: public, author not locked (see [`Self::is_listed`]).
+    /// Everyone may see it: public, author neither locked nor suspended (see [`Self::is_listed`]).
     pub listed: bool,
     pub adults_only: bool,
     pub content_warning: bool,
