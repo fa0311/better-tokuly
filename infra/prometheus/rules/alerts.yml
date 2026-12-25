@@ -57,7 +57,8 @@ groups:
     rules:
       - alert: ApiErrorRate
         expr: |
-          sum(rate(http_server_request_duration_seconds_count{job="tokuly-api",http_response_status_code=~"5.."}[5m]))
+          # 504: a file of another server whose server does not answer. Nothing here is broken.
+          sum(rate(http_server_request_duration_seconds_count{job="tokuly-api",http_response_status_code=~"5..",http_response_status_code!="504"}[5m]))
             / sum(rate(http_server_request_duration_seconds_count{job="tokuly-api"}[5m])) > 0.05
           and sum(rate(http_server_request_duration_seconds_count{job="tokuly-api"}[5m])) > 0.2
         for: 10m

@@ -57,10 +57,11 @@ impl Site {
         let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
         let hits = Arc::new(AtomicUsize::new(0));
         let counter = hits.clone();
+        let stalled = Arc::new(AtomicUsize::new(0));
         tokio::spawn(async move {
             loop {
                 let Ok((mut socket, _)) = listener.accept().await else { break };
-                let counter = counter.clone();
+                let (counter, stalled) = (counter.clone(), stalled.clone());
                 tokio::spawn(async move {
                     let mut request = Vec::new();
                     let mut buffer = [0u8; 2048];
@@ -83,6 +84,10 @@ impl Site {
                         // A page that takes most of a look's five seconds.
                         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
                     } else if path.starts_with("/oembed/slow") {
+                        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                    }
+                    if path == "/stalls-once.png" && stalled.fetch_add(1, Ordering::SeqCst) == 0 {
+                        // Longer than anybody waits.
                         tokio::time::sleep(std::time::Duration::from_secs(30)).await;
                     }
                     if path == "/tarpit" {
@@ -166,7 +171,7 @@ fn respond(path: &str) -> Vec<u8> {
             body.extend_from_slice(b"<title>Too late</title>");
             http("200 OK", &[HTML], &body)
         }
-        "/photo.png" => http("200 OK", &[("Content-Type", "image/png")], &png(8, 8)),
+        "/photo.png" | "/stalls-once.png" => http("200 OK", &[("Content-Type", "image/png")], &png(8, 8)),
         "/images/cover.jpg" => http("200 OK", &[("Content-Type", "image/png")], &png(1600, 800)),
         "/favicon-32.png" => http("200 OK", &[("Content-Type", "image/png")], &png(32, 32)),
         "/vector.svg" => http("200 OK", &[("Content-Type", "image/svg+xml")], br#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"#),
@@ -597,10 +602,10 @@ async fn a_server_has_one_allowance_however_it_is_spelled() {
     for (n, host) in (1..).zip(&spellings) {
         let page = format!("https://{host}/{n}");
         preview(&h, &alice, &page).await;
-        assert_eq!(proxy.get(proxy.path(core, &page), client(n)).await.0, 404, "{host}");
+        assert_eq!(proxy.get(proxy.path(core, &page), client(n)).await.0, 504, "{host}");
         let sound = remote::proxy_url(core, remote::Kind::Audio, &page);
         let sound = sound[sound.find("/media/remote/").unwrap()..].to_owned();
-        assert_eq!(proxy.get(sound, client(n)).await.0, 404, "{host}");
+        assert_eq!(proxy.get(sound, client(n)).await.0, 504, "{host}");
     }
     for (name, most) in limits {
         assert!(core.cache.rate_limit(&key(name), most, minute).await.is_err(), "{name}: four spellings, one server");
@@ -744,6 +749,18 @@ async fn preview_pictures_are_served_by_this_instance() {
         assert_eq!(h.http.get(&url).send().await.unwrap().status(), 404, "{path}");
         assert_eq!(site.hits(), hits + 1, "{path} is fetched once");
     }
+
+    // One that could not be asked for is not remembered as none: a time-out, then the picture.
+    let slow = site.url("/stalls-once.png");
+    let url = local(&origin, &proxy_url(core, Kind::Image, &slow));
+    let hits = site.hits();
+    for _ in 0..2 {
+        let answer = h.http.get(&url).send().await.unwrap();
+        assert_eq!((answer.status().as_u16(), &answer.headers()["cache-control"]), (504, &"no-store".parse().unwrap()));
+    }
+    assert_eq!(site.hits(), hits + 1, "left alone for a while");
+    core.cache.del(&format!("egress:pause:{}", sha256_hex(slow.as_bytes()))).await.unwrap();
+    assert_eq!(h.http.get(&url).send().await.unwrap().status(), 200);
 
     // Pictures on addresses the egress guard refuses are never requested.
     let refused = local(&origin, &proxy_url(core, Kind::Image, "http://169.254.169.254/latest/meta-data/x.png"));

@@ -22,9 +22,13 @@
 //! the originals): it is streamed, with the viewer's byte range passed on,
 //! so a long video costs neither storage nor transcoding.
 //!
+//! A server that cannot be asked (not reached, too slow, in trouble) says nothing
+//! about its files: nothing is remembered of them, it is left alone for a while
+//! ([`pauses`]) and the route answers `504` with `Retry-After` until then.
+//!
 //! What may pass: a file whose first bytes are a video or audio container
-//! the `infer` crate recognises, of the kind the URL names (remembered a day
-//! per URL), at most [`MAX_BYTES`] long, fetched through the egress guard.
+//! the `infer` crate recognises, of the kind the URL names (remembered per URL:
+//! a day what it is, half an hour that it is none), at most [`MAX_BYTES`] long, fetched through the egress guard.
 //! It is served under the sniffed type (never the other server's), with
 //! `nosniff` and a sandboxing CSP, so nothing else can be made of it. The
 //! viewer's cookies and headers are not passed on; only a single
@@ -33,7 +37,7 @@ use std::{
     collections::HashMap,
     ops::Bound,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use axum::{
@@ -49,7 +53,7 @@ use headers::{ContentRange, HeaderMapExt as _, Range};
 use sha2::{Digest as _, Sha256};
 use tokuly_core::{
     auth::ClientMeta,
-    egress::{self, Policy},
+    egress::{self, Policy, pauses},
     host, keys,
     prelude::*,
     storage::Bucket,
@@ -59,7 +63,10 @@ use url::Url;
 use crate::{
     Media,
     assets::AssetRow,
-    link_preview::image_proxy::{Origin, client_key, origin_of},
+    link_preview::{
+        fetch::{retry_after, status_is_of_the_site, status_may_pass},
+        image_proxy::{Origin, client_key, origin_of},
+    },
 };
 
 mod files;
@@ -92,6 +99,9 @@ pub const MAX_BYTES: u64 = 256 * 1024 * 1024;
 const SNIFF_BYTES: u64 = 4096;
 /// How long what a URL turned out to be is remembered, by us and by caches.
 const KNOWN_SECONDS: u64 = 24 * 3600;
+/// How long it is remembered that a URL is no video or recording: its site said
+/// so, but a file may still come there, so it is asked again sooner.
+const NOTHING_SECONDS: u64 = files::FAILURE_SECONDS as u64;
 /// One request to the other server, whole stream included.
 const STREAM_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// Requests one address may make per minute (players ask for many ranges
@@ -264,8 +274,10 @@ pub fn routes(media: Media) -> Router {
 enum Refused {
     /// Not a URL we signed.
     Unknown,
-    /// Not a video or recording of that kind, too long, or unreachable.
+    /// Not a video or recording of that kind, too long, not there, or not where we go.
     Nothing,
+    /// Its server could not be asked, and is left alone for this long.
+    Unreachable(Duration),
     /// Withheld until a moderator decided; it may come back at any time.
     Withheld,
     /// It is still being fetched or looked at.
@@ -280,6 +292,7 @@ impl IntoResponse for Refused {
             Self::Unknown => (StatusCode::NOT_FOUND, "public, max-age=86400"),
             Self::Nothing => (StatusCode::NOT_FOUND, "public, max-age=1800"),
             Self::Withheld => (StatusCode::NOT_FOUND, "no-store"),
+            Self::Unreachable(_) => (StatusCode::GATEWAY_TIMEOUT, "no-store"),
             Self::Waiting | Self::Busy => (StatusCode::SERVICE_UNAVAILABLE, "no-store"),
         };
         let mut response = status.into_response();
@@ -288,6 +301,7 @@ impl IntoResponse for Refused {
         match self {
             Self::Waiting => headers.insert(header::RETRY_AFTER, HeaderValue::from_static(RETRY_SECONDS)),
             Self::Busy => headers.insert(header::RETRY_AFTER, HeaderValue::from_static("30")),
+            Self::Unreachable(wait) => headers.insert(header::RETRY_AFTER, HeaderValue::from(wait.as_secs())),
             _ => None,
         };
         response
@@ -372,10 +386,15 @@ impl Media {
             Kind::Audio => None,
             _ => Some(self.looked_at(kind, &target, client.as_deref(), method == Method::HEAD).await?),
         };
+        let picture = matches!(kind, Kind::Image | Kind::Icon);
         if method == Method::HEAD {
-            return Ok(StatusCode::OK.into_response());
+            // A picture is here; a stream comes from its server.
+            return match pauses::left_alone(&core.cache, &url).await {
+                Some(wait) if !picture => Err(Refused::Unreachable(wait)),
+                _ => Ok(StatusCode::OK.into_response()),
+            };
         }
-        if let (Kind::Image | Kind::Icon, Some((row, _))) = (kind, &looked_at) {
+        if let (true, Some((row, _))) = (picture, &looked_at) {
             return self.picture(row).await;
         }
         let server = host::server(&url);
@@ -474,6 +493,15 @@ impl Media {
                 Known::Withheld => return Err(Refused::Withheld),
                 Known::Gone => return Err(Refused::Nothing),
                 Known::Waiting => {}
+                Known::Unreachable(asset_id) => {
+                    let url = Url::parse(target).map_err(|_| Refused::Unknown)?;
+                    if let Some(wait) = pauses::left_alone(&core.cache, &url).await {
+                        return Err(Refused::Unreachable(wait));
+                    }
+                    // Its server may be asked again: as if nobody had yet.
+                    files::forget(core, asset_id).await.map_err(unavailable)?;
+                    continue;
+                }
                 Known::Nothing => {
                     if let Some(client) = client {
                         let key = format!("media:remote-new-client:{client}");
@@ -510,19 +538,46 @@ impl Media {
         Ok((headers, webp).into_response())
     }
 
-    /// Sends a request of ours, through the guard, and checks who answered.
+    /// Sends a request of ours, through the guard, and checks who answered,
+    /// unless the server is being left alone. What comes back is what it says
+    /// of the file, of whatever status; one in trouble is not among it.
     async fn fetch(&self, request: reqwest::RequestBuilder, url: &Url) -> Result<reqwest::Response, Refused> {
         egress::check_url(url, self.streams.policy).map_err(|_| Refused::Nothing)?;
-        let response = request.send().await.map_err(|error| {
-            tracing::debug!(host = url.host_str().unwrap_or_default(), error = %error, "remote media unreachable");
-            Refused::Nothing
-        })?;
+        if let Some(wait) = pauses::left_alone(&self.core.cache, url).await {
+            return Err(Refused::Unreachable(wait));
+        }
+        let response = match request.send().await {
+            Ok(response) => response,
+            // A refusal of ours says nothing of the file either, and costs the other server nothing.
+            Err(error) if egress::refusal_of(&error).is_some() => return Err(Refused::Nothing),
+            Err(error) => return Err(self.unreachable(url, error.is_connect(), None, &error).await),
+        };
         egress::check_peer(&response, self.streams.policy).map_err(|_| Refused::Nothing)?;
+        let status = response.status();
+        if status_may_pass(status) {
+            let wait = retry_after(response.headers(), SystemTime::now());
+            return Err(self.unreachable(url, status_is_of_the_site(status), wait, &status).await);
+        }
+        pauses::answered(&self.core.cache, url).await;
         Ok(response)
     }
 
+    /// The file at `url` (or, when `of_the_site`, anything there) could not be asked for: it is left alone for a while.
+    async fn unreachable(
+        &self,
+        url: &Url,
+        of_the_site: bool,
+        retry_after: Option<Duration>,
+        why: &(dyn std::fmt::Display + Send + Sync),
+    ) -> Refused {
+        tracing::debug!(host = url.host_str().unwrap_or_default(), %why, "remote media unreachable");
+        let failure = pauses::Failure { asked: url, site: of_the_site.then_some(url), retry_after };
+        Refused::Unreachable(pauses::failed(&self.core.cache, failure).await)
+    }
+
     /// What the file at `url` is, as served here: sniffed from its first
-    /// bytes once, then remembered (a refusal too).
+    /// bytes once, then remembered, also that it is nothing we serve. Only what
+    /// its server answered is remembered.
     async fn content_type(&self, kind: Kind, url: &Url) -> Result<String, Refused> {
         let key = format!("media:remote-av-type:{}:{}", kind.segment(), hex::encode(Sha256::digest(url.as_str())));
         if let Ok(Some(known)) = self.core.cache.get_string(&key).await {
@@ -531,14 +586,17 @@ impl Media {
         let mut head = HeaderMap::new();
         head.typed_insert(Range::bytes(0..SNIFF_BYTES).expect("a valid range"));
         let request = self.streams.client.get(url.clone()).header(header::ACCEPT, ACCEPT).headers(head);
-        let found = match self.fetch(request, url).await {
-            Ok(mut response) if response.status().is_success() => {
-                let prefix = egress::read_capped(&mut response, SNIFF_BYTES as usize).await.unwrap_or_default();
-                kind.admits(&prefix)
+        let mut response = self.fetch(request, url).await?;
+        let found = if response.status().is_success() {
+            match egress::read_capped(&mut response, SNIFF_BYTES as usize).await {
+                Ok(prefix) => kind.admits(&prefix),
+                Err(error) => return Err(self.unreachable(url, false, None, &error).await),
             }
-            _ => None,
+        } else {
+            None
         };
-        let _ = self.core.cache.set_string(&key, found.unwrap_or("-"), Some(Duration::from_secs(KNOWN_SECONDS))).await;
+        let (known, seconds) = found.map_or(("-", NOTHING_SECONDS), |found| (found, KNOWN_SECONDS));
+        let _ = self.core.cache.set_string(&key, known, Some(Duration::from_secs(seconds))).await;
         found.map(str::to_owned).ok_or(Refused::Nothing)
     }
 }

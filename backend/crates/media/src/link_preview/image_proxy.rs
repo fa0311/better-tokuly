@@ -41,6 +41,7 @@ use image::{DynamicImage, ImageReader, Limits};
 use sha2::{Digest as _, Sha256};
 use tokuly_core::{
     auth::ClientMeta,
+    egress::pauses,
     host::{self, same_origin},
     keys,
     prelude::*,
@@ -199,6 +200,9 @@ enum Missing {
     Unknown,
     /// Fetched, and there is nothing to show (remembered for a while).
     Nothing,
+    /// The other site could not be asked, which says nothing about the
+    /// picture: it is asked again after this long, by whoever looks then.
+    Unreachable(Duration),
     /// The other site gets no more requests from us right now, this client
     /// asked for too many, or no slot came free in time: try again later
     /// (not remembered).
@@ -210,13 +214,19 @@ impl IntoResponse for Missing {
         let (status, cache) = match self {
             Self::Unknown => (StatusCode::NOT_FOUND, "public, max-age=86400".to_owned()),
             Self::Nothing => (StatusCode::NOT_FOUND, format!("public, max-age={FAILURE_CACHE_SECONDS}")),
+            Self::Unreachable(_) => (StatusCode::GATEWAY_TIMEOUT, "no-store".to_owned()),
             Self::Busy => (StatusCode::SERVICE_UNAVAILABLE, "no-store".to_owned()),
         };
         let mut response = status.into_response();
         let headers = response.headers_mut();
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_str(&cache).expect("ASCII"));
-        if self == Self::Busy {
-            headers.insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
+        let again = match self {
+            Self::Busy => Some(60),
+            Self::Unreachable(wait) => Some(wait.as_secs()),
+            Self::Unknown | Self::Nothing => None,
+        };
+        if let Some(seconds) = again {
+            headers.insert(header::RETRY_AFTER, HeaderValue::from(seconds));
         }
         response
     }
@@ -304,7 +314,12 @@ impl Previews {
             return Err(Missing::Busy);
         }
 
-        let rendered = self.fetch_picture(&url, kind).await;
+        let rendered = match self.fetch_picture(core, &url, kind).await {
+            Ok(webp) => Some(webp),
+            Err(NoPicture::Nothing) => None,
+            // Not an answer, so not remembered as one.
+            Err(NoPicture::Unreachable(wait)) => return Err(Missing::Unreachable(wait)),
+        };
         if let Err(e) = remember(core, &cache_key, rendered.as_deref()).await {
             tracing::warn!(error = %e, "link image not cached");
         }
@@ -321,35 +336,49 @@ impl Previews {
         tokio::time::timeout(SLOT_WAIT, self.work_slots.acquire()).await.ok()?.ok()
     }
 
-    /// The bytes of the picture at `url`, not decoded yet; `None` when it is not
-    /// there, too large, or not a raster image by its type.
-    pub(crate) async fn download(&self, url: &Url) -> Option<Bytes> {
+    /// The bytes of the picture at `url`, not decoded yet, unless its site is
+    /// being left alone.
+    pub(crate) async fn download(&self, core: &Core, url: &Url) -> Result<Bytes, NoPicture> {
+        if let Some(wait) = pauses::left_alone(&core.cache, url).await {
+            return Err(NoPicture::Unreachable(wait));
+        }
         let page =
             match fetch::fetch_limited(&self.client, self.policy, url.clone(), IMAGE_ACCEPT, MAX_IMAGE_BYTES).await {
                 Ok(page) => page,
-                Err(error) => {
-                    super::log_failure(url, &error);
-                    return None;
+                Err(failed) => {
+                    super::log_failure(url, &failed.error);
+                    let wait = failed.pause(&core.cache, url).await;
+                    return Err(wait.map_or(NoPicture::Nothing, NoPicture::Unreachable));
                 }
             };
+        pauses::answered(&core.cache, url).await;
         if page.truncated || !is_raster_type(&page.content_type) {
             tracing::debug!(host = url.host_str().unwrap_or_default(), content_type = %page.content_type, truncated = page.truncated, "link image refused");
-            return None;
+            return Err(NoPicture::Nothing);
         }
-        Some(page.body)
+        Ok(page.body)
     }
 
-    async fn fetch_picture(&self, url: &Url, kind: Kind) -> Option<Vec<u8>> {
-        let body = self.download(url).await?;
-        let _slot = self.decode_slots.acquire().await.ok()?;
+    async fn fetch_picture(&self, core: &Core, url: &Url, kind: Kind) -> Result<Vec<u8>, NoPicture> {
+        let body = self.download(core, url).await?;
+        let _slot = self.decode_slots.acquire().await.map_err(|_| NoPicture::Nothing)?;
         match tokio::task::spawn_blocking(move || render(&body, kind)).await {
-            Ok(rendered) => rendered,
+            Ok(rendered) => rendered.ok_or(NoPicture::Nothing),
             Err(e) => {
                 tracing::warn!(error = %e, "link image decoder failed");
-                None
+                Err(NoPicture::Nothing)
             }
         }
     }
+}
+
+/// Why there is no picture at an address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoPicture {
+    /// It is not there, too large, or not a raster image by its type; or we do not go there.
+    Nothing,
+    /// Its site could not be asked, and is left alone for this long.
+    Unreachable(Duration),
 }
 
 /// Requests waiting for something, so many in all and so many of one client.

@@ -483,7 +483,9 @@ sent anywhere.
   the server signed (HMAC under `TOKULY_SECRET`), fetches through
   `tokuly_core::egress`, serves only raster images (never SVG) re-encoded as
   small WebP, caches the result and bounds misses per client, per site and per
-  process (`503` with `Retry-After` beyond that).
+  process (`503` with `Retry-After` beyond that). That there is no picture is
+  remembered for half an hour, but only when the site said so: one that
+  [could not be asked](#sites-that-cannot-be-asked) gives a `504`.
 - The card a page of this instance shows in other products (`og:image`,
   `apps/web/src/lib/page-card.ts`) takes its picture from
   `{TOKULY_PUBLIC_URL}{TOKULY_API_PATH_PREFIX}/media/card-image/{target}`,
@@ -521,7 +523,8 @@ file's address (`CaseUpload.remote_url`).
   and a sandboxing CSP set, only while its first bytes are a video or audio container. Its file stays in the private
   bucket while a case about it is open, for the moderators, as long as there is room (below). A stream whose length is not that of the file looked at is
   refused and the video looked at again; one replaced by another of the same length is not noticed.
-- **A recording** is streamed without a look: sound is not screened.
+- **A recording** is streamed without a look: sound is not screened. What an address turned out to be is remembered for a
+  day, that it is no recording for half an hour.
 
 | The file | The address answers | A person sees |
 |---|---|---|
@@ -529,6 +532,7 @@ file's address (`CaseUpload.remote_url`).
 | was looked at | the picture, the stream | it |
 | is withheld until a moderator decided | `404`, not cached | its description, as for one that does not load; never why |
 | was removed, is not there, is not a picture or video | `404` | the same |
+| is on a server that [cannot be asked](#sites-that-cannot-be-asked) | `504` with `Retry-After`, not cached | the same, until it can: clients ask again every minute |
 
 `HEAD` says at once how it stands with a file and asks the other server nothing; clients use it after a file failed to load
 (`remoteFileQuery` of `@tokuly/core/media`). An avatar or emoji that waits is missing until the next time it is
@@ -555,6 +559,16 @@ other servers wait like public uploads; with screening off they are shown once f
 How many posts of an account are taken at all is [federation's](federation-security.md) to bound.
 
 Pictures of [link previews](#link-previews) do not go this way: they also stand in private chats, where a score opens no case.
+
+### Sites that cannot be asked
+
+A cached answer is what the other site said. When it could not be asked (not reached, no answer in time, a dropped
+connection, 408, 425, 429, 5xx), nothing is known of the file, and nothing is remembered of it. What is remembered is
+that asking again at once is of no use, in `tokuly_core::egress::pauses`: a minute, twice as long after each further
+failure, at most an hour, longer when `Retry-After` asks for it (within the hour). It is the site that is left alone when
+it was not reached or answers 429 or 503, and only the one address after any other failure, so that a file its server
+stumbles over does not keep the others away. Any answer ends it. Pictures and videos of other servers, pictures of
+link previews and the check of profile links share it.
 
 ## For other domains
 

@@ -6,6 +6,7 @@ mod dead_letters;
 mod event_order;
 mod held;
 mod livekit;
+mod pauses;
 mod rate_limit;
 mod request_limits;
 mod session_state;

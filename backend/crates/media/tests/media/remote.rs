@@ -191,3 +191,153 @@ async fn nothing_else_is_streamed() {
     let url = proxy_url(&guarded.app.core, Kind::Video, &format!("{site}/clip.mp4"));
     assert_eq!(status(local(&url)).await, 404);
 }
+
+/// What a server is up to that is in trouble now and then.
+#[derive(Clone, Copy)]
+enum Mood {
+    /// Takes the request and closes the connection.
+    HangsUp,
+    Answers(u16),
+    HasFiles,
+}
+
+/// A server whose mood can be set, and how often it was asked.
+struct Moody {
+    site: String,
+    mood: std::sync::Arc<std::sync::Mutex<Mood>>,
+    asked: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl Moody {
+    async fn start() -> Self {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let site = format!("http://{}", listener.local_addr().unwrap());
+        let (mood, asked) = (std::sync::Arc::new(std::sync::Mutex::new(Mood::HasFiles)), std::sync::Arc::default());
+        let moody = Self { site, mood, asked };
+        let (mood, asked) = (moody.mood.clone(), moody.asked.clone());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut request = vec![0u8; 8192];
+                let read = socket.read(&mut request).await.unwrap_or_default();
+                asked.fetch_add(1, Ordering::SeqCst);
+                let head = String::from_utf8_lossy(&request[..read]).into_owned();
+                let name = head.split_whitespace().nth(1).unwrap_or_default().to_owned();
+                let (status, kind, body): (u16, &str, Vec<u8>) = match *mood.lock().unwrap() {
+                    Mood::HangsUp => continue,
+                    Mood::Answers(status) => (status, "text/plain", Vec::new()),
+                    Mood::HasFiles if name.ends_with(".png") => (200, "image/png", png_of(&shapes(40.0))),
+                    Mood::HasFiles if name.ends_with(".mp3") => (200, "audio/mpeg", MP3.to_vec()),
+                    Mood::HasFiles if name.ends_with(".mp4") => (200, "video/mp4", MP4.to_vec()),
+                    Mood::HasFiles => (200, "text/html", b"<!doctype html><p>nothing</p>".to_vec()),
+                };
+                let head = format!(
+                    "HTTP/1.1 {status} X\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = socket.write_all(&[head.as_bytes(), &body].concat()).await;
+                let _ = socket.shutdown().await;
+            }
+        });
+        moody
+    }
+
+    fn is(&self, mood: Mood) {
+        *self.mood.lock().unwrap() = mood;
+    }
+
+    fn asked(&self) -> usize {
+        self.asked.load(Ordering::SeqCst)
+    }
+
+    /// The time for which `url` is left alone passes.
+    async fn pause_passes(&self, h: &Harness, url: &str) {
+        let url = url::Url::parse(url).unwrap();
+        for of in [tokuly_core::host::server(&url), sha256_hex(url.as_str().as_bytes())] {
+            h.app.core.cache.del(&format!("egress:pause:{of}")).await.unwrap();
+        }
+    }
+}
+
+/// A server that cannot be asked says nothing about its files: they are there as soon as it is back.
+#[tokio::test]
+async fn a_server_in_trouble_does_not_lose_its_files() {
+    let h = start_with(MediaConfig { link_preview_allow_loopback: true, ..Default::default() }).await;
+    let core = &h.app.core;
+    let local = this_instance(&h).await;
+    let site = Moody::start().await;
+    let ask = |url: String| {
+        let http = h.http.clone();
+        async move {
+            let answer = http.get(url).send().await.unwrap();
+            let header = |name: &str| answer.headers().get(name).map(|value| value.to_str().unwrap().to_owned());
+            (answer.status().as_u16(), header("cache-control"), header("retry-after").is_some())
+        }
+    };
+    let later = (504, Some("no-store".to_owned()), true);
+
+    for (n, trouble) in
+        [Mood::HangsUp, Mood::Answers(500), Mood::Answers(503), Mood::Answers(429)].into_iter().enumerate()
+    {
+        // A recording: nothing is kept of it but what it is.
+        let song = format!("{}/{n}.mp3", site.site);
+        let shown = local(&proxy_url(core, Kind::Audio, &song));
+        site.is(trouble);
+        let before = site.asked();
+        assert_eq!(ask(shown.clone()).await, later, "{n}");
+        assert_eq!(ask(shown.clone()).await, later, "{n}");
+        assert_eq!(h.http.head(&shown).send().await.unwrap().status(), 504, "{n}");
+        assert_eq!(site.asked(), before + 1, "it is left alone for a while");
+        site.is(Mood::HasFiles);
+        site.pause_passes(&h, &song).await;
+        assert_eq!(ask(shown).await.0, 200, "{n}");
+
+        // A video and a picture, which are fetched and looked at first.
+        for (kind, name) in [(Kind::Video, "mp4"), (Kind::Image, "png")] {
+            let file = format!("{}/{n}.{name}", site.site);
+            let shown = local(&proxy_url(core, kind, &file));
+            site.is(trouble);
+            looked_at(&h, kind, &file).await;
+            assert_eq!(ask(shown.clone()).await, later, "{n}.{name}");
+            site.is(Mood::HasFiles);
+            site.pause_passes(&h, &file).await;
+            // The next look asks for it anew.
+            assert_eq!(h.http.head(&shown).send().await.unwrap().status(), 503, "{n}.{name}");
+            looked_at(&h, kind, &file).await;
+            assert_eq!(ask(shown).await.0, 200, "{n}.{name}");
+        }
+    }
+
+    // What the server says of a file stands: that it is something else, or not there.
+    let (page, gone) = (format!("{}/page.html", site.site), format!("{}/gone.mp3", site.site));
+    for (url, mood) in [(page, Mood::HasFiles), (gone, Mood::Answers(404))] {
+        let shown = local(&proxy_url(core, Kind::Audio, &url));
+        site.is(mood);
+        let before = site.asked();
+        assert_eq!(ask(shown.clone()).await, (404, Some("public, max-age=1800".to_owned()), false));
+        site.is(Mood::HasFiles);
+        assert_eq!(ask(shown).await.0, 404);
+        assert_eq!(site.asked(), before + 1, "remembered");
+    }
+}
+
+/// A stream that breaks off for its server's sake is not told to be gone, and a file that fails keeps no other away.
+#[tokio::test]
+async fn a_file_that_fails_keeps_no_other_away() {
+    let h = start_with(MediaConfig { link_preview_allow_loopback: true, ..Default::default() }).await;
+    let core = &h.app.core;
+    let local = this_instance(&h).await;
+    let site = Moody::start().await;
+    let status = |name: &str| {
+        let request = h.http.get(local(&proxy_url(core, Kind::Audio, &format!("{}/{name}", site.site))));
+        async move { request.send().await.unwrap().status().as_u16() }
+    };
+    assert_eq!(status("known.mp3").await, 200);
+    site.is(Mood::Answers(500));
+    assert_eq!(status("known.mp3").await, 504, "known, and still its server has to send it");
+    site.is(Mood::HasFiles);
+    assert_eq!(status("other.mp3").await, 200);
+    assert_eq!(status("known.mp3").await, 504, "left alone for its own sake");
+    site.pause_passes(&h, &format!("{}/known.mp3", site.site)).await;
+    assert_eq!(status("known.mp3").await, 200);
+}

@@ -1156,6 +1156,7 @@ export default {
   REMOTE_ACCOUNT_BLOCKED: "One of you blocked the other, so you can't follow",
   REMOTE_ACCOUNT_MOVED: "This account moved, so it can't be followed any more",
   REMOTE_UNAVAILABLE: "That file could not be fetched from its server",
+  REMOTE_UNREACHABLE: "The server that file is on cannot be reached right now",
   FOLLOWING_LIMIT_REACHED: "You follow as many accounts on other servers as you can",
   // reasons no screen had a text for yet
   ACCOUNT_CLOSED: "The other account has been deleted",

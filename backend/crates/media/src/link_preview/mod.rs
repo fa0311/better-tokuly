@@ -394,7 +394,7 @@ impl Previews {
         let deadline = Instant::now() + limit;
         let page = fetch::fetch_until(client, self.policy, url.clone(), HTML_ACCEPT, fetch::MAX_BODY_BYTES, deadline)
             .await
-            .map_err(NoPreview::Fetch)?;
+            .map_err(|failed| NoPreview::Fetch(failed.error))?;
         if page.content_type.starts_with("text/html") || page.content_type.starts_with("application/xhtml") {
             let mut meta = page_meta(&page);
             if (meta.title.is_empty() || meta.image.is_empty())
@@ -440,7 +440,8 @@ impl Previews {
     ) -> Result<Option<OEmbed>, FetchError> {
         let answer =
             fetch::fetch_until(client, self.policy, endpoint.clone(), JSON_ACCEPT, fetch::MAX_BODY_BYTES, deadline)
-                .await?;
+                .await
+                .map_err(|failed| failed.error)?;
         Ok(OEmbed::read(&answer))
     }
 
@@ -537,7 +538,9 @@ impl NoPreview {
     /// page) nor for what we refuse to reach.
     fn worth_asking_as_a_browser(&self) -> bool {
         match self {
-            Self::NoMetadata | Self::Fetch(FetchError::Timeout | FetchError::Network(_)) => true,
+            Self::NoMetadata | Self::Fetch(FetchError::Timeout | FetchError::Unreached(_) | FetchError::Network(_)) => {
+                true
+            }
             Self::Fetch(FetchError::Status { status, .. }) => {
                 !matches!(*status, reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::GONE)
             }
@@ -611,7 +614,7 @@ mod tests {
         let url = Url::parse("http://localhost/").unwrap();
         for client in [&previews.client, &previews.browser] {
             let refused = fetch::fetch(client, previews.policy, url.clone(), HTML_ACCEPT).await.unwrap_err();
-            assert!(matches!(refused, FetchError::Refused(_)), "{refused}");
+            assert!(matches!(refused.error, FetchError::Refused(_)), "{refused:?}");
         }
     }
 

@@ -9,7 +9,10 @@ use std::time::{Duration, SystemTime};
 
 use reqwest::{StatusCode, header};
 use tokio::time::Instant;
-use tokuly_core::egress::{self, Policy, Refusal, check_url};
+use tokuly_core::{
+    cache::Cache,
+    egress::{self, Policy, Refusal, check_url, pauses},
+};
 use url::Url;
 
 pub const TOTAL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -45,9 +48,43 @@ pub enum FetchError {
     },
     TooManyRedirects,
     Timeout,
-    /// Connection, TLS or protocol failure (also: a host name that resolves
-    /// to nothing we may reach).
+    /// The site was not reached at all: its name does not resolve, nobody
+    /// takes the connection, or its certificate does not hold.
+    Unreached(String),
+    /// The connection broke or was not HTTP.
     Network(String),
+}
+
+/// A [`FetchError`] and where it came from.
+#[derive(Debug)]
+pub struct Failed {
+    pub error: FetchError,
+    /// The address that failed: after redirects, another one than was asked for.
+    pub at: Url,
+}
+
+impl Failed {
+    /// How long the site asks to be left alone.
+    pub fn retry_after(&self) -> Option<Duration> {
+        match self.error {
+            FetchError::Status { retry_after, .. } => retry_after,
+            _ => None,
+        }
+    }
+
+    /// What this failure means for the next request to `asked`: how long the
+    /// address (or its site, if that is what failed) is left alone; `None` when it
+    /// is no failure to ask but what the site says, or a refusal of ours, and stands.
+    pub async fn pause(&self, cache: &Cache, asked: &Url) -> Option<Duration> {
+        if self.error.may_pass() {
+            let site = self.error.is_of_the_site().then_some(&self.at);
+            return Some(pauses::failed(cache, pauses::Failure { asked, site, retry_after: self.retry_after() }).await);
+        }
+        if matches!(self.error, FetchError::Status { .. }) {
+            pauses::answered(cache, asked).await;
+        }
+        None
+    }
 }
 
 impl FetchError {
@@ -60,21 +97,36 @@ impl FetchError {
     /// it says of the page, or a refusal of ours, and both stand.
     pub fn may_pass(&self) -> bool {
         match self {
-            Self::Timeout | Self::Network(_) => true,
-            Self::Status { status, .. } => {
-                status.is_server_error()
-                    || matches!(
-                        *status,
-                        StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_EARLY | StatusCode::TOO_MANY_REQUESTS
-                    )
-            }
+            Self::Timeout | Self::Unreached(_) | Self::Network(_) => true,
+            Self::Status { status, .. } => status_may_pass(*status),
             Self::Refused(_) | Self::TooManyRedirects => false,
+        }
+    }
+
+    /// Whether it is the whole site that cannot be asked now, not only this address.
+    fn is_of_the_site(&self) -> bool {
+        match self {
+            Self::Unreached(_) => true,
+            Self::Status { status, .. } => status_is_of_the_site(*status),
+            Self::Refused(_) | Self::TooManyRedirects | Self::Timeout | Self::Network(_) => false,
         }
     }
 }
 
+/// Whether an answer with this status says nothing about what was asked for:
+/// the server is in trouble or asks to wait.
+pub(crate) fn status_may_pass(status: StatusCode) -> bool {
+    status.is_server_error()
+        || matches!(status, StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_EARLY | StatusCode::TOO_MANY_REQUESTS)
+}
+
+/// Whether a server answers so when it takes nobody now, whatever they ask for.
+pub(crate) fn status_is_of_the_site(status: StatusCode) -> bool {
+    matches!(status, StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE)
+}
+
 /// The wait a `Retry-After` header names, in seconds or as a date.
-fn retry_after(headers: &header::HeaderMap, now: SystemTime) -> Option<Duration> {
+pub(crate) fn retry_after(headers: &header::HeaderMap, now: SystemTime) -> Option<Duration> {
     let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?.trim();
     match value.parse() {
         Ok(seconds) => Some(Duration::from_secs(seconds)),
@@ -89,6 +141,7 @@ impl std::fmt::Display for FetchError {
             Self::Status { status, .. } => write!(f, "HTTP {status}"),
             Self::TooManyRedirects => write!(f, "more than {MAX_REDIRECTS} redirects"),
             Self::Timeout => write!(f, "no answer in time"),
+            Self::Unreached(detail) => write!(f, "not reached: {detail}"),
             Self::Network(detail) => write!(f, "network: {detail}"),
         }
     }
@@ -113,18 +166,17 @@ pub fn guarded_client_within(policy: Policy, user_agent: &str, limit: Duration) 
 }
 
 fn network_error(error: reqwest::Error) -> FetchError {
-    if error.is_timeout() {
-        return FetchError::Timeout;
-    }
     match egress::refusal_of(&error) {
         Some(refusal) => FetchError::Refused(refusal),
+        None if error.is_connect() => FetchError::Unreached(format!("{error:#}")),
+        None if error.is_timeout() => FetchError::Timeout,
         None => FetchError::Network(format!("{error:#}")),
     }
 }
 
 /// GETs `url`, following up to [`MAX_REDIRECTS`] checked redirects, and
 /// reads at most [`MAX_BODY_BYTES`] of the answer.
-pub async fn fetch(client: &reqwest::Client, policy: Policy, url: Url, accept: &str) -> Result<Page, FetchError> {
+pub async fn fetch(client: &reqwest::Client, policy: Policy, url: Url, accept: &str) -> Result<Page, Failed> {
     fetch_limited(client, policy, url, accept, MAX_BODY_BYTES).await
 }
 
@@ -136,7 +188,7 @@ pub async fn fetch_limited(
     url: Url,
     accept: &str,
     max_bytes: usize,
-) -> Result<Page, FetchError> {
+) -> Result<Page, Failed> {
     fetch_until(client, policy, url, accept, max_bytes, Instant::now() + TOTAL_TIMEOUT).await
 }
 
@@ -149,22 +201,22 @@ pub async fn fetch_until(
     accept: &str,
     max_bytes: usize,
     deadline: Instant,
-) -> Result<Page, FetchError> {
-    match tokio::time::timeout_at(deadline, fetch_unbounded(client, policy, url, accept, max_bytes)).await {
-        Ok(result) => result,
-        Err(_) => Err(FetchError::Timeout),
-    }
+) -> Result<Page, Failed> {
+    let mut at = url;
+    let fetched = tokio::time::timeout_at(deadline, fetch_unbounded(client, policy, &mut at, accept, max_bytes)).await;
+    fetched.unwrap_or(Err(FetchError::Timeout)).map_err(|error| Failed { error, at })
 }
 
+/// `url` is the address of the hop it is at.
 async fn fetch_unbounded(
     client: &reqwest::Client,
     policy: Policy,
-    mut url: Url,
+    url: &mut Url,
     accept: &str,
     max_bytes: usize,
 ) -> Result<Page, FetchError> {
     for _hop in 0..=MAX_REDIRECTS {
-        check_url(&url, policy).map_err(FetchError::Refused)?;
+        check_url(url, policy).map_err(FetchError::Refused)?;
         let mut response = client
             .get(url.clone())
             .header(header::ACCEPT, accept)
@@ -181,7 +233,7 @@ async fn fetch_unbounded(
             let Some(next) = location.and_then(|location| url.join(location).ok()) else {
                 return Err(FetchError::status(&response));
             };
-            url = next;
+            *url = next;
             continue;
         }
         if !status.is_success() {
@@ -201,7 +253,7 @@ async fn fetch_unbounded(
         let mut body = egress::read_capped(&mut response, max_bytes.saturating_add(1)).await.map_err(network_error)?;
         let truncated = body.len() > max_bytes;
         body.truncate(max_bytes);
-        return Ok(Page { url, content_type, links, body, truncated });
+        return Ok(Page { url: url.clone(), content_type, links, body, truncated });
     }
     Err(FetchError::TooManyRedirects)
 }
@@ -270,7 +322,7 @@ mod tests {
         // of the peer let loopback through here; the names go through the
         // client's resolver, with the rules of production.
         let client = guarded_client(Policy::default(), "test").unwrap();
-        let refused = fetch(&client, test, start.clone(), "*/*").await.unwrap_err();
+        let refused = fetch(&client, test, start.clone(), "*/*").await.unwrap_err().error;
         assert!(matches!(refused, FetchError::Refused(Refusal::Address(ip)) if ip.is_loopback()), "{refused}");
         assert_eq!(hits.load(Ordering::Relaxed), 1, "only the page that redirects was asked");
 
