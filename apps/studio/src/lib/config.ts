@@ -8,6 +8,7 @@
  * development build (`pnpm dev`, `tauri dev`) talks to it, or to the web dev
  * server, without asking.
  */
+import { originOf } from "@tokuly/core/links/own";
 import { builtServer, keptServer } from "@tokuly/core/server";
 
 const SERVER_KEY = "tokuly.studio.server";
@@ -54,11 +55,8 @@ export const API_URL = `${SERVER_URL}/api`;
  * always on its own origin; anything else is not shown inside the app.
  */
 export function onServer(url: string): boolean {
-  try {
-    return new URL(url).origin === new URL(SERVER_URL).origin;
-  } catch {
-    return false;
-  }
+  const origin = originOf(url);
+  return origin !== "" && origin === originOf(SERVER_URL);
 }
 
 /** The web app: where the studio sends people for what it does not do (making a channel). */

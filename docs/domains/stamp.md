@@ -132,7 +132,7 @@ carry `(SUBJECT_TYPE_STAMP_PACK, pack_id)` and the cover.
 | `stamp.pack.approved` | creator | no actor (creators are not told which moderator decided); not when a pack publishes without review |
 | `stamp.pack.rejected`, `stamp.pack.removed` | creator | with the reason; no actor |
 | `stamp.stamp.removed` | owner of each deleted stamp, creator of its pack | a single stamp was taken down |
-| `stamp.pack.sold` | creator | actor is the buyer; collapsed per pack |
+| `stamp.pack.sold` | creator | actor is the buyer; collapsed per pack; the sale's one push ([wallet](wallet.md#notifications)) |
 | `stamp.creator.trusted` | creator | a moderator flagged them as trusted |
 
 Activity: `stamp.pack.published` (public) when a creator's pack is published

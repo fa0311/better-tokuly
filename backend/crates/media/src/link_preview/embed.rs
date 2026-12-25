@@ -1,6 +1,6 @@
 //! Recognising links that clients can show as rich inline embeds:
 //! YouTube videos, Spotify content, and pages of this Tokuly instance.
-use tokuly_core::host::Site;
+use tokuly_core::host::{Host, Site};
 use url::Url;
 
 /// A recognised embeddable link.
@@ -116,8 +116,8 @@ pub fn recognise(url: &Url, public_url: &str) -> Option<Embed> {
     if is_own(url, public_url) {
         return tokuly(url);
     }
-    let host = url.host_str()?.to_ascii_lowercase();
-    let host = host.strip_prefix("www.").unwrap_or(&host);
+    let host = Host::of(url)?;
+    let host = host.as_str().strip_prefix("www.").unwrap_or(host.as_str());
     match host {
         "youtube.com" | "m.youtube.com" | "music.youtube.com" | "youtu.be" | "youtube-nocookie.com" => {
             youtube(url, host)
@@ -163,6 +163,26 @@ mod tests {
         ] {
             assert_eq!(embed(url), None, "{url}");
         }
+    }
+
+    #[test]
+    fn a_site_is_recognised_however_its_name_is_spelled() {
+        for host in ["www.youtube.com", "WWW.YouTube.COM", "www.youtube.com.", "ｙｏｕｔｕｂｅ。com"] {
+            let link = format!("https://{host}/watch?v=dQw4w9WgXcQ");
+            assert_eq!(embed(&link), Some(("youtube", "dQw4w9WgXcQ".into())), "{link}");
+        }
+        for host in ["open.spotify.com", "Open.Spotify.com", "open.spotify.com."] {
+            let link = format!("https://{host}/track/6rqhFgbbKwnb9MLmUQDhG6");
+            assert_eq!(embed(&link), Some(("spotify", "track/6rqhFgbbKwnb9MLmUQDhG6".into())), "{link}");
+        }
+        let spellings = ["とくりー.example", "xn--y8j6b9ett.example", "XN--Y8J6B9ETT.Example", "とくりー.example."];
+        for (own, host) in spellings.iter().flat_map(|own| spellings.map(|host| (own, host))) {
+            let link = Url::parse(&format!("https://{host}/video/abc")).unwrap();
+            let found = recognise(&link, &format!("https://{own}"));
+            assert_eq!(found, Some(Embed::new("tokuly", "video/abc")), "{host} on {own}");
+        }
+        // Another name that only looks like it.
+        assert_eq!(embed("https://yоutube.com/watch?v=dQw4w9WgXcQ"), None);
     }
 
     #[test]

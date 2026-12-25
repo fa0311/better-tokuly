@@ -132,6 +132,23 @@ async fn a_retried_purchase_recognises_the_earlier_payment() {
     assert_eq!(intents, 0);
 }
 
+/// The sale and the coins it brought are one event: the wallet's notice of the money is for the inbox.
+#[tokio::test]
+async fn a_sale_is_one_push() {
+    let ctx = start().await;
+    let (creator, buyer) = (ctx.app.user("creator").await, ctx.app.user("buyer").await);
+    let id = id_of(&ctx.published(&creator, "うれた", 100, &[], 1).await);
+    ctx.grant_coins(&buyer, 100).await;
+    ctx.buy(&buyer, &id, 100).await;
+    for event in ctx.app.events_by("wallet.balance.changed", creator.id).await {
+        ctx.wallet.handle_event(event).await.unwrap();
+    }
+    let (sold, money) =
+        (ctx.notifications(&creator, "stamp.pack.sold").await, ctx.notifications(&creator, "wallet.received").await);
+    assert_eq!((sold.len(), money.len()), (1, 1));
+    assert_eq!((&sold[0]["push"], &money[0]["push"]), (&true.into(), &false.into()));
+}
+
 #[tokio::test]
 async fn concurrent_purchases_of_the_same_pack_charge_once() {
     let ctx = start().await;

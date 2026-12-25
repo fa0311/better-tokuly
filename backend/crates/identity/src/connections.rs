@@ -8,7 +8,11 @@ use chrono::{DateTime, Utc};
 use futures::StreamExt as _;
 use rand::seq::SliceRandom as _;
 use serde::{Deserialize, Serialize};
-use tokuly_core::{host::same_origin, keys::random_token, prelude::*};
+use tokuly_core::{
+    host::{Host, same_origin},
+    keys::random_token,
+    prelude::*,
+};
 use tokuly_proto::identity::{Connection, NowPlaying, PinnedSong};
 
 use crate::Identity;
@@ -396,7 +400,7 @@ pub(crate) fn spotify_track_id(input: &str) -> Option<String> {
         rest.to_owned()
     } else if input.contains("://") {
         let url = url::Url::parse(input).ok()?;
-        if url.scheme() != "https" || url.host_str() != Some("open.spotify.com") {
+        if url.scheme() != "https" || Host::of(&url)?.as_str() != "open.spotify.com" {
             return None;
         }
         let segments: Vec<&str> = url.path_segments()?.collect();
@@ -503,6 +507,7 @@ mod tests {
         assert_eq!(spotify_track_id(&format!("https://open.spotify.com/track/{id}?si=abc")).as_deref(), Some(id));
         assert_eq!(spotify_track_id(&format!("https://open.spotify.com/intl-ja/track/{id}")).as_deref(), Some(id));
         assert_eq!(spotify_track_id(&format!("spotify:track:{id}")).as_deref(), Some(id));
+        assert_eq!(spotify_track_id(&format!("https://Open.Spotify.com./track/{id}")).as_deref(), Some(id));
         assert_eq!(spotify_track_id(id).as_deref(), Some(id));
         assert_eq!(spotify_track_id(&format!("https://evil.example/track/{id}")), None);
         assert_eq!(spotify_track_id("https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC"), None);

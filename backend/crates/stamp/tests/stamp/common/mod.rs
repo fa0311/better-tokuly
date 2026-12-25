@@ -9,6 +9,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use tokuly_proto::stamp::*;
 use tokuly_stamp::{Stamp, StampConfig};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
+use tokuly_wallet::{Wallet, WalletConfig};
 use uuid::Uuid;
 
 pub const MIGRATIONS: &[&str] = &["0001", "0100", "0400", "0500", "1400"];
@@ -18,6 +19,7 @@ pub const MIGRATIONS: &[&str] = &["0001", "0100", "0400", "0500", "1400"];
 pub struct Ctx {
     pub app: TestApp,
     pub stamp: Stamp,
+    pub wallet: Wallet,
 }
 
 pub fn test_config() -> StampConfig {
@@ -29,15 +31,17 @@ pub async fn start() -> Ctx {
 }
 
 pub async fn start_with(cfg: StampConfig) -> Ctx {
-    let mut domain = None;
+    let mut domains = None;
     let app = TestApp::start(MIGRATIONS, |core, identity, router| {
         let stamp = Stamp::new(core.clone(), identity.clone(), cfg).expect("stamp domain");
+        let wallet = Wallet::new(core.clone(), identity.clone(), WalletConfig::default()).expect("wallet domain");
         let router = stamp.register(identity.register(router));
-        domain = Some(stamp);
+        domains = Some((stamp, wallet));
         router
     })
     .await;
-    Ctx { app, stamp: domain.expect("register ran") }
+    let (stamp, wallet) = domains.expect("register ran");
+    Ctx { app, stamp, wallet }
 }
 
 /// A lowercase string no other test uses, e.g. for tags and searchable names.

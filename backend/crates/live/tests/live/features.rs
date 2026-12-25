@@ -76,6 +76,24 @@ async fn a_gift_alerts_the_streamer_again_once_the_dashboard_is_gone() {
     assert_eq!(ctx.notifications(&alice, "live.gift").await.len(), 2);
 }
 
+/// The gift and the coins it brought are one event: the wallet's notice of the money is for the inbox.
+#[tokio::test]
+async fn a_gift_is_one_push() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let channel = ctx.channel(&alice, "ギフトch").await;
+    let stream = ctx.on_air(&alice, &channel, "ギフトの配信").await;
+    ctx.coins(&bob, 1_000).await;
+    ctx.gift(&bob, &stream, 10, "", "one-push-0001").await.unwrap();
+    for event in ctx.app.events_by("wallet.balance.changed", alice.id).await {
+        ctx.wallet.handle_event(event).await.unwrap();
+    }
+    let (gift, money) =
+        (ctx.notifications(&alice, "live.gift").await, ctx.notifications(&alice, "wallet.received").await);
+    assert_eq!((gift.len(), money.len()), (1, 1));
+    assert_eq!((&gift[0].data["push"], &money[0].data["push"]), (&true.into(), &false.into()));
+}
+
 #[tokio::test]
 async fn a_gift_moves_coins_once_and_shows_up_highlighted() {
     let ctx = start().await;

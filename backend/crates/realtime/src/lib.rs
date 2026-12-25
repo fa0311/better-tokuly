@@ -36,7 +36,7 @@ use std::{
 
 use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
-use tokuly_core::{Core, origins::AllowedOrigins, proxies::TrustedProxies};
+use tokuly_core::{Core, host::Host, origins::AllowedOrigins, proxies::TrustedProxies};
 
 mod audience;
 mod certs;
@@ -140,7 +140,8 @@ impl Gateway {
         let mut certificate_names = certs::local_names();
         if let Some(host) = url::Url::parse(&public_wt_url)
             .ok()
-            .and_then(|url| url.host_str().map(|host| host.trim_matches(['[', ']']).to_owned()))
+            .and_then(|url| Host::of(&url))
+            .map(|host| host.as_str().trim_matches(['[', ']']).to_owned())
             && !certificate_names.contains(&host)
         {
             certificate_names.insert(0, host);

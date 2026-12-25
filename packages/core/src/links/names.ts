@@ -5,6 +5,8 @@
  * asks whether a text may hold an own link does not load linkify.
  */
 
+import { hostOf } from "./own";
+
 /** The most characters a host name has (RFC 1035, section 2.3.4). */
 const MAX_HOST = 253;
 const ADDRESS = /(https?:\/\/)([\p{L}\p{M}\p{N}.-]+)/giu;
@@ -60,12 +62,13 @@ export function withAsciiHosts(text: string): string {
  */
 export function mayHaveOwnLink(text: string, origin: string): boolean {
   if (!text.includes("://")) return false;
-  const { host, hostname } = new URL(origin);
+  const host = hostOf(origin);
+  const hostname = host.replace(/:\d+$/, "");
   if (text.toLowerCase().includes(host)) return true;
   if (!hostname.split(".").some((label) => label.startsWith("xn--")) || ASCII.test(text))
     return false;
   return [...text.matchAll(ADDRESS)].some(([, , run = ""]) => {
     const name = nameIn(run);
-    return !ASCII.test(name) && isHost(name) && new URL(`https://${name}`).hostname === hostname;
+    return !ASCII.test(name) && isHost(name) && hostOf(`https://${name}`) === hostname;
   });
 }

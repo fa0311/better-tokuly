@@ -100,6 +100,8 @@ Rules for callers:
   first segment (`live` is a live gift, `stamp` a stamp pack; see
   `crates/wallet/src/describe.rs`); anything else gets a generic line, so new
   reasons need no wallet change.
+- **A transfer is yours to push.** Notify the recipient in the transaction that records what was paid for; the
+  wallet only adds [a line to their inbox](#notifications).
 - **`memo`** is returned to clients as `LedgerEntry.memo_json` to **both**
   parties of a transfer: put IDs for deep links there, nothing private.
 - **Hiding the recipient.** When the payer must not learn who is paid (a gift
@@ -149,11 +151,17 @@ and `payout_updated` (approved, rejected, paid or cancelled).
 
 | Kind | Recipient | When |
 |---|---|---|
-| `wallet.received` | recipient of a transfer (actor: the sender) | coins arrived in earnings (gift, stamp sale); collapsed per reason and sender. A live gift: inbox only, the push is [live's](live.md#notifications) |
-| `wallet.received` | payer | a spend or transfer was refunded |
-| `wallet.received` | user | an admin adjustment added coins or earnings |
+| `wallet.received` | recipient of a transfer (actor: the sender) | coins arrived in earnings (gift, stamp sale); inbox only; collapsed per reason and sender |
+| `wallet.received` | payer | a spend or transfer was refunded; inbox + push |
+| `wallet.received` | user | an admin adjustment added coins or earnings; inbox + push |
 | `wallet.purchase` | buyer | a purchase completed; inbox only when the buyer's own request completed it, inbox + push when a webhook or the expiry check did |
 | `wallet.payout` | requester | request approved, rejected (with the reason) or paid |
+
+**One event, one push.** The domain that knows the event pushes, since it can say what happened and knows when
+not to (a streamer at the dashboard); the wallet's line is the inbox entry about the money. So a transfer is
+never pushed by the wallet: a gift is [live's](live.md#notifications) (`live.gift`), a sale
+[stamp's](stamp.md#notifications) (`stamp.pack.sold`). A refund and an adjustment are told by nobody else, and
+the wallet pushes them.
 
 Purchases, the daily bonus, money leaving and the user's own payout requests
 produce no `wallet.received`.
