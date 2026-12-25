@@ -30,6 +30,14 @@ impl Kind for RereadFollowers {
     const KIND: JobKind = JobKind::worker("federation.reread_followers");
 }
 
+/// Folds the changes of the numbers of other servers into one row each, every five minutes.
+struct FoldCounts;
+
+impl Kind for FoldCounts {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("federation.fold_counts");
+}
+
 /// Puts right what other servers were told of suspensions, and removes what is past its keep-by date, every hour.
 struct Housekeeping;
 
@@ -72,6 +80,11 @@ impl Federation {
         self.core.jobs.every(Measure, Schedule::EveryMinutes(1, 0), move || {
             let federation = federation.clone();
             async move { federation.report_waiting_deliveries().await }
+        });
+        let federation = self.clone();
+        self.core.jobs.every(FoldCounts, Schedule::EveryMinutes(5, 3), move || {
+            let federation = federation.clone();
+            async move { federation.fold_counts().await }
         });
         let federation = self.clone();
         self.core.jobs.every(RereadFollowers, Schedule::HourlyAt(11), move || {

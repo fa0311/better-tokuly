@@ -61,7 +61,7 @@ impl CommentService for Engagement {
         handle(async {
             let viewer = ctx.maybe_user_id()?;
             let request = request.to_owned_message();
-            let subject = self.requested_subject(request.subject.as_option(), viewer).await?;
+            let subject = self.subject_to_read(&ctx, request.subject.as_option()).await?;
             let page = page_of(request.page.as_option(), THREAD_PAGE, THREAD_PAGE_MAX);
             let viewer_can_moderate = viewer.is_some_and(|viewer| subject.is_owned_by(viewer));
             // Content with replies of its own lists the comments it has, read-only.
@@ -102,7 +102,7 @@ impl CommentService for Engagement {
     ) -> ServiceResult<ListRepliesResponse> {
         handle(async {
             let viewer = ctx.maybe_user_id()?;
-            let found = self.require_comment(request.comment_id, viewer).await?;
+            let found = self.comment_to_read(&ctx, request.comment_id).await?;
             // Threads are one level deep: a reply has no replies of its own.
             ensure!(!found.row.is_reply(), not_found, "COMMENT_NOT_FOUND", "comment not found");
             let page = match request.page.as_option() {
@@ -133,7 +133,7 @@ impl CommentService for Engagement {
     ) -> ServiceResult<GetCommentResponse> {
         handle(async {
             let viewer = ctx.maybe_user_id()?;
-            let found = self.require_comment(request.comment_id, viewer).await?;
+            let found = self.comment_to_read(&ctx, request.comment_id).await?;
             let mut rows = vec![found.row.clone()];
             rows.extend(found.visible_parent(viewer).cloned());
             let owners = Owners::from([(found.subject.key, found.owner_id())]);

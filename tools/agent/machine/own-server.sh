@@ -91,7 +91,7 @@ own_in_use() { # <name>
   n=$(psql "$OWN_ADMIN_URL" -qAtc "SELECT count(*) FROM pg_stat_activity WHERE datname = '$OWN_DB'") || { echo "PostgreSQL does not answer"; return 0; }
   [ "$n" = 0 ] || echo "$n connections to the database $OWN_DB"
   port=$(own_recorded "$1" port)
-  if [ -n "$port" ] && (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "something listens on its port $port"; fi
+  if [ -n "$port" ] && "$REPO/tools/dev/port-open" "$port"; then echo "something listens on its port $port"; fi
   valkey=$(own_recorded "$1" valkey)
   if [ -n "$valkey" ]; then
     case "$(own_valkey 0 client list)" in *" db=$valkey "*) echo "somebody is connected to its Valkey database $valkey" ;; esac

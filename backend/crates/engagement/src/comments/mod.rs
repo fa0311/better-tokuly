@@ -18,8 +18,9 @@
 //! `subject_stats.comment_count`, realtime events and notifications all
 //! follow that one definition.
 use chrono::{DateTime, Utc};
+use connectrpc::RequestContext;
 use sqlx::{PgConnection, PgExecutor};
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, staff_looks::SiteRole};
 use tokuly_proto::engagement::{CommentStatus, HoldReason};
 
 use crate::{
@@ -257,9 +258,14 @@ impl Engagement {
     /// between them and its author, it is held or hidden and they are
     /// neither its author nor the subject owner, or it is a reply to a
     /// comment they cannot see (unless the reply is their own).
-    pub(crate) async fn comment_for(&self, comment_id: Uuid, viewer: Option<Uuid>) -> AppResult<Option<Found>> {
+    pub(crate) async fn comment_for(
+        &self,
+        comment_id: Uuid,
+        viewer: Option<Uuid>,
+        role: &SiteRole,
+    ) -> AppResult<Option<Found>> {
         let Some(row) = find(&self.core.db, comment_id).await? else { return Ok(None) };
-        let subject = match self.subject(row.key().subject_type(), &row.subject_id.to_string(), viewer).await {
+        let subject = match self.subject_by(row.key().subject_type(), &row.subject_id.to_string(), viewer, role).await {
             Ok(subject) => subject,
             Err(error) if is_absent(&error) => return Ok(None),
             Err(error) => return Err(error),
@@ -286,7 +292,13 @@ impl Engagement {
     /// `COMMENT_NOT_FOUND` when there is nothing for the viewer to see.
     pub(crate) async fn require_comment(&self, comment_id: &str, viewer: Option<Uuid>) -> AppResult<Found> {
         let comment_id = parse_id(comment_id)?;
-        self.comment_for(comment_id, viewer).await?.ok_or_else(comment_not_found)
+        self.comment_for(comment_id, viewer, &SiteRole::default()).await?.ok_or_else(comment_not_found)
+    }
+
+    /// [`Self::require_comment`] for an RPC that reads it (see [`Self::subject_by`]).
+    pub(crate) async fn comment_to_read(&self, ctx: &RequestContext, comment_id: &str) -> AppResult<Found> {
+        let (comment_id, role) = (parse_id(comment_id)?, self.core.staff_looks.role_of(ctx)?);
+        self.comment_for(comment_id, ctx.maybe_user_id()?, &role).await?.ok_or_else(comment_not_found)
     }
 
     /// The comment of a request, for an action only the owner of its subject

@@ -19,14 +19,6 @@ use crate::{
     packs, validate,
 };
 
-const MODERATOR: &str = "moderator";
-
-/// The moderator calling an RPC of this service.
-fn moderator(ctx: &RequestContext) -> AppResult<(Viewer, Uuid)> {
-    ctx.require_role(MODERATOR)?;
-    Viewer::signed_in(ctx)
-}
-
 #[derive(sqlx::FromRow)]
 struct ReviewRow {
     pack_id: Uuid,
@@ -97,7 +89,7 @@ impl StampReviewService for Stamp {
         request: ServiceRequest<'_, ListReviewQueueRequest>,
     ) -> ServiceResult<ListReviewQueueResponse> {
         handle(async {
-            let (viewer, _) = moderator(&ctx)?;
+            let (viewer, _) = Viewer::staff(&ctx)?;
             // Items carry every stamp of a pack, so pages are small.
             let page = match request.page.as_option() {
                 Some(page) => Page::new(page.limit, page.cursor, 10, 30),
@@ -148,7 +140,7 @@ impl StampReviewService for Stamp {
         request: ServiceRequest<'_, ApprovePackRequest>,
     ) -> ServiceResult<ApprovePackResponse> {
         handle(async {
-            let (viewer, moderator_id) = moderator(&ctx)?;
+            let (viewer, moderator_id) = Viewer::staff(&ctx)?;
             let pack = self.decide(&viewer, moderator_id, request.pack_id, None).await?;
             ok(ApprovePackResponse { pack: pack.into(), ..Default::default() })
         })
@@ -161,7 +153,7 @@ impl StampReviewService for Stamp {
         request: ServiceRequest<'_, RejectPackRequest>,
     ) -> ServiceResult<RejectPackResponse> {
         handle(async {
-            let (viewer, moderator_id) = moderator(&ctx)?;
+            let (viewer, moderator_id) = Viewer::staff(&ctx)?;
             let reason = validate::reason(request.reason)?;
             let pack = self.decide(&viewer, moderator_id, request.pack_id, Some(&reason)).await?;
             ok(RejectPackResponse { pack: pack.into(), ..Default::default() })
@@ -175,7 +167,7 @@ impl StampReviewService for Stamp {
         request: ServiceRequest<'_, SetCreatorTrustedRequest>,
     ) -> ServiceResult<SetCreatorTrustedResponse> {
         handle(async {
-            let (_, moderator_id) = moderator(&ctx)?;
+            let (_, moderator_id) = Viewer::staff(&ctx)?;
             let user_id = parse_id(request.user_id)?;
             let trusted = request.trusted;
             let active = tokuly_identity::users::filter_active(&self.core, &[user_id]).await?;
@@ -217,7 +209,7 @@ impl StampReviewService for Stamp {
         request: ServiceRequest<'_, GetCreatorTrustedRequest>,
     ) -> ServiceResult<GetCreatorTrustedResponse> {
         handle(async {
-            moderator(&ctx)?;
+            Viewer::staff(&ctx)?;
             let user_id = parse_id(request.user_id)?;
             let active = tokuly_identity::users::filter_active(&self.core, &[user_id]).await?;
             ensure!(active.contains(&user_id), not_found, "USER_NOT_FOUND", "user not found");
@@ -233,7 +225,7 @@ impl StampReviewService for Stamp {
         request: ServiceRequest<'_, SetPackFeaturedRequest>,
     ) -> ServiceResult<SetPackFeaturedResponse> {
         handle(async {
-            let (viewer, _) = moderator(&ctx)?;
+            let (viewer, _) = Viewer::staff(&ctx)?;
             let pack = packs::find(&self.core, request.pack_id).await?.or_not_found("PACK_NOT_FOUND", "stamp pack not found")?;
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack.id).await?;

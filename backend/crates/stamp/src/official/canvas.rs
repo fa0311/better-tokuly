@@ -144,8 +144,8 @@ impl Scene {
     /// Renders the scene to `size`×`size` RGBA pixels (straight alpha,
     /// transparent background).
     pub fn render(&self, size: u32) -> Vec<u8> {
-        let tree =
-            usvg::Tree::from_str(&self.to_svg(), &usvg::Options::default()).expect("a scene is a valid SVG document");
+        let tree = usvg::Tree::from_str(&self.to_svg(), &usvg::Options::default(), &usvg::Resolvers::default())
+            .expect("a scene is a valid SVG document");
         let mut pixmap = tiny_skia::Pixmap::new(size, size).expect("a stamp has a size");
         let scale = size as f32 / CANVAS;
         resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());

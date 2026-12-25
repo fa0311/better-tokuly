@@ -75,7 +75,7 @@ use tokuly_core::{
     Core,
     auth::ClientMeta,
     events::{self, Event, Key},
-    staff_looks::Look,
+    staff_looks::{Look, Looker, SiteRole},
     validation::RequestChecks,
 };
 use tokuly_identity::{Identity, IdentityConfig, UserRow};
@@ -345,6 +345,12 @@ impl TestApp {
     /// domain, which keeps them in its log.
     pub fn looks_of(&self, staff: &TestUser) -> Vec<Look> {
         self.looks.0.lock().iter().filter(|(by, _)| by.staff_id == staff.id).map(|(_, look)| look.clone()).collect()
+    }
+
+    /// What the site role of `staff` may open in one call of theirs, for tests
+    /// that ask a domain directly.
+    pub fn site_role(&self, staff: &TestUser) -> SiteRole {
+        self.core.staff_looks.role_of_staff(Looker { staff_id: staff.id, ip: String::new() })
     }
 
     /// A fresh session (and token) for an existing user.

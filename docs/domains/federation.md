@@ -257,6 +257,9 @@ hidden.
 - Job `federation.announce_profile` (`{ user_id }`), one an account — sends the actor to
   its followers' servers if it changed.
 - Timer `federation.measure`, every minute — how many deliveries wait to be sent; not those held for a suspended account.
+- Timer `federation.fold_counts`, every five minutes — how many accounts, followers, followed accounts and
+  interactions each other server has is the sum of its rows in `federation_instance_counts`: database triggers add
+  a row for each change, waiting for nobody, and this makes one row a server of them again.
 - Timer `federation.reread_followers`, hourly — reads again the accounts of followers elsewhere not read for a
   week, 500 at most, those longest unread first, each by one process: one that moved goes quiet.
 - Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought, and drops settled deliveries, notes that waited 30 days for the end of a suspension, turned-off accounts (their keys) a day

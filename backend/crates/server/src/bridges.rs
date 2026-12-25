@@ -14,7 +14,7 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_admin::{HiddenOwners, ReportEvidence, ReportedSubjects};
 use tokuly_chat::Chat;
 use tokuly_community::Community;
-use tokuly_core::{outbound::Localized, prelude::*, subject::SubjectInfo};
+use tokuly_core::{outbound::Localized, prelude::*, staff_looks::SiteRole, subject::SubjectInfo};
 use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
 use tokuly_federation::{PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
@@ -49,6 +49,7 @@ pub fn connect(core: &Core, domains: &Domains) {
         chat: domains.chat.clone(),
     }));
     domains.admin.set_report_evidence(Arc::new(EvidenceOfReports { media: domains.media.clone() }));
+    domains.admin.set_community_names(Arc::new(NamesForAuditLog { community: domains.community.clone() }));
     domains.admin.set_reported_subjects(Arc::new(ReportedForModerators { engagement: domains.engagement.clone() }));
     domains.shorts.set_clip_directory(Arc::new(ClipsForShorts { core: core.clone() }));
     domains.federation.set_public_notes(Arc::new(NotesForFederation { notes: domains.notes.clone() }));
@@ -470,6 +471,7 @@ impl ReportEvidence for EvidenceOfReports {
     async fn uploads(
         &self,
         staff_id: Uuid,
+        role: &SiteRole,
         subject_type: SubjectType,
         subject_id: Uuid,
         holder: &str,
@@ -484,7 +486,7 @@ impl ReportEvidence for EvidenceOfReports {
             // resolves for nobody who did not receive it, moderators included.
             if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
                 for (kind, id) in found.used_by.iter().filter_map(|holder| shown_by(holder)) {
-                    match core.subjects.resolve(kind, &id.to_string(), Some(staff_id)).await {
+                    match core.subjects.resolve_asked_for(kind, &id.to_string(), Some(staff_id), role).await {
                         Ok(info) => {
                             shown_in.push(CaseSubject { title: info.title, path: info.path, ..Default::default() })
                         }
@@ -611,6 +613,18 @@ impl ReportedSubjects for ReportedForModerators {
         subject_id: Uuid,
     ) -> AppResult<Option<SubjectInfo>> {
         self.engagement.resolve_reported_subject(staff_id, subject_type, subject_id).await
+    }
+}
+
+/// Communities in the audit log go by their names.
+struct NamesForAuditLog {
+    community: Community,
+}
+
+#[async_trait]
+impl tokuly_admin::CommunityNames for NamesForAuditLog {
+    async fn names(&self, ids: &[Uuid]) -> AppResult<HashMap<Uuid, String>> {
+        self.community.names(ids).await
     }
 }
 

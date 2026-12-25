@@ -1,7 +1,10 @@
 //! Who is making an admin request, and the input rules shared by every
 //! moderation RPC.
 use connectrpc::RequestContext;
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_looks::{Looker, SiteRole, StaffLooks},
+};
 
 /// Longest reason shown to an affected user.
 pub(crate) const REASON_MAX_CHARS: usize = 500;
@@ -39,6 +42,11 @@ impl Staff {
     fn with_role(ctx: &RequestContext, role: &str) -> AppResult<Self> {
         let auth = ctx.require_role(role)?;
         Ok(Self { id: auth.user_id, is_admin: auth.has_role("admin"), ip: ctx.client().ip })
+    }
+
+    /// Their site role, for what this RPC asks of other domains.
+    pub fn site_role(&self, looks: &StaffLooks) -> SiteRole {
+        looks.role_of_staff(Looker { staff_id: self.id, ip: self.ip.clone() })
     }
 
     /// Whether this staff member may sanction an account holding `roles`.

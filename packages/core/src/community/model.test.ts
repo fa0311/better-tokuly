@@ -9,6 +9,7 @@ import {
   checkInOpen,
   eventPhase,
   inviteCodeOf,
+  isFollowable,
   parseTags,
   placesLeft,
   safeColor,
@@ -126,5 +127,11 @@ describe("canRead", () => {
     expect(canRead(of(V.RESTRICTED), ["moderator"])).toBe(true);
     expect(canRead(of(V.HIDDEN), ["admin"])).toBe(true);
     expect(canRead(undefined, ["admin"])).toBe(false);
+  });
+  it("lets only a public community and its members follow what happens", () => {
+    expect(isFollowable(of(V.PUBLIC))).toBe(true);
+    expect(isFollowable(of(V.HIDDEN, S.MEMBER))).toBe(true);
+    expect(isFollowable(of(V.RESTRICTED))).toBe(false);
+    expect(isFollowable(undefined)).toBe(false);
   });
 });

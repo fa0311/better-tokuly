@@ -217,9 +217,9 @@ prefix ending in a dot (`user.`). Role changes need the caller to still be an ad
 demoting each other leave one of them. Redriving dead letters is recorded too (`dead_letters.redriven`; see
 [dead letters](../develop/backend/cross-domain.md#dead-letters)).
 
-**Looks of staff.** A call of a staff member that shows what one person keeps to themselves is in the audit log before
-it is answered: who looked, at whom, at what kind of thing, when and from which address, never what was seen. A call
-that is refused or finds nothing leaves no entry.
+**Looks of staff.** A call of a staff member that shows what one person keeps to themselves, or what is for the members
+of a community, is in the audit log before it is answered: who looked, at whom or which community, at what kind of thing,
+when and from which address, never what was seen. A call that is refused or finds nothing leaves no entry.
 
 | Action | Recorded when a staff member opens |
 |---|---|
@@ -235,15 +235,36 @@ that is refused or finds nothing leaves no entry.
 | `badge.actions_viewed` | the badges given to and taken from one account ([quest](quest.md)) |
 | `ask.sender_revealed` | who sent an anonymous question, prompt response or 🔥 ([ask](ask.md)) |
 
+On the ordinary pages the role opens some things too. These are looks where nothing but the role opened them: a moderator
+who is a member, a friend or the owner reads as one, and what is public is no look.
+
+| Action | Recorded when the role opens |
+|---|---|
+| `community.viewed` | a community that is for its members: that a hidden one exists, its channels, threads, replies, announcements and events, and the comments and reactions under its events |
+| `community.members_viewed` | the member directory and who comes to an event, of a public community too |
+| `community.hidden_viewed` | hidden posts, removed ones and what a post said before (`GetContentHistory`), of a public community too |
+| `community.log_viewed` | the community's own moderation log |
+| `community.author_revealed` | the author of an anonymous post (`RevealAuthor`), withheld in the log ([community](community.md#anonymous-channels)) |
+| `short.viewed` | a short that was reported or deleted ([shorts](shorts.md)) |
+| `stamp.pack_viewed` | a pack that is not, or no longer, in the store, and its stamps ([stamp](stamp.md)) |
+| `ask.viewed` | an answer or a prompt for friends, on the way to a case ([ask](ask.md)) |
+
+Not recorded: emoji that wait for approval, with their history and use counts. They were sent to the moderators and are
+about no person ([emoji](emoji.md)). A stamp pack in the review queue is there for the same reason.
+
 - **One look is one entry that counts.** The calls of one staff member for the same kind and target, from the same
   address and in the same hour of the clock, are one entry: it says when the first and the last were and how many there
   were (`times`, `last_at`). The next page and the screen loading again are calls too.
 - **A list is no look and shows nothing that would be one.** `SearchUsers` leaves out the mail address, birthdate, language
   and devices, `ListPayoutQueue` the destination and what was written; opening a row is the look. A search by mail address
   says whose it is, so everyone it finds has an entry.
-- **One way for every domain**: `core.staff_looks.record(&ctx, Look::…)`
-  ([writing a domain](../develop/backend/domain.md#reads-of-staff)). The entry is committed before anything is read
-  for the answer, and an answer whose look is not on record is not given out.
+- **One way for every domain**: `core.staff_looks.record(&ctx, Look::…)` in an RPC for staff, and the caller's `SiteRole`
+  in every other ([writing a domain](../develop/backend/domain.md#reads-of-staff)). The entry is committed before
+  anything is read for the answer, and an answer whose look is not on record is not given out.
+- **A look at a community names no person**: its target is the community, shown by the name it has now, hidden and closed
+  ones too (`target_name`).
+- **What runs for a moderator without their asking has no role**: subject resolvers behind links, reactions and
+  notifications, the guard of realtime topics, jobs.
 - Only admins read the log. An anonymous author or sender is withheld from them too (`target_withheld`), and so is when it
   was: the entry has a random ID and the day, stands after the others of its day in no order, and a filter by time takes it
   by its day (`shown_at`). Otherwise a colleague's look at an account right after a case would say whose post it was. What

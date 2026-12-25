@@ -3,6 +3,7 @@
 use crate::common;
 
 use common::*;
+use tokuly_core::staff_looks::{Look, LookKind};
 use tokuly_media::{assets, testing::Reported};
 use tokuly_proto::{
     common::{SubjectType, Visibility},
@@ -516,7 +517,12 @@ async fn a_reported_short_is_withdrawn_not_destroyed() {
 
     // The moderator can still look at what was reported; the unreported
     // short really is gone, with its upload.
+    assert!(ctx.app.looks_of(&moderator).is_empty());
     let reviewed = ctx.get(Some(&moderator), &short.id).await.expect("moderators review withdrawn shorts");
+    let look = |short: &Short| {
+        Look::at_subject(LookKind::Short, SubjectType::SUBJECT_TYPE_SHORT, id(&short.id), Some(alice.id))
+    };
+    assert_eq!(ctx.app.looks_of(&moderator), [look(&short)]);
     assert_eq!(reviewed.status, ShortStatus::SHORT_STATUS_WITHDRAWN);
     // What was written on a withdrawn short stays with it until it is purged.
     assert!(!ctx.app.subject_deleted(tokuly_proto::common::SubjectType::SUBJECT_TYPE_SHORT, &short.id).await);
@@ -536,6 +542,10 @@ async fn a_reported_short_is_withdrawn_not_destroyed() {
         serde_json::json!({ "subject_type": SubjectType::SUBJECT_TYPE_SHORT as i32, "subject_id": private.id });
     ctx.deliver_event("engagement.report.created", Some(bob.id), reported).await;
     assert_eq!(ctx.get(Some(&moderator), &private.id).await.unwrap().caption, "非公開の動画");
+    // Once everybody may watch it, a moderator does so as anybody.
+    ctx.set_visibility(&alice, &private.id, Visibility::VISIBILITY_PUBLIC).await;
+    ctx.get(Some(&moderator), &private.id).await.unwrap();
+    assert_eq!(ctx.app.looks_of(&moderator), [look(&short), look(&private)]);
     // Staff powers are not for one's own content.
     let own_channel = ctx.channel(&moderator, "mod").await;
     let own = ctx.short(&moderator, &own_channel, "モデレーター自身の").await;

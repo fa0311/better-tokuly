@@ -79,9 +79,9 @@ impl Community {
             Err(error) if error.is_not_found() => return Err(reply_not_found()),
             Err(error) => return Err(error),
         };
-        access.require_read()?;
+        access.require_read().await?;
         let blocked = self.blocked(caller.user_id).await?;
-        if !(View { access: &access, blocked: &blocked }).sees_reply(&reply) {
+        if !(View { access: &access, blocked: &blocked }).sees_reply(&reply).await? {
             return Err(reply_not_found());
         }
         Ok((reply, access, blocked))
@@ -564,15 +564,30 @@ impl Community {
                  ORDER BY r.seq LIMIT $6"
             )
         };
-        let mut rows: Vec<ReplyRow> = sqlx::query_as(query)
-            .bind(thread.id)
-            .bind(view.user_id().unwrap_or_default())
-            .bind(view.access.sees_hidden_posts())
-            .bind(view.blocked)
-            .bind(after)
-            .bind(page.fetch())
-            .fetch_all(&self.core.db)
-            .await?;
+        let viewer = view.user_id().unwrap_or_default();
+        let fetch = |with_hidden: bool| {
+            sqlx::query_as::<_, ReplyRow>(query)
+                .bind(thread.id)
+                .bind(viewer)
+                .bind(with_hidden)
+                .bind(view.blocked)
+                .bind(after)
+                .bind(page.fetch())
+                .fetch_all(&self.core.db)
+        };
+        // Site moderation gets the page with its hidden replies where it has any.
+        let hidden = |row: &ReplyRow| row.state == state::HIDDEN && row.author_id != viewer;
+        let with_hidden = async {
+            let rows = fetch(true).await?;
+            Ok(rows.iter().take(page.limit as usize).any(hidden).then_some(rows))
+        };
+        let mut rows = if view.access.moderates() {
+            fetch(true).await?
+        } else if let Some(rows) = view.access.hidden_by_role(with_hidden).await? {
+            rows
+        } else {
+            fetch(false).await?
+        };
         let info = page.finish(&mut rows, |row| row.seq);
         Ok((rows, info))
     }

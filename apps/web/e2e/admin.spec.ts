@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
 import type { APIRequestContext, Page } from "@playwright/test";
+import { createCommunity } from "./communities";
 import { keepAsIs } from "./media";
 import {
   type Account,
@@ -1286,5 +1287,25 @@ test.describe("audit log", () => {
     await expect(page).not.toHaveURL(/targetUser=/);
     await picker.press("Enter");
     await expect(page).toHaveURL(new RegExp(`targetUser=${target.userId}`));
+  });
+
+  test("names the community a moderator looked into without being a member", async ({
+    page,
+    request,
+  }) => {
+    const [admin, owner] = [await asAdmin(page, request), await createAccount(request, "owner")];
+    const community = await createCommunity(request, owner, { visibility: "HIDDEN" });
+    await rpc(
+      request,
+      "tokuly.community.v1.CommunityService/ListMembers",
+      { communityId: community.id },
+      admin,
+    );
+    await page.goto(`/admin/audit?actor=${admin.userId}`);
+    const action = page.getByLabel("操作", { exact: true });
+    await action.selectOption({ label: "メンバーやイベントの参加者を表示" });
+    await expect(page).toHaveURL(/action=community\.members_viewed/);
+    await expect(page.getByText("community.members_viewed").first()).toBeVisible();
+    await expect(page.getByText(community.name)).toBeVisible();
   });
 });

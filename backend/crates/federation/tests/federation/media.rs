@@ -151,6 +151,8 @@ async fn nodeinfo_says_what_federation_shows_anyway() {
     assert_eq!(link["rel"], "http://nodeinfo.diaspora.software/ns/schema/2.1");
     assert_eq!(link["href"], format!("{HERE}/nodeinfo/2.1"));
 
+    // The numbers are kept a while: this test is the only one that asks for them.
+    ctx.app.core.cache.del("federation:nodeinfo:usage").await.unwrap();
     let document = ctx.get("/nodeinfo/2.1").await;
     assert_eq!(document.status, 200);
     assert!(document.headers["content-type"].to_str().unwrap().contains("schema/2.1"));
@@ -160,6 +162,8 @@ async fn nodeinfo_says_what_federation_shows_anyway() {
     assert_eq!(document.body["protocols"], json!(["activitypub"]));
     assert!(document.body["usage"]["users"]["total"].as_u64().unwrap() >= 1);
     assert!(document.body["usage"]["users"].get("activeMonth").is_none(), "no activity figures");
+    ctx.federating("rin").await;
+    assert_eq!(ctx.get("/nodeinfo/2.1").await.body["usage"], document.body["usage"], "not counted on each request");
 
     let off = start_with(tokuly_federation::FederationConfig { enabled: false, ..config() }).await;
     assert_eq!(off.get("/.well-known/nodeinfo").await.status, 404);

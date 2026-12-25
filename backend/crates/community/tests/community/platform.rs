@@ -85,8 +85,9 @@ async fn subjects_resolve_for_those_who_may_see_them() {
     let as_reply = subjects.resolve(SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id, Some(author.id)).await.unwrap();
     assert_eq!((as_reply.owner_id, as_reply.title.as_str()), (owner.id, "了解です、ありがとう"));
     assert!(as_reply.path.ends_with(&format!("?reply={}", reply.id)));
-    // Site moderation reads everything: that is how a report is looked at.
-    assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id, Some(site_moderator.id)).await.is_ok());
+    // Site moderation reads everything when it asks (`site_moderation.rs`);
+    // whatever else resolves a subject for one of them does not.
+    assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id, Some(site_moderator.id)).await.is_err());
     assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY_THREAD, "no-such-thread", Some(owner.id)).await.is_err());
 
     // A locked thread takes no comments or likes; neither do its replies.
@@ -229,7 +230,8 @@ async fn the_topic_is_for_those_who_may_read() {
         assert!(guards.may_subscribe(Some(owner.id), &topic(community)).await.unwrap());
         assert!(!guards.may_subscribe(Some(outsider.id), &topic(community)).await.unwrap());
         assert!(!guards.may_subscribe(None, &topic(community)).await.unwrap());
-        assert!(guards.may_subscribe(Some(site_moderator.id), &topic(community)).await.unwrap());
+        // Nothing asks for a subscription but the page behind it: it is no way in for the site role.
+        assert!(!guards.may_subscribe(Some(site_moderator.id), &topic(community)).await.unwrap());
     }
     assert!(!guards.may_subscribe(Some(owner.id), "community:not-a-uuid").await.unwrap());
     assert!(!guards.may_subscribe(Some(owner.id), &format!("community:{}", Uuid::now_v7())).await.unwrap());

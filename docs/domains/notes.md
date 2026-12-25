@@ -84,7 +84,7 @@ Lists, antennas, channels, clips:
   it answers). Channel notes stay out of home, following and global timelines unless the reader follows the channel.
   The owner edits, archives and names moderators; moderators edit, pin and take notes out of the channel (the note
   stays on its author's profile). A channel of a suspended or deleted owner, or of an owner in a block with the
-  caller, reads as gone (`CHANNEL_NOT_FOUND`). Archived channels take no new notes and leave search. A block ends a
+  caller, reads as gone (`CHANNEL_NOT_FOUND`). Archived channels take no new notes and leave the featured list. A block ends a
   moderator's seat.
 - Clips: a named, public or private collection of notes. Everything a reader gets from a clip is computed from the
   notes that reader may see, so a clip never confirms a note hidden from them. A note goes into a clip only if the
@@ -217,7 +217,7 @@ note records nothing: nobody is there when it goes out.
 
 Search documents: `note` (while listed; replies included), `hashtag` (while at least one listed note carries it, with the
 count of what is not for adults only, `note_count - adults_only_count`; the trends worker re-sends documents whose
-counts moved), `note_channel` (public while not archived).
+counts moved). Channels are found in their own list (`ListChannels` with a query), not in search.
 
 Paths: `/notes/<note_id>`, `/notes/tags/<tag>`, `/stories/<story_id>`, `/notes/lists/<id>`, `/notes/antennas/<id>`,
 `/notes/channels/<id>`.

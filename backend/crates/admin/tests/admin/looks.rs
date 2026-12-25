@@ -1,6 +1,8 @@
 //! Looks of staff at one person: every read that is one leaves its entry in
 //! the audit log, once an hour, and a refused one leaves none. The reads of
 //! other domains are tested there, up to what they tell the log.
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
 use tokuly_core::{
     api_access::{Caller, caller_for, classified},
@@ -84,6 +86,11 @@ async fn reads(app: &TestApp, admin: &tokuly_admin::Admin, person: &TestUser) ->
     ]
 }
 
+/// What another domain records when the site role opens something in a call of `staff`'s.
+async fn record(app: &TestApp, staff: &TestUser, look: Look) -> tokuly_core::AppResult<()> {
+    app.site_role(staff).open(look).await.map(|opened| assert!(opened.is_some()))
+}
+
 #[tokio::test]
 async fn every_read_that_is_a_look_is_on_record_once_and_a_refused_one_is_not() {
     let (app, admin) = start().await;
@@ -164,16 +171,15 @@ async fn one_look_is_one_entry_an_hour_that_counts_its_calls() {
         (app.user_with_roles("staff", &["moderator"]).await, app.user_with_roles("colleague", &["moderator"]).await);
     let boss = app.user_with_roles("boss", &["admin"]).await;
     let (person, other) = (app.user("person").await, app.user("other").await);
-    let looks = &app.core.staff_looks;
     let at = |person: &TestUser| Look::at_person(LookKind::Wallet, person.id);
 
     // A screen that asks for several things at once, and its next page: none of the calls is lost.
     // The hour may turn while they come.
-    let at_once = (0..8).map(|_| looks.record_for(staff.id, at(&person)));
+    let at_once = (0..8).map(|_| record(&app, &staff, at(&person)));
     for recorded in futures::future::join_all(at_once).await {
         recorded.unwrap();
     }
-    looks.record_for(staff.id, at(&person)).await.unwrap();
+    record(&app, &staff, at(&person)).await.unwrap();
     let counted = calls(&app, &staff).await;
     assert_eq!(counted.iter().sum::<i32>(), 9);
     assert!(counted.len() <= 2, "{counted:?}");
@@ -187,9 +193,9 @@ async fn one_look_is_one_entry_an_hour_that_counts_its_calls() {
     }
 
     // Another person, another kind and another staff member are other looks.
-    looks.record_for(staff.id, at(&other)).await.unwrap();
-    looks.record_for(staff.id, Look::at_person(LookKind::User, person.id)).await.unwrap();
-    looks.record_for(colleague.id, at(&person)).await.unwrap();
+    record(&app, &staff, at(&other)).await.unwrap();
+    record(&app, &staff, Look::at_person(LookKind::User, person.id)).await.unwrap();
+    record(&app, &colleague, at(&person)).await.unwrap();
     assert_eq!(calls(&app, &staff).await.len(), counted.len() + 2);
     assert_eq!(calls(&app, &colleague).await, [1]);
     let once = audit_by(&app, &boss, colleague.id).await.remove(0);
@@ -201,7 +207,7 @@ async fn one_look_is_one_entry_an_hour_that_counts_its_calls() {
         .execute(&app.core.db)
         .await
         .unwrap();
-    looks.record_for(colleague.id, at(&person)).await.unwrap();
+    record(&app, &colleague, at(&person)).await.unwrap();
     assert_eq!(calls(&app, &colleague).await, [1, 1]);
 }
 
@@ -230,7 +236,7 @@ async fn people_seen_in_the_same_hour_can_all_be_erased() {
     let staff = app.user_with_roles("staff", &["moderator"]).await;
     for name in ["one", "two"] {
         let person = app.user(name).await;
-        app.core.staff_looks.record_for(staff.id, Look::at_person(LookKind::User, person.id)).await.unwrap();
+        record(&app, &staff, Look::at_person(LookKind::User, person.id)).await.unwrap();
         let erased = tokuly_core::events::Event {
             id: Uuid::now_v7(),
             topic: "identity.user.deleted".into(),
@@ -275,7 +281,7 @@ async fn a_hidden_person_is_kept_and_named_to_nobody() {
     let sender = app.user("sender").await;
     let question = Uuid::now_v7();
     let look = Look::at(LookKind::AskSender, "question", question, Some(sender.id)).hiding(None);
-    app.core.staff_looks.record_for(staff.id, look).await.unwrap();
+    record(&app, &staff, look).await.unwrap();
     assert_eq!(on_record(&app, &staff).await[0].2, Some(sender.id));
 
     let entry = audit_by(&app, &boss, staff.id).await.remove(0);
@@ -285,4 +291,53 @@ async fn a_hidden_person_is_kept_and_named_to_nobody() {
     let request = json!({ "targetUserId": sender.id });
     let log: Value = app.call("tokuly.admin.v1.SystemService/ListAuditLog", Some(&boss), &request).await.unwrap();
     assert!(!log.to_string().contains("ask.sender_revealed"), "{log}");
+}
+
+/// The community domain's part, which the server hands in.
+struct Named(Uuid);
+
+#[async_trait::async_trait]
+impl tokuly_admin::CommunityNames for Named {
+    async fn names(&self, ids: &[Uuid]) -> tokuly_core::AppResult<HashMap<Uuid, String>> {
+        Ok(ids.iter().filter(|id| **id == self.0).map(|id| (*id, "ひみつの部屋".to_owned())).collect())
+    }
+}
+
+#[tokio::test]
+async fn looks_at_a_community_fold_like_others_and_the_log_names_it() {
+    let (app, admin) = start().await;
+    let staff = app.user_with_roles("staff", &["moderator"]).await;
+    let boss = app.user_with_roles("boss", &["admin"]).await;
+    let (community, gone) = (Uuid::now_v7(), Uuid::now_v7());
+    admin.set_community_names(std::sync::Arc::new(Named(community)));
+    for _ in 0..3 {
+        record(&app, &staff, Look::at_community(LookKind::Community, community)).await.unwrap();
+    }
+    // Members and hidden posts are kinds of their own, and so is another community.
+    record(&app, &staff, Look::at_community(LookKind::CommunityMembers, community)).await.unwrap();
+    record(&app, &staff, Look::at_community(LookKind::CommunityHidden, community)).await.unwrap();
+    record(&app, &staff, Look::at_community(LookKind::Community, gone)).await.unwrap();
+
+    let entries = audit_by(&app, &boss, staff.id).await;
+    let times = |action: &str, target: Uuid| -> i32 {
+        let of =
+            |entry: &&tokuly_proto::admin::AuditEntry| entry.action == action && entry.target_id == target.to_string();
+        entries.iter().filter(of).map(|entry| entry.times).sum()
+    };
+    assert_eq!(times("community.viewed", community), 3);
+    // The hour may turn while they come.
+    assert!((4..=5).contains(&entries.len()), "{entries:?}");
+    for (action, target) in
+        [("community.members_viewed", community), ("community.hidden_viewed", community), ("community.viewed", gone)]
+    {
+        assert_eq!(times(action, target), 1, "{action}");
+    }
+    for entry in &entries {
+        let name = if entry.target_id == gone.to_string() { "" } else { "ひみつの部屋" };
+        assert_eq!((entry.target_type.as_str(), entry.target_name.as_str()), ("community", name));
+        assert!(entry.target_user.is_unset() && !entry.target_withheld);
+    }
+    // Moderators do not read the log.
+    let log = app.call::<_, Value>("tokuly.admin.v1.SystemService/ListAuditLog", Some(&staff), &json!({})).await;
+    assert_eq!(log.unwrap_err().reason, "FORBIDDEN");
 }

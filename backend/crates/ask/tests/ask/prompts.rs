@@ -572,7 +572,9 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
     let kind = SubjectType::SUBJECT_TYPE_QUESTION;
     let for_owner = subjects.resolve(kind, &response.id, Some(owner.id)).await.unwrap();
     assert!(for_owner.owner_id.is_nil() && !for_owner.interactions_enabled);
-    assert_eq!(subjects.resolve(kind, &response.id, Some(moderator.id)).await.unwrap().owner_id, responder.id);
+    let role = ctx.app.site_role(&moderator);
+    let for_staff = subjects.resolve_asked_for(kind, &response.id, Some(moderator.id), &role).await.unwrap();
+    assert_eq!(for_staff.owner_id, responder.id);
     assert_eq!(
         subjects.resolve(kind, &response.id, Some(friend.id)).await.unwrap_err().reason,
         "SUBJECT_NOT_FOUND",
