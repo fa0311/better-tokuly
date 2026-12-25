@@ -254,9 +254,25 @@ async function walk(Server) {
       });
       await line("posts", IN, "a poll", async () => {
         const word = mark("poll");
-        await bob.post(word, { poll: ["あ", "い"] });
+        const asked = await bob.post(word, { poll: ["あ", "い 🌇"] });
         const post = await arrives(yui, word);
-        return { text: post.text, remote: post.remote };
+        const choices = post.poll.choices.map((choice) => choice.text);
+        expect(choices.join() === "あ,い 🌇" && !post.poll.closed, "the choices", post.poll);
+        const { poll } = await yui.notes("VotePoll", { noteId: post.id, choices: [1] });
+        expect(poll.choices[1].votes === "1", "the vote shows at once", poll);
+        await until(async () => (await bob.votes(asked.id)).join() === "0,1");
+        expect(
+          (await bob.timeline()).every((one) => !one.html?.includes("い 🌇")),
+          "a vote is no post there",
+        );
+        // Mastodon tells the new counts three minutes after a vote, Misskey at once.
+        const counted = await until(async () => {
+          const now = (await yui.timeline()).find((note) => note.id === post.id)?.poll;
+          return now && now.countedAt !== post.poll.countedAt && now;
+        }, 240);
+        expect(counted.choices[1].votes === "1", "counted once", counted);
+        expect(!counted.voteUndelivered, "arrived", counted);
+        return counted;
       });
       await line("posts", IN, "a quote", async () => {
         const word = mark("quote");

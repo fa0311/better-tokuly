@@ -332,6 +332,11 @@ class Mastodon {
   async get(id) {
     return this.status(await this.api("GET", `v1/statuses/${id}`));
   }
+  /** The votes of each choice of a post's poll. */
+  async votes(id) {
+    const { poll } = await this.api("GET", `v1/statuses/${id}`);
+    return poll.options.map((option) => option.votes_count);
+  }
   /** The post at `uri`, asked for by its address. */
   async open(uri) {
     const found = await this.api(
@@ -562,6 +567,11 @@ class Misskey {
   }
   async get(id) {
     return this.status(await this.api("notes/show", { noteId: id }));
+  }
+  /** The votes of each choice of a post's poll. */
+  async votes(id) {
+    const { poll } = await this.api("notes/show", { noteId: id });
+    return poll.choices.map((choice) => choice.votes);
   }
   async open(uri) {
     const { object } = await this.api("ap/show", { uri });

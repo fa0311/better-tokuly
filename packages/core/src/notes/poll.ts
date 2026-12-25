@@ -1,4 +1,4 @@
-import { notes } from "@tokuly/api";
+import { notes, toMillis } from "@tokuly/api";
 
 /** A poll as a composer holds it. */
 export interface PollDraft {
@@ -36,6 +36,23 @@ export function pollInput(poll: PollDraft) {
 export function pollReady(poll: PollDraft): boolean {
   const choices = poll.choices.map((choice) => choice.trim());
   return choices.every(Boolean) && new Set(choices).size === choices.length;
+}
+
+/**
+ * What stands under a poll, as `notes:poll.*` string keys and their counts: how many voted, or that the results come
+ * later, and how long it runs. A poll of another server may have no end, or not say how many people voted (then the
+ * votes are counted).
+ */
+export function pollFacts(poll: notes.Poll, nowMs: number): [string, number][] {
+  const votes = poll.choices.reduce((sum, choice) => sum + Number(choice.votes), 0);
+  const voters = Number(poll.voterCount);
+  const facts: [string, number][] = [];
+  if (!poll.resultsVisible) facts.push(["poll.hidden", 0]);
+  else if (voters === 0 && votes > 0) facts.push(["poll.votes", votes]);
+  else facts.push(["poll.voters", voters]);
+  if (poll.closed) facts.push(["poll.ended", 0]);
+  else if (poll.endsAt) facts.push(pollRemaining(toMillis(poll.endsAt), nowMs));
+  return facts;
 }
 
 /** How long until a poll's end, as a `notes:poll.*` string key and its count. */

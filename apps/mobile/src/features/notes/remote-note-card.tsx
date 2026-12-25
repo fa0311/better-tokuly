@@ -18,6 +18,7 @@ import { errorMessage } from "#/lib/errors";
 import { noteSubject } from "./actions";
 import { PlayerModal } from "./media";
 import { noteAge } from "./note-card";
+import { NotePoll } from "./poll";
 import { NoteRichText } from "./rich-text";
 import { useRemoteFile } from "./use-remote-file";
 
@@ -35,7 +36,7 @@ const REPORT_CATEGORIES = [
 /**
  * A post from another server in the following timeline: who wrote it there and
  * when, its text, the way to its own server and a report. Read-only: no
- * likes, renotes or replies, and no pictures (a line says there are some).
+ * likes, renotes or replies, only votes in its poll.
  */
 export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: notes.Note }) {
   const { t } = useTranslation("federation");
@@ -103,6 +104,17 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
               <NoteRichText note={note} />
               {origin.images.length > 0 && <RemoteImages images={origin.images} onOpen={open} />}
               {origin.media.length > 0 && <RemoteMediaList media={origin.media} />}
+              {note.poll && <NotePoll note={note} poll={note.poll} />}
+              {origin.pollElsewhere && (
+                <Pressable
+                  testID="remote-poll-elsewhere"
+                  accessibilityRole="link"
+                  onPress={open}
+                  className="rounded-2xl bg-surface-2 px-3 py-2.5"
+                >
+                  <Text className="text-sm font-bold text-ink-soft">📊 {t("remote.poll")}</Text>
+                </Pressable>
+              )}
               {origin.hasMedia && (
                 <Pressable
                   accessibilityRole="link"

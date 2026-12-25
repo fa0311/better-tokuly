@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { notes, toMillis } from "@tokuly/api";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { hostOf } from "@tokuly/core/links";
-import { ExternalLink, EyeOff, Flag, Globe, ImageIcon } from "lucide-react";
+import { BarChart3, ExternalLink, EyeOff, Flag, Globe, ImageIcon } from "lucide-react";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -11,6 +11,7 @@ import { RemoteEmojiText } from "#/features/federation/remote-emoji-text";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { noteSubject } from "./note-actions";
+import { NotePoll } from "./poll";
 import { NoteRichText } from "./rich-text";
 import { noteAge, noteDateTime, useClock } from "./time";
 import { useRemoteFile } from "./use-remote-file";
@@ -18,7 +19,7 @@ import { useRemoteFile } from "./use-remote-file";
 /**
  * A post from another server in the following timeline: who wrote it there and
  * when, its text, and the ways out — to its own server, to its author's
- * profile here, a report. Read-only: no likes, renotes or replies. Its
+ * profile here, a report. Read-only: no likes, renotes or replies, only votes in its poll. Its
  * pictures come through this server, its videos and recordings are streamed
  * by it, both once it has looked at them; anything more stays on its server (a link says so).
  */
@@ -95,6 +96,22 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
               <NoteRichText note={note} className="mt-1 text-[15px] leading-relaxed" />
               {origin.images.length > 0 && <RemoteImages images={origin.images} />}
               {origin.media.length > 0 && <RemoteMediaList media={origin.media} />}
+              {note.poll && (
+                <div className="mt-2">
+                  <NotePoll note={note} poll={note.poll} />
+                </div>
+              )}
+              {origin.pollElsewhere && (
+                <a
+                  href={origin.url}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="mt-2 flex items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2.5 text-sm font-bold text-ink-soft hover:text-ink"
+                >
+                  <BarChart3 className="size-4 shrink-0" aria-hidden />
+                  {t("remote.poll")}
+                </a>
+              )}
               {origin.hasMedia && (
                 <a
                   href={origin.url}

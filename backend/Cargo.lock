@@ -9743,6 +9743,7 @@ dependencies = [
  "clickhouse",
  "connectrpc",
  "futures",
+ "parking_lot 0.13.0",
  "protovalidate-buffa",
  "rand 0.10.5",
  "redis",

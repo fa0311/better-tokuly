@@ -1,6 +1,6 @@
 # notes — notes, stories (記憶)
 
-Crate `tokuly-notes`, migrations `0700`–`0707`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
+Crate `tokuly-notes`, migrations `0700`–`0723`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
 `NoteMuteService`, `NoteListService`, `AntennaService`, `NoteChannelService`, `ClipService`, `StoryService`; realtime
 `NotesEvent`). Depends on `identity`, `social`, `stamp`, `media` and `emoji`.
 
@@ -72,6 +72,10 @@ Listed notes:
   (a taken-down post stays, emptied, so it is never taken again). An author whose own server suspended them keeps their posts here, shown to
   nobody until that ends (`note_remote_authors.suspended`). Likes, boosts and replies elsewhere are handed
   over as counts and added to the counters; the likers and renoters lists show people here only.
+- Polls of those posts (`tokuly_notes::remote_polls`) take votes by the rules of our own (`polls::decide`) and are the same
+  `Poll` to clients. Their server counts, so they are shown as it last told them (`counted_at`); a vote goes out through
+  `RemoteVotes`, which federation answers, in the transaction that records it ([federation.md](federation.md#polls)). No
+  realtime event tells of newer counts: a timeline has them when it is next read.
 
 Lists, antennas, channels, clips:
 
@@ -112,7 +116,7 @@ Rust entry points (bridges and tools, not for general use):
 - `tokuly_notes::remote` — `add_reader`, `remove_reader`, `forget_author`, `store`, `delete`, `set_counts`, `origin`,
   `mutes_words`: posts from other servers (called by federation's bridge, in its own transaction).
 - Worker entry points, public for tools and tests: `handle_event`, `refresh_trends`, `expire_stories`,
-  `resolve_link_preview`, `close_polls`, `publish_due_drafts`, `match_antennas`, `notify_post`, `purge_remote`.
+  `resolve_link_preview`, `close_polls`, `close_remote_polls`, `publish_due_drafts`, `match_antennas`, `notify_post`, `purge_remote`.
 
 Other domains' APIs this one uses: `tokuly_media::assets` (holders `notes:note:<id>`, `notes:story:<id>`,
 `notes:draft:<id>`; purposes `NOTE_IMAGE`, `NOTE_VIDEO`, `STORY`) and `link_preview`; `tokuly_stamp::{ensure_usable,
@@ -205,7 +209,7 @@ someone who muted the conversation; an edit announces only people mentioned for 
 | `notes.mention` | each mentioned user | People in a block with the author are not mentioned (their `@handle` stays plain text). |
 | `notes.direct` | each person a direct note names | Only people whose `direct_messages_from` accepts the author can be named (`DIRECT_NOT_ALLOWED`); not repeated when the audience changes later. |
 | `notes.post` | followers who ask for post notifications and may see the note | Top-level notes only, from the `notes.post_notify` job; not to people already told. |
-| `notes.poll_ended` | voters who may still see the note, and the author | Once per poll. |
+| `notes.poll_ended` | voters who may still see the note, and the author | Once per poll. For a poll of another server, the voters who still read its author, five minutes after its end or when its server says that it is over; opens the author's profile here, `data.url` is the post. |
 | `notes.schedule_failed` | author of a scheduled draft that could not be posted | `data = { draft_id, reason }`; path `/notes/drafts`. |
 | `notes.story_reaction` | story owner | Collapsed per story and person; a changed emoji replaces the earlier one. |
 | `notes.list_added` | person added to a public list | Once per person and list a day, capped per owner. |
@@ -241,7 +245,7 @@ The event consumer and:
 - timer `notes.author_standing` — lists or unlists the notes of accounts whose lock or suspension, or its end, was missed
   or only partly applied, hourly;
 - timer `notes.trends` — recomputes `hashtag_trends` (with `hashtag_trend_authors`) and `note_trends`, one at a time (advisory lock);
-- timer `notes.due` — closes ended polls and tells voters once; publishes each due draft as its author exactly once,
+- timer `notes.due` — closes ended polls and tells voters once, also of polls on other servers; publishes each due draft as its author exactly once,
   keeping the reason on the draft when posting fails;
 - timer `notes.remote_retention`, hourly — purges posts from other servers past their retention.
 

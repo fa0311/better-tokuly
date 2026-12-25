@@ -135,7 +135,9 @@ impl SubjectResolver for NoteSubjects {
         // A post from another server is public there: anyone signed in may
         // report it, hidden from them or not.
         if let Some(post) = self.0.find_remote(viewer, note_id, viewer.is_some()).await? {
-            return Ok(Some(SubjectInfo { title: post.words(TITLE_CHARS).ja, ..remote_info(&post) }));
+            let asked = self.0.remote_poll_words(note_id).await?;
+            let title = format!("{}{asked}", post.words(TITLE_CHARS).ja);
+            return Ok(Some(SubjectInfo { title, ..remote_info(&post) }));
         }
         let Some(viewer) = viewer else { return Ok(None) };
         let sql = format!(
@@ -320,6 +322,13 @@ impl DataExporter for NotesExporter {
             "poll_votes": section(
                 "SELECT jsonb_build_object('note_id', note_id, 'choices', choices, 'voted_at', voted_at)
                  FROM note_poll_votes WHERE user_id = $1 ORDER BY voted_at"
+            ).await?,
+            // In polls of posts from other servers.
+            "remote_poll_votes": section(
+                "SELECT jsonb_build_object('post', n.url, 'voted_at', v.voted_at, 'undelivered', v.undelivered,
+                        'choices', (SELECT jsonb_agg(p.choices[picked + 1]) FROM unnest(v.choices) AS picked))
+                 FROM note_remote_poll_votes v JOIN note_remote_polls p USING (note_id)
+                 JOIN note_remote_notes n ON n.id = v.note_id WHERE v.user_id = $1 ORDER BY v.voted_at"
             ).await?,
             "muted_words": section("SELECT words FROM note_muted_words WHERE user_id = $1").await?,
             "muted_threads": section(

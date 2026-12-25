@@ -15,6 +15,7 @@ mod platform;
 mod posting;
 mod reactions;
 mod remote;
+mod remote_polls;
 mod restores;
 mod stories;
 mod timelines;

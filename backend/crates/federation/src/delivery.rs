@@ -13,7 +13,7 @@
 //!
 //! Every attempt asks again whether it may still go: a note's Create or
 //! Update only while that publication of the note stands, its Delete only while the note is withdrawn, a Follow only
-//! while that follow stands, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
+//! while that follow stands, a vote only while the poll runs and still asks what was answered, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
 //! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
 //! ends ([`crate::standing`]). To a server that was not told of the account's key yet, what is not that goes out
@@ -49,6 +49,8 @@ use crate::{
 
 /// How much of an inbox's answer is read.
 const MAX_ANSWER_BYTES: usize = 16 * 1024;
+/// The kind of a delivery that is a vote in a poll of another server ([`crate::polls`]).
+pub(crate) const VOTE: &str = "vote";
 /// Deliveries that share a job.
 const BATCH: usize = 100;
 /// Attempts one job makes at a time.
@@ -83,7 +85,7 @@ pub(crate) struct Outgoing<'a> {
     /// Whose key signs it.
     pub user_id: Uuid,
     /// `create`, `update`, `delete`, `accept`, `reject`, `update_actor`,
-    /// `delete_actor`, `follow`, `undo_follow`, `move`.
+    /// `delete_actor`, `follow`, `undo_follow`, `move`, [`VOTE`].
     pub kind: &'static str,
     pub activity: &'a Value,
     /// For `create`, `update` and `delete`: the note and its generation.
@@ -415,6 +417,10 @@ impl Federation {
         if account.suspended && delivery.kind != "reject" {
             return Ok(Wanted::Later);
         }
+        if delivery.kind == VOTE {
+            let stands = self.vote_stands(user_id, &delivery.activity).await?;
+            return Ok(Wanted::unless(!stands, "the poll is over, or asks something else"));
+        }
         if delivery.kind == "move" {
             let target = delivery.activity["target"].as_str().unwrap_or_default();
             let stands = self.move_still_stands(&account, target).await?;
@@ -640,10 +646,11 @@ impl Federation {
             _ => None,
         };
         // An `Update` of the account is its profile, which is not kept once it was sent: the account may be erased.
+        // Nor is what somebody voted.
         sqlx::query(
             "UPDATE federation_deliveries SET status = $2, last_error = $3, attempt_count = $4, retry_at = $5, claimed_at = NULL,
                     completed_at = CASE WHEN $5::timestamptz IS NULL THEN now() END,
-                    activity = CASE WHEN $5::timestamptz IS NULL AND kind = 'update_actor'
+                    activity = CASE WHEN $5::timestamptz IS NULL AND kind IN ('update_actor', 'vote')
                                     THEN jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type') ELSE activity END
              WHERE id = $1",
         )
@@ -657,6 +664,12 @@ impl Federation {
         // Taken back there, or it never will be. Not sent, the server still holds it.
         if next.is_none() && !matches!(outcome, Outcome::Cancelled(_)) {
             forget_inbox(&mut tx, delivery).await?;
+        }
+        if let Some(user_id) = delivery.user_id.filter(|_| delivery.kind == VOTE)
+            && next.is_none()
+            && *outcome != Outcome::Delivered
+        {
+            self.vote_failed(&mut tx, user_id, &delivery.activity).await?;
         }
         if let Some(key) = key {
             handover::settle(&mut tx, delivery, outcome, next.is_none(), &key).await?;

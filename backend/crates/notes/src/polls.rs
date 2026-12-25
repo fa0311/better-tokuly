@@ -106,6 +106,21 @@ pub(crate) async fn insert(tx: &mut Transaction<'_, Postgres>, note_id: Uuid, po
     Ok(())
 }
 
+/// The one place that decides a vote, whoever's poll it is and wherever the voter: the poll still runs, and the
+/// picks are fine. The choices in order. That it is their first is for the row of the vote to say.
+pub(crate) fn decide(closed: bool, available: usize, multiple: bool, choices: &[i32]) -> AppResult<Vec<i32>> {
+    ensure!(!closed, precondition, "POLL_CLOSED", "this poll has ended");
+    check_choices(choices, available, multiple)
+}
+
+/// SQL: `votes` with `by` added to each of `choices` (parameters, or SQL).
+pub(crate) fn votes_moved(choices: &str, by: &str) -> String {
+    format!(
+        "(SELECT array_agg(v + CASE WHEN (i - 1) = ANY({choices}) THEN {by} ELSE 0 END ORDER BY i)
+          FROM unnest(votes) WITH ORDINALITY AS t(v, i))"
+    )
+}
+
 /// Checks the picks of a vote: indexes in range, no repeats, exactly one
 /// unless the poll allows several.
 fn check_choices(choices: &[i32], available: usize, multiple: bool) -> AppResult<Vec<i32>> {
@@ -152,10 +167,13 @@ impl Notes {
             .collect())
     }
 
-    /// Records `user_id`'s vote in the poll of a note they can see.
+    /// Records `user_id`'s vote in the poll of a note they can see, or of a post from another server they read.
     pub(crate) async fn vote(&self, user_id: Uuid, note_id: Uuid, choices: &[i32]) -> AppResult<Poll> {
         let core = &self.core;
         core.cache.rate_limit(&format!("notes:vote:{user_id}"), VOTES_PER_MINUTE, Duration::from_secs(60)).await?;
+        if let Some(origin) = crate::remote::origin(core, note_id).await? {
+            return self.vote_elsewhere(user_id, note_id, origin, choices).await;
+        }
         let viewer = Viewer::load(core, Some(user_id)).await?;
         let note = self.require_note(&viewer, note_id).await?;
         let mut tx = core.db.begin().await?;
@@ -165,8 +183,7 @@ impl Notes {
             .fetch_optional(&mut *tx)
             .await?
             .or_not_found("POLL_NOT_FOUND", "this note has no poll")?;
-        ensure!(!poll.closed(), precondition, "POLL_CLOSED", "this poll has ended");
-        let picked = check_choices(choices, poll.choices.len(), poll.multiple)?;
+        let picked = decide(poll.closed(), poll.choices.len(), poll.multiple, choices)?;
         let voted = sqlx::query(
             "INSERT INTO note_poll_votes (note_id, user_id, choices) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
         )
@@ -178,10 +195,9 @@ impl Notes {
         .rows_affected();
         ensure!(voted == 1, already_exists, "ALREADY_VOTED", "you already voted in this poll");
         let sql = format!(
-            "UPDATE note_polls SET voter_count = voter_count + 1,
-                    votes = (SELECT array_agg(v + CASE WHEN (i - 1) = ANY($2) THEN 1 ELSE 0 END ORDER BY i)
-                             FROM unnest(votes) WITH ORDINALITY AS t(v, i))
-             WHERE note_id = $1 RETURNING {POLL_COLUMNS}"
+            "UPDATE note_polls SET voter_count = voter_count + 1, votes = {}
+             WHERE note_id = $1 RETURNING {POLL_COLUMNS}",
+            votes_moved("$2", "1")
         );
         let poll: PollRow =
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note.id).bind(&picked).fetch_one(&mut *tx).await?;
@@ -289,6 +305,10 @@ impl Notes {
     }
 }
 
+pub(crate) fn voted_poll_ended() -> Localized {
+    Localized::new("投票したアンケートの結果が出たよ！", "A poll you voted in has ended")
+}
+
 /// `notes.poll_ended`: a poll the recipient voted in (or wrote) ended.
 fn poll_ended(recipient: Uuid, note: &NoteRow, author_handle: Option<&str>) -> NotificationRequest {
     let (title, body) = if recipient == note.author_id {
@@ -296,10 +316,7 @@ fn poll_ended(recipient: Uuid, note: &NoteRow, author_handle: Option<&str>) -> N
     } else {
         let by = author_handle.map(|handle| format!("@{handle} ")).unwrap_or_default();
         let line = note.line(TITLE_CHARS);
-        (
-            Localized::new("投票したアンケートの結果が出たよ！", "A poll you voted in has ended"),
-            Localized::new(format!("{by}{}", line.ja), format!("{by}{}", line.en)),
-        )
+        (voted_poll_ended(), Localized::new(format!("{by}{}", line.ja), format!("{by}{}", line.en)))
     };
     NotificationRequest::new(recipient, "notes.poll_ended", title, body, note_path(note.id))
         .subject(SubjectType::SUBJECT_TYPE_NOTE, note.id)

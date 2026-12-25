@@ -9,7 +9,7 @@ import {
   inviteCode,
   join,
 } from "../e2e/communities";
-import { activity, startFediverse } from "../e2e/fediverse";
+import { activity, question, startFediverse } from "../e2e/fediverse";
 import { linkedSite } from "../e2e/links";
 import { promptReached } from "../e2e/moment-prompt";
 import { postMoment, postVlog } from "../e2e/moments";
@@ -1532,7 +1532,7 @@ async function seedNews(
 
 /**
  * Accounts of another server (the browser tests' stand-in) which the main person follows and which
- * follow back. It is gone when the shots are taken: whoever follows an account sees it as it was last known.
+ * follow back; one has asked something in a poll. It is gone when the shots are taken: whoever follows an account sees it as it was last known.
  */
 async function seedElsewhere(request: APIRequestContext, me: Account): Promise<World["elsewhere"]> {
   const api = process.env.TOKULY_E2E_API_URL;
@@ -1558,6 +1558,8 @@ async function seedElsewhere(request: APIRequestContext, me: Account): Promise<W
       await send(name, "Accept", asked());
       await send(name, "Follow", settings.actorUrl);
     }
+    const poll = question(fediverse, "haruka", "<p>冬休みはどこに行く？</p>", { 海: 4, 雪山: 9 });
+    await send("haruka", "Create", poll);
     fediverse.suspend("bob", true);
     await send("bob", "Update", fediverse.document("bob"));
     return { known: `@haruka@${fediverse.host}`, suspended: `@bob@${fediverse.host}` };

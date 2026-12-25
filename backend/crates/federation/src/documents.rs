@@ -551,6 +551,27 @@ pub fn answer(urls: &Urls, kind: &str, actor: Uuid, follow_id: &str, follower: &
     })
 }
 
+/// A vote of `actor`'s in the poll `question` of `author` elsewhere (FEP-9967): a `Note` with the `name` of a
+/// choice, addressed to the author alone. Named as Mastodon and Misskey name theirs, which nobody can fetch.
+pub fn vote(urls: &Urls, actor: Uuid, vote_id: Uuid, author: &str, question: &str, name: &str) -> Value {
+    let id = format!("{}#votes/{vote_id}", urls.actor(actor));
+    json!({
+        "@context": ACTIVITY_STREAMS,
+        "id": format!("{id}/activity"),
+        "type": "Create",
+        "actor": urls.actor(actor),
+        "to": [author],
+        "object": {
+            "id": id,
+            "type": "Note",
+            "attributedTo": urls.actor(actor),
+            "to": [author],
+            "inReplyTo": question,
+            "name": name,
+        },
+    })
+}
+
 /// The `Follow` of an account elsewhere (`target`) that `actor` sends.
 pub fn follow_out(urls: &Urls, actor: Uuid, follow_id: &str, target: &str) -> Value {
     json!({

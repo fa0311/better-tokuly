@@ -174,7 +174,10 @@ export const APP_SCREENS: Record<string, Entry> = {
   }),
 
   ...area("notes", {
-    "(app)/(pages)/(tabs)/notes.tsx": member("_app/notes.index.tsx"),
+    "(app)/(pages)/(tabs)/notes.tsx": member((variant) => `_app/notes.index.tsx#${variant}`, {
+      variants: ["home", "following"],
+      search: (_, variant) => (variant === "following" ? "tab=following" : undefined),
+    }),
     "(app)/(pages)/notes/[id].tsx": member("_app/notes.$noteId.tsx", {
       params: (w) => ({ id: w.notes.withPictures }),
     }),

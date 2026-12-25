@@ -78,6 +78,7 @@ export {
   POLL_DURATIONS,
   POLL_MAX_CHOICES,
   type PollDraft,
+  pollFacts,
   pollInput,
   pollReady,
   pollRemaining,

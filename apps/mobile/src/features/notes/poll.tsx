@@ -1,16 +1,23 @@
 import { type notes, toMillis } from "@tokuly/api";
-import { canVote, pollRemaining, pollShares } from "@tokuly/core/notes";
+import { compactAge } from "@tokuly/core/format";
+import { canVote, pollFacts, pollShares } from "@tokuly/core/notes";
 import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { remoteEmojiText } from "#/features/federation/remote-emoji-text";
+import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { useVote } from "./actions";
+
+const EMOJI_SIZE = 16;
 
 /**
  * A note's poll: the choices to vote for, or the results as bars when the
  * reader may see them (the server says when). Votes are final and private.
+ * The poll of a post from another server is the same, with that server's emoji
+ * and how old its counts are; a vote goes to its author's server.
  */
 export function NotePoll({ note, poll }: { note: notes.Note; poll: notes.Poll }) {
   const { t } = useTranslation("notes");
@@ -27,7 +34,9 @@ export function NotePoll({ note, poll }: { note: notes.Note; poll: notes.Poll })
     setSending(false);
   };
 
-  const [remainingKey, remainingCount] = pollRemaining(toMillis(poll.endsAt), Date.now());
+  const facts = pollFacts(poll, Date.now()).map(([key, count]) => t(key, { count }));
+  if (poll.countedAt)
+    facts.push(t("poll.countedAt", { age: compactAge(i18n, toMillis(poll.countedAt)) }));
   return (
     <View testID="note-poll" className="gap-1.5">
       {poll.choices.map((choice, index) => {
@@ -53,7 +62,9 @@ export function NotePoll({ note, poll }: { note: notes.Note; poll: notes.Poll })
                   {selected && <Check color="#17122b" size={10} strokeWidth={4} />}
                 </View>
               )}
-              <Text className="flex-1 font-bold text-ink">{choice.text}</Text>
+              <Text className="flex-1 font-bold text-ink">
+                {remoteEmojiText(choice.text, poll.emojis, EMOJI_SIZE)}
+              </Text>
             </Pressable>
           );
         }
@@ -75,7 +86,9 @@ export function NotePoll({ note, poll }: { note: notes.Note; poll: notes.Poll })
                   accessibilityLabel={t("poll.mine")}
                 />
               )}
-              <Text className="flex-1 font-bold text-ink">{choice.text}</Text>
+              <Text className="flex-1 font-bold text-ink">
+                {remoteEmojiText(choice.text, poll.emojis, EMOJI_SIZE)}
+              </Text>
               {poll.resultsVisible && (
                 <Text className="font-black text-ink">{shares[index] ?? 0}%</Text>
               )}
@@ -94,13 +107,17 @@ export function NotePoll({ note, poll }: { note: notes.Note; poll: notes.Poll })
           {t("poll.vote")}
         </Button>
       )}
-      <Text className="text-xs text-ink-faint">
-        {poll.resultsVisible
-          ? t("poll.voters", { count: Number(poll.voterCount) })
-          : t("poll.hidden")}
-        {" · "}
-        {t(remainingKey, { count: remainingCount })}
-      </Text>
+      <Text className="text-xs text-ink-faint">{facts.join(" · ")}</Text>
+      {open && (
+        <Text className="text-xs text-ink-faint">
+          {t(note.remote ? "poll.toAuthor" : "poll.final")}
+        </Text>
+      )}
+      {poll.voteUndelivered && (
+        <Text testID="poll-undelivered" className="text-xs font-bold text-danger">
+          {t("poll.undelivered")}
+        </Text>
+      )}
     </View>
   );
 }

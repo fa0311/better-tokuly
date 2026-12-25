@@ -202,8 +202,64 @@ pub struct RemotePost {
     /// [`crate::inbox::MAX_ATTACHMENTS`] in all.
     pub images: Vec<RemoteImage>,
     pub media: Vec<RemoteMedia>,
+    pub poll: Polled,
     pub published_at: Time,
     pub edited_at: Option<Time>,
+}
+
+/// What a post from another server asks ([`crate::polls`]).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Polled {
+    #[default]
+    Nothing,
+    Poll(RemotePoll),
+    /// A poll that is not taken (too many or too long choices): linked, not shown.
+    Elsewhere,
+}
+
+/// A poll of another server (`Question`), as it tells it now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemotePoll {
+    pub choices: Vec<RemoteChoice>,
+    /// Several may be picked.
+    pub multiple: bool,
+    /// People who voted, if it says.
+    pub voters: Option<i64>,
+    pub ends_at: Option<Time>,
+    pub closed: bool,
+    /// The custom emoji the choices name.
+    pub emojis: Vec<RemoteEmoji>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteChoice {
+    /// As its server writes it: what a vote names.
+    pub name: String,
+    /// As it is shown, cleaned.
+    pub text: String,
+    /// Its votes; `None` while its server keeps them back.
+    pub votes: Option<i64>,
+}
+
+/// A vote of someone here in a poll of another server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteVote {
+    pub user_id: Uuid,
+    /// The author of the poll, and the poll.
+    pub actor_uri: String,
+    pub post_uri: String,
+    /// The names of the choices picked.
+    pub names: Vec<String>,
+}
+
+/// What became of a post handed over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Taken {
+    Nothing,
+    /// Only what its poll counts, or when it ends.
+    Poll,
+    /// A new post, or a new version of one.
+    Post,
 }
 
 /// Where posts from other servers go. Every method writes in `tx`.
@@ -217,8 +273,12 @@ pub trait RemoteTimeline: Send + Sync + 'static {
     /// of theirs that is kept.
     async fn author_changed(&self, tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<()>;
     /// A new post (`edit` false) or a new version of one (`edit` true).
-    /// Whether it was taken.
-    async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<bool>;
+    async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<Taken>;
+    /// Whether `user_id`'s vote for `name` in the poll `post_uri` of `actor_uri` still stands, and that is still open.
+    async fn vote_stands(&self, user_id: Uuid, actor_uri: &str, post_uri: &str, name: &str) -> AppResult<bool>;
+    /// The vote did not reach that server, and will not.
+    async fn vote_failed(&self, tx: &mut PgConnection, user_id: Uuid, actor_uri: &str, post_uri: &str)
+    -> AppResult<()>;
     /// The author deleted the post.
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()>;
     /// The author is gone, with its posts.
@@ -256,8 +316,16 @@ impl RemoteTimeline for NoTimeline {
         Ok(())
     }
 
-    async fn store(&self, _: &mut Transaction<'_, Postgres>, _: &RemotePost, _: bool) -> AppResult<bool> {
+    async fn store(&self, _: &mut Transaction<'_, Postgres>, _: &RemotePost, _: bool) -> AppResult<Taken> {
+        Ok(Taken::Nothing)
+    }
+
+    async fn vote_stands(&self, _: Uuid, _: &str, _: &str, _: &str) -> AppResult<bool> {
         Ok(false)
+    }
+
+    async fn vote_failed(&self, _: &mut PgConnection, _: Uuid, _: &str, _: &str) -> AppResult<()> {
+        Ok(())
     }
 
     async fn delete(&self, _: &mut PgConnection, _: &str, _: &str) -> AppResult<()> {
