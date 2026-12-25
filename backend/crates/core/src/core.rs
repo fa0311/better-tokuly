@@ -152,6 +152,8 @@ impl Core {
             .map_err(|e| anyhow::anyhow!("invalid Meilisearch configuration: {e}"))?;
         let http = reqwest::Client::builder()
             .user_agent("Tokuly/1.0")
+            // A host that is down may answer nothing at all: requests of people wait for these.
+            .connect_timeout(std::time::Duration::from_secs(5))
             .timeout(std::time::Duration::from_secs(20))
             .build()
             .map_err(|e| anyhow::anyhow!("http client: {e}"))?;

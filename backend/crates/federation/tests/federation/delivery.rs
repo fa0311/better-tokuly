@@ -276,8 +276,9 @@ async fn failing_inboxes_are_retried_then_given_up() {
     let remote = Remote::start().await;
     let yui = followed(&ctx, &remote).await;
     // Alice's server moved its shared inbox somewhere that answers nothing.
-    sqlx::query("UPDATE federation_remote_actors SET shared_inbox = 'http://127.0.0.1:9/inbox' WHERE uri = $1")
+    sqlx::query("UPDATE federation_remote_actors SET shared_inbox = $2 WHERE uri = $1")
         .bind(remote.actor("alice"))
+        .bind(format!("http://{}/inbox", tokuly_testkit::nobody_listens()))
         .execute(&ctx.app.core.db)
         .await
         .unwrap();

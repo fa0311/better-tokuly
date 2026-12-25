@@ -485,7 +485,7 @@ async fn without_a_media_server_streams_are_managed_but_cannot_go_on_air() {
 /// A media server that is configured (but, here, never asked).
 fn with_media_server() -> LiveConfig {
     LiveConfig {
-        mediamtx_api_url: "http://127.0.0.1:9".into(),
+        mediamtx_api_url: format!("http://{}", tokuly_testkit::nobody_listens()),
         hook_secret: "test-hook-secret-0123456789".into(),
         mediamtx_api_secret: "test-api-secret-9876543210".into(),
         rtmp_url: "rtmp://live.example.test:1935".into(),

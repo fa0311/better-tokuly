@@ -261,10 +261,10 @@ async fn a_pass_is_skipped_while_another_process_is_indexing() {
 #[tokio::test]
 async fn an_engine_outage_fails_the_pass_and_loses_nothing() {
     let ctx = start().await;
-    // A worker whose Meilisearch is unreachable (nothing listens on port 9),
+    // A worker whose Meilisearch is unreachable (nobody listens there),
     // with its own index prefix and therefore its own indexer lock.
     let mut cfg = ctx.app.core.cfg.clone();
-    cfg.meili_url = "http://127.0.0.1:9".to_owned();
+    cfg.meili_url = format!("http://{}", tokuly_testkit::nobody_listens());
     let offline_core = tokuly_core::Core::connect(cfg).await.unwrap();
     let offline = tokuly_search::Search::new(
         offline_core,

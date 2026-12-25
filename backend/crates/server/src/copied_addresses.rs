@@ -80,6 +80,8 @@ const LEFT_ALONE: &[(&str, &[&str])] = &[
             "note_remote_notes.images",
             "note_remote_notes.media",
             "note_remote_notes.url",
+            "notifications.emojis",
+            "notify_edits.emojis",
         ],
     ),
     ("links a person or a program gave", &["dev_webhooks.url", "profile_links.url", "profile_oshi.url"]),
@@ -89,7 +91,16 @@ const LEFT_ALONE: &[(&str, &[&str])] = &[
     ),
     ("what everyone can find; the rest is not in the index", &["search_documents.doc"]),
     ("pictures of emojis and stamps, which are for everyone", &["notifications.data", "watch_party_messages.stamp"]),
-    ("no upload", &["activities.data", "announcements.image", "media_looks.look", "quest_badges.data"]),
+    (
+        "no upload",
+        &[
+            "activities.data",
+            "announcements.image",
+            "federation_held_notes.publication",
+            "media_looks.look",
+            "quest_badges.data",
+        ],
+    ),
     ("the record of what staff did", &["admin_audit_log.after", "admin_audit_log.before"]),
 ];
 

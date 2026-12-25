@@ -126,8 +126,8 @@ async fn a_tracker_gets_nothing_while_reports_are_turned_off_and_a_dead_one_dist
     app.call::<_, serde_json::Value>(REPORT, None, &report()).await.unwrap();
     assert!(tokio::time::timeout(Duration::from_millis(500), received.recv()).await.is_err());
 
-    // Nobody listens on port 1.
-    let dead = AdminConfig { error_tracker_dsn: "http://key@127.0.0.1:1/7".into(), ..AdminConfig::default() };
+    let dsn = format!("http://key@{}/7", tokuly_testkit::nobody_listens());
+    let dead = AdminConfig { error_tracker_dsn: dsn, ..AdminConfig::default() };
     let (app, _admin) = start_with(dead).await;
     app.call::<_, serde_json::Value>(REPORT, None, &report()).await.unwrap();
 }

@@ -13,7 +13,10 @@
 //!   per process, then create the module's resources;
 //! - exit: remove them again ([`run::at_exit`]), whether the tests passed or
 //!   panicked. Each removal is bounded by [`REMOVE_TIMEOUT`], so a service
-//!   that went away cannot hang the end of `cargo test`.
+//!   that went away cannot hang the end of `cargo test`. PostgreSQL finishes a
+//!   `DROP DATABASE` whose client has gone: one that waited longer than that for
+//!   the server's checkpoint is done all the same, and what is not, the sweep of
+//!   the next run finds.
 use std::{
     collections::HashMap,
     sync::{Mutex, OnceLock},
@@ -228,7 +231,10 @@ async fn bounded(removal: impl Future<Output = anyhow::Result<()>>) -> anyhow::R
 
 fn report(what: &str, result: anyhow::Result<()>) -> bool {
     if let Err(e) = &result {
-        eprintln!("testkit: could not remove the test run's {what} ({e:#}); the next run on this machine does");
+        eprintln!(
+            "testkit: could not remove the test run's {what} ({e:#}); if it is still there, the next run on this \
+             machine does"
+        );
     }
     result.is_ok()
 }

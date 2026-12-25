@@ -59,8 +59,7 @@ async fn signing_everyone_out_works_without_valkey(serving: &TestApp) {
     tokio::time::sleep(SESSIONS_CUT_OFF_MARGIN.to_std().unwrap()).await;
     let alice = serving.user("alice").await;
     let mut cfg = serving.core.cfg.clone();
-    // Nobody listens there.
-    cfg.valkey_url = "redis://127.0.0.1:1".to_owned();
+    cfg.valkey_url = format!("redis://{}", tokuly_testkit::nobody_listens());
     let core = tokuly_core::Core::connect_valkey_later(cfg, Default::default()).await.unwrap();
     let cut_off_from = tokuly_identity::Identity::new(core.clone(), Default::default()).unwrap();
     let before = core.tokens.authenticate(&alice.token).await;

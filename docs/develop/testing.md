@@ -35,6 +35,12 @@ tools/dev/infra.sh install            # fetches the newer ones; what runs goes o
 tools/dev/infra.sh restart meili      # each one it names, once nobody uses it
 ```
 
+PostgreSQL runs without waiting for the disk here, as in `compose.dev.yaml` (`fsync=off` and what belongs to it):
+each `CREATE` and `DROP DATABASE` of a test waits for a checkpoint of the whole server, which took minutes while
+several runs wrote. What it costs: when the machine goes down, not only PostgreSQL, the data may be damaged. Then
+delete `$TOKULY_DEV_HOME/data/postgres` and run `infra.sh up`. A server started by an older script gets the settings
+at its next start; `infra.sh up` says so.
+
 The data stays: each service carries over what an earlier version wrote (Meilisearch is started with
 `--upgrade-db`), and there is no way back to the older one. If Meilisearch's upgrade fails, stop it, delete
 `$TOKULY_DEV_HOME/data/meili`, start it, and have an administrator's `SearchAdminService.Reindex` fill the index from
@@ -79,7 +85,8 @@ database, NATS subjects and streams, buckets, search indexes, the Valkey databas
 after its run, `<started unix time>_<random id>`, and removed when the program exits, passed or
 panicked. What a killed run left is removed by the next run that starts on the machine: each run holds a
 lock on a file that lists its names, and the system lets go of it when the process ends. Leftovers without
-such a file (another machine's) go once they are six hours old. Only names of that shape are ever touched,
+such a file (another machine's) go once they are six hours old. A run that says it could not remove its database
+in time leaves nothing to do by hand: PostgreSQL finishes a `DROP DATABASE` nobody waits for any more. Only names of that shape are ever touched,
 never a dev API's. Use the run's buckets through
 `app.core.storage` and give `search_index_prefix()` to the search config so the indexes are
 cleaned up with the rest.

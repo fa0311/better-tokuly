@@ -43,6 +43,16 @@ async fn database_exists(cfg: &Config, name: &str) -> bool {
     exists.bind(name).fetch_one(&mut admin).await.unwrap()
 }
 
+/// Whether the server is at this moment dropping the database.
+async fn being_dropped(cfg: &Config, name: &str) -> bool {
+    let mut admin = PgConnection::connect(&cfg.database_url).await.unwrap();
+    let dropping = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                        WHERE state = 'active' AND query LIKE 'DROP DATABASE%' AND strpos(query, $1) > 0)",
+    );
+    dropping.bind(name).fetch_one(&mut admin).await.unwrap()
+}
+
 #[tokio::test]
 async fn the_next_run_removes_what_a_killed_one_left() {
     let cfg = config();
@@ -76,6 +86,10 @@ async fn a_panicking_test_binary_leaves_nothing_behind() {
     let cfg = config();
 
     let database = of_child("database");
+    // The child waits a limited time for a busy server; the server goes on with what it was asked.
+    while being_dropped(&cfg, database).await {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     assert!(!database_exists(&cfg, database).await, "{database} was dropped");
 
     let nats_prefix = of_child("nats_prefix");
