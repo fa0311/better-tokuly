@@ -6,7 +6,11 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::dev::*;
 
-use crate::{Dev, oauth::scopes_of, scopes};
+use crate::{
+    Dev,
+    oauth::{allowed_scopes, scopes_of},
+    scopes,
+};
 
 const MAX_PAGE_SIZE: i64 = 100;
 /// The window of the consent limits below.
@@ -165,10 +169,18 @@ impl AuthorizationService for Dev {
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             let after: Option<Uuid> = page.decode()?;
             let mut rows: Vec<(Uuid, Uuid, Vec<String>, Time, Option<Time>)> = sqlx::query_as(
-                "SELECT listed_id, client_id::uuid, string_to_array(record->>'scope', ' '),
-                        to_timestamp(granted_at_ns / 1e9), last_used_at FROM dev_oauth_consents
-                 WHERE subject = $1::text AND ($2::uuid IS NULL OR listed_id < $2) ORDER BY listed_id DESC LIMIT $3",
-            )
+                concat!(
+                "SELECT c.listed_id, c.client_id::uuid, ",
+                allowed_scopes!("c"),
+                // An application once, by the first consent it was given.
+                ", to_timestamp(c.granted_at_ns / 1e9),
+                   (SELECT max(o.last_used_at) FROM dev_oauth_consents o WHERE o.client_id = c.client_id AND o.subject = c.subject)
+                 FROM dev_oauth_consents c
+                 WHERE c.subject = $1::text AND ($2::uuid IS NULL OR c.listed_id < $2)
+                   AND NOT EXISTS (SELECT 1 FROM dev_oauth_consents o WHERE o.client_id = c.client_id AND o.subject = c.subject
+                                   AND o.listed_id < c.listed_id)
+                 ORDER BY c.listed_id DESC LIMIT $3",
+            ))
             .bind(user_id.to_string())
             .bind(after)
             .bind(page.fetch())

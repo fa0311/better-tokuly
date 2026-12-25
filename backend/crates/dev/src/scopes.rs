@@ -318,6 +318,65 @@ pub fn catalogue() -> Vec<ScopeInfo> {
     DOMAINS.iter().flat_map(|domain| [info(domain, false), info(domain, true)]).flatten().collect()
 }
 
+/// What the bridge hands a mini app by itself (`docs/develop/miniapps.md`):
+/// these three open no API and no application asks for them on the consent
+/// screen. `(scope, ja, en)`.
+const BRIDGE: &[(&str, &str, &str)] = &[
+    (
+        PROFILE,
+        "あなたの表示名とアイコンを見る（このアプリ専用のIDつき。ユーザー名は見えないよ）",
+        "See your display name and picture, with an ID of yours for this app only (never your username)",
+    ),
+    (
+        FRIENDS,
+        "あなたがその都度選んだともだちの表示名とアイコンを見る（ともだちリストは見えないよ）",
+        "See the display name and picture of the friends you pick each time (never your friend list)",
+    ),
+    (
+        ACCOUNT,
+        "このアプリのサーバーが、このアプリ専用のIDであなたを確認できるようにする（Tokulyのアカウントは使えないよ）",
+        "Let this app's server recognise you by your ID for this app (it cannot use your Tokuly account)",
+    ),
+];
+pub(crate) const PROFILE: &str = "profile";
+pub(crate) const FRIENDS: &str = "friends";
+pub(crate) const ACCOUNT: &str = "account";
+
+/// Every scope a mini app's manifest may ask for: the bridge's, then the API's.
+pub fn mini_app_catalogue() -> Vec<ScopeInfo> {
+    let bridge = BRIDGE.iter().map(|(scope, ja, en)| ScopeInfo {
+        scope: (*scope).to_owned(),
+        description: LocalizedText { ja: (*ja).to_owned(), en: (*en).to_owned(), ..Default::default() }.into(),
+        ..Default::default()
+    });
+    bridge.chain(catalogue()).collect()
+}
+
+/// Checks the scopes a manifest names and returns each once, in catalogue
+/// order, without a read that a write of the same domain includes. None is
+/// allowed: such a mini app only shares cards.
+pub fn validate_mini_app(requested: &[String]) -> AppResult<Vec<String>> {
+    let all = mini_app_catalogue();
+    if let Some(unknown) = requested.iter().find(|asked| !all.iter().any(|info| info.scope == **asked)) {
+        bail!(invalid, "SCOPE_UNKNOWN", "unknown scope {unknown:?}");
+    }
+    let kept = normalize(requested);
+    Ok(all.into_iter().map(|info| info.scope).filter(|scope| kept.as_slice().contains(scope)).collect())
+}
+
+/// Whether `held` covers `scope`: by name, or a read by the write of its domain.
+pub fn includes(held: &[String], scope: &str) -> bool {
+    held.iter().any(|held| {
+        held == scope || scope.strip_suffix(":read").is_some_and(|domain| held.strip_suffix(":write") == Some(domain))
+    })
+}
+
+/// `scopes` with the reads their writes include.
+pub(crate) fn with_implied(scopes: &[String]) -> Vec<String> {
+    let implied = scopes.iter().filter_map(|scope| scope.strip_suffix(":write").map(|domain| format!("{domain}:read")));
+    scopes.iter().cloned().chain(implied).collect()
+}
+
 /// The catalogue entry of one scope.
 pub fn find(scope: &str) -> Option<ScopeInfo> {
     let (domain, level) = scope.split_once(':')?;
@@ -374,9 +433,10 @@ pub fn allowed_for_bots(scope: &str, demo: bool) -> bool {
     }
 }
 
-/// The entries of `scopes` in catalogue order, for the consent screen.
+/// The entries of `scopes` in catalogue order, for the consent screen, a mini
+/// app's sheet and the list of what a person allowed.
 pub fn describe(scopes: &[String]) -> Vec<ScopeInfo> {
-    catalogue().into_iter().filter(|info| scopes.contains(&info.scope)).collect()
+    mini_app_catalogue().into_iter().filter(|info| scopes.contains(&info.scope)).collect()
 }
 
 /// Checks scopes named by a client: each must be in the catalogue, and
@@ -450,6 +510,33 @@ mod tests {
         assert_eq!(validate(&[]).unwrap_err().reason, "SCOPES_REQUIRED");
         for bad in ["admin:write", "notes", "notes:delete", "nope:read", ""] {
             assert_eq!(validate(&[bad.to_owned()]).unwrap_err().reason, "SCOPE_UNKNOWN", "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_manifest_asks_for_any_scope_of_the_api_and_the_bridges_three() {
+        let asked = ["wallet:write", "friends", "chat:read", "profile", "chat:write", "friends"].map(str::to_owned);
+        assert_eq!(validate_mini_app(&asked).unwrap(), ["profile", "friends", "chat:write", "wallet:write"]);
+        assert!(validate_mini_app(&[]).unwrap().is_empty());
+        for bad in ["admin:write", "miniapp:account", "nope"] {
+            assert_eq!(validate_mini_app(&[bad.to_owned()]).unwrap_err().reason, "SCOPE_UNKNOWN", "{bad}");
+        }
+        // No application asks for the bridge's three on the consent screen.
+        for bridge in [PROFILE, FRIENDS, ACCOUNT] {
+            assert!(find(bridge).is_none() && validate(&[bridge.to_owned()]).is_err(), "{bridge}");
+        }
+        let marked: Vec<bool> =
+            describe(&["profile".into(), "wallet:write".into()]).iter().map(|scope| scope.sensitive).collect();
+        assert_eq!(marked, [false, true]);
+    }
+
+    #[test]
+    fn a_write_includes_the_read_of_its_domain_only() {
+        let held = ["chat:write".to_owned(), "geo:read".to_owned()];
+        for (scope, covered) in
+            [("chat:write", true), ("chat:read", true), ("geo:read", true), ("geo:write", false), ("notes:read", false)]
+        {
+            assert_eq!(includes(&held, scope), covered, "{scope}");
         }
     }
 

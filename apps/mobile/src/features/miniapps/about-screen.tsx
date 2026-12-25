@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
-import { miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
+import { grantOf, miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
 import { router } from "expo-router";
 import { Flag, Send, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -19,7 +19,7 @@ import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { type dev, localized, miniAppClient, useMiniApp } from "./api";
-import { AdultsOnly, AppIcon } from "./parts";
+import { AdultsOnly, AppIcon, Sensitive } from "./parts";
 
 /** What a mini app is for and may be given, opening and removing it. */
 export function AboutScreen({ appId }: { appId: string }) {
@@ -116,12 +116,24 @@ function About({
             ? t("miniApps.about.noGrants")
             : t("miniApps.about.grantsLead")}
         </Text>
-        {miniApp.scopes.map(({ scope, description }) => (
-          <View key={scope} className="gap-2 rounded-2xl bg-surface-2 px-3.5 py-3">
-            <Text className="text-sm leading-5 font-bold text-ink">{localized(description)}</Text>
-            {granted.includes(scope) && <Chip>{t("miniApps.about.granted")}</Chip>}
-          </View>
-        ))}
+        {miniApp.scopes.map(({ scope, description, sensitive }) => {
+          const grant = grantOf(scope, granted);
+          return (
+            <View key={scope} className="gap-2 rounded-2xl bg-surface-2 px-3.5 py-3">
+              <Text className="text-sm leading-5 font-bold text-ink">{localized(description)}</Text>
+              {(sensitive || grant) && (
+                <View className="flex-row flex-wrap gap-2">
+                  {sensitive && <Sensitive />}
+                  {grant && (
+                    <Chip>
+                      {t(grant === "all" ? "miniApps.about.granted" : "miniApps.about.readGranted")}
+                    </Chip>
+                  )}
+                </View>
+              )}
+            </View>
+          );
+        })}
       </Panel>
       <Panel className="gap-3 p-4">
         <Text accessibilityRole="header" className="font-black text-ink">

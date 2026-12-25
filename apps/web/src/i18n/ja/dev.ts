@@ -158,6 +158,8 @@ export default {
       "審査の前でも、自分のミニアプリの下書きを自分だけが開けるよ。どのミニアプリにも効くよ。",
     openDraft: "下書きを開く",
     scopes: "使う権限",
+    apiScopesHint:
+      "ここから下は、ミニアプリがAPIでできること。使うときに、はじめての権限だけを本人に聞くよ。",
     adultsOnly: "18歳以上向けにする",
     adultsOnlyHint: "18歳未満の人には出てこなくなって、開けなくなるよ",
     adultsOnlyMarked: "運営が18歳以上向けにしたよ",

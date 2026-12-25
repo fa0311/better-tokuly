@@ -16,17 +16,21 @@ test("the package holds what a developer installs: built files, their types, the
     "dist",
     "package.json",
   ]);
-  expect((await readdir(join(world.sdk, "dist"))).sort()).toEqual([
-    "index.d.ts",
-    "index.js",
-    "protocol.d.ts",
-    "protocol.js",
-  ]);
+  const built = await readdir(join(world.sdk, "dist"));
+  for (const file of ["index.js", "index.d.ts", "protocol.js", "protocol.d.ts", "api"])
+    expect(built).toContain(file);
+  expect(await readdir(join(world.sdk, "dist/api"))).toEqual(
+    expect.arrayContaining(["chat.js", "chat.d.ts", "geo.js", "geo.d.ts"]),
+  );
   const manifest = JSON.parse(await readFile(join(world.sdk, "package.json"), "utf8"));
   expect(manifest.private).toBeUndefined();
   expect(manifest.exports["."]).toEqual({ types: "./dist/index.d.ts", default: "./dist/index.js" });
   // Versions npm understands, none of the workspace's own words for them.
   for (const version of Object.values(manifest.dependencies)) expect(version).toMatch(/^[\^~]?\d/);
+  // The generated API is in the package: nothing a developer installs is this repository's own.
+  expect(Object.keys(manifest.dependencies).filter((name) => name.startsWith("@tokuly/"))).toEqual(
+    [],
+  );
 });
 
 test.each(["dates", "five"] as const)(

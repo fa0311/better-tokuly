@@ -82,9 +82,12 @@ Every feature, in every app and every domain, follows these.
   opened to everyone and that is refused, the people who saw it before still do. The owner may learn before
   posting that a picture can go to friends but not to everyone yet. Whoever uploaded something that is withheld is
   told so and hears the outcome, and only people decide ([`docs/domains/media.md`](domains/media.md#screening)).
-- **Third parties never get internal IDs.** Mini apps and bots get a per-app pseudonymous ID with at most a display
-  name and avatar and no handle. Federation publishes only the `@handle@host` address
+- **Third parties never get internal IDs unasked.** A mini app's bridge and a bot get a per-app pseudonymous ID with at
+  most a display name and avatar and no handle. Tokuly's IDs reach an application only with an API scope the person
+  allowed, and the question says so. Federation publishes only the `@handle@host` address
   the person opted in to publish, with a random actor ID.
+- **A mini app reaches what every OAuth application reaches**, by the same scopes, the same question and the same tokens
+  ([mini apps](develop/miniapps.md#scopes-and-consent)): developers learn one way in, and people one place to end it.
 - **Bot consent.** Other people's words, the pictures they sent, and what they show their friends in the app (a
   timetable, where they are and what they are doing on the map, places they made), reach an AI provider only with their consent, and a member's
   settings are never visible to the group (silence, with a hint shown only to that member). Consent is a yes the person gave to

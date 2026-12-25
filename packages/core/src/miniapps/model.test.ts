@@ -1,8 +1,12 @@
+import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { AuthorizeMiniAppResponseSchema } from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { describe, expect, it } from "vitest";
 import {
   admit,
+  authorizeMiniApp,
   cardMessage,
+  grantOf,
   miniAppHref,
   miniAppLinkAlone,
   miniAppMessage,
@@ -11,7 +15,6 @@ import {
   personOf,
   QUIET_AFTER_NO_MS,
   readMiniAppLink,
-  requestSignIn,
 } from "./model";
 
 const ID = "0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
@@ -142,6 +145,10 @@ describe("admit", () => {
       code: "BUSY",
     });
     expect(admit({ method: "hello" }, { ...state, waiting: true })).toEqual({ kind: "run" });
+    const authorize = { method: "authorize" as const, scopes: ["chat:read"], codeChallenge: "c" };
+    expect(admit(authorize, { ...state, waiting: true })).toMatchObject({ code: "BUSY" });
+    // The server says whether it needs a sheet; one that needs none is answered at any time.
+    expect(admit(authorize, { ...state, quietUntil: state.now + 1 })).toEqual({ kind: "run" });
   });
 
   it("opens no sheet for a moment after a no, but answers what needs none", () => {
@@ -164,18 +171,26 @@ describe("admit", () => {
 
 describe("opening", () => {
   const base = {
+    appId: ID,
+    apiUrl: `${WEB}/api`,
     launchUrl: "https://warikan.example/app/",
     cardPath: undefined,
     language: "ja-JP",
     inConversation: true,
-    requested: ["profile"],
-    granted: ["profile", "friends"],
+    granted: ["profile", "chat:read"],
   };
 
-  it("loads the launch URL and hands over the granted scopes still asked for", () => {
+  it("loads the launch URL and says what is granted and where the API is", () => {
     expect(opening(base)).toEqual({
       src: "https://warikan.example/app/",
-      launch: { path: "/app/", language: "ja", inConversation: true, grantedScopes: ["profile"] },
+      launch: {
+        path: "/app/",
+        language: "ja",
+        inConversation: true,
+        grantedScopes: ["profile", "chat:read"],
+        clientId: ID,
+        api: { baseUrl: `${WEB}/api`, version: expect.stringMatching(/^\d+\.\d+$/) },
+      },
     });
   });
 
@@ -188,31 +203,55 @@ describe("opening", () => {
   });
 });
 
-describe("requestSignIn", () => {
+describe("authorizeMiniApp", () => {
+  const response = (code: string, toAllow: string[]) => async () =>
+    create(AuthorizeMiniAppResponseSchema, { code, toAllow: toAllow.map((scope) => ({ scope })) });
   const refused = (reason: string) => async () => {
     throw new ConnectError("no", Code.FailedPrecondition, { "x-tokuly-error": reason });
   };
 
-  it("hands back the server's code for the mini app and challenge asked", async () => {
-    const asked: unknown[] = [];
-    const answer = await requestSignIn(
-      async (request) => {
-        asked.push(request);
-        return { code: "one-time" };
-      },
-      ID,
-      "challenge",
-    );
-    expect(answer).toEqual({ code: "one-time" });
-    expect(asked).toEqual([{ appId: ID, codeChallenge: "challenge" }]);
+  it("hands on the code, or what the person has to be asked first", async () => {
+    expect(await authorizeMiniApp(response("one-time", []), false)).toEqual({
+      kind: "code",
+      code: "one-time",
+    });
+    const next = await authorizeMiniApp(response("", ["chat:read", "geo:read"]), false);
+    expect(next.kind === "ask" && next.scopes.map(({ scope }) => scope)).toEqual([
+      "chat:read",
+      "geo:read",
+    ]);
+  });
+
+  it("does not ask twice in a row: what is missing after a yes was withdrawn", async () => {
+    expect(await authorizeMiniApp(response("", ["chat:read"]), true)).toMatchObject({
+      kind: "refuse",
+      code: "CONSENT_DENIED",
+    });
   });
 
   it("says why not in the bridge's words", async () => {
     for (const [reason, code] of [
-      ["MINI_APP_SCOPE_NOT_GRANTED", "CONSENT_DENIED"],
+      ["SCOPE_NOT_REQUESTED", "SCOPE_NOT_REQUESTED"],
+      ["SCOPES_REQUIRED", "INVALID_REQUEST"],
       ["CODE_CHALLENGE_INVALID", "INVALID_REQUEST"],
+      ["RATE_LIMITED", "RATE_LIMITED"],
       ["MINI_APP_NOT_FOUND", "UNAVAILABLE"],
     ] as const)
-      expect(await requestSignIn(refused(reason), ID, "c"), reason).toMatchObject({ error: code });
+      expect(await authorizeMiniApp(refused(reason), false), reason).toMatchObject({
+        kind: "refuse",
+        code,
+      });
+    expect(await authorizeMiniApp(async () => undefined, false)).toMatchObject({
+      code: "UNAVAILABLE",
+    });
+  });
+});
+
+describe("grantOf", () => {
+  it("knows reading as the first half of writing", () => {
+    expect(grantOf("chat:write", ["chat:write"])).toBe("all");
+    expect(grantOf("chat:write", ["chat:read"])).toBe("read");
+    expect(grantOf("chat:read", ["geo:read"])).toBeUndefined();
+    expect(grantOf("profile", [])).toBeUndefined();
   });
 });

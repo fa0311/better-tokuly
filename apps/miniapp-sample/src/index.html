@@ -5,9 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="tokuly-hosts" content="%HOST_ORIGINS%" />
     <title>割り勘</title>
-    <script type="importmap">
-      { "imports": { "@tokuly/miniapp": "/sdk/index.ts", "valibot": "/vendor/valibot.js", "@scure/base": "/vendor/scure-base.js" } }
-    </script>
     <style>
       :root { color-scheme: light; font-family: system-ui, sans-serif; color: #17122b; }
       body { margin: 0; background: #fff8ec; }
@@ -22,6 +19,9 @@
       .people { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
       .people li { display: flex; align-items: center; gap: 6px; background: #f1ecff; border-radius: 999px; padding: 4px 10px 4px 4px; font-weight: 700; font-size: 14px; }
       .people img, .people .dot { width: 24px; height: 24px; border-radius: 50%; background: #c9b8ff; object-fit: cover; }
+      .plans { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+      .plans button { width: 100%; background: #fff; text-align: left; }
+      .plans button[aria-pressed="true"] { background: #e3f9c8; }
       .result { font-size: 34px; font-weight: 900; margin: 0; }
       .muted { color: #6b6480; font-size: 13px; margin: 0; }
     </style>
@@ -38,11 +38,14 @@
           <ul class="people" id="people"></ul>
         </div>
         <button type="button" id="pick">ともだちをえらぶ</button>
+        <button type="button" id="plans">予定のひとと割る</button>
+        <ul class="plans" id="plan-list"></ul>
       </section>
       <section class="card">
         <p class="muted">1人あたり</p>
         <p class="result" id="each">¥12,000</p>
         <button type="button" class="main" id="share" disabled>チャットに送る</button>
+        <button type="button" id="record" disabled>予定の支払いに書く</button>
       </section>
       <p class="muted" id="status" role="status"></p>
       <p class="muted"><a href="/" id="restart">最初からやりなおす</a></p>

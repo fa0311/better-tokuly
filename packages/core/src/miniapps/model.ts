@@ -1,13 +1,14 @@
 import { errorReason } from "@tokuly/api";
 import type * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
+import { API_VERSION } from "@tokuly/api/version";
 import {
+  type BridgeScope,
   type Call,
   type Card,
   cardTarget,
   type ErrorCode,
   type Launch,
   type Person,
-  type Scope,
   scopeOf,
 } from "@tokuly/miniapp/protocol";
 import { isOwnLink } from "../links/own";
@@ -95,17 +96,24 @@ export function personOf(person: dev.MiniAppPerson): Person {
   return { id: person.appUserId, name: person.name, avatarUrl: person.avatarUrl };
 }
 
+export interface Refusal {
+  kind: "refuse";
+  code: ErrorCode;
+  message: string;
+}
+
 /** What a host does with a call before running it. */
 export type Step =
   | { kind: "run" }
   /** Ask the person to grant this scope first (once per mini app). */
-  | { kind: "ask"; scope: Scope }
-  | { kind: "refuse"; code: ErrorCode; message: string };
+  | { kind: "ask"; scope: BridgeScope }
+  | Refusal;
 
 /**
  * Decides whether a call may run: its scope must be one the approved manifest
  * asks for (`requested`) and one the person granted, and a card needs a
- * conversation to go to.
+ * conversation to go to. `authorize` runs at once: what its scopes need is
+ * the server's to say (`authorizeMiniApp`).
  */
 export function nextStep(
   call: Call,
@@ -143,51 +151,64 @@ export const QUIET_AFTER_NO_MS = 3000;
  */
 export const HAND_OVER_TIMEOUT_MS = 15_000;
 
+/** Whether a question may be put to the person now. */
+interface Attention {
+  /** One is before them already. */
+  waiting: boolean;
+  /** Until when no sheet opens, after they said no. */
+  quietUntil: number;
+  now: number;
+}
+
 /**
- * What a host does with a call that just arrived: `nextStep`, behind the two
- * rules of the sheets. One question to the person at a time (`BUSY` while
- * one is `waiting`), and after a "no" (`quietUntil`) no sheet for a moment:
- * a mini app that asks again at once would keep the person from Tokuly's
- * bar (back, report).
+ * The two rules of the sheets: one question to the person at a time, and after
+ * a "no" none for a moment. A mini app that asks again at once would keep the
+ * person from Tokuly's bar (back, report).
+ */
+export function mayAsk({ waiting, quietUntil, now }: Attention): Refusal | undefined {
+  if (waiting)
+    return { kind: "refuse", code: "BUSY", message: "another call is waiting for the person" };
+  if (now < quietUntil)
+    return { kind: "refuse", code: "BUSY", message: "the person just said no; ask again later" };
+  return undefined;
+}
+
+/**
+ * What a host does with a call that just arrived: `nextStep`, behind the rules
+ * of the sheets (`mayAsk`). While one is before the person, only `hello` is answered.
  */
 export function admit(
   call: Call,
-  {
-    waiting,
-    quietUntil,
-    now,
-    ...state
-  }: Parameters<typeof nextStep>[1] & { waiting: boolean; quietUntil: number; now: number },
+  { waiting, quietUntil, now, ...state }: Parameters<typeof nextStep>[1] & Attention,
 ): Step {
   if (waiting && call.method !== "hello")
     return { kind: "refuse", code: "BUSY", message: "another call is waiting for the person" };
   const step = nextStep(call, state);
   if (step.kind === "refuse") return step;
   const asks = step.kind === "ask" || call.method === "pickFriends" || call.method === "shareCard";
-  if (asks && now < quietUntil)
-    return { kind: "refuse", code: "BUSY", message: "the person just said no; ask again later" };
-  return step;
+  return (asks && mayAsk({ waiting: false, quietUntil, now })) || step;
 }
 
 /**
  * What a host loads and tells the mini app at `hello`: the card's page on
  * the approved origin (`cardPath`), or the launch URL when there is none or
- * it would leave that origin; the scopes granted that the approved manifest
- * still asks for.
+ * it would leave that origin; the scopes granted; and where the API is, for the token `authorize` leads to.
  */
 export function opening({
+  appId,
+  apiUrl,
   launchUrl,
   cardPath,
   language,
   inConversation,
-  requested,
   granted,
 }: {
+  appId: string;
+  apiUrl: string;
   launchUrl: string;
   cardPath: string | undefined;
   language: string;
   inConversation: boolean;
-  requested: string[];
   granted: string[];
 }): { src: string; launch: Launch } {
   const src = (cardPath && cardTarget(launchUrl, cardPath)) || launchUrl;
@@ -198,36 +219,63 @@ export function opening({
       path: url.pathname + url.search,
       language: language.startsWith("ja") ? "ja" : "en",
       inConversation,
-      grantedScopes: granted.filter((scope): scope is Scope => requested.includes(scope)),
+      grantedScopes: granted,
+      clientId: appId,
+      api: { baseUrl: apiUrl, version: API_VERSION },
     },
   };
 }
 
-/** The bridge's answer to a `requestSignIn` the person may make: the server's one-time code, or why not. */
-export type SignInAnswer = { code: string } | { error: ErrorCode; message: string };
+/** What an `authorize` of the bridge comes to. */
+export type Authorization =
+  | { kind: "code"; code: string }
+  /** The person has not allowed these yet: grant them, then authorise again. */
+  | { kind: "ask"; scopes: dev.ScopeInfo[] }
+  | Refusal;
 
 /**
- * Asks the server for a mini app's sign-in code (`StartMiniAppSignIn`) and
- * says what the bridge answers: the code, or the reason in the bridge's
- * words. The code goes nowhere else: the host posts it to the mini app's
- * approved origin only.
+ * Asks the server for a mini app's authorization code (`AuthorizeMiniApp`) and
+ * says what comes next, in the bridge's words. The code goes nowhere else: the
+ * host hands it to the mini app's approved origin only. `asked`: the person was
+ * asked just now, so what is still missing was withdrawn again. `authorize` answers
+ * `undefined` once another account took over (the app's `asAccount`).
  */
-export async function requestSignIn(
-  start: (request: { appId: string; codeChallenge: string }) => Promise<{ code: string }>,
-  appId: string,
-  codeChallenge: string,
-): Promise<SignInAnswer> {
+export async function authorizeMiniApp(
+  authorize: () => Promise<Pick<dev.AuthorizeMiniAppResponse, "code" | "toAllow"> | undefined>,
+  asked: boolean,
+): Promise<Authorization> {
   try {
-    const { code } = await start({ appId, codeChallenge });
-    return { code };
+    const response = await authorize();
+    if (!response)
+      return { kind: "refuse", code: "UNAVAILABLE", message: "another account is signed in" };
+    const { code, toAllow } = response;
+    if (toAllow.length === 0) return { kind: "code", code };
+    if (!asked) return { kind: "ask", scopes: toAllow };
+    return { kind: "refuse", code: "CONSENT_DENIED", message: "the person withdrew it" };
   } catch (error) {
-    switch (errorReason(error)) {
-      case "MINI_APP_SCOPE_NOT_GRANTED":
-        return { error: "CONSENT_DENIED", message: "the person has not granted account" };
-      case "CODE_CHALLENGE_INVALID":
-        return { error: "INVALID_REQUEST", message: "codeChallenge is not an S256 challenge" };
-      default:
-        return { error: "UNAVAILABLE", message: "no sign-in code could be made" };
-    }
+    const reason = errorReason(error);
+    const refusal = reason === undefined ? undefined : AUTHORIZE_REFUSALS[reason];
+    return {
+      kind: "refuse",
+      code: refusal ?? "UNAVAILABLE",
+      message: refusal && error instanceof Error ? error.message : "no code could be made",
+    };
   }
 }
+
+/** The server's reasons a mini app's developer acts on, in the bridge's words. */
+const AUTHORIZE_REFUSALS: Partial<Record<string, ErrorCode>> = {
+  SCOPE_NOT_REQUESTED: "SCOPE_NOT_REQUESTED",
+  SCOPES_REQUIRED: "INVALID_REQUEST",
+  CODE_CHALLENGE_INVALID: "INVALID_REQUEST",
+  RATE_LIMITED: "RATE_LIMITED",
+};
+
+/** How much of a scope the manifest asks for is granted: writing includes reading, which may be all there is so far. */
+export function grantOf(scope: string, granted: string[]): "all" | "read" | undefined {
+  if (granted.includes(scope)) return "all";
+  return granted.includes(scope.replace(/:write$/, ":read")) ? "read" : undefined;
+}
+
+/** Whether a scope is carried by a token to the API, which knows people by Tokuly's own IDs. */
+export const reachesApi = (scope: Pick<dev.ScopeInfo, "domain">) => scope.domain !== "";

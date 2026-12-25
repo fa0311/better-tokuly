@@ -1,13 +1,13 @@
 /**
  * Builds a sample mini app the way a developer outside this repository does:
- * in a folder of its own, with the SDK as `pnpm pack` packs it for npm, not
- * the workspace's source. Used by the tests; nothing is installed or published.
+ * in a folder of its own, with the SDK as `pnpm pack` packs it, not the
+ * workspace's source. Used by the tests; nothing is installed or published.
  */
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, realpath, rm, symlink } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { preview } from "vite";
 
@@ -18,7 +18,7 @@ const APPS = join(SDK, "../../apps");
 export type Sample = "dates" | "five";
 
 export interface Outside {
-  /** The SDK as npm would hand it out. */
+  /** The SDK as it is handed out. */
   sdk: string;
   /** Type-checks and builds a sample against it; its folder, with the site in `dist`. */
   build(sample: Sample, origins: string[]): Promise<string>;
@@ -43,9 +43,11 @@ export async function outside(): Promise<Outside> {
   if (!tarball) throw new Error("pnpm pack made no tarball");
   await run("tar", ["-xzf", join(root, tarball), "-C", sdk, "--strip-components=1"]);
   // What an install would fetch: the SDK's dependencies and the samples' tools.
-  await mkdir(join(modules, "@scure"));
-  for (const name of ["valibot", "@scure/base", "vite", "typescript"])
+  const { dependencies } = JSON.parse(await readFile(join(sdk, "package.json"), "utf8"));
+  for (const name of [...Object.keys(dependencies), "vite", "typescript"]) {
+    await mkdir(dirname(join(modules, name)), { recursive: true });
     await symlink(await realpath(join(SDK, "node_modules", name)), join(modules, name));
+  }
 
   const build = async (sample: Sample, origins: string[]) => {
     const folder = join(root, sample);

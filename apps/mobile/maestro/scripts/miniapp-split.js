@@ -108,7 +108,7 @@ function fifteenYearsAgo() {
 
 // `me` and two friends: `yui`, who sent the card of the sample 割り勘 app into our chat, and
 // `kid`, who is 15 (picked like everybody else). The mini app is
-// approved; nothing is granted to it yet. Where the API refuses a loopback launch URL (CI's
+// approved, and we have a plan (焼肉) for it to write a bill into; nothing is granted to it yet. Where the API refuses a loopback launch URL (CI's
 // stack, like the browser tests there) or no sample runs, the flow is skipped.
 function arrange() {
   if (typeof MINIAPP === "undefined") return false;
@@ -117,6 +117,8 @@ function arrange() {
   const kid = signUp("kid", fifteenYearsAgo());
   befriend(yui, me);
   befriend(kid, me);
+
+  call("tokuly.plans.v1.PlanService/CreatePlan", { title: "焼肉", emoji: "🍖" }, me.token);
 
   const developer = signUp("dev");
   const { app } = call(
@@ -133,7 +135,12 @@ function arrange() {
   try {
     review = call(
       "tokuly.dev.v1.MiniAppService/SetMiniAppManifest",
-      { appId: app.id, name: "割り勘", launchUrl: `${MINIAPP}/`, scopes: ["profile", "friends"] },
+      {
+        appId: app.id,
+        name: "割り勘",
+        launchUrl: `${MINIAPP}/`,
+        scopes: ["profile", "friends", "plans:read", "plans:write"],
+      },
       developer.token,
     ).review;
   } catch (error) {
