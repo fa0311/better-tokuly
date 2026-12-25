@@ -40,20 +40,25 @@ const line = (message: MessageInitShape<typeof live.ChatMessageSchema>) =>
   });
 
 describe("what is told", () => {
-  it("gifts, subscribers and followers, with the words of the inbox", () => {
-    for (const kind of [
-      "live.gift",
-      "video.subscribed",
-      "social.new_follower",
-      "social.follow_request",
-    ])
+  it("subscribers and followers, with the words of the inbox", () => {
+    for (const kind of ["video.subscribed", "social.new_follower", "social.follow_request"])
       expect(received(kind)).toEqual({ about: "n1", title: "New!", body: "A fan" });
   });
 
   it("nothing else of the inbox, nothing silent, nothing read elsewhere", () => {
     expect(received("chat.message")).toBeUndefined();
-    expect(received("live.gift", { silent: true })).toBeUndefined();
-    expect(received("live.gift", { read: true })).toBeUndefined();
+    expect(received("video.subscribed", { silent: true })).toBeUndefined();
+    expect(received("video.subscribed", { read: true })).toBeUndefined();
+  });
+
+  it("a gift once, from its line in the chat: one matter for each stream", () => {
+    const { GIFT } = live.ChatMessageKind;
+    const gift = (id: string, streamId: string) =>
+      line({ id, streamId, kind: GIFT, gift: { giftId: id, coins: 500n } })?.about;
+    expect(gift("m1", "s1")).toBe(gift("m2", "s1"));
+    expect(gift("m1", "s1")).not.toBe(gift("m3", "s2"));
+    // The inbox has it too while the Studio shows another view.
+    expect(received("live.gift")).toBeUndefined();
   });
 
   it("a raid from its line in the chat, and no other line", () => {

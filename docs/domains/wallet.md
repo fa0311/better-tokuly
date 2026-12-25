@@ -149,7 +149,7 @@ and `payout_updated` (approved, rejected, paid or cancelled).
 
 | Kind | Recipient | When |
 |---|---|---|
-| `wallet.received` | recipient of a transfer (actor: the sender) | coins arrived in earnings (gift, stamp sale); collapsed per reason and sender |
+| `wallet.received` | recipient of a transfer (actor: the sender) | coins arrived in earnings (gift, stamp sale); collapsed per reason and sender. A live gift: inbox only, the push is [live's](live.md#notifications) |
 | `wallet.received` | payer | a spend or transfer was refunded |
 | `wallet.received` | user | an admin adjustment added coins or earnings |
 | `wallet.purchase` | buyer | a purchase completed; inbox only when the buyer's own request completed it, inbox + push when a webhook or the expiry check did |

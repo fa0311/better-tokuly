@@ -187,6 +187,11 @@ impl Wallet {
                 };
                 let notice = NotificationRequest::new(user_id, "wallet.received", title, body, "/wallet/earnings")
                     .collapse(collapse);
+                let notice = if ANNOUNCED_BY_THEIR_DOMAIN.contains(&entry.reason.as_str()) {
+                    notice.inbox_only()
+                } else {
+                    notice
+                };
                 match from {
                     Some(from) => notice.actor(from),
                     None => notice,
@@ -256,6 +261,11 @@ impl Wallet {
         Ok(pruned.rows_affected())
     }
 }
+
+/// Transfers whose own domain tells the recipient's devices, and knows when
+/// not to (a streamer who has the dashboard of the stream open): the wallet
+/// only notes in the inbox what arrived.
+const ANNOUNCED_BY_THEIR_DOMAIN: [&str; 1] = ["live.gift"];
 
 /// Coins that reached a user through someone else's action — the cases worth
 /// a notification. Movements the user made themselves (purchases, the daily

@@ -60,6 +60,7 @@ export default {
     switchHint: "Gifts, raids, new subscribers and followers, as notifications of this computer.",
     refused:
       "This computer does not allow notifications from Tokuly Studio. Allow them in the system settings.",
+    gift: "You got a gift!",
     raid: "A raid!",
   },
   account: {

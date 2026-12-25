@@ -313,10 +313,16 @@ User-scoped or widget topic: `chat_restriction_changed` (the restricted user), `
 |---|---|---|---|
 | `live.reminder` | people who asked (`SetReminder`) | inbox + push | When the stream goes on air; no actor; collapsed per stream. |
 | `live.started` | subscribers; friends of the owner for friends-only streams | per the subscriber's notify level (ALL inbox + push, PERSONALIZED inbox, NONE nothing); friends inbox + push | Same collapse key. Only PUBLIC streams and those shared with an audience, to the people in that audience; not to people who got the reminder. |
-| `live.gift` | the streamer | inbox + push | Only while their dashboard is closed; actor the sender; collapsed per stream. |
+| `live.gift` | the streamer | inbox + push | Only while their dashboard is closed, on every device; actor the sender; collapsed per stream. |
 | `live.moderator` | the appointed user | inbox + push | Once per appointment; collapsed per channel. |
 
-The wallet also sends its own `wallet.received` for the transfer.
+The wallet also puts its own `wallet.received` for the transfer in the inbox, without a push.
+
+**The dashboard is open** while the web's or the app's control room or the Studio shows the stream: each reads
+`GetRealtimeStats` again and again (the Studio also behind other windows, for the stream it shows and the one whose chat
+has a window), and the streamer's own player reports watching. It holds for three report intervals after the last of
+them (45 s) and ends with the stream. Nothing else that happens on a stream (a chat line, a viewer who comes, a raid)
+notifies the streamer. The Studio tells of a gift itself, from its line in the chat, while its window is behind others.
 
 Activity entry `live.started`: friends of the owner (the owner alone for close-friends and circle streams) when a PUBLIC
 stream or one shared with an audience goes on air. With `on_map` it carries where the owner was at that moment and, on a

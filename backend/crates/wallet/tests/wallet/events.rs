@@ -80,6 +80,8 @@ async fn a_received_gift_is_pushed_and_announced_once() {
     assert_eq!(notices[0]["body"]["ja"], "ファンさんから +210コイン（ライブギフトを受け取ったよ）");
     assert_eq!(notices[0]["body"]["en"], "+210 coins from ファン (Received a live gift)");
     assert_eq!(notices[0]["data"]["coins"], 210);
+    // In the inbox alone: the live domain tells their devices of a gift, unless they are at the dashboard.
+    assert_eq!((&notices[0]["inbox"], &notices[0]["push"]), (&true.into(), &false.into()));
 
     // The fan's devices see the coins leave; paying is not news to the payer.
     deliver_balance_events(&app, &wallet, &fan).await;
