@@ -55,33 +55,35 @@ export function RemoteFollowRequests({
         if (!account) return null;
         const name = account.address.replace(/^@/, "");
         return (
-          <RemoteAccountRow
-            key={id}
-            testID={`remote-follow-request-${name}`}
-            account={account}
-            suspended={false}
-          >
-            <View className="flex-row gap-1.5">
-              <Button
-                size="sm"
-                testID={`remote-follow-approve-${name}`}
-                icon={<Check size={16} color={colors["on-brand"]} />}
-                disabled={respond.isPending}
-                onPress={() => respond.mutate({ requestId: id, approve: true })}
-              >
-                {t("requests.approve")}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                testID={`remote-follow-decline-${name}`}
-                disabled={respond.isPending}
-                onPress={() => respond.mutate({ requestId: id, approve: false })}
-              >
-                {t("requests.decline")}
-              </Button>
-            </View>
-          </RemoteAccountRow>
+          // On the same ground as the requests of people here, above.
+          <View key={id} className="border-b border-line bg-surface">
+            <RemoteAccountRow
+              testID={`remote-follow-request-${name}`}
+              account={account}
+              suspended={false}
+            >
+              <View className="flex-row gap-1.5">
+                <Button
+                  size="sm"
+                  testID={`remote-follow-approve-${name}`}
+                  icon={<Check size={16} color={colors["on-brand"]} />}
+                  disabled={respond.isPending}
+                  onPress={() => respond.mutate({ requestId: id, approve: true })}
+                >
+                  {t("requests.approve")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  testID={`remote-follow-decline-${name}`}
+                  disabled={respond.isPending}
+                  onPress={() => respond.mutate({ requestId: id, approve: false })}
+                >
+                  {t("requests.decline")}
+                </Button>
+              </View>
+            </RemoteAccountRow>
+          </View>
         );
       })}
       <LoadMore query={query} button />
