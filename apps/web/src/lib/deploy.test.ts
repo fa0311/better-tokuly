@@ -83,10 +83,14 @@ describe("a page the server refuses for its version", () => {
 
 describe("a page held by the person", () => {
   it("is held by what the page would otherwise act over", async () => {
-    const { pageHeld } = await import("./page-held");
+    const { holdPage, pageHeld, personBusy } = await import("./page-held");
     expect(pageHeld()).toBe(false);
+    // An upload holds the page, not what comes up beside it.
+    const uploaded = holdPage();
+    expect([pageHeld(), personBusy()]).toEqual([true, false]);
+    uploaded();
     const done = (await import("@tokuly/core/attention")).holdAttention();
-    expect(pageHeld()).toBe(true);
+    expect([pageHeld(), personBusy()]).toEqual([true, true]);
     done();
     expect(pageHeld()).toBe(false);
   });

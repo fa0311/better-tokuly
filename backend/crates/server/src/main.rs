@@ -23,6 +23,10 @@
 //! Settings come from the command line, the `TOKULY_*` environment, the
 //! `tokuly.toml` named by `TOKULY_CONFIG` and the staff console, in that
 //! order (see `settings.rs`); `tokuly config example` prints every one.
+// Apple's linker says so of the debug binary's size (`__eh_frame section too large`): looking up a
+// frame while a panic unwinds is slower, nothing else. rust-lang/rust#159105 is to quiet it for everyone.
+#![cfg_attr(all(target_os = "macos", debug_assertions), allow(linker_messages))]
+
 use std::{ffi::OsString, time::Duration};
 
 use clap::{Parser, Subcommand};

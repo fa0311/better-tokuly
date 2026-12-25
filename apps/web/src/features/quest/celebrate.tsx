@@ -1,11 +1,12 @@
 import type { quest } from "@tokuly/api";
 import { enqueue, type Loudness, loudness } from "@tokuly/core/quest";
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { create } from "zustand";
 import { onDemand } from "#/components/on-demand";
 import { celebrate as rainGlyphs } from "#/features/footprints";
 import { dopamineFactor } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
+import { personBusy } from "#/lib/page-held";
 
 /**
  * How lively a celebration may be right now: the ドパガキ度 factor, and 0
@@ -72,15 +73,33 @@ const RevealCard = onDemand(() => import("./reveal-card").then((module) => modul
 
 /** How long a reveal stays unless it is tapped away. */
 const SHOW_MS = { card: 4200, full: 5200 } as const;
+/** How often a reveal that waits for the person looks whether they are done. */
+const LOOK_AGAIN_MS = 500;
 
 /**
  * Where reveals are drawn. The layer never takes input away from the page
  * under it: only the card's two buttons can be tapped (open what it is
- * about, close) and it leaves on its own.
+ * about, close) and it leaves on its own. It would cover what is under it all
+ * the same: it does not come up while the person writes or has something open.
  */
 export function RevealLayer() {
-  const current = useReveals((state) => state.queue[0]);
+  const next = useReveals((state) => state.queue[0]);
   const waiting = useReveals((state) => Math.max(0, state.queue.length - 1));
+
+  const nextId = next?.id;
+  const [up, setUp] = useState<number>();
+  useEffect(() => {
+    if (nextId === undefined) return;
+    const look = () => {
+      if (personBusy()) return;
+      clearInterval(timer);
+      setUp(nextId);
+    };
+    const timer = setInterval(look, LOOK_AGAIN_MS);
+    look();
+    return () => clearInterval(timer);
+  }, [nextId]);
+  const current = next && up === next.id ? next : undefined;
 
   const id = current?.id;
   const loud = current?.loud;

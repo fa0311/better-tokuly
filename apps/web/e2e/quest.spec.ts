@@ -509,6 +509,28 @@ test("a streak starts when two friends write to each other, and the friend is on
     .toBe(false);
 });
 
+test("a badge's card waits while the person writes", async ({ page, request, me }) => {
+  test.slow();
+  const awarded = await pushes(page, "event_winner");
+  await page.goto("/studio/channels/new");
+  const name = page.getByLabel("チャンネル名");
+  await name.fill("書いているとちゅう");
+  await live(page);
+  await rpc(
+    request,
+    `${QUEST}.QuestAdminService/AwardBadge`,
+    { userId: me.userId, badgeKey: "event_winner", reason: "e2e: while writing" },
+    await adminAccount(request),
+  );
+  await expect.poll(awarded, { timeout: SETTLE }).toBeGreaterThan(0);
+  const reveal = page.getByTestId("quest-reveal");
+  // Long enough for the card to have come up; looked at once, as it would also leave by itself.
+  await page.waitForTimeout(1_500);
+  expect(await reveal.count()).toBe(0);
+  await name.fill("");
+  await expect(reveal).toContainText("イベント入賞", { timeout: SETTLE });
+});
+
 test("with reduced motion a badge is a toast, not a reveal", async ({ page, request, me }) => {
   test.slow();
   await page.emulateMedia({ reducedMotion: "reduce" });

@@ -9,6 +9,7 @@ import {
   befriend,
   createAccount,
   expect,
+  pressInToast,
   rpc,
   signInAs,
 } from "./support";
@@ -299,8 +300,10 @@ test("an upload that was left is a draft, and is published from the studio", asy
     .or(page.getByRole("button", { name: "もどる" }))
     .first()
     .click();
-  await expect(page.getByText("スタジオに下書きで入れておいたよ")).toBeVisible();
-  await page.getByRole("button", { name: "見る", exact: true }).click();
+  // The message's own button: the card of a badge that comes up beside it has one of the same name.
+  const left = page.getByRole("listitem").filter({ hasText: "スタジオに下書きで入れておいたよ" });
+  await expect(left).toBeVisible();
+  await pressInToast(left.getByRole("button", { name: "見る", exact: true }));
   await expect(page).toHaveURL(/\/studio\/videos\//);
   await expect(page.getByLabel("タイトル")).toHaveValue(title);
   await expect(page.getByTestId("video-status")).toContainText("下書き");

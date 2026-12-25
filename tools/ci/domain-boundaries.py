@@ -31,8 +31,12 @@ tools/ci/domain-boundaries-test.py tests it on made-up crates.
 
 import re
 import sys
-import tomllib
 from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    sys.exit(f"{Path(__file__).name} needs Python 3.11 or later (tomllib); {sys.executable} is {sys.version.split()[0]}")
 
 BACKEND = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / "backend").resolve()
 ALWAYS = {"core", "proto", "api-version", "identity"}

@@ -295,7 +295,8 @@ nobody can see is not worth work.
   off the viewer's map closes at once ([`geo.md`](../domains/geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).
 - **A list keeps its order and its place** across a reread.
 - **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
-  the next video waits (`@tokuly/core/attention`; a composer says so with `useAttention`).
+  the next video waits (`@tokuly/core/attention`; a composer says so with `useAttention`), and so does the card of a
+  new badge or level, which comes up once they are done (`personBusy` of the web's `lib/page-held.ts`).
 - **Looked at, on both clients**: a changed screen is photographed before and after with the gallery
   ([`testing.md`](testing.md#screenshot-gallery)), loading, empty, loaded and failed; on the web `screens --still`
   measures what moved while it loaded.

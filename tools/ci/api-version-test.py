@@ -46,8 +46,10 @@ class ApiVersion(unittest.TestCase):
         self.commit()
 
     def git(self, *arguments):
+        # Not the settings of whoever runs this, who may sign commits with a key only they can unlock.
+        own = {"GIT_CONFIG_GLOBAL": os.devnull}
         named = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
-        subprocess.run(["git", *arguments], cwd=self.folder, check=True, env=os.environ | named)
+        subprocess.run(["git", *arguments], cwd=self.folder, check=True, env=os.environ | own | named)
 
     def write(self, path, text):
         file = self.folder / path
