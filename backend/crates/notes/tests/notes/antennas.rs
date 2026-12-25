@@ -467,3 +467,38 @@ async fn deleting_a_list_or_an_account_takes_its_antennas_along() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+/// The author's account is locked or suspended after it was read whom a new note reaches, before the note is put into
+/// their antennas.
+#[tokio::test]
+async fn a_lock_or_suspension_right_before_a_note_is_collected_is_heeded() {
+    let ctx = start().await;
+    for (suspension, expected) in [(false, 1), (true, 0)] {
+        let (author, follower, stranger) =
+            (ctx.member("author").await, ctx.member("follower").await, ctx.member("stranger").await);
+        ctx.follow(&follower, &author).await;
+        let word = unique("kw");
+        let near = create(&ctx, &follower, input("near", &[&[&word]])).await;
+        let far = create(&ctx, &stranger, input("far", &[&[&word]])).await;
+        let note = ctx.post(&author, &word).await;
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        tokuly_social::lock_copies::hold(&mut held, "notes", author.id, tokuly_social::lock_copies::Hold::Pass)
+            .await
+            .unwrap();
+        let changes = async {
+            match suspension {
+                true => ctx.app.set_suspended(&author, true).await,
+                false => ctx.set_locked(&author, true).await,
+            }
+        };
+        assert_eq!(ctx.app.once_it_waits(held, matched(&ctx, &note), changes).await, expected);
+        for (antenna, collects) in [(&near, expected), (&far, 0)] {
+            let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM antenna_notes WHERE antenna_id = $1")
+                .bind(id(&antenna.id))
+                .fetch_one(&ctx.app.core.db)
+                .await
+                .unwrap();
+            assert_eq!(rows, collects as i64);
+        }
+    }
+}

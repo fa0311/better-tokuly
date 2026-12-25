@@ -16,10 +16,10 @@ import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { LoadFailed, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
-import { mediaUrl } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { StoryCover } from "./cover";
 import { useArchivedStories, useStoryCalendar } from "./data";
 
 const COLUMNS = 2;
@@ -247,7 +247,6 @@ export function StoryArchiveScreen() {
 function ArchivedStory({ story, onPress }: { story: notes.Story; onPress(): void }) {
   const { t, i18n } = useTranslation("stories");
   const { colors } = useTheme();
-  const cover = mediaUrl(storyCover(story)?.url);
   const day = formatDate(new Date(toMillis(story.createdAt)), i18n.language, {
     month: "short",
     day: "numeric",
@@ -261,13 +260,7 @@ function ArchivedStory({ story, onPress }: { story: notes.Story; onPress(): void
       className="aspect-[3/4] flex-1 overflow-hidden rounded-card bg-surface-3 active:opacity-80"
       style={sticker(colors, "sm")}
     >
-      {cover ? (
-        <Image
-          source={cover}
-          contentFit="cover"
-          style={{ position: "absolute", width: "100%", height: "100%" }}
-        />
-      ) : null}
+      <StoryCover image={storyCover(story)} width={240} />
       <View className="flex-row flex-wrap gap-1 p-2">
         {!story.expired && <Mark tone="bg-lime">{t("archive.live")}</Mark>}
         {story.highlighted && (

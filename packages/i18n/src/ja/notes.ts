@@ -111,6 +111,7 @@ export default {
       external: "ほかのアプリ",
       note: "ノートに書いた",
       community: "コミュニティに投稿",
+      story: "記憶にのせた",
       other: "そのほか",
     },
   },

@@ -131,6 +131,8 @@ of the card and for whoever reads the line (`tokuly_core::link_names`, answered 
 - **Where**: the inbox and its live events, pushes that show the text (in each device's language), search titles and
   excerpts, the feed's entries, and the titles in `ResolveLinks`, comments in context, bookmarks and reactions. A
   link inside the title of a named thing is only 🔗 リンク.
+- **To take the address of a thing as input** (a story's item): `core.link_names.of(viewer, urls)` says whether each is
+  a thing, and whether the caller may see it; what it is called is not kept.
 - **To show a text in a new place**: `core.link_names.read(public_url, viewer, texts)` once for the whole response,
   then `in_line(text, language)`. Where one message goes to many readers (a reply's quote in a community), it keeps
   the address and the clients name it.

@@ -1,4 +1,4 @@
-//! The hourly job for locks whose event was missed. A module of its own: the
+//! The hourly job for locks and suspensions whose event was missed. A module of its own: the
 //! job looks at every account of the database.
 use crate::common;
 
@@ -63,4 +63,24 @@ async fn the_hourly_job_applies_a_lock_whose_event_was_missed() {
     ctx.set_locked(&alice, false).await;
     assert_eq!(tokuly_video::locks::sync_owners(&ctx.app.core).await.unwrap(), 1);
     assert!(search_docs(&ctx, &video).await.last().unwrap().is_some(), "back in search");
+}
+
+/// The same for a suspension and its end: an account is found by a channel without videos too.
+#[tokio::test]
+async fn the_hourly_job_applies_a_suspension_whose_event_was_missed() {
+    let ctx = start().await;
+    let (owner, bare) = (ctx.app.user("owner").await, ctx.app.user("bare").await);
+    let channel = ctx.channel(&owner, "ch").await;
+    let video = card(&ctx.public_video(&owner, &channel, "公開").await).id.clone();
+    let empty = ctx.channel(&bare, "から").await;
+    for suspended in [true, false] {
+        for user in [&owner, &bare] {
+            ctx.app.set_suspended(user, suspended).await;
+        }
+        ctx.video.sync_owner_suspensions().await.unwrap();
+        for document in [&video, &channel.summary.id, &empty.summary.id] {
+            assert_eq!(search_docs(&ctx, document).await.pop().unwrap().is_none(), suspended);
+        }
+        assert_eq!(ctx.video.sync_owner_suspensions().await.unwrap(), 0, "everything is in line");
+    }
 }

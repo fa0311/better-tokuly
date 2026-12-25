@@ -2006,7 +2006,7 @@ message ShowRenotesFromResponse {}
 
 // ───────────────────────────── Stories ─────────────────────────────
 
-// Stories (記憶): a title plus 1–10 photos or videos, shown to the owner's
+// Stories (記憶): a title plus 1–10 photos, videos or things, shown to the owner's
 // friends for 24 hours and then kept in the owner's archive.
 //
 // Who may see a story:
@@ -2021,8 +2021,10 @@ service StoryService {
   // Posts a story.
   // Errors: TITLE_TOO_LONG, CAPTION_TOO_LONG, ATTACHMENT_UNSUPPORTED (not an
   // image or a video), ASSET_NOT_FOUND, ASSET_WRONG_PURPOSE, ASSET_NOT_READY,
-  // ASSET_FAILED, AUDIENCE_EMPTY, AUDIENCE_TOO_LARGE, AUDIENCE_NOT_FRIENDS,
-  // REQUEST_IN_PROGRESS.
+  // ASSET_FAILED, STORY_LINK_UNSUPPORTED (`thing_url` is not the page of a
+  // thing of this instance), STORY_THING_NOT_FOUND (it is, but the caller may
+  // not see it or it is not there), AUDIENCE_EMPTY, AUDIENCE_TOO_LARGE,
+  // AUDIENCE_NOT_FRIENDS, REQUEST_IN_PROGRESS.
   rpc CreateStory(CreateStoryRequest) returns (CreateStoryResponse);
   // Deletes one of the caller's stories, live or archived, from everywhere
   // (highlights included).
@@ -2105,7 +2107,7 @@ message Story {
   tokuly.common.v1.UserSummary owner = 2;
   // At most 140 characters; may be empty.
   string title = 3;
-  // 1–10 photos or videos, in playing order.
+  // 1–10 photos, videos or things, in playing order.
   repeated StoryItem items = 4;
   StoryAudience audience = 5;
   google.protobuf.Timestamp created_at = 6;
@@ -2132,9 +2134,15 @@ message Story {
   bool adults_only = 15;
 }
 
-// One photo or video of a story.
+// One photo, video or thing of a story.
 message StoryItem {
-  tokuly.media.v1.Attachment media = 1;
+  oneof content {
+    tokuly.media.v1.Attachment media = 1;
+    // The address of a thing of this instance (a note, a video, a place).
+    // Nothing else of it is here: each viewer reads its card with
+    // `EngagementService.ResolveLinks`, as they may see it.
+    string thing_url = 3;
+  }
   // At most 200 characters; may be empty.
   string caption = 2;
 }
@@ -2181,8 +2189,14 @@ message Highlight {
 }
 
 message StoryItemInput {
-  // An upload made for stories (purpose STORY): an image or a video.
-  string asset_id = 1;
+  // One of them is required (STORY_EMPTY).
+  oneof content {
+    // An upload made for stories (purpose STORY): an image or a video.
+    string asset_id = 1;
+    // The address of a thing of this instance that the caller may see, as
+    // `EngagementService.ResolveLinks` knows it.
+    string thing_url = 3;
+  }
   string caption = 2;
 }
 

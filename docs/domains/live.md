@@ -147,7 +147,9 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
 - **Not touched by it**: the path of the stream itself. WebRTC, rewinding, clips and the archive have the quality the encoder
   sent; the archive gets its renditions as any video does.
 - **The web player** chooses by the connection and by its own size, and has the choice in the menu of the gear. When the
-  quality the viewer chose fails, the picture goes on in another and the player asks for the chosen one again. A
+  quality the viewer chose fails, the picture goes on in another and the player asks for the chosen one again,
+  at longer and longer intervals up to half a minute. When the playlist or the pictures of the one its size asks for
+  fail, the next larger one plays, and the smaller is asked for again after half a minute (`loadable-cap.ts`). A
   WebRTC viewer whose picture keeps standing still is moved to HLS; one who saves data or is on mobile data starts
   there. The apps hand the playlist to the player of the system, which chooses by itself.
 
@@ -282,13 +284,13 @@ what it names is gone:
   messages, votes, reminders, moderator seats, restrictions, overlays and banned words removed; gifts stay as
   bookkeeping with the user's ID nulled, once those an earlier release left unfinished are settled or dropped.
 - `identity.user.banned` / `.unbanned` — only a signal to look: `live_streams.suspended` follows whether the account is
-  banned now. A stream on air ends; streams leave or return to search.
+  banned now. Streams, and the clips cut from the account's channels, leave or return to search; a stream on air ends.
 - `social.user.blocked` — moderator appointments and reminders between the two are removed and the blocked person's
   media sessions on the blocker's restricted streams are cut. `social.friend.removed` — each's sessions on the other's
   friends-only streams are cut.
 - `social.follow.settings_changed` — re-reads whether the account is locked and copies it onto its streams (search,
   one `live.stream.visibility_changed` per open stream; for a lock, topics re-checked and sessions of viewers who lost
-  access cut). `social.follow.removed`, `social.circle.members_changed`, `social.circle.deleted` — the followee's
+  access cut) and onto the clips cut from its channels, whoever cut them ([locks](#locks)). `social.follow.removed`, `social.circle.members_changed`, `social.circle.deleted` — the followee's
   restricted streams on air: cached answers dropped, subscriptions re-checked, sessions cut.
 
 ## Realtime
@@ -326,8 +328,31 @@ Activity entry `live.started`: friends of the owner (the owner alone for close-f
 stream or one shared with an audience goes on air. With `on_map` it carries where the owner was at that moment and, on a
 trip, the way since then until the stream ends ([`Where`](geo.md#where-things-happened)).
 
-Search documents: `live` (PUBLIC, upcoming or on air, not suspended, owner not locked) and `clip` (READY and its source
-is public).
+Search documents: `live` (PUBLIC, upcoming or on air, not suspended, owner not locked) and `clip` (READY, its source
+public, the source's owner neither locked nor suspended).
+
+## Locks
+
+Who a stream or clip reaches follows its owner's account: whether it is locked, whether it is suspended. Both are copied
+onto the rows (`live_streams` and `live_clips`: `owner_locked`, `suspended`), and what is written or told by them (the
+rows, the search documents, who a clip's media is shown to, the announcement of a stream) is decided with the account
+held (`streams::hold_owner`, [`tokuly_social::lock_copies`](../../backend/crates/social/src/lock_copies.rs)). A pass over
+the account (`Live::sync_owner_lock`, `Live::sync_owner_suspension`) holds it alone. So a write is either there for the
+pass to find, or reads the account as it is after the change.
+
+A transaction takes its locks in this order, several of one kind by ID, so that no two wait for each other:
+
+1. the owner of the stream, or of the clip's source (`live:author:<id>`);
+2. the channel, while a stream is created on it (`live:streams:<id>`);
+3. streams;
+4. clips;
+5. a gift, the wallet's rows, the stream's counters ([gifts](#gifts-and-money));
+6. uploads, by asset ID.
+
+The other domains begin the same way, each holding the owner under a name of its own: [video](video.md) goes on to its
+rows and uploads (`crates/video/src/locks.rs`), shorts to the short and then its hashtags and counts. The archive writes a
+video while it has its stream: it holds the owner in the video domain after the stream, and nothing that holds an owner
+there waits for a stream.
 
 ## Background work
 
@@ -348,8 +373,9 @@ is public).
   over-long streams, samples viewers. A lock in Valkey (10 seconds at most) keeps a worker that was taken for dead, and
   wakes up, from applying what it saw beside the one that took over.
 - Job `live.polls` (every second) — closes polls whose time is up and pushes held-back vote counts.
-- Job `live.owner_locks` (hourly) — finds accounts whose streams say something else of their lock than the account (a
-  missed event, a pass that broke off) and applies it.
+- Job `live.owner_locks` (hourly) — finds accounts whose streams or clips say something else of their lock or suspension
+  than the account (a missed event, a pass that broke off) and applies it. One account's failure keeps no other from its
+  turn; the job fails at its end.
 - Job `live.sweep` (every five minutes) — recordings nobody needs (one a waiting clip is cut from is kept), trims the
   recording of an unarchived stream on air to the DVR window, requeues stuck archives, fails stuck clips, erases deleted
   streams past retention, finishes the gifts an earlier release left unfinished.

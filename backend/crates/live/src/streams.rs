@@ -21,7 +21,7 @@ use tokuly_proto::{
 };
 use tokuly_social::{
     graph::{self, ContentAudience},
-    lock_copies::{self, Hold},
+    lock_copies::{self, Hold, Standing},
 };
 use tokuly_video::{
     channels::{self, ChannelRow},
@@ -339,13 +339,18 @@ pub async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Str
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
+    find_many_in(&mut *core.db.acquire().await?, ids).await
+}
+
+/// [`find_many`] on the caller's transaction, locking nothing.
+pub(crate) async fn find_many_in(conn: &mut sqlx::PgConnection, ids: &[Uuid]) -> AppResult<HashMap<Uuid, StreamRow>> {
     let rows: Vec<StreamRow> = sqlx::query_as(concat!(
         "SELECT ",
         stream_columns!(),
         " FROM live_streams s WHERE s.id = ANY($1) AND s.deleted_at IS NULL"
     ))
     .bind(ids)
-    .fetch_all(&core.db)
+    .fetch_all(conn)
     .await?;
     Ok(rows.into_iter().map(|row| (row.id, row)).collect())
 }
@@ -581,11 +586,11 @@ async fn resolve_thumbnail(core: &Core, owner_id: Uuid, asset_id: Option<Uuid>) 
     }
 }
 
-/// Holds `owner_id` for the rest of `tx` and says whether their account is
-/// locked ([`lock_copies::hold`]): the first lock of a transaction that writes
-/// `owner_locked`.
-pub(crate) async fn hold_owner(tx: &mut Tx<'_>, owner_id: Uuid, how: Hold) -> AppResult<bool> {
-    lock_copies::hold(tx, "live", owner_id, how).await
+/// Holds `owner_id` for the rest of `tx` and says how their account is now
+/// ([`lock_copies::hold_account`]): the first lock of a transaction that writes
+/// something whose audience follows it, on a stream or a clip.
+pub(crate) async fn hold_owner(tx: &mut Tx<'_>, owner_id: Uuid, how: Hold) -> AppResult<Standing> {
+    lock_copies::hold_account(tx, "live", owner_id, how).await
 }
 
 /// Creates an UPCOMING stream on `channel` (which must be the caller's).
@@ -608,7 +613,7 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     let art = thumbnail.as_ref().map(|t| t.asset_id);
     let shown = assets::admit(core, art.as_slice(), assets::Audience::with_visibility(visibility)).await?;
     let mut tx = core.db.begin().await?;
-    let owner_locked = hold_owner(&mut tx, channel.owner_id, Hold::Row).await?;
+    let owner = hold_owner(&mut tx, channel.owner_id, Hold::Row).await?;
     // Serializes creations on one channel, so the limit holds.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("live:streams:{}", channel.id.simple()))
@@ -653,9 +658,9 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     .bind(chat_json(&chat)?)
     .bind(&sealed)
     .bind(&hash)
-    .bind(channel.suspended)
+    .bind(owner.suspended)
     .bind(circle_id)
-    .bind(owner_locked)
+    .bind(owner.locked)
     .bind(edit.on_map)
     .bind(edit.adults_only.unwrap_or(false))
     .execute(&mut *tx)
@@ -874,7 +879,7 @@ pub async fn delete_in(
     let orphans: Vec<crate::clips::ClipRow> = sqlx::query_as(concat!(
         "SELECT ",
         crate::clips::clip_columns!(),
-        " FROM live_clips c WHERE c.stream_id = $1 AND c.video_id IS NULL FOR UPDATE"
+        " FROM live_clips c WHERE c.stream_id = $1 AND c.video_id IS NULL ORDER BY c.id FOR UPDATE"
     ))
     .bind(stream.id)
     .fetch_all(&mut **tx)

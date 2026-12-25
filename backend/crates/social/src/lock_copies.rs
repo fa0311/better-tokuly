@@ -16,14 +16,21 @@
 //! - a row, its document and its event change in one transaction, so a row
 //!   whose copy disagrees with the account is exactly one that a missed event
 //!   or a broken-off pass left behind. An hourly job of the domain finds the
-//!   owners of such rows ([`owners_behind`]) and runs the pass for them.
+//!   owners of such rows ([`owners_behind`]) and runs the pass for each of them,
+//!   whether or not another's fails ([`bring_in_line`]).
+//!
+//! A suspension is copied the same way (`suspended`), under the same hold:
+//! [`hold_account`] answers both, and [`owners_suspended_behind`] finds whom it
+//! missed. Whoever tells people about something holds the owner the same way
+//! ([`Hold::Row`]) and reads both under it: told before the pass of a lock, the
+//! event of the pass takes it back; told after a pass, nobody outside the audience is.
 //!
 //! The notes domain takes the lock with a suspension in the same pass, and
 //! keeps per author what it applied (`note_authors`): it shares [`hold`] and
 //! finds who is behind by that.
 use std::collections::HashSet;
 
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 
 use crate::audience::{is_locked_in, locked_among};
@@ -50,6 +57,68 @@ pub async fn hold(tx: &mut Transaction<'_, Postgres>, domain: &str, owner: Uuid,
     sqlx::query(sql).bind(format!("{domain}:author:{owner}")).execute(&mut **tx).await?;
     // A statement of its own: it must see what was committed while it waited.
     is_locked_in(tx, owner).await
+}
+
+/// What decides besides its own audience whom something of an account reaches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Standing {
+    pub locked: bool,
+    pub suspended: bool,
+}
+
+/// [`hold`] for whoever needs to know of a suspension too.
+pub async fn hold_account(
+    tx: &mut Transaction<'_, Postgres>,
+    domain: &str,
+    owner: Uuid,
+    how: Hold,
+) -> AppResult<Standing> {
+    let locked = hold(tx, domain, owner, how).await?;
+    Ok(Standing { locked, suspended: is_suspended_in(tx, owner).await? })
+}
+
+/// Whether `owner`'s account is suspended, read on the caller's transaction,
+/// which holds them.
+pub async fn is_suspended_in(conn: &mut PgConnection, owner: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar("SELECT COALESCE((SELECT banned_at IS NOT NULL FROM users WHERE id = $1), false)")
+        .bind(owner)
+        .fetch_one(conn)
+        .await?)
+}
+
+/// Runs `pass` for each of `owners` once, and says how many there were. One that
+/// fails keeps no other from its turn: it is logged, and the first failure is
+/// returned at the end, so that the job fails and is seen.
+pub async fn bring_in_line<P, T>(mut owners: Vec<Uuid>, mut pass: impl FnMut(Uuid) -> P) -> AppResult<usize>
+where
+    P: Future<Output = AppResult<T>>,
+{
+    owners.sort_unstable();
+    owners.dedup();
+    let mut failures = 0;
+    let mut failed = Ok(());
+    for owner in &owners {
+        if let Err(e) = pass(*owner).await {
+            tracing::error!(%owner, error = %e, "an account could not be brought in line with its lock or suspension");
+            failures += 1;
+            failed = failed.and(Err(e));
+        }
+    }
+    if failures > 0 {
+        tracing::error!(failures, accounts = owners.len(), "accounts are not in line with their lock or suspension");
+    }
+    failed.map(|()| owners.len())
+}
+
+/// The owners in `rows` whose copy of a suspension says something else than
+/// their account. `rows` is a table of the calling domain with `owner_id` and
+/// `suspended`.
+pub async fn owners_suspended_behind(core: &Core, rows: &'static str) -> AppResult<Vec<Uuid>> {
+    let sql = format!(
+        "SELECT DISTINCT r.owner_id FROM {rows} r JOIN users u ON u.id = r.owner_id
+         WHERE r.suspended <> (u.banned_at IS NOT NULL) ORDER BY r.owner_id"
+    );
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_all(&core.db).await?)
 }
 
 /// The owners in `rows` for whom a copy says something else than their account.

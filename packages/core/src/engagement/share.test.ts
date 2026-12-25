@@ -8,7 +8,7 @@ describe("shareSurfaces", () => {
   });
 
   it("keeps a plan among people and a story to chat and the link", () => {
-    expect(shareSurfaces("plan")).toEqual(["chat", "copy", "system"]);
+    expect(shareSurfaces("plan")).toEqual(["chat", "story", "copy", "system"]);
     expect(shareSurfaces("story")).toEqual(["chat", "copy"]);
   });
 
@@ -21,6 +21,7 @@ describe("shareSurfaces", () => {
     expect(shareSurfaces("video", (surface) => surface !== "system")).toEqual([
       "chat",
       "note",
+      "story",
       "thread",
       "copy",
       "embed",

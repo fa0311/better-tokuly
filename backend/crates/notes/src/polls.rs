@@ -288,15 +288,13 @@ impl Notes {
             else {
                 continue;
             };
-            // Who is told: voters who may still see the note (worked out
-            // before the transaction opens), and the author.
+            // Who is told: voters who may still see the note, and the author.
             let voters: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM note_poll_votes WHERE note_id = $1")
                 .bind(poll.note_id)
                 .fetch_all(&core.db)
                 .await?;
-            let readers = self.still_reaching(&note, &voters).await?;
             let author = tokuly_identity::summary(core, note.author_id).await.ok();
-            let mut tx = core.db.begin().await?;
+            let (mut tx, readers) = self.begin_telling(&note, &voters).await?;
             let marked =
                 sqlx::query("UPDATE note_polls SET closed_at = now() WHERE note_id = $1 AND closed_at IS NULL")
                     .bind(poll.note_id)

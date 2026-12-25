@@ -223,11 +223,16 @@ impl SubjectResolver for StorySubjects {
 
     /// A story someone watched stays reportable by them after its day is
     /// over, after a block, or after they were taken off its audience.
+    /// Titled with all its words and the addresses of its things, which the
+    /// moderators open as they may.
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        if let Some(info) = self.resolve(id, viewer).await? {
-            return Ok(Some(info));
+        let in_words = |story: &StoryRow| SubjectInfo { title: story.in_words(), ..story_info(story) };
+        let Ok(story_id) = Uuid::parse_str(id) else { return Ok(None) };
+        let loaded = Viewer::load(&self.0.core, viewer).await?;
+        if let Some(story) = self.0.find_story(&loaded, story_id).await? {
+            return Ok(Some(in_words(&story)));
         }
-        let (Ok(story_id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
+        let Some(viewer) = viewer else { return Ok(None) };
         let sql = format!(
             "SELECT {STORY_COLUMNS} FROM stories s WHERE s.id = $1 AND s.owner_id <> $2
                AND EXISTS (SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = $2)"
@@ -237,7 +242,7 @@ impl SubjectResolver for StorySubjects {
             .bind(viewer)
             .fetch_optional(&self.0.core.db)
             .await?;
-        Ok(story.as_ref().map(story_info))
+        Ok(story.as_ref().map(in_words))
     }
 }
 

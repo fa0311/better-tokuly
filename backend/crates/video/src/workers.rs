@@ -22,7 +22,10 @@ use tokuly_core::{
 };
 use tokuly_media::events::{AssetEvent, AssetRef};
 use tokuly_proto::common::SubjectType;
-use tokuly_social::{graph, lock_copies::Hold};
+use tokuly_social::{
+    graph,
+    lock_copies::{self, Hold},
+};
 
 use crate::{
     Video, access,
@@ -65,7 +68,8 @@ impl Kind for Trending {
     const KIND: JobKind = JobKind::worker("video.trending");
 }
 
-/// Finds the accounts whose lock did not reach all of their videos and playlists ([`locks::sync_owners`]), every hour.
+/// Finds the accounts whose lock or suspension did not reach all of their channels, videos and playlists
+/// ([`locks::sync_owners`], [`Video::sync_owner_suspensions`]), every hour.
 struct OwnerLocks;
 
 impl Kind for OwnerLocks {
@@ -131,9 +135,16 @@ impl Video {
         self.core.jobs.every(OwnerLocks, Schedule::HourlyAt(46), move || {
             let video = video.clone();
             async move {
-                match locks::sync_owners(&video.core).await? {
+                // Each whether or not the other works.
+                let locks = locks::sync_owners(&video.core).await;
+                let suspensions = video.sync_owner_suspensions().await;
+                match locks? {
                     0 => {}
                     accounts => tracing::info!(accounts, "videos brought in line with their owners' lock"),
+                }
+                match suspensions? {
+                    0 => {}
+                    accounts => tracing::info!(accounts, "videos brought in line with their owners' suspension"),
                 }
                 Ok(())
             }
@@ -215,8 +226,7 @@ impl Video {
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetEvent>()?.asset_id).await,
             ASSET_PUT_AWAY => subtitles::follow_file(&self.core, event.data::<AssetRef>()?.asset_id).await,
             USER_DELETED => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,
-            USER_BANNED => self.on_user_suspended(event.data::<UserRef>()?.user_id, true).await,
-            USER_UNBANNED => self.on_user_suspended(event.data::<UserRef>()?.user_id, false).await,
+            USER_BANNED | USER_UNBANNED => self.sync_owner_suspension(event.data::<UserRef>()?.user_id).await,
             USER_BLOCKED => {
                 let blocked: UserBlocked = event.data()?;
                 self.on_user_blocked(blocked.user_id, blocked.blocked_id).await
@@ -398,10 +408,13 @@ impl Video {
 
     /// An account was suspended or reinstated: its channels and everything
     /// on them disappear from (or return to) everyone else's view and search.
-    async fn on_user_suspended(&self, user_id: Uuid, suspended: bool) -> AppResult<()> {
+    /// The two events can come late or in the wrong order: what counts is
+    /// whether the account is suspended now. Idempotent.
+    pub async fn sync_owner_suspension(&self, user_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         // Alone, and in the order of every path (`crate::locks`).
         locks::hold_owner(&mut tx, user_id, Hold::Pass).await?;
+        let suspended = lock_copies::is_suspended_in(&mut tx, user_id).await?;
         for rows in ["videos", "channels"] {
             let sql = format!("SELECT 1 FROM {rows} WHERE owner_id = $1 ORDER BY id FOR NO KEY UPDATE");
             sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user_id).execute(&mut *tx).await?;
@@ -454,6 +467,14 @@ impl Video {
         }
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Runs [`Self::sync_owner_suspension`] for every account whose channels or
+    /// videos say something else than the account. Returns how many there were.
+    pub async fn sync_owner_suspensions(&self) -> AppResult<usize> {
+        let mut behind = lock_copies::owners_suspended_behind(&self.core, "channels").await?;
+        behind.extend(lock_copies::owners_suspended_behind(&self.core, "videos").await?);
+        lock_copies::bring_in_line(behind, |owner_id| self.sync_owner_suspension(owner_id)).await
     }
 
     /// Two users blocked each other: neither stays subscribed to the other's channels.
@@ -607,14 +628,28 @@ impl Video {
         let next = batch.last().filter(|_| batch.len() as i64 == batch_size).map(|(user_id, _, _)| *user_id);
 
         let hidden = graph::blocked_ids_either(core, video.owner_id).await?;
-        // Whom a video open to everyone reaches right now, not by the copy.
-        let locked = access::is_locked_now(core, video.owner_id).await?;
-        let audience = VideoRow { owner_locked: locked, ..video.clone() }.effective_audience();
-        let members: Option<std::collections::HashSet<Uuid>> = match audience {
-            graph::ContentAudience::Public => None,
-            audience => Some(graph::audience_member_ids(core, video.owner_id, audience).await?.into_iter().collect()),
+        // Whom the video reaches right now, not by the copy. The members are read
+        // before the transaction, for the account as it seems to be; under the hold
+        // of every pass over its videos it is asked again.
+        let mut locked = access::is_locked_now(core, video.owner_id).await?;
+        let (mut tx, members) = loop {
+            let audience = VideoRow { owner_locked: locked, ..video.clone() }.effective_audience();
+            let members: Option<std::collections::HashSet<Uuid>> = match audience {
+                graph::ContentAudience::Public => None,
+                audience => {
+                    Some(graph::audience_member_ids(core, video.owner_id, audience).await?.into_iter().collect())
+                }
+            };
+            let mut tx = core.db.begin().await?;
+            let locked_now = locks::hold_owner(&mut tx, video.owner_id, Hold::Row).await?;
+            if lock_copies::is_suspended_in(&mut tx, video.owner_id).await? {
+                return Ok(0);
+            }
+            if locked_now == locked {
+                break (tx, members);
+            }
+            locked = locked_now;
         };
-        let mut tx = core.db.begin().await?;
         // Claim the batch: whoever moves the cursor past it tells it.
         let claimed = sqlx::query(
             "UPDATE videos SET announce_cursor = $2 WHERE id = $1 AND announce_cursor IS NOT DISTINCT FROM $3",

@@ -1,6 +1,6 @@
 # ask — 質問箱・ほめ投票
 
-Crate `tokuly-ask`, migrations `1800_ask.sql` to `1807_ask_unnamed_uploads.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
+Crate `tokuly-ask`, migrations `1800_ask.sql` to `1808_ask_moderated.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
 `ComplimentService`, `AskModerationService`, realtime `AskEvent`). Depends on `identity`, `social`, `media`,
 `stamp` and `wallet` (ledger functions only).
 
@@ -54,10 +54,22 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   the periodic purge erases them. The picture of a question its sender withdrew is off its public address at once
   ([withdrawn](media.md#withdrawn-assets)). That of one the recipient deleted is not, while the sender still finds the
   question in their list: a picture that went would tell them.
-- **Moderators see the sender** through `AskModerationService.Inspect*` (and the resolver when a case asks it with their
-  role), except
-  for items sent to or by themselves (`CONFLICT_OF_INTEREST`); each look is in the audit log, about the
-  sender, whom the log names to nobody (`ask.sender_revealed`, [admin](admin.md#behaviour)).
+- **Moderators see the sender** through `AskModerationService.Inspect*`, except for items sent to or by themselves
+  (`CONFLICT_OF_INTEREST`); each look is in the audit log, about the sender, whom the log names to nobody
+  (`ask.sender_revealed`, [admin](admin.md#behaviour)).
+- **A case about something sent without a name is about its sender, whom it hides.** The subject resolver names nobody
+  as the owner of a question or a response that is not on its recipient's page, to staff as to the recipient. Site
+  moderation asks `sender_for_moderation` instead ([admin](admin.md#behaviour), `HiddenOwners`): the sender is the hidden
+  owner of the case and of a takedown without one, so a moderator who is not involved can warn or suspend from the
+  case, and the one who was asked, or who sent it, is shown no account, decides nothing (`CONFLICT_OF_INTEREST`) and is
+  told nothing of the day on which a colleague did (`is_party_for_moderation`; every item of this domain is asked
+  about as `SUBJECT_TYPE_QUESTION`, a 🔥 included, about which no case is). Between whom the item was sent is written
+  down when a case is opened about it and when staff look up its sender (`ask_moderated`), since the item may be gone
+  while the case and the log's entry stay; an erased account is taken out. What is on the recipient's page is theirs,
+  and a case about it is about them; taken down from there, it does not become the sender's by a second takedown.
+  An answer given to its sender alone is the recipient's to that sender, as any post is its author's to who can read it:
+  the sender reports it as theirs, and a sender on the staff takes it down as theirs, on their record and by name.
+  Nothing is hidden from that moderator, who sent the question to them.
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it
   needs first and takes the lock last, and code holding a transaction uses only that connection. A round's reward
   that could not be paid when it ended is paid by the next `GetRound`; a bot's round ends with no reward.
