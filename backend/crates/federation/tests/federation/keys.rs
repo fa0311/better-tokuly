@@ -687,11 +687,33 @@ async fn the_operator_deletes_a_replaced_key_at_once() {
 
 /// The servers the account is known to.
 async fn known_to(ctx: &Ctx, user: &TestUser) -> Vec<String> {
-    sqlx::query_scalar("SELECT host FROM federation_known_to WHERE user_id = $1 ORDER BY host")
+    known_in(&mut ctx.app.core.db.acquire().await.unwrap(), user).await
+}
+
+async fn known_in(conn: &mut sqlx::PgConnection, user: &TestUser) -> Vec<String> {
+    let mut hosts: Vec<String> = sqlx::query_scalar("SELECT host FROM federation_known_to WHERE user_id = $1")
         .bind(user.id)
-        .fetch_all(&ctx.app.core.db)
+        .fetch_all(conn)
         .await
-        .unwrap()
+        .unwrap();
+    hosts.sort();
+    hosts
+}
+
+/// The servers `user` is known to once the table was filled from what is there, `times` times over. Rolled back: it
+/// goes over every account of the database the tests share.
+async fn carried_over(ctx: &Ctx, user: &TestUser, times: usize) -> Vec<String> {
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("DELETE FROM federation_known_to WHERE user_id = $1").bind(user.id).execute(&mut *tx).await.unwrap();
+    for _ in 0..times {
+        sqlx::raw_sql(include_str!("../../../../migrations/2632_federation_known_to_before.sql"))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    let known = known_in(&mut tx, user).await;
+    tx.rollback().await.unwrap();
+    known
 }
 
 /// `alice` of `remote` unfollows.
@@ -758,7 +780,7 @@ async fn a_server_that_liked_a_note_is_known() {
     assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
 }
 
-/// Migration 2631 on what was there before it: followers, follows, requests, notes held and deliveries.
+/// Migration 2632 on what was there before it: followers, follows, requests, notes held and deliveries.
 #[tokio::test]
 async fn the_servers_known_before_are_carried_over() {
     let ctx = start().await;
@@ -770,19 +792,97 @@ async fn the_servers_known_before_are_carried_over() {
     unfollow_of(&ctx, &yui, &got_a_note).await;
     let like = only_asked.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{}", last_note(&ctx, &yui).await)));
     assert_eq!(ctx.send(only_asked.signed("bob", "/ap/inbox", &like)).await.status, 202);
-    let mut before = known_to(&ctx, &yui).await;
-    before.sort();
     let mut all = [follows.host(), got_a_note.host(), only_asked.host()];
     all.sort();
-    assert_eq!(before, all);
+    assert_eq!(known_to(&ctx, &yui).await, all);
+    assert_eq!(carried_over(&ctx, &yui, 1).await, all);
+}
 
+/// Each place that names a server is enough on its own; a delivery that was cancelled is not one.
+#[tokio::test]
+async fn every_place_that_named_a_server_before_carries_it_over() {
+    let ctx = start().await;
+    let yui = ctx.federating("yui").await;
+    let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
     let db = &ctx.app.core.db;
-    sqlx::query("DELETE FROM federation_known_to WHERE user_id = $1").bind(yui.id).execute(db).await.unwrap();
-    sqlx::raw_sql(include_str!("../../../../migrations/2632_federation_known_to_before.sql"))
+    let run = Uuid::now_v7().simple();
+    let mut all = Vec::new();
+    // $1: the account, $2: an account elsewhere, $3: its inbox, $4: its server, $5: the note.
+    for (place, sql) in [
+        ("follower", "INSERT INTO federation_followers (user_id, actor_uri, follow_id) VALUES ($1, $2, $2)"),
+        ("followed", "INSERT INTO federation_following (user_id, actor_uri, follow_id) VALUES ($1, $2, $2)"),
+        ("asked", "INSERT INTO federation_follow_requests (user_id, actor_uri, follow_id) VALUES ($1, $2, $2)"),
+        ("blocked", "INSERT INTO federation_blocked_by (user_id, actor_uri) VALUES ($1, $2)"),
+        ("named", "INSERT INTO federation_note_mentions (note_id, address, actor_uri) VALUES ($5, $2, $2)"),
+        (
+            "liked",
+            "INSERT INTO federation_interactions (kind, user_id, note_id, actor_uri, activity_id)
+             VALUES ('like', $1, $5, $2, $2)",
+        ),
+        (
+            "mentioned",
+            "INSERT INTO federation_interactions (kind, user_id, actor_uri, activity_id) VALUES ('mention', $1, $2, $2)",
+        ),
+        ("holds", "INSERT INTO federation_note_inboxes (note_id, inbox) VALUES ($5, $3)"),
+        (
+            "sent",
+            "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity, status, batch)
+             VALUES ($1, 'accept', $2, $3, '{}', 'delivered', gen_random_uuid())",
+        ),
+        (
+            "told",
+            "INSERT INTO federation_key_handovers (user_id, host, inbox, ready_at)
+             VALUES ($1, $4, $3, now() + interval '1 hour')",
+        ),
+        (
+            "cancelled",
+            "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity, status, batch)
+             VALUES ($1, 'accept', $2, $3, '{}', 'cancelled', gen_random_uuid())",
+        ),
+    ] {
+        // とくりー.ゆき.com, on the wire.
+        let host = format!("{place}-{run}.xn--y8j6b9ett.xn--w8j2f.com:8443");
+        let uri = format!("https://{host}/users/bob");
+        let inbox = format!("{uri}/inbox");
+        sqlx::query(
+            "INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem) VALUES ($1, $2, $3, $1, '')",
+        )
+        .bind(&uri)
+        .bind(&host)
+        .bind(&inbox)
         .execute(db)
         .await
         .unwrap();
-    assert_eq!(known_to(&ctx, &yui).await, before);
+        // Every statement is given all five, whichever it uses.
+        let sql = format!("WITH given AS (SELECT $1::uuid, $2::text, $3::text, $4::text, $5::uuid) {sql}");
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(yui.id)
+            .bind(&uri)
+            .bind(&inbox)
+            .bind(&host)
+            .bind(note)
+            .execute(db)
+            .await
+            .unwrap();
+        if place != "cancelled" {
+            all.push(host);
+        }
+    }
+    all.sort();
+    assert_eq!(carried_over(&ctx, &yui, 1).await, all);
+    assert_eq!(carried_over(&ctx, &yui, 2).await, all, "again changes nothing");
+}
+
+/// Whoever blocks an account read it for that.
+#[tokio::test]
+async fn a_server_that_blocked_the_account_is_known() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let block = remote.activity("bob", "Block", &json!(ctx.actor_url(&yui).await));
+    assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &block)).await.status, 202);
+    assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
 }
 
 async fn unfollow_of(ctx: &Ctx, user: &TestUser, remote: &Remote) {

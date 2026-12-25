@@ -4,8 +4,8 @@
 //! the follow or the note it read the actor for. So which servers know an account is written down where it
 //! happens, and not worked out from what still points there: with every delivery that is queued for the account,
 //! before its first attempt and in the transaction that decides it ([`sent_to`]), and with what an account
-//! elsewhere did to it that this server took ([`heard_from`]: it asked to follow, answered, liked or boosted
-//! a note, or voted in a poll). A row goes when that server took the account's farewell ([`gone_from`]), and with
+//! elsewhere did to it that this server took ([`heard_from`]: it asked to follow or blocked it, answered, liked or
+//! boosted a note, or voted in a poll). A row goes when that server took the account's farewell ([`gone_from`]), and with
 //! the account.
 //!
 //! Not known: a server that only looked the account up and was sent nothing. What reads the actor without a
@@ -85,4 +85,24 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid) -> AppResult<V
     .bind(user_id)
     .fetch_all(&mut *tx)
     .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_has_one_name_however_its_inbox_is_written() {
+        for inbox in [
+            "https://xn--y8j6b9ett.xn--w8j2f.com/inbox",
+            "https://とくりー.ゆき.com/users/bob/inbox",
+            "https://とくりー.ゆき.com./inbox",
+            "https://とくりー.ゆき.com:443/inbox",
+        ] {
+            assert_eq!(host_of(inbox).as_deref(), Some("xn--y8j6b9ett.xn--w8j2f.com"), "{inbox}");
+        }
+        for inbox in ["https://とくりー.ゆき.com:8443/inbox", "https://XN--Y8J6B9ETT.xn--w8j2f.com.:8443/inbox"] {
+            assert_eq!(host_of(inbox).as_deref(), Some("xn--y8j6b9ett.xn--w8j2f.com:8443"), "{inbox}");
+        }
+    }
 }

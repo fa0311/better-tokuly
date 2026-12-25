@@ -1,5 +1,5 @@
 -- The servers (`host[:port]`) an account is known to: each one it has queued something signed for, and each one whose
--- account asked to follow it or answered, liked or boosted a note of it. Such a server has read the actor, and with it
+-- account asked to follow it, blocked it, or answered, liked or boosted a note of it or voted in a poll of it. Such a server has read the actor, and with it
 -- the key. A replaced key, a suspension and the farewell go to all of them, also when nothing else of the account
 -- points there any more (a follow that ended before a note went out). A row goes when that server took the farewell,
 -- and with the account.

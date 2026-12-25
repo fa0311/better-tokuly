@@ -362,8 +362,8 @@ signed with the key it knows. So a replaced key is kept until each server has th
 that `Update`. Everything else is signed with the account's own key.
 
 - The `Update` goes to every server the account is known to (`Audience::KnownTo`, `federation_known_to`): each one
-  something of the account was ever queued for, and each one whose account asked to follow it, answered, liked or
-  boosted a note of it, or voted in a poll of it. Such a server has read the actor and keeps its key, whatever became of the follow or the note
+  something of the account was ever queued for, and each one whose account asked to follow it, blocked it, answered,
+  liked or boosted a note of it, or voted in a poll of it. Such a server has read the actor and keeps its key, whatever became of the follow or the note
   since. It is written down where it happens (`known_to.rs`), in the transaction that queues the delivery or takes
   what came in, and forgotten when that server took the account's farewell, which goes to the same servers.
   Whatever else the account sends to a server waits until that server answered the `Update`, and ten minutes more:

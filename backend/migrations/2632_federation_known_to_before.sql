@@ -11,9 +11,11 @@ WITH places AS (
     SELECT user_id, actor_uri FROM federation_followers
     UNION ALL SELECT user_id, actor_uri FROM federation_following
     UNION ALL SELECT user_id, actor_uri FROM federation_follow_requests
+    UNION ALL SELECT user_id, actor_uri FROM federation_blocked_by
     UNION ALL SELECT n.author_id, m.actor_uri FROM federation_notes n JOIN federation_note_mentions m USING (note_id)
               WHERE n.state = 'published'
-    UNION ALL SELECT n.author_id, x.actor_uri FROM federation_notes n JOIN federation_interactions x USING (note_id)
+    -- Of a mention too, which names no note.
+    UNION ALL SELECT user_id, actor_uri FROM federation_interactions
 ), of_inboxes AS (
     SELECT n.author_id AS user_id, i.inbox FROM federation_notes n JOIN federation_note_inboxes i USING (note_id)
     UNION ALL
