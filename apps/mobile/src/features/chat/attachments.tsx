@@ -177,9 +177,9 @@ function VoiceSound({
     player.currentTime = 0;
     onPosition(0, player.duration);
   });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the parent's callback is new each time.
+  // The parent's callback is new each time.
   useEffect(() => onPlaying(isPlaying), [isPlaying]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a tap, not the player, moves this.
+  // A tap, not the player, moves this.
   useEffect(() => {
     const pause = () => player.pause();
     if (player.playing) {

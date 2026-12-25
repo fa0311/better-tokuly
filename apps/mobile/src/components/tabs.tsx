@@ -125,7 +125,7 @@ export function Tabs<T extends string>({
   );
   const overflows = shown.width > 0 && width > shown.width + 1;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: when the chosen view or the room changes, not on every scroll.
+  // When the chosen view or the room changes, not on every scroll.
   useEffect(() => {
     if (!overflows) return;
     const start = selected * segment;

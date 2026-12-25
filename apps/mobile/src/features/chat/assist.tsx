@@ -64,7 +64,7 @@ export function useAssistant({
     if (undo.current !== undefined) toast.dismiss(undo.current);
     undo.current = undefined;
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: what is undone belongs to the field it was written in.
+  // What is undone belongs to the field it was written in.
   useEffect(() => forgetUndo, [field]);
 
   const rewriting = useMutation({

@@ -56,7 +56,7 @@ function ProfileNotes({
   // The same rows while the pages and the deleted notes are the same: the page's list is theirs.
   const pages = timeline.data?.pages;
   const gone = [...deleted].join(",");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `gone` stands for `deleted`.
+  // `gone` stands for `deleted`.
   const rows = useMemo(() => (pages ? timelineRows(pages, deleted) : []), [pages, gone]);
   if (timeline.isPending) return <Spinner />;
   if (timeline.isLoadingError)

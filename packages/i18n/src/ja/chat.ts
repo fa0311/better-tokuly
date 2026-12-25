@@ -804,6 +804,7 @@ export default {
     },
   },
   toast: {
+    featureUnknown: "使えるかまだ確認できてないよ。通信を確認して、少し待ってからためしてね",
     copied: "コピーしたよ！",
     pinned: "ピン留めしたよ！",
     unpinned: "ピン留めを外したよ",

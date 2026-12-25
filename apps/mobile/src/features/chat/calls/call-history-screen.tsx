@@ -16,7 +16,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
-import { callClient, useCapabilities } from "../data";
+import { callClient } from "../data";
 import { titleOf } from "../text";
 import { useCallAgain } from "./call-again";
 import { joinCall } from "./session";
@@ -82,7 +82,6 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const { callsEnabled } = useCapabilities();
   const outgoing = call.startedBy?.id === myId;
   const missed = missedBy(call, myId);
   const live = call.state !== chat.CallState.ENDED;
@@ -114,7 +113,7 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
             )
           : t("call.summary.declined");
   const again = useCallAgain(call.conversationId, {
-    may: !live && call.canCallAgain,
+    calls: !live && call.canCallAgain,
     video: call.video,
   });
   const tint = missed ? colors.danger : colors["ink-soft"];
@@ -150,7 +149,7 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
           </View>
         </View>
       </Pressable>
-      {callsEnabled && live && (
+      {live && (
         <Button size="sm" onPress={() => void joinCall(queryClient, call)}>
           {t("call.join")}
         </Button>
@@ -160,9 +159,9 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
           testID="call-back"
           accessibilityRole="button"
           accessibilityLabel={t("call.callBack", { name })}
-          accessibilityHint={again.dimmed ? t("call.toast.busy") : undefined}
+          accessibilityHint={again.refused}
           onPress={again.start}
-          className={`p-2 ${again.dimmed ? "opacity-55" : ""}`}
+          className={`p-2 ${again.refused ? "opacity-55" : ""}`}
         >
           {call.video ? (
             <Video size={22} color={colors.ink} />

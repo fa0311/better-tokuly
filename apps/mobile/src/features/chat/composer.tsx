@@ -46,7 +46,7 @@ import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { useAssistant } from "./assist";
 import { BotMentionHint } from "./bot";
-import { editMessage, useCapabilities } from "./data";
+import { editMessage, useCapabilities, useFeature } from "./data";
 import { loadDraft, saveDraft, secretDraft, useDrafts } from "./drafts";
 import { useMembers } from "./members";
 import { useNamedLink } from "./named-link";
@@ -132,8 +132,9 @@ export function Composer({
   const { colors } = useTheme();
   const icon = (Icon: typeof Camera) => <Icon size={20} color={colors.ink} />;
   const queryClient = useQueryClient();
-  const { maxTextLength, maxAttachments, ...capabilities } = useCapabilities();
-  const assistEnabled = capabilities.assistEnabled && !secret;
+  const { maxTextLength, maxAttachments } = useCapabilities();
+  const { has: assists, reading: readingAssists } = useFeature("assistEnabled");
+  const assistNotYet = assists === "unknown" ? t("toast.featureUnknown") : undefined;
   const textOnly = requestLeft >= 0 || secret;
   const draftKey = secret ? secretDraft(conversationId) : conversationId;
   const [text, setText] = useState(() => loadDraft(draftKey));
@@ -151,7 +152,7 @@ export function Composer({
   const typedAt = useRef(0);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: when the text with the insertion is in the field.
+  // When the text with the insertion is in the field.
   useEffect(() => {
     const position = caretAfterInsert.current;
     if (position === null) return;
@@ -161,14 +162,14 @@ export function Composer({
 
   // What the device kept arrives a moment after a cold start: a field still empty takes its draft.
   const draftsReady = useDrafts((state) => state.ready);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the kept drafts are in.
+  // Once, when the kept drafts are in.
   useEffect(() => {
     if (draftsReady && !editing) setText((current) => current || loadDraft(draftKey));
   }, [draftsReady]);
 
   // What the share chooser handed to this conversation: the text and the files are here to be
   // looked at and sent, as if they had been written and picked.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the conversation opens.
+  // Once, when the conversation opens.
   useEffect(() => {
     const handed = useHanded.getState().take(`chat:${conversationId}`);
     if (!handed) return;
@@ -192,7 +193,7 @@ export function Composer({
   // Editing takes over the field; the draft comes back afterwards.
   const editingId = editing?.id;
   const wasEditing = useRef(editingId);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only switching into or out of editing resets the field.
+  // Only switching into or out of editing resets the field.
   useEffect(() => {
     if (wasEditing.current === editingId) return;
     wasEditing.current = editingId;
@@ -208,7 +209,7 @@ export function Composer({
     typedAt.current = 0;
     realtime().sendTyping(conversationId, false);
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only on leaving the conversation.
+  // Only on leaving the conversation.
   useEffect(() => stopTyping, []);
 
   const change = (value: string) => {
@@ -233,6 +234,15 @@ export function Composer({
       change(next);
     },
   });
+  const assist = !secret &&
+    assists && {
+      ...assistant.action,
+      ...(assistNotYet && {
+        refused: assistNotYet,
+        disabled: false,
+        onPress: () => toast(assistNotYet),
+      }),
+    };
 
   // Photos and videos through the camera or the library, and the editor, as everywhere (useAddMedia).
   const room = Math.max(0, maxAttachments - files.length);
@@ -542,15 +552,18 @@ export function Composer({
           </Pressable>
         )}
         {/* The add sheet offers it; where there is none, it has a button of its own. */}
-        {assistEnabled && (editing || textOnly) && !voice.recording && (
+        {assist && (editing || textOnly) && !voice.recording && (
           <Pressable
             testID="composer-assist"
             accessibilityRole="button"
-            accessibilityLabel={assistant.action.label}
-            accessibilityState={{ disabled: assistant.action.disabled, busy: assistant.busy }}
-            disabled={assistant.action.disabled}
-            onPress={assistant.action.onPress}
-            className="h-11 w-11 items-center justify-center rounded-full bg-surface-2"
+            accessibilityLabel={assist.label}
+            accessibilityHint={assist.refused}
+            accessibilityElementsHidden={readingAssists}
+            importantForAccessibility={readingAssists ? "no-hide-descendants" : "auto"}
+            accessibilityState={{ disabled: assist.disabled, busy: assistant.busy }}
+            disabled={assist.disabled || readingAssists}
+            onPress={assist.onPress}
+            className={`h-11 w-11 items-center justify-center rounded-full bg-surface-2 ${readingAssists ? "opacity-0" : assist.refused ? "opacity-55" : ""}`}
           >
             {assistant.busy ? (
               <ActivityIndicator color={colors.brand} />
@@ -667,7 +680,7 @@ export function Composer({
               ]
             : []),
           ...adds,
-          ...(assistEnabled ? [assistant.action] : []),
+          ...(assist ? [assist] : []),
         ]}
       />
       {adder.node}

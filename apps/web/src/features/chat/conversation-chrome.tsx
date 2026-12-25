@@ -29,7 +29,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
-import { chatKeys, messageClient, useCalls } from "./api";
+import { chatKeys, messageClient, useFeature } from "./api";
 import { joinCall, startCall, useCallSession } from "./calls/session";
 import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
@@ -81,8 +81,8 @@ export function ConversationHeader({
   const secret = isSecret(conversation);
   const person = !group && !secret && !conversation.readOnly && !peer?.deleted ? peer : undefined;
   // A conversation with calls keeps their room, also while one is running.
-  const read = useCalls();
-  const calls = writable && accepted && !secret && !isAnonymous(conversation) && read.calls;
+  const read = useFeature("callsEnabled");
+  const calls = writable && accepted && !secret && !isAnonymous(conversation) && read.has;
   const callsShown = !read.reading && !conversation.activeCallId && !inCall;
   const notYet = calls === "unknown" ? t("call.toast.unknown") : undefined;
   const call = (video: boolean) => ({
@@ -306,10 +306,11 @@ function PersonActions({
 function CallBanner() {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const { conversation, capabilities, accepted } = useConversationContext();
+  const { conversation, accepted } = useConversationContext();
   const call = useLiveCall(conversation.activeCallId);
   const mine = useCallSession((state) => state.active?.callId);
-  if (!call || !capabilities.callsEnabled || !accepted || mine === call.id) return null;
+  // One that runs says by itself that there are calls here.
+  if (!call || !accepted || mine === call.id) return null;
   const joined = joinedParticipants(call);
   return (
     <div

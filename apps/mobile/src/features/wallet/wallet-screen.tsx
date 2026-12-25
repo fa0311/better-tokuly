@@ -142,7 +142,7 @@ function BonusCard() {
   // Midnight passed with the screen open: today's bonus is there to take.
   // The phone's clock may be ahead of the server's, so it is asked with
   // every tick until it agrees.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `now` is the tick
+  // `now` is the tick.
   useEffect(() => {
     if (unlocked) void refetch();
   }, [unlocked, now, refetch]);

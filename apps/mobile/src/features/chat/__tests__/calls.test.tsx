@@ -495,7 +495,8 @@ describe("calls", () => {
     );
 
     expect(screen.getByTestId("call-message")).toHaveTextContent(/不在着信/);
-    await act(() => fireEvent.press(screen.getByTestId("call-again")));
+    const again = await screen.findByTestId("call-again");
+    await act(() => fireEvent.press(again));
     await waitFor(() => expect(me.calls).toContain("startCall:c1:false"));
     await act(() => callEnded("call-1"));
   });

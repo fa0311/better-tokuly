@@ -164,6 +164,9 @@ profile and their conversation alike, and never asks again who is meant.
   menu of its own keeps sharing, ghost mode and reporting in it. The bar of a conversation starts a
   voice call at once; a video call is the first entry of its menu.
 - **Buttons that wait for an answer keep their room**, unseen, until it is there: nothing beside them moves.
+- **What a server may do without** (calls, AI, secret talks) is asked with `useFeature` of `features/chat` in either
+  app: nothing where it has none, unseen room on the first read, dimmed with the reason while nobody knows. What a
+  running call shows waits for nothing: it says by itself that there are calls.
 - **From the map, everything is within two taps**: the pin, the place or a press on the map, then the action.
 - **Where something is leads to the map**: a line that names a place (`PlaceLink`) opens the place's sheet there, or the
   point's when nobody picked a place; the place's own page is one tap further, and its map leads back. A place

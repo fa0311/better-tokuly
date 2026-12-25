@@ -17,11 +17,12 @@ import {
 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import type { SheetAction } from "#/components/action-sheet";
+import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import type { ConversationDialog } from "./conversation-dialogs";
-import { useCapabilities, useUnreadOf } from "./data";
+import { useFeature, useUnreadOf } from "./data";
 import { useStartSecretTalk } from "./secret/start";
 
 /**
@@ -38,7 +39,7 @@ export function useConversationMenu(
   const { colors } = useTheme();
   const actions = useConversationActions();
   const unread = useUnreadOf(conversation);
-  const { secretTalkEnabled } = useCapabilities();
+  const { has: secretTalks } = useFeature("secretTalkEnabled");
   const startSecretTalk = useStartSecretTalk();
   const myId = useMe()?.user?.id ?? "";
   const viewer = conversation?.viewer;
@@ -128,18 +129,21 @@ export function useConversationMenu(
   // From a direct conversation, the secret talk with the same person (friends only; the server checks).
   const peer = peerOf(conversation, myId);
   if (
-    secretTalkEnabled &&
+    secretTalks &&
     conversation.kind === chat.ConversationKind.DIRECT &&
     peer &&
     !peer.deleted &&
     !conversation.readOnly
-  )
+  ) {
+    const notYet = secretTalks === "unknown" ? t("toast.featureUnknown") : undefined;
     entries.unshift({
       key: "secret",
       label: t("secret.start"),
       icon: icon(Lock),
-      onPress: () => void startSecretTalk(peer.id),
+      refused: notYet,
+      onPress: () => (notYet ? toast(notYet) : void startSecretTalk(peer.id)),
     });
+  }
   if (isGroup(conversation))
     entries.push({
       key: "leave",

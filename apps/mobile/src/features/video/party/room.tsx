@@ -338,7 +338,7 @@ function PartyPlayer({
     syncRef.current = sync;
   });
   const sequence = room.state.playback.sequence;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs again for each new playback state of the party.
+  // Runs again for each new playback state of the party.
   useEffect(() => {
     syncRef.current();
     const timer = setInterval(() => syncRef.current(), PARTY_SYNC_INTERVAL_MS);

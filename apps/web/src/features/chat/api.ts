@@ -1,7 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import type { Told } from "@tokuly/core/actions";
-import { type Capabilities, callsOf, capabilitiesOf, capabilitiesQuery } from "@tokuly/core/chat";
+import {
+  type Capabilities,
+  capabilitiesOf,
+  capabilitiesQuery,
+  featureOf,
+  type OptionalFeature,
+} from "@tokuly/core/chat";
 import { api } from "#/lib/api";
 
 // The chat area's keys live in `@tokuly/core/chat`; most of the folder reads them from here.
@@ -14,8 +20,7 @@ export const callClient = () => api().service(chat.CallService);
 export const assistClient = () => api().service(chat.AssistService);
 
 /**
- * Limits and optional features of this server. Until the answer is in, the
- * optional features (calls, AI) count as off, so their controls never flash.
+ * The limits of this server, its defaults until the answer is in; `useFeature` answers what it has.
  */
 export function useCapabilities(): Capabilities {
   return capabilitiesOf(useCapabilitiesRead().data);
@@ -27,10 +32,11 @@ export function useCapabilitiesRead() {
 }
 
 /**
- * What a call button goes by. `reading`: the server is being asked for the first time, and the
- * button's room is kept, unseen; once a try has failed it is `unknown`, and the button says so.
+ * What the control of an optional feature goes by. `reading`: the server is being asked for the
+ * first time, and the control's room is kept, unseen; once a try has failed the feature is
+ * `unknown`, and the control says so.
  */
-export function useCalls(): { calls: Told; reading: boolean } {
+export function useFeature(feature: OptionalFeature): { has: Told; reading: boolean } {
   const read = useCapabilitiesRead();
-  return { calls: callsOf(read.data), reading: read.isLoading && read.failureCount === 0 };
+  return { has: featureOf(read.data, feature), reading: read.isLoading && read.failureCount === 0 };
 }

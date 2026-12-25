@@ -608,7 +608,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-js
-      - run: pnpm exec biome ci apps/studio
+      - run: pnpm exec biome ci --error-on-warnings apps/studio
       - run: pnpm --filter @tokuly/studio typecheck
       - run: pnpm --filter @tokuly/studio test
       - run: pnpm --filter @tokuly/studio build

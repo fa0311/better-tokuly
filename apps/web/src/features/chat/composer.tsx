@@ -50,6 +50,7 @@ import { takeShared } from "#/lib/shared-in";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
+import { useFeature } from "./api";
 import { AssistButton, SuggestedReplies } from "./assist";
 import { describeFile, type OutgoingFile, releaseFiles } from "./attachments";
 import { BotMentionHint } from "./bot";
@@ -107,6 +108,7 @@ export function Composer({
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me, capabilities, writable } = useConversationContext();
+  const { has: assists } = useFeature("assistEnabled");
   // Drafts are the account's, whoever it is shown as here.
   const accountId = useMe()?.user?.id ?? "";
   const actions = useMessageActions();
@@ -568,8 +570,9 @@ export function Composer({
                 </button>
               }
             />
-            {capabilities.assistEnabled && !secret && (
+            {assists && !secret && (
               <AssistButton
+                refused={assists === "unknown" ? t("toast.featureUnknown") : undefined}
                 suggests={!isAnonymous(conversation)}
                 conversationId={conversation.id}
                 draft={text}

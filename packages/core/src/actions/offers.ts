@@ -7,6 +7,7 @@ import {
   SUBJECT_ACTIONS,
   type SubjectKind,
   type Subjects,
+  type Told,
   type Waits,
 } from "./subjects";
 import { ACTIONS, type ActionIconName, type ActionId } from "./vocabulary";
@@ -193,15 +194,16 @@ export function chatAdds(
 }
 
 /**
- * Calling again where a call is over (`callAgain`). `may`: the server lets the viewer start one
- * there (`Call.can_call_again`; inside the conversation, what its own call button goes by).
+ * Calling again where a call is over (`callAgain`). `calls`: whether the viewer may start one there,
+ * by the server's answer (`Call.can_call_again`; inside the conversation, what its own call button
+ * goes by, `unknown` while the server has not said whether it has calls).
  */
 export function callAgain(
   conversationId: string,
-  { may, inCall }: { may: boolean; inCall: boolean },
+  { calls, inCall }: { calls: Told; inCall: boolean },
   client: Client,
 ): Slot | undefined {
-  const said: Said["group"] = { open: may, calls: true, full: false, inCall };
+  const said: Said["group"] = { open: true, calls, full: false, inCall };
   return offers("group", { conversationId }, said, { surface: "callAgain", client }).front[0];
 }
 

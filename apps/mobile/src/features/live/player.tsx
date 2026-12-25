@@ -58,7 +58,7 @@ export function LivePlayer({
     created.staysActiveInBackground = false;
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is what opens a new session.
+  // `attempt` is what opens a new session.
   useEffect(() => {
     const uri = mediaUrl(latest.current.playback.hlsUrl);
     if (!uri) return;

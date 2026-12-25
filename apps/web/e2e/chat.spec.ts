@@ -1612,6 +1612,62 @@ test("the call buttons keep their place, and say why, while nobody knows whether
   }
 });
 
+test("calling again keeps its place, and says why, while nobody knows whether there are calls", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await withFriend(request, me);
+  const { call } = await rpc<{ call: { id: string } }>(
+    request,
+    `${CALLS}/StartCall`,
+    { conversationId },
+    me,
+  );
+  await rpc(request, `${CALLS}/LeaveCall`, { callId: call.id }, me);
+  const capabilities = `**/${CONVERSATIONS}/GetCapabilities`;
+  await page.route(capabilities, (route) => route.abort());
+  await signInAs(page, me);
+
+  // The list has the server's answer with each call.
+  await page.goto("/chat/calls");
+  const again = page.getByTestId("call-row").getByRole("button");
+  await expect(again).toBeVisible();
+  await expect(again).not.toHaveAttribute("aria-disabled");
+
+  const card = page.getByTestId("call-message").getByRole("button", { name: "もう一度かける" });
+  await page.goto(`/chat/${conversationId}`);
+  await expect(card).toHaveAttribute("aria-disabled", "true");
+  await card.click({ force: true });
+  await expect(page.getByText("通話できるかまだ確認できてないよ").first()).toBeVisible();
+  // Across the line only: the message itself still rises into the list.
+  const across = async () => {
+    const { x, width } = (await card.boundingBox())!;
+    return { x, width };
+  };
+  const place = await across();
+  // What else hangs on the same answer is there too, and says why.
+  await page.getByRole("button", { name: "トークのメニュー" }).click();
+  const secret = page.getByRole("menuitem", { name: "シークレットトークをはじめる" });
+  await secret.scrollIntoViewIfNeeded();
+  await secret.click({ force: true });
+  await expect(page.getByText("使えるかまだ確認できてないよ").first()).toBeVisible();
+
+  await page.unroute(capabilities);
+  await page.goto(`/chat/${conversationId}`);
+  await expect(card).toBeVisible();
+  await expect(card).not.toHaveAttribute("aria-disabled");
+  expect(await across()).toEqual(place);
+
+  // A call that runs says by itself that there are calls: joining it waits for nothing.
+  await page.route(capabilities, (route) => route.abort());
+  await rpc(request, `${CALLS}/StartCall`, { conversationId }, friend);
+  await page.goto("/chat/calls");
+  await expect(
+    page.getByTestId("call-row").getByRole("button", { name: "参加する" }),
+  ).toBeVisible();
+});
+
 test("a call rings on the other person's screen wherever they are, and declining ends it", async ({
   page,
   request,

@@ -86,9 +86,9 @@ import {
   pinMessage,
   showMessage,
   toggleReaction,
-  useCalls,
   useCapabilities,
   useConversation,
+  useFeature,
   useOpened,
   useUnreadOf,
 } from "./data";
@@ -366,7 +366,7 @@ function PersonActions({
   );
   const friend = useFriendsById()[user.id];
   const known = useFriendsKnown();
-  const { calls, reading } = useCalls();
+  const { has: calls, reading } = useFeature("callsEnabled");
   const { offers, runs, sheets } = useFriendActions(
     {
       user,
@@ -436,7 +436,7 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const { calls, reading } = useCalls();
+  const { has: calls, reading } = useFeature("callsEnabled");
   const inCall = useCallSession((state) => state.active !== null);
   const running = useLive((state) =>
     conversation.activeCallId ? state.calls[conversation.activeCallId] : undefined,
@@ -521,7 +521,8 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const active = useAppActive();
-  const { editWindowSeconds, callsEnabled, assistEnabled } = useCapabilities();
+  const { editWindowSeconds } = useCapabilities();
+  const { has: assists } = useFeature("assistEnabled");
   const secret = isSecret(conversation);
   const window = useMessageWindow(conversation.id, conversation, me, useShown(conversation, me));
   const outgoing = useOutgoing(conversation.id);
@@ -611,7 +612,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   // a secret talk and an anonymous group have neither calls nor POVs.
   const anonymous = isAnonymous(conversation);
   const canAskPov = writable && accepted && !secret && !anonymous;
-  const canCall = callsEnabled && canAskPov;
+  const canCall = canAskPov;
   const requestPov = canAskPov ? () => setAskingPov(true) : undefined;
   const adds = useChatAdds(conversation, me?.id ?? "", canAskPov);
 
@@ -765,14 +766,17 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             (error) => toast.error(errorMessage(error, { namespace: "chat" })),
           ),
       });
-    if (abilities.translate && assistEnabled) {
+    if (abilities.translate && assists) {
       const shown = translated.has(message.id);
+      const notYet = assists === "unknown" && !shown ? t("toast.featureUnknown") : undefined;
       actions.push({
         key: "translate",
         label: shown ? t("assist.hideTranslation") : t("assist.translate"),
         icon: icon(Languages),
+        refused: notYet,
         onPress: () => {
-          if (shown) showTranslation(message.id, false);
+          if (notYet) toast(notYet);
+          else if (shown) showTranslation(message.id, false);
           else void translate(message);
         },
       });

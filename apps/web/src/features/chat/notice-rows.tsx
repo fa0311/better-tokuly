@@ -5,6 +5,7 @@ import { Phone, PhoneMissed, PhoneOff, Video } from "lucide-react";
 import { Button } from "#/components/ui/button";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { useFeature } from "./api";
 import { CallAgain } from "./calls/call-again";
 import { joinCall, useCallSession } from "./calls/session";
 import { useConversationContext } from "./conversation-context";
@@ -42,8 +43,9 @@ export function SystemLine({ message }: { message: chat.Message }) {
 export function CallCard({ message }: { message: chat.Message }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const { conversation, me, capabilities, writable, accepted } = useConversationContext();
+  const { conversation, me, writable, accepted } = useConversationContext();
   const inCall = useCallSession((state) => state.active?.callId);
+  const { has, reading } = useFeature("callsEnabled");
   const call = message.call;
   if (!call) return null;
   const live = call.state !== chat.CallState.ENDED;
@@ -55,7 +57,7 @@ export function CallCard({ message }: { message: chat.Message }) {
       call.endReason === chat.CallEndReason.CANCELLED);
   const unanswered = !live && call.endReason !== chat.CallEndReason.COMPLETED;
   const Icon = missed ? PhoneMissed : unanswered ? PhoneOff : call.video ? Video : Phone;
-  const canCall = capabilities.callsEnabled && writable && accepted;
+  const canCall = writable && accepted;
 
   return (
     <div
@@ -101,7 +103,10 @@ export function CallCard({ message }: { message: chat.Message }) {
         <CallAgain
           conversationId={conversation.id}
           video={call.video}
-          may={isGroup(conversation) ? canCall : Boolean(conversation.viewer?.reach?.calls)}
+          calls={
+            canCall && (isGroup(conversation) || Boolean(conversation.viewer?.reach?.calls)) && has
+          }
+          reading={reading}
           size="sm"
           className="px-3"
         >
