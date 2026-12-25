@@ -11,6 +11,7 @@ use tokuly_proto::{
     media::AssetPurpose,
     video::*,
 };
+use tokuly_social::lock_copies::{self, Hold};
 use tokuly_testkit::TestUser;
 use tokuly_video::{VideoConfig, channels, events::AnnounceJob, games, videos};
 
@@ -705,4 +706,74 @@ async fn what_someone_watched_stays_reportable_after_it_is_hidden_from_them() {
     // Someone who never watched it learns nothing about a private video.
     assert!(subjects.resolve_for_report(SubjectType::SUBJECT_TYPE_VIDEO, &video_id, Some(carol.id)).await.is_err());
     assert!(subjects.resolve_for_report(SubjectType::SUBJECT_TYPE_VIDEO, &video_id, None).await.is_err());
+}
+
+/// The account is locked or suspended after the job has read how it is, before it holds it: the subscribers who are
+/// told are those the video reaches then.
+#[tokio::test]
+async fn a_lock_or_suspension_right_before_an_announcement_is_heeded() {
+    let ctx = start().await;
+    for (suspension, expected) in [(false, 1), (true, 0)] {
+        let owner = ctx.app.user("owner").await;
+        let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+        ctx.follow(&follower, &owner).await;
+        let channel = ctx.channel(&owner, "ch").await;
+        for user in [&follower, &stranger] {
+            ctx.subscribe(user, &channel.summary.id, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let video = ctx.public_video(&owner, &channel, "新作").await;
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        lock_copies::hold(&mut held, "video", owner.id, Hold::Pass).await.unwrap();
+        let changes = async {
+            match suspension {
+                true => ctx.app.set_suspended(&owner, true).await,
+                false => ctx.set_locked(&owner, true).await,
+            }
+        };
+        let announces = ctx.video.announce(AnnounceJob { video_id: id(&card(&video).id), after: None });
+        assert_eq!(ctx.app.once_it_waits(held, announces, changes).await.unwrap(), expected);
+        assert_eq!(announcements(&ctx, &follower).await.len() as u64, expected);
+        assert!(announcements(&ctx, &stranger).await.is_empty());
+    }
+}
+
+/// A channel is created while its account is suspended: before the pass, which waits for it and finds it, or after.
+#[tokio::test]
+async fn a_channel_created_at_the_moment_of_a_suspension_is_suspended() {
+    let ctx = start().await;
+    let suspended = async |channel: &Channel| -> bool {
+        sqlx::query_scalar("SELECT suspended FROM channels WHERE id = $1")
+            .bind(id(&channel.summary.id))
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap()
+    };
+    let owner = ctx.app.user("owner").await;
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    lock_copies::hold(&mut held, "video", owner.id, Hold::Pass).await.unwrap();
+    let late = ctx.app.once_it_waits(held, ctx.channel(&owner, "遅い"), ctx.app.set_suspended(&owner, true)).await;
+    assert!(suspended(&late).await);
+
+    let owner = ctx.app.user("owner").await;
+    // The create holds the account and waits for this, the next lock in the order.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("video:channels:{}", owner.id.simple()))
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let (passing, passes) = tokio::sync::oneshot::channel();
+    let meanwhile = async {
+        ctx.app.set_suspended(&owner, true).await;
+        passing.send(()).unwrap();
+        // Enough for the pass to get to the hold.
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    };
+    let pass = async {
+        passes.await.unwrap();
+        ctx.video.sync_owner_suspension(owner.id).await.unwrap();
+    };
+    let creates = ctx.app.once_it_waits(held, ctx.channel(&owner, "早い"), meanwhile);
+    let (early, ()) = tokio::join!(creates, pass);
+    assert!(suspended(&early).await);
 }

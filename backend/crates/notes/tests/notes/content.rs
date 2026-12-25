@@ -283,3 +283,44 @@ async fn polls_count_votes_privately_and_show_results_when_allowed() {
         .await;
     assert!(empty_text_poll.poll.as_option().is_some(), "a poll alone is a note");
 }
+
+/// The author's account is locked or suspended after it was read who may still see a poll that ended, before they are
+/// told: a voter who is no follower hears nothing.
+#[tokio::test]
+async fn a_lock_or_suspension_right_before_a_poll_ends_is_heeded() {
+    let ctx = start().await;
+    for (suspension, expected) in [(false, 1), (true, 0)] {
+        let (alice, follower, stranger) =
+            (ctx.member("alice").await, ctx.member("follower").await, ctx.member("stranger").await);
+        ctx.follow(&follower, &alice).await;
+        let note = ctx
+            .post_with(&alice, "どっち派？", |request| {
+                let results = PollResultsVisibility::POLL_RESULTS_VISIBILITY_ALWAYS;
+                request.poll = poll_of(&["いぬ", "ねこ"], 3600, results, false).into();
+            })
+            .await;
+        for voter in [&follower, &stranger] {
+            vote(&ctx, voter, &note, &[1]).await.unwrap();
+        }
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        tokuly_social::lock_copies::hold(&mut held, "notes", alice.id, tokuly_social::lock_copies::Hold::Pass)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE note_polls SET ends_at = now() - interval '1 second' WHERE note_id = $1")
+            .bind(id(&note.id))
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let changes = async {
+            match suspension {
+                true => ctx.app.set_suspended(&alice, true).await,
+                false => ctx.set_locked(&alice, true).await,
+            }
+        };
+        ctx.app.once_it_waits(held, ctx.notes.close_polls(), changes).await.unwrap();
+        // Another test may have closed it first: until then this one finds nothing left to do.
+        ctx.notes.close_polls().await.unwrap();
+        assert_eq!(ctx.notifications_for(follower.id, "notes.poll_ended").await.len(), expected);
+        assert!(ctx.notifications_for(stranger.id, "notes.poll_ended").await.is_empty());
+    }
+}

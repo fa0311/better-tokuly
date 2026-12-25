@@ -293,3 +293,72 @@ async fn what_the_delivery_log_still_knows_is_brought_along() {
     assert_eq!(held_at(&ctx, sent).await, [shared_inbox(&remote)]);
     assert!(held_at(&ctx, waiting).await.is_empty(), "it was not tried yet");
 }
+
+/// The account is locked after the note was read and before it is published. Whoever hears of the lock then finds
+/// nothing published to withdraw, so the publication looks again.
+#[tokio::test]
+async fn a_note_whose_author_is_locked_while_it_is_published_is_withdrawn() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let note = ctx.post(&yui, "まにあわない", "VISIBILITY_PUBLIC").await;
+    // The publication has read the note once it comes to this row.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("INSERT INTO federation_notes (note_id, author_id, state) VALUES ($1, $2, 'published')")
+        .bind(note)
+        .bind(yui.id)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let locks = async {
+        ctx.app
+            .call::<_, serde_json::Value>(
+                "tokuly.social.v1.FollowService/UpdateFollowSettings",
+                Some(&yui),
+                &json!({ "settings": { "locked": true } }),
+            )
+            .await
+            .unwrap();
+        ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+    };
+    ctx.app.once_it_waits(held, ctx.fed.note_posted(note, yui.id), locks).await.unwrap();
+    let state: String = sqlx::query_scalar("SELECT state FROM federation_notes WHERE note_id = $1")
+        .bind(note)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(state, "withdrawn");
+    assert!(!ctx.deliver_all(&yui).await.contains(&"create".to_owned()), "it goes to nobody");
+}
+
+/// The worker stopped after it had published the note and before it looked again: the event comes once more, and the
+/// look is made up for.
+#[tokio::test]
+async fn a_publication_that_broke_off_before_its_second_look_makes_up_for_it() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let note = ctx.post(&yui, "とちゅうまで", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    let state = async || -> String {
+        sqlx::query_scalar("SELECT state FROM federation_notes WHERE note_id = $1")
+            .bind(note)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap()
+    };
+    // Suspended it is hidden, not withdrawn; locked it is nobody's there any more.
+    ctx.app.set_suspended(&yui, true).await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    assert_eq!(state().await, "published");
+    ctx.app.set_suspended(&yui, false).await;
+    sqlx::query("INSERT INTO follow_settings (user_id, locked) VALUES ($1, true) ON CONFLICT (user_id) DO UPDATE SET locked = true")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    assert_eq!(state().await, "withdrawn");
+}

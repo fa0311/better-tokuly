@@ -20,6 +20,7 @@ use tokuly_proto::{
     media::AssetPurpose,
     video::{Channel, ChannelLink, ChannelViewerState, NotificationLevel},
 };
+use tokuly_social::lock_copies::{self, Hold};
 
 use crate::{
     access::Viewer,
@@ -27,7 +28,7 @@ use crate::{
         CHANNEL_CREATED, CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, CHANNEL_UPDATED, ChannelEvent,
         SubscriptionEvent,
     },
-    search, validate,
+    locks, search, validate,
     videos::{self, Aftermath},
 };
 
@@ -467,6 +468,8 @@ pub async fn create(core: &Core, owner_id: Uuid, max_channels: i64, edit: Channe
 
     let shown = admit_art(core, [icon.as_ref(), banner.as_ref()]).await?;
     let mut tx = core.db.begin().await?;
+    // The pass over a suspended account finds the channel, or this finds the suspension.
+    locks::hold_owner(&mut tx, owner_id, Hold::Row).await?;
     lock_owner(&mut tx, owner_id).await?;
     let owned: i64 = sqlx::query_scalar("SELECT count(*) FROM channels WHERE owner_id = $1")
         .bind(owner_id)
@@ -478,11 +481,7 @@ pub async fn create(core: &Core, owner_id: Uuid, max_channels: i64, edit: Channe
         "CHANNEL_LIMIT_REACHED",
         "an account can have at most {max_channels} channels"
     );
-    let suspended: bool =
-        sqlx::query_scalar("SELECT COALESCE((SELECT banned_at IS NOT NULL FROM users WHERE id = $1), false)")
-            .bind(owner_id)
-            .fetch_one(&mut *tx)
-            .await?;
+    let suspended = lock_copies::is_suspended_in(&mut tx, owner_id).await?;
     let channel_id = new_id();
     sqlx::query(
         "INSERT INTO channels (id, owner_id, handle, name, description, icon, icon_asset_id, banner, banner_asset_id, links, is_default, suspended)
