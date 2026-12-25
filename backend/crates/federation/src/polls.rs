@@ -13,7 +13,8 @@ use tokuly_core::prelude::*;
 use crate::{
     Federation,
     as2::{self, time_of},
-    delivery, documents,
+    delivery::{self, Wanted},
+    documents,
     notes::{Polled, RemoteChoice, RemoteEmoji, RemotePoll, RemoteVote},
     remote,
 };
@@ -102,16 +103,20 @@ impl Federation {
     /// server thinks of ours is only known once it answered the vote.
     pub async fn may_vote_elsewhere(&self, user_id: Uuid, actor_uri: &str) -> AppResult<()> {
         self.require_federating(user_id).await?;
-        let blocked: bool = sqlx::query_scalar(
+        let blocked = self.vote_blocked(user_id, actor_uri).await?;
+        ensure!(!blocked, precondition, "REMOTE_ACCOUNT_BLOCKED", "one of you blocked the other");
+        Ok(())
+    }
+
+    async fn vote_blocked(&self, user_id: Uuid, actor_uri: &str) -> AppResult<bool> {
+        Ok(sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM federation_blocked_actors WHERE user_id = $1 AND actor_uri = $2)
                  OR EXISTS (SELECT 1 FROM federation_blocked_by WHERE user_id = $1 AND actor_uri = $2)",
         )
         .bind(user_id)
         .bind(actor_uri)
         .fetch_one(&self.core.db)
-        .await?;
-        ensure!(!blocked, precondition, "REMOTE_ACCOUNT_BLOCKED", "one of you blocked the other");
-        Ok(())
+        .await?)
     }
 
     /// Queues the vote for the author's own inbox (never one its server shares), one activity for each choice.
@@ -136,12 +141,14 @@ impl Federation {
         delivery::queue_each(tx, vote.user_id, delivery::VOTE, &votes).await
     }
 
-    /// Whether a vote on its way is still one: the poll has that choice, and runs.
-    pub(crate) async fn vote_stands(&self, user_id: Uuid, activity: &Value) -> AppResult<bool> {
-        match VoteOf::read(activity) {
-            Some(vote) => self.timeline().vote_stands(user_id, vote.actor_uri, vote.post_uri, vote.name).await,
-            None => Ok(false),
+    /// Whether a vote on its way is still one: the poll has that choice, and runs, and neither blocked the other since.
+    pub(crate) async fn vote_wanted(&self, user_id: Uuid, activity: &Value) -> AppResult<Wanted> {
+        let Some(vote) = VoteOf::read(activity) else { return Ok(Wanted::No("not a vote")) };
+        if self.vote_blocked(user_id, vote.actor_uri).await? {
+            return Ok(Wanted::No("one of the two blocked the other"));
         }
+        let stands = self.timeline().vote_stands(user_id, vote.actor_uri, vote.post_uri, vote.name).await?;
+        Ok(Wanted::unless(!stands, "the poll is over, or asks something else"))
     }
 
     pub(crate) async fn vote_failed(
@@ -151,7 +158,7 @@ impl Federation {
         activity: &Value,
     ) -> AppResult<()> {
         match VoteOf::read(activity) {
-            Some(vote) => self.timeline().vote_failed(tx, user_id, vote.actor_uri, vote.post_uri).await,
+            Some(vote) => self.timeline().vote_failed(tx, user_id, vote.actor_uri, vote.post_uri, vote.name).await,
             None => Ok(()),
         }
     }

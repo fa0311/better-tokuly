@@ -400,7 +400,9 @@ impl Federation {
         // What was waiting to go there does not, but that something it holds is gone.
         sqlx::query(
             "UPDATE federation_deliveries SET status = 'cancelled', last_error = 'the server is suspended',
-                    retry_at = NULL, completed_at = now()
+                    retry_at = NULL, completed_at = now(),
+                    activity = CASE WHEN kind = 'vote'
+                                    THEN jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type') ELSE activity END
              WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND kind NOT IN ('delete', 'delete_actor')
                AND regexp_replace(split_part(inbox, '/', 3), '[.](:|$)', '\\1') = ANY($1)",
         )
