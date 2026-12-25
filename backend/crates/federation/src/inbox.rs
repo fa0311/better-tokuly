@@ -581,10 +581,17 @@ impl Federation {
             return Ok((StatusCode::NOT_FOUND, "no such account"));
         };
         let user_id = account.id;
-        // An account that moved is sent nothing, so it does not follow. What is
+        // An account that moved is sent nothing new, so it does not follow. What is
         // kept of it may be a day old: its server says whether it still is.
-        let moved = signer.moved
-            && self.actor_now(&signer.uri, Some(&signer.host)).await.map_or(true, |(actor, _)| actor.moved);
+        let moved = signer.moved_at.is_some()
+            && match self.actor_now(&signer.uri, Some(&signer.host)).await {
+                Ok((actor, _)) => actor.moved_at.is_some(),
+                // Not answered just now: the sender tries again, and nothing of its is dropped.
+                Err(FetchError::Failed(_) | FetchError::Limited) => {
+                    return Ok((StatusCode::SERVICE_UNAVAILABLE, "try again"));
+                }
+                Err(_) => true,
+            };
         // A limited server's accounts follow nobody new here.
         let limited = self.policy_of(&signer.host).await?.refuses_follows();
         // Someone elsewhere is a stranger here: they follow when everyone may.

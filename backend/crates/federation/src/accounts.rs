@@ -304,7 +304,8 @@ impl Federation {
 
     /// Replaces the account's key and tells its followers' servers
     /// (`Update(Person)` with the new key; they also fetch it again when an
-    /// old signature fails).
+    /// old signature fails). Whoever may hold something of the account is told: its
+    /// farewell is signed with this key, and by then nobody can fetch it.
     pub(crate) async fn rotate_key(&self, user_id: Uuid) -> AppResult<()> {
         let Some(actor) = self.federating(user_id).await? else {
             bail!(precondition, "FEDERATION_OFF", "the account does not federate")
@@ -332,7 +333,7 @@ impl Federation {
         .execute(&mut *tx)
         .await?;
         ensure!(updated.rows_affected() == 1, precondition, "FEDERATION_OFF", "the account does not federate");
-        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::Followers).await?;
+        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::EveryoneTold).await?;
         delivery::queue(
             &mut tx,
             &Outgoing { user_id, kind: "update_actor", activity: &announcement, note: None },

@@ -218,15 +218,19 @@ impl Federation {
         .await?;
         let Some(generation) = generation else { return Ok(()) };
         mentions::remember(&mut tx, note_id, &found).await?;
-        let (kind, activity) = match publication {
+        let (kind, activity, audience) = match publication {
             Publication::Edit { version } => {
                 // One Update per edit and publication, however often the event comes.
                 let stamp = format!("{generation}.{version}");
-                ("update", documents::update(&self.urls, actor.actor_id, &note, &mentioned, stamp))
+                let update = documents::update(&self.urls, actor.actor_id, &note, &mentioned, stamp);
+                ("update", update, Audience::NoteEdited(note_id))
             }
-            _ => ("create", documents::create(&self.urls, actor.actor_id, &note, &mentioned, generation)),
+            _ => {
+                let create = documents::create(&self.urls, actor.actor_id, &note, &mentioned, generation);
+                ("create", create, Audience::Note(note_id))
+            }
         };
-        let inboxes = delivery::inboxes(&mut tx, author_id, Audience::Note(note_id)).await?;
+        let inboxes = delivery::inboxes(&mut tx, author_id, audience).await?;
         let out = Outgoing { user_id: author_id, kind, activity: &activity, note: Some((note_id, generation)) };
         delivery::queue(&mut tx, &out, &inboxes).await?;
         tx.commit().await?;

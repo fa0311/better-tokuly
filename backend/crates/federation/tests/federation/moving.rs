@@ -148,14 +148,27 @@ async fn followers_shown(ctx: &Ctx, user: &TestUser) -> (u64, u64, usize) {
     )
 }
 
+/// An edit of `note` by `user`; what was sent for it.
+async fn edited(ctx: &Ctx, user: &TestUser, note: uuid::Uuid) -> Vec<String> {
+    ctx.notes("EditNote", user, json!({ "noteId": note, "text": "直した" })).await;
+    ctx.fed.note_edited(note, user.id, Some(1)).await.unwrap();
+    ctx.deliver_all(user).await
+}
+
+/// `user` deletes `note`; what was sent for it.
+async fn deleted(ctx: &Ctx, user: &TestUser, note: uuid::Uuid) -> Vec<String> {
+    ctx.notes("DeleteNote", user, json!({ "noteId": note })).await;
+    ctx.fed.note_deleted(note, user.id).await.unwrap();
+    ctx.deliver_all(user).await
+}
+
 #[tokio::test]
-async fn a_follower_that_moved_is_sent_nothing_and_counted_nowhere() {
+async fn a_follower_that_moved_is_sent_nothing_new_and_counted_nowhere() {
     let ctx = start().await;
     let (old, new) = (Remote::start().await, Remote::start().await);
     let yui = ctx.federating("yui").await;
     follower(&ctx, &yui, &old, "alice").await;
-    let (note, sent) = published(&ctx, &yui).await;
-    assert_eq!(sent, ["create"]);
+    assert_eq!(published(&ctx, &yui).await.1, ["create"]);
     assert_eq!(followers_shown(&ctx, &yui).await, (1, 1, 1));
     let received = old.received().len();
 
@@ -163,13 +176,16 @@ async fn a_follower_that_moved_is_sent_nothing_and_counted_nowhere() {
     old.succeed("alice", "movedTo", &new.actor("alice"));
     tell(&ctx, &old, "alice").await;
     assert_eq!(followers_shown(&ctx, &yui).await, (0, 0, 0));
-    assert!(published(&ctx, &yui).await.1.is_empty(), "no post");
-    ctx.notes("EditNote", &yui, json!({ "noteId": note, "text": "直した" })).await;
-    ctx.fed.note_edited(note, yui.id, Some(1)).await.unwrap();
-    ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
-    ctx.notes("DeleteNote", &yui, json!({ "noteId": note })).await;
-    ctx.fed.note_deleted(note, yui.id).await.unwrap();
-    assert!(ctx.deliver_all(&yui).await.is_empty(), "no edit, no new key, no deletion");
+    let (note, sent) = published(&ctx, &yui).await;
+    assert!(sent.is_empty(), "no post");
+    assert!(edited(&ctx, &yui, note).await.is_empty(), "nor an edit of a post it never got");
+    sqlx::query("UPDATE federation_accounts SET announced = NULL WHERE user_id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.fed.announce_profile(yui.id).await.unwrap();
+    assert!(ctx.deliver_all(&yui).await.is_empty(), "no change of the profile");
     // Nor is it made to follow from where it moved to.
     assert_eq!(old.received().len(), received);
     assert!(new.received().is_empty());
@@ -179,12 +195,42 @@ async fn a_follower_that_moved_is_sent_nothing_and_counted_nowhere() {
     tell(&ctx, &old, "alice").await;
     assert_eq!(followers_shown(&ctx, &yui).await, (1, 1, 1));
     assert_eq!(published(&ctx, &yui).await.1, ["create"]);
+}
 
-    // The farewell is a delivery like the others.
+#[tokio::test]
+async fn what_a_follower_got_before_it_moved_is_still_changed_and_deleted_there() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &old, "alice").await;
+    let (note, sent) = published(&ctx, &yui).await;
+    assert_eq!(sent, ["create"]);
+    // Named in a note, it follows nobody: its server has the note all the same.
+    let text = format!("@dave@{} やあ", new.host());
+    let naming = ctx.post(&yui, &text, "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(naming, yui.id).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["create", "create"]);
     old.succeed("alice", "movedTo", &new.actor("alice"));
     tell(&ctx, &old, "alice").await;
+    new.succeed("dave", "movedTo", &old.actor("dave"));
+    tell(&ctx, &new, "dave").await;
+    // Said again, it did not move later.
+    tell(&ctx, &old, "alice").await;
+
+    assert_eq!(edited(&ctx, &yui, note).await, ["update"]);
+    assert_eq!(old.last_of("Update")["object"]["type"], "Note");
+    assert_eq!(deleted(&ctx, &yui, note).await, ["delete"]);
+    let gone = old.last_of("Delete");
+    assert!(gone["object"]["id"].as_str().unwrap().ends_with(&note.to_string()), "{gone}");
+
+    // The new key first, or its server could not check the farewell: by then the key is nowhere to be had.
+    ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor", "update_actor"]);
     ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await.unwrap();
-    assert!(ctx.deliver_all(&yui).await.is_empty(), "no farewell");
+    assert_eq!(ctx.deliver_all(&yui).await, ["delete_actor", "delete_actor"]);
+    let actor = ctx.actor_url(&yui).await;
+    assert_eq!(old.last_of("Delete")["object"], actor);
+    assert_eq!(new.last_of("Delete")["object"], actor);
 }
 
 #[tokio::test]
@@ -284,6 +330,16 @@ async fn an_account_that_moved_cannot_follow_until_it_is_back() {
     old.stay("alice");
     ctx.send(old.signed("alice", "/ap/inbox", &follow().await)).await;
     assert_eq!(ctx.deliver_all(&yui).await, ["accept"]);
+    // Its server does not answer just now: it may have come back, so nothing is refused or forgotten.
+    old.succeed("alice", "movedTo", &new.actor("alice"));
+    tell(&ctx, &old, "alice").await;
+    old.stay("alice");
+    old.busy("alice", true);
+    assert_eq!(ctx.send(old.signed("alice", "/ap/inbox", &follow().await)).await.status, 503);
+    assert!(ctx.deliver_all(&yui).await.is_empty());
+    old.busy("alice", false);
+    ctx.send(old.signed("alice", "/ap/inbox", &follow().await)).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["accept"]);
     // The new account follows like anyone.
     follower(&ctx, &yui, &new, "alice").await;
     assert_eq!(followers_shown(&ctx, &yui).await, (2, 2, 2));
@@ -303,7 +359,12 @@ async fn a_follower_that_went_quiet_is_read_again() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    ctx.fed.reread_followers().await.unwrap();
+    // Two of the server's processes at once ask once.
+    let asked = old.times_asked("alice");
+    let (one, other) = tokio::join!(ctx.fed.reread_followers(), ctx.fed.reread_followers());
+    one.unwrap();
+    other.unwrap();
+    assert_eq!(old.times_asked("alice"), asked + 1);
     assert!(published(&ctx, &yui).await.1.is_empty());
 }
 

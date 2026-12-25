@@ -127,14 +127,14 @@ impl Federation {
 
     /// Reads again the documents of followers elsewhere not read for a week, those
     /// longest unread first: an account that moved goes quiet, and its server
-    /// need not tell this one. Every hour (`workers`).
+    /// need not tell this one. Every hour (`workers`); two runs at once share them.
     pub async fn reread_followers(&self) -> AppResult<()> {
         let due: Vec<String> = sqlx::query_scalar(
             "UPDATE federation_remote_actors SET reread_at = now() WHERE uri IN (
                  SELECT a.uri FROM federation_remote_actors a
                  WHERE GREATEST(a.fetched_at, a.reread_at) < now() - interval '7 days' AND a.suspended_at IS NULL
                    AND EXISTS (SELECT 1 FROM federation_followers f WHERE f.actor_uri = a.uri)
-                 ORDER BY GREATEST(a.fetched_at, a.reread_at) LIMIT $1)
+                 ORDER BY GREATEST(a.fetched_at, a.reread_at) LIMIT $1 FOR UPDATE SKIP LOCKED)
              RETURNING uri",
         )
         .bind(REREAD_AT_A_TIME)

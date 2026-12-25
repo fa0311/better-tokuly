@@ -76,48 +76,50 @@ pub(crate) struct Outgoing<'a> {
     pub note: Option<(Uuid, i32)>,
 }
 
-/// Whom an activity of an account is for.
+/// Whom an activity of an account is for. An account that moved is sent nothing
+/// new (FEP-7628: "Publishers SHOULD NOT deliver activities to actor's inbox if
+/// `movedTo` property is present"), but what it was sent before is still on its
+/// server: it hears what becomes of that.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Audience {
     /// The account's followers.
     Followers,
-    /// The followers, and the accounts elsewhere the note named but those in a
-    /// block with its author.
+    /// A note going out: the followers, and the accounts elsewhere it names but
+    /// those in a block with its author.
     Note(Uuid),
-    /// The followers, and everyone the note named: also an account in a block
-    /// hears that a note it was sent is gone.
+    /// An edit of a note: like the note, and whoever moved after it went out.
+    NoteEdited(Uuid),
+    /// A note is gone: the followers and everyone it named, moved or in a block too.
     NoteGone(Uuid),
-    /// Everyone who was sent something of the account that still stands: its
-    /// followers and the accounts its published notes named.
+    /// Everyone who may hold something of the account: its followers and the
+    /// accounts its published notes named, moved or in a block too.
     EveryoneTold,
 }
 
 /// The inboxes an activity of `user_id` goes to, each once: the one place that
-/// picks them. An account that moved is sent nothing (FEP-7628: "Publishers
-/// SHOULD NOT deliver activities to actor's inbox if `movedTo` property is
-/// present"); others on its server still are, at the inbox they share.
+/// picks them. Accounts are picked first, so others on the server of one that
+/// moved are still reached at the inbox they share.
 pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audience) -> AppResult<Vec<String>> {
-    let (named, note_id) = match audience {
-        Audience::Followers => ("", None),
-        Audience::Note(note_id) => (
-            "UNION SELECT m.actor_uri FROM federation_note_mentions m WHERE m.note_id = $2
-             AND NOT EXISTS (SELECT 1 FROM federation_blocked_actors b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)
-             AND NOT EXISTS (SELECT 1 FROM federation_blocked_by b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)",
-            Some(note_id),
-        ),
-        Audience::NoteGone(note_id) => {
-            ("UNION SELECT m.actor_uri FROM federation_note_mentions m WHERE m.note_id = $2", Some(note_id))
-        }
-        Audience::EveryoneTold => (
-            "UNION SELECT m.actor_uri FROM federation_notes n JOIN federation_note_mentions m USING (note_id)
-             WHERE n.author_id = $1 AND n.state = 'published'",
-            None,
-        ),
+    const NAMED: &str = "UNION SELECT m.actor_uri FROM federation_note_mentions m WHERE m.note_id = $2";
+    const NAMED_UNBLOCKED: &str = "UNION SELECT m.actor_uri FROM federation_note_mentions m WHERE m.note_id = $2
+         AND NOT EXISTS (SELECT 1 FROM federation_blocked_actors b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)
+         AND NOT EXISTS (SELECT 1 FROM federation_blocked_by b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)";
+    const NAMED_EVER: &str = "UNION SELECT m.actor_uri FROM federation_notes n
+         JOIN federation_note_mentions m USING (note_id) WHERE n.author_id = $1 AND n.state = 'published'";
+    const ACTIVE: &str = "WHERE a.moved_at IS NULL";
+    const ACTIVE_THEN: &str = "WHERE a.moved_at IS NULL
+         OR a.moved_at >= (SELECT published_at FROM federation_notes WHERE note_id = $2)";
+    let (named, standing, note_id) = match audience {
+        Audience::Followers => ("", ACTIVE, None),
+        Audience::Note(note_id) => (NAMED_UNBLOCKED, ACTIVE, Some(note_id)),
+        Audience::NoteEdited(note_id) => (NAMED_UNBLOCKED, ACTIVE_THEN, Some(note_id)),
+        Audience::NoteGone(note_id) => (NAMED, "", Some(note_id)),
+        Audience::EveryoneTold => (NAMED_EVER, "", None),
     };
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH told AS (SELECT actor_uri FROM federation_followers WHERE user_id = $1 {named})
          SELECT DISTINCT COALESCE(a.shared_inbox, a.inbox)
-         FROM told JOIN federation_remote_actors a ON a.uri = told.actor_uri WHERE NOT a.moved"
+         FROM told JOIN federation_remote_actors a ON a.uri = told.actor_uri {standing}"
     )))
     .bind(user_id)
     .bind(note_id)

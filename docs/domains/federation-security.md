@@ -215,7 +215,8 @@ Ed25519; `Content-Digest` of B.2).
   own key (`/ap/actor`).
 - Private keys are made per account on opt-in, stored only sealed with the server
   secret (`tokuly rekey` reseals them) and can be replaced by their owner
-  (`RotateFederationKey`; the followers' servers get the new key).
+  (`RotateFederationKey`; every server that may hold something of the account gets the new key, or it could
+  not check the farewell, when the key can no longer be fetched).
 - An activity posted to an inbox is believed only with a signature that covers
   request line, host, date and digest (RFC 9421: method, target URI made from
   this server's own address, and `Content-Digest`), a signed time within an hour

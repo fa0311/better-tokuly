@@ -114,8 +114,9 @@ pub struct RemoteActor {
     pub fields: sqlx::types::Json<Vec<ProfileField>>,
     /// The custom emoji its name, profile text and fields use.
     pub emojis: sqlx::types::Json<Vec<RemoteEmoji>>,
-    /// It says it moved to another account (`movedTo`, FEP-7628): inactive, it is sent nothing.
-    pub moved: bool,
+    /// Since when it is known to say that it moved to another account (`movedTo`,
+    /// FEP-7628): inactive, it is sent nothing new.
+    pub moved_at: Option<Time>,
     pub fetched_at: Time,
 }
 
@@ -128,7 +129,7 @@ pub struct ProfileField {
 }
 
 pub(crate) const ACTOR_COLUMNS: &str = "id, uri, host, inbox, shared_inbox, key_id, public_key_pem, username, display_name, \
-     profile_url, summary, bot, avatar_url, header_url, fields, emojis, moved, fetched_at";
+     profile_url, summary, bot, avatar_url, header_url, fields, emojis, moved_at, fetched_at";
 
 /// [`ACTOR_COLUMNS`] of the table aliased `alias`.
 pub(crate) fn prefixed_actor_columns(alias: &str) -> String {
@@ -654,7 +655,7 @@ impl Federation {
             header_url,
             fields: sqlx::types::Json(fields),
             emojis: sqlx::types::Json(emojis),
-            moved,
+            moved_at: moved.then(chrono::Utc::now),
             fetched_at: chrono::Utc::now(),
         })
     }
@@ -667,11 +668,13 @@ impl Federation {
         let mut before = pictures_of(&mut tx, std::slice::from_ref(&actor.uri)).await?;
         let id = sqlx::query_scalar(
             "INSERT INTO federation_remote_actors (uri, host, inbox, shared_inbox, key_id, public_key_pem, username, display_name,
-                                                   profile_url, summary, bot, fetched_at, avatar_url, header_url, fields, emojis, moved)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+                                                   profile_url, summary, bot, fetched_at, avatar_url, header_url, fields, emojis, moved_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+                     CASE WHEN $17 THEN now() END)
              ON CONFLICT (uri) DO UPDATE SET host = $2, inbox = $3, shared_inbox = $4, key_id = $5, public_key_pem = $6,
                  username = $7, display_name = $8, profile_url = $9, summary = $10, bot = $11, fetched_at = $12,
-                 avatar_url = $13, header_url = $14, fields = $15, emojis = $16, moved = $17
+                 avatar_url = $13, header_url = $14, fields = $15, emojis = $16,
+                 moved_at = CASE WHEN $17 THEN COALESCE(federation_remote_actors.moved_at, now()) END
              RETURNING id",
         )
         .bind(&actor.uri)
@@ -690,7 +693,7 @@ impl Federation {
         .bind(&actor.header_url)
         .bind(&actor.fields)
         .bind(&actor.emojis)
-        .bind(actor.moved)
+        .bind(actor.moved_at.is_some())
         .fetch_one(&mut *tx)
         .await?;
         before.retain(|(_, url)| *url != actor.avatar_url && *url != actor.header_url);

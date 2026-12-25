@@ -40,7 +40,9 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   of nothing but a stamp or a poll. Quotes, stamps, polls and places are not sent.
 - People elsewhere follow it (accepted at once); the owner can remove or block them.
   One whose account says it moved (`movedTo`, [FEP-7628](https://codeberg.org/fediverse/fep/src/branch/main/fep/7628/fep-7628.md))
-  is inactive: it is sent nothing more, deletions included, is no longer counted or listed, and cannot follow. Its
+  is inactive: it is sent no new post and no change of the profile, is no longer counted or listed, and cannot follow.
+  Its server still has what it was sent before, so edits and deletions of those posts, a new key and the account's
+  farewell go there as before. Its
   follow is not carried to the new account, which follows by itself if it wants to; it is a follower again if it
   stops saying so (`federation_current_followers`). Whom an activity goes to is picked in one place
   (`delivery::inboxes`).
@@ -172,7 +174,7 @@ hidden.
   its followers' servers if it changed.
 - Timer `federation.measure`, every minute — how many deliveries wait.
 - Timer `federation.reread_followers`, hourly — reads again the accounts of followers elsewhere not read for a
-  week, 500 at most, those longest unread first: one that moved goes quiet.
+  week, 500 at most, those longest unread first, each by one process: one that moved goes quiet.
 - Timer `federation.housekeeping`, hourly — drops settled deliveries, turned-off accounts (their keys) a day
   after nothing is left to deliver, and remote actors that nobody here follows,
   is followed by or names in a published note.
