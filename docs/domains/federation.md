@@ -280,6 +280,8 @@ that `Update`. Everything else is signed with the account's own key.
 - The `Update` goes to every server that may have checked a signature of the account's (`Audience::KnowsKey`). Whatever
   else the account sends to a server waits until that server answered it, and ten minutes more: Misskey answers first and stores
   the key afterwards. A server that is down holds up only what goes to itself.
+  A server that holds no note of the account and has nobody left who follows it, or whom it follows, is not known any
+  more and not told, although it may have the key from an earlier follow.
 - When the `Update` is given up on, or refused, what waited goes out with the account's own key.
 - `federation_key_handovers` has one row a server: the key it took last. After two replacements in a row a server
   is told of the newest key with the one it knows, and the `Update` with the key in between is not sent any more.
@@ -347,6 +349,7 @@ hidden.
   retry delay, four times as long each time and at most a day, and given up on after
   the configured attempts; any other refusal ends the delivery. Each delivery has its
   own pause (`retry_at`): one server that is down holds up nothing else in its batch.
+- The `Update` of an account is its profile: of a settled one only the ID and the type are kept.
 - An attempt is claimed first (`claimed_at`). One whose process died is made again
   five minutes later; the activity has the same ID, by which the other server knows it.
   Mastodon and Misskey do not look at the ID of a report (Flag): one sent twice is two

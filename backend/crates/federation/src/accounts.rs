@@ -293,6 +293,12 @@ impl Federation {
             .execute(&self.core.db)
             .await?;
         }
+        // To its end, whoever hangs up: on, but with the servers not told, a Misskey would take nothing any more.
+        let federation = self.clone();
+        tokuly_core::to_end(async move { federation.turn_on(user_id).await }).await
+    }
+
+    async fn turn_on(&self, user_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         sqlx::query("UPDATE federation_accounts SET enabled = true, disabled_at = NULL WHERE user_id = $1")
             .bind(user_id)

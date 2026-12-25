@@ -260,7 +260,8 @@ pub(crate) async fn farewell_owed(tx: &mut PgConnection, user_id: Uuid) -> AppRe
 
 async fn cancel_updates(tx: &mut PgConnection, user_id: Uuid, why: &str) -> AppResult<()> {
     sqlx::query(
-        "UPDATE federation_deliveries SET status = 'cancelled', last_error = $2, retry_at = NULL, completed_at = now()
+        "UPDATE federation_deliveries SET status = 'cancelled', last_error = $2, retry_at = NULL, completed_at = now(),
+                activity = jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type')
          WHERE user_id = $1 AND kind = 'update_actor' AND status IN ('pending', 'retrying') AND claimed_at IS NULL",
     )
     .bind(user_id)
@@ -316,7 +317,7 @@ pub(crate) async fn settle(
                     .bind(told)
                     .fetch_optional(&mut *tx)
                     .await?;
-            sqlx::query(
+            let took = sqlx::query(
                 "UPDATE federation_key_handovers SET former_key_id = $3, ready_at = $4
                  WHERE user_id = $1 AND host = $2 AND former_key_id IS NOT NULL",
             )
@@ -326,7 +327,7 @@ pub(crate) async fn settle(
             .bind(Utc::now() + AFTER_THE_UPDATE)
             .execute(&mut *tx)
             .await?;
-            former.is_none() && told != public_key_pem
+            took.rows_affected() == 1 && former.is_none() && told != public_key_pem
         }
         Outcome::Delivered => true,
         // Whoever cancelled it saw to what follows, or the hourly pass does.
@@ -334,9 +335,13 @@ pub(crate) async fn settle(
         _ => is_over && !owed(tx, user_id, Some(delivery.id)).await?.contains(&host),
     };
     if let_go {
-        sqlx::query("DELETE FROM federation_key_handovers WHERE user_id = $1 AND host = $2")
+        // One given up on does not end the pause after another that was taken: that server is storing the key.
+        sqlx::query(
+            "DELETE FROM federation_key_handovers WHERE user_id = $1 AND host = $2 AND ($3 OR former_key_id IS NOT NULL)",
+        )
             .bind(user_id)
             .bind(&host)
+            .bind(*outcome == Outcome::Delivered)
             .execute(&mut *tx)
             .await?;
     }

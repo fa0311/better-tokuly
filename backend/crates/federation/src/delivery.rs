@@ -637,9 +637,12 @@ impl Federation {
             }
             _ => None,
         };
+        // An `Update` of the account is its profile, which is not kept once it was sent: the account may be erased.
         sqlx::query(
             "UPDATE federation_deliveries SET status = $2, last_error = $3, attempt_count = $4, retry_at = $5, claimed_at = NULL,
-                    completed_at = CASE WHEN $5::timestamptz IS NULL THEN now() END
+                    completed_at = CASE WHEN $5::timestamptz IS NULL THEN now() END,
+                    activity = CASE WHEN $5::timestamptz IS NULL AND kind = 'update_actor'
+                                    THEN jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type') ELSE activity END
              WHERE id = $1",
         )
         .bind(delivery.id)

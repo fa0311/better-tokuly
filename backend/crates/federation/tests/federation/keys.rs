@@ -333,6 +333,93 @@ async fn an_account_that_moves_after_its_key_was_replaced_says_so_before_the_mov
     }
 }
 
+/// How many statements of this test's database wait for a lock.
+async fn blocked(ctx: &Ctx, count: i64) {
+    for _ in 0..600 {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+        if waiting == count {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("nobody waits for the account's row");
+}
+
+/// Both made the account's document before either got its row; the second has to make it again, or its `Update` says
+/// something that is no longer so and is not sent.
+#[tokio::test]
+async fn a_key_replaced_while_the_account_moves_is_told_with_the_move() {
+    let ctx = start().await;
+    let (there, new) = (Remote::start().await, Remote::start().await);
+    for key_first in [true, false] {
+        let (yui, old) = followed_from(&ctx, &[&there]).await;
+        new.alias("yui", &ctx.actor_url(&yui).await);
+        let mut row = ctx.app.core.db.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM federation_accounts WHERE user_id = $1 FOR UPDATE")
+            .bind(yui.id)
+            .execute(&mut *row)
+            .await
+            .unwrap();
+        let replace = async {
+            blocked(&ctx, i64::from(!key_first)).await;
+            ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
+        };
+        let move_away = async {
+            blocked(&ctx, i64::from(key_first)).await;
+            ctx.rpc("MoveAccount", Some(&yui), json!({ "account": new.actor("yui") })).await.unwrap();
+        };
+        tokio::join!(replace, move_away, async {
+            blocked(&ctx, 2).await;
+            row.commit().await.unwrap();
+        });
+
+        let before = there.received().len();
+        let updates = pending_to(&ctx, &yui, &there, "update_actor").await;
+        for update in updates {
+            deliver(&ctx, update).await;
+        }
+        let told = there.received().split_off(before);
+        assert_eq!(told.len(), 1, "key first: {key_first}");
+        assert!(told[0].signed_by(&old));
+        let object = told[0].activity()["object"].clone();
+        assert_eq!(object["publicKey"]["publicKeyPem"], key_of(&ctx, &yui).await);
+        assert_eq!(object["movedTo"], new.actor("yui"));
+        assert_eq!(kept(&ctx, &yui).await, 0);
+    }
+}
+
+#[tokio::test]
+async fn an_update_that_fails_beside_one_that_was_taken_does_not_end_the_pause() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    replace_key(&ctx, &yui).await;
+    let update = ctx.pending(&yui).await[0].0;
+    let beside: Uuid = sqlx::query_scalar(
+        "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity)
+         SELECT user_id, kind, activity_id || '-2', inbox, activity FROM federation_deliveries WHERE id = $1 RETURNING id",
+    )
+    .bind(update)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    remote.takes(Duration::from_secs(2));
+    let (outcome, ()) = tokio::join!(deliver(&ctx, beside), async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        remote.takes(Duration::ZERO);
+        assert_eq!(deliver(&ctx, update).await, Outcome::Delivered);
+        remote.believe("nobody's");
+    });
+    assert!(matches!(outcome, Outcome::Failed(_)));
+    let note = post(&ctx, &yui).await[0];
+    assert!(waits(&deliver(&ctx, note).await), "the server is still storing the key");
+}
+
 #[tokio::test]
 async fn a_server_that_was_never_told_believes_the_farewell() {
     let ctx = start().await;
@@ -380,6 +467,15 @@ async fn an_erased_account_keeps_a_replaced_key_until_its_farewell_is_taken() {
     let before = signed_with(&away, &old);
     ctx.account_event(&yui, "deleted").await;
     assert_eq!(kept(&ctx, &yui).await, 1);
+    // Nor is the profile kept that the Updates said, sent or not.
+    let said: Vec<bool> = sqlx::query_scalar(
+        "SELECT activity ? 'object' FROM federation_deliveries WHERE user_id = $1 AND kind = 'update_actor'",
+    )
+    .bind(yui.id)
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(said, [false, false]);
 
     // The Update is not sent any more, not even if it were still waiting.
     assert_eq!(ctx.fed.deliver(update).await.unwrap(), None);
@@ -516,6 +612,14 @@ async fn the_operator_deletes_a_replaced_key_at_once() {
     let before = signed_with(&remote, &old);
     let new = replace_key(&ctx, &yui).await;
     let note = post(&ctx, &yui).await[0];
+    // The export has its public half and the day.
+    let exporters = ctx.app.core.exporters.all();
+    let exporter = exporters.iter().find(|exporter| exporter.name() == "federation").unwrap();
+    let replaced = exporter.export(yui.id).await.unwrap()["replaced_keys"][0].clone();
+    assert_eq!(replaced["public_key_pem"], old);
+    let mut said: Vec<&str> = replaced.as_object().unwrap().keys().map(String::as_str).collect();
+    said.sort_unstable();
+    assert_eq!(said, ["public_key_pem", "replaced_at"]);
     assert!(ctx.fed.forget_replaced_keys(Some("nobody_here")).await.is_err());
     assert_eq!(ctx.fed.forget_replaced_keys(Some(&yui.handle)).await.unwrap(), 1);
     assert_eq!(kept(&ctx, &yui).await, 0);
