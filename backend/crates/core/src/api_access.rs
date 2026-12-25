@@ -262,6 +262,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetMemberRole", Write, SignedIn),
         ("LeaveConversation", Write, SignedIn),
         ("UpdatePersona", Write, SignedIn),
+        ("SilenceMember", Write, SignedIn),
         ("UpdatePreferences", Write, SignedIn),
         ("HideConversation", Write, SignedIn),
         ("RespondToRequest", Write, SignedIn),

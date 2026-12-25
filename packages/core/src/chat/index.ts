@@ -96,6 +96,7 @@ export {
   isMuted,
   isOpen,
   isSecret,
+  isSilenced,
   isUserContent,
   joinedParticipants,
   laterSeq,
@@ -109,6 +110,8 @@ export {
   peerOf,
   reachedSeq,
   ringsFor,
+  type WhyNotWrite,
+  whyNotWrite,
 } from "./model";
 export {
   bigEmojiCount,
@@ -124,6 +127,17 @@ export {
 } from "./outgoing";
 export { type FetchPage, MessagePager, type Position } from "./pager";
 export { isPassing } from "./passing";
+export {
+  afterPosting,
+  groupAsSender,
+  isSlowed,
+  mayPostAsGroup,
+  nextPostAt,
+  SILENCE_TIMES,
+  SLOW_MODE_TIMES,
+  shownSender,
+  signed,
+} from "./posting";
 export { chatSentences } from "./preview";
 export {
   canSearchAll,

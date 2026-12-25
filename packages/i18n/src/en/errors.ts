@@ -286,6 +286,8 @@ export default {
   PERSONA_COLOR_INVALID: "Check the color",
   PERSONA_NAME_INVALID: "Names are 1 to 20 characters, without spaces or @",
   PERSONA_NAME_TAKEN: "Someone in this group already has that name",
+  SILENCED: "The owner or an admin stopped you from posting for now",
+  SLOW_MODE_INVALID: "Check the waiting time",
   JOIN_REQUEST_NOT_FOUND: "This request to join is gone",
   REMOVED_BY_MANAGER: "Someone here was removed before. Ask the owner or an admin to add them",
   REMOVED_FROM_GROUP: "You were removed from this group",

@@ -295,7 +295,7 @@ impl DataExporter for ChatExporter {
             ).await?,
             "messages": section(
                 "SELECT jsonb_build_object('id', id, 'conversation_id', conversation_id, 'kind', kind, 'text', text, 'stamp_id', stamp_id,
-                        'attachments', attachments, 'location', location, 'link_url', link_url, 'forwarded', forwarded,
+                        'attachments', attachments, 'location', location, 'link_url', link_url, 'forwarded', forwarded, 'as_group', as_group,
                         'sent_at', created_at, 'edited_at', edited_at)
                  FROM chat_live_messages WHERE sender_id = $1 AND deleted_at IS NULL ORDER BY id"
             ).await?,
@@ -331,6 +331,7 @@ impl DataExporter for ChatExporter {
             // Who the user is in the anonymous groups they joined or asked to join.
             "personas": section(
                 "SELECT jsonb_build_object('conversation_id', conversation_id, 'name', name, 'emoji', emoji, 'color', color,
+                        'silenced', silenced, 'silenced_until', silenced_until, 'last_post_at', last_post_at,
                         'created_at', created_at)
                  FROM chat_personas WHERE user_id = $1 ORDER BY created_at, conversation_id"
             ).await?,

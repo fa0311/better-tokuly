@@ -37,7 +37,7 @@ use tokuly_stamp::SendContext;
 use crate::{
     Chat, access,
     model::{ConversationRow, MSG, MentionRef, MessageRow, SystemPayload, msg, muted_now, request},
-    notices, render, view_once,
+    notices, posting, render, view_once,
 };
 
 /// Fetches the preview of a message's first link.
@@ -99,7 +99,8 @@ pub(crate) async fn release_uploads(conn: &mut PgConnection, message_ids: &[Uuid
 /// moment a message is sent.
 #[derive(Debug, Clone)]
 pub(crate) struct NotifyContext {
-    sender: UserSummary,
+    /// Who it is from; `None` = the group itself.
+    sender: Option<UserSummary>,
     /// Members looking at the conversation right now: they see the message arrive.
     present: HashSet<Uuid>,
     /// In a group: people in a block with the sender, who hear nothing from
@@ -124,6 +125,8 @@ pub(crate) struct Draft {
     /// `None` for system messages.
     pub sender_id: Option<Uuid>,
     pub client_id: Option<String>,
+    /// Posted as the anonymous group itself.
+    pub as_group: bool,
     pub text: String,
     pub mentions: Vec<MentionRef>,
     pub mention_all: bool,
@@ -166,6 +169,7 @@ impl Draft {
             kind,
             sender_id: Some(sender_id),
             client_id: None,
+            as_group: false,
             text: String::new(),
             mentions: Vec::new(),
             mention_all: false,
@@ -231,7 +235,7 @@ impl Chat {
     pub(crate) async fn with_notifications(&self, conv: &ConversationRow, mut draft: Draft) -> AppResult<Draft> {
         let Some(sender_id) = draft.sender_id else { return Ok(draft) };
         let core = &self.core;
-        let sender = self.shown_person(conv.id, sender_id).await?;
+        let sender = if draft.as_group { None } else { Some(self.shown_person(conv.id, sender_id).await?) };
         let present = self.present_users(conv.id).await.unwrap_or_default().into_iter().collect();
         let hidden = if conv.is_group() && !conv.is_anonymous() {
             graph::blocked_ids_either(core, sender_id).await?.into_iter().collect()
@@ -290,6 +294,10 @@ impl Chat {
             }
         }
 
+        if let Some(sender_id) = draft.sender_id {
+            posting::settle(tx, conv, sender_id, draft.as_group).await?;
+        }
+
         let message_id = new_id();
         let seq = conv.last_seq + 1;
         let json = |value: Result<serde_json::Value, serde_json::Error>| {
@@ -307,9 +315,9 @@ impl Chat {
             "INSERT INTO chat_messages AS x
                  (id, conversation_id, seq, sender_id, kind, client_id, text, mentions, mention_all, stamp_id, attachments,
                   location, link_url, link_preview, link_checked_at, reply_to_id, forwarded, forwarded_sender_id, system, call_id, pov_request_id,
-                  mls_epoch, mls_device_id, mls_ciphertext, mls_control, expires_at)
+                  mls_epoch, mls_device_id, mls_ciphertext, mls_control, expires_at, as_group)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CASE WHEN $14::jsonb IS NULL THEN NULL ELSE now() END,
-                     $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, now() + make_interval(secs => $25))
+                     $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, now() + make_interval(secs => $25), $26)
              RETURNING {MSG}"
         )))
         .bind(message_id)
@@ -337,6 +345,7 @@ impl Chat {
         .bind(draft.mls.as_ref().map(|mls| mls.ciphertext.as_slice()))
         .bind(draft.mls.as_ref().is_some_and(|mls| mls.control))
         .bind(self.life_of(conv, &draft))
+        .bind(draft.as_group)
         .fetch_one(&mut **tx)
         .await?;
 
@@ -468,6 +477,10 @@ impl Chat {
         if let Some(from_seq) = posted.read_skipped_from {
             self.push_read_receipt(conv, sender_id, from_seq, row.seq, Some(row.created_at)).await;
         }
+        if conv.slow_mode_seconds > 0 {
+            // Their wait begins on every device of theirs.
+            self.push_conversation_to(conv.id, sender_id).await;
+        }
         if posted.accepted_now {
             self.push_conversation_to(conv.id, sender_id).await;
             if let Some(other) = conv.other_of(sender_id) {
@@ -582,7 +595,8 @@ async fn request_message_notifications(
             }
             if by_name || row.mention_all { notices::KIND_MENTION } else { notices::KIND_MESSAGE }
         };
-        let request = notices::message(recipient.user_id, kind, &context.sender, sender_id, conv, row, image.clone());
+        let request =
+            notices::message(recipient.user_id, kind, context.sender.as_ref(), sender_id, conv, row, image.clone());
         outbound::notify(&mut **tx, &request).await?;
     }
     Ok(())

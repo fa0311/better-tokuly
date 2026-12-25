@@ -264,7 +264,7 @@ impl Chat {
             };
         }
         if !access.conv.is_direct() {
-            self.ensure_may_post(access)?;
+            self.ensure_may_post(access).await?;
             return Ok(SendPermit::default());
         }
         let talk = self.talk_in(access).await?;
@@ -277,17 +277,6 @@ impl Chat {
             return Err(request_pending());
         }
         Ok(SendPermit { is_request: true })
-    }
-
-    /// Fails with `ONLY_MANAGERS_POST` for a member who may only read.
-    pub(crate) fn ensure_may_post(&self, access: &Access) -> AppResult<()> {
-        ensure!(
-            !access.conv.only_managers_post || access.me.manages(),
-            denied,
-            "ONLY_MANAGERS_POST",
-            "only the owner and admins post in this group"
-        );
-        Ok(())
     }
 
     /// The caller must have accepted the conversation to do things that tell

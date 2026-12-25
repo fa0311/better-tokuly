@@ -1,0 +1,103 @@
+appId: app.tokuly.mobile
+name: Anonymous groups - post as the group, silence a member, change one's name there, wait in slow mode
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/anonymous-group-managers.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# The owner speaks as the group.
+- openLink: "tokuly://chat/${output.own}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "post-as" }
+    timeout: 20000
+- tapOn: { id: "post-as" }
+- waitForAnimationToEnd
+- takeScreenshot: managers-1-post-as
+- tapOn: { id: "sheet-post-as-group" }
+- waitForAnimationToEnd
+- tapOn: { id: "composer-input" }
+- inputText: "no school tomorrow"
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    visible: { id: "message-as-group" }
+    timeout: 15000
+- hideKeyboard
+- takeScreenshot: managers-2-posted
+
+# How the group is run, and who may post in it.
+- tapOn: { id: "conversation-menu" }
+- tapOn: { id: "sheet-info" }
+- extendedWaitUntil:
+    visible: { id: "shown-as" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "group-slow-mode" }
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: managers-3-settings
+- scrollUntilVisible:
+    element: { id: "member-menu-${output.persona}" }
+    centerElement: true
+- tapOn: { id: "member-menu-${output.persona}" }
+- tapOn: { id: "sheet-silence" }
+- extendedWaitUntil:
+    visible: { id: "sheet-silence-hour" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: managers-4-silence
+- tapOn: { id: "sheet-silence-hour" }
+- extendedWaitUntil:
+    visible: "Stopped"
+    timeout: 15000
+- takeScreenshot: managers-5-silenced
+
+# One's own name there.
+- scrollUntilVisible:
+    element: { id: "shown-as" }
+    direction: UP
+    centerElement: true
+- tapOn: { id: "shown-as" }
+- extendedWaitUntil:
+    visible: { id: "persona-name" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: managers-6-persona
+- tapOn: { id: "persona-color-a5e8de" }
+- tapOn: { id: "persona-name" }
+- eraseText
+- inputText: "SleepyBear"
+- runFlow: ../subflows/done-typing.yaml
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: persona-save }
+- extendedWaitUntil:
+    visible: ".*SleepyBear.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: managers-7-renamed
+
+# A member of a group in slow mode: the next message waits in the field.
+- openLink: "tokuly://chat/${output.slow}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "slow-mode" }
+    timeout: 20000
+- assertNotVisible: { id: "post-as" }
+- tapOn: { id: "composer-input" }
+- inputText: "one"
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    visible: { id: "slow-mode-wait" }
+    timeout: 15000
+- inputText: "two"
+- assertVisible: { id: "slow-mode-wait" }
+- hideKeyboard
+- takeScreenshot: managers-8-slow

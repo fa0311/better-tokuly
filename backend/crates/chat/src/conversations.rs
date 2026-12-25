@@ -20,6 +20,7 @@ use crate::{
         CONV, ConversationRow, MEMBER, MSG, MemberRow, MessageRow, SystemPayload, kind, request, role, unread_now,
     },
     notices,
+    posting::{self, Standing},
     reach::{self, Talk},
     render::View,
     send::{Draft, Posted},
@@ -93,6 +94,8 @@ pub(crate) struct Settings {
     pub only_managers_post: Option<bool>,
     /// Anonymous groups: the members are counted, not listed.
     pub members_hidden: Option<bool>,
+    /// Anonymous groups: seconds a member waits between two messages.
+    pub slow_mode_seconds: Option<i32>,
 }
 
 impl Chat {
@@ -330,7 +333,10 @@ impl Chat {
         if !access.me.manages() {
             return Err(not_allowed());
         }
-        if settings.only_managers_post.is_some() || settings.members_hidden.is_some() {
+        if settings.only_managers_post.is_some()
+            || settings.members_hidden.is_some()
+            || settings.slow_mode_seconds.is_some()
+        {
             shown::ensure_anonymous(&access.conv)?;
         }
         if settings.members_can_invite == Some(true) {
@@ -388,18 +394,25 @@ impl Chat {
             }
         }
         // How people join, and what they see and do, shows itself: no line in the conversation.
-        let before = (conv.join_approval, conv.members_can_invite, conv.only_managers_post, conv.members_hidden);
+        let before = (
+            conv.join_approval,
+            conv.members_can_invite,
+            conv.only_managers_post,
+            conv.members_hidden,
+            conv.slow_mode_seconds,
+        );
         let after = (
             settings.approval.unwrap_or(before.0),
             settings.members_can_invite.unwrap_or(before.1),
             settings.only_managers_post.unwrap_or(before.2),
             settings.members_hidden.unwrap_or(before.3),
+            settings.slow_mode_seconds.unwrap_or(before.4),
         );
         let settings_changed = before != after;
         if settings_changed {
             sqlx::query(
                 "UPDATE chat_conversations SET join_approval = $2, members_can_invite = $3, only_managers_post = $4,
-                        members_hidden = $5
+                        members_hidden = $5, slow_mode_seconds = $6
                  WHERE id = $1",
             )
             .bind(conversation_id)
@@ -407,6 +420,7 @@ impl Chat {
             .bind(after.1)
             .bind(after.2)
             .bind(after.3)
+            .bind(after.4)
             .execute(&mut *tx)
             .await?;
             invites::end_unentitled_tx(&mut tx, conversation_id).await?;
@@ -596,6 +610,15 @@ impl Chat {
             _ => false,
         };
 
+        // What the viewer is held to in the anonymous groups.
+        let anonymous: Vec<Uuid> = convs.iter().filter(|conv| conv.is_anonymous()).map(|conv| conv.id).collect();
+        let standings = match viewer {
+            Some((viewer_id, _)) if !anonymous.is_empty() => {
+                posting::standings(&core.db, &anonymous, &[viewer_id]).await?
+            }
+            _ => HashMap::new(),
+        };
+
         let mut rendered = Vec::with_capacity(convs.len());
         for conv in convs {
             let members = preview
@@ -609,6 +632,7 @@ impl Chat {
                 let requesting =
                     conv.is_direct() && other_states.get(&conv.id).is_some_and(|state| *state != request::ACCEPTED);
                 let muted = me.muted_now();
+                let standing = standings.get(&(conv.id, me.user_id));
                 let (unread_count, unread_mention_count) = unread.get(&conv.id).copied().unwrap_or_default();
                 pb::ViewerState {
                     role: i32::from(me.role).into(),
@@ -633,6 +657,9 @@ impl Chat {
                     version: me.state_version,
                     reach: other.map(|id| reach.get(&id).cloned().unwrap_or_default()).into(),
                     shown_as: conv.is_anonymous().then(|| shown.person(conv.id, me.user_id)).into(),
+                    silenced: standing.is_some_and(Standing::silenced_now),
+                    silenced_until: opt_ts(standing.and_then(Standing::silenced_until)),
+                    next_post_at: opt_ts(standing.and_then(|standing| standing.next_post_at(conv))),
                     ..Default::default()
                 }
             });
@@ -653,6 +680,7 @@ impl Chat {
                 disappear_after_seconds: conv.disappear_after_seconds,
                 only_managers_post: conv.only_managers_post,
                 members_hidden: conv.members_hidden,
+                slow_mode_seconds: conv.slow_mode_seconds,
                 bot_member: with_bot.contains(&conv.id),
                 active_call_id: live_calls.get(&conv.id).map(|id| id.to_string()).unwrap_or_default(),
                 viewer: viewer_state.into(),
@@ -782,19 +810,27 @@ impl Chat {
             MemberCursor(row.member.role, (!anonymous).then_some(row.member.joined_at), row.shown_id)
         });
         let rows: Vec<MemberRow> = rows.into_iter().map(|row| row.member).collect();
-        Ok((self.members_to_proto(&access.conv, &rows).await?, info))
+        Ok((self.members_to_proto(&access.conv, &access.me, &rows).await?, info))
     }
 
-    /// Members of one conversation. When somebody joined an anonymous group,
+    /// Members of one conversation as `viewer` sees them. When somebody joined an anonymous group,
     /// and by whom they were let in, is not told: it would say who they are to
     /// whoever sent them the link.
     pub(crate) async fn members_to_proto(
         &self,
         conv: &ConversationRow,
+        viewer: &MemberRow,
         rows: &[MemberRow],
     ) -> AppResult<Vec<pb::Member>> {
-        let shown = self.shown_in(conv.id, &rows.iter().map(|row| row.user_id).collect::<Vec<_>>()).await?;
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.user_id).collect();
+        let shown = self.shown_in(conv.id, &ids).await?;
         let known = !conv.is_anonymous();
+        let standings = if conv.is_anonymous() && viewer.manages() {
+            posting::standings(&self.core.db, &[conv.id], &ids).await?
+        } else {
+            HashMap::new()
+        };
+        let standing_of = |row: &MemberRow| standings.get(&(conv.id, row.user_id));
         Ok(rows
             .iter()
             .map(|row| pb::Member {
@@ -802,6 +838,8 @@ impl Chat {
                 role: i32::from(row.role).into(),
                 joined_at: opt_ts(known.then_some(row.joined_at)),
                 added_by_id: row.added_by.filter(|_| known).map(|id| id.to_string()).unwrap_or_default(),
+                silenced: standing_of(row).is_some_and(Standing::silenced_now),
+                silenced_until: opt_ts(standing_of(row).and_then(Standing::silenced_until)),
                 ..Default::default()
             })
             .collect())

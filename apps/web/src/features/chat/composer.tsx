@@ -1,13 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { chat, type common, media } from "@tokuly/api";
+import { chat, type common, media, toMillis } from "@tokuly/api";
 import {
   draftsOf,
   isAnonymous,
   isGroup,
-  isOpen,
   isSecret,
+  isSlowed,
+  mayPostAsGroup,
   mayShowOnce,
   mentionNameOf,
+  nextPostAt,
 } from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
@@ -48,8 +50,10 @@ import { isInputMethodKey } from "#/lib/input-method";
 import { realtime } from "#/lib/realtime";
 import { takeShared } from "#/lib/shared-in";
 import { useHoldPage } from "#/lib/use-hold-page";
+import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
+import { PostAsChoice, SlowModeLine, SlowModeWait } from "./anonymous-posting";
 import { useFeature } from "./api";
 import { AssistButton, SuggestedReplies } from "./assist";
 import { describeFile, type OutgoingFile, releaseFiles } from "./attachments";
@@ -62,9 +66,9 @@ import { LocationShareDialog } from "./location-dialog";
 import { useMembers } from "./members";
 import { useMessageActions } from "./messages";
 import { useNamedLink } from "./named-link";
-import { send } from "./outbox";
+import { send, useOutgoing } from "./outbox";
 import { useHover } from "./parts";
-import { contentText } from "./preview";
+import { closedText, contentText } from "./preview";
 import { canRecord } from "./recorder";
 import { mentionAt, playTime } from "./text";
 import { OnceChoice } from "./view-once";
@@ -107,7 +111,7 @@ export function Composer({
 }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const { conversation, me, capabilities, writable } = useConversationContext();
+  const { conversation, me, capabilities, closed } = useConversationContext();
   const { has: assists } = useFeature("assistEnabled");
   // Drafts are the account's, whoever it is shown as here.
   const accountId = useMe()?.user?.id ?? "";
@@ -147,7 +151,17 @@ export function Composer({
   const hasContent = editing
     ? trimmed.length > 0 || editing.kind === chat.MessageKind.MEDIA
     : trimmed.length > 0 || files.length > 0;
-  const canSend = hasContent && !tooLong && !saving;
+  // Under slow mode what is written waits here, not on its way: until the last message is there,
+  // and then until the server takes the next one. Editing is not held up.
+  const slowed = isSlowed(conversation);
+  const nextAt = viewer?.nextPostAt && toMillis(viewer.nextPostAt);
+  const waitUntil = nextPostAt(conversation, useNowUntil(slowed ? nextAt : undefined));
+  const underWay = useOutgoing(conversation.id).some((item) => item.status === "sending");
+  const mustWait = slowed && (underWay || waitUntil !== undefined);
+  const canSend = hasContent && !tooLong && !saving && (editing !== undefined || !mustWait);
+  // A manager of an anonymous group speaks as themselves there, or as the group.
+  const [chosenAsGroup, setChosenAsGroup] = useState<boolean>();
+  const asGroup = mayPostAsGroup(conversation) && (chosenAsGroup ?? conversation.onlyManagersPost);
 
   // ── Text: autosize, drafts, typing signals ──
   useLayoutEffect(() => {
@@ -191,7 +205,8 @@ export function Composer({
     setText(value);
     setCaret(position);
     setMentionsOff(false);
-    if (editing) return;
+    // Who posts as the group is not seen typing either.
+    if (editing || asGroup) return;
     if (!value.trim()) stopTyping();
     else if (Date.now() - typedAt.current > TYPING_EVERY_MS) {
       typedAt.current = Date.now();
@@ -303,7 +318,11 @@ export function Composer({
   /** Messages that go out together; the first is the answer to what is replied to. */
   const deliverAll = (drafts: Parameters<typeof send>[2][]) => {
     drafts.forEach((draft, index) => {
-      send(queryClient, conversation.id, index === 0 ? { ...draft, replyTo } : draft);
+      send(queryClient, conversation.id, {
+        ...draft,
+        asGroup,
+        replyTo: index === 0 ? replyTo : undefined,
+      });
     });
     if (replyTo) onCancelReply();
     onSent();
@@ -380,10 +399,10 @@ export function Composer({
     });
   };
 
-  if (!writable) {
+  if (closed) {
     return (
       <p className="border-t-2 border-line bg-surface px-4 pt-3 pb-safe text-center text-sm font-bold text-ink-soft">
-        {isOpen(conversation) ? t("composer.onlyManagers") : t("composer.readOnly")}
+        {closedText(conversation, closed)}
       </p>
     );
   }
@@ -405,13 +424,13 @@ export function Composer({
     {
       label: t("composer.place"),
       icon: <MapPin />,
-      disabled: limited,
+      disabled: limited || mustWait,
       onSelect: () => setSharingPlace(true),
     },
     {
       label: t("composer.miniApp"),
       icon: <Sparkles />,
-      disabled: limited,
+      disabled: limited || mustWait,
       onSelect: () => setPickingMiniApp(true),
     },
     ...(onRequestPov
@@ -547,6 +566,19 @@ export function Composer({
         </p>
       )}
 
+      {!editing && mayPostAsGroup(conversation) && (
+        <PostAsChoice
+          conversation={conversation}
+          me={me}
+          asGroup={asGroup}
+          onChange={(next) => {
+            setChosenAsGroup(next);
+            if (next) stopTyping();
+          }}
+        />
+      )}
+      {!editing && slowed && <SlowModeLine conversation={conversation} />}
+
       <div className="flex items-end gap-1 px-2 pt-2 pb-safe">
         {recording ? null : editing ? null : (
           <>
@@ -565,7 +597,12 @@ export function Composer({
             <StampPicker
               onPick={(stamp) => deliver({ text: "", stamp })}
               trigger={
-                <button type="button" aria-label={t("composer.stamp")} className={round}>
+                <button
+                  type="button"
+                  aria-label={t("composer.stamp")}
+                  disabled={mustWait}
+                  className={cn(round, "disabled:opacity-40")}
+                >
                   <Sticker className="size-[22px]" />
                 </button>
               }
@@ -625,7 +662,9 @@ export function Composer({
             )}
           </div>
         )}
-        {canSend || editing || !canRecord() || textOnly ? (
+        {mustWait && !editing && !recording ? (
+          <SlowModeWait until={waitUntil} />
+        ) : canSend || editing || !canRecord() || textOnly ? (
           recording ? null : (
             <button
               type="button"

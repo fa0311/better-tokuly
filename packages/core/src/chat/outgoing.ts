@@ -41,6 +41,8 @@ export interface OutgoingMessage {
   povRequestId?: string;
   /** Each person opens its one photo or video once. */
   viewOnce?: boolean;
+  /** Posted as the anonymous group itself. */
+  asGroup?: boolean;
   status: "sending" | "failed";
   /** Upload progress, 0..1. */
   progress: number;
@@ -73,6 +75,7 @@ export function previewMessage(
     conversationId: item.conversationId,
     seq: BigInt(Number.MAX_SAFE_INTEGER),
     sender: me,
+    asGroup: item.asGroup ?? false,
     kind,
     clientId: item.clientId,
     text: item.text,
@@ -94,6 +97,7 @@ export function previewMessage(
           messageId: answered.id,
           seq: answered.seq,
           sender: answered.sender,
+          asGroup: answered.asGroup,
           kind: answered.kind,
           text: answered.text.slice(0, 120),
           thumbnailUrl:

@@ -137,6 +137,7 @@ impl ConversationService for Chat {
                         members_can_invite: req.members_can_invite,
                         only_managers_post: req.only_managers_post,
                         members_hidden: req.members_hidden,
+                        slow_mode_seconds: req.slow_mode_seconds,
                     },
                 )
                 .await?;
@@ -222,6 +223,27 @@ impl ConversationService for Chat {
                 .set_member_role(ctx.user_id()?, parse_id(request.conversation_id)?, parse_id(request.user_id)?, role)
                 .await?;
             ok(SetMemberRoleResponse { member: member.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn silence_member(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, SilenceMemberRequest>,
+    ) -> ServiceResult<SilenceMemberResponse> {
+        handle(async {
+            let req = request.to_owned_message();
+            let member = Chat::silence_member(
+                self,
+                ctx.user_id()?,
+                parse_id(&req.conversation_id)?,
+                parse_id(&req.user_id)?,
+                req.silenced,
+                req.silenced_until.as_option().map(from_ts),
+            )
+            .await?;
+            ok(SilenceMemberResponse { member: member.into(), ..Default::default() })
         })
         .await
     }

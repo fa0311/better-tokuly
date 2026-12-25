@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
 import {
+  afterPosting,
   isSecret,
   type OutgoingMessage,
   type PendingState,
@@ -16,7 +17,7 @@ import { realtime } from "#/lib/realtime";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
 import { messageClient, povClient } from "./api";
 import { localAttachment, type OutgoingFile, PURPOSE, releaseFiles } from "./attachments";
-import { fetchConversation, readConversation } from "./conversations";
+import { fetchConversation, patchConversation, readConversation } from "./conversations";
 import { errorMessage } from "./errors";
 import { storeCreated, storeUpdated } from "./messages";
 
@@ -194,12 +195,14 @@ function deliver(
               location: item.location ? placeOf(item.location) : undefined,
               replyToMessageId: item.replyTo?.id ?? "",
               viewOnce: item.viewOnce ?? false,
+              asGroup: item.asGroup ?? false,
             })
           ).message;
       if (!message) return;
       const before = readConversation(queryClient, conversationId);
       storeCreated(queryClient, message);
       storeUpdated(queryClient, message, false);
+      patchConversation(queryClient, conversationId, (held) => afterPosting(held, message));
       settle(conversationId, clientId);
       if (sendChangesViewer(before?.viewer))
         void fetchConversation(queryClient, conversationId).catch(() => {});
@@ -214,7 +217,12 @@ function deliver(
 }
 
 export type Draft = Pick<Outgoing, "text"> &
-  Partial<Pick<Outgoing, "stamp" | "files" | "location" | "replyTo" | "povRequestId" | "viewOnce">>;
+  Partial<
+    Pick<
+      Outgoing,
+      "stamp" | "files" | "location" | "replyTo" | "povRequestId" | "viewOnce" | "asGroup"
+    >
+  >;
 
 /** Sends a message: it shows up in the conversation at once and goes to the server in the background. */
 export function send(queryClient: QueryClient, conversationId: string, draft: Draft): void {
@@ -229,6 +237,7 @@ export function send(queryClient: QueryClient, conversationId: string, draft: Dr
     replyTo: draft.replyTo,
     povRequestId: draft.povRequestId,
     viewOnce: draft.viewOnce,
+    asGroup: draft.asGroup,
     status: "sending",
     progress: 0,
   };

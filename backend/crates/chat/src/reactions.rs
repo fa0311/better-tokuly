@@ -240,7 +240,7 @@ impl Chat {
         ensure!(pinnable, precondition, "MESSAGE_NOT_PINNABLE", "this message cannot be pinned");
         self.ensure_accepted(&access)?;
         self.ensure_writable(&access).await?;
-        self.ensure_may_post(&access)?;
+        self.ensure_may_post(&access).await?;
         // Every pin adds a line to the conversation.
         self.core.cache.rate_limit(&format!("chat-pin:{user_id}"), 30, Duration::from_secs(60)).await?;
 
@@ -285,7 +285,7 @@ impl Chat {
     pub(crate) async fn unpin_message(&self, user_id: Uuid, message_id: Uuid) -> AppResult<(Access, MessageRow)> {
         let (access, row) = self.message_access(user_id, message_id).await?;
         self.ensure_accepted(&access)?;
-        self.ensure_may_post(&access)?;
+        self.ensure_may_post(&access).await?;
         let unpinned = sqlx::query("DELETE FROM chat_pins WHERE message_id = $1")
             .bind(message_id)
             .execute(&self.core.db)

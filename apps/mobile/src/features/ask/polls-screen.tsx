@@ -13,7 +13,7 @@ import {
 import { formatCoins } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { Shuffle, SkipForward } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -23,6 +23,7 @@ import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
+import { useNowUntil } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, complimentClient } from "./data";
@@ -261,7 +262,7 @@ function Cooldown({
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const opensAt = roundOpensAt(round, coolingUntil);
-  const left = opensAt - useNowUntil(opensAt);
+  const left = opensAt - useNowUntil(opensAt, 1000);
   return (
     <View testID="poll-cooldown" className="gap-4">
       <Card className="items-center px-5 py-8">
@@ -321,20 +322,4 @@ function Cooldown({
       </Button>
     </View>
   );
-}
-
-/** Now, ticking once a second until `until` has passed (for a countdown on screen). */
-function useNowUntil(until: number): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    setNow(Date.now());
-    if (until <= Date.now()) return;
-    const timer = setInterval(() => {
-      const current = Date.now();
-      setNow(current);
-      if (current >= until) clearInterval(timer);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [until]);
-  return now;
 }

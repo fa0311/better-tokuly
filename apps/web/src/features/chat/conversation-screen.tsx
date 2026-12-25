@@ -1,9 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { chat, common, errorReason, notThere } from "@tokuly/api";
+import { chat, common, errorReason, notThere, toMillis } from "@tokuly/api";
 import {
   buildRows,
-  canWrite,
   goneRowsAfter,
   goneRowsNear,
   isAnonymous,
@@ -15,7 +14,9 @@ import {
   opensBehind,
   peerOf,
   reachedSeq,
+  signed,
   viewerIn,
+  whyNotWrite,
 } from "@tokuly/core/chat";
 import { showSecret } from "@tokuly/secret-talk/view";
 import {
@@ -39,6 +40,7 @@ import { ReportDialog } from "#/features/engagement";
 import { useFriendsById } from "#/features/map/data";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
+import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
 import { useOnScreenInDeck } from "#/seams/deck";
 import { useMe } from "#/stores/session";
@@ -90,7 +92,7 @@ import { MediaPanel, PinnedPanel, SearchPanel, SidePanel } from "./panels";
 import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
-import { contentText } from "./preview";
+import { closedText, contentText } from "./preview";
 import { secretTalks, useSecretPlain, useTalkDevices, useTalkStatus } from "./secret/talk";
 import { useOnceViewer } from "./view-once";
 
@@ -258,7 +260,10 @@ function OpenConversation({
   const viewer = conversation.viewer;
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
   const pendingRequest = viewer?.requestState === chat.RequestState.PENDING;
-  const writable = canWrite(conversation);
+  // A silence that ends by itself opens the box again.
+  const silencedUntil = viewer?.silencedUntil && toMillis(viewer.silencedUntil);
+  const closed = whyNotWrite(conversation, useNowUntil(silencedUntil));
+  const writable = closed === undefined;
   const group = isGroup(conversation);
   // Opened at a message the held timeline does not have (the conversation was open before): the
   // window around it is read first, and the list opens there instead of moving there.
@@ -456,6 +461,7 @@ function OpenConversation({
     me,
     capabilities,
     writable,
+    closed,
     accepted,
     reply: (message) => {
       setEditing(undefined);
@@ -500,7 +506,7 @@ function OpenConversation({
         hasNewer,
         origins: [window.location.origin],
       })
-    : messages;
+    : signed(messages, conversation);
   const rows = buildRows(shown, {
     gone: gone.rows,
     // A message already stored (its event beat the response) is not shown a second time as "sending".
@@ -558,7 +564,7 @@ function OpenConversation({
                   <EmptyState
                     emoji="🎉"
                     title={t("empty.group.title")}
-                    body={writable ? t("empty.group.body") : t("composer.onlyManagers")}
+                    body={closed ? closedText(conversation, closed) : t("empty.group.body")}
                   />
                 ) : (
                   <EmptyState

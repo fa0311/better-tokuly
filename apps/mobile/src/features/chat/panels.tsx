@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, media, toMillis } from "@tokuly/api";
-import { chatKeys, isPassing, viewerIdIn } from "@tokuly/core/chat";
+import { chatKeys, groupAsSender, isPassing, viewerIdIn } from "@tokuly/core/chat";
 import { Image } from "expo-image";
 import { FileText, Mic, PinOff, Play } from "lucide-react-native";
 import { useState } from "react";
@@ -44,7 +44,8 @@ export function ChatSearchScreen({
 }) {
   const { t } = useTranslation("chat");
   const accountId = useMe()?.user?.id ?? "";
-  const myId = viewerIdIn(useConversation(conversationId).data, accountId);
+  const conversation = useConversation(conversationId).data;
+  const myId = viewerIdIn(conversation, accountId);
   const open = useOpenInChat(conversationId);
   const [query, setQuery] = useState(find);
   // The request follows the typing a moment later.
@@ -90,7 +91,12 @@ export function ChatSearchScreen({
           data={messages}
           keyExtractor={(message) => message.id}
           renderItem={({ item }) => (
-            <MessageResult message={item} myId={myId} onOpen={() => void open(item.id)} />
+            <MessageResult
+              message={item}
+              conversation={conversation}
+              myId={myId}
+              onOpen={() => void open(item.id)}
+            />
           )}
           onEndReached={() => loadMore(results)}
           ListEmptyComponent={<EmptyState emoji="🫥" title={t("search.empty")} />}
@@ -143,6 +149,7 @@ export function ChatPinsScreen({ conversationId }: { conversationId: string }) {
         renderItem={({ item }) => (
           <MessageResult
             message={item}
+            conversation={conversation.data}
             myId={myId}
             onOpen={() => void open(item.id)}
             trailing={
@@ -233,7 +240,11 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
     (item): item is SharedVisual => item.attachment !== undefined,
   );
   const members = conversation.data?.members ?? [];
-  const senderOf = (id: string) => members.find((member) => member.id === id);
+  // Nobody's is what was posted as the group.
+  const senderOf = (id: string) =>
+    id
+      ? members.find((member) => member.id === id)
+      : conversation.data && groupAsSender(conversation.data);
 
   if (shared.isPending) return <Spinner />;
   if (shared.isLoadingError)

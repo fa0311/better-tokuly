@@ -1,7 +1,8 @@
-import { chat, type common, media } from "@tokuly/api";
+import { chat, type common, media, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { type NamedLink, textInLine } from "../link-cards";
-import { playTime } from "./text";
+import type { WhyNotWrite } from "./model";
+import { chatTimes, playTime } from "./text";
 
 /**
  * Sentences built from messages, in the language of `i18n`: the list
@@ -45,6 +46,22 @@ export function chatSentences(i18n: I18n) {
       : t("disappearing.days", { count: Math.round(hours / 24) });
   }
 
+  /** How long a group makes its members wait between two messages. */
+  function slowModeText(seconds: number): string {
+    return seconds > 0 && seconds < 60
+      ? t("anonymous.seconds", { count: seconds })
+      : disappearingTimeText(seconds);
+  }
+
+  /** What stands where the text field would, for who may not write here (`whyNotWrite`). */
+  function closedText(conversation: chat.Conversation, why: WhyNotWrite): string {
+    if (why !== "silenced") return t(`composer.${why}`);
+    const until = conversation.viewer?.silencedUntil;
+    return until
+      ? t("anonymous.silencedYouUntil", { time: chatTimes(i18n).dateTime(toMillis(until)) })
+      : t("anonymous.silencedYou");
+  }
+
   /** The sentence of a system message ("Aoi added Ren"). */
   function systemText(event: chat.SystemEvent | undefined, myId: string): string {
     if (!event) return "";
@@ -55,6 +72,8 @@ export function chatSentences(i18n: I18n) {
         return t("system.groupCreated", { actor, name: event.text });
       case chat.SystemEventType.MEMBERS_ADDED:
         return t("system.membersAdded", { actor, targets });
+      case chat.SystemEventType.JOIN_APPROVED:
+        return t("system.joinApproved", { actor, targets });
       case chat.SystemEventType.MEMBER_JOINED:
         return t("system.memberJoined", { actor });
       case chat.SystemEventType.MEMBER_LEFT:
@@ -252,6 +271,8 @@ export function chatSentences(i18n: I18n) {
   return {
     nameOf,
     disappearingTimeText,
+    slowModeText,
+    closedText,
     miniAppLink,
     systemText,
     callText,

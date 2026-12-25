@@ -31,7 +31,8 @@ pub(crate) struct View {
     /// to the viewer (they joined later, or cleared the history).
     floors: HashMap<Uuid, i64>,
     /// Who alone gets the message, in an RPC or an event: told what only they
-    /// may know about it (`Message.ai_messages_left_out`).
+    /// may know about it (`Message.ai_messages_left_out`, whose a message is
+    /// that was posted as the group).
     only_for: Option<Uuid>,
     /// Everybody this copy goes to: a stamp for adults only is in it when
     /// they all are.
@@ -77,6 +78,12 @@ impl View {
     pub fn with_floor(mut self, conversation_id: Uuid, seq: i64) -> Self {
         self.floors.insert(conversation_id, seq);
         self
+    }
+
+    /// The account a message is shown to be from: none for one posted as the
+    /// group, except to who sent it.
+    fn sender_of(&self, row: &MessageRow) -> Option<Uuid> {
+        row.sender_id.filter(|sender| !row.as_group || self.only_for == Some(*sender))
     }
 
     fn sees(&self, conversation_id: Uuid, seq: i64) -> bool {
@@ -257,13 +264,14 @@ impl Chat {
         let mut messages = Vec::with_capacity(rows.len());
         for row in rows {
             let person = |id: Uuid| shown.person(row.conversation_id, id);
-            let sender = row.sender_id.map(person);
+            let sender = view.sender_of(row).map(person);
             let mut message = pb::Message {
                 id: row.id.to_string(),
                 conversation_id: row.conversation_id.to_string(),
                 seq: row.seq,
                 sender: sender.into(),
                 kind: i32::from(row.kind).into(),
+                as_group: row.as_group,
                 created_at: ts(row.created_at),
                 expires_at: opt_ts(row.expires_at),
                 ..Default::default()
@@ -404,7 +412,8 @@ fn reply_reference(
     pb::ReplyReference {
         message_id: message_id.to_string(),
         seq: answered.seq,
-        sender: answered.sender_id.map(|id| shown.person(answered.conversation_id, id)).into(),
+        sender: view.sender_of(answered).map(|id| shown.person(answered.conversation_id, id)).into(),
+        as_group: answered.as_group,
         kind: i32::from(answered.kind).into(),
         text: excerpt(&answered.text, content::REPLY_SNIPPET_CHARS),
         thumbnail_url: thumbnail_of(core, answered, stamps).unwrap_or_default(),

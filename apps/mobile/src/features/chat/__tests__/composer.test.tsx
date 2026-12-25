@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, create, emoji } from "@tokuly/api";
+import { chat, create, emoji, fromDate } from "@tokuly/api";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
 import { AudioModule } from "expo-audio";
 import * as DocumentPicker from "expo-document-picker";
@@ -20,7 +20,8 @@ import { send } from "../outbox";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/lib/realtime", () => ({ realtime: () => ({ sendTyping: jest.fn() }) }));
-jest.mock("../outbox", () => ({ send: jest.fn() }));
+let mockOutgoing: { status: string }[] = [];
+jest.mock("../outbox", () => ({ send: jest.fn(), useOutgoing: () => mockOutgoing }));
 let mockAssist: boolean | "unknown" = false;
 jest.mock("../data", () => ({
   editMessage: jest.fn(async () => {}),
@@ -503,22 +504,24 @@ describe("a voice message", () => {
   });
 
   it("waits while the app is in the background", async () => {
-    let change: ((state: "active" | "background") => void) | undefined;
-    const listen = jest
-      .spyOn(AppState, "addEventListener")
-      .mockImplementation((_type, listener) => {
-        change = listener as typeof change;
-        return { remove: jest.fn() } as never;
-      });
+    const listeners = new Set<(state: "active" | "background") => void>();
+    const change = (state: "active" | "background") => {
+      for (const listener of listeners) listener(state);
+    };
+    const listen = jest.mocked(AppState.addEventListener);
+    listen.mockImplementation((_, listener) => {
+      listeners.add(listener as typeof change);
+      return { remove: () => listeners.delete(listener as typeof change) } as never;
+    });
     await openComposer();
     await activate("composer-voice");
     await screen.findByTestId("voice-recording");
-    change?.("background");
+    change("background");
     expect(recorder.pause).toHaveBeenCalled();
-    change?.("active");
+    change("active");
     expect(recorder.record).toHaveBeenCalledTimes(2);
     await fireEvent.press(screen.getByTestId("voice-cancel"));
-    listen.mockRestore();
+    listen.mockImplementation(() => ({ remove: jest.fn() }) as never);
   });
 
   it("says why it could not start", async () => {
@@ -560,5 +563,82 @@ describe("the AI assistant in the composer", () => {
     expect(said).toHaveBeenLastCalledWith(
       "使えるかまだ確認できてないよ。通信を確認して、少し待ってからためしてね",
     );
+  });
+});
+
+describe("in an anonymous group", () => {
+  const me = {
+    id: "u1",
+    displayName: "のんびりギツネ",
+    persona: { emoji: "🦊", color: 3 },
+  } as never;
+  const among = (role: chat.MemberRole, extra: object = {}, viewer: object = {}) => ({
+    conversation: create(chat.ConversationSchema, {
+      id: "c1",
+      kind: chat.ConversationKind.ANONYMOUS_GROUP,
+      name: "そうだん室",
+      viewer: { role, ...viewer },
+      ...extra,
+    }),
+    me,
+  });
+  const write = async (text: string) => {
+    await fireEvent.changeText(screen.getByTestId("composer-input"), text);
+    await fireEvent.press(screen.getByTestId("composer-send"));
+  };
+  afterEach(() => {
+    mockOutgoing = [];
+  });
+
+  it("lets a manager post as the group, and only then says so", async () => {
+    await openComposer({ group: true, among: among(chat.MemberRole.OWNER) });
+    expect(screen.getByText("のんびりギツネとして送る")).toBeTruthy();
+    await write("わたし");
+    expect(jest.mocked(send).mock.lastCall?.[2]).toMatchObject({ asGroup: false });
+    await fireEvent.press(screen.getByTestId("post-as"));
+    await fireEvent.press(screen.getByTestId("sheet-post-as-group"));
+    expect(await screen.findByText("そうだん室として送る")).toBeTruthy();
+    await write("おしらせ");
+    expect(jest.mocked(send).mock.lastCall?.[2]).toMatchObject({ text: "おしらせ", asGroup: true });
+  });
+
+  it("posts as the group by itself where only managers post", async () => {
+    await openComposer({
+      group: true,
+      among: among(chat.MemberRole.ADMIN, { onlyManagersPost: true }),
+    });
+    await write("おしらせ");
+    expect(jest.mocked(send).mock.lastCall?.[2]).toMatchObject({ asGroup: true });
+  });
+
+  it("offers a member neither", async () => {
+    await openComposer({ group: true, among: among(chat.MemberRole.MEMBER) });
+    expect(screen.queryByTestId("post-as")).toBeNull();
+    expect(screen.queryByTestId("slow-mode")).toBeNull();
+  });
+
+  it("keeps what is written under slow mode until it may go", async () => {
+    const nextPostAt = fromDate(new Date(Date.now() + 25_000));
+    const slow = { slowModeSeconds: 30 };
+    await openComposer({
+      group: true,
+      among: among(chat.MemberRole.MEMBER, slow, { nextPostAt }),
+    });
+    expect(screen.getByText("スローモード · 30秒")).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("composer-input"), "つぎ");
+    expect(screen.queryByTestId("composer-send")).toBeNull();
+    expect(screen.getByLabelText(/^あと0:2[45]で送れるよ$/)).toBeTruthy();
+    expect(screen.getByTestId("composer-input").props.value).toBe("つぎ");
+  });
+
+  it("waits for the last message to be there before the next, under slow mode only", async () => {
+    mockOutgoing = [{ status: "sending" }];
+    const view = await openComposer({
+      group: true,
+      among: among(chat.MemberRole.MEMBER, { slowModeSeconds: 30 }),
+    });
+    expect(screen.getByTestId("slow-mode-wait")).toBeTruthy();
+    await view.show({ group: true, among: among(chat.MemberRole.OWNER, { slowModeSeconds: 30 }) });
+    expect(screen.queryByTestId("slow-mode-wait")).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import type { chat, common } from "@tokuly/api";
+import type { WhyNotWrite } from "@tokuly/core/chat";
 import { createContext, useContext } from "react";
 import type { Capabilities } from "./api";
 
@@ -18,8 +19,10 @@ export interface ConversationContextValue {
   /** Who the viewer is to the others here: their account, or in an anonymous group their persona. */
   me: common.UserSummary;
   capabilities: Capabilities;
-  /** The viewer may send here (not read-only, not declined, not a group where only managers post). */
+  /** The viewer may send here. */
   writable: boolean;
+  /** Why they may not, where they may not. */
+  closed: WhyNotWrite | undefined;
   /** The viewer accepted the conversation (reactions and pins need that). */
   accepted: boolean;
   reply(message: chat.Message): void;

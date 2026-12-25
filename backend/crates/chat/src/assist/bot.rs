@@ -640,6 +640,7 @@ mod tests {
             mls_ciphertext: None,
             mls_control: false,
             expires_at: None,
+            as_group: false,
         }
     }
 

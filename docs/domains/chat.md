@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0631`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0632`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -313,6 +313,13 @@ disappearing messages, moderation.
   that reads other members' messages. A disappearing timer asks nobody's setting, and joining does not turn it off.
 - **Two settings** (`UpdateGroup`): `only_managers_post` (the others read and react) and `members_hidden` (members see the
   number, `ListMembers` answers `MEMBERS_HIDDEN`, and the timeline has no lines about who came or went).
+- **Posting as the group** (`Message.as_group`), for the owner and admins. Such a message has no sender for anybody but
+  its author, not even for the other managers, and its notification is titled with the group. Every manager may delete it (a
+  refusal would tell its author's role); only its author edits it. What is forwarded goes out as the persona.
+- **Slow mode and silencing** (`src/posting.rs`). `slow_mode_seconds` is the time a member waits between two messages, judged
+  under the conversation's lock; `SilenceMember` keeps one from posting, editing and pinning, for a time or until it is
+  lifted, while they read and react. Both are kept with the persona, so leaving and coming back does not end them, and
+  neither holds for a manager. Only the member and the managers are told of a silence. "Mute" is the word for notifications.
 - **What stays known.** The server stores the account of every message. A report names the persona to the reporter
   and the account to the moderators, and a decision acts on the account. The clients say so where a person makes or joins such a group.
 - **Other domains** get no anonymous group from `groups_of` and the functions beside it, since what is shared with a group there names

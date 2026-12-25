@@ -1,11 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { chat, type common } from "@tokuly/api";
+import { chat, type common, toMillis } from "@tokuly/api";
 import {
   classifyAttachment,
   draftsOf,
+  isSlowed,
+  mayPostAsGroup,
   mentionAt,
   mentionNameOf,
   needsConversion,
+  nextPostAt,
   playTime,
 } from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
@@ -40,17 +43,19 @@ import { VideoStill } from "#/features/media/video-still";
 import { MiniAppPicker } from "#/features/miniapps/store-picker";
 import { useHanded } from "#/features/share/shared";
 import { StampPicker } from "#/features/stamps/picker";
+import { useNowUntil } from "#/lib/clock";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
+import { PostAsChoice, SlowModeLine, SlowModeWait } from "./anonymous-posting";
 import { useAssistant } from "./assist";
 import { BotMentionHint } from "./bot";
 import { editMessage, useCapabilities, useFeature } from "./data";
 import { loadDraft, saveDraft, secretDraft, useDrafts } from "./drafts";
 import { useMembers } from "./members";
 import { useNamedLink } from "./named-link";
-import { type OutgoingFile, send } from "./outbox";
+import { type OutgoingFile, send, useOutgoing } from "./outbox";
 import { PlaceShare } from "./place-card";
 import { contentText } from "./text";
 import { OnceChoice } from "./view-once";
@@ -100,7 +105,7 @@ export function Composer({
   requestLeft,
   group,
   secret,
-  anonymous = false,
+  among,
   onRequestPov,
   mayShowOnce,
   adds,
@@ -123,8 +128,11 @@ export function Composer({
   adds: SheetAction[];
   /** A group: an `@` lists its members, and a mention of Tokuly Bot it will not answer gets a hint. */
   group: boolean;
-  /** Its members are personas: an `@` takes their names, and the AI gets nothing they wrote. */
-  anonymous?: boolean;
+  /**
+   * An anonymous group, and who the viewer is there: an `@` takes its members' names, the AI gets
+   * nothing they wrote, and it may make them wait between messages or be posted as.
+   */
+  among?: { conversation: chat.Conversation; me: common.UserSummary };
 }) {
   const { t, i18n } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
@@ -135,6 +143,7 @@ export function Composer({
   const { maxTextLength, maxAttachments } = useCapabilities();
   const { has: assists, reading: readingAssists } = useFeature("assistEnabled");
   const assistNotYet = assists === "unknown" ? t("toast.featureUnknown") : undefined;
+  const anonymous = among !== undefined;
   const textOnly = requestLeft >= 0 || secret;
   const draftKey = secret ? secretDraft(conversationId) : conversationId;
   const [text, setText] = useState(() => loadDraft(draftKey));
@@ -146,6 +155,10 @@ export function Composer({
   const [miniApps, setMiniApps] = useState(false);
   const [emoji, setEmoji] = useState(false);
   const [saving, setSaving] = useState(false);
+  // A manager of an anonymous group speaks as themselves there, or as the group.
+  const [chosenAsGroup, setChosenAsGroup] = useState<boolean>();
+  const mayAsGroup = among !== undefined && mayPostAsGroup(among.conversation);
+  const asGroup = mayAsGroup && (chosenAsGroup ?? among.conversation.onlyManagersPost);
   const [caret, setCaret] = useState(text.length);
   /** Where the caret belongs once an inserted mention or emoji is in the field. */
   const caretAfterInsert = useRef<number | null>(null);
@@ -216,6 +229,8 @@ export function Composer({
     setText(value);
     if (editing) return;
     saveDraft(draftKey, value);
+    // Who posts as the group is not seen typing either.
+    if (asGroup) return;
     if (!value.trim()) stopTyping();
     else if (Date.now() - typedAt.current > TYPING_EVERY_MS) {
       typedAt.current = Date.now();
@@ -289,7 +304,15 @@ export function Composer({
   const hasContent = editing
     ? trimmed.length > 0 || editing.kind === chat.MessageKind.MEDIA
     : trimmed.length > 0 || files.length > 0;
-  const canSend = hasContent && !tooLong && !saving;
+  // Under slow mode what is written waits here, not on its way: until the last message is there,
+  // and then until the server takes the next one. Editing is not held up.
+  const slowed = among !== undefined && isSlowed(among.conversation);
+  const nextAt = among?.conversation.viewer?.nextPostAt;
+  const now = useNowUntil(slowed && nextAt ? toMillis(nextAt) : undefined);
+  const waitUntil = among && nextPostAt(among.conversation, now);
+  const underWay = useOutgoing(conversationId).some((item) => item.status === "sending");
+  const mustWait = slowed && (underWay || waitUntil !== undefined);
+  const canSend = hasContent && !tooLong && !saving && (editing !== null || !mustWait);
   const mayOnce = !editing && Boolean(mayShowOnce?.(files));
   const once = mayOnce && onceChosen;
   const submit = async () => {
@@ -315,6 +338,7 @@ export function Composer({
       // The first is the answer to what is replied to.
       send(queryClient, conversationId, {
         ...draft,
+        asGroup,
         replyTo: index === 0 ? (replyTo ?? undefined) : undefined,
       });
     });
@@ -358,7 +382,7 @@ export function Composer({
 
   // A stamp goes out on its own, as the answer to the message being replied to.
   const sendStamp = (stamp: common.StampRef) => {
-    send(queryClient, conversationId, { text: "", stamp, replyTo: replyTo ?? undefined });
+    send(queryClient, conversationId, { text: "", stamp, asGroup, replyTo: replyTo ?? undefined });
     onDone();
   };
 
@@ -380,6 +404,7 @@ export function Composer({
     send(queryClient, conversationId, {
       text: "",
       files: [file],
+      asGroup,
       replyTo: replyTo ?? undefined,
     });
     onDone();
@@ -535,6 +560,18 @@ export function Composer({
           {maxTextLength - text.length}
         </Text>
       )}
+      {!editing && among && mayAsGroup && (
+        <PostAsChoice
+          conversation={among.conversation}
+          me={among.me}
+          asGroup={asGroup}
+          onChange={(next) => {
+            setChosenAsGroup(next);
+            if (next) stopTyping();
+          }}
+        />
+      )}
+      {!editing && slowed && <SlowModeLine conversation={among.conversation} />}
       <View className="flex-row items-end gap-2">
         {!editing && !textOnly && !voice.recording && (
           <Pressable
@@ -577,8 +614,10 @@ export function Composer({
             testID="composer-stamp"
             accessibilityRole="button"
             accessibilityLabel={tm("stamps.pick")}
+            accessibilityState={{ disabled: mustWait }}
+            disabled={mustWait}
             onPress={() => setStamps(true)}
-            className="h-11 w-11 items-center justify-center rounded-full bg-surface-2"
+            className={`h-11 w-11 items-center justify-center rounded-full bg-surface-2 ${mustWait ? "opacity-40" : ""}`}
           >
             <Sticker size={22} color={colors.ink} />
           </Pressable>
@@ -613,7 +652,9 @@ export function Composer({
             </Pressable>
           </>
         )}
-        {voice.recording || !(hasContent || editing || textOnly) ? (
+        {mustWait && !editing && !voice.recording ? (
+          <SlowModeWait until={waitUntil} />
+        ) : voice.recording || !(hasContent || editing || textOnly) ? (
           voice.button
         ) : (
           <Pressable
@@ -661,12 +702,14 @@ export function Composer({
             key: "place",
             label: t("composer.place"),
             icon: icon(MapPin),
+            disabled: mustWait,
             onPress: () => setPlace(true),
           },
           {
             key: "miniApp",
             label: t("composer.miniApp"),
             icon: icon(LayoutGrid),
+            disabled: mustWait,
             onPress: () => setMiniApps(true),
           },
           ...(onRequestPov
@@ -695,6 +738,7 @@ export function Composer({
               send(queryClient, conversationId, {
                 text: "",
                 location,
+                asGroup,
                 replyTo: replyTo ?? undefined,
               });
               onDone();
@@ -709,6 +753,7 @@ export function Composer({
           setMiniApps(false);
           send(queryClient, conversationId, {
             text: miniAppMessage(miniApp.appId, WEB_URL),
+            asGroup,
             replyTo: replyTo ?? undefined,
           });
           onDone();

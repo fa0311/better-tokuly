@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
+import { groupAsSender } from "@tokuly/core/chat";
 import { PinOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -244,8 +245,12 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
   const items = (shared.data?.pages.flatMap((page) => page.items) ?? []).filter(
     (item) => item.attachment,
   );
+  // Nobody's is what was posted as the group.
   const names = new Map(
-    conversation.members.map((member) => [member.id, nameOf({ user: member })]),
+    [...conversation.members, { ...groupAsSender(conversation), id: "" }].map((member) => [
+      member.id,
+      nameOf({ user: member }),
+    ]),
   );
   const viewer: LightboxItem[] =
     tab === "visual"

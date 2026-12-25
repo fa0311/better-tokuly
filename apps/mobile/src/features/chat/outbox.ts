@@ -4,10 +4,12 @@ import {
   ATTACHMENT_ASSET_KIND,
   ATTACHMENT_PURPOSE,
   type AttachmentKind,
+  afterPosting,
   isSecret,
   type OutgoingMessage,
   type OutgoingPlace,
   type PendingState,
+  patchConversation,
   placeOf,
   previewMessage as preview,
   readConversation,
@@ -210,12 +212,14 @@ function deliver(
             location: item.location ? placeOf(item.location) : undefined,
             replyToMessageId: item.replyTo?.id ?? "",
             viewOnce: item.viewOnce ?? false,
+            asGroup: item.asGroup ?? false,
           });
       if (!message) return;
       const viewer = readConversation(queryClient, conversationId)?.viewer;
       const stored = storeCreated(queryClient, message);
       if (stored.missed) void chatSync.pager.catchUp(queryClient, conversationId).catch(() => {});
       storeUpdated(queryClient, message, false);
+      patchConversation(queryClient, conversationId, (held) => afterPosting(held, message));
       settle(conversationId, clientId);
       if (sendChangesViewer(viewer))
         void fetchConversation(queryClient, conversationId).catch(() => {});
@@ -255,6 +259,8 @@ export function send(
     povRequestId?: string;
     /** Each person opens its one photo or video once. */
     viewOnce?: boolean;
+    /** Posted as the anonymous group itself. */
+    asGroup?: boolean;
   },
 ): void {
   const account = currentAccount();
@@ -271,6 +277,7 @@ export function send(
     replyTo: draft.replyTo,
     povRequestId: draft.povRequestId,
     viewOnce: draft.viewOnce,
+    asGroup: draft.asGroup,
     account,
     secret: conversation !== undefined && isSecret(conversation),
     status: "sending",

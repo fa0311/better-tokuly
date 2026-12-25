@@ -1,5 +1,5 @@
 import { chat, type common } from "@tokuly/api";
-import { isSecret, type Timeline } from "@tokuly/core/chat";
+import { isSecret, signed, type Timeline } from "@tokuly/core/chat";
 import { membersOf } from "@tokuly/secret-talk/client";
 import { showSecret } from "@tokuly/secret-talk/view";
 import { useCallback, useEffect, useMemo } from "react";
@@ -20,7 +20,8 @@ const messagesOf = (timeline: Timeline | undefined) => timeline?.messages ?? [];
 
 /**
  * An open conversation's messages: a secret talk's as they read on this phone (its keys are brought
- * up to date when it opens, and once it is accepted), any other's as the server has them.
+ * up to date when it opens, and once it is accepted), any other's as the server has them,
+ * with what an anonymous group posted as itself from the group.
  */
 export function useShown(conversation: chat.Conversation, me: common.UserSummary): Shown {
   const { t } = useTranslation("chat");
@@ -36,7 +37,7 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
     if (secret && accepted) secretTalks.sync(id, members.split(","), me.id);
   }, [secret, accepted, id, members, me.id]);
 
-  const { members: people } = conversation;
+  const { members: people, name, icon } = conversation;
   const words = useMemo(
     () => ({
       unreadable: t("secret.unreadable"),
@@ -52,7 +53,7 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
   const of = useCallback(
     (timeline: Timeline | undefined) => {
       const messages = messagesOf(timeline);
-      if (!secret) return messages;
+      if (!secret) return signed(messages, { id, name, icon });
       // One's own message that the server has and this phone did not read back yet: the bubble that
       // is on its way stands for it, so it does not turn into a placeholder in between.
       const sending = new Set(outgoing.map((item) => item.clientId));
@@ -73,7 +74,7 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
         },
       );
     },
-    [secret, outgoing, plain, status, me.id, people, words, devices],
+    [secret, id, name, icon, outgoing, plain, status, me.id, people, words, devices],
   );
   return {
     of,

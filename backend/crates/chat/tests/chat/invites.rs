@@ -297,6 +297,9 @@ async fn a_group_that_approves_joiners_lets_in_only_whom_a_manager_accepts() {
     assert_eq!(ctx.respond(&owner, &group.id, &asker, true).await, "");
     assert!(ctx.is_member(&asker, &group.id).await);
     assert_eq!(ctx.notification_kinds(&asker).await, vec!["chat.group"]);
+    let line = &ctx.latest(&asker, &group.id).await[0].system;
+    assert_eq!(line.r#type, SystemEventType::SYSTEM_EVENT_TYPE_JOIN_APPROVED);
+    assert_eq!((&line.actor.id, &line.targets[0].id), (&owner.id.to_string(), &asker.id.to_string()));
     assert_eq!(ctx.respond(&owner, &group.id, &asker, true).await, "JOIN_REQUEST_NOT_FOUND");
 
     // Declined: the requester cannot tell, is not let in, and asking again reaches nobody.

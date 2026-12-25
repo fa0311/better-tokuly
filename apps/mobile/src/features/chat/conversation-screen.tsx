@@ -1,6 +1,6 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
-import { chat, common, errorReason, identity } from "@tokuly/api";
+import { chat, common, errorReason, identity, toMillis } from "@tokuly/api";
 import {
   abilitiesOf,
   canWrite,
@@ -14,6 +14,7 @@ import {
   type Row,
   storeCreated,
   viewerIn,
+  whyNotWrite,
 } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import {
@@ -64,6 +65,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppActive } from "#/lib/app-state";
 import { canCopy, copyText } from "#/lib/clipboard";
+import { useNowUntil } from "#/lib/clock";
 import { errorMessage, notThere } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
@@ -103,7 +105,7 @@ import { discard, type Outgoing, retry, send, useOutgoing } from "./outbox";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { SecretBanner } from "./secret/banner";
 import { useShown } from "./secret/shown";
-import { dayLabel, titleOf } from "./text";
+import { closedText, dayLabel, titleOf } from "./text";
 import { useOnceViewer } from "./view-once";
 
 /** "Has the conversation open" is repeated this often while it is on screen. */
@@ -607,7 +609,10 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const group = isGroup(conversation);
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
   const pendingRequest = viewer?.requestState === chat.RequestState.PENDING;
-  const writable = canWrite(conversation);
+  // A silence that ends by itself opens the box again.
+  const silencedUntil = viewer?.silencedUntil && toMillis(viewer.silencedUntil);
+  const closed = whyNotWrite(conversation, useNowUntil(silencedUntil));
+  const writable = closed === undefined;
   // A POV is asked of the one other person, or of everyone in a group, by someone who may write there;
   // a secret talk and an anonymous group have neither calls nor POVs.
   const anonymous = isAnonymous(conversation);
@@ -942,9 +947,9 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                 body={
                   !group
                     ? t("empty.direct.body")
-                    : writable
-                      ? t("empty.group.body")
-                      : t("composer.onlyManagers")
+                    : closed
+                      ? closedText(conversation, closed)
+                      : t("empty.group.body")
                 }
                 action={
                   !group && !secret && writable && !pendingRequest ? (
@@ -1027,7 +1032,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                 </Button>
               </View>
             </View>
-          ) : writable ? (
+          ) : !closed ? (
             <Composer
               conversationId={id}
               myId={me.id}
@@ -1037,7 +1042,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
               requestLeft={viewer?.requestMessagesLeft ?? -1}
               group={isGroup(conversation)}
               secret={secret}
-              anonymous={anonymous}
+              among={anonymous ? { conversation, me } : undefined}
               onRequestPov={requestPov}
               mayShowOnce={(files) => mayShowOnce(conversation, me.id, files)}
               adds={adds}
@@ -1049,7 +1054,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             />
           ) : (
             <Text className="border-t border-line bg-surface px-4 py-4 text-center text-sm font-bold text-ink-soft">
-              {isOpen(conversation) ? t("composer.onlyManagers") : t("composer.readOnly")}
+              {closedText(conversation, closed)}
             </Text>
           )}
         </KeyboardAvoidingView>
