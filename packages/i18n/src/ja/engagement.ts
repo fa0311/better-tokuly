@@ -75,6 +75,7 @@ export default {
     other: "ほかのアプリでシェア",
     copied: "リンクをコピーしたよ！",
     note: "ノートに書く",
+    story: "記憶にのせる",
     thread: "コミュニティに投稿",
     embed: "埋め込みコードをコピー",
     embedCopied: "埋め込みコードをコピーしたよ！",

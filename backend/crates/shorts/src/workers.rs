@@ -186,11 +186,14 @@ impl Shorts {
         self.core.jobs.every(OwnerLocks, Schedule::HourlyAt(48), move || {
             let shorts = shorts.clone();
             async move {
-                match shorts.sync_owner_locks().await? {
+                // Each whether or not the other works.
+                let locks = shorts.sync_owner_locks().await;
+                let suspensions = shorts.sync_owner_suspensions().await;
+                match locks? {
                     0 => {}
                     accounts => tracing::info!(accounts, "shorts brought in line with their owners' lock"),
                 }
-                match shorts.sync_owner_suspensions().await? {
+                match suspensions? {
                     0 => {}
                     accounts => tracing::info!(accounts, "shorts brought in line with their owners' suspension"),
                 }

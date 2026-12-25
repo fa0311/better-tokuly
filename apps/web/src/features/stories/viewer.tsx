@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, type notes, toMillis } from "@tokuly/api";
+import { common, type media, type notes, toMillis } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { QUICK_COUNT } from "@tokuly/core/emoji";
 import {
+  itemMedia,
+  itemThing,
   reelStart,
   STORY_REPLY_MAX,
   type StorySegment,
@@ -37,11 +39,13 @@ import { recordEmojiUse } from "#/features/emoji";
 import { useQuickEmoji } from "#/features/emoji/quick";
 import {
   EmojiPicker,
+  LinkCard,
   ReportDialog,
   useBurst,
   useShareEntries,
   useShowOnMap,
 } from "#/features/engagement";
+import { useLinkTarget } from "#/features/engagement/link-target";
 import { useFriendsById } from "#/features/map/data";
 import { isVideo, useAttachedVideo } from "#/features/notes";
 import { cn } from "#/lib/cn";
@@ -55,13 +59,14 @@ import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { patchStory, removeStory, storyClient, storyKeys } from "./api";
+import { STORY_GROUND } from "./cover";
 import { HighlightEditor, HighlightPicker, useDeleteHighlight } from "./highlights";
 import { reactToStory } from "./reactions";
 import { useStageGestures } from "./stage-gestures";
 import { closeStoryViewer, useStoryViewer, type ViewerReel } from "./viewer-store";
 import { ViewersDialog } from "./viewers";
 
-/** How long a photo stays before the next one. */
+/** How long a photo or a card stays before the next one. */
 const PHOTO_MS = 5000;
 
 const segmentsOf = (reel: ViewerReel): StorySegment[] => storySegments(reel.stories);
@@ -215,7 +220,7 @@ export function StoryViewer({
     if (reelGone) closeStoryViewer();
   }, [reelGone]);
 
-  // Watching a friend's story counts once, when it is really shown: its picture is up and the tab is in front.
+  // Watching a friend's story counts once, when it is really shown: its picture or card is up and the tab is in front.
   const storyId = segment?.story.id;
   const unseen = Boolean(segment && !segment.story.viewed && !mine);
   const shown = ready && !hidden;
@@ -228,9 +233,10 @@ export function StoryViewer({
       .catch(() => {});
   }, [storyId, unseen, shown, queryClient]);
 
-  // The progress of the piece on screen: a photo runs on a clock, a video on its own time.
+  // The progress of the piece on screen: a photo or a card runs on a clock, a video on its own time.
   const segmentKey = segment?.key;
-  const segmentIsVideo = segment ? isVideo(segment.item.media!) : false;
+  const attachment = segment && itemMedia(segment.item);
+  const segmentIsVideo = attachment ? isVideo(attachment) : false;
   useEffect(() => {
     if (!segmentKey) return;
     const still = motionOff();
@@ -287,6 +293,7 @@ export function StoryViewer({
 
   if (!segment) return null;
   const story = segment.story;
+  const thing = itemThing(segment.item);
   const myReaction = reacted[story.id] ?? story.myReaction;
 
   const react = async (emoji: string) => {
@@ -408,7 +415,7 @@ export function StoryViewer({
             : undefined
         }
       >
-        {/* The picture or video, and the surface that takes taps, holds and swipes. */}
+        {/* The picture, video or ground of a card, and the surface that takes taps, holds and swipes. */}
         <div
           className="absolute inset-0 touch-none select-none"
           // Its own gestures (a swipe down closes too): the sheet does not drag from here.
@@ -416,14 +423,19 @@ export function StoryViewer({
           {...stage.bind()}
           data-testid="story-stage"
         >
-          <SegmentMedia
-            key={segment.key}
-            segment={segment}
-            video={video}
-            muted={muted}
-            onReady={() => setReady(true)}
-          />
-          {!ready && (
+          {attachment ? (
+            <SegmentMedia
+              key={segment.key}
+              attachment={attachment}
+              caption={segment.item.caption}
+              video={video}
+              muted={muted}
+              onReady={() => setReady(true)}
+            />
+          ) : (
+            <div className={cn("size-full", STORY_GROUND)} />
+          )}
+          {attachment && !ready && (
             <span className="absolute inset-0 grid place-items-center">
               <Spinner className="size-8 text-white/80" />
             </span>
@@ -519,7 +531,17 @@ export function StoryViewer({
           </div>
         </div>
 
-        <div className="flex-1" />
+        {/* Taps beside the card are the stage's. */}
+        <div className="pointer-events-none relative z-10 grid min-h-0 flex-1 place-items-center px-4">
+          {thing && (
+            <SegmentThing
+              key={segment.key}
+              url={thing}
+              onReady={() => setReady(true)}
+              onLeave={close}
+            />
+          )}
+        </div>
 
         <div
           className={cn(
@@ -664,17 +686,18 @@ export function StoryViewer({
 
 /** One photo or video of a story, filling the stage. It says when it can be shown, which is when its time starts. */
 function SegmentMedia({
-  segment,
+  attachment,
+  caption,
   video,
   muted,
   onReady,
 }: {
-  segment: StorySegment;
+  attachment: media.Attachment;
+  caption: string;
   video: RefObject<HTMLVideoElement | null>;
   muted: boolean;
   onReady(): void;
 }) {
-  const attachment = segment.item.media!;
   const info = attachment.video;
   useAttachedVideo(video, info, isVideo(attachment));
   if (isVideo(attachment)) {
@@ -694,13 +717,39 @@ function SegmentMedia({
   return (
     <img
       src={pictureUrl(attachment.image, 720)}
-      alt={segment.item.caption}
+      alt={caption}
       draggable={false}
       onLoad={onReady}
       onError={onReady}
       className="size-full object-contain"
       style={{ background: attachment.image?.dominantColor || undefined }}
     />
+  );
+}
+
+/**
+ * A thing in a story: its card as this viewer may see it, "not available" included, so nothing of it
+ * is in the story itself. Its time starts once the card is there, or could not be read.
+ */
+function SegmentThing({
+  url,
+  onReady,
+  onLeave,
+}: {
+  url: string;
+  onReady(): void;
+  onLeave(): void;
+}) {
+  const { isPending } = useLinkTarget(url);
+  const ready = useRef(onReady);
+  useEffect(() => {
+    if (!isPending) ready.current();
+  }, [isPending]);
+  return (
+    // Only what can be opened takes a tap; on "not available" it is the stage's.
+    <div className="w-80 max-w-full [&_button]:pointer-events-auto" data-testid="story-thing">
+      <LinkCard url={url} onLeave={onLeave} />
+    </div>
   );
 }
 

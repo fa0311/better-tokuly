@@ -7,6 +7,7 @@ mod clips;
 mod common;
 mod content;
 mod drafts;
+mod failing_account;
 mod highlights;
 mod lists;
 mod mutes;

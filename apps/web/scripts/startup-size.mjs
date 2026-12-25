@@ -136,6 +136,8 @@
  * Accounts and channels held once (#2661) add 1.3 kB to the root (276.5 before), the store and what finds
  * them in an answer: it has to be there before the first answer is. A signed-in page had 0.1 kB left on
  * main (212.9 of 213 kB) and is at 213.1 kB; its budget is 216 kB, about 1.5 % above what main had.
+ * The map had 0.2 kB left on main (1124.8 of 1125 kB); a story as a place to share to (#1560) adds its icon
+ * and entry, 0.2 kB, its composer loads when chosen. The budget is 1140 kB, about 1.5 % above what main had.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

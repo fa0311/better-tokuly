@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { create, shorts, video } from "@tokuly/api";
+import type { ShareSurface } from "@tokuly/core/engagement";
 import { nextCursor } from "@tokuly/core/query";
 import {
   type FeedContext,
@@ -15,6 +16,7 @@ import {
   loadListPage,
   patchShortEverywhere,
   patchViewer,
+  SHORT_SHARE_TARGET,
   type ShortClients,
   type Stay,
   shortKeys,
@@ -162,12 +164,12 @@ export function useHashtagSuggestions(prefix: string) {
  * Records a share of a short (shorts count their own, for ranking) and
  * answers with the link to pass on: the `record` of `ShareAction`.
  */
-export function useShortShareLink(short: shorts.Short): () => Promise<string> {
+export function useShortShareLink(short: shorts.Short): (way: ShareSurface) => Promise<string> {
   const queryClient = useQueryClient();
-  return async () => {
+  return async (way) => {
     const response = await shortClient().shareShort({
       shortId: short.id,
-      target: shorts.ShareTarget.SYSTEM,
+      target: SHORT_SHARE_TARGET[way],
     });
     patchShortEverywhere(queryClient, short.id, (current) => ({
       ...current,

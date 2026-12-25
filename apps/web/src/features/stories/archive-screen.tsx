@@ -14,6 +14,7 @@ import { hasShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { storyCover, useArchivedStories, useStoryCalendar } from "./api";
+import { StoryCover } from "./cover";
 import { CreateStoryDialog } from "./create";
 import { openStoryViewer } from "./viewer-store";
 
@@ -184,12 +185,7 @@ export function StoryArchiveScreen() {
                   className="pressable sticker relative block aspect-[3/4] w-full overflow-hidden rounded-card bg-surface-3 text-left text-white"
                   data-testid="archived-story"
                 >
-                  <img
-                    src={pictureUrl(storyCover(story), 240)}
-                    alt=""
-                    loading="lazy"
-                    className="absolute inset-0 size-full object-cover"
-                  />
+                  <StoryCover image={storyCover(story)} width={240} className="absolute inset-0" />
                   <span className="absolute inset-x-0 top-0 flex flex-wrap gap-1 p-2">
                     {!story.expired && (
                       <Chip className="border-2 border-ink bg-lime text-[11px] font-black text-[#17122b]">

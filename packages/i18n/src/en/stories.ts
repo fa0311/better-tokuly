@@ -46,6 +46,8 @@ export default {
     title: "Add a story",
     lead: "Friends see it for 24 hours, then it stays in your archive!",
     pick: "Pick photos or videos",
+    removeThing: "Remove the card",
+    thingAudience: "Only people who can see it will see what's on the card",
     pickHint: "Up to {{count}}. You can drop them here too!",
     addMore: "Add more ({{count}} left)",
     move: "Reorder",
@@ -117,7 +119,7 @@ export default {
     toNotes: "To notes",
   },
   errors: {
-    TOO_MANY_ITEMS: "Up to 10 photos or videos",
+    TOO_MANY_ITEMS: "Up to 10 items in one story",
     TITLE_TOO_LONG: "A title is at most 140 characters",
     CAPTION_TOO_LONG: "A caption is at most 200 characters",
   },

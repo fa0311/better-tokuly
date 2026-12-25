@@ -374,7 +374,8 @@ there waits for a stream.
   wakes up, from applying what it saw beside the one that took over.
 - Job `live.polls` (every second) — closes polls whose time is up and pushes held-back vote counts.
 - Job `live.owner_locks` (hourly) — finds accounts whose streams or clips say something else of their lock or suspension
-  than the account (a missed event, a pass that broke off) and applies it.
+  than the account (a missed event, a pass that broke off) and applies it. One account's failure keeps no other from its
+  turn; the job fails at its end.
 - Job `live.sweep` (every five minutes) — recordings nobody needs (one a waiting clip is cut from is kept), trims the
   recording of an unarchived stream on air to the DVR window, requeues stuck archives, fails stuck clips, erases deleted
   streams past retention, finishes the gifts an earlier release left unfinished.

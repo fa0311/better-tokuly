@@ -15,4 +15,4 @@ export {
 export { storyKeys } from "./keys";
 export { storyQueries } from "./queries";
 export { STORY_REPLY_MAX, storyReply } from "./reply";
-export { reelStart, type StorySegment, storySegments } from "./segments";
+export { itemMedia, itemThing, reelStart, type StorySegment, storySegments } from "./segments";

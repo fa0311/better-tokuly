@@ -25,6 +25,7 @@ import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { storyClient, storyCover, storyKeys, useArchivedStories, useHighlights } from "./api";
+import { StoryCover } from "./cover";
 import { openStoryViewer } from "./viewer-store";
 
 /** A highlight holds at most this many stories. */
@@ -66,14 +67,7 @@ function HighlightCircle({ highlight, onClick }: { highlight: notes.Highlight; o
       data-testid="highlight"
     >
       <span className="pressable sticker-sm block size-16 overflow-hidden rounded-full bg-surface-3">
-        {highlight.cover?.url && (
-          <img
-            src={pictureUrl(highlight.cover, 64)}
-            alt=""
-            loading="lazy"
-            className="size-full object-cover"
-          />
-        )}
+        <StoryCover image={highlight.cover} width={64} />
       </span>
       <span className="w-full truncate text-center text-xs font-bold">{highlight.title}</span>
     </button>
@@ -280,14 +274,10 @@ export function HighlightEditor({
                         order >= 0 ? "border-ink shadow-pop-sm" : "border-line",
                       )}
                     >
-                      <img
-                        src={pictureUrl(storyCover(story), 160)}
-                        alt=""
-                        loading="lazy"
-                        className={cn(
-                          "size-full object-cover transition-opacity",
-                          order < 0 && "opacity-70",
-                        )}
+                      <StoryCover
+                        image={storyCover(story)}
+                        width={160}
+                        className={cn("transition-opacity", order < 0 && "opacity-70")}
                       />
                       <span
                         className={cn(

@@ -1,6 +1,6 @@
 import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
-import { engagement, shorts } from "@tokuly/api";
-import { shortSubject } from "@tokuly/core/shorts";
+import { engagement, type shorts } from "@tokuly/api";
+import { SHORT_SHARE_TARGET, shortSubject } from "@tokuly/core/shorts";
 import { toast } from "sonner";
 import { type ShareWay, useEngagement, useReact } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
@@ -13,8 +13,6 @@ import {
   shortClient,
   shortKeys,
 } from "./api";
-
-const { ShareTarget } = shorts;
 
 /**
  * The like of a short. Likes belong to the engagement feature: its cache is
@@ -89,15 +87,10 @@ export function useSaveShort(short: shorts.Short) {
 export function useShortShareRecord(short: shorts.Short): (way: ShareWay) => Promise<string> {
   const queryClient = useQueryClient();
   return async (way) => {
-    const target =
-      way === "chat"
-        ? ShareTarget.CHAT
-        : way === "copy" || way === "embed"
-          ? ShareTarget.COPY_LINK
-          : way === "note"
-            ? ShareTarget.NOTE
-            : ShareTarget.SYSTEM;
-    const response = await shortClient().shareShort({ shortId: short.id, target });
+    const response = await shortClient().shareShort({
+      shortId: short.id,
+      target: SHORT_SHARE_TARGET[way],
+    });
     patchShortEverywhere(queryClient, short.id, (current) => ({
       ...current,
       shareCount: response.shareCount,

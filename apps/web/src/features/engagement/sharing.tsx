@@ -12,6 +12,7 @@ import {
 import type { TFunction } from "i18next";
 import {
   CodeXml,
+  GalleryVerticalEnd,
   Link2,
   type LucideIcon,
   MessagesSquare,
@@ -38,6 +39,12 @@ const ShareToChat = onDemand(
 // Loaded when someone first posts to a community: community itself uses this feature.
 const ShareToThread = onDemand(
   () => import("#/features/community").then((module) => module.ShareToThread),
+  "toast",
+);
+
+// Loaded when someone first shares into a story: stories themselves use this feature.
+const CreateStoryDialog = onDemand(
+  () => import("#/features/stories/create").then((module) => module.CreateStoryDialog),
   "toast",
 );
 
@@ -154,6 +161,7 @@ export type ShareWay = ShareSurface;
 const ICONS: Record<ShareSurface, LucideIcon> = {
   chat: Send,
   note: PenLine,
+  story: GalleryVerticalEnd,
   thread: MessagesSquare,
   copy: Link2,
   embed: CodeXml,
@@ -163,6 +171,7 @@ const ICONS: Record<ShareSurface, LucideIcon> = {
 const LABELS = {
   chat: "share.chat",
   note: "share.note",
+  story: "share.story",
   thread: "share.thread",
   copy: "share.copy",
   embed: "share.embed",
@@ -197,6 +206,7 @@ export function useShareEntries(
   const queryClient = useQueryClient();
   const toChat = useShareToChat(subject, title, path);
   const [thread, setThread] = useState<{ open: boolean; url: string }>();
+  const [storyOf, setStoryOf] = useState<string>();
 
   const link = async (way: ShareWay) => {
     const url = record
@@ -217,6 +227,7 @@ export function useShareEntries(
       void Promise.all([link("note"), loadNow(() => import("#/features/notes"))])
         .then(([url, notes]) => notes.openCompose({ share: url }))
         .catch(complain),
+    story: () => void link("story").then(setStoryOf).catch(complain),
     thread: () =>
       void link("thread")
         .then((url) => setThread({ open: true, url }))
@@ -238,10 +249,15 @@ export function useShareEntries(
 
   return {
     actions: entries(shareSurfaces(subjectTypeKey(subject.type), canGo), go, t),
-    isOpen: toChat.isOpen || Boolean(thread?.open),
+    isOpen: toChat.isOpen || Boolean(thread?.open) || storyOf !== undefined,
     sheets: (
       <>
         {toChat.sheet}
+        {storyOf && (
+          <Suspense fallback={null}>
+            <CreateStoryDialog thing={storyOf} onClose={() => setStoryOf(undefined)} />
+          </Suspense>
+        )}
         {thread && (
           <Suspense fallback={null}>
             <ShareToThread

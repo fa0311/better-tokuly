@@ -3,6 +3,8 @@ import { common, media, type notes, toMillis } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { compactAge } from "@tokuly/core/format";
 import {
+  itemMedia,
+  itemThing,
   reelStart,
   removeStory,
   STORY_REPLY_MAX,
@@ -31,6 +33,7 @@ import { replyInChat } from "#/features/chat/reply";
 import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { QuickReactions } from "#/features/emoji/quick-reactions";
+import { LinkCard, useLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useShowOnMap } from "#/features/engagement/show-on-map";
@@ -45,6 +48,7 @@ import i18n from "#/lib/i18n";
 import { useLayout } from "#/lib/layout";
 import { useRenditionLimit } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
+import { StoryGround } from "./cover";
 import {
   storyClient,
   useArchivedStories,
@@ -58,7 +62,7 @@ import { STORY_EMOJI, useReactToStory } from "./reactions";
 import { seenMarker } from "./seen";
 import { ViewersSheet } from "./viewers-sheet";
 
-/** How long a photo stays before the next one. */
+/** How long a photo or a card stays before the next one. */
 const PHOTO_MS = 5000;
 const TICK_MS = 50;
 const SWIPE_REEL = 56;
@@ -77,15 +81,16 @@ interface Reel {
   highlight?: notes.Highlight;
 }
 
-const isVideo = (segment: StorySegment) => segment.item.media?.kind === media.AssetKind.VIDEO;
+const isVideo = (segment: StorySegment) => itemMedia(segment.item)?.kind === media.AssetKind.VIDEO;
 
 function videoSource(segment: StorySegment): string | undefined {
-  const video = segment.item.media?.video;
-  return mediaUrl(video?.hlsUrl || video?.mp4Url || segment.item.media?.url);
+  const attachment = itemMedia(segment.item);
+  const video = attachment?.video;
+  return mediaUrl(video?.hlsUrl || video?.mp4Url || attachment?.url);
 }
 
 function pictureOf(segment: StorySegment): string | undefined {
-  const attachment = segment.item.media;
+  const attachment = itemMedia(segment.item);
   const image = attachment?.video?.poster ?? attachment?.image;
   return mediaUrl(image?.url || attachment?.url);
 }
@@ -325,11 +330,11 @@ function Player({
     if (empty) live.current.next();
   }, [empty]);
 
-  // A video loads into the one player; a photo is ready once its picture is up.
+  // A video loads into the one player; a photo is ready once its picture is up, a card once it is read.
   const key = segment?.key;
   const video = segment ? isVideo(segment) : false;
   const source = segment && video ? videoSource(segment) : undefined;
-  useRenditionLimit(player, segment?.item.media?.video);
+  useRenditionLimit(player, segment && itemMedia(segment.item)?.video);
   live.current = { next, paused, video };
   useEffect(() => {
     if (source) void player.replaceAsync({ uri: source });
@@ -352,7 +357,7 @@ function Player({
     else if (!paused) player.play();
   }, [video, paused, ready, player]);
 
-  // The bar of the piece on screen: a photo runs on a clock, a video on its own time.
+  // The bar of the piece on screen: a photo or a card runs on a clock, a video on its own time.
   useEffect(() => {
     if (!key) return;
     progress.value = 0;
@@ -454,6 +459,7 @@ function Player({
     },
   ];
   const posted = toMillis(story.createdAt);
+  const thing = itemThing(segment.item);
   const highlight = reel.highlight;
   return (
     <View className="flex-1 bg-black" testID="story-viewer">
@@ -468,6 +474,8 @@ function Player({
                 nativeControls={false}
               />
             </View>
+          ) : thing ? (
+            <StoryGround />
           ) : (
             <Image
               testID="story-picture"
@@ -562,12 +570,20 @@ function Player({
               ) : null}
             </View>
             <ViewerActions
-              shown={segment.item.media}
+              shown={itemMedia(segment.item)}
               said={{ from: "story", mine }}
               onBusy={setKeeping}
             />
           </View>
         </View>
+        {thing && (
+          <SegmentThing
+            key={segment.key}
+            url={thing}
+            onReady={() => setReady(true)}
+            onLeave={close}
+          />
+        )}
         <KeyboardAvoidingView pointerEvents="box-none">
           <View className="gap-2 px-3 pb-3" pointerEvents="box-none">
             {segment.item.caption ? (
@@ -737,6 +753,38 @@ function Player({
         subject={sheet === "report" ? { type: common.SubjectType.STORY, id: story.id } : null}
         onClose={() => setSheet(null)}
       />
+    </View>
+  );
+}
+
+/**
+ * A thing in a story: its card as this viewer may see it, "not available" included, so nothing of it
+ * is in the story itself. Its time starts once the card is there, or could not be read.
+ */
+function SegmentThing({
+  url,
+  onReady,
+  onLeave,
+}: {
+  url: string;
+  onReady(): void;
+  onLeave(): void;
+}) {
+  const card = useLinkCard(url);
+  const read = card !== undefined;
+  const ready = useRef(onReady);
+  useEffect(() => {
+    if (read) ready.current();
+  }, [read]);
+  // Only what can be opened takes a tap; beside it, and on "not available", it is the story's.
+  const opens = card && card.status !== "unavailable";
+  return (
+    <View
+      testID="story-thing"
+      pointerEvents={opens ? "box-none" : "none"}
+      className="flex-1 items-center justify-center px-4"
+    >
+      <LinkCard url={url} onLeave={onLeave} />
     </View>
   );
 }

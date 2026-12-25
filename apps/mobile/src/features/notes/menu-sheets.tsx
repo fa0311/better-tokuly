@@ -120,6 +120,7 @@ const SHARE_TARGET_KEYS: Partial<Record<engagement.ShareTarget, string>> = {
   [engagement.ShareTarget.EXTERNAL]: "external",
   [engagement.ShareTarget.NOTE]: "note",
   [engagement.ShareTarget.COMMUNITY]: "community",
+  [engagement.ShareTarget.STORY]: "story",
 };
 
 /**
