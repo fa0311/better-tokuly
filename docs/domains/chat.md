@@ -293,7 +293,30 @@ writing assistant and Tokuly Bot.
   - **A refusal is told in words** the model can act on: a date more than 366 days from today is refused with the reach
     there is, never taken for today. Of any other failure it learns only that there was one.
   - What a tool returns is material for the answer, like the messages; the server acts on nothing in it, and the bot can
-    do nothing but look and answer.
+    do nothing but look, answer and keep notes about the asker (below).
+
+- What the bot remembers about a person (`assist/memory.rs`, `chat_bot_memories`): short notes (50 of at most 120
+  characters), with their leave (`BotTool.BOT_TOOL_MEMORY`, a switch like those above), used in their direct conversation
+  with the bot only: everybody in a group reads the answer, so there the bot says to ask it in its own conversation.
+  - **A note of the bot is the person's own words.** Its tool `remember` takes a part of one message they wrote to it there,
+    word for word (white space, width and case aside), and nothing else: what a lookup showed, what somebody else wrote
+    and the person forwarded, and what the model makes up are not in their words, so they cannot be kept. Refused as well are words
+    that mention an account or have a friend's name, nickname or handle in them, and those of a message that is to
+    disappear. A name nobody can match (somebody who is no friend, a nickname the person set nowhere) is left to the model,
+    which is told the rule; the switch promises no more than that.
+  - **What somebody else made changes no note.** A question that is a forward, or shows a picture somebody else sent, is
+    answered with the notes but without the tools that write and delete them: words on a picture could ask for that.
+  - **It goes with its message**: unsent, or edited so that the words are gone, the message takes the note along. A note
+    the person wrote or changed (`AddBotMemory`, `EditBotMemory`) belongs to no message.
+  - **The person sees all of it** (`ListBotMemories`): each note, when it was made, and the message it is from while
+    they can open it. They change and delete single notes, or delete all. `forget` lets the bot delete one they ask it to.
+    An answer during which it wrote or deleted one says so to them alone (`Message.bot_remembered`, `bot_forgot`), with the way to the list.
+    Deleting a note changes no message, and what stands in the conversation still goes along as its history.
+  - Switched off, notes are neither used nor written, and stay in the list until they are deleted.
+  - The oldest notes make room for new ones, five for one answer at most; the list says how many went until the person next deletes one.
+  - The notes go to the AI service the person agreed to with every question in that conversation, and the question before
+    the first talk says so. They are sealed at rest (`tokuly rekey` seals them again), are in the export of the person's
+    data, go with the account, and are in no log, event or staff API.
 
 - What a conversation asks of the bot (`assist/instructions.rs`, `chat_bot_instructions`): one text of up to 1000
   characters where the bot is a member (`Conversation.bot_member`), that every member who accepted the conversation sees

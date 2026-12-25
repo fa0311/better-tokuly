@@ -213,6 +213,8 @@ impl Chat {
         sqlx::query("DELETE FROM chat_ai_user_settings WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         sqlx::query("DELETE FROM chat_bot_agreements WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         sqlx::query("DELETE FROM chat_bot_tool_consents WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        // After the leave: nothing is remembered any more once that is gone.
+        sqlx::query("DELETE FROM chat_bot_memories WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         // What the bot looked up for them, with what they had it search for; its answers no longer go
         // to an AI service, which nobody can ask in their place.
         sqlx::query(

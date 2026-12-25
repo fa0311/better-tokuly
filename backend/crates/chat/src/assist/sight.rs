@@ -54,6 +54,14 @@ pub(crate) struct Prompt {
     pub without_pictures: String,
 }
 
+impl Prompt {
+    /// Puts `lines` before everything else.
+    pub(crate) fn begin_with(&mut self, lines: &str) {
+        self.text.insert_str(0, lines);
+        self.without_pictures.insert_str(0, lines);
+    }
+}
+
 /// What the question comes with: the pictures, and the lines that say so.
 #[derive(Default)]
 pub(crate) struct Attached {

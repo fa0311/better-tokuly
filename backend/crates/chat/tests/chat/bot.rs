@@ -37,6 +37,8 @@ pub(crate) struct Stub {
     pen: Arc<Mutex<Option<Paper>>>,
     /// Refuses a request with a picture in it with this status ([`Stub::blind`]).
     blind: Arc<Mutex<Option<u16>>>,
+    /// The tool the next answer calls first ([`Stub::calls`]).
+    call: Arc<Mutex<Option<(String, serde_json::Value)>>>,
 }
 
 impl Stub {
@@ -55,6 +57,11 @@ impl Stub {
     /// The pictures of the last request, as the bytes that were sent.
     pub(crate) fn last_pictures(&self) -> Vec<Vec<u8>> {
         pictures_in(&self.last_body())
+    }
+
+    /// The model calls `tool` before it answers the next question, whatever that says.
+    pub(crate) fn calls(&self, tool: &str, input: serde_json::Value) {
+        *self.call.lock().unwrap() = Some((tool.to_owned(), input));
     }
 
     pub(crate) fn count(&self) -> usize {
@@ -101,6 +108,10 @@ async fn messages(State(stub): State<Stub>, Json(body): Json<serde_json::Value>)
     }
     if let Some(pen) = stub.pen.lock().unwrap().take() {
         return pen.into_response();
+    }
+    if let Some((name, input)) = stub.call.lock().unwrap().take() {
+        let call = serde_json::json!([{ "type": "tool_use", "id": "toolu_1", "name": name, "input": input }]);
+        return answer(&body, call, "tool_use");
     }
     let prompt = text_of(&body["messages"][0]["content"]);
     let question = prompt.split("<question>").nth(1).unwrap_or_default();
@@ -197,7 +208,7 @@ pub(crate) async fn agree(ctx: &Ctx, user: &TestUser) -> AssistSettings {
     let request = SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: settings_of(ctx, user).await.recipient,
-        agreed_wording: 4,
+        agreed_wording: 5,
         ..Default::default()
     };
     let response: SetBotEnabledResponse = ctx.call("Assist", "SetBotEnabled", user, &request).await.unwrap();
@@ -649,7 +660,7 @@ async fn nothing_goes_to_a_recipient_the_asker_did_not_agree_to() {
     let name = |agreed: AssistRecipient| SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: agreed.into(),
-        agreed_wording: 4,
+        agreed_wording: 5,
         ..Default::default()
     };
     for other in [
@@ -856,7 +867,7 @@ fn plan_by(title: &str, place: &str, title_authors: &[&TestUser], place_authors:
         .by(&ids(place_authors), [("place", place.into()), ("address", "".into())])
 }
 
-async fn set_tool(ctx: &Ctx, user: &TestUser, tool: BotTool, allowed: bool) -> AssistSettings {
+pub(crate) async fn set_tool(ctx: &Ctx, user: &TestUser, tool: BotTool, allowed: bool) -> AssistSettings {
     let response: SetBotToolAllowedResponse = ctx
         .call(
             "Assist",

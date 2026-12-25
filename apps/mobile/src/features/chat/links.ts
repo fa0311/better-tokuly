@@ -6,4 +6,5 @@ export default [
   { path: /^\/chat\/([^/]+)$/, screen: (match) => `/chat/${match[1]}` },
   { path: /^\/join\/group\/([^/]+)$/, screen: (match) => `/chat/join/${match[1]}` },
   { path: /^\/settings\/chat-ai\/?$/, screen: () => "/settings/chat-ai" },
+  { path: /^\/settings\/chat-ai\/memory\/?$/, screen: () => "/settings/chat-ai-memory" },
 ] satisfies LinkTarget[];

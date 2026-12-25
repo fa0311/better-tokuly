@@ -76,7 +76,7 @@ impl Bot {
         let mut bot = Self { app, chat: domains.chat.clone(), sent, asker, conversation_id: String::new() };
         let settings = bot.call("chat.v1.AssistService/GetAssistSettings", &GetAssistSettingsRequest::default()).await;
         let agreed =
-            json!({ "enabled": true, "agreedRecipient": settings["settings"]["recipient"], "agreedWording": 4 });
+            json!({ "enabled": true, "agreedRecipient": settings["settings"]["recipient"], "agreedWording": 5 });
         bot.call("chat.v1.AssistService/SetBotEnabled", &agreed).await;
         for tool in [BotTool::BOT_TOOL_PLANS, BotTool::BOT_TOOL_TIMETABLE, BotTool::BOT_TOOL_MAP] {
             bot.allow(tool, true).await;
@@ -333,7 +333,7 @@ async fn in_a_group_nothing_a_lookup_gave_one_member_goes_along_with_anothers_qu
     let asked = bot.ask("LOOK friend_timetables {} @tokuly_bot").await;
     assert!(!asked.contains("hanahana") && !asked.contains("\"tools\""), "{asked}");
     let settings = bot.call_as(&ren, "chat.v1.AssistService/GetAssistSettings", &json!({})).await;
-    let agreed = json!({ "enabled": true, "agreedRecipient": settings["settings"]["recipient"], "agreedWording": 4 });
+    let agreed = json!({ "enabled": true, "agreedRecipient": settings["settings"]["recipient"], "agreedWording": 5 });
     bot.call_as(&ren, "chat.v1.AssistService/SetBotEnabled", &agreed).await;
     bot.asker = ren;
     let asked = bot.ask("@tokuly_bot なんて言ってた？").await;

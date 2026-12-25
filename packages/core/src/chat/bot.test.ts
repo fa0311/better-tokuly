@@ -63,7 +63,7 @@ describe("enableBot", () => {
               "x-tokuly-error": "AI_RECIPIENT_NOT_AGREED",
             });
           // The server refuses a yes that does not say to which wording.
-          expect(agreedWording).toBe(agreedRecipient && 4);
+          expect(agreedWording).toBe(agreedRecipient && 5);
           state.enabled.push(agreedRecipient?.name);
           return "on";
         },

@@ -360,7 +360,7 @@ test("who was left out of what the bot read is asked there, and the asker is tol
     await rpc(
       request,
       `${ASSIST}/SetBotEnabled`,
-      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 4 },
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 5 },
       me,
     );
     await rpc(
@@ -604,7 +604,7 @@ test("a chat's members tell Tokuly Bot how to answer there, and see what the oth
     await rpc(
       request,
       `${ASSIST}/SetBotEnabled`,
-      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 4 },
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 5 },
       me,
     );
     const info = page.getByRole("button", { name: "軽音部のトーク情報" });
@@ -667,4 +667,80 @@ test("a chat's members tell Tokuly Bot how to answer there, and see what the oth
     );
     await page.screenshot({ path: testInfo.outputPath("instructions-line.png") });
   });
+});
+
+/** A model that keeps what is said with 覚えて, word for word, and knows what it is called. */
+function remembers({ prompt, tools, toolResult }: BotTurn): BotReply {
+  if (toolResult !== undefined) return "わかった！";
+  const question = prompt.split("<question>")[1]?.split("</question>")[0]?.trim() ?? "";
+  const words = question.match(/^(.+)、覚えて$/)?.[1];
+  if (words && tools.includes("remember")) return { call: "remember", with: { words } };
+  const known = prompt.match(/<about_asker>\s*1\. (.+)/)?.[1];
+  return known ? `「${known}」だったね` : BOT_ANSWER;
+}
+
+test("with the person's leave, Tokuly Bot remembers what they say, and they see and delete it", async ({
+  page,
+  request,
+  me: _me,
+}, testInfo) => {
+  await withBot(
+    request,
+    async () => {
+      await page.goto("/settings/chat-ai/memory");
+      const list = page.getByTestId("bot-memories");
+      await expect(list).toContainText("いまはオフだから");
+      await expect(list.getByRole("button", { name: "自分で書く" })).toBeDisabled();
+
+      await page.goto("/settings/chat-ai");
+      const section = page.getByTestId("bot-settings");
+      const toggle = section.getByRole("switch", { name: "自分のことを覚えていい" });
+      await expect(toggle).not.toBeChecked();
+      await toggle.click();
+      await expect(toggle).toBeChecked();
+      await toggle.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: testInfo.outputPath("bot-memory-setting.png") });
+      await section.getByRole("button", { name: "Tokuly Bot に話しかける" }).click();
+      await agree(page);
+
+      // The model may keep the words of the asker only: the answer says so, with the way to the list.
+      await send(page, "ナッツは食べられない、覚えて");
+      const line = page.getByTestId("bot-memory-line");
+      await expect(line).toContainText("覚えたよ");
+      await page.screenshot({ path: testInfo.outputPath("bot-memory-answer.png") });
+      await send(page, "おやつなにがいい？");
+      await expect(
+        page.getByTestId("message").filter({ hasText: "「ナッツは食べられない」だったね" }),
+      ).toBeVisible();
+      await line.getByRole("link").click();
+
+      const note = list.getByTestId("bot-memory");
+      await expect(note).toHaveCount(1);
+      await expect(note.getByRole("link", { name: "言ったメッセージを見る" })).toBeVisible();
+
+      // By hand: about nobody else, and refused in place.
+      await list.getByRole("button", { name: "自分で書く" }).click();
+      const dialog = page.getByRole("dialog");
+      const field = dialog.getByRole("textbox", { name: "覚えてほしいこと" });
+      await field.fill("@hanako は渋谷にいる");
+      await dialog.getByRole("button", { name: "保存する" }).click();
+      await expect(dialog).toContainText("ほかの人のことは書けないよ");
+      await page.screenshot({ path: testInfo.outputPath("bot-memory-refused.png") });
+      await field.fill("はるって呼んで");
+      await dialog.getByRole("button", { name: "保存する" }).click();
+      await expect(note).toHaveCount(2);
+      await page.screenshot({ path: testInfo.outputPath("bot-memory-list.png") });
+
+      await note
+        .filter({ hasText: "ナッツ" })
+        .getByRole("button", { name: /を消す$/ })
+        .click();
+      await dialog.getByRole("button", { name: "削除する" }).click();
+      await expect(note).toHaveText([/はるって呼んで/]);
+      await list.getByRole("button", { name: "ぜんぶ消す" }).click();
+      await dialog.getByRole("button", { name: "ぜんぶ消す" }).click();
+      await expect(list).toContainText("まだなにも覚えてないよ");
+    },
+    { says: remembers },
+  );
 });

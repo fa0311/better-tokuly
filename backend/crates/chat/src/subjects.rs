@@ -16,7 +16,7 @@ use tokuly_proto::common::SubjectType;
 
 use crate::{
     Chat, access,
-    assist::{consent::message_use_answers, instructions},
+    assist::{consent::message_use_answers, instructions, memory},
     disappearing, invites,
     model::{MessageRow, removed, request},
     moderated, notices, render,
@@ -374,6 +374,8 @@ impl DataExporter for ChatExporter {
                 "SELECT jsonb_build_object('tool', tool, 'allowed_at', created_at)
                  FROM chat_bot_tool_consents WHERE user_id = $1 ORDER BY tool"
             ).await?,
+            // What Tokuly Bot remembers about them.
+            "bot_memories": memory::exported(&self.core, user_id).await?,
             // What they and others in their conversations ask of the bot there, where they had a part in it.
             "bot_instructions": section(
                 "SELECT jsonb_build_object('conversation_id', conversation_id, 'text', text, 'updated_at', updated_at)

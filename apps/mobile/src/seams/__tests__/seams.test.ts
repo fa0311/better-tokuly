@@ -248,6 +248,7 @@ describe("the features on the seams", () => {
       "settings/birthdate",
       "settings/blocked",
       "settings/chat-ai",
+      "settings/chat-ai-memory",
       "settings/comments",
       "settings/connection-callback",
       "settings/connections",

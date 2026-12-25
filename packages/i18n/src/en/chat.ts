@@ -780,6 +780,38 @@ export default {
     mapTool: "Let it see the map",
     mapToolHint:
       'When on, ask in your DM with Tokuly Bot things like "where is Ren now?" or "any cafés nearby?" and it looks at what your map shows of your friends now (only those who allow AI use, with their names), the places you made or saved, what the search finds, and how far away they are. It never sends coordinates, and never uses this in groups.',
+    memoryTool: "Let it remember me",
+    memoryToolHint:
+      'When on, tell it things like "call me Haru" or "I can\'t eat nuts" in your DM with Tokuly Bot and it remembers them in your own words. What it remembers is sent to the AI along with whatever you ask there from then on. It never remembers anything with a friend\'s name in it, and never uses this in groups.',
+    memory: {
+      title: "What Tokuly Bot remembers",
+      hint: "See, change or delete it",
+      lead: "Sent to your AI assistant's recipient along with whatever you ask in your DM with the bot. Only you can see it. Up to {{most}} notes.",
+      off: "This is off now: nothing here is used and nothing is added",
+      empty: "It remembers nothing yet",
+      emptyBody: 'Tell it something like "call me Haru" in your DM, or write it here',
+      dropped_one: "It was full, so {{count}} old note was removed",
+      dropped_other: "It was full, so {{count}} old notes were removed",
+      add: "Write one",
+      editTitle: "Change what it remembers",
+      label: "What to remember",
+      limits: "Only about yourself, please, not about other people.",
+      placeholder: "e.g. I can't eat nuts",
+      source: "See the message",
+      deleteOne: "Delete “{{text}}”",
+      editOne: "Change “{{text}}”",
+      deleteTitle: "Delete this?",
+      deleteBody: "It is no longer used in answers. Messages in the chat stay.",
+      deleteAll: "Delete all",
+      deleteAllTitle: "Delete everything it remembers?",
+      deleteAllBody: "This can't be undone. Messages in the chat stay.",
+      deleted: "Deleted",
+      saved: "Got it!",
+      // Under an answer, to the asker: with the way to the list (`see`).
+      remembered: "Remembered",
+      forgot: "Forgotten",
+      see: "See what it remembers",
+    },
     leftOut:
       "It answered without the messages of people who didn't allow AI use (only you see this)",
     writing: "Writing",
@@ -813,6 +845,8 @@ export default {
       timetable:
         "Timetables, when you ask in your DM and “Let it see timetables” is on: yours, and those of friends who allow it, with their names",
       map: "When you ask in your DM and “Let it see the map” is on: places on the map and how far they are from you, and what the map shows now of friends who allow it, with their names. Never coordinates, though the distances can tell roughly where you are",
+      memory:
+        "What it remembers about you, whenever you ask in your DM and “Let it remember me” is on",
       takeBack: "Turning Tokuly Bot off takes this OK back",
       agree: "Got it, talk to it",
     },

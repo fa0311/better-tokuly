@@ -12,6 +12,7 @@ import {
 } from "@tokuly/core/chat";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
+import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import {
   CornerUpRight,
@@ -515,6 +516,19 @@ export function MessageBubble({
         {message.aiMessagesLeftOut && (
           <Text testID="bot-left-out" className="px-1 text-xs text-ink-soft">
             {t("bot.leftOut")}
+          </Text>
+        )}
+        {(message.botRemembered || message.botForgot) && (
+          <Text testID="bot-memory-line" className="px-1 text-xs text-ink-soft">
+            {t(message.botRemembered ? "bot.memory.remembered" : "bot.memory.forgot")}
+            {" · "}
+            <Text
+              accessibilityRole="link"
+              className="font-bold text-brand"
+              onPress={() => router.push("/settings/chat-ai-memory")}
+            >
+              {t("bot.memory.see")}
+            </Text>
           </Text>
         )}
         {below}

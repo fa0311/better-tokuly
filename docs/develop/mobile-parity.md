@@ -44,6 +44,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/connections/callback/$provider` | `settings/connection-callback` | same |
 | `/settings/data` | `settings/data` | same |
 | `/settings/chat-ai` | `settings/chat-ai` | same |
+| `/settings/chat-ai/memory` | `settings/chat-ai-memory` | same |
 | `/settings/comments` | `settings/comments`; a comment opens what it is on, not the thread at that comment (no thread of the app goes to one yet) | partial |
 | `/settings/deck` | — | web only |
 | `/settings/federation` | `settings/federation` | same |

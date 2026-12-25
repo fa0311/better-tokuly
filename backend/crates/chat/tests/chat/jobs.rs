@@ -58,7 +58,7 @@ async fn the_jobs_of_a_message_are_there_with_it_and_a_reply_is_posted_once() {
     let agree = SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: settings.settings.recipient.clone(),
-        agreed_wording: 4,
+        agreed_wording: 5,
         ..Default::default()
     };
     let _: SetBotEnabledResponse = ctx.call("Assist", "SetBotEnabled", &taro, &agree).await.unwrap();
