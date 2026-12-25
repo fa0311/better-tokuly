@@ -100,6 +100,27 @@ describe("moving the account", () => {
     expect(screen.queryByTestId("move-target")).toBeNull();
   });
 
+  it("asks for the password before a move is undone", async () => {
+    const undoAccountMove = jest.fn();
+    await open({
+      getMoveSettings: jest.fn(async () => settings({ movedTo: NEW })),
+      undoAccountMove,
+    });
+    await screen.findByTestId("move-moved");
+    await press("move-undo");
+    await fireEvent.changeText(await screen.findByTestId("move-password"), "wrong");
+    undoAccountMove.mockRejectedValueOnce(refused("INVALID_CREDENTIALS"));
+    await press("move-submit");
+    expect(await screen.findByText("いまのパスワードがちがうよ")).toBeOnTheScreen();
+    expect(screen.getByTestId("move-moved")).toBeOnTheScreen();
+
+    undoAccountMove.mockResolvedValueOnce(settings());
+    await fireEvent.changeText(screen.getByTestId("move-password"), "right");
+    await press("move-submit");
+    await waitFor(() => expect(screen.queryByTestId("move-moved")).toBeNull());
+    expect(undoAccountMove).toHaveBeenLastCalledWith({ currentPassword: "right" });
+  });
+
   it("waits for the time of the next move", async () => {
     const nextMoveAt = { seconds: 1_900_000_000n, nanos: 0 };
     await open({ getMoveSettings: jest.fn(async () => settings({ nextMoveAt })) });

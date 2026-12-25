@@ -122,7 +122,7 @@ pub struct RemoteActor {
     /// The actor it says it moved to. Its word alone: a person is led there only when that
     /// one says so too ([`Self::confirms`]).
     pub moved_to: Option<String>,
-    /// The other accounts it says it is (`alsoKnownAs`), as written.
+    /// The other accounts it says it is (`alsoKnownAs`), as [`as2::canonical`] writes them.
     pub also_known_as: Vec<String>,
     /// Since when it is known to say that its own server suspended it (Mastodon's `suspended`). What it
     /// showed before is kept, and shown to nobody meanwhile.
@@ -715,13 +715,16 @@ impl Federation {
             .take(MAX_FIELDS)
             .collect();
         let emojis = emojis_of(&actor["tag"], checked);
-        let successors: Vec<&str> =
-            as2::ids_of(&actor["movedTo"]).into_iter().filter(|to| !to.is_empty() && *to != uri).collect();
+        let successors: Vec<String> = as2::ids_of(&actor["movedTo"])
+            .into_iter()
+            .map(as2::canonical)
+            .filter(|to| !to.is_empty() && *to != uri)
+            .collect();
         let also_known_as = as2::ids_of(&actor["alsoKnownAs"])
             .into_iter()
+            .map(as2::canonical)
             .filter(|alias| !alias.is_empty() && alias.len() <= MAX_URL_BYTES)
             .take(MAX_ALIASES)
-            .map(str::to_owned)
             .collect();
         Ok(RemoteActor {
             id: Uuid::nil(),
@@ -745,7 +748,7 @@ impl Federation {
             // It may have moved to an account of this server.
             moved_to: successors
                 .into_iter()
-                .find_map(|to| self.urls.actor_id(to).map(|_| to.to_owned()).or_else(|| checked(to))),
+                .find_map(|to| if self.urls.actor_id(&to).is_some() { Some(to) } else { checked(&to) }),
             also_known_as,
             suspended_there_at: (actor["suspended"].as_bool() == Some(true)).then(chrono::Utc::now),
             fetched_at: chrono::Utc::now(),

@@ -132,7 +132,7 @@ pub async fn stands_locked(conn: &mut PgConnection, user_id: Uuid, move_id: Uuid
     Ok(standing.is_some())
 }
 
-/// As clients see it: with the handle the new account has now, when it is one of this server's.
+/// As clients see it: with the handle and the address the new account has now, when it is one of this server's.
 pub async fn moved_account(core: &Core, moved: &Move) -> AppResult<MovedAccount> {
     let handle: Option<String> = match moved.target_user_id {
         Some(user_id) => {
@@ -143,9 +143,13 @@ pub async fn moved_account(core: &Core, moved: &Move) -> AppResult<MovedAccount>
         }
         None => None,
     };
+    let address = match (&handle, moved.target_address.rsplit_once('@')) {
+        (Some(handle), Some((_, host))) => format!("@{handle}@{host}"),
+        _ => moved.target_address.clone(),
+    };
     Ok(MovedAccount {
         actor_url: moved.target_uri.clone(),
-        address: moved.target_address.clone(),
+        address,
         handle: handle.unwrap_or_default(),
         moved_at: ts(moved.moved_at),
         ..Default::default()

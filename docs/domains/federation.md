@@ -98,11 +98,11 @@ the cache, and refused with a reason: it is the account itself (`MOVE_TARGET_IS_
    follow stays and the person is told where the account went. Who blocked the old account has the new one blocked too.
 
 **Afterwards** the account can sign in, read, export and use everything between friends. Nobody newly follows it (a `Follow` from
-elsewhere gets a `Reject`; followers it has stay), it follows nobody elsewhere (their servers would drop it) and it publishes no new note for everyone
+elsewhere gets a `Reject`; followers it has stay), it follows nobody new elsewhere (their servers would drop it), not even in place of an account that moved, and it publishes no new note for everyone
 (`ACCOUNT_MOVED`). Edits and deletions of what it published still go out. Its profile leads to the new account with a button to follow
 that one.
 
-**Undone**, it says `movedTo` no more and an `Update` tells it. Followers who went along do not come back, and the time until the next move counts
+**Undone**, which takes the password too, it says `movedTo` no more and an `Update` tells it. Followers who went along do not come back, and the time until the next move counts
 from the last one, undone or not.
 
 Whether an account moved is one row, read through `tokuly_identity::moves` by everything that publishes for an account or gives it a follower.

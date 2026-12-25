@@ -417,6 +417,10 @@ test("an account names another one of its owner's, moves to it, and comes back",
 
     await page.getByRole("button", { name: "引っ越しを取り消す" }).click();
     await expect(dialog).toContainText("移ったフォロワーは戻ってこないよ");
+    await password.fill("wrong horse");
+    await dialog.getByRole("button", { name: "引っ越しを取り消す" }).click();
+    await expect(password).toHaveAttribute("aria-invalid", "true");
+    await password.fill(PASSWORD);
     await dialog.getByRole("button", { name: "引っ越しを取り消す" }).click();
     await expect(page.getByTestId("move-moved")).toHaveCount(0);
     await expect(page.getByTestId("move-wait")).toContainText("次に引っ越せるのは");

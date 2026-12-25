@@ -5,8 +5,7 @@ syntax = "proto3";
 // (docs/domains/federation.md).
 //
 // - Off unless the server's operator turns it on (TOKULY_FEDERATION_ENABLED),
-//   and then off for every account until its owner turns it on. Minors
-//   cannot turn it on.
+//   and then off for every account until its owner turns it on.
 // - An account that federates is `@handle@<server>` elsewhere. Only its
 //   notes that everyone may see (public, and the account not locked) leave
 //   the server; friends', followers' and private notes, stories, chat,
@@ -137,7 +136,7 @@ service FederationService {
   // The account is back in use. Followers that went along do not come back,
   // and the time until the next move still counts from the last one. Not
   // having moved is not an error.
-  // Errors: RATE_LIMITED.
+  // Errors: INVALID_CREDENTIALS, RATE_LIMITED.
   rpc UndoAccountMove(UndoAccountMoveRequest) returns (UndoAccountMoveResponse);
 }
 
@@ -411,7 +410,10 @@ message MoveAccountResponse {
   MoveSettings settings = 1;
 }
 
-message UndoAccountMoveRequest {}
+message UndoAccountMoveRequest {
+  // As MoveAccountRequest.current_password.
+  string current_password = 1;
+}
 
 message UndoAccountMoveResponse {
   MoveSettings settings = 1;

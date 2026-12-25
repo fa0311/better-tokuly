@@ -31,10 +31,11 @@ use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
+use tokuly_identity::moves;
 
 use crate::{
     Federation,
-    as2::{id_of, ids_of},
+    as2::{canonical, id_of, ids_of},
     inbox::Answer,
     remote::{ACTOR_COLUMNS, FetchError, RemoteActor},
     successor::Successor,
@@ -50,7 +51,9 @@ const REREAD_TOGETHER: usize = 8;
 /// Whether the old account's document names `new` as the account it moved to
 /// (`movedTo`) or goes on at (`copiedTo`).
 fn names_successor(document: &Value, new: &str) -> bool {
-    ["movedTo", "copiedTo"].into_iter().any(|property| ids_of(&document[property]).contains(&new))
+    ["movedTo", "copiedTo"]
+        .into_iter()
+        .any(|property| ids_of(&document[property]).into_iter().any(|to| canonical(to) == new))
 }
 
 /// An account as a notification names and opens it.
@@ -137,10 +140,11 @@ impl Federation {
     /// `Move` of an account to the one its `target` names, sent by the old
     /// account (FEP-7628's push mode) or by the new one (pull mode).
     pub(crate) async fn moved(&self, signer: &RemoteActor, activity: &Value) -> AppResult<Answer> {
-        let target = id_of(&activity["target"]);
-        let (Some(from), Some(target)) = (id_of(&activity["object"]), target) else {
+        let named = |property: &str| id_of(&activity[property]).map(canonical);
+        let (Some(from), Some(target)) = (named("object"), named("target")) else {
             return Ok((StatusCode::BAD_REQUEST, "no move"));
         };
+        let (from, target) = (from.as_str(), target.as_str());
         if from == target {
             return Ok((StatusCode::BAD_REQUEST, "no move"));
         }
@@ -191,7 +195,11 @@ impl Federation {
             Some(Err(FetchError::Failed(_))) => return later,
             Some(Err(_)) => return Ok((StatusCode::ACCEPTED, "no such new account")),
             None => match self.actor_now(target, Some(&signer.host)).await {
-                Ok((to, document)) if ids_of(&document["alsoKnownAs"]).contains(&from) => to.uri,
+                Ok((to, document))
+                    if ids_of(&document["alsoKnownAs"]).into_iter().any(|own| canonical(own) == from) =>
+                {
+                    to.uri
+                }
                 Ok(_) => return Ok((StatusCode::ACCEPTED, "the new account does not name the old one")),
                 Err(FetchError::Failed(_) | FetchError::Limited) => return later,
                 // Staff suspended it, so it is not asked whether it confirms the move. Nobody is led there, and
@@ -329,6 +337,8 @@ impl Federation {
             }
             _ => None,
         };
+        // Who moved themselves follows nobody new elsewhere: that server would drop it.
+        let gone = moves::moved_to(&self.core.db, user_id).await?.is_some();
         let mut tx = self.core.db.begin().await?;
         Self::lock_following(&mut tx, user_id).await?;
         let (following, told, already): (bool, bool, bool) = sqlx::query_as(
@@ -347,7 +357,7 @@ impl Federation {
             return Ok(());
         }
         let goes_along = match new {
-            Some(Successor::There(new)) if already || !limited => {
+            Some(Successor::There(new)) if already || (!limited && !gone) => {
                 if !already {
                     self.ask_to_follow(&mut tx, user_id, actor_id, new).await?;
                 }

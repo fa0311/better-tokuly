@@ -209,11 +209,12 @@ impl Federation {
     }
 
     /// `UndoAccountMove`. Whether the account had moved. Also for one that federates no longer.
-    pub(crate) async fn undo_move(&self, user_id: Uuid) -> AppResult<bool> {
+    pub(crate) async fn undo_move(&self, user_id: Uuid, password: &str) -> AppResult<bool> {
         self.core
             .cache
             .rate_limit(&format!("federation:undo-move:{user_id}"), UNDONE_PER_DAY, Duration::from_secs(24 * 3600))
             .await?;
+        self.identity.confirm_owner(user_id, password).await?;
         let mut tx = self.core.db.begin().await?;
         let undone = moves::undo(&mut tx, user_id).await?;
         self.announce_soon(&mut tx, user_id).await?;

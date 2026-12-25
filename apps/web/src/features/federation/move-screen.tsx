@@ -13,10 +13,9 @@ import { shownAccount } from "@tokuly/core/hosts";
 import { profileKeys } from "@tokuly/core/profile";
 import { currentPasswordRule } from "@tokuly/core/session/rules";
 import { ArrowRight } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button, buttonLook } from "#/components/ui/button";
-import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -100,17 +99,7 @@ function Moved({
   movedTo: federation.RemoteAccountRef;
 }) {
   const { t, i18n } = useTranslation("federation");
-  const saved = useSaved();
   const [asking, setAsking] = useState(false);
-  const undo = useMutation({
-    mutationFn: () => federationClient().undoAccountMove({}),
-    onSuccess: (response) => {
-      toast.success(t("move.moved.undone"));
-      return saved(response.settings);
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "federation" })),
-    onSettled: () => setAsking(false),
-  });
   const when = toDate(settings.movedAt)?.toLocaleDateString(i18n.language, { dateStyle: "long" });
   return (
     <Group title={t("move.moved.title")}>
@@ -131,14 +120,14 @@ function Moved({
           {t("move.moved.undo")}
         </Button>
       </div>
-      <ConfirmDialog
+      <OwnerDialog
         open={asking}
         onOpenChange={setAsking}
         title={t("move.moved.undoTitle")}
         description={t("move.moved.undoBody")}
-        confirmLabel={t("move.moved.undo")}
-        loading={undo.isPending}
-        onConfirm={() => undo.mutate()}
+        submitLabel={t("move.moved.undo")}
+        send={(currentPassword) => federationClient().undoAccountMove({ currentPassword })}
+        done={t("move.moved.undone")}
       />
     </Group>
   );
@@ -314,18 +303,61 @@ function ConfirmMove({
   onOpenChange(open: boolean): void;
 }) {
   const { t } = useTranslation("federation");
+  return (
+    <OwnerDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("move.confirm.title")}
+      submitLabel={t("move.confirm.submit")}
+      danger
+      send={(currentPassword) =>
+        federationClient().moveAccount({ account: target.actorUrl, currentPassword })
+      }
+      done={t("move.confirm.done")}
+    >
+      <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
+        <RemoteInitial account={target} />
+        <div className="min-w-0 flex-1">
+          {/* biome-ignore lint/plugin: the account may be of another server, which is no Tokuly person. */}
+          <p className="truncate font-black">{target.displayName}</p>
+          <p className="text-sm text-ink-soft [overflow-wrap:anywhere]">
+            {shownAccount(target.address)}
+          </p>
+        </div>
+      </div>
+      <Consequences cooldownDays={cooldownDays} />
+    </OwnerDialog>
+  );
+}
+
+/** A question only the account's owner answers: with the password, when the account has one. */
+function OwnerDialog({
+  send,
+  done,
+  children,
+  ...dialog
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  title: string;
+  description?: string;
+  submitLabel: string;
+  danger?: boolean;
+  send(currentPassword: string): Promise<{ settings?: federation.MoveSettings }>;
+  /** Said once the server has done it. */
+  done: string;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation("federation");
   const me = useMe();
   const saved = useSaved();
   const form = useAppForm({
     defaultValues: { password: "" },
     onSubmit: async ({ value, formApi }) => {
       try {
-        const answer = await federationClient().moveAccount({
-          account: target.actorUrl,
-          currentPassword: value.password,
-        });
-        onOpenChange(false);
-        toast.success(t("move.confirm.done"));
+        const answer = await send(value.password);
+        dialog.onOpenChange(false);
+        toast.success(done);
         await saved(answer.settings);
       } catch (error) {
         showRefusal(formApi, error, MOVE_FIELD_OF_REASON, "federation");
@@ -334,24 +366,8 @@ function ConfirmMove({
   });
   return (
     <form.AppForm>
-      <FormDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        title={t("move.confirm.title")}
-        submitLabel={t("move.confirm.submit")}
-        danger
-      >
-        <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
-          <RemoteInitial account={target} />
-          <div className="min-w-0 flex-1">
-            {/* biome-ignore lint/plugin: the account may be of another server, which is no Tokuly person. */}
-            <p className="truncate font-black">{target.displayName}</p>
-            <p className="text-sm text-ink-soft [overflow-wrap:anywhere]">
-              {shownAccount(target.address)}
-            </p>
-          </div>
-        </div>
-        <Consequences cooldownDays={cooldownDays} />
+      <FormDialog {...dialog}>
+        {children}
         {me?.hasPassword && (
           <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
             {() => (

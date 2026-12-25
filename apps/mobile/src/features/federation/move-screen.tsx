@@ -13,11 +13,10 @@ import { profileKeys } from "@tokuly/core/profile";
 import { currentPasswordRule } from "@tokuly/core/session/rules";
 import { router } from "expo-router";
 import { Share2 } from "lucide-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ConfirmDialog } from "#/components/confirm";
 import { refuseFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { UserFace } from "#/components/identity";
 import { NotRead, Page, Row, Section } from "#/components/page";
@@ -101,18 +100,7 @@ function Moved({
   movedTo: federation.RemoteAccountRef;
 }) {
   const { t, i18n } = useTranslation("federation");
-  const saved = useSaved();
   const [asking, setAsking] = useState(false);
-  const undo = useMutation({
-    mutationFn: () => asAccount((account) => service(account.api).undoAccountMove({})),
-    onSuccess: (answer) => {
-      if (!answer) return;
-      toast.success(t("move.moved.undone"));
-      saved(answer.settings);
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "federation" })),
-    onSettled: () => setAsking(false),
-  });
   const when = toDate(settings.movedAt)?.toLocaleDateString(i18n.language, { dateStyle: "long" });
   return (
     <Section title={t("move.moved.title")}>
@@ -125,15 +113,17 @@ function Moved({
           </Button>
         </View>
       </View>
-      <ConfirmDialog
-        open={asking}
-        onOpenChange={setAsking}
+      <OwnerSheet
+        visible={asking}
+        onClose={() => setAsking(false)}
+        testID="move-undo-sheet"
         title={t("move.moved.undoTitle")}
-        description={t("move.moved.undoBody")}
-        confirmLabel={t("move.moved.undo")}
-        loading={undo.isPending}
-        onConfirm={() => undo.mutate()}
-      />
+        submitLabel={t("move.moved.undo")}
+        send={(from, currentPassword) => service(from).undoAccountMove({ currentPassword })}
+        done={t("move.moved.undone")}
+      >
+        <Text className="text-sm text-ink">{t("move.moved.undoBody")}</Text>
+      </OwnerSheet>
     </Section>
   );
 }
@@ -327,6 +317,69 @@ function ConfirmMove({
   visible: boolean;
   onClose(): void;
 }) {
+  const { t } = useTranslation("federation");
+  const address = shownAccount(target.address);
+  return (
+    <OwnerSheet
+      visible={visible}
+      onClose={onClose}
+      testID="move-sheet"
+      title={t("move.confirm.title")}
+      submitLabel={t("move.confirm.submit")}
+      danger
+      send={(from, currentPassword) =>
+        service(from).moveAccount({ account: target.actorUrl, currentPassword })
+      }
+      done={t("move.confirm.done")}
+    >
+      <View className="flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3">
+        <UserFace
+          link={false}
+          user={{
+            id: target.actorUrl,
+            handle: target.address.replace(/^@/, ""),
+            // biome-ignore lint/plugin: the account may be of another server; the identity component shows it.
+            displayName: target.displayName || address,
+            deleted: false,
+            bot: false,
+            avatar: target.avatar,
+          }}
+          size="md"
+        />
+        <View className="min-w-0 flex-1">
+          {/* biome-ignore lint/plugin: the account may be of another server, which is no Tokuly person. */}
+          <Text className="font-black text-ink">{target.displayName}</Text>
+          <Text className="text-sm text-ink-soft">{address}</Text>
+        </View>
+      </View>
+      <Consequences cooldownDays={cooldownDays} />
+    </OwnerSheet>
+  );
+}
+
+/** A question only the account's owner answers: with the password, when the account has one. */
+function OwnerSheet({
+  visible,
+  onClose,
+  testID,
+  title,
+  submitLabel,
+  danger,
+  send,
+  done,
+  children,
+}: {
+  visible: boolean;
+  onClose(): void;
+  testID: string;
+  title: string;
+  submitLabel: string;
+  danger?: boolean;
+  send(from: Api, currentPassword: string): Promise<{ settings?: federation.MoveSettings }>;
+  /** Said once the server has done it. */
+  done: string;
+  children: ReactNode;
+}) {
   const { t } = useTranslation(["federation", "common"]);
   const me = useMe();
   const saved = useSaved();
@@ -336,15 +389,10 @@ function ConfirmMove({
     onSubmit: async ({ value, formApi }) => {
       setRefused(undefined);
       try {
-        const answer = await asAccount((account) =>
-          service(account.api).moveAccount({
-            account: target.actorUrl,
-            currentPassword: value.password,
-          }),
-        );
+        const answer = await asAccount((account) => send(account.api, value.password));
         if (!answer) return;
         close();
-        toast.success(t("federation:move.confirm.done"));
+        toast.success(done);
         saved(answer.settings);
       } catch (error) {
         setRefused(refuseFields(formApi, error, MOVE_FIELD_OF_REASON, "federation"));
@@ -358,34 +406,13 @@ function ConfirmMove({
     setRefused(undefined);
     onClose();
   };
-  const address = shownAccount(target.address);
   return (
-    <Sheet visible={visible} onClose={close} dismissible={!submitting} testID="move-sheet">
+    <Sheet visible={visible} onClose={close} dismissible={!submitting} testID={testID}>
       <FormScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-6">
         <Text accessibilityRole="header" className="text-lg font-black text-ink">
-          {t("federation:move.confirm.title")}
+          {title}
         </Text>
-        <View className="flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3">
-          <UserFace
-            link={false}
-            user={{
-              id: target.actorUrl,
-              handle: target.address.replace(/^@/, ""),
-              // biome-ignore lint/plugin: the account may be of another server; the identity component shows it.
-              displayName: target.displayName || address,
-              deleted: false,
-              bot: false,
-              avatar: target.avatar,
-            }}
-            size="md"
-          />
-          <View className="min-w-0 flex-1">
-            {/* biome-ignore lint/plugin: the account may be of another server, which is no Tokuly person. */}
-            <Text className="font-black text-ink">{target.displayName}</Text>
-            <Text className="text-sm text-ink-soft">{address}</Text>
-          </View>
-        </View>
-        <Consequences cooldownDays={cooldownDays} />
+        {children}
         {me?.hasPassword && (
           <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
             {(field) => (
@@ -406,8 +433,8 @@ function ConfirmMove({
             {t("common:actions.cancel")}
           </Button>
           <form.AppForm>
-            <form.SubmitButton testID="move-submit" variant="danger">
-              {t("federation:move.confirm.submit")}
+            <form.SubmitButton testID="move-submit" variant={danger ? "danger" : "primary"}>
+              {submitLabel}
             </form.SubmitButton>
           </form.AppForm>
         </View>

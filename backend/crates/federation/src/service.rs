@@ -335,11 +335,11 @@ impl FederationService for Federation {
     async fn undo_account_move(
         &self,
         ctx: RequestContext,
-        _request: ServiceRequest<'_, UndoAccountMoveRequest>,
+        request: ServiceRequest<'_, UndoAccountMoveRequest>,
     ) -> ServiceResult<UndoAccountMoveResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            if self.undo_move(user_id).await? {
+            if self.undo_move(user_id, request.current_password).await? {
                 let client = ctx.client();
                 self.identity
                     .log_security_event(user_id, "ACCOUNT_MOVE_UNDONE", &client, "", serde_json::json!({}))

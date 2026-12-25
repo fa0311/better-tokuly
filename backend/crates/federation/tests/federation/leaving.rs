@@ -189,7 +189,7 @@ async fn a_suspended_account_neither_moves_nor_is_moved_to() {
 }
 
 #[tokio::test]
-async fn a_move_needs_the_password() {
+async fn a_move_and_its_undoing_need_the_password() {
     let ctx = start().await;
     let new = Remote::start().await;
     let yui = ctx.federating("yui").await;
@@ -208,6 +208,14 @@ async fn a_move_needs_the_password() {
     }
     assert_eq!(new.times_asked("yui"), 0, "nothing is looked at before");
     ctx.rpc("MoveAccount", Some(&yui), with("correct horse battery")).await.unwrap();
+
+    let undo = |password: &str| json!({ "currentPassword": password });
+    for wrong in ["", "correct horse"] {
+        let refused = ctx.rpc("UndoAccountMove", Some(&yui), undo(wrong)).await;
+        assert_eq!(refused.unwrap_err(), "INVALID_CREDENTIALS");
+    }
+    assert_eq!(ctx.get(&ctx.actor_path(&yui).await).await.body["movedTo"], new.actor("yui"), "it stands");
+    ctx.rpc("UndoAccountMove", Some(&yui), undo("correct horse battery")).await.unwrap();
 }
 
 #[tokio::test]
@@ -585,4 +593,61 @@ async fn an_account_here_is_named_in_either_spelling_of_a_japanese_server_name()
             assert_eq!(ctx.rpc("AddAccountAlias", Some(&mio), request).await.unwrap_err(), "ALIAS_IS_SELF");
         }
     }
+}
+
+#[tokio::test]
+async fn an_account_here_is_moved_from_and_to_under_either_spelling_of_a_japanese_server_name() {
+    let ctx = start_at("https://xn--y8j6b9ett.xn--w8j2f.com", config()).await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let (yui, ren) = (ctx.federating("yui").await, ctx.federating("ren").await);
+    let spelled = format!("https://とくりー.ゆき.com{}", ctx.actor_path(&yui).await);
+    // Away: the new account names this one as a person writes it.
+    new.alias("yui", &spelled);
+    ctx.rpc("CheckMoveTarget", Some(&yui), json!({ "account": new.actor("yui") })).await.unwrap();
+    // Here: the old account's server writes the target so.
+    ctx.follow_accepted(&ren, &old, "bob").await;
+    ctx.rpc("AddAccountAlias", Some(&yui), json!({ "account": old.actor("bob") })).await.unwrap();
+    old.succeed("bob", "movedTo", &spelled);
+    let mut moving = old.activity("bob", "Move", &json!(old.actor("bob")));
+    moving["target"] = json!(spelled);
+    ctx.send(old.signed("bob", "/ap/inbox", &moving)).await;
+    assert!(ctx.app.job_waits(JobKind::worker("federation.follow_move"), old.actor("bob")).await);
+    ctx.fed.follow_move(&old.actor("bob"), &ctx.actor_url(&yui).await).await.unwrap();
+    assert!(ctx.is_following(&ren, &yui).await);
+}
+
+#[tokio::test]
+async fn who_moved_themselves_goes_along_to_nobody_elsewhere() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let ren = ctx.federating("ren").await;
+    ctx.follow_accepted(&ren, &old, "bob").await;
+    new.alias("ren", &ctx.actor_url(&ren).await);
+    ctx.moves(&ren, &new.actor("ren")).await.unwrap();
+    ctx.deliver_all(&ren).await;
+    old.succeed("bob", "movedTo", &new.actor("bob"));
+    new.alias("bob", &old.actor("bob"));
+    tell(&ctx, &old, "bob").await;
+    ctx.fed.follow_move(&old.actor("bob"), &new.actor("bob")).await.unwrap();
+    assert!(ctx.pending(&ren).await.is_empty(), "nothing is asked that the other server would drop");
+    let told = ctx.told(&ren, "note.remote_moved").await;
+    assert!(told.len() == 1 && told[0].0.starts_with("Your follow could not go along"), "{told:?}");
+}
+
+#[tokio::test]
+async fn a_new_account_here_is_shown_under_the_handle_it_has_now() {
+    let ctx = start().await;
+    let (old, new) = (ctx.federating("old").await, ctx.federating("new").await);
+    ctx.rpc("AddAccountAlias", Some(&new), json!({ "account": ctx.actor_url(&old).await })).await.unwrap();
+    ctx.moves(&old, &ctx.actor_url(&new).await).await.unwrap();
+    let renamed = format!("n{}", &new.id.simple().to_string()[20..]);
+    sqlx::query("UPDATE users SET handle = $2 WHERE id = $1")
+        .bind(new.id)
+        .bind(&renamed)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let settings = ctx.rpc("GetMoveSettings", Some(&old), json!({})).await.unwrap()["settings"].clone();
+    assert_eq!(settings["movedTo"]["handle"], renamed);
+    assert_eq!(settings["movedTo"]["address"], format!("@{renamed}@localhost:8080"));
 }
