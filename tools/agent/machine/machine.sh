@@ -87,7 +87,6 @@ darwin*)
     return 1
   }
   connections_to() { netstat -anp tcp | awk -v port=".$1" '$6 == "ESTABLISHED" && substr($4, length($4) - length(port) + 1) == port' | wc -l | tr -d ' '; }
-  own_session() { perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "$ARGV[0]: $!\n"' -- "$@"; }
 
   # Heavy jobs of a kind at once: the Linux box's numbers, which fit its 16 cores, by this machine's cores;
   # type checks by its memory, one for every 18 GB as there.
@@ -161,7 +160,6 @@ darwin*)
   ours() { :; } # the box is the agents'
   in_checkout() { :; }
   connections_to() { ss -Htn state established "( sport = :$1 )" 2>/dev/null | wc -l; }
-  own_session() { setsid -w "$@"; }
   # Heavy jobs of a kind at once.
   gate_number() { # rustc | jobs | tsc | ninja | gradle | e2e-workers
     case "$1" in rustc) echo 8 ;; jobs | ninja) echo 6 ;; tsc) echo 2 ;; gradle) echo 4 ;; e2e-workers) echo 3 ;; *) return 1 ;; esac

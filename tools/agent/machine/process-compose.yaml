@@ -1,0 +1,85 @@
+# The shared development servers and the guards, as process-compose looks after them: servers.sh starts it
+# with this file, dev.sh and keepalive.sh ask it. What each server runs with is `dev.sh run <name>`.
+#
+# One that ends, for whatever reason (the kernel's OOM killer included), starts again after
+# `backoff_seconds`, however often: one that keeps failing starts six times a minute at most. One that is
+# asked and does not answer for two minutes is ended and started again; it has the same two minutes to
+# come up. A server that is only slow on a loaded machine is left alone: agents use it.
+# A changed file counts from the next start of process-compose (`dev.sh stop`, then `keepalive.sh --start`).
+version: "0.5"
+is_strict: true
+
+processes:
+  # The backing services stay outside, each a process of its own that infra.sh starts: `up` brings back
+  # what is down and leaves the rest alone, and nothing here ever stops them.
+  infra:
+    command: exec "$$SERVERS_DIR/dev.sh" run infra
+    is_daemon: true
+    environment: [TOKULY_DEV_MEDIAMTX=1, TOKULY_DEV_TILES=1, P_TILES=58090]
+    readiness_probe:
+      exec: { command: exec "$$SERVERS_DIR/../../dev/infra.sh" answers }
+      period_seconds: 10
+      timeout_seconds: 30
+      failure_threshold: 2
+    availability: &again { restart: always, backoff_seconds: 10 }
+    shutdown: { command: "true" }
+    log_location: ${TOKULY_DEV_HOME}/logs/infra.log
+    # The lines as they are written; 20 MB and the 20 before them.
+    log_configuration: &log
+      disable_json: true
+      no_metadata: true
+      no_color: true
+      fields_order: [message]
+      flush_each_line: true
+      rotation: { max_size_mb: 20, max_backups: 1 }
+
+  api:
+    command: exec "$$SERVERS_DIR/dev.sh" run api
+    depends_on: &infra { infra: { condition: process_healthy } }
+    readiness_probe:
+      http_get: { host: 127.0.0.1, port: 58081, path: /healthz }
+      period_seconds: 5
+      timeout_seconds: 5
+      failure_threshold: 24
+    availability: *again
+    shutdown: &group { timeout_seconds: 15 }
+    log_location: ${TOKULY_DEV_HOME}/logs/tokuly.log
+    log_configuration: *log
+
+  web:
+    command: exec "$$SERVERS_DIR/dev.sh" run web
+    # Its settings name the object store and the media server.
+    depends_on: *infra
+    readiness_probe:
+      exec: { command: exec "$$SERVERS_DIR/../../dev/port-open" "$$P_WEB" }
+      period_seconds: 5
+      timeout_seconds: 5
+      failure_threshold: 24
+    availability: *again
+    shutdown: *group
+    log_location: ${TOKULY_DEV_HOME}/logs/web.log
+    log_configuration: *log
+
+  metro:
+    command: exec "$$SERVERS_DIR/dev.sh" run metro
+    readiness_probe:
+      exec: { command: exec "$$SERVERS_DIR/../../dev/port-open" 58085 }
+      period_seconds: 5
+      timeout_seconds: 5
+      failure_threshold: 24
+    availability: *again
+    shutdown: *group
+    log_location: ${TOKULY_DEV_HOME}/logs/metro.log
+    log_configuration: *log
+
+  memguard:
+    command: exec "$$SERVERS_DIR/dev.sh" run memguard
+    availability: *again
+    log_location: ${TOKULY_DEV_HOME}/logs/memguard.log
+    log_configuration: *log
+
+  diskguard:
+    command: exec "$$SERVERS_DIR/dev.sh" run diskguard
+    availability: *again
+    log_location: ${TOKULY_DEV_HOME}/logs/diskguard.log
+    log_configuration: *log
