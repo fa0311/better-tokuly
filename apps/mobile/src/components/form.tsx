@@ -393,17 +393,14 @@ export function SentFields({
 /** Of a form's button: whether it is being sent, and whether it cannot be now (`SubmitButton` says when). */
 export function useSubmitting(form: Pick<AnyFormApi, "store">) {
   const submitting = useStore(form.store, (state) => state.isSubmitting);
-  const blocked = useStore(
-    form.store,
-    (state) => state.isValidating || (state.submissionAttempts > 0 && isBroken(state)),
-  );
+  const blocked = useStore(form.store, (state) => state.submissionAttempts > 0 && isBroken(state));
   return { submitting, blocked };
 }
 
 /**
- * The submit button: busy while submitting, off while a check runs and, after a submit was tried,
- * while a rule is still broken. Before that it stays on: pressing it shows what is wrong, where a
- * button turned off would not say why. A refusal of the server leaves it on: what answers it may be
+ * The submit button: busy while submitting and, after a submit was tried, off while a rule is still
+ * broken. While a check runs it stays on: a press waits for the answer, busy. Before a submit was
+ * tried it stays on too: pressing it shows what is wrong, where a button turned off would not say why. A refusal of the server leaves it on: what answers it may be
  * another field, so sending again asks the server anew.
  *
  * In a form with two ways to send it (approve, decline) each button carries the field it answers

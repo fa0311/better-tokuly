@@ -340,6 +340,7 @@ patchedDependencies:
   '@base-ui/react@1.9.0': 112dad0553b1173242592ce03a25998afd0d3eb480419afba6239452bdd214c9
   '@maplibre/maplibre-react-native@11.5.1': 0b25193725275d688b5c8b4a5dc5db180a30a73ae359a9967fc158cbd47b4a4a
   '@react-native-segmented-control/segmented-control@2.6.0': 432187596b717fc6b3bb184f677f4b951c5d0aed1329264a469cbec71be03790
+  '@tanstack/form-core@1.33.6': 8410ba626aec2f64129184fbe5fd00e98a71634ab285ceec54f946a5cfeba478
   expo-modules-autolinking@58.1.0: fa7a0b212083550e323849c0f99ea50116b1fc40f6d5a9cf224985532fb5f867
   expo@58.1.3: 309c3dcbd213ec327d40489deabac4b743a6e1f6ca49d5a65a732b84a27db377
   react-native-screens@4.30.1: bfd84edbf44b78bd0d6b511c9bd73b1f56c0c9feddb4264d3a0260cc1c47e74e
@@ -1229,7 +1230,7 @@ importers:
         version: 5.7.2
       '@tanstack/form-core':
         specifier: 'catalog:'
-        version: 1.33.6
+        version: 1.33.6(patch_hash=8410ba626aec2f64129184fbe5fd00e98a71634ab285ceec54f946a5cfeba478)
       '@tanstack/query-core':
         specifier: 'catalog:'
         version: 5.108.8
@@ -12713,7 +12714,7 @@ snapshots:
 
   '@tanstack/devtools-event-client@0.5.1': {}
 
-  '@tanstack/form-core@1.33.6':
+  '@tanstack/form-core@1.33.6(patch_hash=8410ba626aec2f64129184fbe5fd00e98a71634ab285ceec54f946a5cfeba478)':
     dependencies:
       '@tanstack/devtools-event-client': 0.5.1
       '@tanstack/pacer-lite': 0.1.1
@@ -12731,7 +12732,7 @@ snapshots:
 
   '@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.5.1)(rollup@4.68.9)(supports-color@8.1.1)(vite@8.4.4(@types/node@26.6.12)(jiti@1.21.7)(terser@5.51.4))(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.33)))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@tanstack/form-core': 1.33.6
+      '@tanstack/form-core': 1.33.6(patch_hash=8410ba626aec2f64129184fbe5fd00e98a71634ab285ceec54f946a5cfeba478)
       '@tanstack/react-store': 0.11.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react: 19.3.0
     optionalDependencies:
@@ -12741,7 +12742,7 @@ snapshots:
 
   '@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.5.1)(rollup@4.68.9)(supports-color@8.1.1)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(terser@5.51.4))(webpack@5.113.0(lightningcss@1.33.0)(postcss@8.5.33)))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@tanstack/form-core': 1.33.6
+      '@tanstack/form-core': 1.33.6(patch_hash=8410ba626aec2f64129184fbe5fd00e98a71634ab285ceec54f946a5cfeba478)
       '@tanstack/react-store': 0.11.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react: 19.3.0
     optionalDependencies:

@@ -298,6 +298,8 @@ shows one whole.
 - The layer does the rest: when an error shows, Enter, one submit per press, the focus on the first wrong field.
 - The submit button stays on and says what is missing. It is off only where that is plain to see: a field that adds to
   a list while nothing is typed, a dialog that has nothing to save.
+- **A press while a check runs** (a handle, an emoji's name) waits for it, busy, and then the form is sent or says why
+  not. What is typed meanwhile is checked before it goes.
 - Not forms: a composer (message, comment, note), a search or a filter, a control that saves by itself (a switch).
 
 ## Checks

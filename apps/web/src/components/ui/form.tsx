@@ -358,20 +358,19 @@ type SubmitButtonProps = Omit<ButtonProps, "type" | "loading" | "name" | "value"
   ({ name: string; value: string } | { name?: undefined; value?: undefined });
 
 /**
- * The submit button: busy while submitting, off while a check runs or an
- * upload is on its way (`useHoldSubmit`), and
- * after a submit was tried, while a rule is still broken. Before that it
- * stays on: pressing it shows what is wrong (an error waits for its field to
+ * The submit button: busy while submitting, off while an upload is on its
+ * way (`useHoldSubmit`) and, after a submit was tried, while a rule is still
+ * broken. While a check runs it stays on: a press waits for the answer, busy.
+ * Before a submit was tried it stays on too: pressing it shows what is wrong (an error waits for its field to
  * be left), where a button turned off would not say why. A refusal of the
  * server leaves it on: what answers it may be another field (a switch that
  * allows the address), so sending again asks the server anew.
  */
 function SubmitButton({ disabled, name, value, ...props }: SubmitButtonProps) {
   const form = useFormContext();
-  const [submitting, blocked, validating, pressed] = useStore(form.store, (state) => [
+  const [submitting, blocked, pressed] = useStore(form.store, (state) => [
     state.isSubmitting,
     state.submissionAttempts > 0 && isBroken(state),
-    state.isValidating,
     name === undefined || (state.values as Record<string, unknown>)[name] === value,
   ]);
   const held = useHeld(form);
@@ -382,7 +381,7 @@ function SubmitButton({ disabled, name, value, ...props }: SubmitButtonProps) {
       name={name}
       value={value}
       loading={submitting && pressed}
-      disabled={disabled || submitting || blocked || validating || held}
+      disabled={disabled || submitting || blocked || held}
     />
   );
 }

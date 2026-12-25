@@ -129,6 +129,73 @@ describe("a submit", () => {
   });
 });
 
+describe("a submit during a check", () => {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  /** A handle that is asked about 20 ms after it was typed, or at once by a submit; the answer takes 50 ms. */
+  const handle = () => {
+    const sent: string[] = [];
+    const form = new FormApi({
+      ...FORM_OPTIONS,
+      defaultValues: { handle: "" },
+      onSubmit: ({ value }) => void sent.push(value.handle),
+    });
+    form.mount();
+    const field = new FieldApi({
+      form,
+      name: "handle",
+      validators: {
+        onChangeAsyncDebounceMs: 20,
+        onChangeAsync: async ({ value }) => {
+          await wait(50);
+          return value === "taken" ? "TAKEN" : undefined;
+        },
+      },
+    });
+    field.mount();
+    return { form, field, sent };
+  };
+
+  for (const [when, pause] of [
+    ["before the submit has asked", () => Promise.resolve()],
+    ["while the answer is on its way", () => wait(15)],
+  ] as const) {
+    it(`sends what is typed ${when}, once that was checked`, async () => {
+      const { form, field, sent } = handle();
+      field.handleChange("haru");
+      const done = submitOnce(form);
+      await pause();
+      field.handleChange("haruka");
+      await done;
+      expect(sent).toEqual(["haruka"]);
+      expect(form.state.isSubmitting).toBe(false);
+    });
+
+    it(`says why not when what is typed ${when} is refused`, async () => {
+      const { form, field, sent } = handle();
+      field.handleChange("haru");
+      const done = submitOnce(form);
+      await pause();
+      field.handleChange("taken");
+      await done;
+      expect(sent).toEqual([]);
+      expect(field.state.meta.errors).toEqual(["TAKEN"]);
+      expect(form.state.isSubmitting).toBe(false);
+    });
+  }
+
+  it("ends when the field goes away before its check was asked", async () => {
+    const { form, field } = handle();
+    const unmount = field.mount();
+    field.handleChange("haru");
+    const done = submitOnce(form);
+    await Promise.resolve();
+    unmount();
+    await done;
+    expect(form.state.isSubmitting).toBe(false);
+  });
+});
+
 describe("a refusal of the server", () => {
   it("stays under its field until that field changes, and does not break the form", () => {
     const { form, first, last } = names();
