@@ -21,6 +21,7 @@ import { ChartCard, ColumnChart, RankedBars, StatTile, StatTiles } from "#/compo
 import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useEarnings, usePayouts } from "./data";
 import { PayoutAmount, PayoutStatusChip, useCancelPayout } from "./earnings-parts";
@@ -126,7 +127,8 @@ function Available({
   const { colors } = useTheme();
   const [asking, setAsking] = useState(false);
   const terms = summary.payoutTerms;
-  const { open, short, canRequest } = payoutBlock(summary, payouts ?? []);
+  const me = useMe();
+  const { underAge, open, short, canRequest } = payoutBlock(summary, payouts ?? []);
   const share =
     terms && terms.minCoins > 0n
       ? Math.min(100, Number((summary.available * 100n) / terms.minCoins))
@@ -170,7 +172,13 @@ function Available({
       >
         {t("earnings.request")}
       </Button>
-      {open ? (
+      {underAge ? (
+        <Text testID="payout-under-age" className="text-center text-sm font-bold text-ink-soft">
+          {t(me?.birthdate ? "earnings.blockedAge" : "earnings.blockedBirthdate", {
+            age: terms?.minAge,
+          })}
+        </Text>
+      ) : open ? (
         <Text testID="payout-blocked" className="text-center text-sm font-bold text-ink-soft">
           {t("earnings.blockedOpen")}
         </Text>

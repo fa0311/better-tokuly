@@ -592,6 +592,7 @@ mod tests {
         ("quest", "keyspace"),
         ("wallet", "dev_provider"),
         ("wallet", "minor_monthly_limit_yen"),
+        ("wallet", "payout_min_age"),
         ("wallet", "payout_minor_per_100_coins"),
         ("wallet", "platform_fee_percent"),
         ("stamp", "fee_percent"),

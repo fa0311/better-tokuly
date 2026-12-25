@@ -200,13 +200,6 @@ function ControlRoom({
           <ReceivedGifts
             channelId={stream.summary?.channel?.id ?? ""}
             streamId={stream.summary?.id ?? ""}
-            header={
-              stream.studio?.giftsAgeRestricted && (
-                <Text testID="gifts-age" className="px-4 pt-2 text-sm font-bold text-ink-soft">
-                  🎁 {t("gift.ageRestricted")}
-                </Text>
-              )
-            }
           />
         ) : (
           notYet

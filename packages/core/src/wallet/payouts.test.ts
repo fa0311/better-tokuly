@@ -23,7 +23,12 @@ describe("asking for a payout", () => {
     create(wallet.GetEarningsSummaryResponseSchema, { available, payoutTerms: { minCoins: 500n } });
 
   it("takes the minimum", () => {
-    expect(payoutBlock(summary(499n), [])).toEqual({ open: false, short: 1n, canRequest: false });
+    expect(payoutBlock(summary(499n), [])).toEqual({
+      underAge: false,
+      open: false,
+      short: 1n,
+      canRequest: false,
+    });
     expect(payoutBlock(summary(500n), []).canRequest).toBe(true);
   });
 
@@ -34,6 +39,14 @@ describe("asking for a payout", () => {
     expect([PayoutStatus.PAID, PayoutStatus.REJECTED, PayoutStatus.CANCELLED].some(blocked)).toBe(
       false,
     );
+  });
+
+  it("waits for the age the server sets, however much there is", () => {
+    const young = create(wallet.GetEarningsSummaryResponseSchema, {
+      ...summary(900n),
+      payoutAgeRestricted: true,
+    });
+    expect(payoutBlock(young, [])).toMatchObject({ underAge: true, canRequest: false });
   });
 
   it("is closed where the server names no terms", () => {

@@ -42,6 +42,17 @@ pub struct WalletConfig {
     )]
     pub payout_min_coins: i64,
 
+    /// Age from which an account may ask for a payout, at least 13. What it
+    /// earns before is kept. Set it to what your law and your payment provider
+    /// ask for. A protection: not changed from the console.
+    #[arg(
+        id = "wallet_payout_min_age",
+        long = "wallet-payout-min-age",
+        env = "TOKULY_WALLET_PAYOUT_MIN_AGE",
+        default_value_t = 18
+    )]
+    pub payout_min_age: u32,
+
     /// Currency payouts are made in (ISO 4217).
     #[arg(
         id = "wallet_payout_currency",
@@ -89,6 +100,7 @@ impl Default for WalletConfig {
             platform_fee_percent: 30,
             daily_bonus_coins: "10,10,15,15,20,20,50".to_owned(),
             payout_min_coins: 1000,
+            payout_min_age: 18,
             payout_currency: "JPY".to_owned(),
             payout_minor_per_100_coins: 100,
             purchase_ttl_minutes: 60,
@@ -122,6 +134,10 @@ impl WalletConfig {
     pub fn validate(&self) -> anyhow::Result<()> {
         anyhow::ensure!(self.platform_fee_percent <= 100, "TOKULY_WALLET_PLATFORM_FEE_PERCENT must be 0-100");
         anyhow::ensure!(self.payout_min_coins >= 1, "TOKULY_WALLET_PAYOUT_MIN_COINS must be at least 1");
+        anyhow::ensure!(
+            (13..=100).contains(&self.payout_min_age),
+            "TOKULY_WALLET_PAYOUT_MIN_AGE must be an age between 13 and 100"
+        );
         anyhow::ensure!(
             self.payout_minor_per_100_coins >= 0,
             "TOKULY_WALLET_PAYOUT_MINOR_PER_100_COINS cannot be negative"
@@ -179,6 +195,7 @@ mod tests {
         assert_eq!(parsed.platform_fee_percent, default.platform_fee_percent);
         assert_eq!(parsed.daily_bonus_coins, default.daily_bonus_coins);
         assert_eq!(parsed.payout_min_coins, default.payout_min_coins);
+        assert_eq!(parsed.payout_min_age, default.payout_min_age);
         assert_eq!(parsed.payout_currency, default.payout_currency);
         assert_eq!(parsed.payout_minor_per_100_coins, default.payout_minor_per_100_coins);
         assert_eq!(parsed.purchase_ttl_minutes, default.purchase_ttl_minutes);
@@ -230,9 +247,11 @@ mod tests {
     #[test]
     fn validate_guards_money_settings() {
         assert!(WalletConfig::default().validate().is_ok());
-        let broken: [fn(&mut WalletConfig); 5] = [
+        let broken: [fn(&mut WalletConfig); 7] = [
             |c| c.platform_fee_percent = 101,
             |c| c.payout_min_coins = 0,
+            |c| c.payout_min_age = 12,
+            |c| c.payout_min_age = 101,
             |c| c.payout_currency = "yen".to_owned(),
             |c| c.purchase_ttl_minutes = 0,
             |c| c.minor_monthly_limit_yen = -1,

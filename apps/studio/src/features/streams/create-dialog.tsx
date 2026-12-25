@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { Dialog } from "#/components/dialog";
 import { CheckRow, TextInput } from "#/components/fields";
-import { useAccountTimeZone, useMe } from "#/lib/account";
+import { useAccountTimeZone } from "#/lib/account";
 import { streamClient } from "#/lib/api";
 import { copyStreamLink } from "#/lib/copy-link";
 import { errorMessage } from "#/lib/errors";
@@ -87,8 +87,6 @@ function CreateForm({
   const { t } = useTranslation("studio");
   const queryClient = useQueryClient();
   const zone = useAccountTimeZone();
-  // Gifts are for streamers of 18 and over: a younger one sees why viewers cannot send any.
-  const minor = Boolean(useMe()?.minor);
   // What the form starts with is what it opened with: a read behind it moves nothing.
   const [before] = useState(() => newStreamForm(last, "", zone));
   const [chat] = useState(() => newStreamChat(last));
@@ -147,7 +145,7 @@ function CreateForm({
       />
       <ScheduleFields form={form} onChange={change} zone={zone} />
       <AboutFields form={form} onChange={change} onUploading={setUploading} />
-      <DeliveryFields form={form} onChange={change} giftsAgeRestricted={minor} />
+      <DeliveryFields form={form} onChange={change} />
       <OnTheMapRow place={map} idle={form.scheduled} />
       <footer className="flex justify-end">
         <Button

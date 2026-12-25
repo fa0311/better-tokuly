@@ -45,6 +45,26 @@ everything received are not spending. `StartPurchase` and every transfer check
 the limit under the payer's account row lock; a purchase is checked when it
 starts, never when it completes, so money that was taken always becomes coins.
 
+The ceiling under 18 is no statute's: a purchase a minor makes without a guardian's consent can be cancelled
+([Civil Code](https://laws.e-gov.go.jp/law/129AC0000000089), article 5), and the industry's guideline asks services
+to bound what minors buy ([CESA](https://cesa.or.jp/uploads/guideline/guideline20220401.pdf), section 4).
+
+### Payouts and age
+
+Everyone earns, at every age. A payout is asked for from `payout_min_age` on (`TOKULY_WALLET_PAYOUT_MIN_AGE`, 18
+unless the operator sets another, never under 13), by the age on that day (`Wallet::old_enough_for_payouts`; no
+birthdate counts as under): before that `RequestPayout` answers `PAYOUT_UNDER_AGE` and moves nothing,
+`GetEarningsSummary` says so (`payout_age_restricted`) with the age (`PayoutTerms.min_age`), which the screens show, and
+the earnings stay until the birthday. The rule is about opening a request: one that is open is reviewed, paid or
+withdrawn whatever the age, and a retry of it is answered.
+
+Reason: no law and no store's rule we found forbids a minor to receive gifts, but being paid out is an agreement a minor
+needs a guardian's consent for (Civil Code, article 5; without it the agreement can be cancelled), and PayPal, one of the
+ways to be paid, takes nobody under 18 ([its agreement for
+Japan](https://www.paypalobjects.com/marketing/ua/pdf/JP/ja/ua-011325.pdf)). Payouts are sent by hand, with no provider
+that takes a guardian's consent. Another law or provider may ask for another age, so it is a setting
+([for operators](../operate/configuration.md#selling-coins-and-paying-out)).
+
 ### Account deletion
 
 Bookkeeping stays, unlinked; personal data goes, in one transaction: open
@@ -190,5 +210,5 @@ produce no `wallet.received`.
 
 `TOKULY_WALLET_*`: the development provider switch (default on unless
 `TOKULY_ENV=production`), platform fee percent, the daily bonus ladder, payout
-minimum, currency and rate, purchase lifetime and the minors' monthly limit
-(not console-editable). Defaults are in `tokuly.example.toml`.
+minimum, age, currency and rate, purchase lifetime and the minors' monthly limit
+(only the purchase lifetime is console-editable). Defaults are in `tokuly.example.toml`.

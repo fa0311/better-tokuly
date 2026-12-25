@@ -199,6 +199,9 @@ export default {
     lifetimeEarned: "Earned so far",
     lifetimePaidOut: "Paid out",
     request: "Request a payout",
+    blockedAge: "You can ask for a payout once you're {{age}}. What you earn is kept here!",
+    blockedBirthdate:
+      "You can ask for a payout from age {{age}}. Add your date of birth in the settings. What you earn is kept here!",
     blockedOpen: "You have a request in progress. You can ask again once it's done.",
     blockedMinimum: "{{coins}} more coins until you can pay out!",
     progress: "Progress towards a payout",

@@ -25,6 +25,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { earningsClient, PAGE_SIZE } from "./api";
 import { EarningsChart } from "./earnings-chart";
 import { SectionTitle, Stat } from "./parts";
@@ -146,7 +147,8 @@ function EarningsHero({
   });
   const terms = summary.payoutTerms;
   const minimum = terms?.minCoins ?? 0n;
-  const { open, short, canRequest } = payoutBlock(summary, requests);
+  const me = useMe();
+  const { underAge, open, short, canRequest } = payoutBlock(summary, requests);
 
   return (
     <section
@@ -190,7 +192,16 @@ function EarningsHero({
         </Button>
         {/* Why the button is off, in words; never a dead button without a reason. */}
         {!requestsLoaded && <Held />}
-        {open ? (
+        {underAge ? (
+          <p
+            className="mt-2 text-center text-sm font-bold text-balance text-ink-soft"
+            data-testid="payout-under-age"
+          >
+            {t(me?.birthdate ? "earnings.blockedAge" : "earnings.blockedBirthdate", {
+              age: terms?.minAge,
+            })}
+          </p>
+        ) : open ? (
           <p className="mt-2 text-center text-sm font-bold text-ink-soft">
             {t("earnings.blockedOpen")}
           </p>

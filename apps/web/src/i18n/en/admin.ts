@@ -591,9 +591,9 @@ export default {
         tooYoung:
           "They will be {{age}}. Until their 13th birthday the account can only read why and delete itself.",
         under18:
-          "They will be {{age}}. Things for adults are hidden from them, and what they can spend in a month is limited. Their settings stay as they are.",
+          "They will be {{age}}. Things for adults are hidden from them, and what they can spend in a month is limited. Whether they may ask for a payout goes by this date too. Their settings stay as they are.",
         adult:
-          "They will be {{age}}. Things for adults are shown and the monthly spending limit is gone. Their settings stay as they are.",
+          "They will be {{age}}. Things for adults are shown and the monthly spending limit is gone. Whether they may ask for a payout goes by this date too. Their settings stay as they are.",
       },
     },
     revoke: {

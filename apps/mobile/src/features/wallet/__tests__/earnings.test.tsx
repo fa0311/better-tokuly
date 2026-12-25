@@ -24,7 +24,11 @@ const refused = (reason: string) =>
   new ConnectError("", Code.FailedPrecondition, { "x-tokuly-error": reason });
 
 /** The creator's wallet as the server keeps it: what is available, and the requests sent. */
-function server(available: bigint, payouts: wallet.PayoutRequest[] = []) {
+function server(
+  available: bigint,
+  payouts: wallet.PayoutRequest[] = [],
+  payoutAgeRestricted = false,
+) {
   const state = { available, payouts, sent: [] as wallet.RequestPayoutRequest[] };
   const fail: { summary?: Error; list?: Error; request?: Error; cancel?: Error; lost?: Error } = {};
   const cancelled: string[] = [];
@@ -34,6 +38,7 @@ function server(available: bigint, payouts: wallet.PayoutRequest[] = []) {
       return create(wallet.GetEarningsSummaryResponseSchema, {
         available: state.available,
         lifetimeEarned: 5000n,
+        payoutAgeRestricted,
         period: { gross: 1000n, fee: 300n, net: 700n, count: 4 },
         byReason: [{ reason: "live.gift", label: "Gifts", totals: { net: 700n, count: 4 } }],
         payoutTerms: {
@@ -41,6 +46,7 @@ function server(available: bigint, payouts: wallet.PayoutRequest[] = []) {
           minorPer100Coins: 100n,
           currency: "JPY",
           platformFeePercent: 30,
+          minAge: 16,
         },
       });
     },
@@ -221,6 +227,15 @@ describe("asking for a payout", () => {
     fail.list = undefined;
     await fireEvent.press(screen.getByTestId("payouts-error-retry"));
     await waitFor(async () => expect(await requestButton()).toBeEnabled());
+  });
+
+  it("waits for the age the server sets, and says so instead of what else is missing", async () => {
+    server(200n, [], true);
+    await show(<EarningsScreen />);
+    // Nobody's birthdate is known here: the sentence says where to give it.
+    expect(await screen.findByTestId("payout-under-age")).toHaveTextContent(/16歳/);
+    expect(screen.queryByTestId("payout-blocked")).toBeNull();
+    expect(await requestButton()).toBeDisabled();
   });
 });
 

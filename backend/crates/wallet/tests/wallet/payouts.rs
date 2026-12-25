@@ -7,7 +7,7 @@ use common::*;
 use tokuly_core::staff_looks::{Look, LookKind};
 use tokuly_proto::wallet::*;
 use tokuly_testkit::{RpcError, TestApp, TestUser};
-use tokuly_wallet::ledger;
+use tokuly_wallet::{WalletConfig, ledger};
 
 const PENDING: Option<PayoutStatus> = Some(PayoutStatus::PAYOUT_STATUS_PENDING);
 const APPROVED: Option<PayoutStatus> = Some(PayoutStatus::PAYOUT_STATUS_APPROVED);
@@ -750,4 +750,105 @@ async fn a_suspended_requester_is_neither_approved_nor_paid() {
         .await
         .unwrap();
     assert!(own.payouts.iter().all(|p| !p.user_suspended));
+}
+
+/// Anyone earns; a payout is asked for from the 18th birthday on, and what
+/// was earned before is there then. No birthdate counts as under.
+#[tokio::test]
+async fn a_payout_is_asked_for_from_eighteen_on() {
+    let (app, _) = app().await;
+    let creator = creator_with_earnings(&app, 2100).await;
+    let restricted =
+        async || summary(&app, &creator, &GetEarningsSummaryRequest::default()).await.unwrap().payout_age_restricted;
+    assert!(!restricted().await);
+    // The 18th birthday `days` from today; `None`: no birthdate.
+    let birthday_in = async |days: Option<i32>| {
+        sqlx::query(
+            "UPDATE users SET birthdate = (current_date - interval '18 years' + make_interval(days => $2))::date
+             WHERE id = $1",
+        )
+        .bind(creator.id)
+        .bind(days)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    };
+    for days in [Some(1), None] {
+        birthday_in(days).await;
+        assert!(restricted().await, "{days:?}");
+        // Two at once: neither gets through, and no coin moves.
+        let (one, two) = tokio::join!(request(&app, &creator, 1000), request(&app, &creator, 1000));
+        for refused in [one, two] {
+            assert_eq!(refused.unwrap_err().reason, "PAYOUT_UNDER_AGE", "{days:?}");
+        }
+        assert_eq!(balance(&app, &creator).await.earnings, 2100, "{days:?}");
+    }
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM wallet_payout_requests WHERE user_id = $1")
+        .bind(creator.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0);
+
+    // The birthday lifts it: of two at once one holds the coins, as at every age.
+    birthday_in(Some(0)).await;
+    assert!(!restricted().await);
+    let (one, two) = tokio::join!(request(&app, &creator, 1000), request(&app, &creator, 1000));
+    let reasons: Vec<String> = [one, two].into_iter().filter_map(|answer| answer.err()).map(|e| e.reason).collect();
+    assert_eq!(reasons, ["PAYOUT_ALREADY_OPEN"]);
+    assert_eq!(balance(&app, &creator).await.earnings, 1100);
+}
+
+/// The age is the operator's setting: another one than 18 holds in the
+/// refusal and in what the screens are told.
+#[tokio::test]
+async fn the_age_for_payouts_is_a_setting() {
+    for (age, under, over) in [(16, 15, 16), (20, 19, 20)] {
+        let (app, _) = app_with(WalletConfig { payout_min_age: age, ..Default::default() }).await;
+        let creator = creator_with_earnings(&app, 2100).await;
+        for (years, allowed) in [(under, false), (over, true)] {
+            app.aged(&creator, Some(years)).await;
+            let told = summary(&app, &creator, &GetEarningsSummaryRequest::default()).await.unwrap();
+            assert_eq!(told.payout_age_restricted, !allowed, "{years} of {age}");
+            assert_eq!(told.payout_terms.as_option().unwrap().min_age, age as i32);
+            let answer = request(&app, &creator, 1000).await;
+            assert_eq!(answer.err().map(|e| e.reason), (!allowed).then(|| "PAYOUT_UNDER_AGE".to_owned()), "{years}");
+        }
+        assert_eq!(balance(&app, &creator).await.earnings, 1100);
+    }
+}
+
+/// The rule is about opening a request: one that is open when it applies
+/// (made before the rule, or a birthdate corrected since) is answered on a
+/// retry, reviewed and paid, turned down or withdrawn, as any other.
+#[tokio::test]
+async fn an_open_payout_of_a_minor_goes_on() {
+    let (app, _) = app().await;
+    let staff = app.user_with_roles("mod", &["moderator"]).await;
+    for (end, left) in [("paid", 600), ("approved before, paid", 600), ("rejected", 2100), ("withdrawn", 2100)] {
+        let creator = creator_with_earnings(&app, 2100).await;
+        let ask = RequestPayoutRequest { idempotency_key: "payout-before-0001".into(), ..payout_request(1500) };
+        let path = format!("{EARNINGS}/RequestPayout");
+        let first: RequestPayoutResponse = app.call(&path, Some(&creator), &ask).await.unwrap();
+        let id = first.payout.as_option().unwrap().id.clone();
+        if end == "approved before, paid" {
+            approve(&app, &staff, &id).await.unwrap();
+        }
+        app.aged(&creator, Some(15)).await;
+
+        let again: RequestPayoutResponse = app.call(&path, Some(&creator), &ask).await.unwrap();
+        assert_eq!(again.payout.as_option().unwrap().id, id);
+        match end {
+            "rejected" => drop(reject(&app, &staff, &id, "口座名義が違うよ").await.unwrap()),
+            "withdrawn" => drop(cancel(&app, &creator, &id).await.unwrap()),
+            _ => {
+                if end == "paid" {
+                    approve(&app, &staff, &id).await.unwrap();
+                }
+                let done = mark_paid(&app, &staff, &id).await.unwrap();
+                assert_eq!(done.payout.as_option().unwrap().status.as_known(), PAID);
+            }
+        }
+        assert_eq!(balance(&app, &creator).await.earnings, left, "{end}");
+    }
 }

@@ -30,21 +30,13 @@ export function tierFor(tiers: live.GiftTier[], coins: bigint | number): live.Gi
   return found;
 }
 
-/**
- * What a stream offers the caller around gifts: `send` (the gift button) for
- * viewers of a stream on air that takes gifts; `age-restricted` for its owner
- * while gifts are on but viewers cannot send any, because gifts are for
- * streamers of 18 and over; `none` otherwise. Viewers are never told why a
- * stream takes no gifts.
- */
-export function giftEntry(stream: live.Stream): "send" | "age-restricted" | "none" {
-  const status = stream.summary?.status;
-  if (!stream.giftsEnabled) return "none";
-  if (stream.viewer?.isOwner) {
-    const open = status === live.StreamStatus.UPCOMING || status === live.StreamStatus.LIVE;
-    return open && stream.studio?.giftsAgeRestricted ? "age-restricted" : "none";
-  }
-  return status === live.StreamStatus.LIVE ? "send" : "none";
+/** Whether the caller gets the gift button: a viewer (not the streamer) of a stream on air that takes gifts. */
+export function canSendGift(stream: live.Stream): boolean {
+  return (
+    stream.giftsEnabled &&
+    !stream.viewer?.isOwner &&
+    stream.summary?.status === live.StreamStatus.LIVE
+  );
 }
 
 export function tierByLevel(tiers: live.GiftTier[], level: number): live.GiftTier | undefined {

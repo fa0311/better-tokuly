@@ -302,6 +302,8 @@ message StreamViewerState {
 
 // What only the owner sees.
 message StreamStudioInfo {
+  reserved 11;
+  reserved "gifts_age_restricted";
   // The encoder is publishing right now.
   bool encoder_connected = 1;
   // "rtmp", "srt" or "webrtc" while connected.
@@ -317,10 +319,6 @@ message StreamStudioInfo {
   // VISIBILITY_CIRCLE: the caller's circle the stream is shared with (the
   // summary shows the stream's own visibility to its owner).
   string circle_id = 10;
-  // Viewers cannot send gifts whatever `gifts_enabled` says: gifts are for
-  // streamers of 18 and over, and the owner is younger or has not given a
-  // birthdate yet. It lifts by itself on the 18th birthday.
-  bool gifts_age_restricted = 11;
 }
 
 // A stream page.
@@ -330,10 +328,8 @@ message Stream {
   repeated string tags = 3;
   bool dvr_enabled = 4;
   bool auto_archive = 5;
-  // Whether viewers can send gifts; clients show no gift button without
-  // it. It is false when the streamer turned gifts off and when the
-  // streamer cannot receive any, alike. The owner sees their own setting
-  // here (`studio.gifts_age_restricted` says when it does not take effect).
+  // Whether viewers can send gifts, as the streamer set it; clients show no
+  // gift button without it.
   bool gifts_enabled = 6;
   ChatSettings chat = 7;
   // Unset when the caller cannot play the stream right now.

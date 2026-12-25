@@ -83,6 +83,21 @@ docker compose exec api tokuly access-blocks list
 docker compose exec api tokuly access-blocks lift <id>
 ```
 
+## Selling coins and paying out
+
+Selling coins for money and paying earnings out as money are regulated in many countries; in Japan, for example, by the
+Payment Services Act (資金決済法), under which coins that can be freely cashed out are not a prepaid instrument
+([FSA guideline](https://www.fsa.go.jp/common/law/guide/kaisya/05.pdf), I-1-1). Which registration, contract with a
+payment provider and age rules apply to your server is yours to settle before you sell or pay out anything. These
+settings of `[wallet]` bear on it; none of them can be changed from the console:
+
+| Setting | What it is for |
+|---|---|
+| `dev_provider` | The built-in provider gives coins away without payment; it is off in production. No other is bundled, so without one of your own no coins are sold |
+| `payout_min_age` (18) | From which age a payout can be asked for; earnings before that are kept. Raise or lower it (not below 13) to what your law and your provider ask for |
+| `payout_min_coins`, `payout_currency`, `payout_minor_per_100_coins` | The smallest payout, its currency and its rate. Staff approve and send each payout by hand |
+| `minor_monthly_limit_yen` (5,000) | The most an account under 18 can spend in a month |
+
 ## A domain name in Japanese (or any other alphabet)
 
 A server can live at `https://とくりー.ゆき.com`. Such a name has two spellings: the one people read, and the one

@@ -235,17 +235,14 @@ export function AboutFields({
 
 /**
  * Low latency, DVR, archive and gifts, and auto-start while the stream has
- * not started (the server keeps it fixed after). A streamer under 18 is
- * told why viewers cannot send gifts.
+ * not started (the server keeps it fixed after).
  */
 export function DeliveryFields({
   form,
   onChange,
   started = false,
-  giftsAgeRestricted,
 }: FieldsProps & {
   started?: boolean;
-  giftsAgeRestricted: boolean;
 }) {
   const { t } = useTranslation("live");
   const row = (
@@ -267,11 +264,7 @@ export function DeliveryFields({
       {row("lowLatency", t("form.lowLatency"), t("form.lowLatencyHint"))}
       {row("dvrEnabled", t("form.dvr"), t("form.dvrHint"))}
       {row("autoArchive", t("form.autoArchive"), t("form.autoArchiveHint"))}
-      {row(
-        "giftsEnabled",
-        t("form.gifts"),
-        giftsAgeRestricted ? t("gift.ageRestricted") : t("form.giftsHint"),
-      )}
+      {row("giftsEnabled", t("form.gifts"), t("form.giftsHint"))}
     </fieldset>
   );
 }

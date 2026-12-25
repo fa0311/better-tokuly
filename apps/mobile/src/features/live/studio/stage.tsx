@@ -627,9 +627,6 @@ export function Stage({
         form={form}
         chat={chat}
         zone={zone}
-        giftsAgeRestricted={
-          stream ? Boolean(stream.studio?.giftsAgeRestricted) : Boolean(me?.minor)
-        }
         channels={stream ? undefined : fresh.channels}
         onDone={save}
       />

@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 import {
   activeHighlights,
   addChatMessages,
+  canSendGift,
   chatBlockReason,
   chatLineRights,
   chatTextParts,
   countdownParts,
   exactCoins,
   giftAttempt,
-  giftEntry,
   giftRefused,
   maskSecret,
   maskUrl,
@@ -115,27 +115,21 @@ describe("gift tiers", () => {
 describe("gift entry", () => {
   const stream = (init: MessageInitShape<typeof live.StreamSchema>) =>
     create(live.StreamSchema, init);
-  const { LIVE, UPCOMING, ENDED } = live.StreamStatus;
+  const { LIVE, UPCOMING } = live.StreamStatus;
 
   it("offers viewers the gift button only on a stream on air that takes gifts", () => {
-    expect(giftEntry(stream({ summary: { status: LIVE }, giftsEnabled: true }))).toBe("send");
-    expect(giftEntry(stream({ summary: { status: LIVE }, giftsEnabled: false }))).toBe("none");
-    expect(giftEntry(stream({ summary: { status: UPCOMING }, giftsEnabled: true }))).toBe("none");
+    expect(canSendGift(stream({ summary: { status: LIVE }, giftsEnabled: true }))).toBe(true);
+    expect(canSendGift(stream({ summary: { status: LIVE }, giftsEnabled: false }))).toBe(false);
+    expect(canSendGift(stream({ summary: { status: UPCOMING }, giftsEnabled: true }))).toBe(false);
   });
 
-  it("tells the owner when gifts are on but they cannot receive any yet", () => {
-    const owned = (status: live.StreamStatus, giftsEnabled: boolean, giftsAgeRestricted: boolean) =>
-      stream({
-        summary: { status },
-        giftsEnabled,
-        viewer: { isOwner: true },
-        studio: { giftsAgeRestricted },
-      });
-    expect(giftEntry(owned(LIVE, true, true))).toBe("age-restricted");
-    expect(giftEntry(owned(UPCOMING, true, true))).toBe("age-restricted");
-    expect(giftEntry(owned(LIVE, false, true))).toBe("none");
-    expect(giftEntry(owned(ENDED, true, true))).toBe("none");
-    expect(giftEntry(owned(LIVE, true, false))).toBe("none");
+  it("offers the streamer none on their own stream", () => {
+    const own = stream({
+      summary: { status: LIVE },
+      giftsEnabled: true,
+      viewer: { isOwner: true },
+    });
+    expect(canSendGift(own)).toBe(false);
   });
 });
 

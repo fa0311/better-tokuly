@@ -58,7 +58,9 @@ Every feature, in every app and every domain, follows these.
   - adults-only content is not shown to anybody under 18, or without a birthdate: left out of lists, search,
     recommendations and the map, and its address says in one line why it does not open. Whoever posts may mark
     their own content adults-only; moderation may mark it;
-  - what payment law and the stores require of purchases.
+  - money, where a minor's agreement can be cancelled: under 18 there is a ceiling on what is spent in a month, and
+    earnings are kept and paid out from an age the operator sets, 18 by default
+    ([why](domains/wallet.md#payouts-and-age)). Earning them, by gifts or by sales, has no age.
 
   A birthdate can be corrected by the person; only a correction across the minimum age or 18 is decided by a
   moderator. Nothing else happens on a correction.

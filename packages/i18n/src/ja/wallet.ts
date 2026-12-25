@@ -195,6 +195,9 @@ export default {
     lifetimeEarned: "これまでの収益",
     lifetimePaidOut: "出金済み",
     request: "出金を申請する",
+    blockedAge: "出金は{{age}}歳になったら申請できるよ。もらった収益は、なくならずに残るよ！",
+    blockedBirthdate:
+      "出金は{{age}}歳から申請できるよ。設定で生年月日を登録してね。もらった収益は、なくならずに残るよ！",
     blockedOpen: "進行中の申請があるよ。終わったら次の申請ができるよ。",
     blockedMinimum: "あと{{coins}}コインで出金できるよ！",
     progress: "出金できるまでの進み具合",
