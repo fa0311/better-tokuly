@@ -288,7 +288,8 @@ their faces and lists all of it at a tap.
 **What came since the viewer last looked is marked** with a red dot, on its bubble or badge, in its list and for a
 screen reader (`unseenOf`). When that was is the server's (`HappeningService.LookAtMap`, [feed.md](feed.md)), one time
 for all their devices: a map on screen says so every three minutes, and after ten without it the next look is a new
-visit. Their own things, plans, songs, and what they opened are not marked. The mark changes no order and no place, and what
+visit. Their own things, plans, songs, and what they opened are not marked: opened on one
+device, a thing is new on none, also after a restart (`MarkOpenedOnMap`). The mark changes no order and no place, and what
 a list was opened with stays marked while it is read.
 
 **A badge tells what it is by shape and colour together** (`badgeLook`, for both clients): round for what goes on by

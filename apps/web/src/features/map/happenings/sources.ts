@@ -31,6 +31,7 @@ import { useCurrentVenue, useFriendsInRooms } from "#/features/spaces";
 import { accountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
+import { wereOpened } from "../happenings-store";
 import { useMap } from "../map-view";
 
 /** What nobody announces: a stream ended, a friend left the room or plays a song. */
@@ -102,6 +103,7 @@ export function useHappeningSources(viewerId: string): Sources {
       if (body.case === "feed") {
         const { event } = body.value;
         applyFeedEvent(queryClient, event);
+        if (event.case === "opened") wereOpened(event.value.things);
         // A stream shows while it is on air, and that is for the friends' streams to say.
         if (event.case === "happened" && event.value.activity?.kind === "live.started")
           void reread(queryClient, [liveKeys.friends]);

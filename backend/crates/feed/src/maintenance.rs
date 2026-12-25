@@ -36,6 +36,8 @@ const PROCESSED_EVENT_DAYS: i32 = 8;
 const STORY_VIEW_GRACE_HOURS: i32 = 24;
 /// Recap notice markers only matter while a notice could be sent again.
 const RECAP_NOTICE_DAYS: i32 = 400;
+/// What was opened on the map is only asked for during that visit.
+const MAP_OPENS_DAYS: i32 = 7;
 
 /// Queues a fetch of the news sources that are due, every 30 seconds.
 struct NewsSchedule;
@@ -66,6 +68,7 @@ impl Kind for RecapNotices {
 pub struct RetentionReport {
     pub activities: u64,
     pub story_views: u64,
+    pub map_opens: u64,
     pub processed_events: u64,
     pub subject_changes: u64,
     pub articles: u64,
@@ -327,6 +330,7 @@ impl Feed {
         for statement in [
             "DELETE FROM activity_hidden_kinds WHERE user_id = $1",
             "DELETE FROM map_looks WHERE user_id = $1",
+            "DELETE FROM map_opens WHERE user_id = $1",
             "DELETE FROM map_story_views WHERE viewer_id = $1 OR author_id = $1",
             "DELETE FROM news_clicks WHERE user_id = $1",
             "DELETE FROM news_feedback WHERE user_id = $1",
@@ -392,6 +396,9 @@ impl Feed {
                 self.cfg.map_story_hours as i32 + STORY_VIEW_GRACE_HOURS,
             )
             .await?;
+        // Older than anything the map still marks.
+        report.map_opens =
+            self.sweep("map_opens", "ctid", "opened_at < now() - make_interval(days => $1)", MAP_OPENS_DAYS).await?;
         report.processed_events = self
             .sweep(
                 "feed_processed_events",
@@ -523,6 +530,14 @@ impl DataExporter for FeedExporter {
             user_id,
         )
         .await?;
+        let map_opens = json(
+            core,
+            "SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY o.opened_at DESC, o.thing), '[]'::jsonb) FROM (
+                 SELECT thing, opened_at FROM map_opens WHERE user_id = $1
+             ) o",
+            user_id,
+        )
+        .await?;
         let news_clicks = json(
             core,
             "SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY c.last_clicked_at DESC), '[]'::jsonb) FROM (
@@ -561,6 +576,7 @@ impl DataExporter for FeedExporter {
             "hidden_activity_kinds": hidden_kinds,
             "map_story_views": map_story_views,
             "map_looked_at": map_looked_at,
+            "map_opens": map_opens,
             "news_clicks": news_clicks,
             "news_feedback": news_feedback,
             "news_interests": news_interests,

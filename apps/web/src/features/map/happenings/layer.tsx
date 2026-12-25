@@ -158,12 +158,12 @@ function UnseenSync() {
   const viewerId = useMe()?.user?.id ?? "";
   const layer = useHappenings((state) => state.layer);
   const opened = useHappenings((state) => state.opened);
-  const { data: since } = useQuery(mapLookQuery(() => api().service(feed.HappeningService)));
+  const { data: look } = useQuery(mapLookQuery(() => api().service(feed.HappeningService)));
   useLayoutEffect(() => {
     useHappenings.setState(({ unseen }) => ({
-      unseen: unseenOf(layer.shown, viewerId, since, opened, unseen),
+      unseen: unseenOf(layer.shown, viewerId, look, opened, unseen),
     }));
-  }, [layer, viewerId, since, opened]);
+  }, [layer, viewerId, look, opened]);
   return null;
 }
 

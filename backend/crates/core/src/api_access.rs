@@ -605,6 +605,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.feed.v1.HappeningService", &[
         ("ListHappenings", With(&["feed:read", "geo:read"]), SignedIn),
         ("LookAtMap", Write, SignedIn),
+        ("MarkOpenedOnMap", Write, SignedIn),
     ]),
     ("tokuly.feed.v1.MapStoryService", &[
         ("ListMapStories", With(&["feed:read", "geo:read"]), SignedIn),
