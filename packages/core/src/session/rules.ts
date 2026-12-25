@@ -125,3 +125,27 @@ export const PASSWORD_FIELD_OF_REASON = {
   PASSWORD_TOO_LONG: "next",
   PASSWORD_TOO_WEAK: "next",
 } as const;
+
+/**
+ * And of the other forms of the account. A sign-in does not say which of the name and the password
+ * was wrong (`INVALID_CREDENTIALS`), so that one is about no field there.
+ */
+export const SIGN_IN_FIELD_OF_REASON = { INVALID_TOTP: "totpCode" } as const;
+export const SWITCH_CODE_FIELD_OF_REASON = { INVALID_TOTP: "code" } as const;
+export const TOTP_FIELD_OF_REASON = {
+  INVALID_TOTP: "code",
+  INVALID_CREDENTIALS: "password",
+} as const;
+export const EMAIL_FIELD_OF_REASON = {
+  INVALID_CREDENTIALS: "password",
+  EMAIL_INVALID: "email",
+  EMAIL_TAKEN: "email",
+  EMAIL_UNCHANGED: "email",
+  EMAIL_DOMAIN_BLOCKED: "email",
+} as const;
+export const BIRTHDATE_FIELD_OF_REASON = { BIRTHDATE_INVALID: "birthdate" } as const;
+export const BIRTHDATE_CHANGE_FIELD_OF_REASON = {
+  BIRTHDATE_REASON_REQUIRED: "reason",
+  BIRTHDATE_REASON_TOO_LONG: "reason",
+} as const;
+export const DELETION_FIELD_OF_REASON = { INVALID_CREDENTIALS: "password" } as const;

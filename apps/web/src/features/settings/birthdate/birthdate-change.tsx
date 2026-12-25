@@ -1,7 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { create, identity, maxLength, toDate } from "@tokuly/api";
 import { birthdateEffects } from "@tokuly/core/session";
-import { birthdateReasonRule, birthdateRule } from "@tokuly/core/session/rules";
+import {
+  BIRTHDATE_CHANGE_FIELD_OF_REASON,
+  BIRTHDATE_FIELD_OF_REASON,
+  birthdateReasonRule,
+  birthdateRule,
+} from "@tokuly/core/session/rules";
 import { useState } from "react";
 import { toast } from "sonner";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -78,13 +83,6 @@ interface Seen {
   answer: identity.PreviewBirthdateChangeResponse;
 }
 
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = { BIRTHDATE_INVALID: "birthdate" } as const;
-const REASON_FIELD = {
-  BIRTHDATE_REASON_REQUIRED: "reason",
-  BIRTHDATE_REASON_TOO_LONG: "reason",
-} as const;
-
 function ChangeForm({ me, state }: { me: identity.Me; state: identity.BirthdateState }) {
   const { t, i18n } = useTranslation("settings");
   // The dialog keeps what it shows while it closes.
@@ -98,7 +96,7 @@ function ChangeForm({ me, state }: { me: identity.Me; state: identity.BirthdateS
         setSeen({ birthdate, answer: await accountClient().previewBirthdateChange({ birthdate }) });
         setOpen(true);
       } catch (error) {
-        showRefusal(formApi, error, FIELD_OF_REASON, "settings");
+        showRefusal(formApi, error, BIRTHDATE_FIELD_OF_REASON, "settings");
       }
     },
   });
@@ -184,7 +182,7 @@ function ConfirmChange({
         // Too young by it, or no longer: the next token is for what the account may do now.
         if (response.me?.tooYoung !== me.tooYoung) await api().session.refresh();
       } catch (error) {
-        showRefusal(formApi, error, REASON_FIELD, "settings");
+        showRefusal(formApi, error, BIRTHDATE_CHANGE_FIELD_OF_REASON, "settings");
       }
     },
   });

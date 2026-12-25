@@ -1,5 +1,5 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common, create, errorReason, identity } from "@tokuly/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { common, create, identity } from "@tokuly/api";
 import {
   AUDIENCES,
   type AudienceName,
@@ -12,14 +12,10 @@ import {
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, View } from "react-native";
-import * as v from "valibot";
-import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
-import { TextField, type TextFieldProps } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useSessionStore } from "#/features/session/store";
-import { errorMessage, reasonText } from "#/lib/errors";
 import { adoptMe } from "../data";
 
 export const NS = "profileBook";
@@ -29,99 +25,39 @@ export interface PartProps {
   extras: identity.ProfileExtras;
 }
 
-interface Save {
-  patch: ExtrasPatch;
-  audiences?: Partial<ExtrasAudiences>;
-}
-
 /**
- * Saves a part as the account that is signed in now and puts what the server stored into its
- * session; `onSaved` gets it for the part's draft. A refusal is said (`onRefused` takes the ones
- * that belong under a field, by returning true).
+ * What a part's form was made from (`base`), and its save, as the account that is signed in now,
+ * which sends only what differs from `base` and puts what the server stored into the session. The
+ * account may be read again while the form is open; `base` stays until the part was saved, so that
+ * what was left alone does not count as changed. A refusal is thrown, for the part's form to place.
  */
-export function useSavePart(
-  { extras }: PartProps,
-  onSaved: (extras: identity.ProfileExtras) => void,
-  onRefused?: (reason: string | undefined, message: string) => boolean,
-) {
+export function usePart({ extras }: PartProps) {
   const { t } = useTranslation(NS);
   const query = useQueryClient();
-  // What the draft was made from. The account may be read again while a draft is open: what was
-  // left alone in it must not count as changed because the server has something else by now.
-  const base = useRef(extras);
-  return useMutation({
-    mutationFn: ({ patch, audiences = {} }: Save) =>
-      asAccount(async (account) => {
-        const saved =
-          (
-            await saveProfileExtras(
-              () => account.api.service(identity.AccountService),
-              base.current,
-              patch,
-              audiences,
-            )
-          ).extras ?? create(identity.ProfileExtrasSchema);
-        const { state } = useSessionStore.getState();
-        if (state.status === "signedIn" && state.sessionId === account.sessionId)
-          adoptMe(account, { ...state.me, extras: saved });
-        return saved;
-      }),
-    onSuccess: (saved) => {
-      if (!saved) return;
-      base.current = saved;
-      onSaved(saved);
-      void query.invalidateQueries({ queryKey: profileKeys.profiles });
-      toast.success(t("saved"));
-    },
-    onError: (error) => {
-      const message = errorMessage(error, { namespace: NS });
-      if (!onRefused?.(errorReason(error), message)) toast.error(message);
-    },
-  });
-}
-
-/**
- * Whether every value keeps its rule. What is wrong first is said in a toast as well: its field
- * may be a page above the save button.
- */
-export function allValid(checks: readonly (readonly [v.GenericSchema, unknown])[]): boolean {
-  for (const [rule, value] of checks) {
-    const reason = v.safeParse(rule, value).issues?.[0]?.message;
-    if (reason === undefined) continue;
-    toast.error(reasonText(reason, { namespace: NS }) ?? errorMessage(undefined));
-    return false;
-  }
-  return true;
-}
-
-/**
- * A text field with the server's rule for it (`@tokuly/core/profile/rules`): what is wrong is
- * said once the field was left, or once saving was tried (`tried`).
- */
-export function RuleField({
-  rule,
-  tried,
-  error,
-  onBlur,
-  ...field
-}: TextFieldProps & { value: string; rule: v.GenericSchema; tried: boolean }) {
-  const [left, setLeft] = useState(false);
-  const reason = v.safeParse(rule, field.value).issues?.[0]?.message;
-  // An empty field that was only passed by is no mistake yet.
-  const wrong =
-    reason && (tried || (left && field.value !== ""))
-      ? reasonText(reason, { namespace: NS })
-      : undefined;
-  return (
-    <TextField
-      {...field}
-      error={wrong ?? error}
-      onBlur={(event) => {
-        setLeft(true);
-        onBlur?.(event);
-      }}
-    />
-  );
+  const [base, setBase] = useState(extras);
+  const save = async (patch: ExtrasPatch, audiences: Partial<ExtrasAudiences> = {}) => {
+    const stored = await asAccount(async (account) => {
+      const response = await saveProfileExtras(
+        () => account.api.service(identity.AccountService),
+        base,
+        patch,
+        audiences,
+      );
+      const now = response.extras ?? create(identity.ProfileExtrasSchema);
+      const { state } = useSessionStore.getState();
+      if (state.status === "signedIn" && state.sessionId === account.sessionId)
+        adoptMe(account, { ...state.me, extras: now });
+      return now;
+    });
+    if (!stored) return undefined;
+    // A field still in focus would pull the page back to itself when its saved text arrives.
+    Keyboard.dismiss();
+    setBase(stored);
+    void query.invalidateQueries({ queryKey: profileKeys.profiles });
+    toast.success(t("saved"));
+    return stored;
+  };
+  return { base, save };
 }
 
 /** だれに見せるか of one part, under its field; `what` says which. */
@@ -153,36 +89,12 @@ export function AudienceRow({
   );
 }
 
-/** The foot of a part: its save button, and what stands beside it. */
-export function SaveBar({
-  testID,
-  saving,
-  disabled,
-  onPress,
-  children,
-}: {
-  testID: string;
-  saving: boolean;
-  disabled?: boolean;
-  onPress(): void;
-  children?: ReactNode;
-}) {
-  const { t } = useTranslation(NS);
+/** The foot of a part: its save button (`children`), and what stands beside it. */
+export function SaveBar({ beside, children }: { beside?: ReactNode; children: ReactNode }) {
   return (
     <View className="flex-row flex-wrap items-center justify-between gap-2 p-4">
-      <View className="flex-row flex-wrap gap-2">{children}</View>
-      <Button
-        testID={testID}
-        loading={saving}
-        disabled={disabled || saving}
-        onPress={() => {
-          // A field still in focus would pull the page back to itself when its saved text arrives.
-          Keyboard.dismiss();
-          onPress();
-        }}
-      >
-        {t("save")}
-      </Button>
+      <View className="flex-row flex-wrap gap-2">{beside}</View>
+      {children}
     </View>
   );
 }
@@ -191,13 +103,4 @@ export function SaveBar({
 export function useRowKeys(): () => string {
   const next = useRef(0);
   return () => `new-${next.current++}`;
-}
-
-/** `rows` with the row of `key` changed. */
-export function changeRow<T extends { key: string }>(
-  rows: readonly T[],
-  key: string,
-  patch: Partial<T>,
-): T[] {
-  return rows.map((row) => (row.key === key ? { ...row, ...patch } : row));
 }

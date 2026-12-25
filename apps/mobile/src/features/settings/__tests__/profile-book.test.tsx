@@ -7,6 +7,7 @@ import { ProfileBook } from "#/features/profile/profile-book";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api, profileClient } from "#/lib/api";
+import { reasonText } from "#/lib/errors";
 import { testQueryClient } from "#/testing/query";
 import { ProfileBookScreen } from "../profile-book/profile-book-screen";
 
@@ -126,6 +127,22 @@ describe("the profile book editor", () => {
     await fireEvent.press(screen.getByTestId("book-about-save"));
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(screen.getByTestId("book-pronouns").props.value).toBe("they/them");
+    expect(
+      await screen.findByText(reasonText("PRONOUNS_INVALID", { namespace: "profileBook" }) ?? ""),
+    ).toBeOnTheScreen();
+  });
+
+  it("sends one save for two presses, and starts from what was stored", async () => {
+    const { saves, server } = await open(extrasOf({}));
+    await fireEvent.changeText(screen.getByTestId("book-mbti"), "infj");
+    server.extras = extrasOf({ mbti: "INFJ" });
+    const save = screen.getByTestId("book-about-save");
+    await act(async () => {
+      void fireEvent.press(save);
+      void fireEvent.press(save);
+    });
+    await waitFor(() => expect(screen.getByTestId("book-mbti").props.value).toBe("INFJ"));
+    expect(saves).toHaveLength(1);
   });
 
   it("adds a card for a classic question and moves it up", async () => {
@@ -158,6 +175,32 @@ describe("the profile book editor", () => {
     await fireEvent.press(screen.getByTestId("book-links-save"));
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]?.links?.items).toMatchObject([{ title: "", url: "https://example.com" }]);
+  });
+
+  it("says that a titled link has no address, until its title is gone", async () => {
+    const { saves } = await open(extrasOf({}));
+    await fireEvent.press(screen.getByTestId("book-link-add"));
+    await fireEvent.changeText(screen.getByTestId("book-link-title-0"), "My page");
+    await fireEvent.press(screen.getByTestId("book-links-save"));
+    const wrong = reasonText("LINK_INVALID", { namespace: "profileBook" }) ?? "";
+    expect(await screen.findByText(wrong)).toBeOnTheScreen();
+    expect(saves).toHaveLength(0);
+    await fireEvent.changeText(screen.getByTestId("book-link-title-0"), "");
+    await waitFor(() => expect(screen.queryByText(wrong)).toBeNull());
+  });
+
+  it("adds a typed favourite by the rule of its name", async () => {
+    const { saves } = await open(extrasOf({}));
+    await fireEvent.changeText(screen.getByTestId("book-tag-name"), "a,b");
+    await fireEvent.press(screen.getByTestId("book-tag-add"));
+    expect(screen.queryByTestId("book-tag-a,b")).toBeNull();
+    await fireEvent.changeText(screen.getByTestId("book-tag-name"), "tea");
+    await fireEvent.press(screen.getByTestId("book-tag-add"));
+    expect(await screen.findByTestId("book-tag-tea")).toBeOnTheScreen();
+    expect(screen.getByTestId("book-tag-name").props.value).toBe("");
+    await fireEvent.press(screen.getByTestId("book-tags-save"));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.tags?.items).toMatchObject([{ name: "tea" }]);
   });
 
   it("adds a suggested favourite once", async () => {

@@ -1,17 +1,20 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
+import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
 import { CalendarClock } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { Section } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { FormError, TextField } from "#/components/text-field";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
-import { refusal } from "#/lib/field-error";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import { adoptMe } from "./data";
 
@@ -96,97 +99,105 @@ export function DeletionSection({ me }: { me: identity.Me }) {
 function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
   const { t } = useTranslation("settings");
   const handle = me.user?.handle ?? "";
-  const [reason, setReason] = useState("");
-  const [password, setPassword] = useState("");
-  const [typedHandle, setTypedHandle] = useState("");
-  const request = useMutation({
-    mutationFn: () =>
-      asAccount(async (account) => {
-        const response = await account.api
-          .service(identity.AccountService)
-          .requestAccountDeletion({ currentPassword: password, reason: reason.trim() });
-        return adoptMe(account, { ...me, deletionScheduledAt: response.deletionScheduledAt });
-      }),
-    onSuccess: (done) => {
-      if (!done) return;
-      onClose();
-      toast.success(t("data.deletion.requested"));
+  const [refused, setRefused] = useState<string>();
+  const form = useAppForm({
+    defaultValues: { reason: "", password: "", typedHandle: "" },
+    onSubmit: async ({ value, formApi }) => {
+      setRefused(undefined);
+      try {
+        const done = await asAccount(async (account) => {
+          const response = await account.api
+            .service(identity.AccountService)
+            .requestAccountDeletion({
+              currentPassword: value.password,
+              reason: value.reason.trim(),
+            });
+          return adoptMe(account, { ...me, deletionScheduledAt: response.deletionScheduledAt });
+        });
+        if (!done) return;
+        onClose();
+        toast.success(t("data.deletion.requested"));
+      } catch (error) {
+        setRefused(refuseFields(formApi, error, DELETION_FIELD_OF_REASON, "settings"));
+      }
     },
   });
-  const refused =
-    request.error && refusal(request.error, { INVALID_CREDENTIALS: "password" } as const);
+  const { submitting } = useSubmitting(form);
   // Typing the handle makes sure this is the account the person means to delete.
-  const confirmed = typedHandle.trim().replace(/^@/, "").toLowerCase() === handle.toLowerCase();
+  const confirmed = useStore(
+    form.store,
+    ({ values }) =>
+      values.typedHandle.trim().replace(/^@/, "").toLowerCase() === handle.toLowerCase(),
+  );
   return (
-    <Sheet visible onClose={onClose} dismissible={!request.isPending} testID="deletion-sheet">
-      <ScrollView keyboardShouldPersistTaps="handled">
-        <View className="gap-4 px-4 pt-2 pb-6">
-          <View className="gap-1">
-            <Text accessibilityRole="header" className="text-lg font-black text-ink">
-              {t("data.deletion.dialogTitle")}
+    <Sheet visible onClose={onClose} dismissible={!submitting} testID="deletion-sheet">
+      <FormScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-6">
+        <View className="gap-1">
+          <Text accessibilityRole="header" className="text-lg font-black text-ink">
+            {t("data.deletion.dialogTitle")}
+          </Text>
+          <Text className="text-sm text-ink-soft">{t("data.deletion.dialogLead")}</Text>
+        </View>
+        <View className="gap-1 rounded-2xl bg-surface-2 p-4">
+          {(["grace", "everything", "handle"] as const).map((point) => (
+            <Text key={point} className="text-sm leading-relaxed text-ink">
+              ・{t(`data.deletion.points.${point}`)}
             </Text>
-            <Text className="text-sm text-ink-soft">{t("data.deletion.dialogLead")}</Text>
-          </View>
-          <View className="gap-1 rounded-2xl bg-surface-2 p-4">
-            {(["grace", "everything", "handle"] as const).map((point) => (
-              <Text key={point} className="text-sm leading-relaxed text-ink">
-                ・{t(`data.deletion.points.${point}`)}
-              </Text>
-            ))}
-          </View>
-          <TextField
-            testID="deletion-reason"
-            label={t("data.deletion.reason")}
-            placeholder={t("data.deletion.reasonPlaceholder")}
-            // The server keeps the first 500 characters.
-            maxLength={500}
-            multiline
-            value={reason}
-            onChangeText={setReason}
-          />
-          {me.hasPassword && (
-            <TextField
-              testID="deletion-password"
-              label={t("account.password.current")}
-              value={password}
-              onChangeText={setPassword}
-              error={refused?.field === "password" ? refused.message : undefined}
-              secureTextEntry
-              autoCapitalize="none"
-              autoComplete="current-password"
+          ))}
+        </View>
+        <form.AppField name="reason">
+          {(field) => (
+            <field.TextField
+              testID="deletion-reason"
+              label={t("data.deletion.reason")}
+              placeholder={t("data.deletion.reasonPlaceholder")}
+              // The server keeps the first 500 characters.
+              maxLength={500}
+              multiline
             />
           )}
-          <TextField
-            testID="deletion-handle"
-            label={t("data.deletion.typeHandle", { handle })}
-            value={typedHandle}
-            onChangeText={setTypedHandle}
-            autoCapitalize="none"
-            autoComplete="off"
-            autoCorrect={false}
-          />
-          <FormError>{refused && !refused.field ? refused.message : undefined}</FormError>
-          <Button
-            testID="deletion-confirm"
-            variant="danger"
-            block
-            loading={request.isPending}
-            disabled={!confirmed || (me.hasPassword && !password)}
-            onPress={() => request.mutate()}
-          >
+        </form.AppField>
+        {me.hasPassword && (
+          <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="settings"
+                testID="deletion-password"
+                label={t("account.password.current")}
+                secureTextEntry
+                autoCapitalize="none"
+                autoComplete="current-password"
+              />
+            )}
+          </form.AppField>
+        )}
+        <form.AppField name="typedHandle">
+          {(field) => (
+            <field.TextField
+              testID="deletion-handle"
+              label={t("data.deletion.typeHandle", { handle })}
+              autoCapitalize="none"
+              autoComplete="off"
+              autoCorrect={false}
+            />
+          )}
+        </form.AppField>
+        <FormError>{refused}</FormError>
+        <form.AppForm>
+          <form.SubmitButton testID="deletion-confirm" variant="danger" block disabled={!confirmed}>
             {t("data.deletion.confirm")}
-          </Button>
-          <Button
-            testID="deletion-keep"
-            variant="ghost"
-            block
-            disabled={request.isPending}
-            onPress={onClose}
-          >
-            {t("data.deletion.keep")}
-          </Button>
-        </View>
-      </ScrollView>
+          </form.SubmitButton>
+        </form.AppForm>
+        <Button
+          testID="deletion-keep"
+          variant="ghost"
+          block
+          disabled={submitting}
+          onPress={onClose}
+        >
+          {t("data.deletion.keep")}
+        </Button>
+      </FormScrollView>
     </Sheet>
   );
 }

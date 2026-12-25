@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { identity, maxItems } from "@tokuly/api";
 import { isCloseFriends } from "@tokuly/core/friends";
@@ -13,28 +14,20 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { Section } from "#/components/page";
-import { moved } from "#/components/sortable";
 import { useCircles } from "#/features/friends/circles";
 import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
-import {
-  allValid,
-  changeRow,
-  NS,
-  type PartProps,
-  RuleField,
-  SaveBar,
-  useRowKeys,
-  useSavePart,
-} from "./shared";
+import { NS, type PartProps, SaveBar, usePart, useRowKeys } from "./shared";
 
 const MAX_CARDS = maxItems(identity.ProfileQaCardListSchema, "items") ?? Infinity;
 
-const draftOf = (extras: identity.ProfileExtras) =>
-  extras.qaCards.map((card) => ({ key: card.id, ...cardDraftOf(card) }));
+const valuesOf = (extras: identity.ProfileExtras) => ({
+  cards: extras.qaCards.map((card) => ({ key: card.id, ...cardDraftOf(card) })),
+});
 
 /** 質問カード: a classic question or one of one's own, its answer, who sees it, in an order. */
 export function CardsPart({ extras }: PartProps) {
@@ -47,13 +40,22 @@ export function CardsPart({ extras }: PartProps) {
     staleTime: Number.POSITIVE_INFINITY,
   });
   const circles = useCircles();
-  const [cards, setCards] = useState(() => draftOf(extras));
+  /** The question chosen for the next card ("" for one's own); not part of what is saved. */
   const [picking, setPicking] = useState("");
-  const [tried, setTried] = useState(false);
-  const save = useSavePart({ extras }, (saved) => {
-    setCards(draftOf(saved));
-    setTried(false);
+  const { base, save } = usePart({ extras });
+  const form = useAppForm({
+    defaultValues: valuesOf(base),
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const stored = await save({ qaCards: cardList(value.cards) });
+        if (stored) formApi.reset(valuesOf(stored));
+      } catch (error) {
+        showRefusal(formApi, error, {}, NS);
+      }
+    },
   });
+  const { submitting } = useSubmitting(form);
+  const cards = useStore(form.store, (state) => state.values.cards);
 
   const promptText = (id: string) => {
     const prompt = prompts.data?.find((each) => each.id === id);
@@ -74,115 +76,129 @@ export function CardsPart({ extras }: PartProps) {
         label: t("audience.circle", { name: `${circle.emoji} ${circle.name}`.trim() }),
       })),
   ];
-  const submit = () => {
-    setTried(true);
-    const valid = allValid(
-      cards.flatMap((card) => [
-        ...(card.promptId ? [] : [[cardQuestionRule, card.question] as const]),
-        [cardAnswerRule, card.answer] as const,
-      ]),
-    );
-    if (!valid) return;
-    save.mutate({ patch: { qaCards: cardList(cards) } });
-  };
   return (
     <Section title={t("cards.title")} lead={t("cards.lead")}>
-      {cards.map((card, index) => {
-        const change = (patch: Partial<typeof card>) =>
-          setCards((now) => changeRow(now, card.key, patch));
-        return (
-          <View key={card.key} testID="book-card" className="border-b-4 border-bg">
-            <View className="flex-row items-center px-4 pt-3">
-              <Text className="min-w-0 flex-1 font-black text-ink">
-                {card.promptId ? promptText(card.promptId) : t("cards.free")}
-              </Text>
-              <IconButton
-                testID={`book-card-up-${index}`}
-                icon={<ArrowUp size={18} color={colors.ink} />}
-                label={t("cards.up")}
-                disabled={index === 0}
-                onPress={() => setCards((now) => moved(now, index, index - 1))}
-              />
-              <IconButton
-                testID={`book-card-down-${index}`}
-                icon={<ArrowDown size={18} color={colors.ink} />}
-                label={t("cards.down")}
-                disabled={index === cards.length - 1}
-                onPress={() => setCards((now) => moved(now, index, index + 1))}
-              />
-              <IconButton
-                testID={`book-card-delete-${index}`}
-                icon={<Trash2 size={18} color={colors.ink} />}
-                label={t("cards.delete")}
-                onPress={() => setCards((now) => now.filter((each) => each.key !== card.key))}
-              />
-            </View>
-            <View className="gap-3 px-4 pt-2 pb-1">
-              {!card.promptId && (
-                <RuleField
-                  testID={`book-card-question-${index}`}
-                  rule={cardQuestionRule}
-                  tried={tried}
-                  label={t("cards.question")}
-                  value={card.question}
-                  onChangeText={(question) => change({ question })}
-                  maxLength={CARD_QUESTION_MAX}
-                />
-              )}
-              <RuleField
-                testID={`book-card-answer-${index}`}
-                rule={cardAnswerRule}
-                tried={tried}
-                label={t("cards.answer")}
-                value={card.answer}
-                onChangeText={(answer) => change({ answer })}
-                maxLength={CARD_ANSWER_MAX}
-                multiline
-              />
-            </View>
-            <SelectField<string>
-              testID={`book-card-audience-${index}`}
-              label={t("whoSees")}
-              value={card.audience}
-              options={audiences}
-              onChange={(audience) => change({ audience })}
-            />
-            <SwitchRow
-              testID={`book-card-hidden-${index}`}
-              label={t("cards.hidden")}
-              value={card.hidden}
-              onChange={(hidden) => change({ hidden })}
-            />
-          </View>
-        );
-      })}
-      <SelectField<string>
-        testID="book-card-pick"
-        label={t("cards.pick")}
-        value={picking}
-        options={[
-          { value: "", label: t("cards.freeOption") },
-          ...(prompts.data ?? [])
-            .filter((prompt) => !used.has(prompt.id))
-            .map((prompt) => ({ value: prompt.id, label: promptText(prompt.id) })),
-        ]}
-        onChange={setPicking}
-      />
-      <SaveBar testID="book-cards-save" saving={save.isPending} onPress={submit}>
-        <Button
-          testID="book-card-add"
-          variant="secondary"
-          icon={<Plus size={16} color={colors.ink} />}
-          disabled={cards.length >= MAX_CARDS}
-          onPress={() => {
-            const card = { key: newKey(), ...newCardDraft(picking) };
-            setCards((now) => [...now, card]);
-            setPicking("");
-          }}
+      <SentFields sending={submitting} className="">
+        <form.AppField name="cards" mode="array">
+          {(list) =>
+            cards.map((card, index) => (
+              <View key={card.key} testID="book-card" className="border-b-4 border-bg">
+                <View className="flex-row items-center px-4 pt-3">
+                  <Text className="min-w-0 flex-1 font-black text-ink">
+                    {card.promptId ? promptText(card.promptId) : t("cards.free")}
+                  </Text>
+                  <IconButton
+                    testID={`book-card-up-${index}`}
+                    icon={<ArrowUp size={18} color={colors.ink} />}
+                    label={t("cards.up")}
+                    disabled={index === 0}
+                    onPress={() => list.moveValue(index, index - 1)}
+                  />
+                  <IconButton
+                    testID={`book-card-down-${index}`}
+                    icon={<ArrowDown size={18} color={colors.ink} />}
+                    label={t("cards.down")}
+                    disabled={index === cards.length - 1}
+                    onPress={() => list.moveValue(index, index + 1)}
+                  />
+                  <IconButton
+                    testID={`book-card-delete-${index}`}
+                    icon={<Trash2 size={18} color={colors.ink} />}
+                    label={t("cards.delete")}
+                    onPress={() => list.removeValue(index)}
+                  />
+                </View>
+                <View className="gap-3 px-4 pt-2 pb-1">
+                  {!card.promptId && (
+                    <form.AppField
+                      name={`cards[${index}].question`}
+                      validators={{ onChange: cardQuestionRule }}
+                    >
+                      {(field) => (
+                        <field.TextField
+                          namespace={NS}
+                          testID={`book-card-question-${index}`}
+                          label={t("cards.question")}
+                          maxLength={CARD_QUESTION_MAX}
+                        />
+                      )}
+                    </form.AppField>
+                  )}
+                  <form.AppField
+                    name={`cards[${index}].answer`}
+                    validators={{ onChange: cardAnswerRule }}
+                  >
+                    {(field) => (
+                      <field.TextField
+                        namespace={NS}
+                        testID={`book-card-answer-${index}`}
+                        label={t("cards.answer")}
+                        maxLength={CARD_ANSWER_MAX}
+                        multiline
+                      />
+                    )}
+                  </form.AppField>
+                </View>
+                <form.AppField name={`cards[${index}].audience`}>
+                  {(field) => (
+                    <field.Select<string>
+                      testID={`book-card-audience-${index}`}
+                      label={t("whoSees")}
+                      options={audiences}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name={`cards[${index}].hidden`}>
+                  {(field) => (
+                    <field.Control>
+                      {(hidden: boolean, change) => (
+                        <SwitchRow
+                          testID={`book-card-hidden-${index}`}
+                          label={t("cards.hidden")}
+                          value={hidden}
+                          onChange={change}
+                        />
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+              </View>
+            ))
+          }
+        </form.AppField>
+        <SelectField<string>
+          testID="book-card-pick"
+          label={t("cards.pick")}
+          value={picking}
+          options={[
+            { value: "", label: t("cards.freeOption") },
+            ...(prompts.data ?? [])
+              .filter((prompt) => !used.has(prompt.id))
+              .map((prompt) => ({ value: prompt.id, label: promptText(prompt.id) })),
+          ]}
+          onChange={setPicking}
+        />
+      </SentFields>
+      <form.AppForm>
+        <SaveBar
+          beside={
+            <Button
+              testID="book-card-add"
+              variant="secondary"
+              icon={<Plus size={16} color={colors.ink} />}
+              disabled={submitting || cards.length >= MAX_CARDS}
+              onPress={() => {
+                form.pushFieldValue("cards", { key: newKey(), ...newCardDraft(picking) });
+                setPicking("");
+              }}
+            >
+              {t("cards.add")}
+            </Button>
+          }
         >
-          {t("cards.add")}
-        </Button>
-      </SaveBar>
+          <form.SubmitButton testID="book-cards-save">{t("save")}</form.SubmitButton>
+        </SaveBar>
+      </form.AppForm>
     </Section>
   );
 }

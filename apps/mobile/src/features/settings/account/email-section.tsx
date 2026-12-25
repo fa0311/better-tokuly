@@ -1,28 +1,21 @@
 import { useMutation } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
 import { emailSpelling, ownAccount } from "@tokuly/core/hosts";
-import { emailRule } from "@tokuly/core/session/rules";
+import { currentPasswordRule, EMAIL_FIELD_OF_REASON, emailRule } from "@tokuly/core/session/rules";
 import { BadgeCheck, MailWarning } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { Section } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { FormError, TextField } from "#/components/text-field";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
-import { refusal, ruleProblem } from "#/lib/field-error";
+import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT } from "#/lib/theme";
-
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = {
-  INVALID_CREDENTIALS: "password",
-  EMAIL_INVALID: "email",
-  EMAIL_TAKEN: "email",
-  EMAIL_UNCHANGED: "email",
-  EMAIL_DOMAIN_BLOCKED: "email",
-} as const;
 
 /** The sign-in email: whether it is verified, sending the verification mail again, changing it. */
 export function EmailSection({ me }: { me: identity.Me }) {
@@ -38,7 +31,7 @@ export function EmailSection({ me }: { me: identity.Me }) {
     onSuccess: (sent) => {
       if (sent) toast.success(t("account.email.verificationSent", { email: ownAccount(me.email) }));
     },
-    onError: (error) => toast.error(refusal(error, {}).message),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
   const Icon = me.emailVerified ? BadgeCheck : MailWarning;
   return (
@@ -113,80 +106,74 @@ function ChangeEmailSheet({
   onRequested(email: string): void;
 }) {
   const { t } = useTranslation(["settings", "common"]);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<{ field?: string; message: string } | null>(null);
-  const change = useMutation({
-    mutationFn: async () => {
-      const newEmail = email.trim();
-      const sent = await asAccount((account) =>
-        account.api
-          .service(identity.AccountService)
-          .changeEmail({ newEmail, currentPassword: password }),
-      );
-      return sent ? emailSpelling(newEmail) : undefined;
+  const [refused, setRefused] = useState<string>();
+  const form = useAppForm({
+    defaultValues: { email: "", password: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const newEmail = value.email.trim();
+      setRefused(undefined);
+      try {
+        const sent = await asAccount((account) =>
+          account.api
+            .service(identity.AccountService)
+            .changeEmail({ newEmail, currentPassword: value.password }),
+        );
+        if (!sent) return;
+        toast.success(t("settings:account.email.changeSent"));
+        formApi.reset();
+        onRequested(emailSpelling(newEmail) ?? newEmail);
+      } catch (error) {
+        setRefused(refuseFields(formApi, error, EMAIL_FIELD_OF_REASON, "settings"));
+      }
     },
-    onSuccess: (requested) => {
-      if (!requested) return;
-      toast.success(t("settings:account.email.changeSent"));
-      setEmail("");
-      setPassword("");
-      setError(null);
-      onRequested(requested);
-    },
-    onError: (failure) => setError(refusal(failure, FIELD_OF_REASON)),
   });
-  const emailProblem = email === "" ? undefined : ruleProblem(emailRule, email.trim());
-  const ready = email.trim() !== "" && !emailProblem && (!hasPassword || password !== "");
-  const under = (field: string) => (error?.field === field ? error.message : undefined);
+  const { submitting } = useSubmitting(form);
   return (
     <Sheet visible={visible} onClose={onClose} testID="account-email-sheet">
-      <View className="gap-4 px-4 pt-2 pb-6">
+      <FormScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-6">
         <Text className="text-lg font-black text-ink">
           {t("settings:account.email.changeTitle")}
         </Text>
         <Text className="text-sm text-ink-soft">{t("settings:account.email.changeLead")}</Text>
-        <TextField
-          testID="account-new-email"
-          label={t("settings:account.email.newEmail")}
-          value={email}
-          onChangeText={setEmail}
-          error={emailProblem ?? under("email")}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="email"
-        />
+        <form.AppField name="email" validators={{ onChange: emailRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="settings"
+              testID="account-new-email"
+              label={t("settings:account.email.newEmail")}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+            />
+          )}
+        </form.AppField>
         {hasPassword && (
-          <TextField
-            testID="account-email-password"
-            label={t("settings:account.password.current")}
-            value={password}
-            onChangeText={setPassword}
-            error={under("password")}
-            secureTextEntry
-            autoCapitalize="none"
-            autoComplete="current-password"
-          />
+          <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="settings"
+                testID="account-email-password"
+                label={t("settings:account.password.current")}
+                secureTextEntry
+                autoCapitalize="none"
+                autoComplete="current-password"
+              />
+            )}
+          </form.AppField>
         )}
-        <FormError>{error?.field ? undefined : error?.message}</FormError>
+        <FormError>{refused}</FormError>
         <View className="flex-row justify-end gap-2">
-          <Button variant="ghost" onPress={onClose} disabled={change.isPending}>
+          <Button variant="ghost" onPress={onClose} disabled={submitting}>
             {t("common:actions.cancel")}
           </Button>
-          <Button
-            testID="account-email-submit"
-            loading={change.isPending}
-            disabled={!ready}
-            onPress={() => {
-              setError(null);
-              change.mutate();
-            }}
-          >
-            {t("settings:account.email.changeSubmit")}
-          </Button>
+          <form.AppForm>
+            <form.SubmitButton testID="account-email-submit">
+              {t("settings:account.email.changeSubmit")}
+            </form.SubmitButton>
+          </form.AppForm>
         </View>
-      </View>
+      </FormScrollView>
     </Sheet>
   );
 }

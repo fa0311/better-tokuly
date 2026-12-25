@@ -162,9 +162,13 @@ export function sheetPlace(window: number, fold: Fold | null) {
 /** The sheet's grip, over its content. */
 const GRIP = 48;
 
-/** How tall a sheet's content gets in the `height` left above the keyboard: under a fold, never over it. */
-export function sheetHeight(window: number, keyboard: number, fold: Fold | null) {
-  const most = (window - keyboard) * 0.85;
+/**
+ * How tall a sheet's content gets between the status bar (`top`) and the keyboard: under a fold,
+ * never over it. What a small window has not the height for would lie under the keyboard.
+ */
+export function sheetHeight(window: number, top: number, keyboard: number, fold: Fold | null) {
+  const left = window - keyboard;
+  const most = Math.min(left * 0.85, left - top - GRIP);
   if (fold?.runs !== "across" || keyboard > 0) return most;
   return Math.min(most, window - fold.end - GRIP);
 }

@@ -1,4 +1,4 @@
-import { totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
+import { SWITCH_CODE_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { useTranslation } from "#/lib/use-translation";
@@ -20,7 +20,7 @@ export function SwitchCodeForm({
       try {
         await onCode(value.code);
       } catch (error) {
-        showRefusal(formApi, error, { INVALID_TOTP: "code" }, "accounts");
+        showRefusal(formApi, error, SWITCH_CODE_FIELD_OF_REASON, "accounts");
       }
     },
   });

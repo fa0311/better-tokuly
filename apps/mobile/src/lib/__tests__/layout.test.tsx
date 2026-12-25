@@ -84,10 +84,12 @@ it("puts a sheet's content beside an upright fold and under a lying one", () => 
   expect(sheetPlace(841, null)).toEqual({ sheet: 640, left: 0, width: 640 });
   const place = sheetPlace(673, book);
   expect(place).toEqual({ sheet: 640, left: 319.5, width: 320.5 });
-  expect(sheetHeight(914, 0, null)).toBeCloseTo(776.9);
-  expect(sheetHeight(673, 0, tabletop)).toBeLessThanOrEqual(337);
+  expect(sheetHeight(914, 36, 0, null)).toBeCloseTo(776.9);
+  expect(sheetHeight(673, 36, 0, tabletop)).toBeLessThanOrEqual(337);
   // The keyboard takes the lower half: what is left is over the fold anyway.
-  expect(sheetHeight(673, 300, tabletop)).toBeCloseTo(317.05);
+  expect(sheetHeight(914, 36, 300, tabletop)).toBeCloseTo(521.9);
+  // A small window: the grip and the status bar leave less than that above the keyboard.
+  expect(sheetHeight(640, 36, 281, null)).toBe(275);
 });
 
 it("gives a video 16:9, half of a short window at most, and all there is above a lying fold", () => {

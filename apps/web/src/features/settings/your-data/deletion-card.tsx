@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { type identity, toDate } from "@tokuly/api";
-import { currentPasswordRule } from "@tokuly/core/session/rules";
+import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
 import { CalendarClock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -104,12 +104,7 @@ export function DeletionDialog({ me, onClose }: { me: identity.Me; onClose(): vo
         toast.success(t("settings:data.deletion.requested"));
         onClose();
       } catch (error) {
-        const text = refuseFields(
-          formApi,
-          error,
-          { INVALID_CREDENTIALS: "password" } as const,
-          "settings",
-        );
+        const text = refuseFields(formApi, error, DELETION_FIELD_OF_REASON, "settings");
         if (text) toast.error(text);
       }
     },

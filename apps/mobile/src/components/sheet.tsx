@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { confirm } from "#/components/confirm";
 import { useKeyboardHeight } from "#/components/keyboard";
 import { NativeSheet } from "#/components/native-sheet";
@@ -145,6 +146,7 @@ const SheetBody = forwardRef<SheetRef, SheetProps & { inFront: boolean; onClosed
     const theme = useTheme();
     const { height } = useWindowDimensions();
     const { fold } = useLayout();
+    const top = useContext(SafeAreaInsetsContext)?.top ?? 0;
     const keyboard = useKeyboardHeight();
     const [typed] = useState<TypedTexts>(() => new Map());
     /** Closed over words not sent: the question is on screen instead. */
@@ -215,7 +217,7 @@ const SheetBody = forwardRef<SheetRef, SheetProps & { inFront: boolean; onClosed
         <View
           testID={testID}
           className="bg-surface px-2 pb-3"
-          style={[theme.variables, { maxHeight: sheetHeight(height, keyboard, fold) }]}
+          style={[theme.variables, { maxHeight: sheetHeight(height, top, keyboard, fold) }]}
         >
           <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
           <WindowToaster shown={shown} />

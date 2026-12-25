@@ -114,7 +114,9 @@ describe("account settings", () => {
     expect(screen.queryByTestId("account-email-resend")).toBeNull();
     await fireEvent.press(screen.getByTestId("account-email-change"));
     await fireEvent.changeText(screen.getByTestId("account-new-email"), "not an address");
-    expect(screen.getByTestId("account-email-submit")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("account-email-submit"));
+    expect(await screen.findByText(reasonText("EMAIL_INVALID") ?? "")).toBeOnTheScreen();
+    expect(main.calls).toEqual([]);
     await fireEvent.changeText(screen.getByTestId("account-new-email"), " New@Example.com ");
     await fireEvent.changeText(screen.getByTestId("account-email-password"), "secret-pass");
     await fireEvent.press(screen.getByTestId("account-email-submit"));

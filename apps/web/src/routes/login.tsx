@@ -3,7 +3,7 @@ import { useStore } from "@tanstack/react-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { appealTokenOf } from "@tokuly/core/decisions";
 import { withChallenge } from "@tokuly/core/session/challenge";
-import { totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
+import { SIGN_IN_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
@@ -40,9 +40,6 @@ const SuspendedAccount = onDemand(
   "notice",
   "spinner",
 );
-
-/** A refusal of the second step: a wrong code is the code field's; a wrong password is the form's. */
-const FIELD_OF_REASON = { INVALID_TOTP: "totpCode" } as const;
 
 function Login() {
   const { t } = useTranslation("auth");
@@ -84,7 +81,7 @@ function Login() {
       } catch (refusal) {
         const token = appealTokenOf(refusal);
         if (token) return setAppealToken(token);
-        setError(refuseFields(formApi, refusal, FIELD_OF_REASON));
+        setError(refuseFields(formApi, refusal, SIGN_IN_FIELD_OF_REASON));
       }
     },
   });
