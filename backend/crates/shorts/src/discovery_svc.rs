@@ -9,7 +9,7 @@ use tokuly_video::channels;
 use crate::{
     Shorts,
     access::{self, Viewer},
-    counts::{self, Behind},
+    counts::{Apart, Behind},
     hashtags, hydrate,
     shorts::{ShortRow, short_columns},
     snapshot, sounds, text,
@@ -266,7 +266,9 @@ impl ShortDiscoveryService for Shorts {
             let sound = sounds::find_named(self, &viewer, request.sound_id).await?;
             let channel_ids: Vec<Uuid> = sound.channel_id_for(&viewer).into_iter().collect();
             let channel_cards = channels::summaries(core, &channel_ids).await?;
-            let otherwise = counts::otherwise(core, &viewer, Behind::Sound, &[sound.id])
+            let otherwise = Apart::load(core, &viewer)
+                .await?
+                .otherwise(core, Behind::Sound, &[sound.id])
                 .await?
                 .get(&sound.id)
                 .copied()
@@ -309,18 +311,15 @@ impl ShortDiscoveryService for Shorts {
             self.limit_suggestions(&ctx).await?;
             let viewer = self.viewer(&ctx).await?;
             let found = sounds::suggest(self, &viewer, request.query, bounded(request.limit, 10, 20)).await?;
-            let mut channel_ids: Vec<Uuid> = found.iter().filter_map(|sound| sound.channel_id_for(&viewer)).collect();
+            let mut channel_ids: Vec<Uuid> =
+                found.iter().filter_map(|(sound, _)| sound.channel_id_for(&viewer)).collect();
             channel_ids.sort_unstable();
             channel_ids.dedup();
             let channel_cards = channels::summaries(core, &channel_ids).await?;
-            let sound_ids: Vec<Uuid> = found.iter().map(|sound| sound.id).collect();
-            let otherwise = counts::otherwise(core, &viewer, Behind::Sound, &sound_ids).await?;
             ok(SuggestSoundsResponse {
                 sounds: found
                     .iter()
-                    .map(|sound| {
-                        sound.to_proto(&viewer, &channel_cards, otherwise.get(&sound.id).copied().unwrap_or(0))
-                    })
+                    .map(|(sound, otherwise)| sound.to_proto(&viewer, &channel_cards, *otherwise))
                     .collect(),
                 ..Default::default()
             })

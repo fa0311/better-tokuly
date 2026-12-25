@@ -157,6 +157,7 @@ async fn trends_resist_fresh_accounts_and_split_by_language() {
         ctx.post(person, &format!("今日は #{stem}ja の話")).await;
         ctx.post(person, &format!("talking about #{stem}en today")).await;
     }
+    let _ranking = trends_lock().await;
     ctx.notes.refresh_trends().await.unwrap();
     let ranking = |language: &str| {
         let ctx = &ctx;

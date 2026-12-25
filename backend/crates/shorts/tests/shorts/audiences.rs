@@ -312,12 +312,10 @@ async fn a_hashtags_number_leaves_a_just_locked_or_suspended_account_out() {
 
     // The worker has heard of nothing yet.
     ctx.set_locked(&author, true).await;
-    assert_eq!(hashtag(&ctx, Some(&stranger), &shared).await, serde_json::json!(["1", "1"]), "number and page agree");
-    for viewer in [Some(&stranger), None] {
+    // A hashtag's page is the same for everybody, so the short leaves it for who may see it as well.
+    for viewer in [Some(&stranger), Some(&follower), Some(&author), None] {
+        assert_eq!(hashtag(&ctx, viewer, &shared).await, serde_json::json!(["1", "1"]), "number and page agree");
         assert_eq!(numbers(viewer).await, ["1", "HASHTAG_NOT_FOUND"], "locked");
-    }
-    for viewer in [&follower, &author] {
-        assert_eq!(numbers(Some(viewer)).await, ["2", "1"], "who sees the short");
     }
     ctx.set_locked(&author, false).await;
     assert_eq!(numbers(Some(&stranger)).await, ["2", "1"], "unlocked");
@@ -327,4 +325,80 @@ async fn a_hashtags_number_leaves_a_just_locked_or_suspended_account_out() {
         .await
         .unwrap();
     assert_eq!(numbers(None).await, ["1", "HASHTAG_NOT_FOUND"], "suspended");
+}
+
+/// The uses of a sound, the remixes of a short and the sounds offered, against the lists behind them.
+#[tokio::test]
+async fn uses_and_remixes_leave_a_just_locked_or_suspended_account_out() {
+    let ctx = start().await;
+    let (maker, author, other) =
+        (ctx.app.user("maker").await, ctx.app.user("author").await, ctx.app.user("other").await);
+    let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+    ctx.follow(&follower, &author).await;
+    let (m, a, o) = (ctx.channel(&maker, "m").await, ctx.channel(&author, "a").await, ctx.channel(&other, "o").await);
+    let original = ctx.short(&maker, &m, "original").await;
+    let sound_id = original.sound.as_option().unwrap().id.clone();
+    let using = |request: &mut CreateShortRequest| {
+        let sound = SoundInput { sound: Some(sound_input::Sound::SoundId(sound_id.clone())), ..Default::default() };
+        request.sound = buffa::MessageField::some(sound);
+        request.remix = buffa::MessageField::some(RemixInput {
+            short_id: original.id.clone(),
+            kind: RemixKind::REMIX_KIND_REMIX.into(),
+            ..Default::default()
+        });
+    };
+    let track = unique("track");
+    let named = |request: &mut CreateShortRequest| {
+        let track = ExternalTrack { title: track.clone(), artist: "someone".into(), ..Default::default() };
+        let sound = SoundInput { sound: Some(sound_input::Sound::External(Box::new(track))), ..Default::default() };
+        request.sound = buffa::MessageField::some(sound);
+    };
+    ctx.short_with(&author, &a, "theirs", using).await;
+    ctx.short_with(&other, &o, "kept", using).await;
+    ctx.short_with(&author, &a, "the only one", named).await;
+    // The uses of the sound (the original is one), the remixes, and how often the track is said to be used when offered.
+    let numbers = async |viewer: Option<&TestUser>, lists: bool| {
+        let request = GetSoundRequest { sound_id: sound_id.clone(), ..Default::default() };
+        let sound: GetSoundResponse = ctx.call(DISCOVERY, "GetSound", viewer, &request).await.unwrap();
+        let uses = sound.sound.as_option().unwrap().use_count;
+        let request = ListSoundShortsRequest { sound_id: sound_id.clone(), ..Default::default() };
+        let listed: ListSoundShortsResponse = ctx.call(DISCOVERY, "ListSoundShorts", viewer, &request).await.unwrap();
+        assert!(!lists || uses as usize == listed.shorts.len(), "uses");
+        let short = ctx.get(viewer, &original.id).await.unwrap();
+        assert_eq!(short.sound.as_option().unwrap().use_count, uses, "the sound on a short");
+        let request = ListRemixesRequest { short_id: original.id.clone(), ..Default::default() };
+        let listed: ListRemixesResponse = ctx.call(SHORTS, "ListRemixes", viewer, &request).await.unwrap();
+        assert!(!lists || short.remix_count as usize == listed.shorts.len(), "remixes");
+        [uses, short.remix_count]
+    };
+    let offered = async |viewer: &TestUser| {
+        let request = SuggestSoundsRequest { query: track.clone(), ..Default::default() };
+        let found: SuggestSoundsResponse = ctx.call(DISCOVERY, "SuggestSounds", Some(viewer), &request).await.unwrap();
+        found.sounds.iter().map(|sound| sound.use_count).collect::<Vec<_>>()
+    };
+    let everybody = [Some(&stranger), Some(&follower), Some(&author), None];
+    let agree = async |when: &str, expected: [i64; 2], tracks: &[i64]| {
+        for viewer in everybody {
+            assert_eq!(numbers(viewer, true).await, expected, "{when}");
+        }
+        assert_eq!(offered(&stranger).await, tracks, "{when}: offered");
+    };
+    agree("open", [3, 2], &[1]).await;
+    ctx.set_locked(&author, true).await;
+    agree("locked, before the event", [2, 1], &[]).await;
+    ctx.deliver_lock_change(&author).await;
+    agree("locked, after it", [2, 1], &[]).await;
+    ctx.set_locked(&author, false).await;
+    ctx.deliver_lock_change(&author).await;
+    agree("unlocked", [3, 2], &[1]).await;
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
+        .bind(author.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    // The lists follow with the event.
+    for viewer in [Some(&stranger), None] {
+        assert_eq!(numbers(viewer, false).await, [2, 1], "suspended");
+    }
+    assert!(offered(&stranger).await.is_empty(), "suspended: offered");
 }

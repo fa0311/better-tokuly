@@ -596,3 +596,25 @@ async fn a_profile_lists_a_persons_shorts_as_the_viewer_may_see_them() {
         assert_eq!(list(None, nobody, 0, String::new()).await.unwrap_err().reason, "USER_NOT_FOUND");
     }
 }
+
+/// A ranking made before the pass over a locked account's shorts counts none of them.
+#[tokio::test]
+async fn a_just_locked_account_trends_nothing() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let (a, b) = (ctx.channel(&alice, "a").await, ctx.channel(&bob, "b").await);
+    let tag = unique("流行");
+    let one = ctx.short(&alice, &a, &format!("#{tag}")).await;
+    let two = ctx.short(&bob, &b, &format!("#{tag}")).await;
+    engagement(&ctx, &one.id, 30).await;
+    engagement(&ctx, &two.id, 20).await;
+    let trends = async || {
+        ctx.shorts.run_ranking().await.unwrap();
+        trending(&ctx).await.iter().any(|hashtag| hashtag.tag == tag)
+    };
+    assert!(trends().await);
+    ctx.set_locked(&alice, true).await;
+    assert!(!trends().await, "one channel is left");
+    ctx.set_locked(&alice, false).await;
+    assert!(trends().await, "unlocked");
+}

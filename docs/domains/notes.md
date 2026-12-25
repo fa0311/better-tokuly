@@ -59,7 +59,9 @@ Listed notes:
   Transactions lock notes first, then these counts, then hashtags.
 - The number of a hashtag, on its page, in completion and in search, is of the listed notes that are there for the
   reader: without those of who is in a block with them or was locked or suspended a moment ago, and without those for
-  adults only where they may not see them.
+  adults only where they may not see them. The number of recent notes beside a trending hashtag leaves the same people
+  out (`hashtag_trend_authors` has whose notes were counted), and so does the number of notes in a clip. The order of
+  the ranking is one for everybody: each run leaves out who was locked or suspended a moment ago.
 - Other servers get listed notes only (`tokuly_notes::listed`, through a server bridge to the federation domain,
   as an anonymous viewer sees them); federation follows the events below to withdraw what stops being listed
   ([federation-security.md](federation-security.md)).
@@ -238,7 +240,7 @@ The event consumer and:
   depends on this pass;
 - timer `notes.author_standing` — lists or unlists the notes of accounts whose lock or suspension, or its end, was missed
   or only partly applied, hourly;
-- timer `notes.trends` — recomputes `hashtag_trends` and `note_trends`, one at a time (advisory lock);
+- timer `notes.trends` — recomputes `hashtag_trends` (with `hashtag_trend_authors`) and `note_trends`, one at a time (advisory lock);
 - timer `notes.due` — closes ended polls and tells voters once; publishes each due draft as its author exactly once,
   keeping the reason on the draft when posting fails;
 - timer `notes.remote_retention`, hourly — purges posts from other servers past their retention.

@@ -2,8 +2,8 @@
 //!
 //! A clip shows each reader only the notes they may see, and counts only
 //! those: its notes go through [`crate::visibility::sees_note`] like every
-//! other list, so a clip never tells a stranger that a followers-only note
-//! is in it. A clip itself exists for its owner, and for everyone else while
+//! other list, and those of an account locked a moment ago are left out, so a
+//! clip never tells a stranger that a followers-only note is in it. A clip itself exists for its owner, and for everyone else while
 //! it is public and its owner is an account in good standing that no block
 //! hides from them.
 //!
@@ -22,6 +22,7 @@ use tokuly_proto::{
     common::PageInfo,
     notes::{Clip, Note, NoteCounters},
 };
+use tokuly_social::sight;
 
 use crate::{
     Notes,
@@ -44,12 +45,13 @@ const CHANGES_PER_MINUTE: u32 = 60;
 const ITEM_CHANGES_PER_MINUTE: u32 = 120;
 
 /// The columns of a clip as `viewer` gets it (alias `c`): `note_count`
-/// counts the notes in it the viewer may see.
-fn clip_columns() -> String {
+/// counts the notes in it the viewer may see. `gone`: the parameter with whose
+/// listed notes are not there for them ([`sight::maybe_miscounted`]).
+fn clip_columns(gone: &str) -> String {
     format!(
         "c.id, c.owner_id, c.name, c.description, c.public, c.created_at, c.updated_at,
          (SELECT count(*)::int FROM note_clip_items ci JOIN notes n ON n.id = ci.note_id
-          WHERE ci.clip_id = c.id AND {}) AS note_count",
+          WHERE ci.clip_id = c.id AND NOT (n.listed AND n.author_id = ANY({gone})) AND {}) AS note_count",
         sees_note("n")
     )
 }
@@ -187,8 +189,9 @@ impl Notes {
 
     /// The clip as the viewer may see it, or `CLIP_NOT_FOUND`.
     pub(crate) async fn clip_for(&self, viewer: &Viewer, clip_id: Uuid) -> AppResult<ClipRow> {
-        let sql = format!("SELECT {} FROM note_clips c WHERE c.id = $7 AND {}", clip_columns(), shown("c"));
-        let row: Option<ClipRow> = viewer.query_as(sql).bind(clip_id).fetch_optional(&self.core.db).await?;
+        let gone = sight::maybe_miscounted(&self.core, viewer.id).await?;
+        let sql = format!("SELECT {} FROM note_clips c WHERE c.id = $7 AND {}", clip_columns("$8"), shown("c"));
+        let row: Option<ClipRow> = viewer.query_as(sql).bind(clip_id).bind(gone).fetch_optional(&self.core.db).await?;
         row.or_not_found("CLIP_NOT_FOUND", "clip not found")
     }
 
@@ -371,11 +374,12 @@ impl Notes {
     ) -> AppResult<(Vec<Clip>, PageInfo)> {
         self.require_user(viewer, owner).await?;
         let cursor: Option<ClipCursor> = page.decode()?;
+        let gone = sight::maybe_miscounted(&self.core, viewer.id).await?;
         let sql = format!(
             "SELECT {} FROM note_clips c
              WHERE c.owner_id = $7 AND {} AND ($8::timestamptz IS NULL OR (c.updated_at, c.id) < ($8, $9))
              ORDER BY c.updated_at DESC, c.id DESC LIMIT $10",
-            clip_columns(),
+            clip_columns("$11"),
             shown("c"),
         );
         let mut rows: Vec<ClipRow> = viewer
@@ -384,6 +388,7 @@ impl Notes {
             .bind(cursor.map(|(at, _)| at))
             .bind(cursor.map(|(_, id)| id))
             .bind(page.fetch())
+            .bind(gone)
             .fetch_all(&self.core.db)
             .await?;
         let info = page.finish(&mut rows, |row| (row.updated_at, row.id));
@@ -436,11 +441,12 @@ impl Notes {
     ) -> AppResult<(Vec<Clip>, PageInfo)> {
         let note = self.require_note(viewer, note_id).await?;
         let cursor: Option<ClipCursor> = page.decode()?;
+        let gone = sight::maybe_miscounted(&self.core, viewer.id).await?;
         let sql = format!(
             "SELECT {} FROM note_clips c JOIN note_clip_items held ON held.clip_id = c.id AND held.note_id = $7
              WHERE {} AND ($8::timestamptz IS NULL OR (c.updated_at, c.id) < ($8, $9))
              ORDER BY c.updated_at DESC, c.id DESC LIMIT $10",
-            clip_columns(),
+            clip_columns("$11"),
             shown("c"),
         );
         let mut rows: Vec<ClipRow> = viewer
@@ -449,6 +455,7 @@ impl Notes {
             .bind(cursor.map(|(at, _)| at))
             .bind(cursor.map(|(_, id)| id))
             .bind(page.fetch())
+            .bind(gone)
             .fetch_all(&self.core.db)
             .await?;
         let info = page.finish(&mut rows, |row| (row.updated_at, row.id));
@@ -507,7 +514,7 @@ mod tests {
 
     #[test]
     fn clip_conditions_use_the_viewer_parameters() {
-        for sql in [shown("c"), clip_columns()] {
+        for sql in [shown("c"), clip_columns("$8")] {
             assert!(!sql.contains("$7"), "{sql}");
             assert_eq!(sql.matches('(').count(), sql.matches(')').count(), "{sql}");
         }

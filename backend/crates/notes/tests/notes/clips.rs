@@ -366,6 +366,38 @@ async fn readers_see_only_the_clipped_notes_they_may_see_and_only_counted_as_suc
     assert_eq!(ctx.clip_reason("ListClips", Some(&stranger), &list_of(&owner, None)).await, "USER_NOT_FOUND");
 }
 
+/// Between a lock and its event the notes still look listed. A clip leaves them out, and so does its number.
+#[tokio::test]
+async fn a_lock_not_heard_of_yet_leaves_a_clips_number_at_once() {
+    let ctx = start().await;
+    let (owner, author, other) = (ctx.member("owner").await, ctx.member("author").await, ctx.member("other").await);
+    let (follower, stranger) = (ctx.member("follower").await, ctx.member("stranger").await);
+    ctx.follow(&follower, &author).await;
+    let (theirs, kept) = (ctx.post(&author, "theirs").await, ctx.post(&other, "kept").await);
+    let clip = ctx.create_clip(&owner, "shared", true).await;
+    for note in [&theirs, &kept] {
+        ctx.add(&owner, &clip, note).await.unwrap();
+    }
+    let told = async || {
+        let mut told = Vec::new();
+        for viewer in [Some(&author), Some(&follower), Some(&owner), Some(&stranger), None] {
+            let count = ctx.get_clip(viewer, &clip).await.unwrap().note_count;
+            assert_eq!(count as usize, ctx.clip_notes(viewer, &clip).await.len(), "the number is of the list");
+            let of_owner: ListClipsResponse = ctx.clip("ListClips", viewer, &list_of(&owner, None)).await.unwrap();
+            let request = ListNoteClipsRequest { note_id: kept.id.clone(), ..Default::default() };
+            let of_note: ListNoteClipsResponse = ctx.clip("ListNoteClips", viewer, &request).await.unwrap();
+            assert_eq!([of_owner.clips[0].note_count, of_note.clips[0].note_count], [count, count], "in every list");
+            told.push(count);
+        }
+        told
+    };
+    assert_eq!(told().await, [2, 2, 2, 2, 2]);
+    ctx.set_locked(&author, true).await;
+    assert_eq!(told().await, [2, 2, 1, 1, 1], "before the event");
+    ctx.deliver_lock_change(&author).await;
+    assert_eq!(told().await, [2, 2, 1, 1, 1], "after it");
+}
+
 #[tokio::test]
 async fn a_note_lists_the_public_clips_holding_it_and_the_readers_own() {
     let ctx = start().await;
