@@ -8,15 +8,23 @@ import { StoryViewer } from "./viewer";
 import { openStoryViewer, useStoryViewer } from "./viewer-store";
 
 let confirm: () => Promise<void> = async () => {};
+let linkRead = true;
+const viewed = vi.hoisted(() => vi.fn(async () => ({})));
 
 vi.mock("#/features/emoji", () => ({ recordEmojiUse: vi.fn() }));
 vi.mock("#/features/emoji/quick", () => ({ useQuickEmoji: () => [] }));
 vi.mock("#/features/engagement", () => ({
   EmojiPicker: () => null,
+  LinkCard: ({ url, onLeave }: { url: string; onLeave(): void }) => (
+    <button type="button" onClick={onLeave}>
+      {url}
+    </button>
+  ),
   ReportDialog: () => null,
   useBurst: () => ({ fire: vi.fn(), burst: null }),
   useShareEntries: () => ({ actions: [], sheets: null, isOpen: false }),
   useShowOnMap: () => [],
+  useLinkTarget: () => ({ isPending: !linkRead }),
 }));
 vi.mock("#/features/map/data", () => ({ useFriendsById: () => ({}) }));
 vi.mock("#/features/notes", () => ({ isVideo: () => false, useAttachedVideo: vi.fn() }));
@@ -48,7 +56,7 @@ vi.mock("./viewers", () => ({ ViewersDialog: () => null }));
 vi.mock("./api", () => ({
   patchStory: vi.fn(),
   removeStory: vi.fn(),
-  storyClient: () => ({ deleteStory: async () => ({}), markStoryViewed: async () => ({}) }),
+  storyClient: () => ({ deleteStory: async () => ({}), markStoryViewed: viewed }),
   storyKeys: { viewers: () => ["viewers"] },
 }));
 vi.mock("#/lib/use-translation", () => ({
@@ -61,7 +69,9 @@ window.matchMedia = vi.fn(() => ({ matches: true })) as never;
 it("closes when the last story it shows is deleted from it", async () => {
   const reel = {
     user: create(common.UserSummarySchema, { id: "me" }),
-    stories: [create(notes.StorySchema, { id: "s", items: [{ media: {} }] })],
+    stories: [
+      create(notes.StorySchema, { id: "s", items: [{ content: { case: "media", value: {} } }] }),
+    ],
   };
   openStoryViewer([reel]);
   const failed = vi.fn();
@@ -76,5 +86,40 @@ it("closes when the last story it shows is deleted from it", async () => {
   expect(failed).not.toHaveBeenCalled();
   await act(async () => confirm());
   expect(failed.mock.calls.map(([error]) => String(error))).toEqual([]);
+  expect(useStoryViewer.getState().reels).toBeNull();
+});
+
+it("shows a thing as its card, counts it once the card is read, and closes as it is opened", async () => {
+  const url = "https://tokuly.test/notes/1";
+  const reel = {
+    user: create(common.UserSummarySchema, { id: "friend" }),
+    stories: [
+      create(notes.StorySchema, {
+        id: "t",
+        items: [{ content: { case: "thingUrl", value: url }, caption: "みて！" }],
+      }),
+    ],
+  };
+  openStoryViewer([reel]);
+  const page = document.createElement("div");
+  const root = createRoot(page);
+  const draw = (reels: (typeof reel)[]) =>
+    act(async () =>
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <StoryViewer reels={reels} startReel={0} />
+        </QueryClientProvider>,
+      ),
+    );
+  viewed.mockClear();
+  linkRead = false;
+  await draw([reel]);
+  expect(viewed).not.toHaveBeenCalled();
+  linkRead = true;
+  await draw([reel]);
+  expect(viewed).toHaveBeenCalledWith({ storyId: "t" });
+  const card = page.querySelector<HTMLButtonElement>("[data-testid=story-thing] button");
+  expect(card?.textContent).toBe(url);
+  await act(async () => card?.click());
   expect(useStoryViewer.getState().reels).toBeNull();
 });

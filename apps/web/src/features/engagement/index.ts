@@ -77,6 +77,7 @@ export {
 } from "./content-actions";
 export { EmojiPicker, type EmojiPickerProps } from "./emoji-picker";
 export type { LinkCardProps } from "./link-card";
+export { useLinkTarget } from "./link-target";
 export { useSubjectLive, useSubjectTopic } from "./live";
 export { useOpenPath } from "./open-path";
 export {

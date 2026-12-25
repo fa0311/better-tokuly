@@ -5,7 +5,7 @@ use tokuly_media::assets::preview_url;
 use tokuly_proto::{
     common::{Image, LatLng},
     media::{Attachment, LinkPreview},
-    notes::{Mention, NoteCounters, PlaceTag, StoryItem},
+    notes::{Mention, NoteCounters, PlaceTag, StoryItem, story_item::Content},
 };
 
 use crate::visibility;
@@ -283,6 +283,14 @@ pub fn attachment_image(attachment: &Attachment) -> Option<Image> {
         .or_else(|| attachment.video.as_option().and_then(|video| video.poster.as_option().cloned()))
 }
 
+/// The photo or video of a story's item; `None` for a thing.
+pub fn item_media(item: &StoryItem) -> Option<&Attachment> {
+    match &item.content {
+        Some(Content::Media(media)) => Some(media),
+        _ => None,
+    }
+}
+
 /// Every column of `stories`, for queries that alias the table as `s`.
 pub const STORY_COLUMNS: &str = "s.id, s.owner_id, s.title, s.items, s.asset_ids, s.audience, s.adults_only, s.view_count, s.reaction_count, \
      s.expires_at, s.archived_at, s.created_at";
@@ -316,9 +324,25 @@ impl StoryRow {
         self.audience == visibility::AUDIENCE_CLOSE_FRIENDS
     }
 
-    /// The first photo of the story, or the poster of its first video.
+    /// The first photo of the story, or the poster of its first video. `None`
+    /// for a story of things only: what a thing looks like is for each viewer
+    /// to ask, so it is no part of the story.
     pub fn cover(&self) -> Option<Image> {
-        self.items().iter().find_map(|item| item.media.as_option().and_then(attachment_image))
+        self.items().iter().find_map(|item| item_media(item).and_then(attachment_image))
+    }
+
+    /// The story in words, for the moderators of a report: its title, and of
+    /// each item the caption and the address of the thing.
+    pub fn in_words(&self) -> String {
+        let mut lines = vec![if self.title.is_empty() { self.title_or_default() } else { self.title.clone() }];
+        for item in self.items() {
+            let thing = match item.content {
+                Some(Content::ThingUrl(url)) => url,
+                _ => String::new(),
+            };
+            lines.extend([item.caption, thing].into_iter().filter(|line| !line.is_empty()));
+        }
+        lines.join("\n")
     }
 
     pub fn title_or_default(&self) -> String {

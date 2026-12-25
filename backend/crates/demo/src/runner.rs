@@ -34,6 +34,7 @@ use tokuly_proto::{
     notes::{
         CreateNoteRequest, CreateNoteResponse, CreateStoryRequest, CreateStoryResponse, LikeNoteRequest,
         LikeNoteResponse, PlaceTag, ReactToStoryRequest, ReactToStoryResponse, StoryItemInput,
+        story_item_input::Content,
     },
     shorts::{CreateShortRequest, CreateShortResponse},
     social::{
@@ -349,7 +350,7 @@ impl Stage {
                 };
                 let asset_id = media::upload(&self.api, &self.bots[bot].token, picture).await?;
                 let request = CreateStoryRequest {
-                    items: vec![StoryItemInput { asset_id, caption: caption.to_owned(), ..Default::default() }],
+                    items: vec![StoryItemInput { content: Some(Content::AssetId(asset_id)), caption: caption.to_owned(), ..Default::default() }],
                     idempotency_key: fresh_key(),
                     ..Default::default()
                 };

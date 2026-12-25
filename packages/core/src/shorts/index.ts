@@ -61,4 +61,5 @@ export {
   validateCreateSearch,
   validateShortSearch,
 } from "./search";
+export { SHORT_SHARE_TARGET } from "./share";
 export { type Stay, StayMeter } from "./stay";

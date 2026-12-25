@@ -26,6 +26,8 @@ export interface LinkCardProps {
   pending?: ReactNode;
   /** Opens the page (default: this app's router). */
   onOpen?(url: string): void;
+  /** Called as the card takes the person to another page: what stands over the page (a story) closes. */
+  onLeave?(): void;
   /** In a conversation: a plan's and an event's card has what can be done with it under it. */
   actions?: boolean;
   className?: string;
@@ -70,15 +72,19 @@ function Card({
   className,
   pending = <LinkCardPending className={className} />,
   onOpen,
+  onLeave,
 }: Omit<LinkCardProps, "actions">) {
   const { t } = useTranslation("engagement");
   const openPath = useOpenPath();
+  const open = (page: string) => {
+    onLeave?.();
+    (onOpen ?? openPath)(page);
+  };
   const card = useLinkCard(url);
   useLinkCardLive(url, card);
   const [imageFailed, setImageFailed] = useState(false);
   if (!card) return pending;
-  if (card.status === "plain")
-    return <OwnPageCard url={url} className={className} onOpen={onOpen} />;
+  if (card.status === "plain") return <OwnPageCard url={url} className={className} onOpen={open} />;
 
   if (card.status === "unavailable") {
     return (
@@ -106,7 +112,7 @@ function Card({
     <div className={cn("relative w-80 max-w-full", className)}>
       <button
         type="button"
-        onClick={() => (onOpen ?? openPath)(url)}
+        onClick={() => open(url)}
         aria-label={t("link.open", { title: person ? kind : `${kind} ${title}` })}
         className={cn(FRAME, "pressable w-full border-line hover:border-ink-faint")}
         data-testid="link-card"
@@ -156,19 +162,22 @@ function Card({
         </span>
         <ChevronRight className="size-5 shrink-0 text-ink-faint" aria-hidden />
       </button>
-      <OnMapButton subject={card.subject} />
+      <OnMapButton subject={card.subject} onLeave={onLeave} />
     </div>
   );
 }
 
 /** A post on the map opens there too: under the arrow, where the card has nothing else. */
-function OnMapButton({ subject }: { subject: Subject }) {
+function OnMapButton({ subject, onLeave }: { subject: Subject; onLeave?(): void }) {
   const [entry] = useShowOnMap(subject);
   if (!entry) return null;
   return (
     <button
       type="button"
-      onClick={entry.onSelect}
+      onClick={() => {
+        onLeave?.();
+        entry.onSelect();
+      }}
       aria-label={entry.label}
       title={entry.label}
       className="pressable absolute right-0 bottom-0 grid size-11 place-items-center rounded-xl text-brand [&_svg]:size-5"

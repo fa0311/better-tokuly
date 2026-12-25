@@ -1,5 +1,10 @@
-//! Stories (記憶): a title plus 1–10 photos or videos that the owner's
+//! Stories (記憶): a title plus 1–10 photos, videos or things that the owner's
 //! friends see for a day, and that stay in the owner's archive afterwards.
+//!
+//! Of a thing (a note, a video, a place) a story holds the address and
+//! nothing else. Everyone who watches reads its card for themselves
+//! (`EngagementService.ResolveLinks`), so a story shows nobody a thing they may
+//! not see, and what is deleted or hidden later is gone from it too.
 //!
 //! Who may see a story is decided by [`crate::visibility::sees_story`].
 //! Replies to a story are ordinary direct messages and never pass through
@@ -16,7 +21,9 @@ use tokuly_core::{
     adults_only,
     analytics::AnalyticsEvent,
     calendar::{end_of_day, start_of_day},
-    events, outbound,
+    events,
+    link_names::LinkName,
+    outbound,
     prelude::*,
 };
 use tokuly_media::assets;
@@ -25,7 +32,7 @@ use tokuly_proto::{
     media::{AssetKind, AssetPurpose},
     notes::{
         Story, StoryDay, StoryItem, StoryReaction, StoryReel, StoryRef, StoryViewCount, StoryViewer,
-        notes_event::Event as Push,
+        notes_event::Event as Push, story_item::Content,
     },
 };
 use tokuly_social::graph;
@@ -33,7 +40,7 @@ use tokuly_social::graph;
 use crate::{
     Notes, copy,
     events::{RemovalReason, STORY_CREATED, STORY_DELETED, StoryCreated, StoryDeleted},
-    model::{STORY_COLUMNS, StoryRow, story_holder, to_json},
+    model::{STORY_COLUMNS, StoryRow, item_media, story_holder, to_json},
     text,
     visibility::{AUDIENCE_CLOSE_FRIENDS, AUDIENCE_FRIENDS, Viewer, not_hidden, sees_story},
 };
@@ -55,14 +62,28 @@ const DEFAULT_TIME_ZONE: Tz = chrono_tz::Asia::Tokyo;
 #[derive(Debug, Clone, Default)]
 pub(crate) struct NewStory {
     pub title: String,
-    /// `(asset ID, caption)` in playing order.
-    pub items: Vec<(Uuid, String)>,
+    /// In playing order.
+    pub items: Vec<NewItem>,
     /// A stored audience value ([`AUDIENCE_FRIENDS`] or [`AUDIENCE_CLOSE_FRIENDS`]).
     pub audience: i32,
     pub audience_user_ids: Vec<Uuid>,
     pub adults_only: bool,
     /// Record where the owner is (`tokuly_core::wheres`).
     pub on_map: bool,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NewItem {
+    pub content: NewContent,
+    pub caption: String,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum NewContent {
+    /// An upload of the owner's.
+    Asset(Uuid),
+    /// The address of a thing of this instance.
+    Thing(String),
 }
 
 /// A deleted story and the people it was being shown to, for the realtime
@@ -188,7 +209,10 @@ impl Notes {
 
     /// The videos of the stories as they are now.
     async fn refresh_media(&self, stories: &mut [Story]) -> AppResult<()> {
-        let media = stories.iter_mut().flat_map(|story| &mut story.items).filter_map(|item| item.media.as_option_mut());
+        let media = stories.iter_mut().flat_map(|story| &mut story.items).filter_map(|item| match &mut item.content {
+            Some(Content::Media(media)) => Some(&mut **media),
+            _ => None,
+        });
         assets::refresh_attachments(&self.core, media).await
     }
 
@@ -217,30 +241,58 @@ impl Notes {
     }
 
     /// Validates a story's items and resolves their uploads.
-    async fn resolve_items(&self, owner: Uuid, items: &[(Uuid, String)]) -> AppResult<Vec<StoryItem>> {
+    async fn resolve_items(&self, owner: Uuid, items: &[NewItem]) -> AppResult<Vec<StoryItem>> {
+        self.require_things(owner, items).await?;
         let mut resolved = Vec::with_capacity(items.len());
-        for (asset_id, caption) in items {
-            let caption = text::clean(caption);
+        for item in items {
+            let caption = text::clean(&item.caption);
             ensure!(
                 text::fits(&caption, MAX_CAPTION_CHARS),
                 invalid,
                 "CAPTION_TOO_LONG",
                 "a caption has at most {MAX_CAPTION_CHARS} characters"
             );
-            let asset =
-                assets::require_playable(&self.core, *asset_id, owner, &[AssetPurpose::ASSET_PURPOSE_STORY]).await?;
-            ensure!(
-                matches!(
-                    asset.asset_kind(),
-                    AssetKind::ASSET_KIND_IMAGE | AssetKind::ASSET_KIND_ANIMATION | AssetKind::ASSET_KIND_VIDEO
-                ),
-                invalid,
-                "ATTACHMENT_UNSUPPORTED",
-                "stories are made of photos and videos"
-            );
-            resolved.push(StoryItem { media: asset.stored_attachment().into(), caption, ..Default::default() });
+            let content = match &item.content {
+                NewContent::Asset(asset_id) => self.story_media(owner, *asset_id).await?,
+                NewContent::Thing(url) => Content::ThingUrl(url.clone()),
+            };
+            resolved.push(StoryItem { content: Some(content), caption, ..Default::default() });
         }
         Ok(resolved)
+    }
+
+    async fn story_media(&self, owner: Uuid, asset_id: Uuid) -> AppResult<Content> {
+        let asset =
+            assets::require_playable(&self.core, asset_id, owner, &[AssetPurpose::ASSET_PURPOSE_STORY]).await?;
+        ensure!(
+            matches!(
+                asset.asset_kind(),
+                AssetKind::ASSET_KIND_IMAGE | AssetKind::ASSET_KIND_ANIMATION | AssetKind::ASSET_KIND_VIDEO
+            ),
+            invalid,
+            "ATTACHMENT_UNSUPPORTED",
+            "the uploads of a story are photos and videos"
+        );
+        Ok(Content::Media(Box::new(asset.stored_attachment())))
+    }
+
+    /// Every address among `items` is the page of a thing that `owner` may see.
+    /// What it is called is asked only to know that, and kept nowhere.
+    async fn require_things(&self, owner: Uuid, items: &[NewItem]) -> AppResult<()> {
+        let urls = items.iter().filter_map(|item| match &item.content {
+            NewContent::Thing(url) => Some(url.clone()),
+            NewContent::Asset(_) => None,
+        });
+        for name in self.core.link_names.of(Some(owner), urls.collect()).await? {
+            match name {
+                Some(LinkName::Thing { .. }) => {}
+                Some(LinkName::Unavailable) => {
+                    bail!(not_found, "STORY_THING_NOT_FOUND", "what the story should show is not there");
+                }
+                None => bail!(invalid, "STORY_LINK_UNSUPPORTED", "a story shows only things of this instance"),
+            }
+        }
+        Ok(())
     }
 
     /// [`Self::create_story`] made safe to retry (see `CreateStoryRequest.idempotency_key`).
@@ -289,7 +341,14 @@ impl Notes {
             "a story title has at most {MAX_TITLE_CHARS} characters"
         );
         let items = self.resolve_items(owner, &input.items).await?;
-        let mut asset_ids: Vec<Uuid> = input.items.iter().map(|(asset_id, _)| *asset_id).collect();
+        let mut asset_ids: Vec<Uuid> = input
+            .items
+            .iter()
+            .filter_map(|item| match item.content {
+                NewContent::Asset(asset_id) => Some(asset_id),
+                NewContent::Thing(_) => None,
+            })
+            .collect();
         asset_ids.sort();
         asset_ids.dedup();
 
@@ -382,7 +441,8 @@ impl Notes {
         core.analytics
             .track(AnalyticsEvent::new("story.post").user(Some(owner)).subject("story", story.id).props(
                 serde_json::json!({
-                    "items": story.items().len(),
+                    "items": items.len(),
+                    "things": items.len() - items.iter().filter(|item| item_media(item).is_some()).count(),
                     "close_friends": story.is_close_friends(),
                 }),
             ))

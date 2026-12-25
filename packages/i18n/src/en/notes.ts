@@ -114,6 +114,7 @@ export default {
       external: "Other apps",
       note: "Written in a note",
       community: "Posted to a community",
+      story: "Put in a story",
       other: "Other",
     },
   },

@@ -1,6 +1,7 @@
 import { create, notes } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { reelStart, storySegments } from "./segments";
+import { storyCover } from "./cache";
+import { itemMedia, itemThing, reelStart, storySegments } from "./segments";
 
 const story = (id: string, items: number, viewed = false) =>
   create(notes.StorySchema, {
@@ -27,5 +28,20 @@ describe("story segments", () => {
   it("starts at the beginning when everything was watched, or the story is gone", () => {
     expect(reelStart([story("a", 1, true), story("b", 1, true)])).toBe(0);
     expect(reelStart([story("a", 1)], "gone")).toBe(0);
+  });
+
+  it("knows a photo from a thing, and takes the cover from the photo", () => {
+    const image = { url: "https://media.test/a.webp" };
+    const mixed = create(notes.StorySchema, {
+      id: "m",
+      items: [
+        { content: { case: "thingUrl", value: "https://tokuly.test/notes/1" } },
+        { content: { case: "media", value: { image } } },
+      ],
+    });
+    expect(mixed.items.map(itemThing)).toEqual(["https://tokuly.test/notes/1", undefined]);
+    expect(itemMedia(mixed.items[1]!)?.image?.url).toBe(image.url);
+    expect(storyCover(mixed)?.url).toBe(image.url);
+    expect(storyCover({ ...mixed, items: mixed.items.slice(0, 1) })).toBeUndefined();
   });
 });
