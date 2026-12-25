@@ -14,6 +14,7 @@ use std::{sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+use sqlx::PgExecutor;
 use tokuly_core::{
     events::Event,
     jobs::{self, EnqueueOptions, JobKind, Kind},
@@ -45,6 +46,27 @@ pub(crate) struct AccountRow {
 }
 
 const ACCOUNT_COLUMNS: &str = "user_id, actor_id, enabled, private_key, public_key_pem, key_created_at";
+
+/// How many accounts elsewhere follow an account here (without those that
+/// moved), and how many it follows there. Stored: the triggers of
+/// `federation_followers` and `federation_following` keep it what their rows say.
+#[derive(Debug, Clone, Copy, Default, sqlx::FromRow)]
+pub(crate) struct FollowCounts {
+    pub followers: i64,
+    pub following: i64,
+    /// Asked, and not answered yet.
+    pub following_pending: i64,
+}
+
+pub(crate) async fn follow_counts<'e>(executor: impl PgExecutor<'e>, user_id: Uuid) -> AppResult<FollowCounts> {
+    let counts: Option<FollowCounts> = sqlx::query_as(
+        "SELECT followers, following, following_pending FROM federation_follow_counts WHERE user_id = $1",
+    )
+    .bind(user_id)
+    .fetch_optional(executor)
+    .await?;
+    Ok(counts.unwrap_or_default())
+}
 
 /// The public face of an account.
 #[derive(Debug, sqlx::FromRow)]
@@ -211,17 +233,7 @@ impl Federation {
             .await?;
         let enabled =
             account.is_some() && reason == FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_UNSPECIFIED;
-        let (followers, following): (i64, i64) = if enabled {
-            sqlx::query_as(
-                "SELECT (SELECT count(*) FROM federation_current_followers WHERE user_id = $1),
-                        (SELECT count(*) FROM federation_following WHERE user_id = $1)",
-            )
-            .bind(user_id)
-            .fetch_one(&self.core.db)
-            .await?
-        } else {
-            (0, 0)
-        };
+        let counts = if enabled { follow_counts(&self.core.db, user_id).await? } else { FollowCounts::default() };
         Ok(FederationSettings {
             enabled,
             unavailable_reason: reason.into(),
@@ -232,8 +244,8 @@ impl Federation {
                 .map(|account| self.urls.actor(account.actor_id))
                 .unwrap_or_default(),
             key_created_at: opt_ts(account.filter(|_| enabled).map(|account| account.key_created_at)),
-            remote_follower_count: followers.min(i32::MAX as i64) as i32,
-            remote_following_count: following.min(i32::MAX as i64) as i32,
+            remote_follower_count: counts.followers.min(i32::MAX as i64) as i32,
+            remote_following_count: (counts.following + counts.following_pending).min(i32::MAX as i64) as i32,
             ..Default::default()
         })
     }

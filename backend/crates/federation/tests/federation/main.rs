@@ -4,6 +4,7 @@ mod common;
 mod delivery;
 mod documents;
 mod egress;
+mod follow_counts;
 mod following;
 mod holding;
 mod inbox;

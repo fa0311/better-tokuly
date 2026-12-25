@@ -5,6 +5,7 @@ mod birthdate_changes;
 mod circles;
 mod common;
 mod discovery;
+mod follow_counts;
 mod follows;
 mod friends;
 mod graph;

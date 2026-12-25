@@ -10,7 +10,7 @@
 //!   hold the RPC services as thin handlers; the behaviour lives in one
 //!   module per feature (`requests`, `friends`, `blocks`, `best_friends`,
 //!   `suggestions`, `invites`, `nearby`, `bumps`, `signals`, `map_reactions`,
-//!   `map_views`, `follows`, [`follow_suggestions`], `circles`).
+//!   `map_views`, `follows`, `follow_counts`, [`follow_suggestions`], `circles`).
 //! - [`claims`] checks positions the client claims (nearby, bumps) through
 //!   a [`claims::PositionCheck`] the geo domain plugs in.
 //! - `profile` plugs relationship data into identity's profiles.
@@ -36,6 +36,7 @@ pub mod claims;
 pub mod config;
 mod copy;
 pub mod events;
+mod follow_counts;
 pub mod follow_suggestions;
 mod follow_svc;
 mod follows;
@@ -146,6 +147,18 @@ impl Social {
         self.core.jobs.serve(events::ApproveWaiting, ServeOptions::default(), move |job: events::ApproveWaitingJob| {
             let social = social.clone();
             async move { social.approve_waiting(job.user_id).await.map(drop) }
+        });
+
+        let social = self.clone();
+        // Run again: rows that say what the account is move nothing.
+        self.core.jobs.serve(events::FollowStates, ServeOptions::default(), move |job: events::FollowStatesJob| {
+            let social = social.clone();
+            async move {
+                match job.user_id {
+                    Some(user_id) => social.settle_follows_of(user_id).await,
+                    None => social.settle_all_follows().await,
+                }
+            }
         });
 
         let social = self.clone();

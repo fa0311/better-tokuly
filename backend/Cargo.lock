@@ -9357,6 +9357,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "pem 4.0.1",
  "psl",
+ "rand 0.10.5",
  "reqwest 0.13.5",
  "scraper",
  "serde",

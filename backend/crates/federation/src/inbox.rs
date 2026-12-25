@@ -38,6 +38,7 @@ use tokuly_core::prelude::*;
 
 use crate::{
     Federation, RemoteEmoji, RemoteImage, RemoteMedia, RemoteMediaKind, RemotePost,
+    accounts::follow_counts,
     as2::{self, id_of, ids_of, is_public, time_of},
     delivery::{self, Outgoing},
     documents, html,
@@ -651,9 +652,9 @@ impl Federation {
         .bind(&signer.uri)
         .fetch_one(&mut *tx)
         .await?;
-        let (followers, already): (i64, bool) = sqlx::query_as(
-            "SELECT (SELECT count(*) FROM federation_current_followers WHERE user_id = $1),
-                    EXISTS (SELECT 1 FROM federation_followers WHERE user_id = $1 AND actor_uri = $2)",
+        let followers = follow_counts(&mut *tx, user_id).await?.followers;
+        let already: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM federation_followers WHERE user_id = $1 AND actor_uri = $2)",
         )
         .bind(user_id)
         .bind(&signer.uri)

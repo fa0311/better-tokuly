@@ -30,6 +30,7 @@ use tokuly_proto::{
 
 use crate::{
     Federation,
+    accounts::follow_counts,
     delivery::{self, Outgoing},
     documents::{self, LocalActor},
     inbox::Answer,
@@ -363,16 +364,16 @@ impl Federation {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
-        let (blocked, already, count): (bool, bool, i64) = sqlx::query_as(
+        let (blocked, already): (bool, bool) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM federation_blocked_actors WHERE user_id = $1 AND actor_uri = $2)
                  OR EXISTS (SELECT 1 FROM federation_blocked_by WHERE user_id = $1 AND actor_uri = $2),
-                    EXISTS (SELECT 1 FROM federation_following WHERE user_id = $1 AND actor_uri = $2),
-                    (SELECT count(*) FROM federation_following WHERE user_id = $1)",
+                    EXISTS (SELECT 1 FROM federation_following WHERE user_id = $1 AND actor_uri = $2)",
         )
         .bind(user_id)
         .bind(&actor.uri)
         .fetch_one(&mut *tx)
         .await?;
+        let counts = follow_counts(&mut *tx, user_id).await?;
         ensure!(!blocked, precondition, "REMOTE_ACCOUNT_BLOCKED", "one of you blocked the other");
         if !already {
             ensure!(
@@ -382,7 +383,7 @@ impl Federation {
                 "the account moved to another one and is no longer used"
             );
             ensure!(
-                count < self.cfg.max_following,
+                counts.following + counts.following_pending < self.cfg.max_following,
                 precondition,
                 "FOLLOWING_LIMIT_REACHED",
                 "you follow as many accounts on other servers as you may"
