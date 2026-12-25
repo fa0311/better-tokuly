@@ -5,11 +5,10 @@
 # Linux (the OOM killer, Tauri's packages, ONNX Runtime) are left out.
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -u
-# The shared web's port: 53000 unless $TOKULY_DEV_HOME/ports.env sets P_WEB (tools/dev/infra.sh reads it too).
-[ -f "$TOKULY_DEV_HOME/ports.env" ] && . "$TOKULY_DEV_HOME/ports.env"
-: "${P_WEB:=53000}"
 # shellcheck source=tools/agent/machine/machine.sh
 . "$(dirname "$(readlink -f "$0")")/machine.sh"
+# shellcheck source=tools/agent/machine/servers.sh
+. "$(dirname "$(readlink -f "$0")")/servers.sh"
 fail=0
 ok()   { printf 'ok    %s\n' "$1"; }
 bad()  { printf 'FAIL  %s\n' "$1"; fail=1; }
@@ -78,10 +77,19 @@ fi
 guards="see docs/agents/environments"
 guard_running memguard && ok "memguard running" || bad "memguard not running ($guards)"
 guard_running diskguard && ok "diskguard running" || bad "diskguard not running ($guards)"
-guard_running keepalive && ok "keepalive running (shared services, guards)" || bad "keepalive not running: machine/keepalive.sh --start ($guards)"
+guard_running keepalive && ok "keepalive running (process-compose, idle extra servers)" || bad "keepalive not running: machine/keepalive.sh --start ($guards)"
 if command -v launchctl >/dev/null; then
   [ -e "$HOME/Library/LaunchAgents/app.tokuly.keepalive.plist" ] && note "keepalive starts at login (keepalive.sh --no-login undoes it)" || note "keepalive does not start at login (keepalive.sh --at-login)"
 fi
+
+# The shared servers, as process-compose sees them.
+if servers_running; then
+  for name in infra api web metro; do
+    state=$(server_state "$name")
+    case "$state" in *" Ready "*) ok "shared $name answers (starts again since process-compose began: ${state##* })" ;;
+      *) bad "shared $name does not answer: ${state:-process-compose says nothing} (logs/process-compose.log, dev.sh)" ;; esac
+  done
+else bad "process-compose does not run: keepalive.sh starts it (logs/keepalive-start.log)"; fi
 
 # Browser tests wait for a machine-wide slot and run with bounded workers (a worktree older than the
 # gate has none: rebase it).
@@ -130,7 +138,7 @@ metros=$(pgrep -f 'expo/bin/cli start' 2>/dev/null | wc -l | tr -d ' ')
 
 # The map: the shared web's /tiles reaches the tile server infra.sh starts (TOKULY_DEV_TILES=1).
 curl -fsS -m 10 -o /dev/null http://127.0.0.1:$P_WEB/tiles/world.json 2>/dev/null && ok "the map's tiles answer through the shared web (/tiles/world.json on :$P_WEB)" \
-  || bad "no map tiles through the shared web: /tiles/world.json on :$P_WEB (tiles service of tools/dev/infra.sh, started by keepalive.sh)"
+  || bad "no map tiles through the shared web: /tiles/world.json on :$P_WEB (tiles service of tools/dev/infra.sh, started by process-compose)"
 
 # The prepaid API key file: not used any more, but while it is on disk it stays
 # private and out of the repo.

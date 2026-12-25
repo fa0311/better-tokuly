@@ -162,13 +162,24 @@ is "without room the older builds would go" "$(sed -n 's|^  .*/tokuly-chat/||p' 
 DISKGUARD_THRESHOLD_GB=99999999 timeout 6 bash "$T/guard/diskguard.sh" >/dev/null
 is "and do; what was built again just now stays" "$(ls "$crate" | tr "\n" " ")" "e f "
 
+# --- the shared servers: what process-compose says of one, and whether it is looked after
+servers=$(. "$here/servers.sh"
+  servers_ask() { cat <<'L'
+PID   NAME    NAMESPACE   STATUS       AGE   HEALTH      RESTARTS   EXITCODE
+12    infra   default     Launched     1s    Ready       0          0
+13    api     default     Running      2m    Not Ready   3          0
+0     web     default     Restarting   0s    -           7          1
+0     metro   default     Completed    0s    -           0          0
+L
+  }
+  for name in infra api web metro none; do printf '%s,%s;' "$(server_state $name)" "$(server_kept $name && echo kept)"; done)
+is "a server's state is read" "$servers" "Launched Ready 0,kept;Running - 3,kept;Restarting - 7,kept;Completed - 0,;,;"
+
 # --- keepalive: a dry run leaves the lock that others look at, and starts nothing
-# It waits while anybody on the machine starts a server, and finds no such process here.
-printf '#!/bin/sh\nexit 1\n' >"$T/bin/pgrep"; chmod +x "$T/bin/pgrep"
-PATH=$T/bin:$PATH P_WEB=1 TOKULY_KEEPALIVE_INTERVAL=1 "$here/../../dev/detached" bash "$here/keepalive.sh" --dry-run >"$T/keepalive.log" 2>&1 & dry=$!; made+=("$dry"); disown
-within 40 grep -q 'would start memguard' "$T/keepalive.log"
-is "keepalive says what it would start" "$(grep -c 'would start memguard' "$T/keepalive.log")" 1
-is "and does not" "$([ -e "$D/logs/memguard.log" ] || echo none)" none
+PATH=$T/bin:$PATH TOKULY_KEEPALIVE_INTERVAL=1 "$here/../../dev/detached" bash "$here/keepalive.sh" --dry-run >"$T/keepalive.log" 2>&1 & dry=$!; made+=("$dry"); disown
+within 40 grep -q 'would start the shared servers' "$T/keepalive.log"
+is "keepalive says what it would start" "$(grep -c 'would start the shared servers' "$T/keepalive.log")" 1
+is "and does not" "$([ -e "$D/logs/process-compose.log" ] || echo none)" none
 is "its lock is not keepalive's" "$(flock -n "$D/run/keepalive.lock" echo free)" free
 kill "$dry"; within 5 sh -c "! pgrep -g $dry >/dev/null"
 is "it leaves nothing behind when it is stopped" "$(pgrep -g "$dry" | wc -l | tr -d ' ')" 0
