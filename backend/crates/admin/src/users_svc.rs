@@ -2,7 +2,11 @@
 //! except `SetUserRoles` which needs `admin`.
 use chrono::Utc;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{outbound, prelude::*};
+use tokuly_core::{
+    outbound,
+    prelude::*,
+    staff_looks::{Look, LookKind},
+};
 use tokuly_proto::admin::*;
 
 use crate::{
@@ -55,6 +59,7 @@ impl UserAdminService for Admin {
             let staff = Staff::moderator(&ctx)?;
             let user_id = parse_id(request.user_id)?;
             let user = self.admin_user(user_id).await?;
+            self.core.staff_looks.record(&ctx, Look::at_person(LookKind::User, user_id)).await?;
             let history = ActionFilter { target_user_id: Some(user_id), ..Default::default() };
             let (actions, _) = self.list_actions(&history, &first_page(RECENT_ACTIONS)).await?;
             ok(GetUserResponse {

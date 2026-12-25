@@ -3,6 +3,7 @@ use connectrpc::RequestContext;
 use uuid::Uuid;
 
 use crate::{
+    api_access::{Caller, caller_for},
     auth::{AuthContext, AuthState, ClientMeta},
     error::{AppError, AppResult},
 };
@@ -21,9 +22,11 @@ pub trait CtxExt {
     fn maybe_user_id(&self) -> AppResult<Option<Uuid>> {
         self.maybe_auth().map(|a| a.map(|a| a.user_id))
     }
-    /// The caller, who must hold `role` (admins hold every role).
+    /// The caller, who must hold `role` (admins hold every role). Only for
+    /// an RPC that [`crate::api_access`] lists as one of staff.
     fn require_role(&self, role: &str) -> AppResult<&AuthContext> {
         let auth = self.auth()?;
+        self.is_for_staff()?;
         if auth.has_role(role) { Ok(auth) } else { Err(AppError::denied("FORBIDDEN", format!("requires role {role}"))) }
     }
     /// The caller, who must be signed in with a session: API tokens are
@@ -37,6 +40,9 @@ pub trait CtxExt {
             Err(AppError::denied("SESSION_REQUIRED", "API tokens cannot do this; it takes a signed-in session"))
         }
     }
+    /// Fails in an RPC that is not listed as one of staff: whether it shows
+    /// somebody's data, and so leaves an entry, is said there.
+    fn is_for_staff(&self) -> AppResult<()>;
     fn client(&self) -> ClientMeta;
     /// The language of words the server writes for the caller
     /// (`Accept-Language`; Japanese unless another is asked for).
@@ -59,6 +65,16 @@ impl CtxExt for RequestContext {
             Some(AuthState::Authenticated(ctx)) => Ok(Some(ctx)),
             Some(AuthState::Invalid(reason)) => Err(AppError::unauthenticated(*reason, "access token is not valid")),
             _ => Ok(None),
+        }
+    }
+
+    fn is_for_staff(&self) -> AppResult<()> {
+        // Without a path (a test's own context) there is no RPC to look up.
+        match self.path() {
+            Some(path) if !caller_for(path).is_some_and(Caller::is_staff) => Err(AppError::internal(anyhow::anyhow!(
+                "{path} asks for a role and is not listed as `Staff` or `StaffLook` in api_access.rs"
+            ))),
+            _ => Ok(()),
         }
     }
 

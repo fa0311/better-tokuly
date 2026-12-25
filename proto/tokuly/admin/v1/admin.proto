@@ -12,7 +12,8 @@ syntax = "proto3";
 // everyone about whom something was decided, no role needed.
 //
 // Every state-changing RPC of the staff is written to the audit log
-// (SystemService.ListAuditLog).
+// (SystemService.ListAuditLog), and so is every look of theirs at one
+// person's data, once an hour for the same staff member, kind and target.
 //
 // Conventions of this package:
 // - A `reason` is shown to the person it concerns; a `note` is internal and
@@ -1826,17 +1827,19 @@ message AuditEntry {
   // Who did it. Unset for automatic actions and deleted staff accounts.
   tokuly.common.v1.UserSummary actor = 2;
   // Dotted name, e.g. `case.resolved`, `user.suspended`, `flag.updated`,
-  // `announcement.published`.
+  // `announcement.published`; a look of staff at one person's data ends in
+  // `viewed` or `revealed`, e.g. `wallet.viewed`, `case.author_revealed`.
   string action = 3;
-  // Kind of thing acted on: `user`, `case`, `subject`, `flag`, `announcement`,
-  // `setting`, `dead_letters`.
+  // Kind of thing acted on or looked at: `user`, `case`, `appeal`, `subject`,
+  // `access_block`, `flag`, `announcement`, `setting`, `dead_letters`,
+  // `payout`, `question`, `prompt_response`, `flame`.
   string target_type = 4;
   // Its ID (a flag's name; `<subject type number>:<id>` for subjects).
   string target_id = 5;
   // The account affected, when there is one. Unset while `target_withheld`
   // is set.
   tokuly.common.v1.UserSummary target_user = 6;
-  // The entry is about an anonymous post and leaves out its author, for
+  // The entry is about an anonymous post or sender and leaves out who it is, for
   // every reader (`GetCase` is the one place that names one):
   // `target_user` is unset and so is `target_id` when it names that account;
   // `reason` is empty, `created_at` is cut to the day (UTC) and the snapshots

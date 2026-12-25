@@ -127,6 +127,7 @@ impl Admin {
         cfg.validate()?;
         let error_tracker = client_errors::Tracker::new(&cfg.error_tracker_dsn)?;
         core.exporters.register(Arc::new(cleanup::ModerationExporter { core: core.clone() }));
+        core.staff_looks.plug_in(Arc::new(audit::Looks { db: core.db.clone() }));
         let admin = Self(Arc::new(AdminInner {
             core,
             identity,

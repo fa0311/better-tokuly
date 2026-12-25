@@ -11,7 +11,10 @@
 //! The caller comes first: for an RPC only a signed-in caller may call
 //! (`crate::api_access`), a caller without an account answers
 //! `SIGN_IN_REQUIRED`, and one whose token is no longer valid that token's
-//! reason, before anything in the request is looked at.
+//! reason, before anything in the request is looked at. An RPC of staff answers
+//! everybody else `FORBIDDEN` there as well, and an answer of one that shows
+//! somebody's data goes out only with its entry in the audit log
+//! (`crate::staff_looks`).
 use std::{collections::HashMap, sync::Arc};
 
 use buffa::{ExtensionSet as _, Message as _};
@@ -28,6 +31,7 @@ use crate::{
     api_access::{Caller, caller_for},
     ctx::CtxExt as _,
     error::AppError,
+    staff_looks::Mark,
 };
 
 /// The reason of a violation no annotation names (a field without
@@ -181,17 +185,21 @@ fn path(violation: &Violation) -> String {
 }
 
 /// The caller's refusal for an RPC only a signed-in caller may call: every
-/// `SignedIn` one, and the `Guest` ones where guests are not let in.
+/// `SignedIn` one, and the `Guest` ones where guests are not let in. Those of
+/// staff take a moderator at least; the handler asks for an admin where it needs one.
 fn caller_first(procedure: Option<&str>, ctx: &connectrpc::RequestContext, guests: bool) -> Result<(), ConnectError> {
     if needs_an_account(procedure, guests) {
         ctx.auth()?;
+    }
+    if procedure.and_then(caller_for).is_some_and(Caller::is_staff) {
+        ctx.require_role("moderator")?;
     }
     Ok(())
 }
 
 fn needs_an_account(procedure: Option<&str>, guests: bool) -> bool {
     match procedure.and_then(caller_for) {
-        Some(Caller::SignedIn) => true,
+        Some(Caller::SignedIn | Caller::Staff | Caller::StaffLook) => true,
         Some(Caller::Guest) => !guests,
         // The handler checks the appeal token, or the session.
         Some(Caller::Anyone | Caller::Suspended) | None => false,
@@ -200,10 +208,15 @@ fn needs_an_account(procedure: Option<&str>, guests: bool) -> bool {
 
 #[connectrpc::async_trait]
 impl Interceptor for RequestChecks {
-    async fn intercept_unary(&self, req: UnaryRequest, next: Next<'_>) -> Result<UnaryResponse, ConnectError> {
+    async fn intercept_unary(&self, mut req: UnaryRequest, next: Next<'_>) -> Result<UnaryResponse, ConnectError> {
         let procedure = req.ctx.path().map(str::to_owned);
         caller_first(procedure.as_deref(), &req.ctx, !self.no_guests)?;
-        next.run(req).await.map_err(|error| self.map(procedure.as_deref(), error))
+        let look = Mark::hand_out(procedure.as_deref(), &mut req.ctx);
+        let answer = next.run(req).await.map_err(|error| self.map(procedure.as_deref(), error))?;
+        if let Some(look) = look {
+            look.check(procedure.as_deref())?;
+        }
+        Ok(answer)
     }
 
     async fn intercept_streaming(

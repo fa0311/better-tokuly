@@ -891,6 +891,7 @@ mod tests {
         );
         let bearer = |token: &str| TestUser { token: token.to_owned(), ..user.clone() };
         let in_request = serde_json::json!({ "appealToken": token });
+        let needs_account = |caller: Caller| caller == Caller::SignedIn || caller.is_staff();
         let mut paths = 0;
         for (path, _) in classified() {
             paths += 1;
@@ -899,7 +900,9 @@ mod tests {
             for as_session in [&token, &old_session] {
                 let refused = refusal(&app, procedure, Some(&bearer(as_session)), &in_request).await;
                 match caller_for(&path) {
-                    Some(Caller::SignedIn) => assert_eq!(refused.as_deref(), Some("unauthenticated"), "{path}"),
+                    Some(caller) if needs_account(caller) => {
+                        assert_eq!(refused.as_deref(), Some("unauthenticated"), "{path}")
+                    }
                     // Read by anybody: without the account, as made up.
                     _ if !open.contains(&path) => {
                         let made_up = refusal(&app, procedure, Some(&bearer("made-up")), &in_request).await;
@@ -912,11 +915,52 @@ mod tests {
             let refused = refusal(&app, procedure, None, &in_request).await;
             if open.contains(&path) {
                 assert_ne!(refused.as_deref(), Some("unauthenticated"), "{path}");
-            } else if caller_for(&path) == Some(Caller::SignedIn) {
+            } else if caller_for(&path).is_some_and(needs_account) {
                 assert_eq!(refused.as_deref(), Some("unauthenticated"), "{path}");
             }
         }
         assert!(paths > 600, "the whole API: {paths}");
+    }
+
+    /// Over every RPC of the API: what is for staff refuses everybody else,
+    /// whatever they send, and leaves nothing in the audit log. A service has
+    /// RPCs for staff or for people (announcements have both), so one that was added without
+    /// its class does not hide among those that have it.
+    #[tokio::test]
+    async fn what_is_for_staff_refuses_everybody_else_and_is_classed_as_a_whole() {
+        use tokuly_core::api_access::{Caller, caller_for, classified};
+
+        let (app, _domains) = crate::testing::every_domain().await;
+        app.core.cache.set_rate_limits(false);
+        let user = app.user("curious").await;
+        let mut services = std::collections::BTreeMap::<String, Vec<(String, bool)>>::new();
+        let mut looks = 0;
+        for (path, _) in classified() {
+            let caller = caller_for(&path).expect("classified");
+            let (service, method) = path.trim_start_matches('/').split_once('/').unwrap();
+            services.entry(service.to_owned()).or_default().push((method.to_owned(), caller.is_staff()));
+            if !caller.is_staff() {
+                continue;
+            }
+            looks += usize::from(caller == Caller::StaffLook);
+            for request in [serde_json::json!({}), serde_json::json!({ "userId": user.id })] {
+                let refused = app.call::<_, serde_json::Value>(&path, Some(&user), &request).await.unwrap_err();
+                assert_eq!(refused.reason, "FORBIDDEN", "{path}");
+            }
+            assert_eq!(refusal(&app, &path, None, &serde_json::json!({})).await.as_deref(), Some("unauthenticated"));
+        }
+        assert!(looks >= 18, "the looks of staff: {looks}");
+        for (service, methods) in services {
+            let staff = methods.iter().filter(|(_, staff)| *staff).count();
+            let mixed = service == "tokuly.admin.v1.AnnouncementService";
+            assert!(mixed || staff == 0 || staff == methods.len(), "{service}: {methods:?}");
+        }
+        let recorded: i64 = sqlx::query_scalar("SELECT count(*) FROM admin_audit_log WHERE actor_id = $1")
+            .bind(user.id)
+            .fetch_one(&app.core.db)
+            .await
+            .unwrap();
+        assert_eq!(recorded, 0);
     }
 
     /// The error code of a call, or `None` when it is answered. A stream is

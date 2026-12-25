@@ -4,6 +4,7 @@ use crate::common;
 use std::time::Duration;
 
 use common::*;
+use tokuly_core::staff_looks::{Look, LookKind};
 use tokuly_proto::wallet::*;
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use tokuly_wallet::ledger;
@@ -648,6 +649,10 @@ async fn the_review_queue_is_worked_oldest_first() {
             .reason,
         "PAYOUT_NOT_FOUND"
     );
+    // Opening a request is a look at who made it; the queue is none.
+    let opened = uuid::Uuid::parse_str(&second.id).unwrap();
+    let look = Look::at(LookKind::Payout, "payout", opened, Some(second_creator.id));
+    assert_eq!(app.looks_of(&moderator), [look]);
 }
 
 #[tokio::test]

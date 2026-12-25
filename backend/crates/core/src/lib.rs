@@ -60,6 +60,7 @@ pub mod rpc;
 pub mod server_locale;
 pub mod session_state;
 pub mod settings;
+pub mod staff_looks;
 pub mod storage;
 pub mod subject;
 pub mod takedown;

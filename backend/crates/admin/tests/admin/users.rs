@@ -363,9 +363,9 @@ async fn timed_suspension_locks_the_account_until_the_worker_lifts_it() {
         .unwrap();
     assert_eq!(
         audit.entries.iter().map(|e| e.action.as_str()).collect::<Vec<_>>(),
-        vec!["user.suspension_expired", "user.suspended"]
+        vec!["user.audit_viewed", "user.viewed", "user.suspension_expired", "user.suspended"]
     );
-    assert!(audit.entries[0].actor.is_unset());
+    assert!(audit.entries[2].actor.is_unset());
     assert_eq!(
         app.events("identity.user.unbanned").await.iter().filter(|e| e.data["user_id"] == user.id.to_string()).count(),
         1
@@ -954,10 +954,10 @@ async fn ensure_admin_bootstraps_the_first_admin() {
         )
         .await
         .unwrap();
-    assert_eq!(audit.entries.len(), 1);
-    assert_eq!(audit.entries[0].action, "user.roles_changed");
-    assert!(audit.entries[0].actor.is_unset());
-    assert_eq!(audit.entries[0].after_json, r#"{"roles":["admin"]}"#);
+    let actions: Vec<&str> = audit.entries.iter().map(|entry| entry.action.as_str()).collect();
+    assert_eq!(actions, ["user.audit_viewed", "user.roles_changed"]);
+    assert!(audit.entries[1].actor.is_unset());
+    assert_eq!(audit.entries[1].after_json, r#"{"roles":["admin"]}"#);
 }
 
 /// `identity.user.created` as identity emits it.

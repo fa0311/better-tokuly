@@ -25,10 +25,28 @@ not depend on is a small trait of its own that `crates/server/src/bridges.rs` im
 
 Every new RPC gets a line in `crates/core/src/api_access.rs`: the scope an API token needs to call it, and
 whether a caller without an account may (`Anyone`) or not (`SignedIn`, refused before the request is read).
+What is only for staff is `Staff` or `StaffLook` ([reads of staff](#reads-of-staff)); `ctx.require_role` fails in any
+other RPC.
 `Suspended` is for the few calls a suspended account can make with its appeal token
 ([admin](../../domains/admin.md#behaviour)).
 The table fails closed, an RPC missing from it cannot be called with a token, and a test in `tokuly-dev`
 fails without the line.
+
+## Reads of staff
+
+An RPC that shows staff what one person keeps to themselves is `StaffLook` in the table and records it, after what may
+refuse the call and before what it shows, with no transaction open:
+
+```rust
+let staff = ctx.require_role("moderator")?;
+self.core.staff_looks.record(&ctx, Look::at_person(LookKind::Wallet, user_id)).await?;
+```
+
+A new kind of look is a line in `kinds!` (`crates/core/src/staff_looks.rs`) and its label in the audit screen
+(`apps/web/src/i18n/*/admin.ts`). An RPC that is a look only when its list is narrowed to one person calls
+`staff_looks::at_nobody(&ctx)` otherwise. Every other RPC for staff is `Staff`. `RequestChecks` answers `INTERNAL`
+instead of giving out an answer of a `StaffLook` RPC that did neither, so its first test fails. What is recorded and
+when it is one entry: [admin](../../domains/admin.md#behaviour).
 
 ## Handlers
 

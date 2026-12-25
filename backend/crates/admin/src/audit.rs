@@ -4,10 +4,18 @@
 //! transaction as the change, so the log can never disagree with what
 //! happened. Entries record who acted, on what, why, and (where it is
 //! meaningful) the state before and after as JSON.
+//!
+//! Looks of staff at one person come from every domain through
+//! `tokuly_core::staff_looks`, for which this is the log ([`Looks`]).
+use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use sqlx::{PgExecutor, Postgres, QueryBuilder};
-use tokuly_core::{db, prelude::*};
+use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
+use tokuly_core::{
+    db,
+    prelude::*,
+    staff_looks::{Look, LookLog, Looker, ONE_LOOK},
+};
 use tokuly_proto::admin::AuditEntry;
 
 use crate::{Admin, actions::ActionRow, cases::CaseRow, staff::Staff};
@@ -195,6 +203,68 @@ impl Audit {
     }
 }
 
+/// The audit log as the place where looks of staff are kept.
+pub(crate) struct Looks {
+    pub db: PgPool,
+}
+
+/// Whether the look is on record: the same staff member ($1), kind ($2), target ($3, $4) and part of it ($5)
+/// within the last $6 seconds. IDs are in the order of time, which lets the index on the target answer.
+const ON_RECORD: &str = "SELECT EXISTS(SELECT 1 FROM admin_audit_log
+     WHERE target_type = $3 AND target_id = $4 AND id > uuidv7(make_interval(secs => -$6))
+       AND actor_id = $1 AND action = $2 AND after IS NOT DISTINCT FROM $5)";
+
+impl Looks {
+    async fn on_record<'e, E: PgExecutor<'e>>(executor: E, by: &Looker, look: &Look) -> AppResult<bool> {
+        Ok(sqlx::query_scalar(ON_RECORD)
+            .bind(by.staff_id)
+            .bind(look.kind.action())
+            .bind(look.target_type)
+            .bind(&look.target_id)
+            .bind(&look.part)
+            .bind(ONE_LOOK.as_secs_f64())
+            .fetch_one(executor)
+            .await?)
+    }
+}
+
+#[async_trait]
+impl LookLog for Looks {
+    async fn record(&self, by: &Looker, look: &Look) -> AppResult<()> {
+        // The next page, or the screen loading again: one question and no lock.
+        if Self::on_record(&self.db, by, look).await? {
+            return Ok(());
+        }
+        let mut tx = self.db.begin().await?;
+        // A screen asks for several things of one person at once.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(format!("admin.look:{}:{}:{}", by.staff_id, look.kind.action(), look.target_id))
+            .execute(&mut *tx)
+            .await?;
+        if !Self::on_record(&mut *tx, by, look).await? {
+            // A filter may name an account that never was; the target still says which.
+            sqlx::query(
+                "INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, target_user_id, after, ip, target_hidden, subject_type, subject_id)
+                 VALUES ($1, $2, $3, $4, (SELECT id FROM users WHERE id = $5), $6, $7, $8, $9, $10)",
+            )
+            .bind(by.staff_id)
+            .bind(look.kind.action())
+            .bind(look.target_type)
+            .bind(&look.target_id)
+            .bind(look.person)
+            .bind(&look.part)
+            .bind(&by.ip)
+            .bind(look.hidden)
+            .bind(look.subject.map(|subject| subject.0))
+            .bind(look.subject.map(|subject| subject.1))
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
 /// Filters of `SystemService.ListAuditLog`.
 #[derive(Debug, Default)]
 pub(crate) struct AuditFilter {
@@ -237,6 +307,15 @@ fn scrubbed(mut value: Value) -> Value {
 }
 
 impl Admin {
+    /// The account whose history `filter` asks for: named as the person, or as the target.
+    pub(crate) async fn audited_person(&self, filter: &AuditFilter) -> AppResult<Option<Uuid>> {
+        if filter.target_user_id.is_some() || !["", "user"].contains(&filter.target_type.as_str()) {
+            return Ok(filter.target_user_id);
+        }
+        let Ok(target) = filter.target_id.parse::<Uuid>() else { return Ok(None) };
+        Ok(sqlx::query_scalar("SELECT id FROM users WHERE id = $1").bind(target).fetch_optional(&self.core.db).await?)
+    }
+
     /// One page of the audit log, newest first. Where the filter asks for the
     /// history of one account, an entry about an anonymous post would say whose
     /// post it was: the query leaves it out (as in `actions.rs`).

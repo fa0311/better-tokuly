@@ -5,7 +5,10 @@
 //! management need `admin` (admins hold every role). The check is the first
 //! line of every handler.
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_looks::{Look, LookKind, at_nobody},
+};
 use tokuly_proto::wallet::*;
 
 use crate::{
@@ -61,6 +64,7 @@ impl WalletAdminService for Wallet {
         handle(async {
             ctx.require_role(MODERATOR)?;
             let payout = self.find_payout(parse_id(request.payout_id)?).await?;
+            self.core.staff_looks.record(&ctx, Look::at(LookKind::Payout, "payout", payout.id, payout.user_id)).await?;
             ok(GetPayoutRequestResponse { payout: self.staff_payout(payout).await?.into(), ..Default::default() })
         })
         .await
@@ -120,6 +124,7 @@ impl WalletAdminService for Wallet {
             let user_id = parse_id(request.user_id)?;
             self.ensure_staff_may_look_into(staff_id, user_id).await?;
             let user = tokuly_identity::summaries(&self.core, &[user_id]).await?.remove(&user_id).or_not_found("USER_NOT_FOUND", "user not found")?;
+            self.core.staff_looks.record(&ctx, Look::at_person(LookKind::Wallet, user_id)).await?;
             let (pending_payout, lifetime_paid_out) = self.payout_totals(user_id).await?;
             let lifetime_purchased: i64 = sqlx::query_scalar("SELECT COALESCE(sum(coins + bonus_coins), 0)::bigint FROM wallet_purchases WHERE user_id = $1 AND status = 'completed'")
                 .bind(user_id)
@@ -153,6 +158,7 @@ impl WalletAdminService for Wallet {
                 .fetch_one(&self.core.db)
                 .await?;
             ensure!(known, not_found, "USER_NOT_FOUND", "user not found");
+            self.core.staff_looks.record(&ctx, Look::at_person(LookKind::Wallet, user_id)).await?;
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
             // Worded in the language of the person reading it, not the account owner's.
             let locale = self.user_prefs(staff_id).await?.locale;
@@ -204,8 +210,15 @@ impl WalletAdminService for Wallet {
     ) -> ServiceResult<ListAdjustmentsResponse> {
         handle(async {
             ctx.require_role(ADMIN)?;
+            let person = parse_opt_id(request.user_id)?;
+            match person {
+                Some(person) => {
+                    self.core.staff_looks.record(&ctx, Look::at_person(LookKind::WalletAdjustments, person)).await?;
+                }
+                None => at_nobody(&ctx),
+            }
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
-            let (rows, page) = self.adjustments_page(parse_opt_id(request.user_id)?, &page).await?;
+            let (rows, page) = self.adjustments_page(person, &page).await?;
             ok(ListAdjustmentsResponse {
                 adjustments: self.adjustments_to_proto(&rows).await?,
                 page: page.into(),

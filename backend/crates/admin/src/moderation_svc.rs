@@ -1,6 +1,9 @@
 //! `ModerationService`: the reports queue. Every RPC needs the `moderator` role.
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_looks::{Look, LookKind, at_nobody},
+};
 use tokuly_proto::{admin::*, common::SubjectType};
 
 use crate::{
@@ -99,6 +102,12 @@ impl ModerationService for Admin {
                 owner_id: parse_opt_id(request.owner_id)?,
                 sort: request.sort.as_known().unwrap_or(CaseSort::CASE_SORT_UNSPECIFIED),
             };
+            match filter.owner_id {
+                Some(owner) => {
+                    self.core.staff_looks.record(&ctx, Look::at_person(LookKind::UserCases, owner)).await?;
+                }
+                None => at_nobody(&ctx),
+            }
             let page = Page::from_view(request.page.as_option(), 100);
             let (rows, info) = self.find_cases(staff.id, &filter, &page).await?;
             ok(ListCasesResponse {
@@ -125,14 +134,16 @@ impl ModerationService for Admin {
             if case.is_about(staff.id) {
                 // A case about the caller: that it exists and what was done, not
                 // who reported them, what they wrote, or what staff noted.
+                at_nobody(&ctx);
                 let mut moderation_case = self.case_to_proto(&case).await?;
                 moderation_case.conflict_of_interest = true;
                 moderation_case.about_you = true;
                 let actions = self.case_actions(&staff, &actions, false).await?;
                 return ok(GetCaseResponse { moderation_case: moderation_case.into(), actions, ..Default::default() });
             }
+            self.core.staff_looks.record(&ctx, case.look(LookKind::Case)).await?;
             // A hidden author is named here, to a moderator who is not involved, and nowhere else.
-            let (mut moderation_case, owner_named) = self.opened_case(&staff, &case).await?;
+            let (mut moderation_case, owner_named) = self.opened_case(&ctx, &staff, &case).await?;
             // Who else reported it, and what staff noted, is for whoever handles the case.
             let involved = moderation_case.conflict_of_interest;
             let (reports, _) =
@@ -179,7 +190,7 @@ impl ModerationService for Admin {
             self.account_to_look_into(&case)?;
             self.may_look_into(&staff, &case).await?;
             // On record before anything is shown.
-            Audit::by(&staff, "case.profile_viewed").case(&case).record(&self.core.db).await?;
+            self.core.staff_looks.record(&ctx, case.look(LookKind::CaseProfile)).await?;
             let extras = self.identity.extras_for_moderation(case.subject_id).await?;
             let user = tokuly_identity::summary(&self.core, case.subject_id).await?;
             ok(GetReportedProfileResponse { user: user.into(), extras: extras.into(), ..Default::default() })
@@ -195,7 +206,10 @@ impl ModerationService for Admin {
         handle(async {
             let staff = Staff::moderator(&ctx)?;
             let case = self.case(parse_id(request.case_id)?).await?;
-            ok(GetCaseBirthdateResponse { changes: self.case_birthdate(&staff, &case).await?, ..Default::default() })
+            ok(GetCaseBirthdateResponse {
+                changes: self.case_birthdate(&ctx, &staff, &case).await?,
+                ..Default::default()
+            })
         })
         .await
     }
@@ -215,7 +229,7 @@ impl ModerationService for Admin {
                 "CONFLICT_OF_INTEREST",
                 "you are involved in this post; another moderator has to handle the case"
             );
-            ok(self.view_case_upload(&staff, &case, parse_id(request.asset_id)?).await?)
+            ok(self.view_case_upload(&ctx, &case, parse_id(request.asset_id)?).await?)
         })
         .await
     }
@@ -231,6 +245,7 @@ impl ModerationService for Admin {
             Self::refuse_own_case(&staff, &case)?;
             let page = Page::from_view(request.page.as_option(), 100);
             let only_by = self.involved_in(&staff, &case).await?.then_some(staff.id);
+            self.core.staff_looks.record(&ctx, case.look(LookKind::Case)).await?;
             let (reports, info) = self.case_reports(case.id, only_by, &page).await?;
             ok(ListCaseReportsResponse { reports, page: info.into(), ..Default::default() })
         })
@@ -440,6 +455,15 @@ impl ModerationService for Admin {
                 kind: request.kind.to_i32(),
                 case_id: parse_opt_id(request.case_id)?,
             };
+            // Every entry, or those of a moderator or a kind.
+            at_nobody(&ctx);
+            if let Some(person) = filter.target_user_id {
+                self.core.staff_looks.record(&ctx, Look::at_person(LookKind::UserActions, person)).await?;
+            }
+            // What was done in one case, with the notes, is a part of that case.
+            if let Some(case) = self.find_case(filter.case_id).await? {
+                self.core.staff_looks.record(&ctx, case.look(LookKind::Case)).await?;
+            }
             let page = Page::from_view(request.page.as_option(), 100);
             let (rows, info) = self.list_actions(&filter, &page).await?;
             ok(ListModerationActionsResponse {

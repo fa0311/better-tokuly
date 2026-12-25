@@ -1,7 +1,10 @@
 //! Badges: thresholds, the catalogue, secrets, the public award API,
 //! showcase and title, rarity, and awarding by hand.
 use serde_json::json;
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_looks::{Look, LookKind},
+};
 use tokuly_proto::{
     identity::{
         GetProfileRequest as IdentityProfileRequest, GetProfileResponse as IdentityProfileResponse, get_profile_request,
@@ -706,6 +709,9 @@ async fn staff_award_and_revoke_badges_by_hand() {
     assert!(
         !all.actions.iter().any(|action| action.user_id == admin.id.to_string() || action.badge_key == "no_such_badge")
     );
+    // Asking for what one account got is a look at it; the list of everyone is none.
+    assert_eq!(ctx.app.looks_of(&admin), [Look::at_person(LookKind::BadgeActions, alice.id)]);
+    assert!(ctx.app.looks_of(&alice).is_empty());
 }
 
 #[tokio::test]

@@ -25,12 +25,12 @@
 //!   reach.
 //! - **not published, seen by staff**: the sender. This is how a takedown
 //!   reaches the account that wrote an anonymous question. Every time it
-//!   happens it is recorded in `ask_inspections`, like a lookup through
+//!   happens it is recorded in the audit log, like a lookup through
 //!   `AskModerationService`.
 //!
 //! A moderator who is the recipient or the sender of a question is treated
 //! as that, not as staff: nobody moderates their own box.
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -43,6 +43,7 @@ use tokuly_proto::common::SubjectType;
 use tokuly_social::graph;
 
 use crate::{
+    moderation_svc::sender_revealed,
     prompts::{prompt_path, response_in_box},
     questions::{ANSWERED, FRIENDS, PUBLIC, REMOVED_BY_MODERATION, in_box, question_path},
 };
@@ -52,8 +53,6 @@ use crate::{
 const NO_OWNER: Uuid = Uuid::nil();
 /// Characters of a text used as a subject's title in reports and notices.
 const TITLE_CHARS: usize = 80;
-/// How often one staff member's view of one item is recorded.
-const INSPECTION_TRACE_EVERY: Duration = Duration::from_secs(3600);
 
 /// Registers the resolver. Called once from `Ask::new`.
 pub(crate) fn register(core: &Core) {
@@ -110,7 +109,7 @@ impl Item {
         }
     }
 
-    /// `ask_inspections.kind`, the same names `AskModerationService` writes.
+    /// The target's type in the audit log, the same names `AskModerationService` writes.
     fn kind(self) -> &'static str {
         match self {
             Self::Question => "question",
@@ -286,20 +285,8 @@ impl AskSubjects {
                 let sender: Option<Uuid> =
                     sqlx::query_scalar(item.sender_query()).bind(id).fetch_optional(&self.core.db).await?.flatten();
                 let Some(sender) = sender else { return Ok(NO_OWNER) };
-                // Generic domains resolve a subject on every request: one
-                // trace per staff member, item and hour says enough. The
-                // row is written before the marker that lets later calls
-                // skip it, so a failed write is never mistaken for a trace.
-                let marker = format!("ask:inspected:{staff}:{id}");
-                if !self.core.cache.exists(&marker).await? {
-                    sqlx::query("INSERT INTO ask_inspections (staff_id, kind, target_id) VALUES ($1, $2, $3)")
-                        .bind(staff)
-                        .bind(item.kind())
-                        .bind(id)
-                        .execute(&self.core.db)
-                        .await?;
-                    self.core.cache.set_string(&marker, "1", Some(INSPECTION_TRACE_EVERY)).await?;
-                }
+                // Generic domains resolve a subject on every request: within the hour that is one look.
+                self.core.staff_looks.record_for(staff, sender_revealed(item.kind(), id, Some(sender))).await?;
                 Ok(sender)
             }
         }

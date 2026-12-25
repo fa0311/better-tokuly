@@ -116,8 +116,9 @@ Rules for callers:
   member who is the payer reads their own wallet like any payer, and once they
   paid a hidden recipient every other wallet is refused to them
   (`HIDDEN_PARTY`), because refusing only the account they paid would name it;
-  another staff member looks into wallets for them. Say in `memo` what was
-  paid.
+  another staff member looks into wallets for them. Each look of staff into a
+  wallet is in the audit log ([admin](admin.md#behaviour)). Say in `memo` what
+  was paid.
 - A transfer past the payer's monthly limit fails with
   `SPENDING_LIMIT_REACHED` and moves nothing. Pass it on unchanged: it is the
   payer's own limit and says nothing about the recipient. A spend is not

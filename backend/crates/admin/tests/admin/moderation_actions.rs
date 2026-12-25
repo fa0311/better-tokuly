@@ -700,14 +700,14 @@ async fn the_author_of_an_anonymous_post_is_withheld_from_moderators_who_are_inv
         "nobody has been shown the author yet"
     );
 
-    // The moderator who is not involved sees the author, and every look is on record.
+    // The moderator who is not involved sees the author, and that is on record: once, for opening the case again is the same look.
     let opened = get_case(&app, &neutral, &case_id).await;
     let case = opened.moderation_case.as_option().unwrap();
     assert_eq!(case.subject_owner.id, author.id.to_string());
     assert!(!case.owner_withheld && !case.conflict_of_interest);
     assert!(opened.owner_record.is_set());
     get_case(&app, &neutral, &case_id).await;
-    assert_eq!(audit_of_case(&app, &case_id, "case.author_revealed").await, vec![(neutral.id, Some(author.id)); 2]);
+    assert_eq!(audit_of_case(&app, &case_id, "case.author_revealed").await, vec![(neutral.id, Some(author.id))]);
     let boss = app.user_with_roles("boss", &["admin"]).await;
     let entries = audit_by(&app, &boss, neutral.id).await;
     let entry =
@@ -874,7 +874,14 @@ async fn lists_never_name_a_hidden_author_and_a_dismissal_does_not_record_one() 
     }
     let audit: ListAuditLogResponse =
         app.call(&format!("{SYSTEM}/ListAuditLog"), Some(&boss), &ListAuditLogRequest::default()).await.unwrap();
-    assert!(audit.entries.iter().all(|entry| entry.target_user.id != author.id.to_string()));
+    // Both opened the account, which is on record as what it was; nothing about the post names it.
+    let naming: Vec<&str> = audit
+        .entries
+        .iter()
+        .filter(|entry| entry.target_user.id == author.id.to_string())
+        .map(|entry| entry.action.as_str())
+        .collect();
+    assert_eq!(naming, ["user.viewed", "user.viewed"]);
     // The one look at the case is the one record of the author being named.
     let reveals: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM admin_audit_log WHERE action = 'case.author_revealed' AND target_user_id = $1",
@@ -1276,10 +1283,13 @@ async fn the_audit_log_does_not_name_a_hidden_author_to_an_involved_admin() {
         ListAuditLogRequest { target_user_id: author.id.to_string(), ..Default::default() },
         ListAuditLogRequest { target_type: "user".into(), target_id: author.id.to_string(), ..Default::default() },
     ] {
-        assert!(audit(&involved, request.clone()).await.is_empty(), "{request:?}");
-        assert!(audit(&neutral, request.clone()).await.is_empty());
+        for staff in [&involved, &neutral] {
+            let about_author = audit(staff, request.clone()).await;
+            // That somebody asked for it is all there is.
+            assert!(about_author.iter().all(|entry| entry.action == "user.audit_viewed"), "{about_author:?}");
+        }
         let first = ListAuditLogRequest {
-            page: tokuly_proto::common::PageRequest { limit: 1, ..Default::default() }.into(),
+            page: tokuly_proto::common::PageRequest { limit: 2, ..Default::default() }.into(),
             ..request
         };
         let listed: ListAuditLogResponse =

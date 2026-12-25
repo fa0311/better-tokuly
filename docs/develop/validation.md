@@ -50,9 +50,9 @@ An empty value meaning "none" or "default" takes `ignore: IGNORE_IF_ZERO_VALUE`.
   buffa and connectrpc versions must match ours: it is pinned exactly and bumped with buffa.
 - **Enforced on entry.** `#[protovalidate_buffa::connect_impl]` on a service impl validates the request view
   before the handler runs. A `tokuly-proto` test fails when a service of a package with rules lacks it.
-- **The caller first.** `tokuly_core::validation::RequestChecks` answers a caller of a `SignedIn` RPC
-  (`tokuly_core::api_access`) without an account with `SIGN_IN_REQUIRED`, and one whose token is not valid
-  with that token's reason, before any rule is checked. Handlers still check the caller themselves.
+- **The caller first.** `tokuly_core::validation::RequestChecks` answers a caller of an RPC that needs an
+  account (`tokuly_core::api_access`) without one with `SIGN_IN_REQUIRED`, one whose token is not valid with that
+  token's reason, and one without a staff role on an RPC for staff with `FORBIDDEN`, before any rule is checked. Handlers still check the caller themselves.
 - **Reasons.** Every annotated field names its reason in `(tokuly.common.v1.reason)`; a rule with a reason of
   its own adds a `rule_reasons` entry (`{rule: "repeated.max_items", reason: "TOO_MANY_IDS"}`), and a CEL
   rule's `id` is its reason. `RequestChecks` turns the library's `INVALID_ARGUMENT` into our error: the first

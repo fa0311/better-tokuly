@@ -182,6 +182,8 @@ async fn audit_log_records_filters_and_pages() {
         .await
         .unwrap();
 
+    let suspended = chrono::Utc::now();
+
     // By actor.
     let by_boss = audit(&app, &boss, ListAuditLogRequest { actor_id: boss.id.to_string(), ..Default::default() }).await;
     assert_eq!(
@@ -207,7 +209,8 @@ async fn audit_log_records_filters_and_pages() {
         audit(&app, &boss, ListAuditLogRequest { target_user_id: user.id.to_string(), ..Default::default() }).await;
     assert_eq!(
         about_user.entries.iter().map(|e| e.action.as_str()).collect::<Vec<_>>(),
-        vec!["user.suspended", "user.warned"]
+        vec!["user.audit_viewed", "user.suspended", "user.warned"],
+        "asking for the log of one account is a look at it"
     );
     let warnings = audit(
         &app,
@@ -223,7 +226,10 @@ async fn audit_log_records_filters_and_pages() {
         ListAuditLogRequest { actor_id: boss.id.to_string(), action: "user.".into(), ..Default::default() },
     )
     .await;
-    assert_eq!(user_actions.entries.iter().map(|e| e.action.as_str()).collect::<Vec<_>>(), vec!["user.suspended"]);
+    assert_eq!(
+        user_actions.entries.iter().map(|e| e.action.as_str()).collect::<Vec<_>>(),
+        vec!["user.audit_viewed", "user.suspended"]
+    );
     let flags = audit(
         &app,
         &boss,
@@ -244,7 +250,7 @@ async fn audit_log_records_filters_and_pages() {
         },
     )
     .await;
-    assert_eq!(since.entries.len(), 2);
+    assert_eq!(since.entries.len(), 3);
     let earlier = audit(
         &app,
         &boss,
@@ -276,6 +282,8 @@ async fn audit_log_records_filters_and_pages() {
         &boss,
         ListAuditLogRequest {
             target_user_id: user.id.to_string(),
+            action: "user.".into(),
+            until: tokuly_core::time::ts(suspended),
             page: PageRequest { limit: 1, ..Default::default() }.into(),
             ..Default::default()
         },
@@ -288,6 +296,8 @@ async fn audit_log_records_filters_and_pages() {
         &boss,
         ListAuditLogRequest {
             target_user_id: user.id.to_string(),
+            action: "user.".into(),
+            until: tokuly_core::time::ts(suspended),
             page: PageRequest { limit: 1, cursor: first.page.next_cursor.clone(), ..Default::default() }.into(),
             ..Default::default()
         },

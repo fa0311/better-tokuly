@@ -306,7 +306,7 @@ async fn a_suspension_offers_the_addresses_with_a_count_of_others_only() {
     .fetch_one(&app.core.db)
     .await
     .unwrap();
-    assert_eq!(looks, 2);
+    assert_eq!(looks, 1, "the screen loading again is the same look");
 
     let call = format!("{ACCESS_BLOCKS}/BlockSuspendedUserAddresses");
     let request = |addresses: Vec<String>| BlockSuspendedUserAddressesRequest {

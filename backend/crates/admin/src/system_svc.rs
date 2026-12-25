@@ -3,7 +3,12 @@
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{dead_letters::Found, events, prelude::*};
+use tokuly_core::{
+    dead_letters::Found,
+    events,
+    prelude::*,
+    staff_looks::{Look, LookKind, at_nobody},
+};
 use tokuly_proto::admin::*;
 
 use crate::{
@@ -55,6 +60,12 @@ impl SystemService for Admin {
             };
             if let (Some(since), Some(until)) = (filter.since, filter.until) {
                 ensure!(since < until, invalid, "TIME_RANGE_INVALID", "`since` must be before `until`");
+            }
+            match self.audited_person(&filter).await? {
+                Some(person) => {
+                    self.core.staff_looks.record(&ctx, Look::at_person(LookKind::UserAudit, person)).await?;
+                }
+                None => at_nobody(&ctx),
             }
             let page = Page::from_request(request.page.as_option(), 200);
             let mut rows = self.list_audit(&filter, &page).await?;

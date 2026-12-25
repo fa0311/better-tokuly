@@ -2,14 +2,16 @@
 //! domain. Needs the `moderator` role.
 use buffa::EnumValue;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_looks::{Look, LookKind},
+};
 use tokuly_identity::access_blocks::{self, SIGN_INS_DAYS, Target};
 use tokuly_proto::admin::*;
 
 use crate::{
     Admin,
     access_blocks::{Wanted, block_duration},
-    audit::Audit,
     staff::{Staff, note_text, reason_text},
 };
 
@@ -98,7 +100,7 @@ impl AccessBlockService for Admin {
             let staff = Staff::moderator(&ctx)?;
             let target = self.suspended_target(&staff, parse_id(request.user_id)?).await?;
             self.limit_address_looks(&staff).await?;
-            Audit::by(&staff, "user.addresses_viewed").user(target.id).record(&self.core.db).await?;
+            self.core.staff_looks.record(&ctx, Look::at_person(LookKind::UserAddresses, target.id)).await?;
             let mut addresses = Vec::new();
             for network in self.identity.sign_in_networks(target.id).await? {
                 let address = network.target()?;

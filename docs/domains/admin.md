@@ -111,7 +111,7 @@ lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is h
 - Lists and the answers to changes never name a hidden owner (`owner_withheld`, `target_withheld`);
   `ListCases` by `owner_id` leaves such cases out.
 - `GetCase` by a moderator who is **not involved** names the owner and their moderation record and writes
-  `case.author_revealed` to the audit log every time. Involved means: reported the subject to site moderation, or
+  `case.author_revealed` to the [audit log](#behaviour). Involved means: reported the subject to site moderation, or
   `HiddenOwners::is_party` says so (in the community: wrote in the thread, is mentioned or answered there, reported
   it to the community's staff, or wrote the post; in chat: is, was or asked to be in the group, also
   where its owner sent a stamp of their own making). An involved moderator gets `owner_withheld` and
@@ -216,6 +216,33 @@ references as the affected account, never as the actor. `SystemService.ListAudit
 prefix ending in a dot (`user.`). Role changes need the caller to still be an admin at that moment, so two admins
 demoting each other leave one of them. Redriving dead letters is recorded too (`dead_letters.redriven`; see
 [dead letters](../develop/backend/cross-domain.md#dead-letters)).
+
+**Looks of staff.** A call of a staff member that shows what one person keeps to themselves is in the audit log before
+it is answered: who looked, at whom, at what kind of thing, when and from which address, never what was seen. A call
+that is refused or finds nothing leaves no entry.
+
+| Action | Recorded when a staff member opens |
+|---|---|
+| `case.viewed` | a case, its reports, or what was done in it (`GetCase`, `ListCaseReports`, `ListModerationActions` by case) |
+| `case.profile_viewed`, `case.birthdate_viewed`, `case.upload_viewed` | the reported profile, the birthdate record, an upload of a case |
+| `case.author_revealed`, `appeal.author_revealed` | a case or an appeal that names the author of an anonymous post |
+| `appeal.viewed` | an appeal (`GetAppeal`) |
+| `user.viewed` | an account (`GetUser`) |
+| `user.cases_viewed`, `user.actions_viewed`, `user.audit_viewed` | cases, moderation log or audit log, filtered by one account |
+| `user.addresses_viewed` | where a suspended account signed in from |
+| `wallet.viewed`, `wallet.payout_viewed`, `wallet.adjustments_viewed` | a wallet or its history, a payout request, the adjustments of one account ([wallet](wallet.md)) |
+| `badge.actions_viewed` | the badges given to and taken from one account ([quest](quest.md)) |
+| `ask.sender_revealed` | who sent an anonymous question, prompt response or 🔥 ([ask](ask.md)) |
+
+- **One look is one entry.** The same staff member, kind and target within an hour (`staff_looks::ONE_LOOK`) is not
+  written again: the next pages, the screen loading again and several calls at once are one entry.
+- **Lists of many people are no look** (`SearchUsers`, `ListPayoutQueue`, the queues without a filter): opening one of
+  their rows is.
+- **One way for every domain**: `core.staff_looks.record(&ctx, Look::…)`
+  ([writing a domain](../develop/backend/domain.md#reads-of-staff)). The entry is committed before anything is read
+  for the answer, and an answer whose look is not on record is not given out.
+- Nobody but the audit log's readers sees it, and an anonymous author or sender is withheld from them too
+  (`target_withheld`).
 
 **Server settings (「サーバー設定」).** `ServerSettingsService` is the console layer of the settings system
 ([settings](../develop/backend/settings.md)): every setting with value, default and source. Precedence: environment,

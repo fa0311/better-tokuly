@@ -21,14 +21,15 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use connectrpc::RequestContext;
 use sqlx::PgConnection;
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, staff_looks::LookKind};
 use tokuly_proto::{
     admin::{CaseUpload, ModerationActionKind, ViewCaseUploadResponse},
     common::SubjectType,
 };
 
-use crate::{Admin, audit::Audit, cases::CaseRow, staff::Staff};
+use crate::{Admin, cases::CaseRow};
 
 /// Cases whose evidence is let go per pass of the maintenance timer.
 const RELEASE_BATCH: i64 = 200;
@@ -195,7 +196,7 @@ impl Admin {
     /// One upload of a case with URLs, on record before it is given out.
     pub(crate) async fn view_case_upload(
         &self,
-        staff: &Staff,
+        ctx: &RequestContext,
         case: &CaseRow,
         asset_id: Uuid,
     ) -> AppResult<ViewCaseUploadResponse> {
@@ -207,11 +208,8 @@ impl Admin {
             _ => None,
         };
         let found = found.or_not_found("CASE_UPLOAD_NOT_FOUND", "this upload is not one of the case, or it is gone")?;
-        Audit::by(staff, "case.upload_viewed")
-            .case(case)
-            .after(serde_json::json!({ "asset_id": asset_id }))
-            .record(&self.core.db)
-            .await?;
+        let look = case.look(LookKind::CaseUpload).part(serde_json::json!({ "asset_id": asset_id }));
+        self.core.staff_looks.record(ctx, look).await?;
         Ok(found)
     }
 

@@ -31,6 +31,7 @@ use crate::{
     model_calls::ModelCalls,
     realtime::{Realtime, TopicGuards},
     settings::{self, Settings},
+    staff_looks::StaffLooks,
     storage::Storage,
     subject::Subjects,
     takedown::{self, Takedowns},
@@ -79,6 +80,8 @@ pub struct CoreInner {
     pub content_tables: ContentTables,
     /// Which columns repeat addresses of uploads.
     pub copies: Copies,
+    /// Where a look of staff at one person goes on record before it is answered.
+    pub staff_looks: StaffLooks,
     pub topic_guards: TopicGuards,
     pub exporters: Exporters,
     /// Where things happened, which the geo domain records and shows.
@@ -188,6 +191,7 @@ impl Core {
             takedowns: Takedowns::default(),
             content_tables: ContentTables::default(),
             copies: Copies::default(),
+            staff_looks: StaffLooks::default(),
             settings,
             shutdown: CancellationToken::new(),
         }));

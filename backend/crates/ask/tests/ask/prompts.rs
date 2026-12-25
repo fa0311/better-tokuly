@@ -3,6 +3,7 @@ use crate::common;
 
 use buffa::EnumValue;
 use common::*;
+use tokuly_core::staff_looks::{Look, LookKind};
 use tokuly_proto::{
     ask::{ask_event::Event as Push, *},
     common::SubjectType,
@@ -535,6 +536,10 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
         .await
         .unwrap_err();
     assert_eq!(refused.reason, "FORBIDDEN");
+    let look =
+        Look::at(LookKind::AskSender, "prompt_response", Uuid::parse_str(&response.id).unwrap(), Some(responder.id));
+    assert_eq!(ctx.app.looks_of(&moderator), [look.hiding(None)]);
+    assert!(ctx.app.looks_of(&owner).is_empty());
     // Staff who are a party to it are refused: here, a moderator who wrote
     // the response themselves.
     let writing_moderator = ctx.app.user_with_roles("Writer", &["moderator"]).await;

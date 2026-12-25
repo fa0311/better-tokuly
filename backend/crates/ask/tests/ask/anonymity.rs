@@ -13,6 +13,7 @@
 use crate::common;
 
 use common::*;
+use tokuly_core::staff_looks::{Look, LookKind};
 use tokuly_proto::{
     ask::{ask_event::Event as Push, *},
     common::SubjectType,
@@ -387,13 +388,11 @@ async fn moderators_see_who_sent_a_question_and_nobody_else_does() {
     assert_eq!(guest.code, "unauthenticated");
 
     // Looking leaves a trace; being refused does not.
-    let traces: Vec<(Option<Uuid>, String)> =
-        sqlx::query_as("SELECT staff_id, kind FROM ask_inspections WHERE target_id = $1")
-            .bind(Uuid::parse_str(&question.id).unwrap())
-            .fetch_all(&ctx.app.core.db)
-            .await
-            .unwrap();
-    assert_eq!(traces, vec![(Some(moderator.id), "question".to_owned())]);
+    let look = sender_look("question", &question.id, sender.id);
+    assert_eq!(ctx.app.looks_of(&moderator), std::slice::from_ref(&look));
+    for user in [&owner, &sender, &stranger] {
+        assert!(ctx.app.looks_of(user).is_empty());
+    }
 
     // A question its recipient deleted can still be looked up.
     let _: DeleteQuestionResponse = ctx
@@ -416,6 +415,13 @@ async fn moderators_see_who_sent_a_question_and_nobody_else_does() {
             .reason,
         "QUESTION_NOT_FOUND"
     );
+    // The deleted one is a look as well; what is not there is none.
+    assert_eq!(ctx.app.looks_of(&moderator), [look.clone(), look]);
+}
+
+/// What the audit log is told when a moderator is shown who sent something.
+fn sender_look(target_type: &'static str, id: &str, sender: Uuid) -> Look {
+    Look::at(LookKind::AskSender, target_type, Uuid::parse_str(id).unwrap(), Some(sender)).hiding(None)
 }
 
 #[tokio::test]
@@ -439,15 +445,10 @@ async fn the_subject_resolver_names_the_sender_to_staff_only_and_leaves_a_trace(
         let for_staff = subjects.resolve(question_type, &question.id, Some(moderator.id)).await.unwrap();
         assert_eq!(for_staff.owner_id, sender.id);
     }
-    let traces: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM ask_inspections WHERE target_id = $1 AND staff_id = $2 AND kind = 'question'",
-    )
-    .bind(Uuid::parse_str(&question.id).unwrap())
-    .bind(moderator.id)
-    .fetch_one(&ctx.app.core.db)
-    .await
-    .unwrap();
-    assert_eq!(traces, 1, "repeated lookups within the hour are one trace");
+    // Each is told to the audit log, which makes one entry of them.
+    let look = sender_look("question", &question.id, sender.id);
+    assert_eq!(ctx.app.looks_of(&moderator), [look.clone(), look]);
+    assert!(ctx.app.looks_of(&owner).is_empty());
 
     // Nobody else finds it: not a stranger, not a guest, not its sender.
     for viewer in [Some(stranger.id), None, Some(sender.id)] {
@@ -492,12 +493,7 @@ async fn a_moderator_is_an_ordinary_owner_of_their_own_box() {
         .await
         .unwrap();
     assert!(own.owner_id.is_nil());
-    let traces: i64 = sqlx::query_scalar("SELECT count(*) FROM ask_inspections WHERE target_id = $1")
-        .bind(Uuid::parse_str(&question.id).unwrap())
-        .fetch_one(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(traces, 0);
+    assert!(ctx.app.looks_of(&moderator).is_empty());
     assert_no_trace_of(
         &sender,
         SENDER,
@@ -517,12 +513,7 @@ async fn a_moderator_is_an_ordinary_owner_of_their_own_box() {
             .unwrap_err();
         assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("permission_denied", "CONFLICT_OF_INTEREST"));
     }
-    let traces: i64 = sqlx::query_scalar("SELECT count(*) FROM ask_inspections WHERE target_id = ANY($1)")
-        .bind(vec![Uuid::parse_str(&question.id).unwrap(), Uuid::parse_str(&own_words.id).unwrap()])
-        .fetch_one(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(traces, 0, "a refused lookup revealed nothing and records nothing");
+    assert!(ctx.app.looks_of(&moderator).is_empty(), "a refused lookup revealed nothing and records nothing");
     // A colleague can.
     let colleague = ctx.app.user_with_roles("Colleague", &["moderator"]).await;
     let request = InspectQuestionRequest { question_id: question.id.clone(), ..Default::default() };
