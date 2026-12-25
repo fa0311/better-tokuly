@@ -60,19 +60,20 @@ what counts.
 - The first release with migration 2412 reads every OAuth token and code sealed before it once, right after the migrations
   (`OAuthStore::read_earlier_records`, seconds), to learn which consent each is from. The step goes, and `scopes` becomes
   `NOT NULL`, once a stable release has it.
-- Events have partitions since v0.3.0-rc.11 (one entity's events in order), and only that release reads what the ones
-  before it published without one. A server older than it is updated to it first, and to a later release once its
-  worker has worked off the events that waited: the notes of every later pre-release say so. `events::parse_subject` and
-  `redrive_subject` stop knowing subjects without a partition once the longest dead-letter retention has passed.
-  The consumers' guards stay ([which and why](../develop/backend/cross-domain.md#guards)).
-- The first release with migration 2413 no longer takes over jobs from NATS; only v0.3.0-rc.11 does. The notes say: a
-  server from before v0.3.0-rc.11 is updated to that first and its `worker` left running until
-  `docker compose exec nats wget -qO- 'http://127.0.0.1:8222/jsz?streams=true'` shows 0 `messages` for the stream `JOBS`
-  (`tokuly.consumer.pending` does not tell: it counts the jobs in PostgreSQL too); what is still on it at the update is
-  not done, and `worker` warns of it at every start. Jobs the releases before had given up on can be sent round again on
-  v0.3.0-rc.11 only: before the update, `tokuly dead-letters list job-`, and `redrive job-` for what is still wanted.
-  The warning (`warn_of_jobs_left_on_the_bus` in `backend/crates/core/src/jobs/mod.rs`) and this line go once a stable
-  release has it.
+- v0.3.0-rc.11 is the one release that takes over what the ones before it left on NATS: events without a partition
+  (since it, one entity's events are in order) and queued jobs. The notes of every later pre-release say: a server older
+  than it is updated to it first, and to a later release once its `worker` has worked off both. The staff console shows
+  how far the consumers of `EVENTS` are; for the jobs
+  `docker compose exec nats wget -qO- 'http://127.0.0.1:8222/jsz?streams=true'` has to show 0 `messages` for the stream
+  `JOBS` (the console and `tokuly.consumer.pending` do not tell: they count the jobs in PostgreSQL too). Jobs that are
+  still on it at the update are not done; `worker` says how many at every start, until they expire there after two weeks.
+  Jobs the releases before had given up on can be sent round again on v0.3.0-rc.11 only: before the update,
+  `tokuly dead-letters list job-`, and `redrive job-` for what is still wanted. Later they are only listed, and keep the
+  alert `DeadLetters` on, until they expire.
+  - `events::parse_subject` and `redrive_subject` stop knowing subjects without a partition once the longest dead-letter
+    retention has passed. The consumers' guards stay ([which and why](../develop/backend/cross-domain.md#guards)).
+  - The warning about jobs (`warn_of_jobs_left_on_the_bus` in `backend/crates/core/src/jobs/mod.rs`) and this line go
+    once a stable release has it.
 - The first release that queues its mails: verification, reset, security and moderation mails are sent by `worker`, no
   longer by `api`. The notes say that `TOKULY_SMTP_URL` and `TOKULY_MAIL_FROM` have to be set for `worker` too, and that
   it has to reach the mail server (`compose.yaml` gives all roles the same settings), that no such mail goes out while
