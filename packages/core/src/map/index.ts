@@ -14,6 +14,7 @@ export {
   POST_KINDS,
   type PostKind,
   type PostRef,
+  pointFrom,
   pointOf,
   postOf,
   postOnMapPath,

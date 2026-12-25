@@ -21,6 +21,7 @@ import {
 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Pressable } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { nameOf } from "#/components/identity";
@@ -60,11 +61,11 @@ import { PeopleSheet, StatsSheet, VisibilitySheet } from "./menu-sheets";
  * like, an emoji reaction, share, save and the menu. What the viewer may do is the server's call (`viewer`):
  * locked accounts and narrow audiences cannot be renoted or quoted.
  */
-export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: common.UserSummary }) {
+export function NoteActions({ note }: { note: notes.Note }) {
   const { t } = useTranslation("notes");
   const like = useLike();
   const renote = useRenote();
-  const [sheet, setSheet] = useState<"renote" | "more" | MenuSheet>();
+  const [renoting, setRenoting] = useState(false);
   const subject = noteSubject(note.id);
   const link = `${SERVER_URL}/notes/${note.id}`;
   const liked = note.viewer?.liked ?? false;
@@ -102,7 +103,7 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
         pressed={renoted}
         count={Number(note.counters?.renoteCount ?? 0n)}
         onPress={() =>
-          renoteActions.length > 0 ? setSheet("renote") : toast(t("actions.renotePublicOnly"))
+          renoteActions.length > 0 ? setRenoting(true) : toast(t("actions.renotePublicOnly"))
         }
         testID="note-renote"
       />
@@ -118,18 +119,32 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
       <ReactAction subject={subject} testID="note-react" />
       <ShareAction subject={subject} record={async () => link} testID="note-share" />
       <SaveAction subject={subject} testID="note-save" />
-      <ActionButton
-        icon={MoreHorizontal}
-        label={t("engagement:actions.more")}
-        onPress={() => setSheet("more")}
-        testID="note-more"
-      />
 
-      <ActionSheet
-        visible={sheet === "renote"}
-        actions={renoteActions}
-        onClose={() => setSheet(undefined)}
-      />
+      <ActionSheet visible={renoting} actions={renoteActions} onClose={() => setRenoting(false)} />
+    </ContentActions>
+  );
+}
+
+/**
+ * The three dots at the head of a note, as the web's `NoteMenu`, with the sheets its menu opens. They
+ * stand beside the time and not in the row of actions, which is full at 320 px.
+ */
+export function NoteMenu({ note, renoter }: { note: notes.Note; renoter?: common.UserSummary }) {
+  const { t } = useTranslation("notes");
+  const { colors } = useTheme();
+  const [sheet, setSheet] = useState<"more" | MenuSheet>();
+  return (
+    <>
+      {/* 44 px to the finger in a line of text: it reaches over the line and makes it no taller. */}
+      <Pressable
+        testID="note-more"
+        accessibilityRole="button"
+        accessibilityLabel={t("engagement:actions.more")}
+        onPress={() => setSheet("more")}
+        className="-my-3 -mr-3 h-11 w-11 items-center justify-center rounded-full active:bg-surface-2"
+      >
+        <MoreHorizontal size={18} color={colors["ink-faint"]} />
+      </Pressable>
       {sheet === "more" && (
         <MoreSheet
           note={note}
@@ -149,10 +164,10 @@ export function NoteActions({ note, renoter }: { note: notes.Note; renoter?: com
       )}
       {sheet === "stats" && <StatsSheet note={note} onClose={() => setSheet(undefined)} />}
       <ReportSheet
-        subject={sheet === "report" ? subject : null}
+        subject={sheet === "report" ? noteSubject(note.id) : null}
         onClose={() => setSheet(undefined)}
       />
-    </ContentActions>
+    </>
   );
 }
 

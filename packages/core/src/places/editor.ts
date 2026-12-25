@@ -1,6 +1,8 @@
 import { common, geo } from "@tokuly/api";
 import { distanceMeters } from "../format";
-import { LABELS, type LatLng, labelMeta, toLatLng } from "./model";
+import { pointFrom } from "../map/address";
+import { LABELS, type LatLng, labelFromKey, labelMeta, toLatLng } from "./model";
+import { PLACE_NAME_MAX } from "./rules";
 
 /**
  * Making and changing a place, as every app's editor holds it: the form,
@@ -35,10 +37,26 @@ export interface PlaceForm {
 
 /** What a new place starts from: a suggestion or a search hit fills some of it in. */
 export interface PlaceDraft {
-  lat?: number;
-  lng?: number;
+  center?: LatLng;
   name?: string;
   label?: geo.PlaceLabel;
+  /** The address names a spot that cannot be read: the screen says so and starts without it. */
+  unreadable?: boolean;
+}
+
+/**
+ * What the address of a new place says: `/places/new?lat=…&lng=…&name=…&label=home|school|work`,
+ * each part optional.
+ */
+export function placeDraft(query: Readonly<Record<string, unknown>>): PlaceDraft {
+  const { lat, lng, name, label } = query;
+  const center = pointFrom(lat, lng) ?? undefined;
+  return {
+    center,
+    unreadable: !center && (lat !== undefined || lng !== undefined),
+    name: typeof name === "string" && name ? name.slice(0, PLACE_NAME_MAX) : undefined,
+    label: typeof label === "string" && label ? labelFromKey(label) : undefined,
+  };
 }
 
 /** A new place at `center`; `kindName` names a home, school or work by its kind. */
@@ -57,13 +75,6 @@ export function newPlaceForm(
     visibility: common.Visibility.PRIVATE,
     category: "",
   };
-}
-
-/** The spot a draft names, if it names one. */
-export function draftCenter(draft: PlaceDraft): LatLng | null {
-  return draft.lat !== undefined && draft.lng !== undefined
-    ? { lat: draft.lat, lng: draft.lng }
-    : null;
 }
 
 /** An own place as the editor starts from it; `null` without a centre. */

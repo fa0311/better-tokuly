@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, common, create, geo } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -171,6 +171,16 @@ describe("the place editor", () => {
     expect(positionSoon).not.toHaveBeenCalled();
   });
 
+  it("says that a link's spot cannot be read, and starts where the phone is", async () => {
+    mockParams = { lat: "abc", lng: "139.8", name: "部室" };
+    const written = signIn();
+    await show(<NewPlaceScreen />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/リンクの場所/);
+    await fireEvent.press(screen.getByTestId("place-save"));
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]?.request).toMatchObject({ name: "部室", center: here });
+  });
+
   it("changes an own place, leaving its photo alone", async () => {
     const written = signIn();
     await show(<EditPlaceScreen placeId="p1" />);
@@ -205,6 +215,18 @@ describe("checking in", () => {
       message: "",
       withUserIds: ["u2"],
     });
+  });
+
+  it("has the room of the places from the start: one line, whatever arrives", async () => {
+    let arrive = (_: unknown) => {};
+    signIn({ searchPlaces: () => new Promise((resolve) => (arrive = resolve)) });
+    await show(<CheckInScreen />);
+    const room = screen.getByTestId("check-in-where").props.style;
+    await screen.findByText("いまここ(渋谷)");
+    await act(async () => arrive({ results: [{ place: cafe, name: cafe.name }] }));
+    expect(await screen.findByTestId("check-in-where-p1")).toBeTruthy();
+    expect(screen.getByTestId("check-in-where").props.style).toEqual(room);
+    expect(screen.getByTestId("check-in-places").props.horizontal).toBe(true);
   });
 
   it("here, at the spot itself", async () => {

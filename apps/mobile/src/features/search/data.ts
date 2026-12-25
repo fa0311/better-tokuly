@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { search } from "@tokuly/api";
+import { pointOf } from "@tokuly/core/map";
 import { nextCursor } from "@tokuly/core/query";
 import {
   type Kind,
@@ -41,10 +42,8 @@ export interface Near {
 /** A point as the search screen's address carries it (`/search?near=35.66,139.7`). */
 export const nearParam = ({ lat, lng }: Near) => `${lat.toFixed(2)},${lng.toFixed(2)}`;
 
-export function nearOf(param: string | undefined): Near | undefined {
-  const [, lat, lng] = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(param ?? "") ?? [];
-  return lat && lng ? { lat: Number(lat), lng: Number(lng) } : undefined;
-}
+export const nearOf = (param: string | undefined): Near | undefined =>
+  pointOf(param ?? "") ?? undefined;
 
 /**
  * The list while typing, in sections: the areas and settings the text names, found here with each

@@ -128,7 +128,6 @@ export default {
     lateMark: "遅",
     summary: "{{posted}}日シェア・時間内 {{onTime}}回",
     day: "{{date}}の瞬間",
-    empty: "この月の瞬間はまだないよ",
     emptyState: {
       title: "この月はまだ投稿がないよ",
       body: "今日の瞬間を投稿すると、写真がここに並ぶよ。",

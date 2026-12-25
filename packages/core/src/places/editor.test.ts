@@ -2,9 +2,9 @@ import { common, create, geo } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
   checkInWhere,
-  draftCenter,
   nearbyPlaces,
   newPlaceForm,
+  placeDraft,
   placeFormOf,
   placeRequest,
   withLabel,
@@ -22,8 +22,35 @@ describe("the place form", () => {
       radius: 100,
     });
     expect(newPlaceForm({}, here, kindName).name).toBe("");
-    expect(draftCenter({ lat: 1, lng: 2 })).toEqual({ lat: 1, lng: 2 });
-    expect(draftCenter({ lat: 1 })).toBeNull();
+  });
+
+  it("starts from what the address says, and knows a spot nobody can read", () => {
+    // The web's router hands over numbers, the app's texts.
+    for (const spot of [
+      { lat: 35.7, lng: -139.8 },
+      { lat: "35.7", lng: "-139.8" },
+    ])
+      expect(placeDraft({ ...spot, name: "部室", label: "school" })).toEqual({
+        center: { lat: 35.7, lng: -139.8 },
+        unreadable: false,
+        name: "部室",
+        label: geo.PlaceLabel.SCHOOL,
+      });
+    expect(placeDraft({})).toMatchObject({ center: undefined, unreadable: false });
+    for (const spot of [
+      { lat: "abc", lng: "139" },
+      { lat: "", lng: "" },
+      { lat: "35.7" },
+      { lat: "91", lng: "0" },
+      { lat: 0, lng: 180.5 },
+      { lat: Number.NaN, lng: 0 },
+      { lat: "Infinity", lng: "0" },
+      { lat: ["1", "2"], lng: "0" },
+    ])
+      expect(placeDraft(spot), JSON.stringify(spot)).toMatchObject({
+        center: undefined,
+        unreadable: true,
+      });
   });
 
   it("swaps a kind's emoji with the kind, and keeps one picked by hand", () => {

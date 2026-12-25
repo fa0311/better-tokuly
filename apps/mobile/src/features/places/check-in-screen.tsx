@@ -11,14 +11,14 @@ import {
   checkInMessageRule,
 } from "@tokuly/core/places/rules";
 import { router, useNavigation } from "expo-router";
-import { Check, UserPlus } from "lucide-react-native";
-import { useState } from "react";
+import { UserPlus } from "lucide-react-native";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { UserFace, UserName } from "#/components/identity";
-import { ErrorNote, LoadFailed, Page, Spinner } from "#/components/page";
+import { LoadFailed, Page, Spinner } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
@@ -58,7 +58,7 @@ export function CheckInScreen({ placeId }: { placeId?: string }) {
   );
 }
 
-function CheckInForm({ place, children }: { place?: geo.Place; children?: React.ReactNode }) {
+function CheckInForm({ place, children }: { place?: geo.Place; children?: ReactNode }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const next = useNextStep(AFTER.checkedIn);
@@ -224,20 +224,30 @@ function HerePicker({
   onPick(placeId: string | null): void;
 }) {
   const { t } = useTranslation(NS);
-  if (here.pending) return <Spinner />;
+  if (here.pending)
+    return (
+      <Where>
+        <Spinner />
+      </Where>
+    );
   if (!here.position)
     return (
-      <View className="gap-2">
-        <ErrorNote>{t("mobile:places.noRecentPosition")}</ErrorNote>
-        <Button
-          testID="check-in-retry-position"
-          variant="secondary"
-          loading={here.refreshing}
-          onPress={here.retry}
-        >
-          {t("common:actions.retry")}
-        </Button>
-      </View>
+      <Where>
+        <View className="flex-row items-center gap-3 rounded-2xl bg-danger/10 px-4 py-2">
+          <Text accessibilityRole="alert" className="min-w-0 flex-1 text-sm font-bold text-danger">
+            {t("mobile:places.noRecentPosition")}
+          </Text>
+          <Button
+            testID="check-in-retry-position"
+            size="sm"
+            variant="secondary"
+            loading={here.refreshing}
+            onPress={here.retry}
+          >
+            {t("common:actions.retry")}
+          </Button>
+        </View>
+      </Where>
     );
   const choices = [
     {
@@ -252,8 +262,16 @@ function HerePicker({
     })),
   ];
   return (
-    <Field label={t("checkIn.where")}>
-      <View accessibilityRole="radiogroup" className="gap-1.5">
+    <Where>
+      {/* One line, as on the web: what is under it stays where it is as the places arrive. */}
+      <ScrollView
+        testID="check-in-places"
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        accessibilityRole="radiogroup"
+        contentContainerClassName="gap-2"
+      >
         {choices.map((choice) => (
           <Choice
             key={choice.id ?? "here"}
@@ -264,8 +282,20 @@ function HerePicker({
             onPress={() => onPick(choice.id)}
           />
         ))}
-      </View>
+      </ScrollView>
       {here.areaName ? <GazetteerCredit /> : null}
+    </Where>
+  );
+}
+
+/** Where the check-in goes: as tall while the phone is asked as when it answered, or did not. */
+function Where({ children }: { children: ReactNode }) {
+  const { t } = useTranslation(NS);
+  return (
+    <Field label={t("checkIn.where")}>
+      <View testID="check-in-where" className="min-h-[68px] gap-1.5">
+        {children}
+      </View>
     </Field>
   );
 }
@@ -283,20 +313,18 @@ function Choice({
   label: string;
   onPress(): void;
 }) {
-  const { colors } = useTheme();
   return (
     <Pressable
       testID={testID}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
       onPress={onPress}
-      className={`flex-row items-center gap-3 rounded-2xl border-2 px-3 py-2.5 ${selected ? "border-ink bg-brand-soft" : "border-transparent bg-surface-2"}`}
+      className={`h-11 max-w-[280px] flex-row items-center gap-2 rounded-full border-2 px-4 ${selected ? "border-ink bg-brand-soft" : "border-transparent bg-surface-2"}`}
     >
-      <Text className="text-xl">{emoji}</Text>
-      <Text numberOfLines={1} className="flex-1 font-bold text-ink">
+      <Text>{emoji}</Text>
+      <Text numberOfLines={1} className="shrink text-sm font-bold text-ink">
         {label}
       </Text>
-      {selected && <Check size={18} color={colors.brand} />}
     </Pressable>
   );
 }

@@ -59,7 +59,8 @@ afterEach(() => {
   host.remove();
 });
 
-const show = async () => {
+/** Shows the screen, and waits until `there` is on it: two answers of the server one after the other. */
+const show = async (there: string) => {
   await act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
@@ -67,7 +68,7 @@ const show = async () => {
       </QueryClientProvider>,
     ),
   );
-  await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+  await act(() => vi.waitFor(() => expect(host.textContent).toContain(there)));
 };
 const refuse = (reason: string) =>
   api.finishConnection.mockRejectedValue(
@@ -81,9 +82,8 @@ it("offers to switch to the account the server says began it, and comes back her
   api.listDeviceAccounts.mockResolvedValue({
     accounts: [inUse, { ...main, beganConnection: true }],
   });
-  await show();
+  await show("othersBody:main");
   expect(api.listDeviceAccounts).toHaveBeenCalledWith({ connectionState: "s" });
-  expect(host.textContent).toContain("othersBody:main");
   await act(async () => host.querySelector("button")?.click());
   expect(api.switchTo).toHaveBeenCalledWith("s-main", HERE);
 });
@@ -91,7 +91,7 @@ it("offers to switch to the account the server says began it, and comes back her
 it("names nobody when that account is not on this browser, and leads to its sign-in", async () => {
   refuse("CONNECTION_OF_ANOTHER_ACCOUNT");
   api.listDeviceAccounts.mockResolvedValue({ accounts: [inUse, main] });
-  await show();
+  await show("othersAwayBody");
   expect(host.textContent).not.toContain("main");
   const link = host.querySelector("a");
   expect(link?.getAttribute("href")).toBe("/login");
@@ -100,7 +100,6 @@ it("names nobody when that account is not on this browser, and leads to its sign
 
 it("asks nobody about any other refusal", async () => {
   refuse("CONNECTION_EXPIRED");
-  await show();
-  expect(host.textContent).toContain("callback.failed");
+  await show("callback.failed");
   expect(api.listDeviceAccounts).not.toHaveBeenCalled();
 });

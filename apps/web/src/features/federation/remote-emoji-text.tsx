@@ -1,5 +1,6 @@
 import { splitEmojiText } from "@tokuly/core/emoji";
 import { Fragment } from "react";
+import { EmojiPicture } from "#/features/emoji";
 
 /** A custom emoji of another server, as the API hands it out (its picture through the image proxy). */
 export interface RemoteEmojiPicture {
@@ -25,15 +26,6 @@ export function RemoteEmojiText({ text, emojis }: { text: string; emojis: Remote
     const key = offset;
     offset += segment.kind === "text" ? segment.text.length : segment.raw.length;
     if (segment.kind === "text") return <Fragment key={key}>{segment.text}</Fragment>;
-    return (
-      <img
-        key={key}
-        src={pictures.get(segment.name)}
-        alt={segment.raw}
-        title={segment.raw}
-        loading="lazy"
-        className="inline-block h-[1.25em] w-auto max-w-[3em] align-[-0.25em]"
-      />
-    );
+    return <EmojiPicture key={key} code={segment.raw} url={pictures.get(segment.name)!} />;
   });
 }

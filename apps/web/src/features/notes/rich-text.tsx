@@ -182,13 +182,7 @@ function InlineNode({ node, inLink }: { node: notes.TextInline; inLink?: boolean
     case "emoji": {
       const emoji = value.value;
       return emoji.image?.url ? (
-        <img
-          src={emoji.image.url}
-          alt={`:${emoji.name}:`}
-          title={`:${emoji.name}:`}
-          className="inline-block h-[1.4em] w-auto align-[-0.3em]"
-          loading="lazy"
-        />
+        <EmojiPicture code={`:${emoji.name}:`} url={emoji.image.url} />
       ) : local ? (
         <EmojiText text={`:${emoji.name}:`} />
       ) : (

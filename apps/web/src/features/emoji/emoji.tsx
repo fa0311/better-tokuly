@@ -59,6 +59,23 @@ export function EmojiImage({ emoji, size = 24, className, reveal, still }: Emoji
 }
 
 /**
+ * The picture of an emoji this server's catalogue does not have (another server's), as tall as the
+ * text around it. What its proxy hands out says no size, so it has the room of a square one: from
+ * the start, and when it does not load.
+ */
+export function EmojiPicture({ code, url }: { code: string; url: string }) {
+  return (
+    <img
+      src={url}
+      alt={code}
+      title={code}
+      loading="lazy"
+      className="inline-block size-[1.35em] max-w-none overflow-hidden object-contain align-[-0.3em]"
+    />
+  );
+}
+
+/**
  * The room of an emoji while the catalogue is on its way: which picture belongs to the code is not
  * known yet, and the code itself, much longer, would break the line elsewhere than the picture does.
  */

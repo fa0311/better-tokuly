@@ -71,10 +71,13 @@ function QuestShowcase({ profile, user, isSelf }: ProfileSectionProps) {
           <ChevronRight className="size-4" />
         </Link>
       </div>
+      {/* The empty one has the room of a row: the first badge, which arrives by itself, moves nothing. */}
       {badges.length === 0 ? (
-        <p className="mt-2 text-sm font-bold text-ink-soft">{t("profile.showcaseEmpty")}</p>
+        <p className="mt-3 flex min-h-25 items-center text-sm font-bold text-ink-soft">
+          {t("profile.showcaseEmpty")}
+        </p>
       ) : (
-        <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-4">
+        <ul className="mt-3 flex min-h-25 flex-wrap gap-x-3 gap-y-4">
           {badges.map((badge) => (
             <li key={badge.key} className="w-20">
               <Link

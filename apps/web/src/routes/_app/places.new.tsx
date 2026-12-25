@@ -1,37 +1,25 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { labelFromKey } from "@tokuly/core/places";
+import { placeDraft } from "@tokuly/core/places";
+import { useMemo } from "react";
 import { NewPlaceScreen } from "#/features/places/place-editor-screen";
 
-interface NewPlaceSearch {
-  lat?: number;
-  lng?: number;
-  name?: string;
-  label?: string;
-}
+/** What a new place can be started from (`placeDraft` of `@tokuly/core/places` reads it). */
+const PARTS = ["lat", "lng", "name", "label"] as const;
+type Search = Partial<Record<(typeof PARTS)[number], string | number>>;
 
-const coordinate = (value: unknown, limit: number): number | undefined => {
-  const number =
-    typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
-  return Number.isFinite(number) && Math.abs(number) <= limit ? number : undefined;
-};
-
-// `/places/new?lat=…&lng=…&name=…&label=home|school|work`: a new place, optionally started from a spot.
+/** `/places/new?lat=…&lng=…&name=…&label=home|school|work`: a new place, optionally started from a spot. */
 export const Route = createFileRoute("/_app/places/new")({
-  validateSearch: (search: Record<string, unknown>): NewPlaceSearch => {
-    const lat = coordinate(search.lat, 90);
-    const lng = coordinate(search.lng, 180);
-    return {
-      ...(lat !== undefined && lng !== undefined ? { lat, lng } : {}),
-      ...(typeof search.name === "string" && search.name ? { name: search.name.slice(0, 60) } : {}),
-      ...(typeof search.label === "string" && search.label ? { label: search.label } : {}),
-    };
-  },
+  validateSearch: (search: Record<string, unknown>): Search =>
+    Object.fromEntries(
+      PARTS.flatMap((part) => {
+        const value = search[part];
+        return typeof value === "string" || typeof value === "number" ? [[part, value]] : [];
+      }),
+    ),
   component: NewPlacePage,
 });
 
 function NewPlacePage() {
-  const { lat, lng, name, label } = Route.useSearch();
-  return (
-    <NewPlaceScreen draft={{ lat, lng, name, label: label ? labelFromKey(label) : undefined }} />
-  );
+  const search = Route.useSearch();
+  return <NewPlaceScreen draft={useMemo(() => placeDraft(search), [search])} />;
 }

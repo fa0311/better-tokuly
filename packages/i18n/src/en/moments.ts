@@ -129,7 +129,6 @@ export default {
     lateMark: "Late",
     summary: "Shared on {{posted}} days · {{onTime}} on time",
     day: "Moment of {{date}}",
-    empty: "No moments this month yet",
     emptyState: {
       title: "No Moments this month",
       body: "The Moments you post will show up here.",

@@ -41,7 +41,13 @@ export {
   type TextSegment,
 } from "@tokuly/core/emoji";
 export { lookupEmoji, useCatalog } from "./catalog";
-export { Emoji, EmojiImage, type EmojiImageProps, type EmojiProps } from "./emoji";
+export {
+  Emoji,
+  EmojiImage,
+  type EmojiImageProps,
+  EmojiPicture,
+  type EmojiProps,
+} from "./emoji";
 export { EmojiText, type EmojiTextProps } from "./emoji-text";
 export { EmojiPicker, EmojiPickerPanel, type EmojiPickerProps } from "./picker-entry";
 export { recordEmojiUse } from "./use";

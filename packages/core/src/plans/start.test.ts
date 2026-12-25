@@ -47,7 +47,7 @@ describe("what a new plan starts from", () => {
   });
 
   it("leaves out what nobody can read", () => {
-    for (const at of ["", "35", "35,139,1", "x,y", "91,0", "0,181"])
+    for (const at of ["", "35", "35,139,1", "x,y", "91,0", "0,181", "35x,139", "NaN,0"])
       expect(planStart({ at }).spot, at).toBeUndefined();
     expect(planStart({ day: "tomorrow", invite: ["u1"] })).toEqual({
       inviteeIds: [],
