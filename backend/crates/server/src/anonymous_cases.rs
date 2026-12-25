@@ -923,7 +923,7 @@ async fn what_was_sent_before_is_carried_over() {
     for (migration, first) in [
         (include_str!("../../../migrations/0424_media_shown_unnamed.sql"), "UPDATE"),
         (include_str!("../../../migrations/0502_stamp_personal_unnamed.sql"), "UPDATE"),
-        (include_str!("../../../migrations/0640_chat_moderated_when_sent.sql"), "DO $$"),
+        (include_str!("../../../migrations/0641_chat_moderated_when_sent.sql"), "DO $$"),
         (include_str!("../../../migrations/1807_ask_unnamed_uploads.sql"), "INSERT"),
         (include_str!("../../../migrations/2307_community_moderated.sql"), "INSERT"),
     ] {
