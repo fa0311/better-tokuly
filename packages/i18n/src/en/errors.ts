@@ -477,6 +477,7 @@ export default {
   TOO_MANY_PEOPLE: "At most 20 people can be given at once",
   RECIPIENT_NOT_FOUND: "Someone you picked can't receive it",
   REDIRECT_URI_INVALID: "One of the redirect URIs cannot be used",
+  ORIGIN_NOT_ALLOWED: "Another site can't do this for you. Open Tokuly and try there",
   REDIRECT_URI_MISMATCH: "The return address is not one the app registered",
   REDIRECT_URI_REQUIRED: "Enter at least one redirect URI",
   REVIEW_OUTDATED: "It changed or was decided while you were reviewing. Reload it",

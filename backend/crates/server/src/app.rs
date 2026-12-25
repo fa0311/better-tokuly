@@ -42,7 +42,7 @@ use tokuly_stamp::{Stamp, StampConfig};
 use tokuly_video::{Video, VideoConfig};
 use tokuly_wallet::{Wallet, WalletConfig};
 use tower_http::{
-    cors::{AllowOrigin, CorsLayer},
+    cors::{AllowCredentials, AllowOrigin, CorsLayer},
     trace::TraceLayer,
 };
 
@@ -354,19 +354,16 @@ fn spawn_workers(core: &Core, domains: &Domains) {
     tracing::info!("workers started");
 }
 
-/// Browsers may call the API from the public URL's pages, from the origins the
-/// operator adds and, in development, from any page of this machine.
-fn cors_layer(core: &Core, extra_origins: &[String]) -> CorsLayer {
-    let allowed = AllowedOrigins::new(
-        std::iter::once(core.cfg.public_url()).chain(extra_origins.iter().map(String::as_str)),
-        !core.cfg.is_production(),
-    );
-    let origin = AllowOrigin::predicate(move |origin: &HeaderValue, _| {
-        origin.to_str().is_ok_and(|origin| allowed.allows(origin))
+/// A page of any origin may call the API and read the answer; only Tokuly's
+/// own (`own`) send their cookies along. What the others may do is decided
+/// where every request passes ([`auth_middleware`]), not by the browser.
+fn cors_layer(own: AllowedOrigins) -> CorsLayer {
+    let credentials = AllowCredentials::predicate(move |origin: &HeaderValue, _| {
+        origin.to_str().is_ok_and(|origin| own.allows(origin))
     });
     CorsLayer::new()
-        .allow_origin(origin)
-        .allow_credentials(true)
+        .allow_origin(AllowOrigin::mirror_request())
+        .allow_credentials(credentials)
         .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
         .allow_headers([
             header::CONTENT_TYPE,
@@ -488,6 +485,7 @@ async fn standard_methods(request: axum::extract::Request, next: axum::middlewar
 
 pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Router {
     let connect = domains.connect_router();
+    let own_pages = core.cfg.allowed_origins(&api.cors_origins);
     tracing::info!(methods = connect.methods().count(), "RPC methods registered");
     let metrics =
         request_metrics(connect.methods().map(|method| format!("/{}", method.trim_start_matches('/'))).collect());
@@ -516,7 +514,10 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
                 )
                 .with_deadline_policy(api.deadlines()),
         )
-        .layer(axum::middleware::from_fn_with_state(core.auth_layer.clone(), auth_middleware))
+        .layer(axum::middleware::from_fn_with_state(
+            core.auth_layer.clone().with_origins(own_pages.clone()),
+            auth_middleware,
+        ))
         // Live streams in several qualities: several requests a second from every viewer, each with a
         // playback session of its own, so nothing here asks who is signed in.
         .nest("/live/hls", domains.live.playback_routes())
@@ -531,7 +532,7 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
         .layer(metrics)
         .layer(axum::middleware::from_fn(standard_methods))
         .layer(TraceLayer::new_for_http())
-        .layer(cors_layer(&core, &api.cors_origins))
+        .layer(cors_layer(own_pages))
 }
 
 pub async fn serve_api(core: Core, domains: Domains, api: ApiConfig) -> anyhow::Result<()> {
@@ -737,12 +738,13 @@ mod tests {
 
     /// A page under a Japanese name sends its name in ASCII, whichever way the operator wrote it.
     #[tokio::test]
-    async fn a_page_of_an_added_origin_may_call_from_a_browser() {
+    async fn every_page_may_call_and_only_our_own_send_cookies() {
         let app = tokuly_testkit::TestApp::start(MIGRATIONS, |_, _, router| router).await;
         let added = ["https://とくりー.ゆき.com/".to_owned(), String::new()];
-        let router =
-            axum::Router::new().route("/", axum::routing::get(|| async {})).layer(cors_layer(&app.core, &added));
-        for (origin, may) in [
+        let router = axum::Router::new()
+            .route("/", axum::routing::get(|| async {}))
+            .layer(cors_layer(app.core.cfg.allowed_origins(&added)));
+        for (origin, own) in [
             ("https://xn--y8j6b9ett.xn--w8j2f.com", true),
             (app.core.cfg.public_url(), true),
             ("https://xn--w8j2f.com", false),
@@ -750,9 +752,54 @@ mod tests {
         ] {
             let request = axum::http::Request::get("/").header("origin", origin).body(axum::body::Body::empty());
             let response = router.clone().oneshot(request.unwrap()).await.unwrap();
-            let answer = response.headers().get("access-control-allow-origin").map(|origin| origin.to_str().unwrap());
-            assert_eq!(answer, may.then_some(origin), "{origin}");
+            let answer = |name: &str| response.headers().get(name).map(|value| value.to_str().unwrap().to_owned());
+            assert_eq!(answer("access-control-allow-origin").as_deref(), Some(origin));
+            assert_eq!(answer("access-control-allow-credentials").as_deref(), own.then_some("true"), "{origin}");
         }
+    }
+
+    /// The whole router, with the session cookie of somebody signed in on the web.
+    #[tokio::test]
+    async fn another_site_cannot_use_the_session_of_who_visits_it() {
+        const REFRESH: &str = "/tokuly.identity.v1.AuthService/RefreshToken";
+        let app = tokuly_testkit::TestApp::start(MIGRATIONS, |_, _, router| router).await;
+        let domains =
+            Domains::new(app.core.clone(), Settings::parse_from(["tokuly"]).domains).expect("the domains start");
+        let added =
+            ApiConfig { cors_origins: vec!["https://とくりー.ゆき.com".to_owned()], ..ApiConfig::default() };
+        let router = api_router(app.core.clone(), &domains, &added);
+        let user = app.user("visitor").await;
+        let row = tokuly_identity::users::get(&app.core, user.id).await.unwrap();
+        let web = app.identity.create_session(&row, None, &Default::default()).await.unwrap();
+        let ask = |origin: &str, path: &str, more: Vec<(&'static str, String)>| {
+            let mut request = axum::http::Request::post(path)
+                .header("content-type", "application/json")
+                .header("tokuly-api-version", tokuly_api_version::API_VERSION.to_string())
+                .header("x-tokuly-client", "web")
+                .header("origin", origin);
+            for (name, value) in more {
+                request = request.header(name, value);
+            }
+            let request = request
+                .extension(axum::extract::ConnectInfo(SocketAddr::new(app.ip, 4000)))
+                .body(axum::body::Body::from("{}"))
+                .unwrap();
+            let router = router.clone();
+            async move {
+                let response = router.oneshot(request).await.unwrap();
+                let reason = response.headers().get("x-tokuly-error").map(|reason| reason.to_str().unwrap().to_owned());
+                (response.status().as_u16(), reason, response.headers().contains_key("set-cookie"))
+            }
+        };
+        let session = || vec![("authorization", format!("Bearer {}", user.token))];
+        let foreign = (403, Some("ORIGIN_NOT_ALLOWED".to_owned()), false);
+        const ME: &str = "/tokuly.identity.v1.AccountService/GetMe";
+        assert_eq!(ask("https://evil.example", ME, session()).await, foreign);
+        assert_eq!(ask("https://xn--y8j6b9ett.xn--w8j2f.com", ME, session()).await.0, 200);
+        // The cookie alone: only our own page has it looked at.
+        let cookie = || vec![("cookie", format!("tokuly_rt={}", web.refresh_token))];
+        assert_eq!(ask("https://evil.example", REFRESH, cookie()).await, foreign);
+        assert_eq!(ask("https://xn--y8j6b9ett.xn--w8j2f.com", REFRESH, cookie()).await, (200, None, true));
     }
 
     /// The pictures of link previews are served by the API's router, behind

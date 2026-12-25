@@ -61,7 +61,8 @@ impl Origin {
     }
 }
 
-#[derive(Debug, Clone)]
+/// None by default: every page is a foreign one.
+#[derive(Debug, Clone, Default)]
 pub struct AllowedOrigins {
     allowed: Vec<Origin>,
     /// Development: any page served from this machine.
@@ -82,6 +83,15 @@ impl AllowedOrigins {
     /// [`Self::has`] for an `Origin` header as it came.
     pub fn allows(&self, header: &str) -> bool {
         Origin::of_header(header).is_some_and(|origin| self.has(&origin))
+    }
+
+    /// Whether a request comes from a page outside this list. Apps and
+    /// servers name no `Origin`, nor do the plain page loads of a browser.
+    pub fn is_foreign(&self, headers: &http::HeaderMap) -> bool {
+        headers
+            .get_all(http::header::ORIGIN)
+            .iter()
+            .any(|origin| !origin.to_str().is_ok_and(|origin| self.allows(origin)))
     }
 }
 

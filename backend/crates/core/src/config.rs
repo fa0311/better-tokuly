@@ -292,6 +292,15 @@ impl Config {
         self.public_url.trim_end_matches('/')
     }
 
+    /// Tokuly's own pages: those at the public URL, at the origins the
+    /// operator adds (`more`) and, in development, any page of this machine.
+    pub fn allowed_origins(&self, more: &[String]) -> crate::origins::AllowedOrigins {
+        crate::origins::AllowedOrigins::new(
+            std::iter::once(self.public_url()).chain(more.iter().map(String::as_str)),
+            !self.is_production(),
+        )
+    }
+
     /// Base URL of publicly served media, without trailing slash.
     pub fn media_url(&self) -> String {
         match &self.media_url {

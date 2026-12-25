@@ -218,8 +218,9 @@
 # (TOKULY_API_LISTEN; restart: api)
 # listen = "0.0.0.0:8081"
 
-# Extra origins allowed to call the API from browsers (comma separated). The public URL is always
-# allowed; in development so is any localhost port.
+# Extra origins whose pages may use a person's session (comma separated); pages of any other site
+# call the API with an API token only. The public URL is always allowed; in development so is any
+# localhost port.
 # (TOKULY_CORS_ORIGINS; restart: api)
 # cors_origins = []
 
