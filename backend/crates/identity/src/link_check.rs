@@ -86,7 +86,6 @@ impl Kind for CheckLinks {
     type Payload = LinkCheckJob;
     const KIND: JobKind = JobKind::worker("identity.profile.links");
     const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &LinkCheckJob) -> Option<String> {
         Some(if job.again { format!("{}:again", job.user_id) } else { job.user_id.to_string() })

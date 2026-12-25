@@ -32,7 +32,6 @@ pub struct Broadcast;
 impl Kind for Broadcast {
     type Payload = BroadcastJob;
     const KIND: JobKind = JobKind::worker("admin.announcement.broadcast");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &BroadcastJob) -> Option<String> {
         Some(job.announcement_id.to_string())

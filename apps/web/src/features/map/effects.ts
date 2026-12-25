@@ -2,6 +2,7 @@ import type { common, social } from "@tokuly/api";
 import { dopamineFactor } from "#/lib/appearance";
 import { useMediaQuery } from "#/lib/media-query";
 import { useHappenings } from "./happenings-store";
+import { isReplaying } from "./replay-store";
 
 /**
  * Things that happen on the map for a moment: a reaction flying to a pin, a
@@ -31,10 +32,10 @@ export type MapEffect =
   | { kind: "newGround"; region: boolean }
   | { kind: "celebrate"; at?: { lat: number; lng: number } };
 
-/** How lively script-driven motion may be: the ドパガキ度 factor; 0 when the device asks for reduced motion or the map is calm. */
+/** How lively script-driven motion may be: the ドパガキ度 factor; 0 when the device asks for reduced motion, the map is calm, or it shows another day than now. */
 export function motionFactor(): number {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
-  return useHappenings.getState().calm ? 0 : dopamineFactor();
+  return useHappenings.getState().calm || isReplaying() ? 0 : dopamineFactor();
 }
 
 /** `motionFactor` for what draws by it: again when the device's setting or the calm switch changes. */

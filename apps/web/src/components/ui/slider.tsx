@@ -13,6 +13,7 @@ export function Slider({
   min = 0,
   max = 100,
   step = 1,
+  largeStep,
   label,
   valueText,
   disabled,
@@ -24,6 +25,8 @@ export function Slider({
   min?: number;
   max?: number;
   step?: number;
+  /** What Page Up and Page Down move by (Base UI's: 10). */
+  largeStep?: number;
   /** Accessible name of the thumb. */
   label: string;
   /** What a screen reader announces for the current value (defaults to the number). */
@@ -39,6 +42,7 @@ export function Slider({
       min={min}
       max={max}
       step={step}
+      largeStep={largeStep}
       disabled={disabled}
       thumbAlignment="edge"
       className={cn("w-full", className)}

@@ -23,5 +23,6 @@ mod revoke_every_token;
 mod secret_rotation;
 mod tokens;
 mod transfers;
+mod webhook_retries_migration;
 mod webhook_worker;
 mod webhooks;

@@ -357,6 +357,32 @@ In the app all of it that tells what somebody did is a view, as their pin is, an
 engine draws what it is told only later, a second or more on a busy phone. Only the lines to those the viewer talks with
 are the engine's.
 
+### The replay of a day
+
+A day is played again on the map, from its menu or `/map?panel=replay` (`replay.ts` and `replay-state.ts` of
+`@tokuly/core/happenings`; the apps draw what stands at a time and say how much time went by). It takes the place of the
+live layer: no pin, trip or line of now is on the map with it.
+
+**It shows what the viewer may read now, not what they could have seen then**, and asks for nothing of its own:
+`ListHappenings` over the day, and for the viewer their own history (`GetRoute`). The day is a listing like the others
+(`dayQuery`), so [what the server takes back](#what-leaves-a-map-says-so) leaves a replay that is running, and it is read
+again on every `Welcome`. It goes back as far as one listing may reach, 31 days, and reads up to 500 things of a day,
+the newest first; the bar says from when on it has them if there are more.
+
+**A pin travels only along a way the server gave**, from its first moment to its last: a friend's by the route of an
+entry (a trip's recap), the viewer's own by their history. Somebody without one has no pin: their things pop at their
+places, at their times. A route carries no times but its two ends, so its person is taken to have gone evenly between
+those and what they posted on the way. The viewer's own way is cut where their history has a gap, and nothing is drawn
+across it.
+
+**The layer's rules hold as they are** (density, order, stacks, the glow, the calm switch), for what stands there at that
+moment. Nothing is marked as new, and nothing the viewer looks at or opens in a replay is reported (`LookAtMap`,
+`MarkOpenedOnMap`). A thing opens what it opens on the live map, and the play pauses.
+
+**A replay ends with whatever is about now**: a running SOS, a panel about a friend or one's own position, an address that
+leads somewhere on the map. Closed by hand, it gives the map back as it was, camera and open sheet. With reduced motion
+or the calm switch it goes from thing to thing instead of gliding.
+
 ### Places: who may know one
 
 A place is public, for friends or private (home, work and school always private). `known_to_sql`

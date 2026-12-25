@@ -98,3 +98,32 @@ export async function settle(page: Page, signedIn: boolean, ready?: string): Pro
   await page.waitForTimeout(600);
   return late;
 }
+
+/** The states of a day's replay on the map (`/map?panel=replay`), which no address reaches. */
+export async function replayIs(page: Page, variant: string): Promise<void> {
+  const bar = page.getByTestId("replay-bar");
+  await bar.waitFor({ timeout: 20_000 });
+  const until = (state: string) =>
+    page.locator(`[data-testid=replay-bar][data-state=${state}]`).waitFor({ timeout: 15_000 });
+  const LIST = "**/tokuly.feed.v1.HappeningService/ListHappenings*";
+  const another = page.getByTestId("replay-previous");
+  if (variant === "replay-loading") {
+    await page.route(LIST, () => {});
+    await another.click();
+    await until("loading");
+  } else if (variant === "replay-failed") {
+    await page.route(LIST, (route) =>
+      route.fulfill({ status: 403, json: { code: "permission_denied", message: "" } }),
+    );
+    await another.click();
+    await until("failed");
+  } else if (variant === "replay-empty") {
+    // Long before the world was made.
+    for (let day = 0; day < 20; day++) await another.click();
+    await until("empty");
+  } else {
+    // All of the day so far: what was just seeded happened at its end.
+    await until("ready");
+    await bar.getByRole("slider").press("End");
+  }
+}

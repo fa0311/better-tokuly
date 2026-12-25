@@ -21,7 +21,7 @@ use std::{collections::HashMap, time::Duration};
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
     ids::Ref,
-    jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
     outbound::{SUBJECT_RESTRICTED_TOPIC, SubjectDeleted},
     prelude::*,
 };
@@ -43,12 +43,12 @@ use crate::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, Archive, ArchiveJob,
         CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CONTENT_REMOVED, CircleChanged,
         ClipJob, ContentRemoved, CutClip, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved,
-        FriendRemoved, GIFT_SENT, GiftSent, Ladder, LadderJob, OWNER_SUSPENDED, OwnerSuspended, STREAM_ENDED,
-        STREAM_STARTED, StreamEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef,
-        VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
+        FriendRemoved, GIFT_SENT, GiftSent, Ladder, LadderJob, OWNER_SUSPENDED, OwnerSuspended, STREAM_STARTED,
+        StreamEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED,
+        VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
     },
     overlays, search,
-    streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, ARCHIVE_PENDING, Aftermath, StreamRow, stream_columns},
+    streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, Aftermath, StreamRow, stream_columns},
 };
 
 const RECONCILE_LOCK: &str = "live:reconcile";
@@ -228,7 +228,6 @@ impl Live {
                     VIDEO_VISIBILITY_CHANGED,
                     VIDEO_DELETED,
                     STREAM_STARTED,
-                    STREAM_ENDED,
                     GIFT_SENT,
                 ],
                 ConsumeOptions::default(),
@@ -291,28 +290,9 @@ impl Live {
                 self.on_video_deleted(video.video_id, event.actor_id, video.taken_down).await
             }
             STREAM_STARTED => self.start_announcing(event.data::<StreamEvent>()?.stream_id).await,
-            STREAM_ENDED => self.on_stream_ended(event.data()?).await,
             GIFT_SENT => self.show_gift(event.data::<GiftSent>()?.gift_id).await,
             _ => Ok(()),
         }
-    }
-
-    /// A stream is over. Its archive job was queued with that, unless a process
-    /// of the release before ended it: such a one waits for this event.
-    async fn on_stream_ended(&self, ended: StreamEvent) -> AppResult<()> {
-        let pending: bool =
-            sqlx::query_scalar("SELECT COALESCE((SELECT archive_status = $2 FROM live_streams WHERE id = $1), false)")
-                .bind(ended.stream_id)
-                .bind(ARCHIVE_PENDING)
-                .fetch_one(&self.core.db)
-                .await?;
-        if pending {
-            let mut tx = self.core.db.begin().await?;
-            let job = ArchiveJob { stream_id: ended.stream_id };
-            jobs::enqueue(&mut tx, Archive, &job, EnqueueOptions::default()).await?;
-            tx.commit().await?;
-        }
-        Ok(())
     }
 
     /// Ends a stream if it is on air and deletes it. With `erase` nothing

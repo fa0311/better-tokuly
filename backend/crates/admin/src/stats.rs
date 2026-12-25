@@ -7,8 +7,8 @@ use std::{
 
 use chrono::{DateTime, Days, Utc};
 use tokuly_core::{
-    backlog::{self, ConsumerBacklog},
-    bus::{ConnectionState, STREAM_ANALYTICS, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS},
+    backlog::{self, ConsumerBacklog, JOB_QUEUE},
+    bus::{ConnectionState, STREAM_ANALYTICS, STREAM_EVENTS, STREAM_LOCATIONS},
     calendar::{day_of, start_of_day},
     prelude::*,
 };
@@ -23,7 +23,8 @@ use crate::Admin;
 /// is reported as failed; the dashboard must stay responsive during outages.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 
-const STREAMS: &[&str] = &[STREAM_EVENTS, STREAM_JOBS, STREAM_ANALYTICS, STREAM_LOCATIONS];
+/// What the dashboard lists, in this order.
+const STREAMS: &[&str] = &[STREAM_EVENTS, JOB_QUEUE, STREAM_ANALYTICS, STREAM_LOCATIONS];
 
 /// Runs one health probe with a timeout and reports how it went.
 async fn probe<F>(name: &str, check: F) -> DependencyStatus
@@ -186,13 +187,18 @@ impl Admin {
         .await?)
     }
 
-    /// JetStream streams with their consumers' lag. Streams that cannot be
-    /// read (NATS down) are left out; the `nats` dependency entry says why.
+    /// JetStream streams and the job queue with their consumers' lag. Streams
+    /// that cannot be read (NATS down) are left out; the `nats` dependency entry
+    /// says why.
     async fn stream_stats(&self) -> Vec<StreamStats> {
         let listing = async {
             let mut streams = Vec::with_capacity(STREAMS.len());
             for name in STREAMS {
-                match self.one_stream(name).await {
+                let stats = match *name {
+                    JOB_QUEUE => self.job_queue().await,
+                    name => self.one_stream(name).await,
+                };
+                match stats {
                     Ok(stats) => streams.push(stats),
                     Err(error) => {
                         tracing::debug!(stream = name, %error, "stream stats unavailable")
@@ -207,17 +213,26 @@ impl Admin {
     async fn one_stream(&self, name: &'static str) -> Result<StreamStats, String> {
         let stream = self.core.bus.js.get_stream(self.core.bus.stream_name(name)).await.map_err(|e| e.to_string())?;
         let state = &stream.cached_info().state;
-        let consumers = backlog::consumers(&self.core.db, &self.core.bus, name).await.map_err(|e| e.to_string())?;
-        let consumers = consumers.into_iter().map(consumer_to_proto).collect();
-        let queued = match name {
-            STREAM_JOBS => backlog::queued_jobs(&self.core.db).await.map_err(|e| e.to_string())?,
-            _ => 0,
-        };
+        let consumers = backlog::consumers(&self.core.bus, name).await.map_err(|e| e.to_string())?;
         Ok(StreamStats {
             name: name.to_owned(),
-            messages: (state.messages + queued) as i64,
+            messages: state.messages as i64,
             bytes: state.bytes as i64,
-            consumers,
+            consumers: consumers.into_iter().map(consumer_to_proto).collect(),
+            ..Default::default()
+        })
+    }
+
+    async fn job_queue(&self) -> Result<StreamStats, String> {
+        let db = &self.core.db;
+        let (kinds, jobs, bytes) =
+            tokio::try_join!(backlog::job_kinds(db), backlog::queued_jobs(db), backlog::job_queue_bytes(db))
+                .map_err(|e| e.to_string())?;
+        Ok(StreamStats {
+            name: JOB_QUEUE.to_owned(),
+            messages: jobs as i64,
+            bytes,
+            consumers: kinds.into_iter().map(consumer_to_proto).collect(),
             ..Default::default()
         })
     }

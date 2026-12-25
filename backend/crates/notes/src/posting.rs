@@ -64,7 +64,6 @@ impl Kind for LinkPreview {
     const KIND: JobKind = JobKind::worker("notes.link_preview");
     /// A page that does not answer is not worth many attempts.
     const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &LinkPreviewJob) -> Option<String> {
         Some(job.note_id.to_string())
@@ -77,7 +76,6 @@ pub struct AntennaMatch;
 impl Kind for AntennaMatch {
     type Payload = AntennaMatchJob;
     const KIND: JobKind = JobKind::worker("notes.antenna_match");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &AntennaMatchJob) -> Option<String> {
         Some(job.note_id.to_string())
@@ -91,7 +89,6 @@ pub struct PostNotify;
 impl Kind for PostNotify {
     type Payload = PostNotifyJob;
     const KIND: JobKind = JobKind::worker("notes.post_notify");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &PostNotifyJob) -> Option<String> {
         Some(job.note_id.to_string())

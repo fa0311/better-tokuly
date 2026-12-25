@@ -155,7 +155,6 @@ pub(crate) struct ApproveWaiting;
 impl Kind for ApproveWaiting {
     type Payload = ApproveWaitingJob;
     const KIND: JobKind = JobKind::worker("social.approve_waiting");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &ApproveWaitingJob) -> Option<String> {
         Some(job.user_id.to_string())

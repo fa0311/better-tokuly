@@ -446,56 +446,6 @@ async fn failed_deliveries_are_retried_with_growing_pauses_then_given_up() {
     assert_eq!(not_theirs.unwrap_err().reason, "DELIVERY_NOT_FOUND");
 }
 
-/// What the release before writes while an upgrade is rolled out, and what it
-/// left (the migration writes the same column).
-#[tokio::test]
-async fn a_retry_the_release_before_scheduled_is_a_job() {
-    let ctx = start().await;
-    let alice = ctx.app.user("alice").await;
-    let receiver = Receiver::start().await;
-    let (webhook, _) = create_webhook(&ctx, &alice, &receiver.url, &["friend.request_received"]).await;
-    let db = &ctx.app.core.db;
-    let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO dev_webhook_deliveries (webhook_id, event_id, event_type, payload, next_attempt_at)
-         VALUES ($1, $2, 'friend.request_received', '{}', now() + interval '2 minutes') RETURNING id",
-    )
-    .bind(Uuid::parse_str(&webhook.id).unwrap())
-    .bind(Uuid::now_v7())
-    .fetch_one(db)
-    .await
-    .unwrap();
-    assert_eq!(jobs_of(&ctx, id).await, [120]);
-    assert!(
-        deliveries(&ctx, &alice, &webhook.id).await[0].next_attempt_at.as_option().is_none(),
-        "the first is shown as pending"
-    );
-    sqlx::query("UPDATE dev_webhook_deliveries SET status = 'retrying', attempt_count = 1, next_attempt_at = now() + interval '4 minutes' WHERE id = $1")
-        .bind(id)
-        .execute(db)
-        .await
-        .unwrap();
-    assert_eq!(jobs_of(&ctx, id).await, [240], "one job, at the new time");
-    assert!(deliveries(&ctx, &alice, &webhook.id).await[0].next_attempt_at.as_option().is_some());
-    let due: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_webhook_deliveries WHERE next_attempt_at IS NOT NULL")
-        .fetch_one(db)
-        .await
-        .unwrap();
-    assert_eq!(due, 0, "its sweep finds nothing to queue a second time");
-    // The payload the trigger writes is the job's.
-    let payload: serde_json::Value =
-        sqlx::query_scalar("SELECT payload FROM graphile_worker._private_jobs WHERE key = $1")
-            .bind(format!("dev.webhook.deliver:{id}"))
-            .fetch_one(db)
-            .await
-            .unwrap();
-    assert_eq!(payload, serde_json::json!({ "delivery_id": id }));
-    let delivered = ctx.dev.deliver(id).await.unwrap().unwrap();
-    assert_eq!(
-        (delivered.status.as_known(), delivered.attempt_count),
-        (Some(DeliveryStatus::DELIVERY_STATUS_SUCCEEDED), 2)
-    );
-}
-
 #[tokio::test]
 async fn redirects_are_failures_and_are_not_followed() {
     let ctx = start().await;

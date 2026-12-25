@@ -2,6 +2,7 @@
 use crate::common;
 
 use common::*;
+use tokuly_core::jobs::{self, EnqueueOptions, JobKind};
 use tokuly_proto::{admin::*, common::PageRequest};
 use tokuly_testkit::{TestApp, TestUser};
 use uuid::Uuid;
@@ -109,35 +110,28 @@ async fn server_stats_describe_the_deployment() {
     assert!(after.generated_at.is_set());
 }
 
+struct StatsTest;
+impl jobs::Kind for StatsTest {
+    type Payload = serde_json::Value;
+    const KIND: JobKind = JobKind::worker("admin.stats_test");
+    fn key(_: &serde_json::Value) -> Option<String> {
+        None
+    }
+}
+
 #[tokio::test]
 async fn stream_stats_include_consumer_lag() {
     let (app, _admin) = start().await;
     let boss = app.user_with_roles("boss", &["admin"]).await;
-    // A durable consumer with one job waiting for it.
-    let consumer = app
-        .core
-        .bus
-        .durable_consumer(
-            tokuly_core::bus::STREAM_JOBS,
-            "job-admin-stats-test",
-            vec!["job.admin.stats_test".into()],
-            std::time::Duration::from_secs(30),
-            3,
-            tokuly_core::bus::StartAt::All,
-        )
-        .await
-        .unwrap();
-    drop(consumer);
-    app.core
-        .jobs
-        .enqueue(tokuly_core::jobs::JobKind::worker("admin.stats_test"), &serde_json::json!({ "n": 1 }))
-        .await
-        .unwrap();
+    // A kind of job with one that waits.
+    let mut tx = app.core.db.begin().await.unwrap();
+    jobs::enqueue(&mut tx, StatsTest, &serde_json::json!({ "n": 1 }), EnqueueOptions::default()).await.unwrap();
+    tx.commit().await.unwrap();
 
     let snapshot = stats(&app, &boss).await;
-    let jobs = snapshot.queues.streams.iter().find(|s| s.name == "JOBS").expect("JOBS stream");
+    let jobs = snapshot.queues.streams.iter().find(|s| s.name == "JOBS").expect("the job queue");
     assert!(jobs.messages >= 1 && jobs.bytes > 0);
-    let lagging = jobs.consumers.iter().find(|c| c.name == "job-admin-stats-test").expect("consumer is listed");
+    let lagging = jobs.consumers.iter().find(|c| c.name == "job-admin-stats_test").expect("consumer is listed");
     assert_eq!((lagging.pending, lagging.ack_pending), (1, 0));
 }
 

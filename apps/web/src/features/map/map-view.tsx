@@ -382,9 +382,10 @@ export interface MapPinProps extends MapPoint {
   /**
    * `"steady"` keeps moving at an even pace for about as long as the last
    * update took to arrive: right for someone who is travelling, so the pin
-   * flows along instead of stopping and starting. Default: ease into place.
+   * flows along instead of stopping and starting. `"none"`: it is where it is said to be, for
+   * what is moved with every frame. Default: ease into place.
    */
-  glide?: "settle" | "steady";
+  glide?: "settle" | "steady" | "none";
   /** Which point of the content sits on the coordinate. Default `"bottom"` (a pin with a tail). */
   anchor?: "bottom" | "center";
   /**
@@ -451,7 +452,11 @@ export function MapPin({
       shown.current = [lng, lat];
       return;
     }
-    if (animationsOff() || Math.abs(lng - from[0]) + Math.abs(lat - from[1]) > JUMP_DEGREES) {
+    if (
+      glide === "none" ||
+      animationsOff() ||
+      Math.abs(lng - from[0]) + Math.abs(lat - from[1]) > JUMP_DEGREES
+    ) {
       instance.setLngLat([lng, lat]);
       shown.current = [lng, lat];
       pinsChanged(map);

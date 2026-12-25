@@ -131,8 +131,9 @@ of a job goes with the account by it. What a mail server answers is stored witho
 Every process that does jobs announces which kinds it takes, and checks once a minute that each declared kind, and each
 kind with jobs waiting, is taken by someone (`tokuly_core::job_coverage`). A kind nobody takes is an error in the log
 that names it and the role to start, and `tokuly.jobs.unserved`. The media role is healthy while it takes its jobs
-(`/healthz`, on `TOKULY_WORKER_HEALTH_LISTEN`). The console's backlog shows the kinds as consumers of `JOBS`
-(`job-dev-webhook-deliver`); `tokuly.jobs.runs` counts the runs by outcome.
+(`/healthz`, on `TOKULY_WORKER_HEALTH_LISTEN`). The console's backlog and the metrics of consumers show the
+queue as `JOBS`, beside the streams, and each kind as a consumer of it (`job-dev-webhook-deliver`);
+`tokuly.jobs.runs` counts the runs by outcome.
 
 ## The queue
 
@@ -176,9 +177,3 @@ and fork it or write the taking of jobs ourselves behind `core::jobs`.
   audience is pages, not a job each.
 - **Logs.** The crate logs the payload of a job that fails; that target is switched off whatever `RUST_LOG` says
   (`core/src/telemetry.rs`), and `core::jobs` logs the failure without it.
-
-## What the releases before left on JetStream
-
-Jobs were on the NATS stream `JOBS` before ([#2073](https://github.com/fa0311/better-tokuly/issues/2073)). No kind is
-queued there any more. One that was sets `WAS_ON_THE_BUS` for one release: its worker carries over what is, or still
-arrives, on the stream.

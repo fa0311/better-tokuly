@@ -426,8 +426,8 @@ async fn an_update_that_fails_beside_one_that_was_taken_does_not_end_the_pause()
     replace_key(&ctx, &yui).await;
     let update = ctx.pending(&yui).await[0].0;
     let beside: Uuid = sqlx::query_scalar(
-        "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity)
-         SELECT user_id, kind, activity_id || '-2', inbox, activity FROM federation_deliveries WHERE id = $1 RETURNING id",
+        "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity, batch)
+         SELECT user_id, kind, activity_id || '-2', inbox, activity, uuidv7() FROM federation_deliveries WHERE id = $1 RETURNING id",
     )
     .bind(update)
     .fetch_one(&ctx.app.core.db)

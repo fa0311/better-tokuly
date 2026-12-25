@@ -107,7 +107,10 @@ export const APP_SCREENS: Record<string, Entry> = {
   }),
 
   ...area("map", {
-    "(app)/(pages)/(tabs)/map.tsx": member("_app/map.tsx#first-visit"),
+    "(app)/(pages)/(tabs)/map.tsx": member((variant) => `_app/map.tsx#${variant}`, {
+      variants: ["first-visit", "replay"],
+      search: (_, variant) => (variant === "replay" ? "panel=replay" : undefined),
+    }),
     "(app)/(pages)/footprints.tsx": member("_app/footprints.tsx"),
     "(app)/(pages)/history/index.tsx": member("_app/history.index.tsx"),
     "(app)/(pages)/history/[date].tsx": member("_app/history.$date.tsx", {

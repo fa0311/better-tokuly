@@ -17,7 +17,6 @@
 //! still missing the message.
 use std::{collections::HashSet, time::Duration};
 
-use redis::AsyncCommands as _;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
@@ -50,7 +49,6 @@ impl Kind for Push {
     const KIND: JobKind = JobKind::worker("notify.push");
     /// Two and a half minutes: later it would not be news.
     const RETRIES: Retries = Retries { tries: 5, first: Duration::from_secs(10), longest: Duration::from_secs(80) };
-    const WAS_ON_THE_BUS: bool = true;
     const URGENT: bool = true;
 
     fn key(job: &PushJob) -> Option<String> {
@@ -493,18 +491,11 @@ impl Notify {
 
     /// Devices an earlier run of this job is done with.
     async fn devices_done(&self, job_id: Uuid) -> AppResult<HashSet<Uuid>> {
-        let mut done: HashSet<Uuid> = sqlx::query_scalar("SELECT device_id FROM notify_push_done WHERE push_id = $1")
+        let done: Vec<Uuid> = sqlx::query_scalar("SELECT device_id FROM notify_push_done WHERE push_id = $1")
             .bind(job_id)
             .fetch_all(&self.core.db)
-            .await?
-            .into_iter()
-            .collect();
-        // Where the release before wrote it down, for pushes it had begun. To be
-        // removed in the release after the one that ships this (2026-12-23),
-        // with its line in docs/agents/release.md.
-        let before: Vec<String> = self.core.cache.conn().smembers(format!("notify:push:delivered:{job_id}")).await?;
-        done.extend(before.iter().filter_map(|id| Uuid::parse_str(id).ok()));
-        Ok(done)
+            .await?;
+        Ok(done.into_iter().collect())
     }
 }
 

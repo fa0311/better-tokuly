@@ -198,7 +198,6 @@ pub struct Announce;
 impl Kind for Announce {
     type Payload = AnnounceJob;
     const KIND: JobKind = JobKind::worker("live.announce");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &AnnounceJob) -> Option<String> {
         Some(job.stream_id.to_string())
@@ -212,7 +211,6 @@ impl Kind for Archive {
     type Payload = ArchiveJob;
     const KIND: JobKind = JobKind::media("live.archive");
     const RETRIES: Retries = Retries { tries: 4, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &ArchiveJob) -> Option<String> {
         Some(job.stream_id.to_string())
@@ -226,7 +224,6 @@ impl Kind for CutClip {
     type Payload = ClipJob;
     const KIND: JobKind = JobKind::media("live.clip");
     const RETRIES: Retries = Retries { tries: 3, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &ClipJob) -> Option<String> {
         Some(job.clip_id.to_string())

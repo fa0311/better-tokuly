@@ -1,16 +1,15 @@
 import { placeEmoji } from "@tokuly/core/places";
 import { MapPinned } from "lucide-react";
 import type { ReactNode } from "react";
-import { useHappenings } from "./happenings-store";
+import { useShown } from "./happenings-store";
 import { MapPin } from "./map-view";
 import { useMapUi } from "./ui-store";
 
 /** Where the place, the point or the post is whose sheet is open; the layer draws the newest posts itself. */
 export function LinkedPointMarker() {
   const top = useMapUi((state) => state.stack.at(-1));
-  const drawn = useHappenings(
-    ({ layer }) => top?.kind === "post" && layer.shown.some(({ id }) => id === top.thing.id),
-  );
+  const shown = useShown();
+  const drawn = top?.kind === "post" && shown.some(({ id }) => id === top.thing.id);
   if (top?.kind === "point") return <Mark at={top.point} icon={<MapPinned className="size-5" />} />;
   if (top?.kind === "post")
     return drawn || !top.point ? null : <Mark at={top.point} icon={top.thing.emoji} />;
