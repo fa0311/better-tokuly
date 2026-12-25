@@ -9,6 +9,7 @@ import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
 import { MessageItem } from "./message-item";
+import { SummaryButton } from "./summary";
 import { dayLabel } from "./text";
 
 /** What the screen can ask of the list. */
@@ -82,6 +83,7 @@ export function MessageList({
   onSeen,
   onNear,
   onOpenLocation,
+  onSummarize,
 }: {
   ref?: Ref<MessageListHandle>;
   rows: Row[];
@@ -98,6 +100,8 @@ export function MessageList({
   /** Told the rows in view and next to it when the room of a message that disappeared is not among them. */
   onNear(keys: ReadonlySet<string>): void;
   onOpenLocation(location: chat.LocationShare): void;
+  /** Asks for a summary of what is under "unread from here", where one is offered. */
+  onSummarize?(): void;
 }) {
   // The virtualizer is a mutable object whose answers change without its identity changing,
   // which the React Compiler cannot see: this component is rendered without memoization.
@@ -333,12 +337,13 @@ export function MessageList({
                 </p>
               ) : row.type === "unread" ? (
                 <p
-                  className="flex items-center gap-3 px-4 py-2 text-xs font-black text-pink"
+                  className="relative flex h-10 items-center gap-3 px-4 text-xs font-black text-pink"
                   data-testid="unread-divider"
                 >
                   <span className="h-0.5 flex-1 rounded-full bg-pink/40" />
                   {t("message.unreadFrom")}
                   <span className="h-0.5 flex-1 rounded-full bg-pink/40" />
+                  {onSummarize && <SummaryButton onClick={onSummarize} />}
                 </p>
               ) : row.type === "gone" ? (
                 // As tall as the message was: the size this row was last measured at.

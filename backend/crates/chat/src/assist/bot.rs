@@ -52,6 +52,7 @@ use tokuly_identity::bots;
 use tokuly_social::graph;
 
 use super::{
+    MODEL_TEXT,
     agent::BotRun,
     ai_disabled,
     consent::{Origin, Sorted},
@@ -210,6 +211,11 @@ impl Chat {
     /// their AI requests have a provider. `AI_DISABLED`, `BOT_TURNED_OFF`,
     /// `BOT_BLOCKED` or the provider route's error otherwise.
     pub(crate) async fn bot_for(&self, user_id: Uuid) -> AppResult<Uuid> {
+        Ok(self.bot_route(user_id).await?.0)
+    }
+
+    /// [`Self::bot_for`], with where what `user_id` asks it goes.
+    pub(super) async fn bot_route(&self, user_id: Uuid) -> AppResult<(Uuid, settings::Route)> {
         let instance = self.ai_instance().await?;
         if !self.bot_available(&instance) {
             return Err(ai_disabled());
@@ -224,8 +230,7 @@ impl Chat {
             "you blocked Tokuly Bot; unblock it to talk to it"
         );
         let own_keys = self.ai_own_keys(user_id).await?;
-        settings::route(&instance, &user, &own_keys)?;
-        Ok(bot)
+        Ok((bot, settings::route(&instance, &user, &own_keys)?))
     }
 
     /// The caller's direct conversation with the bot, opened like a flow
@@ -498,39 +503,18 @@ impl Chat {
         let shown = self.shown_with(conv, question, from_seq).await?;
         let recent: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {MSG} FROM chat_live_messages x
-             WHERE x.conversation_id = $1 AND x.seq > $2 AND x.seq < $3 AND x.deleted_at IS NULL AND x.sender_id IS NOT NULL
-               AND x.kind = ANY($4) AND x.text <> '' AND x.pov_request_id IS NULL
-             ORDER BY x.seq DESC LIMIT $5"
+             WHERE x.conversation_id = $1 AND x.seq > $2 AND x.seq < $3 AND {MODEL_TEXT}
+             ORDER BY x.seq DESC LIMIT $4"
         )))
         .bind(question.conversation_id)
         .bind(from_seq)
         .bind(question.seq)
-        .bind([msg::TEXT, msg::MEDIA].as_slice())
         .bind(CONTEXT_MESSAGES)
         .fetch_all(&self.core.db)
         .await?;
 
-        // A bot answer can repeat whatever was in its own prompt. Newer rows
-        // carry where that came from; older rows (NULL) are left out rather than
-        // guessing whom they may repeat. A fixed answer carries empty lists.
-        let bot_message_ids: Vec<Uuid> =
-            recent.iter().filter(|row| row.sender_id == Some(bot)).map(|row| row.id).collect();
-        let answers: Vec<(Uuid, Vec<Uuid>, Json<Vec<LookedUp>>)> = sqlx::query_as(
-            "SELECT reply_message_id, source_user_ids, looked_up FROM chat_bot_replies
-             WHERE reply_message_id = ANY($1) AND source_user_ids IS NOT NULL AND looked_up IS NOT NULL",
-        )
-        .bind(&bot_message_ids)
-        .fetch_all(&self.core.db)
-        .await?;
-        let answers: HashMap<Uuid, Origin> =
-            answers.into_iter().map(|(id, people, Json(looked_up))| (id, Origin { people, looked_up })).collect();
-        let origin_of = |row: &MessageRow| -> Option<Origin> {
-            if row.sender_id? == bot {
-                answers.get(&row.id).cloned()
-            } else {
-                row.ai_consent_authors().map(Origin::from)
-            }
-        };
+        let sources = self.sources_of(bot, &recent).await?;
+        let origin_of = |row: &MessageRow| sources.origin_of(row);
 
         // The others' words go only with their consent, and never from
         // someone in a block with the asker. A row with several sources (a
@@ -541,9 +525,7 @@ impl Chat {
         let mut origins: Vec<Origin> = recent.iter().chain(&shown).filter_map(&origin_of).collect();
         origins.push(wished_by.clone().into());
         let allowed = self.ai_message_use_allowed(asker, &origins).await?;
-        // The bot's own answers from before their authors were kept are nobody's in particular.
-        let recent = recent.into_iter().filter(|row| row.sender_id != Some(bot) || origin_of(row).is_some()).collect();
-        let Sorted { kept: mut recent, mut left_out, mut to_ask } = allowed.sort(recent, origin_of);
+        let Sorted { kept: mut recent, mut left_out, mut to_ask } = allowed.sort(sources.known(recent), origin_of);
         // A picture is the words of whoever sent it, also when it came without any.
         let shown = allowed.sort(shown, origin_of);
         left_out |= shown.left_out;
@@ -585,6 +567,22 @@ impl Chat {
         Ok(BotPrompt { prompt, origin, left_out, instructed, own_words })
     }
 
+    /// Where the texts of `rows` come from, for the check of [`super::consent`].
+    pub(super) async fn sources_of(&self, bot: Uuid, rows: &[MessageRow]) -> AppResult<Sources> {
+        let bot_message_ids: Vec<Uuid> =
+            rows.iter().filter(|row| row.sender_id == Some(bot)).map(|row| row.id).collect();
+        let answers: Vec<(Uuid, Vec<Uuid>, Json<Vec<LookedUp>>)> = sqlx::query_as(
+            "SELECT reply_message_id, source_user_ids, looked_up FROM chat_bot_replies
+             WHERE reply_message_id = ANY($1) AND source_user_ids IS NOT NULL AND looked_up IS NOT NULL",
+        )
+        .bind(&bot_message_ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        let answers =
+            answers.into_iter().map(|(id, people, Json(looked_up))| (id, Origin { people, looked_up })).collect();
+        Ok(Sources { bot, answers })
+    }
+
     /// Counts `hits` against the hourly limits of the asker and the conversation: false once one is reached.
     async fn within_limits(&self, asker: Uuid, conversation_id: Uuid, hits: u32) -> AppResult<bool> {
         for (key, max) in [
@@ -620,8 +618,34 @@ impl Chat {
         Ok(())
     }
 
-    async fn locale_of(&self, user_id: Uuid) -> AppResult<String> {
+    pub(super) async fn locale_of(&self, user_id: Uuid) -> AppResult<String> {
         Ok(tokuly_identity::users::find_by_id(&self.core, user_id).await?.map(|user| user.locale).unwrap_or_default())
+    }
+}
+
+/// Where the texts of some messages come from ([`Chat::sources_of`]).
+///
+/// A bot answer can repeat whatever was in its own prompt. Newer rows
+/// carry where that came from; older rows (NULL) are left out rather than
+/// guessing whom they may repeat. A fixed answer carries empty lists.
+pub(super) struct Sources {
+    bot: Uuid,
+    answers: HashMap<Uuid, Origin>,
+}
+
+impl Sources {
+    pub(super) fn origin_of(&self, row: &MessageRow) -> Option<Origin> {
+        if row.sender_id? == self.bot {
+            self.answers.get(&row.id).cloned()
+        } else {
+            row.ai_consent_authors().map(Origin::from)
+        }
+    }
+
+    /// `rows` without the bot's own answers from before their authors were kept: those are nobody's
+    /// in particular, so nobody's words are said to be left out with them.
+    pub(super) fn known(&self, rows: Vec<MessageRow>) -> Vec<MessageRow> {
+        rows.into_iter().filter(|row| row.sender_id != Some(self.bot) || self.origin_of(row).is_some()).collect()
     }
 }
 
@@ -662,7 +686,7 @@ pub(crate) struct Speakers {
 }
 
 impl Speakers {
-    fn new(asker: Uuid, bot: Uuid, direct: bool) -> Self {
+    pub(super) fn new(asker: Uuid, bot: Uuid, direct: bool) -> Self {
         Self { asker, bot, direct, members: HashMap::new() }
     }
 
@@ -679,7 +703,7 @@ impl Speakers {
 }
 
 /// The messages `recent` (oldest first), a line each. `pictured`: it had a picture that is not shown now.
-fn conversation_lines(
+pub(super) fn conversation_lines(
     recent: &[MessageRow],
     speakers: &mut Speakers,
     pictured: impl Fn(&MessageRow) -> bool,

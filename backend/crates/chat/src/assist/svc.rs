@@ -2,7 +2,7 @@
 //! handlers over [`super`] and [`super::settings`].
 use std::time::Duration;
 
-use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use connectrpc::{RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream};
 use tokuly_core::prelude::*;
 use tokuly_proto::chat::*;
 
@@ -321,6 +321,18 @@ impl AssistService for Chat {
             ok(StopBotAnswerResponse { message: message.into(), ..Default::default() })
         })
         .await
+    }
+
+    async fn summarize_unread(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, SummarizeUnreadRequest>,
+    ) -> ServiceResult<ServiceStream<SummarizeUnreadResponse>> {
+        let summary = handle(async {
+            Chat::summarize_unread(self, ctx.user_id()?, parse_id(request.conversation_id)?, request.after_seq).await
+        })
+        .await?;
+        Response::stream_ok(summary)
     }
 
     async fn set_bot_tool_allowed(
