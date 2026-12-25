@@ -16,7 +16,7 @@ use sqlx::{Connection as _, PgConnection};
 use tokuly_core::config::Config;
 
 use crate::{
-    machine::{self, Gone, Machine, Seat},
+    machine::{self, Gone, Machine, Room, Seat},
     run::Run,
 };
 
@@ -159,16 +159,25 @@ pub(crate) async fn admit(base: &Config, machine: &Machine) {
         std::thread::spawn(move || close_finished(&url, &tests));
         finished
     });
-    let seat = machine.seat(|| max_connections(base)).await;
+    let seat = machine.seat(|| room(base)).await;
     CONNECTIONS.with_borrow_mut(|connections| connections.seat = Some(seat));
 }
 
-async fn max_connections(base: &Config) -> usize {
+/// What the server allows, and what others than tests have of it.
+async fn room(base: &Config) -> Room {
     let mut admin = admin(base).await.unwrap_or_else(|e| unreachable_server(&e));
-    let setting: String =
-        sqlx::query_scalar("SHOW max_connections").fetch_one(&mut admin).await.expect("testkit: max_connections");
+    let (max_connections, held): (i32, i64) = sqlx::query_as(
+        "SELECT current_setting('max_connections')::int,
+                (SELECT count(*) FROM pg_stat_activity
+                 WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()
+                   AND NOT starts_with(datname, 'tokuly_test_') AND NOT starts_with(application_name, 'tokuly-test-'))",
+    )
+    .fetch_one(&mut admin)
+    .await
+    .expect("testkit: the connections of the server");
     let _ = admin.close().await;
-    setting.parse().expect("testkit: a number of connections")
+    let number = |n: i64| usize::try_from(n).expect("testkit: a number of connections");
+    Room { max_connections: number(max_connections.into()), held: number(held) }
 }
 
 /// `url` with the `application_name` of the test running on this thread.

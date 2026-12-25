@@ -85,7 +85,7 @@ never a dev API's. Use the run's buckets through
 cleaned up with the rest.
 
 Any number of test runs may go at once on one machine: together they leave a quarter of PostgreSQL's
-`max_connections`, and fifty at least, to the servers beside them. A test takes one of the machine's seats in
+`max_connections`, and fifty at least, to the servers beside them, or what those have already when that is more. A test takes one of the machine's seats in
 `TestApp::start`, before it connects. A seat is worth 16 connections, the most a test may hold (three cores),
 so there are 23 at the 500 of `tools/dev/infra.sh`. It is free again when the test has ended and its
 connections are closed, or when its process is gone, however it ended (`crates/testkit/src/machine.rs`).
