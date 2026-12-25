@@ -228,7 +228,7 @@ threads. Notifications about posts in anonymous channels carry the pseudonym in 
 - Event consumer `community`.
 - Job `community.announce` (`AnnounceJob`): fans an announcement out in chunks; the cursor is stored on the thread, so
   retries and duplicate jobs continue instead of repeating. A chunk reads the thread, locked, and its community in the
-  transaction that tells it: nobody is told once either is gone, or the thread hidden or no announcement any more. The first is queued in the transaction that announces.
+  transaction that tells it: nobody is told once either is gone, or the thread hidden or no announcement any more. The first chunk is queued in the transaction that announces.
 - Job `community.sweep` (`SweepJob`): the search documents of a community's threads after a community or channel was
   deleted or a community changed visibility, and the uploads of what was deleted, off their public addresses; queued in the transaction that did it.
 - Timers: hot scores (`community.hot`, `TOKULY_COMMUNITY_HOT_INTERVAL_SECONDS`; threads active in the last 30 days, older ones drop to
