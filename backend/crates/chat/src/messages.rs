@@ -15,7 +15,7 @@ use tokuly_proto::{
 use crate::{
     Chat,
     access::{self, Access, Content, message_not_found},
-    assist::writing,
+    assist::{memory, writing},
     content,
     events::{MESSAGE_DELETED, MessageDeleted},
     model::{ConversationRow, MSG, MentionRef, MessageRow, msg, removed, request, role},
@@ -362,6 +362,7 @@ impl Chat {
         .await?
         .ok_or_else(message_not_found)?;
         queue_link_preview(&mut tx, &updated).await?;
+        memory::message_edited(&self.core, &mut tx, message_id, &text).await?;
         tx.commit().await?;
         self.push_message_updated(&updated, pb::MessageUpdateReason::MESSAGE_UPDATE_REASON_EDITED).await;
         Ok((access, updated))
@@ -494,6 +495,8 @@ impl Chat {
             .bind(message_id)
             .execute(&mut *tx)
             .await?;
+        // What the bot remembers in the words of it.
+        memory::forget_message(&mut tx, message_id).await?;
         // A deleted POV answer is gone like an expired one.
         let pov_request_message: Option<Uuid> = if row.is_pov_reply() {
             sqlx::query_scalar(

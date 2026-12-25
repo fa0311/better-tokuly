@@ -177,3 +177,15 @@ test("whether others may use one's messages is asked in the settings, and is a s
   await expect(page).toHaveURL(/\/settings\/chat-ai$/);
   await expect(page.getByRole("heading", { name: "AIアシストの設定" })).toBeVisible();
 });
+
+test("settings that could not be read say so, and are read again", async ({ page, me: _me }) => {
+  const read = "**/api/tokuly.chat.v1.AssistService/GetAssistSettings";
+  await page.route(read, (route) => route.fulfill({ status: 403 }));
+  await page.goto("/settings/chat-ai");
+  const failed = page.getByRole("main").getByRole("alert");
+  await expect(failed).toBeVisible({ timeout: 30_000 });
+  await page.unroute(read);
+  await failed.getByRole("button").click();
+  await expect(failed).toBeHidden();
+  await expect(page.getByTestId("ai-recipient").or(page.getByText("🤖"))).toBeVisible();
+});

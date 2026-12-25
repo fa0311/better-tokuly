@@ -9,7 +9,7 @@ import {
   enableBot,
 } from "@tokuly/core/chat";
 import { shownName } from "@tokuly/core/hosts";
-import { Bot, ChevronRight, MessageCircle } from "lucide-react";
+import { Bot, ChevronRight, MessageCircle, NotebookPen } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BotMark } from "#/components/identity";
@@ -208,6 +208,18 @@ export function BotSettingsSection({
         {BOT_TOOL_SWITCHES.map((entry) => (
           <ToolSwitch key={entry.id} settings={settings} entry={entry} />
         ))}
+        <Link
+          to="/settings/chat-ai/memory"
+          className="flex items-center gap-3 rounded-2xl px-2 py-3 hover:bg-surface-2"
+          data-testid="bot-memory-link"
+        >
+          <NotebookPen className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold">{t("bot.memory.title")}</span>
+            <span className="block text-sm text-ink-soft">{t("bot.memory.hint")}</span>
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-ink-faint" />
+        </Link>
       </div>
       <Button
         className="mt-2"
@@ -238,6 +250,24 @@ function ToolSwitch({ settings, entry }: { settings: chat.AssistSettings; entry:
       disabled={!settings.botEnabled || change.isPending}
       onChange={(allowed) => change.mutate(allowed)}
     />
+  );
+}
+
+/** Under an answer that wrote a note about the asker, or deleted one: said to them only, with the way to the list. */
+export function BotMemoryLine({ message }: { message: chat.Message }) {
+  const { t } = useTranslation("chat");
+  if (!message.botRemembered && !message.botForgot) return null;
+  return (
+    <p className="mt-1 px-1 text-xs text-ink-soft" data-testid="bot-memory-line">
+      {t(message.botRemembered ? "bot.memory.remembered" : "bot.memory.forgot")}
+      {" · "}
+      <Link
+        to="/settings/chat-ai/memory"
+        className="font-bold text-brand underline-offset-2 hover:underline"
+      >
+        {t("bot.memory.see")}
+      </Link>
+    </p>
   );
 }
 

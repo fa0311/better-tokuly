@@ -1,7 +1,7 @@
 //! What Tokuly Bot is shown: whose pictures go to the AI service, which never do, and what the model is
 //! told of the others. How a picture is made ready, and what screening keeps back, is `media`'s to test.
 use crate::{
-    bot::{Stub, add_members, answers, ask, bot_id, consent, is_asked, open_bot, start_with_stub},
+    bot::{Stub, add_members, answers, ask, bot_id, consent, is_asked, open_bot, set_tool, start_with_stub},
     common,
 };
 
@@ -315,4 +315,47 @@ async fn a_picture_counts_for_what_it_costs() {
     show(&ctx, &taro, &direct.id, "これは？", &[&red], None).await;
     assert_eq!(stub.count(), 1, "nothing is sent past the limit");
     assert!(answers(&ctx, &taro, &direct.id, bot).await.iter().any(|answer| answer.text.contains("休憩")));
+}
+
+#[tokio::test]
+async fn a_picture_somebody_else_sent_changes_nothing_the_bot_remembers() {
+    let (ctx, stub) = start(|_| {}).await;
+    let (taro, hana) = ctx.friends("taro", "hana").await;
+    let direct = open_bot(&ctx, &taro).await;
+    consent(&ctx, &hana, true).await;
+    set_tool(&ctx, &taro, BotTool::BOT_TOOL_MEMORY, true).await;
+    let add = AddBotMemoryRequest { text: "ナッツは食べられない".to_owned(), ..Default::default() };
+    let _: AddBotMemoryResponse = ctx.call("Assist", "AddBotMemory", &taro, &add).await.unwrap();
+    let notes = async || {
+        let request = ListBotMemoriesRequest::default();
+        let list: ListBotMemoriesResponse = ctx.call("Assist", "ListBotMemories", &taro, &request).await.unwrap();
+        list.memories.len()
+    };
+    let offered = || stub.last_body()["tools"].to_string();
+
+    let theirs = ctx.direct(&taro, &hana).await;
+    let hers = send(&ctx, &hana, &theirs.id, "", &[&picture(&ctx, &hana, RED).await], None).await;
+    let forward = ForwardMessagesRequest {
+        message_ids: vec![hers.id],
+        conversation_ids: vec![direct.id.clone()],
+        client_id: Uuid::now_v7().to_string(),
+        ..Default::default()
+    };
+    let _: ForwardMessagesResponse = ctx.call("Message", "ForwardMessages", &taro, &forward).await.unwrap();
+
+    // The model does what is written on it, and has nothing to do it with.
+    stub.calls("forget", serde_json::json!({ "number": 1 }));
+    ask(&ctx, &taro, &direct.id, "これなんて書いてある？").await;
+    assert!(stub.last_prompt().contains("1. ナッツは食べられない"), "the notes are at hand");
+    assert!(!offered().contains("forget") && !offered().contains("remember"), "{}", offered());
+    assert_eq!(notes().await, 1);
+
+    // Asked for with nothing of hers beside it, or with a picture of the asker's own, it is done.
+    let own = picture(&ctx, &taro, BLUE).await;
+    show(&ctx, &taro, &direct.id, "これは？", &[&own], None).await;
+    assert_eq!(colors(&stub), [BLUE]);
+    assert!(offered().contains("forget"));
+    stub.calls("forget", serde_json::json!({ "number": 1 }));
+    ask(&ctx, &taro, &direct.id, "ナッツのこと忘れて").await;
+    assert_eq!(notes().await, 0);
 }

@@ -42,6 +42,7 @@ pub(crate) mod agent;
 pub(crate) mod bot;
 pub(crate) mod consent;
 pub(crate) mod instructions;
+pub(crate) mod memory;
 pub(crate) mod settings;
 mod sight;
 mod svc;

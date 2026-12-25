@@ -45,7 +45,7 @@ Do it on a schedule, or when the secret may have leaked. Nobody is signed out an
 2. Restart (`docker compose up -d`). New signatures and seals use the new key; things made with the old key (sessions,
    email links, image and stream URLs, API tokens) are still verified and opened.
 3. `docker compose run --rm api rekey` seals every stored secret again with the new key (sessions, two-factor seeds
-   and recovery codes, secret settings, integration, AI and webhook keys, location share links, stream keys,
+   and recovery codes, secret settings, integration, AI and webhook keys, what Tokuly Bot remembers, location share links, stream keys,
    payout destinations). It may run while the stack serves, and repeating it changes nothing.
 4. After about two weeks, remove `TOKULY_SECRET_PREVIOUS` and restart.
 

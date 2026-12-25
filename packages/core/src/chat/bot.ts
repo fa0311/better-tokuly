@@ -30,7 +30,7 @@ export function botHint(
  * each agreement. Raised, here and in the server (`BOT_AGREEMENT_WORDING`,
  * `backend/crates/chat/src/assist/settings.rs`), when it comes to name something more that is sent.
  */
-const BOT_AGREEMENT_WORDING = 4;
+const BOT_AGREEMENT_WORDING = 5;
 
 /** How often one tap is tried while the recipient keeps changing. */
 const TRIES = 3;
@@ -81,12 +81,13 @@ export const botAgreementPoints = (recipient: chat.AssistRecipient) =>
     "bot.consent.plans",
     "bot.consent.timetable",
     "bot.consent.map",
+    "bot.consent.memory",
     ...(recipient.ownKey ? (["assist.consent.ownKey"] as const) : []),
     "bot.consent.takeBack",
   ] as const;
 
 /**
- * What the person can let the bot look at (`SetBotToolAllowed`), in the order of the settings: each
+ * What the person can let the bot look at, and remember (`SetBotToolAllowed`), in the order of the settings: each
  * a switch of its own, off until they turn it on, with its words (`chat:<label>`, `chat:<hint>`).
  */
 export const BOT_TOOL_SWITCHES = [
@@ -98,6 +99,7 @@ export const BOT_TOOL_SWITCHES = [
     hint: "bot.timetableToolHint",
   },
   { id: "map", tool: chat.BotTool.MAP, label: "bot.mapTool", hint: "bot.mapToolHint" },
+  { id: "memory", tool: chat.BotTool.MEMORY, label: "bot.memoryTool", hint: "bot.memoryToolHint" },
 ] as const;
 
 export type BotToolSwitch = (typeof BOT_TOOL_SWITCHES)[number];

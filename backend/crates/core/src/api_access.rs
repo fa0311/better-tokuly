@@ -343,6 +343,12 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("StopBotAnswer", Write, SignedIn),
         ("GetBotInstructions", Read, SignedIn),
         ("SetBotInstructions", Write, SignedIn),
+        // What the bot remembers about somebody is shown to nobody but them, in their own app.
+        ("ListBotMemories", Session, SignedIn),
+        ("AddBotMemory", Session, SignedIn),
+        ("EditBotMemory", Session, SignedIn),
+        ("DeleteBotMemory", Session, SignedIn),
+        ("DeleteAllBotMemories", Session, SignedIn),
     ]),
     // A device and its keys belong to a session: a token has none, and one
     // that could register devices would read every later secret message.

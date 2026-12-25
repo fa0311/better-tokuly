@@ -102,7 +102,8 @@ Every feature, in every app and every domain, follows these.
   same holds for what they agreed to for their own talk with Tokuly Bot, which answers nobody who is shut out. What
   an AI provider was already sent cannot be taken back. A picture goes only when somebody shows it to the bot, as a copy
   without where and with what it was taken, and only once screening found nothing in it: one that may be for adults only
-  goes to no AI service, whoever asks.
+  goes to no AI service, whoever asks. What an AI remembers about a person is off until they
+  turn it on, is about nobody else, and is all in a list they can change and delete.
 - **Coins in store builds.** Whether store builds sell coins (store billing, or no purchase entry) is decided before
   the first store release; no store build sells them without that decision.
 - **The app is the web made native.** Every user-facing feature the web has, the app has too, at the same level of

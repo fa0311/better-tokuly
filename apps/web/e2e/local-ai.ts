@@ -117,7 +117,8 @@ export interface BotTurn {
   toolResult?: string;
 }
 
-export type BotReply = string | { call: string } | { breaksOff: string } | { refuses: string };
+export type BotReply =
+  string | { call: string; with?: object } | { breaksOff: string } | { refuses: string };
 
 /** The text of a Chat Completions content: a string, or text parts. */
 function textOf(content: unknown): string {
@@ -188,7 +189,7 @@ export async function startBotStub(
         );
       void (async () => {
         if (typeof reply !== "string" && "call" in reply) {
-          const call = { name: reply.call, arguments: "{}" };
+          const call = { name: reply.call, arguments: JSON.stringify(reply.with ?? {}) };
           send({
             role: "assistant",
             tool_calls: [{ index: 0, id: "call_1", type: "function", function: call }],

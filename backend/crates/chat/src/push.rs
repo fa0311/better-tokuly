@@ -83,8 +83,8 @@ impl Chat {
     /// The payload is the same for everyone with three exceptions: the quote
     /// above a reply is withheld from members who cannot see the answered
     /// message (they joined later or cleared their history), whoever asked
-    /// Tokuly Bot alone is told that its answer was made with messages left
-    /// out, and whoever posted as the group alone is told that it is theirs.
+    /// Tokuly Bot alone is told what concerns only them about its answer
+    /// ([`crate::render::ToldToAsker`]), and whoever posted as the group alone is told that it is theirs.
     /// Those get their own variant.
     pub(crate) async fn fan_out_message(
         &self,
@@ -101,7 +101,7 @@ impl Chat {
             }
             None => None,
         };
-        let asker = self.answers_with_messages_left_out(std::slice::from_ref(row)).await?.remove(&row.id);
+        let asker = self.told_to_askers(std::slice::from_ref(row)).await?.remove(&row.id).map(|told| told.asker);
         // Never both: Tokuly Bot is in no anonymous group.
         let confidant = asker.or(row.sender_id.filter(|_| row.as_group));
         let hidden = |floor: i64| answered_seq.is_some_and(|seq| floor >= seq);

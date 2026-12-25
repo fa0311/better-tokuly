@@ -235,6 +235,11 @@ export default {
   BOT_INSTRUCTIONS_NEED_CONSENT:
     'To write instructions for the bot in a group, first say yes to "AI may use my messages and more"',
   BOT_INSTRUCTIONS_TOO_LONG: "Instructions can be up to 1000 characters",
+  BOT_MEMORY_OFF: "This is off. Turn on “Let it remember me” first",
+  BOT_MEMORY_EMPTY: "Write something",
+  BOT_MEMORY_TOO_LONG: "Up to 120 characters",
+  BOT_MEMORY_NAMES_SOMEONE: "This can only be about you, not somebody else",
+  BOT_MEMORY_NOT_FOUND: "This is already gone",
   BOT_NOT_IN_CONVERSATION: "Tokuly Bot isn't in this chat",
   BOT_TURNED_OFF: "Tokuly Bot is off. Turn it on in the AI assist settings",
   BOT_TOOL_INVALID: "That tool isn't available",

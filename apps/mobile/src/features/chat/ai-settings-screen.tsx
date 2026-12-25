@@ -4,13 +4,13 @@ import { BOT_TOOL_SWITCHES, type BotToolSwitch } from "@tokuly/core/chat";
 import { API_KEY_FIELD_OF_REASON, API_KEY_MAX, apiKeyRule } from "@tokuly/core/chat/rules";
 import { shownName } from "@tokuly/core/hosts";
 import { router } from "expo-router";
-import { MessageCircle, Send, Trash2 } from "lucide-react-native";
+import { MessageCircle, NotebookPen, Send, Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { EmptyState, LoadFailed, Page, Section, Skeleton } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Row, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -217,6 +217,13 @@ function BotSection({ settings }: { settings: chat.AssistSettings }) {
       {BOT_TOOL_SWITCHES.map((entry) => (
         <ToolSwitch key={entry.id} settings={settings} entry={entry} />
       ))}
+      <Row
+        testID="ai-bot-memories"
+        icon={<NotebookPen size={20} color={colors.ink} />}
+        label={t("bot.memory.title")}
+        hint={t("bot.memory.hint")}
+        onPress={() => router.push("/settings/chat-ai-memory")}
+      />
       <View className="p-4">
         <Button
           testID="ai-bot-talk"

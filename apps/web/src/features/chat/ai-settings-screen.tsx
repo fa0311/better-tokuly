@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -41,7 +42,9 @@ export function AiSettingsScreen() {
 
   return (
     <Page title={t("aiSettings.title")} back="/settings">
-      {!data ? (
+      {settings.isLoadingError ? (
+        <LoadFailed error={settings.error} namespace="chat" retry={() => void settings.refetch()} />
+      ) : !data ? (
         <Skeleton className="h-64" />
       ) : data.providers.length === 0 ? (
         <EmptyState emoji="🤖" title={t("aiSettings.unavailable")} />

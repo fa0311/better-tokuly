@@ -1015,6 +1015,11 @@ message Message {
   // While `answer_state` is WRITING: which version of the growing text `text`
   // is. A client keeps the higher one it has (AnswerGrew).
   int32 answer_revision = 33;
+  // An answer of Tokuly Bot to the viewer, during which it wrote a note about
+  // them, or deleted one (ListBotMemories). Set for whoever asked only, in
+  // events too; while the answer is being written, from the next read on.
+  bool bot_remembered = 34;
+  bool bot_forgot = 35;
 }
 
 // Where an answer of Tokuly Bot stands. The message is one message from its
@@ -2065,6 +2070,27 @@ service AssistService {
   // SetAiMessageConsent: the bot could not use what they write when others
   // ask), RATE_LIMITED.
   rpc SetBotInstructions(SetBotInstructionsRequest) returns (SetBotInstructionsResponse);
+
+  // Every note Tokuly Bot has about the caller (BOT_TOOL_MEMORY), newest
+  // first, whether or not it may use them now. Nobody else gets them, and the
+  // bot is given them only when it answers the caller in their direct
+  // conversation. It writes a note only in the words of a message the caller
+  // wrote to it there; such a note goes when that message is unsent, or edited
+  // so that the words are gone.
+  rpc ListBotMemories(ListBotMemoriesRequest) returns (ListBotMemoriesResponse);
+  // Writes a note oneself. With `max_notes` there already, the oldest makes
+  // room (`ListBotMemoriesResponse.dropped`).
+  // Errors: BOT_MEMORY_OFF (the caller does not let the bot remember),
+  // BOT_MEMORY_EMPTY, BOT_MEMORY_TOO_LONG, BOT_MEMORY_NAMES_SOMEONE (it
+  // mentions an account: notes are about the caller), RATE_LIMITED.
+  rpc AddBotMemory(AddBotMemoryRequest) returns (AddBotMemoryResponse);
+  // Changes a note, which is then the caller's own: it no longer belongs to a
+  // message. Errors: as AddBotMemory but BOT_MEMORY_OFF; BOT_MEMORY_NOT_FOUND.
+  rpc EditBotMemory(EditBotMemoryRequest) returns (EditBotMemoryResponse);
+  // Deletes a note for good; one that is gone already is fine.
+  rpc DeleteBotMemory(DeleteBotMemoryRequest) returns (DeleteBotMemoryResponse);
+  // Deletes every note for good.
+  rpc DeleteAllBotMemories(DeleteAllBotMemoriesRequest) returns (DeleteAllBotMemoriesResponse);
 }
 
 message BotInstructions {
@@ -2129,6 +2155,11 @@ enum BotTool {
   // name), and places the caller made, saved or searches for. Never
   // coordinates.
   BOT_TOOL_MAP = 3;
+  // Its memory: short notes about the caller, in the caller's words, which it
+  // writes and deletes while it answers them and is given with each of their
+  // questions (ListBotMemories). Switched off, it neither reads nor writes
+  // them; they stay in the caller's list.
+  BOT_TOOL_MEMORY = 4;
 }
 
 // The AI services the assistant can send text to.
@@ -2284,7 +2315,7 @@ message SetBotEnabledRequest {
   // use, there. Unset: only the switch changes.
   AssistRecipient agreed_recipient = 2;
   // With `agreed_recipient`: which wording of the question the caller was
-  // shown, kept with the agreement. Now 4. It is raised when the bot comes to
+  // shown, kept with the agreement. Now 5. It is raised when the bot comes to
   // send something the question did not name; any other one, or none, is refused
   // (AI_RECIPIENT_NOT_AGREED).
   int32 agreed_wording = 3;
@@ -2302,6 +2333,55 @@ message SetBotToolAllowedRequest {
 message SetBotToolAllowedResponse {
   AssistSettings settings = 1;
 }
+
+// Something Tokuly Bot remembers about the caller.
+message BotMemory {
+  string id = 1;
+  string text = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // The message of the caller it was taken from, while they can open it. Both
+  // unset for a note the caller wrote or changed.
+  string conversation_id = 4;
+  string message_id = 5;
+}
+
+message ListBotMemoriesRequest {}
+
+message ListBotMemoriesResponse {
+  repeated BotMemory memories = 1;
+  // Notes that made room for newer ones since the caller last deleted one.
+  int32 dropped = 2;
+  // The most notes there can be.
+  int32 max_notes = 3;
+}
+
+message AddBotMemoryRequest {
+  // 1-120 characters, about the caller.
+  string text = 1;
+}
+
+message AddBotMemoryResponse {
+  BotMemory memory = 1;
+}
+
+message EditBotMemoryRequest {
+  string memory_id = 1;
+  string text = 2;
+}
+
+message EditBotMemoryResponse {
+  BotMemory memory = 1;
+}
+
+message DeleteBotMemoryRequest {
+  string memory_id = 1;
+}
+
+message DeleteBotMemoryResponse {}
+
+message DeleteAllBotMemoriesRequest {}
+
+message DeleteAllBotMemoriesResponse {}
 
 // Operator settings of the AI assistant: which providers this server offers,
 // with which keys, models and addresses. Every RPC needs the `admin` role.

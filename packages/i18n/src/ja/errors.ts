@@ -233,6 +233,11 @@ export default {
   BOT_INSTRUCTIONS_NEED_CONSENT:
     "グループでBotへの指示を書くには、先に「AI に自分のメッセージなどを使ってもいい」に「いいよ」って答えてね",
   BOT_INSTRUCTIONS_TOO_LONG: "指示は1000文字までだよ",
+  BOT_MEMORY_OFF: "オフだから書けないよ。「自分のことを覚えていい」をオンにしてね",
+  BOT_MEMORY_EMPTY: "なにか書いてね",
+  BOT_MEMORY_TOO_LONG: "120文字までだよ",
+  BOT_MEMORY_NAMES_SOMEONE: "ほかの人のことは書けないよ。あなたのことだけ書いてね",
+  BOT_MEMORY_NOT_FOUND: "これはもう消えてるよ",
   BOT_NOT_IN_CONVERSATION: "Tokuly Bot はこのトークにいないよ",
   BOT_TURNED_OFF: "Tokuly Bot はオフになってるよ。AIアシストの設定でオンにしてね",
   BOT_TOOL_INVALID: "このツールは使えないよ",
