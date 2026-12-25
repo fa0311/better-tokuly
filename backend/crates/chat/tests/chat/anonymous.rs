@@ -1001,6 +1001,43 @@ async fn what_the_group_says_is_nobodys() {
 }
 
 #[tokio::test]
+async fn the_readers_of_what_the_group_says_do_not_tell_who_said_it() {
+    let ctx = start().await;
+    let people = [ctx.app.user("owner").await, ctx.app.user("a").await, ctx.app.user("b").await];
+    let [owner, first, second] = &people;
+    let member = ctx.app.user("member").await;
+    let group = ctx.anonymous_group(owner).await;
+    for joining in [first, second, &member] {
+        ctx.come_in(joining, &group).await;
+    }
+    for admin in [first, second] {
+        let there = ctx.persona(admin, &group).await.id;
+        let raise = json!({ "conversationId": group.id, "userId": there, "role": "MEMBER_ROLE_ADMIN" });
+        ctx.json("Conversation", "SetMemberRole", owner, raise).await;
+    }
+    // One of each manager's, read by everybody.
+    let mut said = Vec::new();
+    for manager in &people {
+        let sent = ctx.as_group(manager, &group, json!({ "text": "おしらせ" })).await;
+        said.push(sent["id"].as_str().unwrap().to_owned());
+    }
+    for reader in [owner, first, second, &member] {
+        ctx.mark_read(reader, &group.id).await;
+    }
+    let counts = async || {
+        let mut counts = Vec::new();
+        for id in &said {
+            counts.push(ctx.message(&member, id).await.read_count);
+        }
+        counts
+    };
+    assert_eq!(counts().await, [4, 4, 4]);
+    assert_eq!(ctx.message(owner, &said[0]).await.read_count, 3, "its author counts the others");
+    ctx.json("Conversation", "LeaveConversation", first, json!({ "conversationId": group.id })).await;
+    assert_eq!(counts().await, [3, 3, 3], "one reader fewer of each, whoever wrote it");
+}
+
+#[tokio::test]
 async fn a_slowed_group_takes_one_message_at_a_time() {
     let ctx = start().await;
     let (owner, member) = ctx.friends("owner", "member").await;

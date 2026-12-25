@@ -894,7 +894,8 @@ message Message {
   // Emoji reactions, ordered by the earliest reaction still on the message.
   repeated ReactionCount reactions = 21;
   bool pinned = 22;
-  // How many other members have read the message. In RPC responses only;
+  // How many members other than `sender` have read the message; with
+  // `as_group`, for everybody but its author, that is all of them. In RPC responses only;
   // events carry 0 and clients keep the number current from `read_receipt`
   // events.
   int32 read_count = 23;

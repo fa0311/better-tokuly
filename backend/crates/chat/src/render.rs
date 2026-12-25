@@ -341,12 +341,15 @@ impl Chat {
             }
             message.reactions = reactions.remove(&row.id).unwrap_or_default();
             message.pinned = pinned.contains(&row.id);
+            // Everybody but the sender, where the viewer is told who that is: a count that leaves out
+            // whoever posted as the group stands still when they leave, and any other member's drops.
+            let sender = view.sender_of(row);
             message.read_count = cursors
                 .get(&row.conversation_id)
                 .map(|cursors| {
                     cursors
                         .iter()
-                        .filter(|(user_id, read_seq)| Some(*user_id) != row.sender_id && *read_seq >= row.seq)
+                        .filter(|(user_id, read_seq)| Some(*user_id) != sender && *read_seq >= row.seq)
                         .count() as i32
                 })
                 .unwrap_or(0);
