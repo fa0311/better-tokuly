@@ -2,11 +2,22 @@
 //!
 //! What is sent and what a vote looks like is compared with what Mastodon 5.0.4 and Misskey 2026.12.0 document and build
 //! in their source; the documents were not captured from a running server.
-use std::time::Duration;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
+use axum::{body::Body, http::Request};
+use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 use tokuly_core::{jobs::JobKind, prelude::*};
+use tokuly_federation::{PublicNote, PublicNotes};
 use tokuly_testkit::TestUser;
+use tower::ServiceExt;
 
 use crate::common::*;
 
@@ -391,8 +402,111 @@ async fn a_voter_who_goes_is_forgotten_and_the_vote_stays() {
     let staff = ctx.app.user_with_roles("staff", &["moderator"]).await;
     let policy = json!({ "host": remote.host(), "policy": "INSTANCE_POLICY_SUSPEND", "reason": "spam" });
     ctx.admin("SetInstancePolicy", Some(&staff), policy).await.unwrap();
-    assert_eq!(voters(&ctx, note).await, 0);
     assert_eq!(tally(&ctx, note).await, (vec![2, 0], 2));
+    // Suspended and let back in while the poll runs, bob has voted all the same.
+    let policy = json!({ "host": remote.host(), "policy": "INSTANCE_POLICY_UNSPECIFIED", "reason": "sorted out" });
+    ctx.admin("SetInstancePolicy", Some(&staff), policy).await.unwrap();
+    assert_eq!(voted(&ctx, &remote, "bob", &yui, note, "海").await, 202);
+    assert_eq!(tally(&ctx, note).await, (vec![2, 0], 2));
+    close(&ctx, note).await;
+    assert_eq!(voters(&ctx, note).await, 0);
+}
+
+/// Whether a vote counted is not told, nor why not: a block stays between who made it and this server.
+#[tokio::test]
+async fn a_vote_is_answered_the_same_whether_it_counts_or_not() {
+    let ctx = start().await;
+    let (yui, remote) = asking(&ctx).await;
+    let note = asked(&ctx, &yui, false, ALWAYS).await;
+    ctx.rpc("BlockRemoteAccount", Some(&yui), json!({ "actorUrl": remote.actor("carol") })).await.unwrap();
+    let mut answers = Vec::new();
+    for (name, choice) in [("bob", "海"), ("bob", "山"), ("carol", "海"), ("dave", "川")] {
+        let vote = mastodon_vote(&ctx, &remote, name, &yui, note, choice).await;
+        let answer = ctx.routes.clone().oneshot(remote.signed(name, "/ap/inbox", &vote)).await.unwrap();
+        let status = answer.status();
+        answers.push((status, answer.into_body().collect().await.unwrap().to_bytes()));
+    }
+    assert_eq!(tally(&ctx, note).await, (vec![1, 0], 1));
+    assert!(answers.iter().all(|answer| *answer == answers[0]), "{answers:?}");
+}
+
+/// A post with a name and no words (a picture with a title) is a vote only under a note of ours.
+#[tokio::test]
+async fn a_picture_with_a_title_is_a_post() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    ctx.follow_accepted(&yui, &remote, "alice").await;
+    let mut post = remote.note("alice", "");
+    post["name"] = json!("海");
+    post["attachment"] =
+        json!([{ "type": "Image", "mediaType": "image/png", "url": format!("http://{}/sea.png", remote.host()) }]);
+    let create = remote.activity("alice", "Create", &post);
+    assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &create)).await.status, 202);
+    assert_eq!(ctx.timeline(&yui).await.len(), 1);
+}
+
+/// The notes domain, whose next answer about a note is kept back until it is let on.
+struct SlowOnce {
+    notes: tokuly_notes::Notes,
+    slow: AtomicBool,
+    read: Notify,
+    go_on: Notify,
+}
+
+#[async_trait::async_trait]
+impl PublicNotes for SlowOnce {
+    async fn note(&self, note_id: Uuid) -> AppResult<Option<PublicNote>> {
+        let note = NotesBridge(self.notes.clone()).note(note_id).await;
+        if self.slow.swap(false, Ordering::SeqCst) {
+            self.read.notify_one();
+            self.go_on.notified().await;
+        }
+        note
+    }
+
+    async fn hidden_by_suspension(&self, note_id: Uuid) -> AppResult<Option<Uuid>> {
+        NotesBridge(self.notes.clone()).hidden_by_suspension(note_id).await
+    }
+
+    async fn notes_by(&self, author_id: Uuid, before: Option<Uuid>, limit: i64) -> AppResult<Vec<PublicNote>> {
+        NotesBridge(self.notes.clone()).notes_by(author_id, before, limit).await
+    }
+
+    async fn count_by(&self, author_id: Uuid) -> AppResult<i64> {
+        NotesBridge(self.notes.clone()).count_by(author_id).await
+    }
+
+    async fn vote(&self, note_id: Uuid, actor_uri: &str, choice: &str) -> AppResult<bool> {
+        NotesBridge(self.notes.clone()).vote(note_id, actor_uri, choice).await
+    }
+}
+
+/// Counts whose note was read before an edit do not take the place of that edit.
+#[tokio::test]
+async fn an_edit_while_the_counts_are_told_is_not_undone() {
+    let ctx = start().await;
+    let (yui, remote) = asking(&ctx).await;
+    let note = asked(&ctx, &yui, false, ALWAYS).await;
+    voted(&ctx, &remote, "bob", &yui, note, "海").await;
+    let slow = Arc::new(SlowOnce {
+        notes: ctx.notes_domain.clone(),
+        slow: AtomicBool::new(true),
+        read: Notify::new(),
+        go_on: Notify::new(),
+    });
+    ctx.fed.set_public_notes(slow.clone());
+    let editing = async {
+        slow.read.notified().await;
+        ctx.notes("EditNote", &yui, json!({ "noteId": note, "text": "直した" })).await;
+        ctx.fed.note_edited(note, yui.id, Some(1)).await.unwrap();
+        slow.go_on.notify_one();
+    };
+    let (told, ()) = tokio::join!(ctx.fed.tell_counts(note, yui.id, false), editing);
+    told.unwrap();
+    ctx.deliver_all(&yui).await;
+    let newest = remote.last_of("Update")["object"].clone();
+    assert_eq!((&newest["content"], counts(&newest)), (&json!("<p>直した</p>"), vec![Some(1), Some(0)]));
 }
 
 /// Counts that could not be delivered do not arrive after newer ones, nor in the place of the results.
@@ -475,6 +589,54 @@ async fn a_vote_from_a_server_with_a_japanese_name() {
     .await
     .unwrap();
     assert!(told);
+}
+
+/// Both servers have Japanese names: the vote is signed by its voter there, and names the poll as this server does.
+#[tokio::test]
+async fn a_signed_vote_between_servers_with_japanese_names() {
+    let here = "https://xn--y8j6b9ett.xn--w8j2f.com";
+    let ctx = start_at(here, config()).await;
+    let yui = ctx.federating("yui").await;
+    let remote = Remote::start().await;
+    let host = "xn--n8j6a.xn--w8j2f.com";
+    let voter = crate::moderation::known_and_read(&ctx, &yui, host, "hana").await;
+    sqlx::query("UPDATE federation_remote_actors SET public_key_pem = $2 WHERE uri = $1")
+        .bind(&voter)
+        .bind(remote.key("hana").public_key_pem().unwrap())
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let note = asked(&ctx, &yui, false, ALWAYS).await;
+    let question = ctx
+        .send(
+            Request::get(format!("/ap/notes/{note}"))
+                .header("host", "xn--y8j6b9ett.xn--w8j2f.com")
+                .header("accept", "application/activity+json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .body;
+    assert_eq!(question["id"], format!("{here}/ap/notes/{note}"));
+    // One said to be of an account of a third server, and hana's own.
+    for (attributed_to, status, counted) in
+        [("https://xn--elsewhere-example.com/users/hana", 400, 0), (&*voter, 202, 1)]
+    {
+        let vote = json!({
+            "@context": "https://www.w3.org/ns/activitystreams",
+            "id": format!("{voter}#votes/{counted}/activity"),
+            "type": "Create",
+            "actor": voter,
+            "to": question["attributedTo"],
+            "object": {
+                "id": format!("{voter}#votes/{counted}"), "type": "Note", "name": "山", "attributedTo": attributed_to,
+                "inReplyTo": question["id"], "to": question["attributedTo"],
+            },
+        });
+        let request = remote.signed_with(here, &format!("{voter}#key"), "hana", "/ap/inbox", &vote, now());
+        assert_eq!(ctx.send(request).await.status, status);
+        assert_eq!(tally(&ctx, note).await, (vec![0, counted], counted));
+    }
 }
 
 /// More votes a minute than anyone casts are for later, not lost without a word.

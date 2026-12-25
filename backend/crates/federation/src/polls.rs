@@ -13,7 +13,6 @@
 //! when the poll ends. That `Update` has no newer `updated`, which would make it an edit to Mastodon.
 use std::time::Duration;
 
-use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
@@ -28,7 +27,6 @@ use crate::{
     as2::{self, time_of},
     delivery::{self, Wanted},
     documents,
-    inbox::Answer,
     notes::{Polled, PublicNote, RemoteChoice, RemoteEmoji, RemotePoll, RemoteVote, TallyChange},
     publishing::Publication,
     remote::{self, RemoteActor},
@@ -65,6 +63,15 @@ pub(crate) struct TellCountsJob {
     pub author_id: Uuid,
     /// The poll is over, and these are its results.
     pub ended: bool,
+}
+
+/// What became of a vote from elsewhere, as far as its server is told.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Voted {
+    /// Taken in, whether it counts or not.
+    Taken,
+    /// For later: that account votes too often.
+    TooOften,
 }
 
 /// When a poll of ours ends.
@@ -188,28 +195,24 @@ impl Federation {
         .await?)
     }
 
-    /// A vote of `signer`'s for `choice` in the poll of a note here. One that does not count is answered like any
-    /// activity that changes nothing. Nobody is told who voted.
-    pub(crate) async fn voted(&self, signer: &RemoteActor, note_id: Uuid, choice: &str) -> AppResult<Answer> {
-        let ignored = Ok((StatusCode::ACCEPTED, "ignored"));
-        let Some(author_id) = self.published_author(note_id).await? else { return ignored };
+    /// A vote of `signer`'s for `choice` in the poll of a note here, which counts or does not. Nobody is told who voted.
+    pub(crate) async fn voted(&self, signer: &RemoteActor, note_id: Uuid, choice: &str) -> AppResult<Voted> {
+        let Some(author_id) = self.published_author(note_id).await? else { return Ok(Voted::Taken) };
         // A limited server's accounts do nothing new here, as with a follow.
         if self.federating(author_id).await?.is_none()
             || self.blocked_either(author_id, &signer.uri).await?
             || self.policy_of(&signer.host).await?.refuses_follows()
         {
-            return ignored;
+            return Ok(Voted::Taken);
         }
         // Not dropped like a post over its cap: whoever voted would believe that it counts. Their server tries again.
         let key = format!("federation:votes:{}", signer.uri);
         match self.core.cache.rate_limit(&key, VOTES_PER_MINUTE, Duration::from_secs(60)).await {
-            Err(e) if e.reason == "RATE_LIMITED" => return Ok((StatusCode::TOO_MANY_REQUESTS, "slow down")),
+            Err(e) if e.reason == "RATE_LIMITED" => return Ok(Voted::TooOften),
             limit => limit?,
         }
-        match self.notes().vote(note_id, &signer.uri, choice).await? {
-            true => Ok((StatusCode::ACCEPTED, "counted")),
-            false => ignored,
-        }
+        self.notes().vote(note_id, &signer.uri, choice).await?;
+        Ok(Voted::Taken)
     }
 
     /// The counts of a poll here changed in `tx`. A note other servers have is told of again: after a while, so that

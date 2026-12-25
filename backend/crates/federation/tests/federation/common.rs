@@ -43,7 +43,7 @@ pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "0700"
 pub const HERE: &str = "http://localhost:8080";
 
 /// The bridge the server gives this domain, for the tests.
-struct NotesBridge(Notes);
+pub struct NotesBridge(pub Notes);
 
 fn public(note: tokuly_notes::listed::ListedNote) -> PublicNote {
     PublicNote {
@@ -226,6 +226,10 @@ impl RemoteTimeline for TimelineBridge {
 
     async fn forget_author(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
         tokuly_notes::remote::forget_author(tx, actor_uri).await
+    }
+
+    async fn forget_voter(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
+        tokuly_notes::remote::forget_voter(tx, actor_uri).await
     }
 
     async fn set_counts(

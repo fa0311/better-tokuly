@@ -304,6 +304,8 @@ pub trait RemoteTimeline: Send + Sync + 'static {
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()>;
     /// The author is gone, with its posts.
     async fn forget_author(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()>;
+    /// The account deleted itself: which polls of ours it voted in is forgotten, and its votes stay counted.
+    async fn forget_voter(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()>;
     /// What accounts elsewhere did to a note of ours, counted here now.
     async fn set_counts(
         &self,
@@ -354,6 +356,10 @@ impl RemoteTimeline for NoTimeline {
     }
 
     async fn forget_author(&self, _: &mut PgConnection, _: &str) -> AppResult<()> {
+        Ok(())
+    }
+
+    async fn forget_voter(&self, _: &mut PgConnection, _: &str) -> AppResult<()> {
         Ok(())
     }
 

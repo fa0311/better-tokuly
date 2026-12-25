@@ -180,10 +180,13 @@ impl Federation {
         waited_until: Option<Time>,
     ) -> AppResult<()> {
         let Some(actor) = self.presented(author_id).await? else { return Ok(()) };
-        let state: Option<String> = sqlx::query_scalar("SELECT state FROM federation_notes WHERE note_id = $1")
-            .bind(note_id)
-            .fetch_optional(&self.core.db)
-            .await?;
+        // Before the note is read: whether an `Update` was stored since is asked again under the lock.
+        let known: Option<(String, Option<String>)> =
+            sqlx::query_as("SELECT state, newest_update FROM federation_notes WHERE note_id = $1")
+                .bind(note_id)
+                .fetch_optional(&self.core.db)
+                .await?;
+        let (state, newest_update) = known.unzip();
         let due = match publication {
             Publication::First => state.is_none(),
             Publication::Again => state.as_deref() == Some("withdrawn"),
@@ -261,8 +264,14 @@ impl Federation {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(generation) = generation else { return Ok(()) };
-        // Nothing that says the poll runs is stored after its results.
-        if polls::ended_since(&note) {
+        // Nothing that says the poll runs is stored after its results, and no text or counts from before an `Update`
+        // after that one, which would not be sent any more.
+        let newest_now: Option<String> =
+            sqlx::query_scalar("SELECT newest_update FROM federation_notes WHERE note_id = $1")
+                .bind(note_id)
+                .fetch_one(&mut *tx)
+                .await?;
+        if polls::ended_since(&note) || newest_now != newest_update.flatten() {
             tx.rollback().await?;
             return Box::pin(self.publish(note_id, author_id, publication, waited_until)).await;
         }

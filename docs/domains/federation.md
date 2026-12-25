@@ -124,7 +124,7 @@ went as a link, and stays one on the servers that have it unless its author edit
 **Votes from elsewhere** (`Federation::voted`) are counted with those from here by the same function
 (`tokuly_notes::polls`, reached through `PublicNotes::vote`): once an account and choice, one choice of a `oneOf`, a
 name that is a choice letter for letter, while the poll runs. A vote is never a reply, and nobody is told of it. These do not count, and are
-answered like any activity that changes nothing (202): one of an account in a block with the author, either way; of a
+answered like one that does (202, the same words): one of an account in a block with the author, either way; of a
 limited or suspended server, as its follows are refused (a silenced one votes); in a poll whose author is suspended or whose note is no longer
 everyone's; and an `Undo`, `Update` or `Delete` of a vote, which is final. An account that votes more than 60 times a minute
 gets 429, so that its server sends the vote again instead of its being lost.
@@ -150,9 +150,9 @@ reads as 0 votes on Mastodon and Misskey, which do not say that results are kept
 is added to the count they see by their own server.
 
 **Who voted is told to nobody**, the author included. `note_poll_remote_votes` has the account and its choices only so that it
-counts once. A row goes when the poll ends, or before that with the note, or when the account is deleted on its server or it or its
-server is suspended here. The vote stays counted, as one of an erased account of this server does: a count that moves would say who
-voted. So an account whose server was suspended and let back in while the poll runs can vote again. That a server holds the note only because
+counts once. A row goes when the poll ends, or before that with the note, or when the account is deleted on its server. The vote
+stays counted, as one of an erased account of this server does: a count that moves would say who voted. The row of an
+account that is suspended here, or whose server is, stays until the end too: let back in, it cannot vote again. That a server holds the note only because
 somebody there voted (`federation_note_inboxes.by_vote`) is left out of the author's data export.
 
 ## Moving an account

@@ -286,6 +286,10 @@ impl RemoteTimeline for PostsFromOtherServers {
         tokuly_notes::remote::forget_author(tx, actor_uri).await
     }
 
+    async fn forget_voter(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
+        tokuly_notes::remote::forget_voter(tx, actor_uri).await
+    }
+
     async fn set_counts(
         &self,
         tx: &mut PgConnection,
