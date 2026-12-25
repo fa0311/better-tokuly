@@ -75,7 +75,6 @@ impl Kind for BotReply {
     type Payload = BotReplyJob;
     const KIND: JobKind = JobKind::worker("chat.bot_reply");
     const RETRIES: Retries = Retries { tries: 3, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &BotReplyJob) -> Option<String> {
         Some(job.message_id.to_string())

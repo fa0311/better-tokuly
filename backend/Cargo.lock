@@ -9743,6 +9743,7 @@ dependencies = [
  "clickhouse",
  "connectrpc",
  "futures",
+ "parking_lot 0.13.0",
  "protovalidate-buffa",
  "rand 0.10.5",
  "redis",
@@ -9789,7 +9790,6 @@ dependencies = [
  "jsonwebtoken 12.0.0",
  "parking_lot 0.13.0",
  "protovalidate-buffa",
- "redis",
  "reqwest 0.13.5",
  "sad-web-push",
  "serde",
@@ -10403,6 +10403,7 @@ name = "tokuly-server"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-nats",
  "async-trait",
  "axum",
  "buffa",

@@ -106,10 +106,21 @@ service NoteService {
   // Errors: NOTE_NOT_FOUND, NOT_NOTE_AUTHOR, TOO_MANY_DRAFTS.
   rpc RedraftNote(RedraftNoteRequest) returns (RedraftNoteResponse);
   // Votes in a note's poll: one choice, or several when the poll allows it.
-  // A vote is final, and who voted for what is never shown to anyone.
-  // Errors: NOTE_NOT_FOUND, POLL_NOT_FOUND, POLL_CLOSED, ALREADY_VOTED,
-  // INVALID_CHOICE.
+  // A vote is final, and who voted for what is never shown to anyone. In the
+  // poll of a post from another server (`Note.remote`) the vote is sent there,
+  // to the author's server alone, which learns whose it is.
+  // The vote names the choices the caller read (`choices_version`). When the
+  // poll asks something else by now nothing is recorded or sent; GetPoll has
+  // what it asks.
+  // Errors: NOTE_NOT_FOUND, POLL_NOT_FOUND, POLL_CLOSED, POLL_CHANGED,
+  // ALREADY_VOTED, INVALID_CHOICE; for a post from another server also FEDERATION_OFF (the
+  // caller's account does not federate), REMOTE_ACCOUNT_BLOCKED (one of the
+  // two blocked the other).
   rpc VotePoll(VotePollRequest) returns (VotePollResponse);
+  // The poll of a note, or of a post from another server that the caller
+  // reads, as it is now.
+  // Errors: NOTE_NOT_FOUND, POLL_NOT_FOUND.
+  rpc GetPoll(GetPollRequest) returns (GetPollResponse);
   // Numbers of one of the caller's notes: impressions per hour over the
   // last two days and the engagement it got. Author only.
   // Errors: NOTE_NOT_FOUND, NOT_NOTE_AUTHOR.
@@ -268,7 +279,7 @@ message Note {
   // Set for a post from another server (federation) that reached the
   // following timeline because the caller follows its author there. Such a
   // note is read-only: it cannot be liked, renoted, quoted or answered here, only
-  // read, opened on its server and reported. `author` then has an empty
+  // read, opened on its server and reported; its `poll` takes votes. `author` then has an empty
   // `id`, the account's address (`name@host`) as `handle` and its avatar
   // served by this server; `visibility` is PUBLIC and the counters are zero.
   RemoteOrigin remote = 28;
@@ -302,6 +313,9 @@ message RemoteOrigin {
   // The custom emoji of the author's display name (`Note.author`): drawn
   // where `:name:` appears in it. In the text they are `TextEmoji` already.
   repeated TextEmoji author_emojis = 7;
+  // The post has a poll that is not shown here (more than 50 choices, or one
+  // longer than 500 characters): clients link to `url` for it.
+  bool poll_elsewhere = 8;
 }
 
 // A picture of a post from another server.
@@ -491,22 +505,39 @@ message Poll {
   repeated PollChoice choices = 1;
   // Several choices may be picked.
   bool multiple = 2;
+  // Unset only for a poll of another server that has no end.
   google.protobuf.Timestamp ends_at = 3;
   PollResultsVisibility results_visibility = 4;
-  // The poll is over (`ends_at` passed).
+  // The poll is over (`ends_at` passed, or its server says so).
   bool closed = 5;
   // The counts are shown to this reader (see results_visibility); when
   // false every `votes` and `voter_count` is 0.
   bool results_visible = 6;
-  // People who voted.
+  // People who voted. 0 beside choices with votes: another server that does
+  // not say how many they are.
   int64 voter_count = 7;
   // The reader's own choices (indexes into `choices`); empty if they have
   // not voted.
   repeated int32 my_choices = 8;
+  // A poll of another server (`Note.remote`): when that server last told the
+  // counts. The reader's own vote is added to them until it tells newer ones.
+  // Unset for a poll of this server, and while the other one keeps the counts
+  // back.
+  google.protobuf.Timestamp counted_at = 9;
+  // The reader's vote did not reach the poll's server: it is down, or refuses
+  // this server. The vote counts nowhere.
+  bool vote_undelivered = 10;
+  // The custom emoji of the poll's server that the choices name, drawn where
+  // `:name:` appears in one.
+  repeated TextEmoji emojis = 11;
+  // Which choices these are: another string once a choice, their order or
+  // `multiple` changes, and never for votes or the end. VotePoll takes it
+  // back. Only a poll of another server can change.
+  string choices_version = 12;
 }
 
 message PollChoice {
-  // 1–50 characters.
+  // 1–50 characters; up to 500 in a poll of another server.
   string text = 1;
   int64 votes = 2;
 }
@@ -1018,9 +1049,25 @@ message VotePollRequest {
   string note_id = 1;
   // Indexes into the poll's choices: one, or several for a multiple-choice poll.
   repeated int32 choices = 2;
+  // `Poll.choices_version` of the poll the caller picked from.
+  string choices_version = 3 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    },
+    (tokuly.common.v1.reason) = "POLL_CHANGED"
+  ];
 }
 
 message VotePollResponse {
+  Poll poll = 1;
+}
+
+message GetPollRequest {
+  string note_id = 1;
+}
+
+message GetPollResponse {
   Poll poll = 1;
 }
 
@@ -1959,7 +2006,7 @@ message ShowRenotesFromResponse {}
 
 // ───────────────────────────── Stories ─────────────────────────────
 
-// Stories (記憶): a title plus 1–10 photos or videos, shown to the owner's
+// Stories (記憶): a title plus 1–10 photos, videos or things, shown to the owner's
 // friends for 24 hours and then kept in the owner's archive.
 //
 // Who may see a story:
@@ -1974,8 +2021,10 @@ service StoryService {
   // Posts a story.
   // Errors: TITLE_TOO_LONG, CAPTION_TOO_LONG, ATTACHMENT_UNSUPPORTED (not an
   // image or a video), ASSET_NOT_FOUND, ASSET_WRONG_PURPOSE, ASSET_NOT_READY,
-  // ASSET_FAILED, AUDIENCE_EMPTY, AUDIENCE_TOO_LARGE, AUDIENCE_NOT_FRIENDS,
-  // REQUEST_IN_PROGRESS.
+  // ASSET_FAILED, STORY_LINK_UNSUPPORTED (`thing_url` is not the page of a
+  // thing of this instance), STORY_THING_NOT_FOUND (it is, but the caller may
+  // not see it or it is not there), AUDIENCE_EMPTY, AUDIENCE_TOO_LARGE,
+  // AUDIENCE_NOT_FRIENDS, REQUEST_IN_PROGRESS.
   rpc CreateStory(CreateStoryRequest) returns (CreateStoryResponse);
   // Deletes one of the caller's stories, live or archived, from everywhere
   // (highlights included).
@@ -2058,7 +2107,7 @@ message Story {
   tokuly.common.v1.UserSummary owner = 2;
   // At most 140 characters; may be empty.
   string title = 3;
-  // 1–10 photos or videos, in playing order.
+  // 1–10 photos, videos or things, in playing order.
   repeated StoryItem items = 4;
   StoryAudience audience = 5;
   google.protobuf.Timestamp created_at = 6;
@@ -2085,9 +2134,15 @@ message Story {
   bool adults_only = 15;
 }
 
-// One photo or video of a story.
+// One photo, video or thing of a story.
 message StoryItem {
-  tokuly.media.v1.Attachment media = 1;
+  oneof content {
+    tokuly.media.v1.Attachment media = 1;
+    // The address of a thing of this instance (a note, a video, a place).
+    // Nothing else of it is here: each viewer reads its card with
+    // `EngagementService.ResolveLinks`, as they may see it.
+    string thing_url = 3;
+  }
   // At most 200 characters; may be empty.
   string caption = 2;
 }
@@ -2134,8 +2189,14 @@ message Highlight {
 }
 
 message StoryItemInput {
-  // An upload made for stories (purpose STORY): an image or a video.
-  string asset_id = 1;
+  // One of them is required (STORY_EMPTY).
+  oneof content {
+    // An upload made for stories (purpose STORY): an image or a video.
+    string asset_id = 1;
+    // The address of a thing of this instance that the caller may see, as
+    // `EngagementService.ResolveLinks` knows it.
+    string thing_url = 3;
+  }
   string caption = 2;
 }
 

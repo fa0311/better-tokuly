@@ -12,11 +12,20 @@ import { type SubjectTypeKey, subjectTypeKey } from "./subjects";
  */
 
 /** Where a share can go, in the order the menu lists them. */
-export const SHARE_SURFACES = ["chat", "note", "thread", "copy", "embed", "system"] as const;
+export const SHARE_SURFACES = [
+  "chat",
+  "note",
+  "story",
+  "thread",
+  "copy",
+  "embed",
+  "system",
+] as const;
 
 /**
  * - `chat`: sent to conversations the sharer picks
  * - `note`: the composer opens with the link, for a note of the sharer's
+ * - `story`: the story composer opens with the thing, for a story of the sharer's
  * - `thread`: a new thread in a community the sharer picks
  * - `copy`: the link on the clipboard
  * - `embed`: the code that plays it on another site, on the clipboard (`embedCode`)
@@ -28,6 +37,7 @@ export type ShareSurface = (typeof SHARE_SURFACES)[number];
 export const SHARE_TARGET: Record<ShareSurface, engagement.ShareTarget> = {
   chat: engagement.ShareTarget.CHAT,
   note: engagement.ShareTarget.NOTE,
+  story: engagement.ShareTarget.STORY,
   thread: engagement.ShareTarget.COMMUNITY,
   copy: engagement.ShareTarget.LINK_COPY,
   // Its link, inside the code.
@@ -35,11 +45,11 @@ export const SHARE_TARGET: Record<ShareSurface, engagement.ShareTarget> = {
   system: engagement.ShareTarget.EXTERNAL,
 };
 
-const EVERYWHERE: readonly ShareSurface[] = ["chat", "note", "thread", "copy", "system"];
+const EVERYWHERE: readonly ShareSurface[] = ["chat", "note", "story", "thread", "copy", "system"];
 /** Things with a player of their own for other sites. */
 const PLAYED_ELSEWHERE: readonly ShareSurface[] = [...EVERYWHERE, "embed"];
-/** Things meant for the people invited: they go to people, not onto a timeline or a board. */
-const TO_PEOPLE: readonly ShareSurface[] = ["chat", "copy", "system"];
+/** Things meant for the people invited: they go to people (a story to one's friends), not onto a timeline or a board. */
+const TO_PEOPLE: readonly ShareSurface[] = ["chat", "story", "copy", "system"];
 /** Things that pass within a day, shown to whom their author chose. */
 const IN_PASSING: readonly ShareSurface[] = ["chat", "copy"];
 
@@ -48,7 +58,7 @@ const SHARE_TABLE: Record<SubjectTypeKey, readonly ShareSurface[]> = {
   user: EVERYWHERE,
   channel: EVERYWHERE,
   // A note inside a note is a quote, which the note offers itself.
-  note: ["chat", "thread", "copy", "system"],
+  note: ["chat", "story", "thread", "copy", "system"],
   story: IN_PASSING,
   video: PLAYED_ELSEWHERE,
   short: PLAYED_ELSEWHERE,
@@ -66,7 +76,7 @@ const SHARE_TABLE: Record<SubjectTypeKey, readonly ShareSurface[]> = {
   space: TO_PEOPLE,
   community: EVERYWHERE,
   // A thread stays on its board: another thread about it is not offered.
-  thread: ["chat", "note", "copy", "system"],
+  thread: ["chat", "note", "story", "copy", "system"],
   event: EVERYWHERE,
   studyRoom: TO_PEOPLE,
   moment: IN_PASSING,

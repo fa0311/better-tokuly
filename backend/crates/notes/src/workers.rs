@@ -106,7 +106,7 @@ impl Notes {
         self.core.jobs.every(Due, Schedule::about(self.cfg.schedule_interval_seconds, 0), move || {
             let notes = notes.clone();
             async move {
-                let closed = notes.close_polls().await?;
+                let closed = notes.close_polls().await? + notes.close_remote_polls().await?;
                 let posted = notes.publish_due_drafts().await?;
                 if closed + posted > 0 {
                     tracing::info!(closed, posted, "polls closed and scheduled notes posted");

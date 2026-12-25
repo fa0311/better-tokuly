@@ -56,7 +56,6 @@ pub struct Announce;
 impl Kind for Announce {
     type Payload = AnnounceJob;
     const KIND: JobKind = JobKind::worker("community.announce");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &AnnounceJob) -> Option<String> {
         Some(job.thread_id.to_string())
@@ -112,7 +111,6 @@ pub struct Sweep;
 impl Kind for Sweep {
     type Payload = SweepJob;
     const KIND: JobKind = JobKind::worker("community.sweep");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &SweepJob) -> Option<String> {
         Some(match job.channel_id {

@@ -3,6 +3,7 @@
 mod audiences;
 mod chat;
 mod common;
+mod failing_account;
 mod features;
 mod gifts;
 mod lifecycle;
@@ -10,4 +11,5 @@ mod mediamtx;
 mod owner_locks;
 mod reconciler;
 mod revocation;
+mod standing;
 mod streams;

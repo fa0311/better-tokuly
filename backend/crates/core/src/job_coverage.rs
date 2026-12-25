@@ -13,13 +13,11 @@ use std::{
     time::Duration,
 };
 
-use futures::TryStreamExt as _;
 use opentelemetry::KeyValue;
 
 use crate::{
     Core,
-    bus::STREAM_JOBS,
-    error::{AppError, AppResult},
+    error::AppResult,
     jobs::{JobKind, queued},
 };
 
@@ -41,7 +39,7 @@ pub struct Unserved {
     /// The role that would do it; `None` for jobs on the queue whose kind
     /// this binary does not know.
     pub role: Option<&'static str>,
-    /// Jobs of the kind that wait, on either queue.
+    /// Jobs of the kind that wait.
     pub waiting: u64,
 }
 
@@ -61,21 +59,12 @@ pub async fn announce(core: &Core) -> AppResult<()> {
 pub async fn unserved(core: &Core) -> AppResult<Vec<Unserved>> {
     let mut known: BTreeMap<String, (Option<&'static str>, u64)> =
         core.jobs.declared().into_iter().map(|kind| (kind.name().to_owned(), (Some(kind.role().name()), 0))).collect();
-    let unavailable = |e: String| AppError::unavailable("BUS_UNAVAILABLE", format!("job queue cannot be read: {e}"));
-    let queue =
-        core.bus.js.get_stream(core.bus.stream_name(STREAM_JOBS)).await.map_err(|e| unavailable(e.to_string()))?;
-    let mut waiting =
-        queue.info_with_subjects(core.bus.subject("job.>")).await.map_err(|e| unavailable(e.to_string()))?;
-    while let Some((subject, count)) = waiting.try_next().await.map_err(|e| unavailable(e.to_string()))? {
-        let Some(job) = core.bus.plain_subject(&subject).strip_prefix("job.") else { continue };
-        known.entry(job.to_owned()).or_insert((None, 0)).1 = count as u64;
-    }
     for queued in queued::by_kind(&core.db).await? {
         // The table remembers every kind it ever held; one this binary does
         // not know matters only while something waits.
         let waiting = (queued.ready + queued.later).unsigned_abs();
         match known.get_mut(&queued.name) {
-            Some((_, on_the_bus)) => *on_the_bus += waiting,
+            Some((_, of_this_kind)) => *of_this_kind = waiting,
             None if waiting > 0 => {
                 known.insert(queued.name, (None, waiting));
             }

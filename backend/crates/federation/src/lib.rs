@@ -37,6 +37,7 @@
 //! | `leaving` | an account here that moves: the checks, the `Move`, its followers here |
 //! | `successor` | the account another one moves to, elsewhere or here |
 //! | `aliases` | the other accounts an account here says it is (`alsoKnownAs`) |
+//! | `polls` | polls of other servers: reading a `Question`, votes from here |
 //! | [`people`] | the bridge to the social domain |
 //! | [`instances`] | other servers as a whole: staff policies (silence, limit, suspend), hiding a server |
 //! | `interactions` | likes, boosts, replies and mentions from other servers: counts and notifications |
@@ -78,6 +79,7 @@ mod moving;
 mod nodeinfo;
 pub mod notes;
 pub mod people;
+mod polls;
 mod publishing;
 pub mod remote;
 mod reports;
@@ -91,8 +93,8 @@ mod workers;
 pub use config::FederationConfig;
 pub use delivery::Deliver;
 pub use notes::{
-    PublicFile, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemoteEmoji, RemoteImage, RemoteMedia,
-    RemoteMediaKind, RemotePost, RemoteTimeline,
+    Polled, PublicFile, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemoteChoice, RemoteEmoji, RemoteImage,
+    RemoteMedia, RemoteMediaKind, RemotePoll, RemotePost, RemoteTimeline, RemoteVote, Taken,
 };
 
 pub use people::People;

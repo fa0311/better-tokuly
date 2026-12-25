@@ -1,9 +1,9 @@
 //! How far behind the event platform is: the age of the oldest outbox row,
 //! what each durable consumer has still to handle, which of its partitions
 //! are held by an event that fails, what the job queue in PostgreSQL holds by
-//! kind (shown as consumers of `JOBS`, where the kinds came from), and how much
-//! was given up on ([`crate::dead_letters`]). The worker reports it as metrics ([`report`]); the staff console
-//! shows it next to the dead letters.
+//! kind ([`JOB_QUEUE`]), and how much was given up on ([`crate::dead_letters`]).
+//! The worker reports it as metrics ([`report`]); the staff console shows it
+//! next to the dead letters.
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex, PoisonError},
@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
-    bus::{Bus, STREAM_ANALYTICS, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS},
+    bus::{Bus, STREAM_ANALYTICS, STREAM_EVENTS, STREAM_LOCATIONS},
     dead_letters,
     error::{AppError, AppResult},
     events::{self, Event},
@@ -31,7 +31,13 @@ use crate::{
 };
 
 /// The streams whose consumers are measured.
-const CONSUMED: [&str; 4] = [STREAM_EVENTS, STREAM_JOBS, STREAM_ANALYTICS, STREAM_LOCATIONS];
+const CONSUMED: [&str; 3] = [STREAM_EVENTS, STREAM_ANALYTICS, STREAM_LOCATIONS];
+
+/// What the job queue in PostgreSQL is called beside the streams, in the
+/// metrics and in the console: each kind of job is one of its consumers.
+pub const JOB_QUEUE: &str = "JOBS";
+
+pub use crate::jobs::queued::bytes as job_queue_bytes;
 
 /// How often the worker measures.
 const REPORT_EVERY: Duration = Duration::from_secs(30);
@@ -45,21 +51,21 @@ pub struct Backlog {
     pub dead_letters: u64,
 }
 
-/// What a durable consumer has still to handle. A consumer of events is
-/// one, whatever the number of its partitions.
+/// What a durable consumer, or a kind of job, has still to handle. A consumer
+/// of events is one, whatever the number of its partitions.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ConsumerBacklog {
+    /// The stream it reads; [`JOB_QUEUE`] for a kind of job.
     pub stream: &'static str,
     pub consumer: String,
-    /// Messages it has not been given yet; of jobs in PostgreSQL those whose
-    /// time has come.
+    /// Messages it has not been given yet; of jobs those whose time has come.
     pub pending: u64,
     /// Messages it was given and has not acknowledged.
     pub unacknowledged: u64,
     /// Those of them it was given more than once.
     pub redelivered: u64,
     /// For events: when the oldest one it has not handled was published; for
-    /// jobs in PostgreSQL: when the oldest pending one could have started.
+    /// jobs: when the oldest pending one could have started.
     /// `None` when there is none.
     pub oldest: Option<DateTime<Utc>>,
     /// Its partitions that wait for an event that failed, by number.
@@ -97,8 +103,9 @@ pub async fn measure(db: &PgPool, bus: &Bus) -> AppResult<Backlog> {
     let oldest: Option<DateTime<Utc>> = sqlx::query_scalar("SELECT min(occurred_at) FROM outbox").fetch_one(db).await?;
     let mut measured = Vec::new();
     for stream in CONSUMED {
-        measured.extend(consumers(db, bus, stream).await?);
+        measured.extend(consumers(bus, stream).await?);
     }
+    measured.extend(job_kinds(db).await?);
     measured.sort_by(|a, b| (a.stream, &a.consumer).cmp(&(b.stream, &b.consumer)));
     let dead_letters = dead_letters::count(bus).await? + failed::count(db).await?;
     Ok(Backlog { oldest_outbox_age: oldest.map(|at| age(Some(at))), consumers: measured, dead_letters })
@@ -109,9 +116,8 @@ const LOOKUPS: usize = 16;
 
 /// The consumers of one stream, by name. The JetStream consumers of the
 /// partitions of one durable consumer (and, during the move to partitions,
-/// the one it had before) are added up, and so are the two queues a kind of
-/// job may be on during its move.
-pub async fn consumers(db: &PgPool, bus: &Bus, stream: &'static str) -> AppResult<Vec<ConsumerBacklog>> {
+/// the one it had before) are added up.
+pub async fn consumers(bus: &Bus, stream: &'static str) -> AppResult<Vec<ConsumerBacklog>> {
     let handle = bus.js.get_stream(bus.stream_name(stream)).await.map_err(unavailable)?;
     let infos: Vec<Info> = handle.consumers().try_collect().await.map_err(unavailable)?;
     let mut found: BTreeMap<String, ConsumerBacklog> = BTreeMap::new();
@@ -152,20 +158,6 @@ pub async fn consumers(db: &PgPool, bus: &Bus, stream: &'static str) -> AppResul
         }
     }
     drop(looked_up);
-    if stream == STREAM_JOBS {
-        for kind in queued::by_kind(db).await? {
-            let consumer = format!("job-{}", kind.name.replace('.', "-"));
-            let row = found.entry(consumer.clone()).or_insert_with(|| ConsumerBacklog {
-                stream,
-                consumer,
-                ..Default::default()
-            });
-            row.pending += kind.ready.unsigned_abs();
-            row.unacknowledged += kind.running.unsigned_abs();
-            row.redelivered += kind.failed_before.unsigned_abs();
-            row.oldest = kind.oldest_ready;
-        }
-    }
     let mut rows: Vec<ConsumerBacklog> = found.into_values().collect();
     for row in &mut rows {
         row.blocked.sort_by_key(|blocked| blocked.partition);
@@ -173,7 +165,21 @@ pub async fn consumers(db: &PgPool, bus: &Bus, stream: &'static str) -> AppResul
     Ok(rows)
 }
 
-/// How many jobs PostgreSQL holds: to be done now or later, or running.
+/// The kinds of job as consumers of the [`JOB_QUEUE`], by name.
+pub async fn job_kinds(db: &PgPool) -> AppResult<Vec<ConsumerBacklog>> {
+    let kinds = queued::by_kind(db).await?.into_iter().map(|kind| ConsumerBacklog {
+        stream: JOB_QUEUE,
+        consumer: format!("job-{}", kind.name.replace('.', "-")),
+        pending: kind.ready.unsigned_abs(),
+        unacknowledged: kind.running.unsigned_abs(),
+        redelivered: kind.failed_before.unsigned_abs(),
+        oldest: kind.oldest_ready,
+        blocked: Vec::new(),
+    });
+    Ok(kinds.collect())
+}
+
+/// How many jobs there are: to be done now or later, or running.
 pub async fn queued_jobs(db: &PgPool) -> AppResult<u64> {
     Ok(queued::by_kind(db).await?.iter().map(|kind| (kind.ready + kind.later + kind.running).unsigned_abs()).sum())
 }

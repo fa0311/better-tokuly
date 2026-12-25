@@ -16,13 +16,18 @@
 //! ([`crate::access::Viewer::reaches_now`]), which covers the time until the
 //! copy catches up.
 //!
+//! A suspension is copied the same way (`channels.suspended`,
+//! `videos.suspended`), under the same hold, by a pass of its own
+//! ([`crate::Video::sync_owner_suspension`]); the same job runs it for whoever
+//! was missed.
+//!
 //! **The order in which a transaction of this domain takes its locks**, so
 //! that no two wait for each other. Whoever needs several takes them in this
 //! order, and several of one kind by ID:
 //!
 //! 1. the owner ([`hold_owner`]): alone for the pass, a suspension and its
-//!    end; shared by what adds a row (an upload, a live archive, a playlist, a
-//!    restored takedown);
+//!    end; shared by what adds a row (a channel, an upload, a live archive, a
+//!    playlist, a restored takedown) and by what tells subscribers of a video;
 //! 2. the other advisory locks: the account's channels, its playlists, an
 //!    upload (`replace::ensure_unused_in`), one person's rating of a video;
 //! 3. videos (publishing, an edit, a change of audience, a replaced file, a
@@ -137,12 +142,7 @@ pub async fn sync_owner(core: &Core, owner_id: Uuid) -> AppResult<u64> {
 pub async fn sync_owners(core: &Core) -> AppResult<usize> {
     let mut behind = lock_copies::owners_behind(core, "videos").await?;
     behind.extend(lock_copies::owners_behind(core, "playlists").await?);
-    behind.sort_unstable();
-    behind.dedup();
-    for owner_id in &behind {
-        sync_owner(core, *owner_id).await?;
-    }
-    Ok(behind.len())
+    lock_copies::bring_in_line(behind, |owner_id| sync_owner(core, owner_id)).await
 }
 
 /// The owner's playlists follow the lock: the copy, and the search

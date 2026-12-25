@@ -6,11 +6,14 @@ use crate::common;
 use common::*;
 use serde_json::{Value, json};
 use tokuly_core::{events::Event, prelude::*};
-use tokuly_notes::remote::{self, RemoteAuthor, RemoteImage, RemoteInline, RemoteMedia, RemoteMediaKind, RemotePost};
+use tokuly_notes::{
+    remote::{self, RemoteAuthor, RemoteImage, RemoteInline, RemoteMedia, RemoteMediaKind, RemotePost},
+    remote_polls,
+};
 use tokuly_proto::common::{SubjectType, Visibility};
 use tokuly_testkit::TestUser;
 
-fn event(topic: &str, data: Value) -> Event {
+pub fn event(topic: &str, data: Value) -> Event {
     Event { id: Uuid::now_v7(), topic: topic.to_owned(), actor_id: None, occurred_at: chrono::Utc::now(), data }
 }
 
@@ -26,7 +29,7 @@ fn author(name: &str) -> RemoteAuthor {
     }
 }
 
-fn post(name: &str, text: &str) -> RemotePost {
+pub fn post(name: &str, text: &str) -> RemotePost {
     let id = Uuid::now_v7();
     RemotePost {
         author: author(name),
@@ -42,26 +45,28 @@ fn post(name: &str, text: &str) -> RemotePost {
         has_media: false,
         images: Vec::new(),
         media: Vec::new(),
+        poll: remote_polls::Polled::Nothing,
         published_at: chrono::Utc::now(),
         edited_at: None,
     }
 }
 
-async fn store(ctx: &Ctx, post: &RemotePost, edit: bool) -> bool {
+/// Whether it was taken.
+pub async fn store(ctx: &Ctx, post: &RemotePost, edit: bool) -> bool {
     let mut tx = ctx.app.core.db.begin().await.unwrap();
-    let stored = remote::store(&mut tx, post, edit).await.unwrap();
+    let taken = remote::store(&mut tx, post, edit).await.unwrap();
     tx.commit().await.unwrap();
-    stored
+    taken != remote::Taken::Nothing
 }
 
-async fn reads(ctx: &Ctx, user: &TestUser, name: &str) {
+pub async fn reads(ctx: &Ctx, user: &TestUser, name: &str) {
     let mut tx = ctx.app.core.db.begin().await.unwrap();
     remote::add_reader(&mut tx, user.id, &author(name)).await.unwrap();
     tx.commit().await.unwrap();
 }
 
 /// A page of the following timeline.
-async fn timeline(ctx: &Ctx, user: &TestUser, limit: i32, cursor: &str) -> Value {
+pub async fn timeline(ctx: &Ctx, user: &TestUser, limit: i32, cursor: &str) -> Value {
     ctx.app
         .call(
             "tokuly.notes.v1.NoteService/GetFollowingTimeline",

@@ -25,7 +25,7 @@ use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
-use tokuly_social::graph;
+use tokuly_social::{graph, lock_copies::Hold};
 use tokuly_video::channels::{self, ChannelRow, NotifyLevel};
 
 use crate::{
@@ -162,17 +162,6 @@ impl Live {
         } else {
             HashSet::new()
         };
-        // Who is in the stream's audience (whether its owner is locked right now, not the copy).
-        let locked = tokuly_video::access::is_locked_now(core, stream.owner_id).await?;
-        let members: Option<HashSet<Uuid>> = streams::audience_members(core, stream.owner_id, stream.audience(locked))
-            .await?
-            .map(|members| members.into_iter().collect());
-        // Who of a batch may be told at all.
-        let allowed = |user_id: &Uuid| {
-            *user_id != stream.owner_id
-                && !hidden.contains(user_id)
-                && members.as_ref().is_none_or(|members| members.contains(user_id))
-        };
         let later = |user_id: &Uuid| after.is_none_or(|after| *user_id > after);
 
         // The batch, as (recipient, push as well as inbox), and where the next
@@ -238,7 +227,31 @@ impl Live {
             }),
         };
 
-        let mut tx = core.db.begin().await?;
+        // Whom the stream reaches right now, not by the copy. The members are read
+        // before the transaction, for the account as it seems to be; under the hold
+        // of every pass over its streams it is asked again.
+        let mut locked = tokuly_video::access::is_locked_now(core, stream.owner_id).await?;
+        let (mut tx, members) = loop {
+            let members: Option<HashSet<Uuid>> =
+                streams::audience_members(core, stream.owner_id, stream.audience(locked))
+                    .await?
+                    .map(|members| members.into_iter().collect());
+            let mut tx = core.db.begin().await?;
+            let owner = streams::hold_owner(&mut tx, stream.owner_id, Hold::Row).await?;
+            if owner.suspended {
+                return Ok(0);
+            }
+            if owner.locked == locked {
+                break (tx, members);
+            }
+            locked = owner.locked;
+        };
+        // Who of the batch may be told at all.
+        let allowed = |user_id: &Uuid| {
+            *user_id != stream.owner_id
+                && !hidden.contains(user_id)
+                && members.as_ref().is_none_or(|members| members.contains(user_id))
+        };
         // Claim the batch: whoever moves the stream past it tells it.
         let claimed = sqlx::query(
             "UPDATE live_streams SET announce_phase = $2, announce_cursor = $3

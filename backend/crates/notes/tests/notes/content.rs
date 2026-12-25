@@ -21,7 +21,12 @@ fn poll_of(choices: &[&str], seconds: i64, results: PollResultsVisibility, multi
 }
 
 async fn vote(ctx: &Ctx, user: &TestUser, note: &Note, choices: &[i32]) -> Result<Poll, String> {
-    let request = VotePollRequest { note_id: note.id.clone(), choices: choices.to_vec(), ..Default::default() };
+    let request = VotePollRequest {
+        note_id: note.id.clone(),
+        choices: choices.to_vec(),
+        choices_version: note.poll.as_option().map_or("none", |poll| &poll.choices_version).to_owned(),
+        ..Default::default()
+    };
     ctx.note::<_, VotePollResponse>("VotePoll", Some(user), &request)
         .await
         .map(|response| response.poll.as_option().cloned().expect("poll"))
@@ -223,6 +228,17 @@ async fn polls_count_votes_privately_and_show_results_when_allowed() {
     assert!(as_author.poll.my_choices.is_empty());
 
     // A plain note has no poll; a friends-only poll is not for strangers.
+    // A vote says what it read, in our own polls as in others.
+    let mut misread = note.clone();
+    let read: GetPollResponse =
+        ctx.note("GetPoll", None, &GetPollRequest { note_id: note.id.clone(), ..Default::default() }).await.unwrap();
+    assert_eq!(read.poll.choices_version, note.poll.choices_version);
+    for version in ["", "0123456789abcdef0123456789abcdef"] {
+        misread.poll.get_or_insert_default().choices_version = version.to_owned();
+        let late = ctx.member("late").await;
+        assert_eq!(vote(&ctx, &late, &misread, &[0]).await.unwrap_err(), "POLL_CHANGED", "{version:?}");
+    }
+
     let plain = ctx.post(&alice, "no poll").await;
     assert_eq!(vote(&ctx, &bob, &plain, &[0]).await.unwrap_err(), "POLL_NOT_FOUND");
     let hidden = ctx
@@ -282,4 +298,45 @@ async fn polls_count_votes_privately_and_show_results_when_allowed() {
         .post_with(&alice, "", |request| request.poll = poll_of(&["a", "b"], 600, Default::default(), false).into())
         .await;
     assert!(empty_text_poll.poll.as_option().is_some(), "a poll alone is a note");
+}
+
+/// The author's account is locked or suspended after it was read who may still see a poll that ended, before they are
+/// told: a voter who is no follower hears nothing.
+#[tokio::test]
+async fn a_lock_or_suspension_right_before_a_poll_ends_is_heeded() {
+    let ctx = start().await;
+    for (suspension, expected) in [(false, 1), (true, 0)] {
+        let (alice, follower, stranger) =
+            (ctx.member("alice").await, ctx.member("follower").await, ctx.member("stranger").await);
+        ctx.follow(&follower, &alice).await;
+        let note = ctx
+            .post_with(&alice, "どっち派？", |request| {
+                let results = PollResultsVisibility::POLL_RESULTS_VISIBILITY_ALWAYS;
+                request.poll = poll_of(&["いぬ", "ねこ"], 3600, results, false).into();
+            })
+            .await;
+        for voter in [&follower, &stranger] {
+            vote(&ctx, voter, &note, &[1]).await.unwrap();
+        }
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        tokuly_social::lock_copies::hold(&mut held, "notes", alice.id, tokuly_social::lock_copies::Hold::Pass)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE note_polls SET ends_at = now() - interval '1 second' WHERE note_id = $1")
+            .bind(id(&note.id))
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let changes = async {
+            match suspension {
+                true => ctx.app.set_suspended(&alice, true).await,
+                false => ctx.set_locked(&alice, true).await,
+            }
+        };
+        ctx.app.once_it_waits(held, ctx.notes.close_polls(), changes).await.unwrap();
+        // Another test may have closed it first: until then this one finds nothing left to do.
+        ctx.notes.close_polls().await.unwrap();
+        assert_eq!(ctx.notifications_for(follower.id, "notes.poll_ended").await.len(), expected);
+        assert!(ctx.notifications_for(stranger.id, "notes.poll_ended").await.is_empty());
+    }
 }

@@ -78,7 +78,7 @@ const guest = (web?: Screen["web"], rest: Rest = {}) => ({
 });
 
 /** One photo story runs for five seconds and closes its screen. */
-const STORY_MS = 1500;
+const STORY_MS = 3000;
 
 const PARTY =
   "a watch party ends a minute after its last member left: the world's is over unless the web's shots have just made it again";
@@ -107,7 +107,10 @@ export const APP_SCREENS: Record<string, Entry> = {
   }),
 
   ...area("map", {
-    "(app)/(pages)/(tabs)/map.tsx": member("_app/map.tsx#first-visit"),
+    "(app)/(pages)/(tabs)/map.tsx": member((variant) => `_app/map.tsx#${variant}`, {
+      variants: ["first-visit", "replay"],
+      search: (_, variant) => (variant === "replay" ? "panel=replay" : undefined),
+    }),
     "(app)/(pages)/footprints.tsx": member("_app/footprints.tsx"),
     "(app)/(pages)/history/index.tsx": member("_app/history.index.tsx"),
     "(app)/(pages)/history/[date].tsx": member("_app/history.$date.tsx", {
@@ -174,7 +177,10 @@ export const APP_SCREENS: Record<string, Entry> = {
   }),
 
   ...area("notes", {
-    "(app)/(pages)/(tabs)/notes.tsx": member("_app/notes.index.tsx"),
+    "(app)/(pages)/(tabs)/notes.tsx": member((variant) => `_app/notes.index.tsx#${variant}`, {
+      variants: ["home", "following"],
+      search: (_, variant) => (variant === "following" ? "tab=following" : undefined),
+    }),
     "(app)/(pages)/notes/[id].tsx": member("_app/notes.$noteId.tsx", {
       params: (w) => ({ id: w.notes.withPictures }),
     }),
@@ -224,11 +230,23 @@ export const APP_SCREENS: Record<string, Entry> = {
       params: (w) => ({ userId: w.friend.userId }),
       moving: true,
     }),
-    "(app)/stories/story/[storyId].tsx": member("_app/stories.$storyId.tsx", {
-      params: (w) => ({ storyId: w.stories.friend }),
-      moving: STORY_MS,
+    "(app)/stories/story/[storyId].tsx": member(
+      (variant) => `_app/stories.$storyId.tsx${variant && `#${variant}`}`,
+      {
+        variants: ["", "thing", "gone"],
+        params: (w, variant) => ({
+          storyId:
+            variant === "gone" ? w.stories.gone : variant ? w.stories.thing : w.stories.friend,
+        }),
+        moving: STORY_MS,
+      },
+    ),
+    "(app)/stories/new.tsx": member(undefined, {
+      variants: ["", "thing"],
+      search: (w, variant) =>
+        variant ? `thing=${encodeURIComponent(w.stories.thingUrl)}` : undefined,
+      moving: true,
     }),
-    "(app)/stories/new.tsx": member(undefined, { moving: true }),
     "(app)/(pages)/stories/archive/index.tsx": owner("_app/stories.archive.tsx"),
     "(app)/stories/archive/[storyId].tsx": owner(undefined, {
       params: (w) => ({ storyId: w.stories.mine }),

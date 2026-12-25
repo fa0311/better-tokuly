@@ -1767,7 +1767,8 @@ message ConsumerStats {
   repeated BlockedPartition blocked = 6;
 }
 
-// A JetStream stream (`EVENTS`, `JOBS`, `ANALYTICS`, `LOCATIONS`).
+// A JetStream stream (`EVENTS`, `ANALYTICS`, `LOCATIONS`), or the job queue in
+// PostgreSQL (`JOBS`), whose consumers are the kinds of job.
 message StreamStats {
   string name = 1;
   int64 messages = 2;

@@ -69,6 +69,7 @@ uuid.workspace = true
 sqlx.workspace = true
 
 [dev-dependencies]
+async-nats.workspace = true
 # The schema the bot is given for a tool (src/bot_lookups.rs).
 rig-core.workspace = true
 opentelemetry.workspace = true

@@ -35,7 +35,6 @@ impl Kind for ReindexUsers {
     type Payload = ReindexUsersJob;
     const KIND: JobKind = JobKind::worker("search.reindex.users");
     const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(_: &ReindexUsersJob) -> Option<String> {
         Some(Self::KIND.name().to_owned())

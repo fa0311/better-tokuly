@@ -12,7 +12,7 @@ use tokuly_proto::{common::SubjectType, media::Attachment, notes::StoryItem};
 use crate::{
     Notes, authors,
     events::{ContentRemoved, RemovalReason},
-    model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, to_json},
+    model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, item_media, to_json},
     posting::search_doc,
     visibility,
 };
@@ -133,6 +133,7 @@ impl Notes {
         // away would say who voted. Who voted for what goes.
         for sql in [
             "DELETE FROM note_poll_votes WHERE user_id = $1",
+            "DELETE FROM note_remote_poll_votes WHERE user_id = $1",
             "DELETE FROM note_muted_words WHERE user_id = $1",
             "DELETE FROM note_thread_mutes WHERE user_id = $1",
             "DELETE FROM note_renote_mutes WHERE user_id = $1 OR target_id = $1",
@@ -295,7 +296,7 @@ impl Notes {
             let remaining: Vec<StoryItem> = story
                 .items()
                 .into_iter()
-                .filter(|item| item.media.as_option().is_none_or(|media| media.asset_id != asset))
+                .filter(|item| item_media(item).is_none_or(|media| media.asset_id != asset))
                 .collect();
             let mut tx = db.begin().await?;
             if remaining.is_empty() {

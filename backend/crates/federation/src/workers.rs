@@ -115,8 +115,10 @@ impl Federation {
         self.core.jobs.every(Housekeeping, Schedule::HourlyAt(41), move || {
             let federation = federation.clone();
             async move {
-                federation.sync_standings().await?;
-                federation.purge().await
+                // Each whether or not the other works.
+                let standings = federation.sync_standings().await;
+                let purged = federation.purge().await;
+                standings.and(purged)
             }
         });
     }

@@ -121,7 +121,7 @@ export function buildTimeline(visits: geo.Visit[], track: TrackPoint[]): Timelin
  * the track lie behind it. `track` must be sorted by time.
  */
 export function positionAt(
-  track: TrackPoint[],
+  track: readonly Pick<TrackPoint, "lat" | "lng" | "at">[],
   at: number,
 ): { lat: number; lng: number; index: number } | null {
   if (track.length === 0) return null;

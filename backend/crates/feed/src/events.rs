@@ -92,7 +92,6 @@ impl Kind for FetchSource {
     // For a source someone else is fetching: together longer than its lock
     // outlives a process that died (75 seconds, unless the time limit is raised).
     const RETRIES: Retries = Retries { tries: 5, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &FetchSourceJob) -> Option<String> {
         Some(job.source_id.to_string())

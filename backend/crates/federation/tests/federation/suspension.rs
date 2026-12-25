@@ -222,6 +222,40 @@ async fn what_was_to_go_out_meanwhile_goes_out_after() {
     assert_eq!(count(&remote, "Create"), 3);
 }
 
+/// The account is suspended after the note was read and before it is published for the first time. It is hidden, not
+/// withdrawn: nobody gets it while that lasts, and its servers do after.
+#[tokio::test]
+async fn a_note_whose_author_is_suspended_while_it_is_first_published_waits() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let note = ctx.post(&yui, "そのとき", "VISIBILITY_PUBLIC").await;
+    // The publication has read the note once it comes to this row.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("INSERT INTO federation_notes (note_id, author_id, state) VALUES ($1, $2, 'published')")
+        .bind(note)
+        .bind(yui.id)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    ctx.app.once_it_waits(held, ctx.fed.note_posted(note, yui.id), suspend(&ctx, &yui)).await.unwrap();
+    let state: String = sqlx::query_scalar("SELECT state FROM federation_notes WHERE note_id = $1")
+        .bind(note)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(state, "published", "a suspension takes nothing back");
+    ctx.deliver_all(&yui).await;
+    assert_eq!((count(&remote, "Create"), count(&remote, "Delete")), (0, 0));
+    assert_eq!(held_deliveries(&ctx, &yui).await, 1);
+
+    lift(&ctx, &yui).await;
+    a_while_later(&ctx, &yui).await;
+    assert_eq!((count(&remote, "Create"), count(&remote, "Delete")), (1, 0));
+    assert_eq!(remote.last_of("Create")["object"]["id"].as_str().unwrap().rsplit('/').next(), Some(&*note.to_string()));
+}
+
 #[tokio::test]
 async fn a_note_still_hidden_after_the_end_is_neither_withdrawn_nor_lost() {
     let ctx = start().await;

@@ -2,6 +2,7 @@ import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import { type common, create, notes, toMillis } from "@tokuly/api";
 import { pushTo, pushToAll, reread } from "../query";
 import { storyKeys } from "./keys";
+import { itemMedia } from "./segments";
 
 /**
  * The story caches kept in step with what the viewer does and what realtime
@@ -175,8 +176,11 @@ export function applyStoryEvent(
   }
 }
 
-/** The picture that stands for a story: its first photo, or its first video's poster. */
+/**
+ * The picture that stands for a story: its first photo, or its first video's poster. A story of
+ * things only has none: what a thing looks like is no part of the story.
+ */
 export function storyCover(story: notes.Story): common.Image | undefined {
-  const first = story.items[0]?.media;
+  const first = story.items.map(itemMedia).find((attachment) => attachment !== undefined);
   return first?.video?.poster ?? first?.image;
 }

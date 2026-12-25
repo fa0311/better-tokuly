@@ -36,3 +36,8 @@ pub(crate) async fn by_kind(db: &PgPool) -> AppResult<Vec<Queued>> {
     .fetch_all(db)
     .await?)
 }
+
+/// The size of the queue's table with its indexes.
+pub async fn bytes(db: &PgPool) -> AppResult<i64> {
+    Ok(sqlx::query_scalar("SELECT pg_total_relation_size('graphile_worker._private_jobs')").fetch_one(db).await?)
+}

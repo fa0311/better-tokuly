@@ -10,16 +10,18 @@
 //! Meanwhile nothing of the account goes out but what takes something back (the `Delete` of a note, the `Undo` of a
 //! follow, the `Reject` of a follower). What was to go out waits here and goes out afterwards: deliveries already queued
 //! (`held`), and notes that were not (`federation_held_notes`). Each looks again then at whether it is still wanted, and
-//! a note whether that server is still to be sent it. A suspension may never end, so notes wait [`KEPT_DAYS`] at most.
+//! a note whether that server is still to be sent it. A suspension may never end, so notes and votes wait [`KEPT_DAYS`] at most.
 //!
 //! What other servers were told is kept with the account (`told_suspended`). [`Federation::sync_standing`] compares
 //! it with how the account stands now, under the row's lock, so events that come twice, late or in the other order
 //! change nothing, and a pass every hour finds what no event brought.
+use serde_json::Value;
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     jobs::{self, EnqueueOptions},
     prelude::*,
 };
+use tokuly_social::lock_copies;
 
 use crate::{
     Federation,
@@ -34,7 +36,7 @@ use crate::{
 pub(crate) const AFTER_THE_UPDATE: chrono::Duration = chrono::Duration::minutes(10);
 /// How long after a note an edit of it follows, where both waited.
 const EDITS_AFTER_NOTES: chrono::Duration = chrono::Duration::minutes(1);
-/// How many days a note waits for the end of a suspension. Mastodon deletes what it has of an account after as many
+/// How many days a note or a vote waits for the end of a suspension. Mastodon deletes what it has of an account after as many
 /// days of suspension.
 const KEPT_DAYS: i32 = 30;
 
@@ -60,17 +62,22 @@ async fn share_standing(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Optio
     }
 }
 
-/// The account leaves the fediverse: nothing that waited goes out.
-pub(crate) async fn drop_held(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
-    for sql in [
-        "DELETE FROM federation_held_notes WHERE author_id = $1",
-        "UPDATE federation_deliveries
-         SET status = 'cancelled', last_error = 'the account does not federate', completed_at = now()
-         WHERE user_id = $1 AND status = 'held'",
-    ] {
-        sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
-    }
-    Ok(())
+/// The account leaves the fediverse: nothing that waited goes out. Returns the votes among it, of which only the ID and
+/// type are kept, as of every settled one.
+pub(crate) async fn drop_held(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<Value>> {
+    sqlx::query("DELETE FROM federation_held_notes WHERE author_id = $1").bind(user_id).execute(&mut *tx).await?;
+    let dropped: Vec<Option<Value>> = sqlx::query_scalar(
+        "UPDATE federation_deliveries d
+         SET status = 'cancelled', last_error = 'the account does not federate', completed_at = now(),
+             activity = CASE WHEN d.kind = 'vote'
+                             THEN jsonb_build_object('id', was.activity -> 'id', 'type', was.activity -> 'type') ELSE d.activity END
+         FROM (SELECT id, activity FROM federation_deliveries WHERE user_id = $1 AND status = 'held' FOR UPDATE) was
+         WHERE d.id = was.id RETURNING CASE WHEN d.kind = 'vote' THEN was.activity END",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    Ok(dropped.into_iter().flatten().collect())
 }
 
 /// What waited for the end of the suspension goes out.
@@ -177,7 +184,7 @@ impl Federation {
     }
 
     /// [`Self::sync_standing`] for every account whose servers were told otherwise than it stands, or for which
-    /// something still waits after its suspension. Every hour (`workers`).
+    /// something still waits after its suspension, whether or not another's fails. Every hour (`workers`).
     pub async fn sync_standings(&self) -> AppResult<()> {
         let behind: Vec<Uuid> = sqlx::query_scalar(
             "SELECT a.user_id FROM federation_accounts a JOIN users u ON u.id = a.user_id
@@ -190,10 +197,7 @@ impl Federation {
         )
         .fetch_all(&self.core.db)
         .await?;
-        for user_id in behind {
-            self.sync_standing(user_id).await?;
-        }
-        Ok(())
+        lock_copies::bring_in_line(behind, |user_id| self.sync_standing(user_id)).await.map(drop)
     }
 
     /// Drops what has waited too long for the end of a suspension, and the answers to follows that ended meanwhile
@@ -206,6 +210,16 @@ impl Federation {
             "DELETE FROM federation_held_notes WHERE created_at < now() - make_interval(days => $1)",
         ] {
             sqlx::query(sql).bind(KEPT_DAYS).execute(&mut *tx).await?;
+        }
+        let votes: Vec<Value> = sqlx::query_scalar(
+            "DELETE FROM federation_deliveries WHERE status = 'held' AND kind = 'vote'
+             AND created_at < now() - make_interval(days => $1) RETURNING activity",
+        )
+        .bind(KEPT_DAYS)
+        .fetch_all(&mut *tx)
+        .await?;
+        for vote in votes {
+            self.vote_failed(&mut tx, &vote).await?;
         }
         sqlx::query(
             "DELETE FROM federation_deliveries d WHERE d.status = 'held' AND d.kind = 'accept' AND NOT EXISTS (

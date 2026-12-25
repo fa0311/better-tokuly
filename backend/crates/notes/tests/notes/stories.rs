@@ -17,7 +17,7 @@ fn story_ref(story_id: &str) -> GetStoryRequest {
 }
 
 fn item(asset_id: String) -> StoryItemInput {
-    StoryItemInput { asset_id, ..Default::default() }
+    StoryItemInput { content: Some(story_item_input::Content::AssetId(asset_id)), ..Default::default() }
 }
 
 async fn react(ctx: &Ctx, user: &TestUser, story: &Story, emoji: &str) {
@@ -62,14 +62,14 @@ async fn a_story_is_posted_to_the_owners_friends() {
         story.items.iter().map(|item| item.caption.as_str()).collect::<Vec<_>>(),
         vec!["photo 1", "photo 2", "photo 3"]
     );
-    assert!(story.items.iter().all(|item| item.media.image.as_option().is_some_and(|image| !image.url.is_empty())));
+    assert!(story.items.iter().all(|item| media(item).image.as_option().is_some_and(|image| !image.url.is_empty())));
     assert_eq!(story.audience, StoryAudience::STORY_AUDIENCE_FRIENDS);
     assert_eq!(story.expires_at.seconds - story.created_at.seconds, 24 * 3600);
     assert!(!story.expired && story.viewed && story.my_reaction.is_empty() && !story.highlighted);
     assert_eq!((story.view_count, story.reaction_count), (0, 0));
     for item in &story.items {
         assert!(
-            tokuly_media::assets::is_attached(&ctx.app.core, id(&item.media.asset_id)).await.unwrap(),
+            tokuly_media::assets::is_attached(&ctx.app.core, id(&media(item).asset_id)).await.unwrap(),
             "a story holds its uploads"
         );
     }
@@ -138,14 +138,14 @@ async fn posting_a_story_is_validated() {
     );
     assert_eq!(reason(request(&|r| r.title = "あ".repeat(141))).await, "TITLE_TOO_LONG");
     assert_eq!(reason(request(&|r| r.items[0].caption = "あ".repeat(201))).await, "CAPTION_TOO_LONG");
-    assert_eq!(reason(request(&|r| r.items[0].asset_id = "nope".into())).await, "INVALID_ID");
-    assert_eq!(reason(request(&|r| r.items[0].asset_id = Uuid::now_v7().to_string())).await, "ASSET_NOT_FOUND");
+    assert_eq!(reason(request(&|r| r.items[0] = item("nope".into()))).await, "INVALID_ID");
+    assert_eq!(reason(request(&|r| r.items[0] = item(Uuid::now_v7().to_string()))).await, "ASSET_NOT_FOUND");
     let someone_elses = ctx.story_image(&bob).await;
-    assert_eq!(reason(request(&|r| r.items[0].asset_id = someone_elses.clone())).await, "ASSET_NOT_FOUND");
+    assert_eq!(reason(request(&|r| r.items[0] = item(someone_elses.clone()))).await, "ASSET_NOT_FOUND");
     let for_notes = ctx.note_image(&alice).await;
-    assert_eq!(reason(request(&|r| r.items[0].asset_id = for_notes.clone())).await, "ASSET_WRONG_PURPOSE");
+    assert_eq!(reason(request(&|r| r.items[0] = item(for_notes.clone()))).await, "ASSET_WRONG_PURPOSE");
     let voice = ctx.upload(&alice, AssetPurpose::ASSET_PURPOSE_STORY, AssetKind::ASSET_KIND_AUDIO).await;
-    assert_eq!(reason(request(&|r| r.items[0].asset_id = voice.clone())).await, "ATTACHMENT_UNSUPPORTED");
+    assert_eq!(reason(request(&|r| r.items[0] = item(voice.clone()))).await, "ATTACHMENT_UNSUPPORTED");
     assert_eq!(reason(request(&|r| r.idempotency_key = "k".repeat(65))).await, "INVALID_IDEMPOTENCY_KEY");
 
     let close = StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS;
@@ -184,7 +184,7 @@ async fn posting_a_story_is_validated() {
     let first: CreateStoryResponse = ctx.story("CreateStory", Some(&alice), &untitled).await.unwrap();
     let again: CreateStoryResponse = ctx.story("CreateStory", Some(&alice), &untitled).await.unwrap();
     assert_eq!(first.story.id, again.story.id);
-    assert!(first.story.title.is_empty() && first.story.items[0].media.video.as_option().is_some());
+    assert!(first.story.title.is_empty() && media(&first.story.items[0]).video.as_option().is_some());
 
     // Two stories were posted; the limit of this app is four an hour.
     for _ in 0..2 {
@@ -439,7 +439,8 @@ async fn the_archive_is_browsed_by_day_in_the_owners_time_zone() {
         vec![("2026-03-14", 1), ("2026-03-15", 2)]
     );
     assert_eq!(
-        march.days[1].cover.asset_id, s2.items[0].media.asset_id,
+        march.days[1].cover.asset_id,
+        media(&s2.items[0]).asset_id,
         "the picture of the day is the first one posted"
     );
     let april = calendar(alice.clone(), 2026, 4).await.unwrap();
@@ -540,7 +541,7 @@ async fn expiry_is_announced_once_and_deleting_removes_a_story_everywhere() {
     assert_eq!(ctx.story_reason("DeleteStory", Some(&friend), &delete(&live)).await, "STORY_NOT_FOUND");
     assert_eq!(ctx.story_reason("DeleteStory", None, &delete(&live)).await, "SIGN_IN_REQUIRED");
     ctx.watch(&friend, &live).await;
-    let uploads: Vec<_> = live.items.iter().map(|item| id(&item.media.asset_id)).collect();
+    let uploads: Vec<_> = live.items.iter().map(|item| id(&media(item).asset_id)).collect();
     let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_STORY;
     let reported = tokuly_media::testing::Reported::new(&ctx.app.core, kind, id(&live.id), &uploads).await;
     let mut friend_feed = ctx.app.listen_user(friend.id).await;
@@ -606,7 +607,7 @@ async fn a_story_everyone_saw_is_at_none_of_its_addresses_once_it_is_for_friends
     let stranger = ctx.member("stranger").await;
     ctx.befriend(&alice, &friend).await;
     let story = ctx.story_with(&alice, "trip", 2, |_| {}).await;
-    let uploads: Vec<_> = story.items.iter().map(|item| id(&item.media.asset_id)).collect();
+    let uploads: Vec<_> = story.items.iter().map(|item| id(&media(item).asset_id)).collect();
     let holder = format!("notes:story:{}", story.id);
     let mut conn = ctx.app.core.db.acquire().await.unwrap();
     set_shown(&mut conn, &holder, Shown::as_admitted(Audience::OPEN)).await.unwrap();
@@ -618,4 +619,81 @@ async fn a_story_everyone_saw_is_at_none_of_its_addresses_once_it_is_for_friends
         assert_eq!(public.is_seen_anew_in(&ctx.get_story(viewer, &story.id).await.unwrap()).await, 8);
     }
     assert_eq!(ctx.get_story(&stranger, &story.id).await.unwrap_err().reason, "STORY_NOT_FOUND");
+}
+
+fn thing_url(item: &StoryItem) -> Option<&str> {
+    match &item.content {
+        Some(story_item::Content::ThingUrl(url)) => Some(url),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn a_story_shows_a_thing_by_its_address_only() {
+    let ctx = start().await;
+    let (alice, friend) = (ctx.app.user("alice").await, ctx.app.user("friend").await);
+    ctx.befriend(&alice, &friend).await;
+    // "/notes/1" is a note that only alice may see.
+    ctx.app.core.link_names.register(std::sync::Arc::new(tokuly_testkit::OneNote { reader: alice.id }));
+    let url = "https://tokuly.example/notes/1";
+
+    // A story of a card alone. Whitespace around the address is not part of it.
+    let story = ctx.story_with(&alice, "", 0, |r| r.items = vec![thing(&format!(" {url} "), "みて！")]).await;
+    assert_eq!(thing_url(&story.items[0]), Some(url));
+    assert_eq!(story.items[0].caption, "みて！");
+
+    // The friend may not see the note: the story stays, and has nothing of the note.
+    let seen = ctx.get_story(&friend, &story.id).await.unwrap();
+    let reels = tray(&ctx, &friend).await;
+    assert_eq!(thing_url(&seen.items[0]), Some(url));
+    assert_eq!(reels[0].stories[0].id, story.id);
+    let stored: serde_json::Value = sqlx::query_scalar("SELECT to_jsonb(s) FROM stories s WHERE id = $1")
+        .bind(id(&story.id))
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let everything =
+        [serde_json::to_string(&seen).unwrap(), serde_json::to_string(&reels).unwrap(), stored.to_string()];
+    for text in everything {
+        assert!(!text.contains("はじめてのノート"), "the title of the note is in {text}");
+    }
+
+    // A report says what the story shows, by its address.
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_STORY;
+    let reported = ctx.app.core.subjects.resolve_for_report(kind, &story.id, Some(friend.id)).await.unwrap();
+    assert_eq!(reported.title, format!("記憶\nみて！\n{url}"));
+    assert_eq!(reported.image_url, None);
+}
+
+#[tokio::test]
+async fn ten_items_of_both_shapes_keep_their_order() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    ctx.app.core.link_names.register(std::sync::Arc::new(tokuly_testkit::OneNote { reader: alice.id }));
+    let url = "https://tokuly.example/notes/1";
+    let mixed = |r: &mut CreateStoryRequest| {
+        let photos = std::mem::take(&mut r.items);
+        r.items = photos.into_iter().flat_map(|photo| [thing(url, ""), photo]).collect();
+    };
+    let story = ctx.story_with(&alice, "", 5, mixed).await;
+    assert_eq!(story.items.len(), 10);
+    assert!(story.items.iter().enumerate().all(|(at, item)| thing_url(item).is_some() == (at % 2 == 0)));
+}
+
+#[tokio::test]
+async fn a_story_takes_only_things_its_owner_may_see() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    ctx.app.core.link_names.register(std::sync::Arc::new(tokuly_testkit::OneNote { reader: alice.id }));
+    let refused = async |user: &TestUser, item: StoryItemInput| {
+        let request = CreateStoryRequest { items: vec![item], ..Default::default() };
+        let posted: Result<CreateStoryResponse, _> = ctx.story("CreateStory", Some(user), &request).await;
+        posted.expect_err("must be refused").reason
+    };
+    let url = "https://tokuly.example/notes/1";
+    assert_eq!(refused(&alice, thing("https://elsewhere.example/a", "")).await, "STORY_LINK_UNSUPPORTED");
+    assert_eq!(refused(&alice, thing("", "")).await, "STORY_LINK_UNSUPPORTED");
+    assert_eq!(refused(&bob, thing(url, "")).await, "STORY_THING_NOT_FOUND");
+    assert_eq!(refused(&alice, thing(url, &"あ".repeat(201))).await, "CAPTION_TOO_LONG");
+    assert_eq!(refused(&alice, StoryItemInput::default()).await, "STORY_EMPTY");
 }

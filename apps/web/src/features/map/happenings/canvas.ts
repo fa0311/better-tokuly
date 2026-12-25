@@ -23,6 +23,8 @@ const BUTTONS_POINTS = 76;
 /** Idle motion (rings, bobbing) is drawn every other frame of a 60 Hz screen. */
 const IDLE_FRAME_MS = 30;
 const SPARKS = 12;
+/** So many things burst out at a time; the rest is simply there. */
+const POPS = 6;
 
 export interface LayerScene {
   viewerId: string;
@@ -215,7 +217,9 @@ export class HappeningsCanvas {
     if (this.scene.motion === 0 || document.hidden) return;
     const now = performance.now();
     // Several at once follow each other, so that each is seen.
-    this.pops.push(...things.slice(0, 6).map(({ id }, index) => ({ id, at: now + index * 450 })));
+    const next = things.slice(0, POPS).map(({ id }, index) => ({ id, at: now + index * 450 }));
+    // A day that is played has more to say than can be read: the newest is said.
+    this.pops = [...this.pops, ...next].slice(-POPS);
     this.wake();
   }
 

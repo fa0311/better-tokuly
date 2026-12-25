@@ -152,8 +152,6 @@ export function useUploads(rules: UploadRules) {
     uploads,
     add,
     remove,
-    /** Puts the uploads in a new order (stories play in it). */
-    reorder: (next: Upload[]) => update(next),
     /** Something is still uploading or being processed. */
     busy: uploads.some((upload) => upload.status !== "ready"),
     /** Asset IDs of everything attached, in order; only complete once `busy` is false. */

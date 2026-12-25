@@ -1,6 +1,6 @@
 # ask — 質問箱・ほめ投票
 
-Crate `tokuly-ask`, migrations `1800_ask.sql` to `1808_ask_moderated.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
+Crate `tokuly-ask`, migrations `1800_ask.sql` to `1809_ask_moderated_put_right.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
 `ComplimentService`, `AskModerationService`, realtime `AskEvent`). Depends on `identity`, `social`, `media`,
 `stamp` and `wallet` (ledger functions only).
 
@@ -65,8 +65,11 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   told nothing of the day on which a colleague did (`is_party_for_moderation`; every item of this domain is asked
   about as `SUBJECT_TYPE_QUESTION`, a 🔥 included, about which no case is). Between whom the item was sent is written
   down when a case is opened about it and when staff look up its sender (`ask_moderated`), since the item may be gone
-  while the case and the log's entry stay; an erased account is taken out. What is on the recipient's page is theirs,
-  and a case about it is about them; taken down from there, it does not become the sender's by a second takedown.
+  while the case and the log's entry stay; an erased account is taken out, also when it is erased during the look
+  (`moderated.rs`: whoever writes the people down holds the item, and the erasure comes to them after the items). A
+  case opened while the item was off the page stays the sender's when the recipient publishes it. What is on the
+  recipient's page is theirs, and a case about it is about them; taken down from there, it does not become the
+  sender's by a second takedown.
   An answer given to its sender alone is the recipient's to that sender, as any post is its author's to who can read it:
   the sender reports it as theirs, and a sender on the staff takes it down as theirs, on their record and by name.
   Nothing is hidden from that moderator, who sent the question to them.

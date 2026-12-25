@@ -63,7 +63,12 @@ async fn a_note_comes_back_with_everything_that_was_on_it() {
     ctx.like(&bob, &note).await;
     ctx.like(&carol, &note).await;
     ctx.renote(&carol, &note).await;
-    let vote = VotePollRequest { note_id: note.id.clone(), choices: vec![1], ..Default::default() };
+    let vote = VotePollRequest {
+        note_id: note.id.clone(),
+        choices: vec![1],
+        choices_version: note.poll.choices_version.clone(),
+        ..Default::default()
+    };
     let _: VotePollResponse = ctx.note("VotePoll", Some(&bob), &vote).await.unwrap();
 
     let around = async || {

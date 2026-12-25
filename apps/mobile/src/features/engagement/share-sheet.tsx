@@ -13,6 +13,7 @@ import {
 import { router } from "expo-router";
 import {
   CodeXml,
+  GalleryVerticalEnd,
   Link2,
   type LucideIcon,
   MessagesSquare,
@@ -51,6 +52,7 @@ export interface ShareSheet {
 const ICONS: Record<ShareSurface, LucideIcon> = {
   chat: Send,
   note: PenLine,
+  story: GalleryVerticalEnd,
   thread: MessagesSquare,
   copy: Link2,
   embed: CodeXml,
@@ -60,6 +62,7 @@ const ICONS: Record<ShareSurface, LucideIcon> = {
 const LABELS = {
   chat: "share.chat",
   note: "share.note",
+  story: "share.story",
   thread: "share.thread",
   copy: "share.copy",
   embed: "share.embed",
@@ -80,6 +83,7 @@ const useWays = (
   return {
     chat: (url) => router.push(`/share-chat?${query({ url, title })}` as never),
     note: (url) => router.push(`/notes/compose?${query({ text: url })}` as never),
+    story: (url) => router.push(`/stories/new?${query({ thing: url })}` as never),
     thread: (url) => router.push(`/share-thread?${query({ url })}` as never),
     copy: async (url) => {
       await copyText(url);
@@ -137,7 +141,7 @@ export function useShareLink(path: string, title: string): ShareSheet {
 
 /**
  * Sharing, one sheet everywhere, as the web's `useShareEntries`: the places
- * the thing's kind can go to (`shareSurfaces`: a chat, a note, a community
+ * the thing's kind can go to (`shareSurfaces`: a chat, a note, a story, a community
  * thread, the link, another app). Whatever the place, what arrives is the
  * thing's link, drawn there as its card; every way is counted (engagement's
  * count, or `record` for content that counts its own).

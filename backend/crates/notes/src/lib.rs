@@ -28,6 +28,7 @@
 //! | [`reactions`] | likes, renotes, view counting |
 //! | [`timelines`] | every list of notes, threads |
 //! | [`remote`] | posts from other servers: taking them, their readers, their place in the following timeline |
+//! | [`remote_polls`] | the polls of those posts: their counts as told, votes from here |
 //! | [`hashtags`] | the hashtag directory, trending, completion |
 //! | `hydrate` | note rows → the `Note` messages one viewer gets |
 //! | [`stories`], [`highlights`] | stories, their viewers and reactions, the archive, highlights |
@@ -42,6 +43,7 @@
 //! | `cleanup`, `workers` | reactions to other domains' events; background workers |
 use std::{ops::Deref, sync::Arc};
 
+use parking_lot::RwLock;
 use tokuly_core::{copies::Copied, prelude::*};
 use tokuly_identity::Identity;
 use tokuly_proto::notes::{NotesEvent, notes_event::Event as Push};
@@ -78,6 +80,7 @@ mod polls;
 pub mod posting;
 pub mod reactions;
 pub mod remote;
+pub mod remote_polls;
 pub mod rules;
 pub mod stories;
 mod story_svc;
@@ -97,6 +100,8 @@ pub struct NotesInner {
     pub cfg: NotesConfig,
     /// The antenna matcher of this process (see [`antennas`]).
     pub(crate) antenna_index: antennas::AntennaIndex,
+    /// How votes in polls of other servers get there.
+    remote_votes: RwLock<Arc<dyn remote_polls::RemoteVotes>>,
 }
 
 /// The notes domain. Cheap to clone.
@@ -117,7 +122,13 @@ impl Notes {
     /// data export, and the note count on profiles.
     pub fn new(core: Core, identity: Identity, cfg: NotesConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
-        let notes = Self(Arc::new(NotesInner { core, identity, cfg, antenna_index: Default::default() }));
+        let notes = Self(Arc::new(NotesInner {
+            core,
+            identity,
+            cfg,
+            antenna_index: Default::default(),
+            remote_votes: RwLock::new(Arc::new(remote_polls::NoVotes)),
+        }));
         subjects::register(&notes);
         notes.core.content_tables.register(&[("notes", "notes"), ("stories", "stories")]);
         notes.core.takedowns.register(cleanup::KEPT);
@@ -128,6 +139,15 @@ impl Notes {
         ]);
         notes.register_jobs();
         Ok(notes)
+    }
+
+    /// Connects the federation domain. Until this is called nobody votes in polls of other servers.
+    pub fn set_remote_votes(&self, votes: Arc<dyn remote_polls::RemoteVotes>) {
+        *self.remote_votes.write() = votes;
+    }
+
+    pub(crate) fn remote_votes(&self) -> Arc<dyn remote_polls::RemoteVotes> {
+        self.remote_votes.read().clone()
     }
 
     /// Registers every notes service on the Connect router.

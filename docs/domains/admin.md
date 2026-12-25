@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1614_admin_logs_one_rule.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1615_admin_hidden_looks_apart.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
 `AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -110,8 +110,11 @@ lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is h
 the domain that showed it, so its case knows who is involved also when the message or post was gone before the case was
 opened:
 
-- An open case that names its owner stays about them when a later report of the same subject would hide another: who
-  published an answer to a question and takes it back does not turn the case about it into one about who asked.
+- The owner of an open case and whether the case hides them are one: a later report of the same subject gives the case
+  both when it knew nobody, and never puts one person in the place of another where either is hidden. Who answers a
+  reported question on their page does not get the case about who asked it, and who takes a reported answer back does not
+  turn the case about it to who asked. The report counts and is kept all the same. By name, a subject that was handed on
+  is its new owner's.
 - Lists and the answers to changes never name a hidden owner (`owner_withheld`, `target_withheld`);
   `ListCases` by `owner_id` leaves such cases out.
 - `GetCase` by a moderator who is **not involved** names the owner and their moderation record and writes
@@ -154,6 +157,8 @@ opened:
   - A question or a response to a prompt that was gone when its sender became a hidden owner (migration 1808): the log
     names the sender no more where a look says who that was, but who got it is not known, unless they reported it or it had a
     picture. To them the day is not untold.
+  - An entry from before looks at somebody hidden were kept apart (migration 1615) may name the recipient and count a
+    look at the sender too: nothing says any more which of its calls it was.
 - Unmasking is rate limited per staff member and hour (admins included, a reopened case counts once);
   past it `GetCase` answers `RATE_LIMITED`.
 
@@ -291,7 +296,9 @@ about no person ([emoji](emoji.md)). A stamp pack in the review queue is there f
 
 - **One look is one entry that counts.** The calls of one staff member for the same kind and target, from the same
   address and in the same hour of the clock, are one entry: it says when the first and the last were and how many there
-  were (`times`, `last_at`). The next page and the screen loading again are calls too.
+  were (`times`, `last_at`). The next page and the screen loading again are calls too. A look at somebody hidden is never
+  one with a look at the same thing that names whose it is: a question read on its recipient's page, and again after they
+  took it back, is two.
 - **A list is no look and shows nothing that would be one.** `SearchUsers` leaves out the mail address, birthdate, language
   and devices, `ListPayoutQueue` the destination and what was written; opening a row is the look. A search by mail address
   says whose it is, so everyone it finds has an entry.
