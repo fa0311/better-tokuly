@@ -14,7 +14,7 @@ export const RECHECK_MS = 20_000;
 function useBonusWaiting(): number {
   const { data: bonus, dataUpdatedAt, refetch } = useDailyBonus();
   const unlocksAt = bonus && !bonus.claimable ? toMillis(bonus.nextClaimAt) : 0;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every answer that still says no sets the next ask
+  // Every answer that still says no sets the next ask.
   useEffect(() => {
     if (unlocksAt <= 0) return;
     const wait = unlocksAt - Date.now();

@@ -13,10 +13,7 @@ export const DEFAULT_CAPABILITIES = {
   maxPinnedMessages: 50,
   povAnswerSeconds: 7200,
   povReplySeconds: 86_400,
-  callsEnabled: false,
   ringSeconds: 45,
-  assistEnabled: false,
-  secretTalkEnabled: false,
 };
 
 export type Capabilities = typeof DEFAULT_CAPABILITIES;
@@ -30,18 +27,20 @@ export function capabilitiesQuery(client: ClientSource<typeof chat.ConversationS
   };
 }
 
+/** What a server may do without. */
+export type OptionalFeature = "callsEnabled" | "assistEnabled" | "secretTalkEnabled";
+
 /**
- * Whether calls can be made on this server, for what offers one: `unknown` while its answer is
- * missing, also after a read that failed, so that a call keeps its place and says why it waits.
+ * Whether this server has the feature, for what offers it: `unknown` while its answer is
+ * missing, also after a read that failed, so that a control keeps its place and says why it waits.
  */
-export function callsOf(data: chat.Capabilities | undefined): Told {
-  return data ? data.callsEnabled : "unknown";
+export function featureOf(data: chat.Capabilities | undefined, feature: OptionalFeature): Told {
+  return data ? data[feature] : "unknown";
 }
 
 /**
  * The limits to work with: the server's where it set one, its defaults
- * otherwise. Until the answer is in, the optional features (calls, AI, secret talks) count
- * as off, so their controls never flash.
+ * otherwise. Whether there are calls, AI or secret talks is no limit: `featureOf` answers that.
  */
 export function capabilitiesOf(data: chat.Capabilities | undefined): Capabilities {
   if (!data) return DEFAULT_CAPABILITIES;
@@ -54,9 +53,6 @@ export function capabilitiesOf(data: chat.Capabilities | undefined): Capabilitie
     maxPinnedMessages: data.maxPinnedMessages || DEFAULT_CAPABILITIES.maxPinnedMessages,
     povAnswerSeconds: data.povAnswerSeconds || DEFAULT_CAPABILITIES.povAnswerSeconds,
     povReplySeconds: data.povReplySeconds || DEFAULT_CAPABILITIES.povReplySeconds,
-    callsEnabled: data.callsEnabled,
     ringSeconds: data.ringSeconds || DEFAULT_CAPABILITIES.ringSeconds,
-    assistEnabled: data.assistEnabled,
-    secretTalkEnabled: data.secretTalkEnabled,
   };
 }

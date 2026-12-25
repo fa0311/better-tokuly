@@ -15,7 +15,7 @@ export default function ShareBackground() {
   const path = usePathname();
   const waiting = sharedPayloads.length > 0;
   // Only a share that arrives opens it: leaving the chooser lets what was shared go.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: not on every navigation.
+  // Not on every navigation.
   useEffect(() => {
     if (waiting && path !== SHARE_ROUTE) router.push(SHARE_ROUTE);
   }, [waiting]);

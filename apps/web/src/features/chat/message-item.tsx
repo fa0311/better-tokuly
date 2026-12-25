@@ -33,6 +33,7 @@ import { StampImage } from "#/features/stamps";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { useFeature } from "./api";
 import { TranslationBlock, useIsTranslated, useToggleTranslation } from "./assist";
 import { useConversationContext } from "./conversation-context";
 import { errorMessage } from "./errors";
@@ -121,6 +122,7 @@ function useMessageMenu(
   const actions = useMessageActions();
   const translated = useIsTranslated(message.id);
   const toggleTranslation = useToggleTranslation();
+  const { has: assists } = useFeature("assistEnabled");
   if (pending) return [];
   const own = message.sender?.id === context.me.id;
   const entries: MenuAction[] = [];
@@ -167,12 +169,15 @@ function useMessageMenu(
             onSelect: guarded(() => actions.pin(message, true)),
           },
     );
-  if (can.translate && context.capabilities.assistEnabled)
+  if (can.translate && assists) {
+    const notYet = assists === "unknown" && !translated ? t("toast.featureUnknown") : undefined;
     entries.push({
       label: translated ? t("assist.hideTranslation") : t("assist.translate"),
       icon: <Languages />,
-      onSelect: () => toggleTranslation(message),
+      refused: notYet,
+      onSelect: () => (notYet ? void toast(notYet) : toggleTranslation(message)),
     });
+  }
   if (
     own &&
     isGroup(context.conversation) &&

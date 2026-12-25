@@ -809,6 +809,7 @@ export default {
     },
   },
   toast: {
+    featureUnknown: "Can't tell yet if this works here. Check your connection and try again soon",
     copied: "Copied!",
     pinned: "Pinned!",
     unpinned: "Unpinned",

@@ -40,7 +40,6 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
   const loadedId = article?.id;
   const alreadyClicked = article?.clicked ?? false;
   // `alreadyClicked` is deliberately not a dependency: recording flips it, and must not record again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
     if (loadedId) recordClick(queryClient, { id: loadedId, clicked: alreadyClicked });
   }, [loadedId, queryClient]);

@@ -100,7 +100,7 @@ export function useVoiceRecorder(onRecorded: (file: OutgoingFile) => void): {
   };
 
   // The timer, and the cut-off at the maximum length.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `finish` only reads refs and what never changes while recording.
+  // `finish` only reads refs and what never changes while recording.
   useEffect(() => {
     if (!recording) return;
     const timer = setInterval(() => {

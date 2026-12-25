@@ -141,7 +141,7 @@ function PlaceShareBody({
   };
 
   // Opening reads the position only where it is already allowed: the question waits for a tap.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the sheet opens.
+  // Once, when the sheet opens.
   useEffect(() => {
     let live = true;
     void devicePosition().then((position) => {

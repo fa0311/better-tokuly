@@ -15,11 +15,12 @@ import {
   MessageSquareDot,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import type { MenuAction } from "#/components/ui/menu";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useConversationActions } from "./actions";
-import { useCapabilities } from "./api";
+import { useFeature } from "./api";
 import type { ConversationDialog } from "./conversation-dialogs";
 import { useUnreadOf } from "./conversations";
 import { useStartSecretTalk } from "./secret/start";
@@ -35,7 +36,7 @@ export function useConversationMenu(
 ): MenuAction[] {
   const { t } = useTranslation("chat");
   const actions = useConversationActions();
-  const capabilities = useCapabilities();
+  const { has: secretTalks } = useFeature("secretTalkEnabled");
   const startSecretTalk = useStartSecretTalk();
   const myId = useMe()?.user?.id ?? "";
   const unread = useUnreadOf(conversation);
@@ -113,17 +114,20 @@ export function useConversationMenu(
   // From a direct conversation, the secret talk with the same person (friends only; the server checks).
   const peer = peerOf(conversation, myId);
   if (
-    capabilities.secretTalkEnabled &&
+    secretTalks &&
     conversation.kind === chat.ConversationKind.DIRECT &&
     peer &&
     !peer.deleted &&
     !conversation.readOnly
-  )
+  ) {
+    const notYet = secretTalks === "unknown" ? t("toast.featureUnknown") : undefined;
     entries.unshift({
       label: t("secret.start"),
       icon: <Lock />,
-      onSelect: () => void startSecretTalk(peer.id),
+      refused: notYet,
+      onSelect: () => (notYet ? void toast(notYet) : void startSecretTalk(peer.id)),
     });
+  }
   if (isGroup(conversation))
     entries.push({
       label: t("menu.leave"),

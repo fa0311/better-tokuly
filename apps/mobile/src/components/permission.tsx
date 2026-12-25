@@ -112,7 +112,7 @@ export function usePermission(
   const [check, setCheck] = useState(0);
   const [back, setBack] = useState(0);
   useOnAppActive(() => setBack((n) => n + 1));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `check` and `back` read it again.
+  // `check` and `back` read it again.
   useEffect(() => {
     let live = true;
     void permissionState(kind).then((now) => live && setState(now));

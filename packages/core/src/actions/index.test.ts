@@ -351,15 +351,18 @@ describe("offers", () => {
     expect(slots.find((slot) => slot.id === "call")?.dimmed?.key).toBe(why);
   });
 
-  it("calls again only where a call may start, dimmed while the viewer is in another", () => {
+  it("calls again only where a call may start, dimmed while the viewer is in another or nobody knows", () => {
     for (const client of CLIENTS) {
-      expect(callAgain("c1", { may: false, inCall: false }, client)).toBeUndefined();
-      expect(callAgain("c1", { may: false, inCall: true }, client)).toBeUndefined();
-      const free = callAgain("c1", { may: true, inCall: false }, client);
+      expect(callAgain("c1", { calls: false, inCall: false }, client)).toBeUndefined();
+      expect(callAgain("c1", { calls: false, inCall: true }, client)).toBeUndefined();
+      const free = callAgain("c1", { calls: true, inCall: false }, client);
       expect(free).toMatchObject({ id: "call" });
       expect(free?.dimmed).toBeUndefined();
-      expect(callAgain("c1", { may: true, inCall: true }, client)?.dimmed).toEqual({
+      expect(callAgain("c1", { calls: true, inCall: true }, client)?.dimmed).toEqual({
         key: "chat:call.toast.busy",
+      });
+      expect(callAgain("c1", { calls: "unknown", inCall: false }, client)?.dimmed).toEqual({
+        key: "chat:call.toast.unknown",
       });
     }
   });

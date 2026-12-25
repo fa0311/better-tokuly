@@ -108,7 +108,7 @@ export function WebScreen({ path }: { path: string }) {
   drawnNow.current = drawn;
   const [slow, setSlow] = useState(false);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is the retry button: a new code each press.
+  // `attempt` is the retry button: a new code each press.
   useEffect(() => {
     // The account is the one in use now, before anything awaits.
     const account = currentAccount();

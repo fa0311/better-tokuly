@@ -15,7 +15,7 @@ import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { callClient, chatKeys, useCapabilities } from "../api";
+import { callClient, chatKeys } from "../api";
 import { readConversation } from "../conversations";
 import { titleOf } from "../people";
 import { dateTime, playTime } from "../text";
@@ -83,7 +83,6 @@ export function CallHistoryScreen() {
 function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const capabilities = useCapabilities();
   const outgoing = call.startedBy?.id === myId;
   const missed = missedBy(call, myId);
   const live = call.state !== chat.CallState.ENDED;
@@ -138,16 +137,14 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
         </span>
       </Link>
       {live ? (
-        capabilities.callsEnabled && (
-          <Button size="sm" variant="lime" onClick={() => void joinCall(queryClient, call)}>
-            {t("call.join")}
-          </Button>
-        )
+        <Button size="sm" variant="lime" onClick={() => void joinCall(queryClient, call)}>
+          {t("call.join")}
+        </Button>
       ) : (
         <CallAgain
           conversationId={call.conversationId}
           video={call.video}
-          may={call.canCallAgain}
+          calls={call.canCallAgain}
           size="icon-sm"
           label={t("call.callBack", { name })}
         >

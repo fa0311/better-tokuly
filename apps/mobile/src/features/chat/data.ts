@@ -8,10 +8,10 @@ import { chat, groupInvites } from "@tokuly/api";
 import type { Told } from "@tokuly/core/actions";
 import {
   type ChatSync,
-  callsOf,
   capabilitiesOf,
   capabilitiesQuery,
   chatKeys,
+  featureOf,
   findInLists,
   LIST_FILTERS,
   type ListFilter,
@@ -19,6 +19,7 @@ import {
   MessagePager,
   NO_UNREAD,
   noting,
+  type OptionalFeature,
   opened,
   putAnswer,
   readConversation,
@@ -103,12 +104,13 @@ export function useCapabilities() {
 }
 
 /**
- * What a call button goes by. `reading`: the server is being asked for the first time, and the
- * button's room is kept, unseen; once a try has failed it is `unknown`, and the button says so.
+ * What the control of an optional feature goes by. `reading`: the server is being asked for the
+ * first time, and the control's room is kept, unseen; once a try has failed the feature is
+ * `unknown`, and the control says so.
  */
-export function useCalls(): { calls: Told; reading: boolean } {
+export function useFeature(feature: OptionalFeature): { has: Told; reading: boolean } {
   const read = useQuery(capabilitiesQuery(conversationClient));
-  return { calls: callsOf(read.data), reading: read.isLoading && read.failureCount === 0 };
+  return { has: featureOf(read.data, feature), reading: read.isLoading && read.failureCount === 0 };
 }
 
 /** The unread totals: worked out from the read states held, without the conversation being read on screen. */

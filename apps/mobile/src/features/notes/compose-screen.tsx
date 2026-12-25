@@ -324,7 +324,7 @@ function Composer({
   });
   // What the share chooser handed to a new note: its text under what was being written, its
   // pictures or its video going up. (A note takes no other files.)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the composer opens.
+  // Once, when the composer opens.
   useEffect(() => {
     if (draft || replyTo || quote) return;
     const handed = useHanded.getState().take("note");

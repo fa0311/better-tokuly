@@ -9,7 +9,7 @@ import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { useTheme } from "#/lib/theme";
 import { useAddMembers } from "./add-members";
 import { startCall } from "./calls/session";
-import { useCalls, useCapabilities } from "./data";
+import { useCapabilities, useFeature } from "./data";
 
 const NOTHING: Offers = { front: [], more: [], own: [] };
 
@@ -29,7 +29,7 @@ export function useGroupActions(conversation: chat.Conversation): {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const { maxGroupMembers } = useCapabilities();
-  const { calls } = useCalls();
+  const { has: calls } = useFeature("callsEnabled");
   const adding = useAddMembers(conversation);
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
   const call = (video: boolean) => () => void startCall(queryClient, conversation.id, video);

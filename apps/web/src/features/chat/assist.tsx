@@ -222,6 +222,7 @@ export function AssistButton({
   draft,
   lastSeq,
   suggests = true,
+  refused,
   onRewritten,
 }: {
   conversationId: string;
@@ -229,6 +230,8 @@ export function AssistButton({
   lastSeq: bigint;
   /** Reply ideas can be asked for here: the AI is given what the others wrote. */
   suggests?: boolean;
+  /** Why it cannot be used now: it stays where it is, dimmed, and says so when it is pressed. */
+  refused?: string;
   onRewritten(text: string, original: string): void;
 }) {
   const { t } = useTranslation("chat");
@@ -272,24 +275,25 @@ export function AssistButton({
       ? [{ label: t("assist.suggest"), icon: <Sparkles />, onSelect: suggest }]
       : [];
 
-  return (
-    <Menu
-      title={text ? t("assist.rewrite") : t("assist.title")}
-      align="start"
-      actions={actions}
-      trigger={
-        <button
-          type="button"
-          disabled={busy || actions.length === 0}
-          aria-label={text ? t("assist.rewrite") : t("assist.title")}
-          title={text ? t("assist.rewrite") : t("assist.title")}
-          className="grid size-10 shrink-0 place-items-center rounded-full text-brand hover:bg-surface-2 disabled:text-ink-faint"
-        >
-          {busy ? <Spinner className="size-5" /> : <Sparkles className="size-5" />}
-        </button>
-      }
-    />
+  const name = text ? t("assist.rewrite") : t("assist.title");
+  const button = (
+    <button
+      type="button"
+      disabled={!refused && (busy || actions.length === 0)}
+      aria-label={name}
+      aria-disabled={refused ? true : undefined}
+      aria-description={refused}
+      title={name}
+      className={cn(
+        "grid size-10 shrink-0 place-items-center rounded-full text-brand hover:bg-surface-2 disabled:text-ink-faint",
+        refused && "opacity-55",
+      )}
+      onClick={refused ? () => void toast(refused) : undefined}
+    >
+      {busy ? <Spinner className="size-5" /> : <Sparkles className="size-5" />}
+    </button>
   );
+  return refused ? button : <Menu title={name} align="start" actions={actions} trigger={button} />;
 }
 
 /** Reply ideas above the composer, after the person asked for them. Tapping one puts it in the draft. */

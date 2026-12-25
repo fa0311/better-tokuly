@@ -27,6 +27,7 @@ import { useTheme } from "#/lib/theme";
 import { Attachments, isVisual } from "./attachments";
 import { useCallAgain } from "./calls/call-again";
 import { joinCall, useCallSession } from "./calls/session";
+import { useFeature } from "./data";
 import { useNamedLink } from "./named-link";
 import { PlaceCard } from "./place-card";
 import { PovReplyFooter, PovRequestCard } from "./pov";
@@ -94,8 +95,9 @@ function CallCard({
   const queryClient = useQueryClient();
   const inCall = useCallSession((state) => state.active?.callId);
   const call = message.call;
+  const { has, reading } = useFeature("callsEnabled");
   const again = useCallAgain(message.conversationId, {
-    may: canCallAgain && call?.state === chat.CallState.ENDED,
+    calls: canCallAgain && call?.state === chat.CallState.ENDED && has,
     video: Boolean(call?.video),
   });
   if (!call) return null;
@@ -149,7 +151,12 @@ function CallCard({
         </Button>
       )}
       {again && (
-        <View className={again.dimmed ? "opacity-55" : undefined}>
+        <View
+          accessibilityElementsHidden={reading}
+          importantForAccessibility={reading ? "no-hide-descendants" : "auto"}
+          pointerEvents={reading ? "none" : "auto"}
+          className={reading ? "opacity-0" : again.refused ? "opacity-55" : undefined}
+        >
           <Button testID="call-again" size="sm" variant="ghost" onPress={again.start}>
             {outgoing ? t("call.again") : t("call.back")}
           </Button>

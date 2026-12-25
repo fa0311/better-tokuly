@@ -12,7 +12,7 @@
     "prebuild": "expo prebuild --clean",
     "export": "expo export --platform android --platform ios --output-dir dist",
     "typecheck": "pnpm run generated && tsc --noEmit && tsc --noEmit -p screens",
-    "lint": "biome ci .",
+    "lint": "biome ci --error-on-warnings .",
     "format": "biome check --write .",
     "test": "pnpm run generated && node screens/run.ts --check && jest",
     "screens": "node screens/run.ts",

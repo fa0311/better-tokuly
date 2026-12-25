@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create, emoji } from "@tokuly/api";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
 import { AudioModule } from "expo-audio";
@@ -21,10 +21,11 @@ import { send } from "../outbox";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/lib/realtime", () => ({ realtime: () => ({ sendTyping: jest.fn() }) }));
 jest.mock("../outbox", () => ({ send: jest.fn() }));
-let mockAssist = false;
+let mockAssist: boolean | "unknown" = false;
 jest.mock("../data", () => ({
   editMessage: jest.fn(async () => {}),
-  useCapabilities: () => ({ maxTextLength: 12, maxAttachments: 4, assistEnabled: mockAssist }),
+  useCapabilities: () => ({ maxTextLength: 12, maxAttachments: 4 }),
+  useFeature: () => ({ has: mockAssist, reading: false }),
   // A group of three: the viewer, Mio and Riku.
   conversationClient: () => ({
     listMembers: async () => ({
@@ -552,5 +553,12 @@ describe("the AI assistant in the composer", () => {
     mockAssist = false;
     await view.show({ editing });
     expect(screen.queryByTestId("composer-assist")).toBeNull();
+    // Nobody knows whether the server has one: the button stays and says so.
+    mockAssist = "unknown";
+    await view.show({ editing });
+    await act(() => fireEvent.press(screen.getByTestId("composer-assist")));
+    expect(said).toHaveBeenLastCalledWith(
+      "使えるかまだ確認できてないよ。通信を確認して、少し待ってからためしてね",
+    );
   });
 });
