@@ -677,7 +677,11 @@ export function MapScreen() {
         style={{ flex: 1 }}
         mapStyle={mapStyle}
         attribution
-        attributionPosition={{ bottom: overlayBottom, left: 8 }}
+        // The credit stands above the replay's bar, which is there as long as the replay.
+        attributionPosition={{
+          bottom: overlayBottom + (replaying ? barHeight + SHEET_GAP : 0),
+          left: 8,
+        }}
         logo={false}
         compass={false}
         onPress={closePanel}

@@ -89,15 +89,18 @@ for (let step = 1; step <= 5; step++) {
 }
 call("tokuly.geo.v1.TripService/EndTrip", { tripId: trip.id }, rider.token);
 
-// The viewer's own walk, earlier on the same day (or as much of it as there was yet).
-const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-const midnight = new Date(`${day}T00:00:00+09:00`).getTime();
-const from = Math.max(midnight, Date.now() - 4 * 3600000);
-const every = Math.min(120000, (Date.now() - from) / 40);
+// The viewer's own walk, yesterday from ten to four: a quarter of the time a day plays.
+const HOUR = 3600000;
+const today = new Date(Date.now() + 9 * HOUR).toISOString().slice(0, 10);
+const ten = new Date(`${today}T10:00:00+09:00`).getTime() - 24 * HOUR;
+const STEPS = 72;
 report(
   me,
-  Array.from({ length: 30 }, (_, step) =>
-    isAt({ lat: START.lat - 0.008 + step * 0.0004, lng: START.lng - 0.004 }, from + step * every),
+  Array.from({ length: STEPS + 1 }, (_, step) =>
+    isAt(
+      { lat: START.lat - 0.012 + step * 0.00025, lng: START.lng + Math.sin(step / 8) * 0.003 },
+      ten + (step * 6 * HOUR) / STEPS,
+    ),
   ),
 );
 

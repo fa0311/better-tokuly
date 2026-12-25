@@ -24,37 +24,49 @@ env:
     visible: { id: "replay-ready" }
     timeout: 20000
 - takeScreenshot: map-replay-03-playing
-- extendedWaitUntil:
-    visible: { id: "replay-traveller" }
-    timeout: 40000
-- takeScreenshot: map-replay-04-traveller
-- tapOn: { id: "replay-play" }
-- takeScreenshot: map-replay-05-paused
 
 # To the end of the day by hand: everything of it stands there.
 - swipe:
     from: { id: "replay-slider" }
     direction: RIGHT
 - waitForAnimationToEnd
-- takeScreenshot: map-replay-06-end
+- takeScreenshot: map-replay-04-end
 
-# What stands there opens as it does on the live map, in place of the bar, and back leads to the bar.
+# What stands there opens as it does on the live map, in place of the bar, and leads back to it.
 - tapOn: { id: "happening", index: 0 }
 - extendedWaitUntil:
     visible: { id: "map-sheet" }
     timeout: 15000
 - waitForAnimationToEnd
-- takeScreenshot: map-replay-07-opened
+- takeScreenshot: map-replay-05-opened
 - tapOn: { id: "map-sheet-close" }
 - assertVisible: { id: "replay-bar" }
+
+# The day before: the viewer's own walk, with their pin on it only while it lasted.
+- tapOn: { id: "replay-speed" }
+- tapOn: { id: "replay-speed" }
+- tapOn: { id: "replay-previous" }
+- extendedWaitUntil:
+    visible: { id: "replay-traveller" }
+    timeout: 40000
+- tapOn: { id: "replay-play" }
+- waitForAnimationToEnd
+- assertVisible: { id: "replay-traveller" }
+- takeScreenshot: map-replay-06-traveller
+- swipe:
+    from: { id: "replay-slider" }
+    direction: RIGHT
+- extendedWaitUntil:
+    notVisible: { id: "replay-traveller" }
+    timeout: 10000
 
 # A day with nothing in it.
 - tapOn: { id: "replay-previous" }
 - extendedWaitUntil:
     visible: { id: "replay-empty" }
     timeout: 20000
-- takeScreenshot: map-replay-08-empty
+- takeScreenshot: map-replay-07-empty
 - tapOn: { id: "replay-close" }
 - assertNotVisible: { id: "replay-bar" }
 - waitForAnimationToEnd
-- takeScreenshot: map-replay-09-live-again
+- takeScreenshot: map-replay-08-live-again
