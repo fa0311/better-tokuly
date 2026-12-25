@@ -12,10 +12,15 @@
 //! delivery of it is open ([`Federation::deliver_batch`]).
 //!
 //! Every attempt asks again whether it may still go: a note's Create or
-//! Update only while that publication of the note stands, a Follow only
+//! Update only while that publication of the note stands, its Delete only while the note is withdrawn, a Follow only
 //! while that follow stands, an account's activities only while it
 //! federates (its farewell only while it does not). It is signed then, with the account's key as it is then, and sent
 //! through the egress guard like every request to another server.
+//!
+//! Which servers hold a note is kept with it (`federation_note_inboxes`): an
+//! inbox is written down just before a Create or Update is sent there, because one whose
+//! answer never came may have it too, and forgotten once the Delete of the note
+//! or of its author was taken there, or given up on.
 use std::{sync::Arc, time::Duration};
 
 use axum::http::Method;
@@ -72,14 +77,15 @@ pub(crate) struct Outgoing<'a> {
     /// `delete_actor`, `follow`, `undo_follow`.
     pub kind: &'static str,
     pub activity: &'a Value,
-    /// For `create` and `update`: the note and its generation.
+    /// For `create`, `update` and `delete`: the note and its generation.
     pub note: Option<(Uuid, i32)>,
 }
 
 /// Whom an activity of an account is for. An account that moved is sent nothing
 /// new (FEP-7628: "Publishers SHOULD NOT deliver activities to actor's inbox if
-/// `movedTo` property is present"), but what it was sent before is still on its
-/// server: it hears what becomes of that.
+/// `movedTo` property is present"). A server that holds a note hears what becomes of
+/// it, whoever there follows its author now: it was sent the note, or someone there
+/// liked, boosted or answered it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Audience {
     /// The account's followers.
@@ -87,12 +93,13 @@ pub(crate) enum Audience {
     /// A note going out: the followers, and the accounts elsewhere it names but
     /// those in a block with its author.
     Note(Uuid),
-    /// An edit of a note: like the note, and whoever moved after it went out.
+    /// An edit of a note: like the note, and the servers that hold it.
     NoteEdited(Uuid),
-    /// A note is gone: the followers and everyone it named, moved or in a block too.
+    /// A note is gone: the servers that hold it, and the followers and everyone it
+    /// named, moved or in a block too.
     NoteGone(Uuid),
-    /// Everyone who may hold something of the account: its followers and the
-    /// accounts its published notes named, moved or in a block too.
+    /// Everyone who may hold something of the account: the servers that hold one of its
+    /// notes, its followers and the accounts its published notes named, moved or in a block too.
     EveryoneTold,
 }
 
@@ -107,19 +114,24 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
     const NAMED_EVER: &str = "UNION SELECT m.actor_uri FROM federation_notes n
          JOIN federation_note_mentions m USING (note_id) WHERE n.author_id = $1 AND n.state = 'published'";
     const ACTIVE: &str = "WHERE a.moved_at IS NULL";
-    const ACTIVE_THEN: &str = "WHERE a.moved_at IS NULL
-         OR a.moved_at >= (SELECT published_at FROM federation_notes WHERE note_id = $2)";
-    let (named, standing, note_id) = match audience {
-        Audience::Followers => ("", ACTIVE, None),
-        Audience::Note(note_id) => (NAMED_UNBLOCKED, ACTIVE, Some(note_id)),
-        Audience::NoteEdited(note_id) => (NAMED_UNBLOCKED, ACTIVE_THEN, Some(note_id)),
-        Audience::NoteGone(note_id) => (NAMED, "", Some(note_id)),
-        Audience::EveryoneTold => (NAMED_EVER, "", None),
+    const HOLDING: &str = "UNION SELECT inbox FROM federation_note_inboxes WHERE note_id = $2
+         UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_interactions x
+               JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE x.note_id = $2";
+    const HOLDING_ANY: &str = "UNION SELECT i.inbox FROM federation_notes n
+               JOIN federation_note_inboxes i USING (note_id) WHERE n.author_id = $1
+         UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_interactions x
+               JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE x.user_id = $1 AND x.note_id IS NOT NULL";
+    let (named, standing, holding, note_id) = match audience {
+        Audience::Followers => ("", ACTIVE, "", None),
+        Audience::Note(note_id) => (NAMED_UNBLOCKED, ACTIVE, "", Some(note_id)),
+        Audience::NoteEdited(note_id) => (NAMED_UNBLOCKED, ACTIVE, HOLDING, Some(note_id)),
+        Audience::NoteGone(note_id) => (NAMED, "", HOLDING, Some(note_id)),
+        Audience::EveryoneTold => (NAMED_EVER, "", HOLDING_ANY, None),
     };
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH told AS (SELECT actor_uri FROM federation_followers WHERE user_id = $1 {named})
          SELECT DISTINCT COALESCE(a.shared_inbox, a.inbox)
-         FROM told JOIN federation_remote_actors a ON a.uri = told.actor_uri {standing}"
+         FROM told JOIN federation_remote_actors a ON a.uri = told.actor_uri {standing} {holding}"
     )))
     .bind(user_id)
     .bind(note_id)
@@ -212,6 +224,28 @@ async fn store(
     jobs::enqueue_all(tx, Deliver, &batches, EnqueueOptions::default()).await
 }
 
+/// The Delete of a note, or of an account with its notes, is settled: its inbox
+/// no longer counts as holding what is still withdrawn.
+async fn forget_inbox(tx: &mut PgConnection, delivery: &DeliveryRow) -> AppResult<()> {
+    let (sql, of) = match delivery.kind.as_str() {
+        // The lock: a note published again now is sent there only after this.
+        "delete" => (
+            "WITH withdrawn AS (
+                 SELECT note_id FROM federation_notes WHERE note_id = $1 AND state = 'withdrawn' FOR SHARE)
+             DELETE FROM federation_note_inboxes i USING withdrawn w WHERE i.note_id = w.note_id AND i.inbox = $2",
+            delivery.note_id,
+        ),
+        "delete_actor" => (
+            "DELETE FROM federation_note_inboxes i USING federation_notes n
+             WHERE n.author_id = $1 AND n.state = 'withdrawn' AND i.note_id = n.note_id AND i.inbox = $2",
+            delivery.user_id,
+        ),
+        _ => return Ok(()),
+    };
+    sqlx::query(sql).bind(of).bind(&delivery.inbox).execute(&mut *tx).await?;
+    Ok(())
+}
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct DeliveryRow {
     pub id: Uuid,
@@ -238,11 +272,15 @@ pub enum Outcome {
 }
 
 impl Federation {
-    /// Whether the delivery may still go, and if not, why.
+    /// Whether the delivery may still go, and if not, why. Asked right before it is
+    /// sent: a note's inbox counts as holding the note from here on.
     async fn still_wanted(&self, delivery: &DeliveryRow) -> AppResult<Option<&'static str>> {
-        // Nothing goes to a suspended server, not even a withdrawal.
+        // Nothing goes to a suspended server but that something it holds is
+        // gone: that gives it nothing, and it is the only way to take it back.
+        let takes_back = matches!(delivery.kind.as_str(), "delete" | "delete_actor");
         let host = url::Url::parse(&delivery.inbox).ok().and_then(|url| crate::remote::authority(&url));
-        if let Some(host) = host
+        if !takes_back
+            && let Some(host) = host
             && self.policy_of(&host).await? == crate::instances::Policy::Suspend
         {
             return Ok(Some("the server is suspended"));
@@ -260,7 +298,18 @@ impl Federation {
         // was decided before is still owed to the other servers.
         match delivery.kind.as_str() {
             "delete_actor" => return Ok((enabled == Some(true)).then_some("the account federates again")),
-            "delete" | "undo_follow" => return Ok(enabled.is_none().then_some("the account is gone")),
+            _ if enabled.is_none() => return Ok(Some("the account is gone")),
+            "delete" => {
+                // Everyone's again meanwhile: its Create may be there already.
+                let again: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM federation_notes WHERE note_id = $1 AND state = 'published')",
+                )
+                .bind(delivery.note_id)
+                .fetch_one(&self.core.db)
+                .await?;
+                return Ok(again.then_some("the note is published again"));
+            }
+            "undo_follow" => return Ok(None),
             _ => {}
         }
         if !self.cfg.enabled {
@@ -280,14 +329,23 @@ impl Federation {
             }
         }
         if let (Some(note_id), Some(generation)) = (delivery.note_id, delivery.generation) {
-            let standing: Option<bool> = sqlx::query_scalar(
-                "SELECT state = 'published' AND generation = $2 FROM federation_notes WHERE note_id = $1",
+            // Written down before it is sent, under the lock a withdrawal takes:
+            // either that finds the inbox here, or this finds the note withdrawn.
+            let standing: bool = sqlx::query_scalar(
+                "WITH standing AS (
+                     SELECT note_id FROM federation_notes
+                     WHERE note_id = $1 AND state = 'published' AND generation = $2 FOR SHARE),
+                 held AS (
+                     INSERT INTO federation_note_inboxes (note_id, inbox) SELECT note_id, $3 FROM standing
+                     ON CONFLICT DO NOTHING)
+                 SELECT EXISTS (SELECT 1 FROM standing)",
             )
             .bind(note_id)
             .bind(generation)
-            .fetch_optional(&self.core.db)
+            .bind(&delivery.inbox)
+            .fetch_one(&self.core.db)
             .await?;
-            if standing != Some(true) {
+            if !standing {
                 return Ok(Some("the note was withdrawn"));
             }
         }
@@ -421,6 +479,7 @@ impl Federation {
             Outcome::Retry(why) if attempts >= self.cfg.max_attempts => ("failed", why.clone(), None),
             Outcome::Retry(why) => ("retrying", why.clone(), Some(began + self.cfg.retry_delay(attempts))),
         };
+        let mut tx = self.core.db.begin().await?;
         sqlx::query(
             "UPDATE federation_deliveries SET status = $2, last_error = $3, attempt_count = $4, retry_at = $5, claimed_at = NULL,
                     completed_at = CASE WHEN $5::timestamptz IS NULL THEN now() END
@@ -431,8 +490,13 @@ impl Federation {
         .bind(error)
         .bind(attempts)
         .bind(next)
-        .execute(&self.core.db)
+        .execute(&mut *tx)
         .await?;
+        // Taken back there, or it never will be. Not sent, the server still holds it.
+        if next.is_none() && !matches!(outcome, Outcome::Cancelled(_)) {
+            forget_inbox(&mut tx, delivery).await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 

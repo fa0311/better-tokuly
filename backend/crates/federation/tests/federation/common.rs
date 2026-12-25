@@ -762,6 +762,40 @@ async fn remote_inbox_shared(State(state): State<Arc<RemoteState>>, headers: Hea
     StatusCode::ACCEPTED
 }
 
+/// `name` follows `user`, accepted and told so.
+pub async fn follower(ctx: &Ctx, user: &TestUser, remote: &Remote, name: &str) {
+    let follow = remote.follow(name, &ctx.actor_url(user).await);
+    assert_eq!(ctx.send(remote.signed(name, "/ap/inbox", &follow)).await.status, 202);
+    assert_eq!(ctx.deliver_all(user).await, ["accept"]);
+}
+
+/// `name` tells the app how its account reads now.
+pub async fn tell(ctx: &Ctx, remote: &Remote, name: &str) {
+    let update = remote.activity(name, "Update", &remote.document(name));
+    assert_eq!(ctx.send(remote.signed(name, "/ap/inbox", &update)).await.status, 202);
+}
+
+/// A public post of `user`'s; what was sent for it.
+pub async fn published(ctx: &Ctx, user: &TestUser) -> (Uuid, Vec<String>) {
+    let note = ctx.post(user, "おしらせ", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, user.id).await.unwrap();
+    (note, ctx.deliver_all(user).await)
+}
+
+/// An edit of `note` by `user`; what was sent for it.
+pub async fn edited(ctx: &Ctx, user: &TestUser, note: Uuid) -> Vec<String> {
+    ctx.notes("EditNote", user, json!({ "noteId": note, "text": "直した" })).await;
+    ctx.fed.note_edited(note, user.id, Some(1)).await.unwrap();
+    ctx.deliver_all(user).await
+}
+
+/// `user` deletes `note`; what was sent for it.
+pub async fn deleted(ctx: &Ctx, user: &TestUser, note: Uuid) -> Vec<String> {
+    ctx.notes("DeleteNote", user, json!({ "noteId": note })).await;
+    ctx.fed.note_deleted(note, user.id).await.unwrap();
+    ctx.deliver_all(user).await
+}
+
 /// The app tells servers apart by host, so no two fake servers of a run may share one (#801):
 /// their addresses differ, not just their ports (a port is handed out again once freed).
 #[cfg(target_os = "linux")]

@@ -44,9 +44,10 @@ keep other servers from using this one. Behaviour, events and endpoints are in
   Looking up `@name@host` asks that host through the same guard and per-host limits as
   every fetch, counted against the author. Who blocked the author, or is
   blocked, is not looked up as a mention and gets no note; a server that has the note is
-  still told when it is deleted.
+  still told when it is edited or deleted.
 - Withdrawals: a note deleted, or narrowed so that not everyone may see it
-  (another audience, the account locked), is deleted on every server it was sent to
+  (another audience, the account locked), is deleted on every server it was sent to, also where nobody
+  follows the account any more
   (`Delete`); its URL answers 410 with a Tombstone. Turning federation off or
   erasing the account sends `Delete(Person)`, which takes the account and its
   notes off those servers.
@@ -186,8 +187,9 @@ about `alice.github.io` never `bob.github.io`.
   follow its accounts;
 - **limit**: that, and no new follows either way;
 - **suspend**: what it sends is acknowledged and dropped before anything is
-  fetched for it; nothing is fetched from it or sent to it (not even a
-  withdrawal); follows both ways, its accounts' posts and their interactions with
+  fetched for it; nothing is fetched from it, and nothing sent to it but the `Delete` of a note or
+  an account it holds (it gives that server nothing, and nothing else takes back what it has; Mastodon sends
+  it too); follows both ways, its accounts' posts and their interactions with
   our notes go at once. Lifting it brings none of that back.
 
 Anyone can hide a server for themselves, matched the same way (its subdomains

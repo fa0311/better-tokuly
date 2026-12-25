@@ -11,8 +11,8 @@
 //! - `limit`: that, and no new follows either way (its follows are rejected,
 //!   ours of its accounts refused); follows that exist stay;
 //! - `suspend`: nothing from it is taken (its activities are acknowledged and
-//!   dropped before anything is fetched for them), nothing is fetched from or
-//!   sent to it, and what there was of it goes: follows both ways, its posts
+//!   dropped before anything is fetched for them), nothing is fetched from it or
+//!   sent to it but that a note or an account it holds is gone, and what there was of it goes: follows both ways, its posts
 //!   in the timelines, its interactions with our notes.
 //!
 //! Hiding a server is one person's: its posts leave their timeline (they no
@@ -364,11 +364,12 @@ impl Federation {
         }
         crate::remote::let_go_of_pictures(tx, &actors).await?;
         self.forget_interactions(tx, &actors).await?;
-        // What was waiting to go there does not.
+        // What was waiting to go there does not, but that something it holds is gone.
         sqlx::query(
             "UPDATE federation_deliveries SET status = 'cancelled', last_error = 'the server is suspended',
                     retry_at = NULL, completed_at = now()
-             WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND regexp_replace(split_part(inbox, '/', 3), '[.](:|$)', '\\1') = ANY($1)",
+             WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND kind NOT IN ('delete', 'delete_actor')
+               AND regexp_replace(split_part(inbox, '/', 3), '[.](:|$)', '\\1') = ANY($1)",
         )
         .bind(&hosts)
         .execute(&mut *tx)
