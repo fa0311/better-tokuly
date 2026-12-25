@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type Api, common, engagement, federation } from "@tokuly/api";
+import { type Api, common, engagement, errorReason, federation } from "@tokuly/api";
 import { federationKeys, hostOfAddress } from "@tokuly/core/federation";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { Image } from "expo-image";
@@ -51,6 +51,31 @@ const asUser = (account: federation.RemoteAccount) => ({
   avatar: account.avatar,
 });
 
+/** That an account elsewhere moved: a link to the new one, or only that this one is no longer used. */
+function MovedLine({ account: { moved, movedTo } }: { account: federation.RemoteAccount }) {
+  const { t } = useTranslation("federation");
+  if (!moved) return null;
+  if (!movedTo)
+    return (
+      <Text testID="remote-moved" className="text-sm font-bold text-ink-soft">
+        {t("account.movedAway")}
+      </Text>
+    );
+  return (
+    <Pressable
+      testID="remote-moved"
+      accessibilityRole="link"
+      onPress={() => openRemoteProfile(movedTo.address)}
+      className="min-h-11 flex-row items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2.5 active:opacity-70"
+    >
+      <Text className="min-w-0 flex-1 text-sm font-bold text-brand">
+        {t("account.movedTo", { address: shownAccount(movedTo.address) })}
+      </Text>
+      <Text className="text-sm font-bold text-brand">→</Text>
+    </Pressable>
+  );
+}
+
 /**
  * An account on another server: its name, address and profile text, the
  * caller's follow and block. `compact`: a row of a list that opens the
@@ -91,7 +116,12 @@ export function RemoteAccountView({
       void query.invalidateQueries({ queryKey: federationKeys.hiddenServers });
       toast.success(done);
     } catch (error) {
-      if (isActive(signedIn)) toast.error(errorMessage(error, { namespace: "federation" }));
+      if (!isActive(signedIn)) return;
+      toast.error(errorMessage(error, { namespace: "federation" }));
+      // It moved after it was looked up: the profile says where to.
+      if (errorReason(error) === "REMOTE_ACCOUNT_MOVED")
+        for (const key of [account.address, account.actorUrl])
+          void query.invalidateQueries({ queryKey: federationKeys.account(key) });
     } finally {
       if (isActive(signedIn)) setBusy(false);
     }
@@ -167,6 +197,7 @@ export function RemoteAccountView({
         }, t("account.blockedToast")),
     });
 
+  const movedTo = account.movedTo;
   const followButton = account.blocked ? (
     <Button
       testID="remote-unblock"
@@ -177,6 +208,13 @@ export function RemoteAccountView({
     >
       {t("account.unblock")}
     </Button>
+  ) : account.moved && !following ? (
+    // Nobody follows an account that moved: the way to the new one stands in the button's place.
+    movedTo && (
+      <Button testID="remote-see-new" size="sm" onPress={() => openRemoteProfile(movedTo.address)}>
+        {t("account.seeNew")}
+      </Button>
+    )
   ) : (
     <RelationButton
       testID={following ? "remote-unfollow" : "remote-follow"}
@@ -213,11 +251,14 @@ export function RemoteAccountView({
         testID="remote-account"
         accessibilityRole="link"
         onPress={() => openRemoteProfile(account.address)}
-        className="flex-row items-center gap-3 px-4 py-3 active:bg-surface-2"
+        className="gap-2 px-4 py-3 active:bg-surface-2"
       >
-        <UserFace link={false} user={asUser(account)} size="md" />
-        {names}
-        {followButton}
+        <View className="flex-row items-center gap-3">
+          <UserFace link={false} user={asUser(account)} size="md" />
+          {names}
+          {followButton}
+        </View>
+        <MovedLine account={account} />
       </Pressable>
     );
 
@@ -255,6 +296,7 @@ export function RemoteAccountView({
           ))}
         </View>
       ) : null}
+      <MovedLine account={account} />
       <View className="flex-row flex-wrap items-center gap-2">
         {followButton}
         {account.blocked ? (
@@ -293,7 +335,9 @@ export function RemoteAccountView({
           <Text className="text-sm font-bold text-brand">{t("account.openOnServer")} ↗</Text>
         </Pressable>
       ) : null}
-      {!account.blocked && <Text className="text-xs text-ink-soft">{t("account.postsHint")}</Text>}
+      {!account.blocked && !account.moved && (
+        <Text className="text-xs text-ink-soft">{t("account.postsHint")}</Text>
+      )}
       <View className="flex-row flex-wrap items-center gap-2 border-t border-line pt-3">
         {account.serverHidden ? (
           <Text className="text-sm font-bold text-ink-soft">🙈 {t("servers.hiddenBadge")}</Text>

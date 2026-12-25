@@ -8,11 +8,13 @@
 //! public posts are taken (`inbox`) and reach the follower's following timeline
 //! ([`crate::RemoteTimeline`]). A `Reject`, an Undo, a block either way, the
 //! other account's `Delete` or this one leaving the fediverse ends it.
+//! An account that moved (`movedTo`) is not followed any more: who looks at it is
+//! led to the new one, if that one confirms it ([`Federation::successors`]).
 //!
 //! Limits per account: [`LOOKUPS_PER_MINUTE`] lookups (each may fetch from
 //! another server), [`FOLLOW_CHANGES_PER_HOUR`] follows, unfollows and
 //! blocks (each is a delivery), and `max_following` follows at a time.
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use axum::http::StatusCode;
 use serde_json::Value;
@@ -21,7 +23,7 @@ use tokuly_core::prelude::*;
 use tokuly_media::remote::{self as remote_files, Kind};
 use tokuly_proto::{
     common::{Image, PageInfo},
-    federation::{RemoteAccount, RemoteEmoji, RemoteFollowState, RemoteProfileField},
+    federation::{RemoteAccount, RemoteAccountRef, RemoteEmoji, RemoteFollowState, RemoteProfileField},
 };
 
 use crate::{
@@ -30,14 +32,25 @@ use crate::{
     documents::{self, LocalActor},
     inbox::Answer,
     instances::covering_hosts,
-    remote::{FetchError, RemoteActor, parse_address},
+    remote::{ACTOR_COLUMNS, FetchError, RemoteActor, parse_address},
 };
 
 const LOOKUPS_PER_MINUTE: u32 = 30;
 const FOLLOW_CHANGES_PER_HOUR: u32 = 60;
 
-/// An account elsewhere as the owner of `user_id` sees it.
-fn account_view(core: &Core, actor: &RemoteActor, state: Option<&str>, blocked: bool) -> RemoteAccount {
+/// How old what is kept of the account someone moved to may be when it does not name the old one: people name
+/// it there just before they move.
+const UNCONFIRMED_FRESH_FOR: Duration = Duration::from_secs(60);
+
+/// An account elsewhere as the owner of `user_id` sees it; `successor`: the account it moved to
+/// ([`Federation::successors`]).
+fn account_view(
+    core: &Core,
+    actor: &RemoteActor,
+    successor: Option<&RemoteActor>,
+    state: Option<&str>,
+    blocked: bool,
+) -> RemoteAccount {
     // From this server, once looked at: the other one never learns who looks.
     let picture = |url: &str, kind: Kind| {
         (!url.is_empty()).then(|| Image { url: remote_files::proxy_url(core, kind, url), ..Default::default() })
@@ -79,6 +92,10 @@ fn account_view(core: &Core, actor: &RemoteActor, state: Option<&str>, blocked: 
         }
         .into(),
         blocked,
+        moved: actor.moved_at.is_some(),
+        moved_to: successor
+            .map(|to| RemoteAccountRef { actor_url: to.uri.clone(), address: to.address(), ..Default::default() })
+            .into(),
         ..Default::default()
     }
 }
@@ -125,7 +142,55 @@ impl Federation {
         .bind(covering_hosts(&actor.host))
         .fetch_one(&self.core.db)
         .await?;
-        Ok(RemoteAccount { server_hidden: hidden, ..account_view(&self.core, actor, state.as_deref(), blocked) })
+        let successors = self.successors([actor]).await?;
+        let view = account_view(&self.core, actor, successors.get(&actor.uri), state.as_deref(), blocked);
+        Ok(RemoteAccount { server_hidden: hidden, ..view })
+    }
+
+    /// The accounts those of `actors` that moved lead people to, by the actor of the old one: known here, naming the
+    /// old one as itself ([`RemoteActor::confirms`]) and not suspended, nor its server.
+    async fn successors<'a>(
+        &self,
+        actors: impl IntoIterator<Item = &'a RemoteActor>,
+    ) -> AppResult<HashMap<String, RemoteActor>> {
+        let moved: Vec<&RemoteActor> = actors.into_iter().filter(|actor| actor.moved_to.is_some()).collect();
+        if moved.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let known: Vec<RemoteActor> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {ACTOR_COLUMNS} FROM federation_remote_actors WHERE uri = ANY($1) AND suspended_at IS NULL"
+        )))
+        .bind(moved.iter().filter_map(|actor| actor.moved_to.as_deref()).collect::<Vec<_>>())
+        .fetch_all(&self.core.db)
+        .await?;
+        let suspended: Vec<String> =
+            sqlx::query_scalar("SELECT host FROM federation_instances WHERE policy = 'suspend' AND host = ANY($1)")
+                .bind(known.iter().flat_map(|actor| covering_hosts(&actor.host)).collect::<Vec<_>>())
+                .fetch_all(&self.core.db)
+                .await?;
+        let reachable = |actor: &RemoteActor| !covering_hosts(&actor.host).iter().any(|host| suspended.contains(host));
+        Ok(moved
+            .into_iter()
+            .filter_map(|old| {
+                let to = known.iter().find(|to| to.confirms(old) && reachable(to))?;
+                Some((old.uri.clone(), to.clone()))
+            })
+            .collect())
+    }
+
+    /// Has the account `actor` says it moved to known here, so [`Self::successors`] can tell whether it confirms
+    /// that. One that cannot be had is not led to.
+    async fn get_to_know_successor(&self, actor: &RemoteActor, requester: Option<&str>) {
+        let Some(to) = &actor.moved_to else { return };
+        let had = match self.actor_at(to, requester).await {
+            Ok(known) if !known.confirms(actor) && known.fetched_at < chrono::Utc::now() - UNCONFIRMED_FRESH_FOR => {
+                self.actor_now(to, requester).await.map(|_| ())
+            }
+            known => known.map(|_| ()),
+        };
+        if let Err(error) = had {
+            tracing::debug!(%error, "federation: the account one moved to not had");
+        }
     }
 
     /// `LookUpRemoteAccount`: the account at an address or actor URL.
@@ -150,6 +215,7 @@ impl Federation {
             self.actor_by_address(&name, &host, requester).await
         }
         .map_err(not_found)?;
+        self.get_to_know_successor(&actor, requester).await;
         self.view(user_id, &actor).await
     }
 
@@ -162,7 +228,13 @@ impl Federation {
     ) -> AppResult<RemoteAccount> {
         let me = self.require_federating(user_id).await?;
         self.limit_follow_changes(user_id).await?;
-        let actor = self.actor_at(actor_url, requester).await.map_err(not_found)?;
+        let mut actor = self.actor_at(actor_url, requester).await.map_err(not_found)?;
+        // What is kept may be a day old: it may have come back.
+        if actor.moved_at.is_some()
+            && let Ok((now, _)) = self.actor_now(actor_url, requester).await
+        {
+            actor = now;
+        }
         ensure!(
             !self.policy_of(&actor.host).await?.refuses_follows(),
             precondition,
@@ -187,6 +259,12 @@ impl Federation {
         .await?;
         ensure!(!blocked, precondition, "REMOTE_ACCOUNT_BLOCKED", "one of you blocked the other");
         if !already {
+            ensure!(
+                actor.moved_at.is_none(),
+                precondition,
+                "REMOTE_ACCOUNT_MOVED",
+                "the account moved to another one and is no longer used"
+            );
             ensure!(
                 count < self.cfg.max_following,
                 precondition,
@@ -367,8 +445,13 @@ impl Federation {
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |row| row.id);
-        // A blocked account is followed by nobody who blocked it.
-        Ok((rows.iter().map(|row| account_view(&self.core, &row.actor, Some(&row.state), false)).collect(), info))
+        let successors = self.successors(rows.iter().map(|row| &row.actor)).await?;
+        let accounts = rows.iter().map(|row| {
+            let successor = successors.get(&row.actor.uri);
+            // A blocked account is followed by nobody who blocked it.
+            account_view(&self.core, &row.actor, successor, Some(&row.state), false)
+        });
+        Ok((accounts.collect(), info))
     }
 
     /// `Accept` or `Reject` (`accepted`) of a Follow sent from here.

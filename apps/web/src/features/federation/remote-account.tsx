@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { common, federation } from "@tokuly/api";
+import { common, errorReason, federation } from "@tokuly/api";
 import { hostOfAddress } from "@tokuly/core/federation";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
-import { Bot, ExternalLink, EyeOff, Globe, UserMinus } from "lucide-react";
+import { ArrowRight, Bot, ExternalLink, EyeOff, Globe, UserMinus } from "lucide-react";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { RelationButton } from "#/components/relation-button";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { ReportDialog } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
@@ -84,7 +84,16 @@ function useAccountActions(account: federation.RemoteAccount) {
         toast.success(t("account.followed"));
         return settle({ followState: response.account?.followState });
       },
-      onError: failed,
+      onError: (error) => {
+        failed(error);
+        // It moved after it was looked up: the profile says where to.
+        if (errorReason(error) === "REMOTE_ACCOUNT_MOVED")
+          return Promise.all(
+            [account.address, actorUrl].map((key) =>
+              queryClient.invalidateQueries({ queryKey: federationKeys.account(key) }),
+            ),
+          );
+      },
     }),
     unfollow: useMutation({
       mutationFn: () => federationClient().unfollowRemoteAccount({ actorUrl }),
@@ -124,6 +133,31 @@ function useAccountActions(account: federation.RemoteAccount) {
   };
 }
 
+/** That an account elsewhere moved: a link to the new one, or only that this one is no longer used. */
+function MovedLine({ account }: { account: federation.RemoteAccount }) {
+  const { t } = useTranslation("federation");
+  if (!account.moved) return null;
+  if (!account.movedTo)
+    return (
+      <p data-testid="remote-moved" className="text-sm font-bold text-ink-soft">
+        {t("account.movedAway")}
+      </p>
+    );
+  return (
+    <Link
+      to="/fediverse/$address"
+      params={{ address: account.movedTo.address }}
+      data-testid="remote-moved"
+      className="flex min-h-11 items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2.5 text-sm font-bold text-brand hover:underline"
+    >
+      <span className="min-w-0 flex-1 break-words">
+        {t("account.movedTo", { address: shownAccount(account.movedTo.address) })}
+      </span>
+      <ArrowRight className="size-4 shrink-0" aria-hidden />
+    </Link>
+  );
+}
+
 /**
  * An account on another server: its name, address and profile text as
  * plain text, a link to its own page, and the caller's follow and block.
@@ -149,6 +183,17 @@ export function RemoteAccountCard({
     <Button variant="secondary" size="sm" disabled={busy} onClick={() => actions.unblock.mutate()}>
       {t("account.unblock")}
     </Button>
+  ) : account.moved && !following ? (
+    // Nobody follows an account that moved: the way to the new one stands in the button's place.
+    account.movedTo && (
+      <Link
+        to="/fediverse/$address"
+        params={{ address: account.movedTo.address }}
+        className={buttonLook({ size: "sm" })}
+      >
+        {t("account.seeNew")}
+      </Link>
+    )
   ) : (
     <RelationButton
       kind="follow"
@@ -197,19 +242,22 @@ export function RemoteAccountCard({
 
   if (compact) {
     return (
-      <div className="flex items-center gap-3 rounded-2xl px-3 py-2" data-testid="remote-account">
-        <RemoteInitial account={account} />
-        <Link
-          to="/fediverse/$address"
-          params={{ address: account.address }}
-          className="min-w-0 flex-1 hover:underline"
-        >
-          {name}
-          <span className="block truncate text-sm text-ink-soft">
-            {shownAccount(account.address)}
-          </span>
-        </Link>
-        {followButton}
+      <div className="flex flex-col gap-2 rounded-2xl px-3 py-2" data-testid="remote-account">
+        <div className="flex items-center gap-3">
+          <RemoteInitial account={account} />
+          <Link
+            to="/fediverse/$address"
+            params={{ address: account.address }}
+            className="min-w-0 flex-1 hover:underline"
+          >
+            {name}
+            <span className="block truncate text-sm text-ink-soft">
+              {shownAccount(account.address)}
+            </span>
+          </Link>
+          {followButton}
+        </div>
+        <MovedLine account={account} />
       </div>
     );
   }
@@ -256,6 +304,7 @@ export function RemoteAccountCard({
           ))}
         </dl>
       )}
+      <MovedLine account={account} />
       <div className="flex flex-wrap items-center gap-2">
         {followButton}
         {!account.blocked && (
@@ -284,7 +333,9 @@ export function RemoteAccountCard({
           </a>
         )}
       </div>
-      {!account.blocked && <p className="text-xs text-ink-soft">{t("account.postsHint")}</p>}
+      {!account.blocked && !account.moved && (
+        <p className="text-xs text-ink-soft">{t("account.postsHint")}</p>
+      )}
       <div className="flex flex-wrap items-center gap-2 border-t-2 border-line pt-3">
         {account.serverHidden && (
           <span className="inline-flex items-center gap-1 text-sm font-bold text-ink-soft">

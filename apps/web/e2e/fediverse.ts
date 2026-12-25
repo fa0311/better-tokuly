@@ -24,6 +24,10 @@ export interface Fediverse {
   received: Record<string, unknown>[];
   /** Posts `activity` to the app's shared inbox, signed as `name`. */
   post(name: string, activity: Record<string, unknown>): Promise<number>;
+  /** `from`'s document says it moved to `to` (`movedTo`); `confirmed`: `to`'s names it (`alsoKnownAs`). */
+  move(from: string, to: string, confirmed: boolean): void;
+  /** The actor document of `name`, as this server hands it out. */
+  document(name: string): Record<string, unknown>;
   close(): Promise<void>;
 }
 
@@ -49,6 +53,30 @@ export async function startFediverse(apiUrl: string, appHost: string): Promise<F
   const received: Record<string, unknown>[] = [];
   let base = "";
   const actor = (name: string) => `${base}/users/${name}`;
+  const says = new Map<string, Record<string, unknown>>();
+  const document = (name: string) => ({
+    "@context": ["https://www.w3.org/ns/activitystreams", "https://w3id.org/security/v1"],
+    id: actor(name),
+    type: "Person",
+    preferredUsername: name,
+    name: `${name} :sunset: 🌏`,
+    summary: "<p>ほかのサーバーから<script>alert(1)</script>こんにちは</p>",
+    inbox: `${actor(name)}/inbox`,
+    url: `${base}/@${name}`,
+    icon: { type: "Image", mediaType: "image/jpeg", url: `${base}/avatar.jpg` },
+    image: { type: "Image", mediaType: "image/jpeg", url: `${base}/photo.jpg` },
+    attachment: [
+      { type: "PropertyValue", name: "好きなもの", value: "夕焼け :sunset:" },
+      {
+        type: "PropertyValue",
+        name: "Web",
+        value: '<a href="https://example.org/">example.org</a>',
+      },
+    ],
+    tag: [{ type: "Emoji", name: ":sunset:", icon: { type: "Image", url: `${base}/emoji.png` } }],
+    publicKey: { id: `${actor(name)}#main-key`, owner: actor(name), publicKeyPem: PUBLIC_PEM },
+    ...says.get(name),
+  });
   const server = http.createServer((incoming, outgoing) => {
     let raw = "";
     incoming.on("data", (chunk) => {
@@ -81,36 +109,7 @@ export async function startFediverse(apiUrl: string, appHost: string): Promise<F
         outgoing.statusCode = 202;
         return outgoing.end();
       }
-      if (name?.[1]) {
-        return json({
-          "@context": ["https://www.w3.org/ns/activitystreams", "https://w3id.org/security/v1"],
-          id: actor(name[1]),
-          type: "Person",
-          preferredUsername: name[1],
-          name: `${name[1]} :sunset: 🌏`,
-          summary: "<p>ほかのサーバーから<script>alert(1)</script>こんにちは</p>",
-          inbox: `${actor(name[1])}/inbox`,
-          url: `${base}/@${name[1]}`,
-          icon: { type: "Image", mediaType: "image/jpeg", url: `${base}/avatar.jpg` },
-          image: { type: "Image", mediaType: "image/jpeg", url: `${base}/photo.jpg` },
-          attachment: [
-            { type: "PropertyValue", name: "好きなもの", value: "夕焼け :sunset:" },
-            {
-              type: "PropertyValue",
-              name: "Web",
-              value: '<a href="https://example.org/">example.org</a>',
-            },
-          ],
-          tag: [
-            { type: "Emoji", name: ":sunset:", icon: { type: "Image", url: `${base}/emoji.png` } },
-          ],
-          publicKey: {
-            id: `${actor(name[1])}#main-key`,
-            owner: actor(name[1]),
-            publicKeyPem: PUBLIC_PEM,
-          },
-        });
-      }
+      if (name?.[1]) return json(document(name[1]));
       outgoing.statusCode = 404;
       outgoing.end();
     });
@@ -158,6 +157,11 @@ export async function startFediverse(apiUrl: string, appHost: string): Promise<F
     actor,
     received,
     post,
+    document,
+    move: (from, to, confirmed) => {
+      says.set(from, { movedTo: actor(to) });
+      if (confirmed) says.set(to, { alsoKnownAs: [actor(from)] });
+    },
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
 }
