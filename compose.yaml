@@ -446,7 +446,7 @@ services:
 
   clickhouse:
     logging: *logging
-    image: clickhouse/clickhouse-server:26.9-alpine
+    image: clickhouse/clickhouse-server:26.9.59.12-alpine
     restart: unless-stopped
     environment:
       CLICKHOUSE_USER: tokuly

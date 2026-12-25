@@ -2,15 +2,16 @@
 # Runs Tokuly's backing services natively (no Docker) for backend development
 # and for machines where a container runtime is unavailable.
 #
-#   tools/dev/infra.sh install   download the service binaries
+#   tools/dev/infra.sh install   download the service binaries, and newer ones for those of an older version
 #   tools/dev/infra.sh up        start everything in the background
 #   tools/dev/infra.sh down      stop everything
 #   tools/dev/infra.sh restart <service>   stop one service and start what is down again
 #   tools/dev/infra.sh status    show what is running
 #   tools/dev/infra.sh env       print `export TOKULY_...` lines for this setup
+#   tools/dev/infra.sh versions  print each service's version: the stack's and the one installed here
 #
 # Linux (x86-64) and macOS (Apple silicon). Everything is downloaded into
-# $TOKULY_DEV_HOME/bin, at the versions below, except what has no build of its
+# $TOKULY_DEV_HOME/bin, at the versions of compose.yaml, except what has no build of its
 # own: PostgreSQL (with PostGIS) and Valkey come from the OS package manager
 # on Linux and from Homebrew on macOS (`install` runs `brew install`).
 # Ports can be overridden by exporting the P_* variables below or by putting
@@ -43,6 +44,7 @@
 # the card). The backend fetches the models' weights itself, into $TOKULY_DEV_HOME/models.
 set -euo pipefail
 
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 DEV_HOME="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"
 BIN="$DEV_HOME/bin"
 DATA="$DEV_HOME/data"
@@ -84,16 +86,25 @@ fi
 # for servers, each of which takes up to 22.
 PG_MAX_CONNECTIONS=500
 
-NATS_VERSION=2.15.4
-MEILI_VERSION=1.57.0
-RUSTFS_VERSION=1.0.6
-CLICKHOUSE_VERSION=26.9.33.10
-MAILPIT_VERSION=1.34.0
-MEDIAMTX_VERSION=1.21.4
-LIVEKIT_VERSION=1.14.1 # the image of compose.yaml
-PMTILES_VERSION=1.31.2
-CADDY_VERSION=2.11.9 # the edge image of compose.yaml
-ONNXRUNTIME_VERSION=1.32.0 # as infra/docker/backend.Dockerfile
+# The versions are written down once, where the stack takes them from: the images of compose.yaml and the
+# Dockerfiles. Dependabot moves them there.
+image_version() { # image
+  sed -n "s|^ *image: $1:v\\{0,1\\}\\([0-9][0-9.]*\\).*|\\1|p" "$REPO/compose.yaml" | sed -n 1p | grep . \
+    || { echo "infra.sh: compose.yaml names no version of $1" >&2; return 1; }
+}
+arg_version() { # Dockerfile, argument
+  sed -n "s|^ARG $2=\\([0-9.]*\\)$|\\1|p" "$REPO/$1" | grep . || { echo "infra.sh: $1 has no $2" >&2; return 1; }
+}
+NATS_VERSION="$(image_version nats)"
+MEILI_VERSION="$(image_version getmeili/meilisearch)"
+RUSTFS_VERSION="$(image_version rustfs/rustfs)"
+CLICKHOUSE_VERSION="$(image_version clickhouse/clickhouse-server)"
+MAILPIT_VERSION="$(image_version axllent/mailpit)"
+MEDIAMTX_VERSION="$(image_version bluenviron/mediamtx)"
+LIVEKIT_VERSION="$(image_version livekit/livekit-server)"
+CADDY_VERSION="$(image_version caddy)"
+PMTILES_VERSION="$(arg_version infra/tiles/Dockerfile PMTILES_VERSION)"
+ONNXRUNTIME_VERSION="$(arg_version infra/docker/backend.Dockerfile ONNXRUNTIME_VERSION)"
 
 S3_ACCESS_KEY="${TOKULY_S3_ACCESS_KEY:-tokuly}"
 S3_SECRET_KEY="${TOKULY_S3_SECRET_KEY:-tokuly-secret}"
@@ -108,7 +119,6 @@ LIVEKIT_SECRET="${TOKULY_LIVEKIT_API_SECRET:-tokuly-livekit-dev-secret-012345678
 LIVE_HOOK_SECRET="${TOKULY_LIVE_HOOK_SECRET:-tokuly-live-hook-dev-secret-0123456789}"
 MEDIAMTX_API_SECRET="${TOKULY_MEDIAMTX_API_SECRET:-tokuly-mediamtx-api-dev-secret-0123456789}"
 RECORDINGS="$DATA/mediamtx/recordings"
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 fetch() { # url dest
   echo "  downloading $(basename "$2")"
@@ -119,11 +129,12 @@ fetch() { # url dest
   esac
 }
 
-# The checksum of a service's build for this machine, where one is written down: change it with the version.
+# The checksums of LiveKit's builds, by version: a new one in compose.yaml needs its two here (`versions` says so).
 release_sha256() { # service
-  case "$1:$PLATFORM" in
-    livekit-server:linux-amd64) echo 29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54 ;;
-    livekit-server:darwin-arm64) echo 52b4edad3b8c1aef3a4b7be343de5e86b91ff6ae57e2d18fd7a7bab852f8fab3 ;;
+  case "$1:$PLATFORM:$LIVEKIT_VERSION" in
+    livekit-server:linux-amd64:1.14.1) echo 29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54 ;;
+    livekit-server:darwin-arm64:1.14.1) echo 52b4edad3b8c1aef3a4b7be343de5e86b91ff6ae57e2d18fd7a7bab852f8fab3 ;;
+    livekit-server:*) echo "infra.sh: no checksum of LiveKit $LIVEKIT_VERSION for $PLATFORM: write it into release_sha256" >&2; return 1 ;;
   esac
 }
 
@@ -156,16 +167,60 @@ release_url() { # service
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
 
-# Downloads a service into $BIN, unless it is there: an archive (the binary is
-# the file at <path> inside it) or the binary itself.
+stack_version() { # binary
+  case "$1" in
+    nats-server) echo "$NATS_VERSION" ;;
+    meilisearch) echo "$MEILI_VERSION" ;;
+    rustfs) echo "$RUSTFS_VERSION" ;;
+    clickhouse) echo "$CLICKHOUSE_VERSION" ;;
+    mailpit) echo "$MAILPIT_VERSION" ;;
+    mediamtx) echo "$MEDIAMTX_VERSION" ;;
+    livekit-server) echo "$LIVEKIT_VERSION" ;;
+    pmtiles) echo "$PMTILES_VERSION" ;;
+    caddy) echo "$CADDY_VERSION" ;;
+  esac
+}
+
+# What a binary in $BIN says it is; nothing when it is not there.
+installed_version() { # binary
+  local ask=--version
+  case "$1" in mailpit) ask="version --no-release-check" ;; pmtiles | caddy) ask=version ;; esac
+  # From its own directory: some print the path they were called by. All of the output is read.
+  # shellcheck disable=SC2086 # one word per argument
+  if [ -x "$BIN/$1" ]; then (cd "$BIN" && "./$1" $ask 2>&1 | grep -oE '[0-9]+(\.[0-9]+)+' | sed -n 1p) || true; fi
+}
+
+older() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | sed -n 1p)" = "$1" ]; }
+
+# The name `start` and `restart` have for what a binary runs.
+service_of() { # binary
+  case "$1" in
+    nats-server) echo nats ;; meilisearch) echo meili ;; livekit-server) echo livekit ;; pmtiles) echo tiles ;;
+    caddy) echo edge ;; *) echo "$1" ;;
+  esac
+}
+
+# Downloads a service into $BIN: an archive (the binary is the file at <path> inside it) or the binary itself.
+# One that is there stays, but `install` ($UPDATE) replaces an older one. `up` only says so: it also runs by itself,
+# to bring back what went down, and a service moves to a new version, its data with it, when somebody asks for that.
+# Nothing is replaced by an older one: checkouts share $BIN, and no service here reads the data of a later version.
 install_bin() { # name [path inside the archive, default: the name]
-  local name="$1" member="${2:-$1}" url dir file sum
-  [ -x "$BIN/$name" ] && return 0
+  local name="$1" member="${2:-$1}" url dir file sum has
+  # A link, as this script made to Homebrew's LiveKit, is to something that changes by itself.
+  if [ -L "$BIN/$name" ]; then rm -f "$BIN/$name"; fi
+  has="$(installed_version "$name")"
+  if [ -x "$BIN/$name" ]; then
+    older "${has:-0}" "$(stack_version "$name")" || return 0
+    if [ "$UPDATE" = 0 ]; then
+      echo "  $name is ${has:-of an unknown version}, the stack has $(stack_version "$name"): \`tools/dev/infra.sh install\`"
+      return 0
+    fi
+  fi
   url="$(release_url "$name")"
   dir="$tmp/$name"; mkdir -p "$dir"
   file="$dir/$(basename "$url")"
   fetch "$url" "$file"
-  sum="$(release_sha256 "$name")"
+  sum="$(release_sha256 "$name")" || return 1
   if [ -n "$sum" ] && [ "$(sha256 "$file")" != "$sum" ]; then
     echo "infra.sh: $url is not the build whose checksum is written down here" >&2; return 1
   fi
@@ -174,16 +229,12 @@ install_bin() { # name [path inside the archive, default: the name]
     *.zip) unzip -q -o "$file" -d "$dir" ;;
     *) mv "$file" "$dir/$member" ;;
   esac
-  install -m 0755 "$(find "$dir" -type f -path "*/$member" | head -1)" "$BIN/$name"
-}
-
-# LiveKit of another version than the one above (an older pin, or Homebrew's, which this script used to link)
-# makes way for it. It keeps nothing on disk; the services that do are not changed under their data.
-install_livekit() {
-  if [ -x "$BIN/livekit-server" ] && ! "$BIN/livekit-server" --version | grep -qwF "$LIVEKIT_VERSION"; then
-    rm -f "$BIN/livekit-server"
+  # Beside it and then in its place: what runs keeps the file it was started from.
+  install -m 0755 "$(find "$dir" -type f -path "*/$member" | head -1)" "$BIN/$name.new"
+  mv -f "$BIN/$name.new" "$BIN/$name"
+  if running "$(service_of "$name")"; then
+    echo "  $name still runs as $has: \`tools/dev/infra.sh restart $(service_of "$name")\` once nobody uses it"
   fi
-  install_bin livekit-server
 }
 
 # What has no build of its own for macOS, from Homebrew.
@@ -196,6 +247,7 @@ brew_install() {
   fi
 }
 
+UPDATE=0
 install_bins() {
   if [ "$PLATFORM" = unsupported ]; then
     echo "infra.sh: runs on Linux x86-64 and macOS on Apple silicon, not $(uname -s) $(uname -m)" >&2; exit 1
@@ -208,7 +260,7 @@ install_bins() {
   if [ "$PLATFORM" = darwin-arm64 ]; then install_bin clickhouse; else install_bin clickhouse usr/bin/clickhouse; fi
   install_bin mailpit
   install_bin mediamtx
-  [ "${TOKULY_DEV_LIVEKIT:-1}" = "1" ] && install_livekit
+  [ "${TOKULY_DEV_LIVEKIT:-1}" = "1" ] && install_bin livekit-server
   install_bin pmtiles
   [ "${TOKULY_DEV_EDGE:-0}" = "1" ] && install_bin caddy
   install_onnxruntime
@@ -276,7 +328,11 @@ stop() {
       echo "$(date '+%F %T') infra.sh stop $name: pid $pid is $(ps -o args= -p "$pid" | cut -c1-100), not ours: left alone" >>"$LOGS/kills.log"
     else
       echo "$(date '+%F %T') infra.sh stop $name: pid $pid ($(ps -o args= -p "$pid" | cut -c1-100)), asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" >>"$LOGS/kills.log"
-      kill "$pid" 2>/dev/null || true; echo "  stopped $name"
+      kill "$pid" 2>/dev/null || true
+      # Until it is gone it has its port and its data, which the next one needs.
+      for _ in $(seq 1 300); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+      if kill -0 "$pid" 2>/dev/null; then echo "  $name (pid $pid) was told to stop and still runs"; return 1; fi
+      echo "  stopped $name"
     fi
   fi
   rm -f "$RUN/$name.pid" "$RUN/$name.start"
@@ -425,7 +481,8 @@ up() {
     --http_port="$P_CLICKHOUSE_HTTP" --tcp_port="$P_CLICKHOUSE_TCP" \
     --mysql_port=0 --postgresql_port=0 --interserver_http_port=0 --listen_host=127.0.0.1 \
     --logger.console=1 --logger.level=warning)
-  start meili "$BIN/meilisearch" --http-addr "127.0.0.1:$P_MEILI" --master-key "$MEILI_KEY" \
+  # `--upgrade-db`: data of an earlier version is carried over, as MEILI_UPGRADE_DB does in compose.yaml.
+  start meili "$BIN/meilisearch" --upgrade-db --http-addr "127.0.0.1:$P_MEILI" --master-key "$MEILI_KEY" \
     --db-path "$DATA/meili/data.ms" --dump-dir "$DATA/meili/dumps" --no-analytics --env development
   start mailpit "$BIN/mailpit" --smtp "127.0.0.1:$P_SMTP" --listen "127.0.0.1:$P_MAILPIT" --database "$DATA/mailpit.db"
   if [ "${TOKULY_DEV_MEDIAMTX:-0}" = "1" ] || [ -f "${TOKULY_MEDIAMTX_CONFIG:-}" ]; then
@@ -467,7 +524,7 @@ up() {
 }
 
 down() {
-  for s in edge tiles livekit mediamtx mailpit meili clickhouse rustfs nats valkey postgres; do stop "$s"; done
+  for s in edge tiles livekit mediamtx mailpit meili clickhouse rustfs nats valkey postgres; do stop "$s" || true; done
 }
 
 status() {
@@ -479,6 +536,19 @@ status() {
   for s in valkey nats rustfs clickhouse meili mailpit mediamtx livekit tiles edge; do
     if running "$s"; then printf "%-11s up   pid %s\n" "$s" "$(cat "$RUN/$s.pid")"; else printf "%-11s down\n" "$s"; fi
   done
+}
+
+# Fails where the stack names a version this script cannot install.
+versions() {
+  local name platform fine=0
+  printf '%-15s %-14s %s\n' "" stack here
+  for name in nats-server meilisearch rustfs clickhouse mailpit mediamtx livekit-server pmtiles caddy; do
+    printf '%-15s %-14s %s\n' "$name" "$(stack_version "$name")" "$(installed_version "$name" | grep . || echo -)"
+  done
+  for platform in linux-amd64 darwin-arm64; do
+    PLATFORM=$platform release_sha256 livekit-server >/dev/null || fine=1
+  done
+  return "$fine"
 }
 
 print_env() {
@@ -536,11 +606,12 @@ EOF
 }
 
 case "${1:-}" in
-  install) install_bins ;;
+  install) UPDATE=1; install_bins ;;
   up) up ;;
   down) down ;;
   restart) stop "${2:?service}"; up ;;
   status) status ;;
   env) print_env ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  versions) versions ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

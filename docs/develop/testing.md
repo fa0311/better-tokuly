@@ -23,6 +23,23 @@ tools/dev/infra.sh up && eval "$(tools/dev/infra.sh env)"   # the native service
 cd backend && cargo test -p tokuly-<domain>
 ```
 
+The services run at the versions of the stack: `infra.sh` reads them from [`compose.yaml`](../../compose.yaml)
+(go-pmtiles and ONNX Runtime from their Dockerfiles), so a version changes there and nowhere else. LiveKit's
+builds are also checked against checksums in the script, which `infra.sh versions` asks for when they are missing.
+
+When `infra.sh up` says that a service is older than the stack's:
+
+```sh
+tools/dev/infra.sh versions           # the stack's version of each service, and yours
+tools/dev/infra.sh install            # fetches the newer ones; what runs goes on as it is
+tools/dev/infra.sh restart meili      # each one it names, once nobody uses it
+```
+
+The data stays: each service carries over what an earlier version wrote (Meilisearch is started with
+`--upgrade-db`), and there is no way back to the older one. If Meilisearch's upgrade fails, stop it, delete
+`$TOKULY_DEV_HOME/data/meili`, start it, and have an administrator's `SearchAdminService.Reindex` fill the index from
+the database again, kind by kind ([search](../domains/search.md)).
+
 Integration tests need the infrastructure. They use `tokuly_testkit` (`crates/testkit`):
 `TestApp::start` takes exactly the migrations the test needs (the domain's own and the ones it
 depends on) and a closure that builds the domain and registers it on the router; an

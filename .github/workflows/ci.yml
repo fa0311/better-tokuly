@@ -85,6 +85,8 @@ jobs:
         with:
           persist-credentials: false
       - run: tools/ci/env-example.sh
+      # What tools/dev/infra.sh installs is what compose.yaml names: it fails on a version it does not know.
+      - run: tools/dev/infra.sh versions
 
   # ── Documentation ───────────────────────────────────────────────────────────
   # Every relative link and anchor in the Markdown files, and every `docs/….md` path named in the
