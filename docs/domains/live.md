@@ -147,7 +147,9 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
 - **Not touched by it**: the path of the stream itself. WebRTC, rewinding, clips and the archive have the quality the encoder
   sent; the archive gets its renditions as any video does.
 - **The web player** chooses by the connection and by its own size, and has the choice in the menu of the gear. When the
-  quality the viewer chose fails, the picture goes on in another and the player asks for the chosen one again. A
+  quality the viewer chose fails, the picture goes on in another and the player asks for the chosen one again,
+  at longer and longer intervals up to half a minute. When the playlist or the pictures of the one its size asks for
+  fail, the next larger one plays, and the smaller is asked for again after half a minute (`loadable-cap.ts`). A
   WebRTC viewer whose picture keeps standing still is moved to HLS; one who saves data or is on mobile data starts
   there. The apps hand the playlist to the player of the system, which chooses by itself.
 

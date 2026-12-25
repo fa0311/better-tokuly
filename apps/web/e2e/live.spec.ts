@@ -266,6 +266,55 @@ test("a quality that is away for a moment stays the viewer's choice", async ({
   await viewer.context().close();
 });
 
+test("a small player whose quality is away plays the next larger one, and goes back", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  // Twice half a minute until the quality is asked for again, after the wait for it to be made.
+  test.setTimeout(240_000);
+  await createChannel(request, me);
+  const stream = await createStream(request, me, { lowLatency: false });
+  await goLiveFromBrowser(page, request, me, stream);
+
+  const watcher = await createAccount(request, "watcher");
+  const viewer = await browserOf(browser, testInfo, watcher);
+  // As narrow as a phone: only 240p is as small as the player.
+  await viewer.setViewportSize({ width: 390, height: 844 });
+  const player = viewer.getByTestId("live-player");
+  const quality = async () => Number(await player.getAttribute("data-quality"));
+  await expect(async () => {
+    await viewer.goto(`/live/${stream.shortId}`);
+    await expect(player).toHaveAttribute("data-quality", "240");
+  }).toPass({ timeout: 90_000 });
+  const place = await player.boundingBox();
+
+  const opened: string[] = [];
+  viewer.on("request", (request) => {
+    if (/\/live\/hls\/[^/]+\/index\.m3u8/.test(request.url())) opened.push(request.url());
+  });
+  for (const away of [
+    /\/live\/hls\/.*\/240p\/[^?]*\.m3u8/,
+    /\/live\/hls\/.*\/240p\/(?![^?]*\.m3u8)/,
+  ]) {
+    await viewer.route(away, (route) => route.fulfill({ status: 404 }));
+    await expect.poll(quality, { timeout: 30_000 }).toBeGreaterThan(240);
+    await expect(player).toHaveAttribute("data-playing", "true");
+    expect(await player.boundingBox()).toEqual(place);
+    await viewer.unroute(away);
+    // Asked for again after half a minute.
+    await expect.poll(quality, { timeout: 60_000 }).toBe(240);
+    await expect(player).toHaveAttribute("data-playing", "true");
+    expect(await player.boundingBox()).toEqual(place);
+  }
+  // The player went on all the time: a fatal error would have opened the stream anew.
+  expect(opened).toEqual([]);
+
+  await endStream(page);
+  await viewer.context().close();
+});
+
 test("a new stream opens on the camera's picture and is made when it goes on air", async ({
   page,
   request,
