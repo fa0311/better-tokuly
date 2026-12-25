@@ -251,7 +251,7 @@ async fn a_suspended_accounts_notes_are_in_no_count_until_it_is_back() {
         for (suspended, expected) in [(true, (0, false)), (false, (1, true))] {
             suspend(&ctx, &author, suspended, missed).await;
             if missed {
-                assert!(ctx.notes.sync_standings().await.unwrap() >= 1);
+                ctx.notes.sync_standings().await.unwrap();
             }
             assert_eq!(state().await, expected, "suspended: {suspended}, missed: {missed}");
         }
@@ -290,51 +290,168 @@ async fn a_suspended_accounts_notes_are_in_no_count_until_it_is_back() {
     assert_eq!(hashtag_count(&ctx, &tag).await, 2);
 }
 
-#[tokio::test]
-async fn a_suspension_during_an_unlock_leaves_nothing_listed() {
-    let ctx = start().await;
-    let author = ctx.member("author").await;
-    let tag = unique("unlocked");
-    ctx.set_locked(&author, true).await;
-    ctx.deliver_lock_change(&author).await;
-    ctx.post(&author, &format!("たくさん #{tag}")).await;
-    // Several batches of notes, so that the suspension comes between two of them.
-    sqlx::query(
-        "WITH more AS (
-             INSERT INTO notes (id, author_id, text, visibility, listed, hashtags)
-             SELECT gen_random_uuid(), author_id, text, visibility, listed, hashtags
-             FROM notes, generate_series(1, 900) WHERE author_id = $1 RETURNING id
-         )
-         INSERT INTO note_hashtags (hashtag_id, note_id) SELECT h.id, more.id FROM hashtags h, more WHERE h.tag = $2",
-    )
-    .bind(author.id)
-    .bind(&tag)
-    .execute(&ctx.app.core.db)
-    .await
-    .unwrap();
-    let listed = async || -> i64 {
+/// An account with 901 public notes of one hashtag: several batches of a re-listing pass. All but one are old, so
+/// that other tests' global timeline does not begin with them.
+struct Prolific {
+    ctx: Ctx,
+    author: TestUser,
+    tag: String,
+}
+
+impl Prolific {
+    async fn start(locked: bool) -> Self {
+        let ctx = start().await;
+        let author = ctx.member("author").await;
+        let tag = unique("prolific");
+        ctx.set_locked(&author, locked).await;
+        ctx.post(&author, &format!("たくさん #{tag}")).await;
+        sqlx::query(
+            "WITH more AS (
+                 INSERT INTO notes (id, author_id, text, visibility, listed, author_locked, hashtags)
+                 SELECT uuidv7(interval '-1 year'), author_id, text, visibility, listed, author_locked, hashtags
+                 FROM notes, generate_series(1, 900) WHERE author_id = $1 RETURNING id, listed
+             ), linked AS (
+                 INSERT INTO note_hashtags (hashtag_id, note_id) SELECT h.id, more.id FROM hashtags h, more WHERE h.tag = $2
+             )
+             UPDATE hashtags SET note_count = note_count + (SELECT count(*) FROM more WHERE listed) WHERE tag = $2",
+        )
+        .bind(author.id)
+        .bind(&tag)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+        Self { ctx, author, tag }
+    }
+
+    async fn listed(&self) -> i64 {
         sqlx::query_scalar("SELECT count(*) FROM notes WHERE author_id = $1 AND listed")
-            .bind(author.id)
-            .fetch_one(&ctx.app.core.db)
+            .bind(self.author.id)
+            .fetch_one(&self.ctx.app.core.db)
             .await
             .unwrap()
-    };
-    ctx.set_locked(&author, false).await;
-    let suspended = async {
-        while listed().await == 0 {
-            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
-        }
-        suspend(&ctx, &author, true, false).await;
-    };
-    let (unlocked, ()) = tokio::join!(ctx.notes.sync_author(author.id), suspended);
-    assert!(unlocked.unwrap() < 901, "the suspension came in between");
-    assert_eq!((listed().await, hashtag_count(&ctx, &tag).await), (0, 0));
+    }
 
-    // A suspension and its end handled at once: as it is in the end.
-    suspend(&ctx, &author, false, true).await;
+    /// Runs a pass, and once it has done a batch `change` and a second pass beside it.
+    async fn interrupted_by(&self, change: impl AsyncFnOnce()) {
+        let before = self.listed().await;
+        let second = async {
+            while self.listed().await == before {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+            let between = self.listed().await;
+            assert!((1..901).contains(&between), "the change comes between two batches: {between}");
+            change().await;
+            self.ctx.notes.sync_author(self.author.id).await.unwrap();
+        };
+        let both = async { tokio::join!(self.ctx.notes.sync_author(self.author.id), second) };
+        let (first, ()) =
+            tokio::time::timeout(std::time::Duration::from_secs(60), both).await.expect("both passes end");
+        first.unwrap();
+    }
+
+    /// The marks, the stored count of the hashtag and a fresh count of it are all `expected`, and the
+    /// author is known as in line, with the lock on each note as it is on the account.
+    async fn assert_listed(&self, expected: i64, locked: bool) {
+        let fresh: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM note_hashtags nh JOIN hashtags h ON h.id = nh.hashtag_id JOIN notes n ON n.id = nh.note_id
+             WHERE h.tag = $1 AND n.listed",
+        )
+        .bind(&self.tag)
+        .fetch_one(&self.ctx.app.core.db)
+        .await
+        .unwrap();
+        let stored = hashtag_count(&self.ctx, &self.tag).await;
+        assert_eq!((self.listed().await, stored, fresh), (expected, expected, expected));
+        let (settled, wrong): (bool, i64) = sqlx::query_as(
+            "SELECT settled, (SELECT count(*) FROM notes WHERE author_id = $1 AND author_locked <> $2)
+             FROM note_authors WHERE user_id = $1",
+        )
+        .bind(self.author.id)
+        .bind(locked)
+        .fetch_one(&self.ctx.app.core.db)
+        .await
+        .unwrap();
+        assert_eq!((settled, wrong), (true, 0));
+    }
+}
+
+#[tokio::test]
+async fn of_a_lock_and_an_unlock_at_once_the_last_holds() {
+    for locked in [false, true] {
+        let many = Prolific::start(!locked).await;
+        many.ctx.set_locked(&many.author, locked).await;
+        many.interrupted_by(async || many.ctx.set_locked(&many.author, !locked).await).await;
+        many.assert_listed(if locked { 901 } else { 0 }, !locked).await;
+    }
+}
+
+#[tokio::test]
+async fn a_suspension_between_a_lock_and_an_unlock_leaves_the_last_state() {
+    // Suspended between two batches of an unlock.
+    let many = Prolific::start(true).await;
+    let (ctx, author) = (&many.ctx, &many.author);
+    ctx.set_locked(author, false).await;
+    many.interrupted_by(async || suspend(ctx, author, true, true).await).await;
+    assert_eq!((many.listed().await, hashtag_count(ctx, &many.tag).await), (0, 0));
+
+    // Its end, and a lock while the notes are being listed again.
+    suspend(ctx, author, false, true).await;
+    many.interrupted_by(async || ctx.set_locked(author, true).await).await;
+    many.assert_listed(0, true).await;
+
+    // Unlocked and suspended, then back: three passes at once.
+    ctx.set_locked(author, false).await;
+    suspend(ctx, author, true, true).await;
+    suspend(ctx, author, false, true).await;
     let passes = futures::future::join_all((0..3).map(|_| ctx.notes.sync_author(author.id))).await;
     assert!(passes.iter().all(Result::is_ok));
-    assert_eq!((listed().await, hashtag_count(&ctx, &tag).await), (901, 901));
+    many.assert_listed(901, false).await;
+}
+
+#[tokio::test]
+async fn the_hourly_job_finds_a_missed_lock_and_a_pass_that_broke_off() {
+    // Locked, unlocked: the events never arrived.
+    let many = Prolific::start(false).await;
+    let (ctx, author) = (&many.ctx, &many.author);
+    for (locked, listed) in [(true, 0), (false, 901)] {
+        ctx.set_locked(author, locked).await;
+        ctx.notes.sync_standings().await.unwrap();
+        many.assert_listed(listed, locked).await;
+    }
+
+    // An unlock that broke off after a batch, and a lock again that was missed: what this domain
+    // stored of the account is right, its notes are not.
+    ctx.set_locked(author, true).await;
+    ctx.notes.sync_author(author.id).await.unwrap();
+    ctx.set_locked(author, false).await;
+    {
+        let pass = ctx.notes.sync_author(author.id);
+        let first_batch = async {
+            while many.listed().await == 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        };
+        tokio::select! {
+            _ = pass => panic!("the pass ended before it could break off"),
+            () = first_batch => {}
+        }
+    }
+    ctx.set_locked(author, true).await;
+    assert!(many.listed().await > 0);
+    ctx.notes.sync_standings().await.unwrap();
+    many.assert_listed(0, true).await;
+}
+
+#[tokio::test]
+async fn a_note_posted_before_a_lock_is_heard_of_is_not_listed_and_brings_the_others_in_line() {
+    let ctx = start().await;
+    let author = ctx.member("author").await;
+    let tag = unique("behind");
+    ctx.post(&author, &format!("まえ #{tag}")).await;
+    ctx.set_locked(&author, true).await;
+    ctx.post(&author, &format!("あと #{tag}")).await;
+    assert_eq!(hashtag_count(&ctx, &tag).await, 0);
+    assert_eq!(ctx.app.events_by("notes.note.visibility_changed", author.id).await.len(), 1, "only the earlier one");
 }
 
 #[tokio::test]
@@ -651,4 +768,38 @@ async fn posts_racing_a_lock_end_up_unlisted_and_the_pool_is_not_exhausted() {
         .await
         .unwrap();
     assert_eq!(listed, 0, "nothing of a locked account is listed");
+}
+
+/// Migration 0717, on temporary tables of the same names, which come first in the search path.
+#[tokio::test]
+async fn what_two_passes_left_the_wrong_way_round_is_found_after_the_upgrade() {
+    use sqlx::Connection as _;
+    let ctx = start().await;
+    let mut conn = sqlx::PgConnection::connect(&ctx.app.core.cfg.database_url).await.unwrap();
+    // Authors: 1 open, 2 locked, 3 locked with a note still listed, 4 open with one left out, 5 suspended.
+    sqlx::raw_sql(
+        "CREATE TEMP TABLE note_authors (user_id int, locked boolean, suspended boolean);
+         INSERT INTO note_authors VALUES (1, false, false), (2, true, false), (3, true, false), (4, false, false), (5, false, true);
+         CREATE TEMP TABLE notes (author_id int, visibility int, listed boolean);
+         INSERT INTO notes VALUES (1, 1, true), (1, 4, false), (2, 1, false), (2, 4, false), (3, 1, false), (3, 1, true),
+                                  (4, 1, true), (4, 1, false), (5, 1, false);",
+    )
+    .execute(&mut conn)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!("../../../../migrations/0717_notes_author_settled.sql"))
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    let unsettled: Vec<i32> = sqlx::query_scalar("SELECT user_id FROM note_authors WHERE NOT settled ORDER BY 1")
+        .fetch_all(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(unsettled, [3, 4]);
+    let locked: Vec<(i32, i32)> =
+        sqlx::query_as("SELECT author_id, visibility FROM notes WHERE author_locked ORDER BY 1, 2")
+            .fetch_all(&mut conn)
+            .await
+            .unwrap();
+    assert_eq!(locked, [(2, 1), (3, 1), (3, 1)], "public notes of locked accounts, the others are nobody's to list");
 }

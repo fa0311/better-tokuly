@@ -135,7 +135,9 @@ impl Notes {
             async move {
                 match notes.sync_standings().await? {
                     0 => {}
-                    accounts => tracing::info!(accounts, "notes brought in line with their authors' suspension"),
+                    accounts => {
+                        tracing::info!(accounts, "notes brought in line with their authors' lock or suspension")
+                    }
                 }
                 Ok(())
             }

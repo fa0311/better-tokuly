@@ -79,7 +79,7 @@ pub fn clip_path(clip_id: Uuid) -> String {
 
 /// Every column of `notes`, for queries that alias the table as `n`.
 pub const NOTE_COLUMNS: &str = "n.id, n.author_id, n.text, n.attachments, n.asset_ids, n.stamp_id, \
-     n.place_name, n.place_lat, n.place_lng, n.place_id, n.visibility, n.circle_id, n.direct_user_ids, n.listed, \
+     n.place_name, n.place_lat, n.place_lng, n.place_id, n.visibility, n.circle_id, n.direct_user_ids, n.listed, n.author_locked, \
      n.adults_only, n.content_warning, n.content_warning_text, n.attachment_details, n.body, n.language, \
      n.channel_id, n.channel_removed_at, n.reply_to_id, n.reply_to_author_id, n.thread_root_id, n.quote_of_id, \
      n.hashtags, n.mentions, n.link_url, n.link_preview, \
@@ -104,6 +104,8 @@ pub struct NoteRow {
     pub direct_user_ids: Vec<Uuid>,
     /// Everyone may see it: public, author neither locked nor suspended (see [`Self::is_listed`]).
     pub listed: bool,
+    /// Of a public note: its author's account is locked, so only their ties see it.
+    pub author_locked: bool,
     pub adults_only: bool,
     pub content_warning: bool,
     pub content_warning_text: String,

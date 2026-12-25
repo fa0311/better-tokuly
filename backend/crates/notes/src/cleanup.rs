@@ -189,10 +189,6 @@ impl Notes {
             let mut conn = self.core.db.acquire().await?;
             takedown::values(&mut conn, restored.action_id, "notes", "author_id").await?.first().copied()
         };
-        let locked = match author {
-            Some(author) => self.is_locked_now(author).await?,
-            None => false,
-        };
         let author = match author {
             Some(author) => Some(tokuly_identity::summary(&self.core, author).await?),
             None => None,
@@ -201,11 +197,10 @@ impl Notes {
         // account meanwhile, or is suspended, has no listed notes.
         let unlisted = [("notes", serde_json::json!({ "listed": false }))];
         let mut tx = self.core.db.begin().await?;
-        let mut lists = !locked;
+        let (mut lists, mut author_locked) = (false, false);
         if let Some(author) = &author {
-            let author = Uuid::parse_str(&author.id)?;
-            authors::lock_author(&mut tx, author, false).await?;
-            lists &= authors::known(&mut tx, author).await?.is_none_or(authors::Known::lists);
+            let (state, _) = authors::hold_author(&mut tx, Uuid::parse_str(&author.id)?).await?;
+            (lists, author_locked) = (state.lists(), state.locked);
         }
         let back = takedown::put_back(&mut tx, restored.action_id, "notes", &unlisted).await?;
         if back > 0 && restored.subject_type == SubjectType::SUBJECT_TYPE_STORY as i32 {
@@ -227,13 +222,14 @@ impl Notes {
         let sql = format!(
             "UPDATE notes AS n SET like_count = (SELECT count(*) FROM note_likes WHERE note_id = n.id),
                     renote_count = (SELECT count(*) FROM note_renotes WHERE note_id = n.id),
-                    listed = $2 AND n.visibility = {public}
+                    listed = $2 AND n.visibility = {public}, author_locked = $3 AND n.visibility = {public}
              WHERE n.id = $1 RETURNING {NOTE_COLUMNS}",
             public = visibility::PUBLIC,
         );
         let note: Option<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(restored.subject_id)
             .bind(lists)
+            .bind(author_locked)
             .fetch_optional(&mut *tx)
             .await?;
         let (Some(note), Some(author)) = (note, author) else { return Ok(()) };
