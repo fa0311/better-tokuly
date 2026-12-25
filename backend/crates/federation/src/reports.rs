@@ -20,7 +20,7 @@ use tokuly_core::{
 };
 use tokuly_proto::common::SubjectType;
 
-use crate::{Federation, delivery, documents};
+use crate::{Federation, delivery, documents, remote::shown_address};
 
 /// The events of the moderation path this domain follows.
 pub(crate) const MODERATION_TOPICS: &[&str] = &["admin.content.removed"];
@@ -60,13 +60,13 @@ impl SubjectResolver for RemoteAccounts {
         .fetch_optional(&self.0.core.db)
         .await?;
         Ok(found.map(|(username, host, display_name)| {
-            let address = format!("@{username}@{host}");
+            let shown = shown_address(&username, &host);
             SubjectInfo {
                 id,
                 // Nobody here owns it.
                 owner_id: Uuid::nil(),
-                title: if display_name.is_empty() { address.clone() } else { format!("{display_name} ({address})") },
-                path: format!("/fediverse/{address}"),
+                title: if display_name.is_empty() { shown } else { format!("{display_name} ({shown})") },
+                path: format!("/fediverse/@{username}@{host}"),
                 image_url: None,
                 interactions_enabled: false,
                 own_replies: false,

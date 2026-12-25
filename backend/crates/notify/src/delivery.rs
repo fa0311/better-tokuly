@@ -24,7 +24,7 @@ use tokuly_core::{
     events,
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries, ServeOptions},
     link_names::NamedLinks,
-    outbound::{CallSignal, Localized, TellsWhere},
+    outbound::{CallSignal, Emojis, Localized, TellsWhere},
     prelude::*,
 };
 use tokuly_proto::notify::{PushChannelKind, PushPreview};
@@ -268,7 +268,9 @@ impl Notify {
             Current::Unchanged => job,
             current => {
                 let mut copy = job.clone();
-                if !current.apply(&mut copy.kind, &mut copy.title, &mut copy.body, &mut copy.data) {
+                // A push is plain text: the names of the emoji stay in it.
+                let mut emojis = Emojis::new();
+                if !current.apply(&mut copy.kind, &mut copy.title, &mut copy.body, &mut emojis, &mut copy.data) {
                     return Ok(report);
                 }
                 edited = copy;

@@ -31,7 +31,8 @@ use crate::{
     delivery::{self, Outgoing},
     documents::{self, LocalActor},
     inbox::Answer,
-    instances::covering_hosts,
+    instances::{Policy, covering_hosts},
+    notes,
     remote::{ACTOR_COLUMNS, FetchError, RemoteActor, parse_address},
 };
 
@@ -42,6 +43,19 @@ const FOLLOW_CHANGES_PER_HOUR: u32 = 60;
 /// it there just before they move.
 const UNCONFIRMED_FRESH_FOR: Duration = Duration::from_secs(60);
 
+/// The custom emoji of another server, their pictures served by this one.
+pub(crate) fn emojis_view(core: &Core, emojis: &[notes::RemoteEmoji]) -> Vec<RemoteEmoji> {
+    emojis
+        .iter()
+        .map(|emoji| RemoteEmoji {
+            name: emoji.name.clone(),
+            image: Some(Image { url: remote_files::proxy_url(core, Kind::Icon, &emoji.url), ..Default::default() })
+                .into(),
+            ..Default::default()
+        })
+        .collect()
+}
+
 /// An account elsewhere as the owner of `user_id` sees it; `successor`: the account it moved to
 /// ([`Federation::successors`]).
 fn account_view(
@@ -50,6 +64,7 @@ fn account_view(
     successor: Option<&RemoteActor>,
     state: Option<&str>,
     blocked: bool,
+    policy: Policy,
 ) -> RemoteAccount {
     // From this server, once looked at: the other one never learns who looks.
     let picture = |url: &str, kind: Kind| {
@@ -68,17 +83,7 @@ fn account_view(
                 ..Default::default()
             })
             .collect(),
-        emojis: actor
-            .emojis
-            .iter()
-            .filter_map(|emoji| {
-                Some(RemoteEmoji {
-                    name: emoji.name.clone(),
-                    image: picture(&emoji.url, Kind::Icon)?.into(),
-                    ..Default::default()
-                })
-            })
-            .collect(),
+        emojis: emojis_view(core, &actor.emojis),
         actor_url: actor.uri.clone(),
         address: actor.address(),
         display_name: actor.display_name.clone(),
@@ -92,6 +97,7 @@ fn account_view(
         }
         .into(),
         blocked,
+        follow_refused: policy.refuses_follows(),
         moved: actor.moved_at.is_some(),
         moved_to: successor
             .map(|to| RemoteAccountRef { actor_url: to.uri.clone(), address: to.address(), ..Default::default() })
@@ -143,7 +149,8 @@ impl Federation {
         .fetch_one(&self.core.db)
         .await?;
         let successors = self.successors([actor]).await?;
-        let view = account_view(&self.core, actor, successors.get(&actor.uri), state.as_deref(), blocked);
+        let policy = self.policy_of(&actor.host).await?;
+        let view = account_view(&self.core, actor, successors.get(&actor.uri), state.as_deref(), blocked, policy);
         Ok(RemoteAccount { server_hidden: hidden, ..view })
     }
 
@@ -446,10 +453,12 @@ impl Federation {
         .await?;
         let info = page.finish(&mut rows, |row| row.id);
         let successors = self.successors(rows.iter().map(|row| &row.actor)).await?;
+        let policies = self.policies_of(rows.iter().map(|row| row.actor.host.as_str())).await?;
         let accounts = rows.iter().map(|row| {
             let successor = successors.get(&row.actor.uri);
             // A blocked account is followed by nobody who blocked it.
-            account_view(&self.core, &row.actor, successor, Some(&row.state), false)
+            let policy = policies.get(&row.actor.host).copied().unwrap_or(Policy::None);
+            account_view(&self.core, &row.actor, successor, Some(&row.state), false, policy)
         });
         Ok((accounts.collect(), info))
     }

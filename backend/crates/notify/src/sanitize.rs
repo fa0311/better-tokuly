@@ -6,7 +6,7 @@
 //! sizes); [`sanitize`] establishes them in one place.
 use sha2::{Digest as _, Sha256};
 use tokuly_core::{
-    outbound::{Localized, NotificationRequest},
+    outbound::{Emojis, Localized, NotificationRequest, named_emojis},
     text::shorten,
 };
 
@@ -15,6 +15,9 @@ const MAX_TITLE_CHARS: usize = 200;
 const MAX_BODY_CHARS: usize = 2000;
 const MAX_PATH_LEN: usize = 512;
 const MAX_IMAGE_URL_LEN: usize = 2048;
+/// A picture of another server is served at an address that holds its own, encoded.
+const MAX_EMOJI_URL_LEN: usize = 4096;
+const MAX_EMOJIS: usize = 64;
 const MAX_COLLAPSE_KEY_LEN: usize = 200;
 const MAX_DATA_BYTES: usize = 8 * 1024;
 
@@ -48,11 +51,8 @@ pub fn sanitize(mut request: NotificationRequest) -> Option<NotificationRequest>
         // An entry would keep what the push only passes on.
         request.inbox = false;
     }
-    request.image_url = request.image_url.filter(|url| {
-        let web = url.starts_with("https://") || url.starts_with("http://") || is_app_path(url);
-        // Browsers drop tabs and newlines from URLs: `/\t/evil` is `//evil`.
-        web && url.len() <= MAX_IMAGE_URL_LEN && !url.chars().any(char::is_control)
-    });
+    request.image_url = request.image_url.filter(|url| is_picture_url(url, MAX_IMAGE_URL_LEN));
+    request.emojis = clean_emojis(request.emojis, &[&request.title, &request.body]);
     request.collapse_key =
         request.collapse_key.map(|key| key.trim().to_owned()).filter(|key| !key.is_empty()).map(|key| {
             // Over-long keys are replaced by their digest: still one key per group.
@@ -72,6 +72,18 @@ pub fn sanitize(mut request: NotificationRequest) -> Option<NotificationRequest>
 /// body of a request.
 pub(crate) fn clean_body(body: &Localized) -> Localized {
     clean_text(body, MAX_BODY_CHARS)
+}
+
+/// The custom emoji `texts` name, bounded.
+pub(crate) fn clean_emojis(emojis: Emojis, texts: &[&Localized]) -> Emojis {
+    let sound = emojis.into_iter().filter(|(_, url)| is_picture_url(url, MAX_EMOJI_URL_LEN));
+    named_emojis(sound, texts).into_iter().take(MAX_EMOJIS).collect()
+}
+
+fn is_picture_url(url: &str, max_len: usize) -> bool {
+    let web = url.starts_with("https://") || url.starts_with("http://") || is_app_path(url);
+    // Browsers drop tabs and newlines from URLs: `/\t/evil` is `//evil`.
+    web && url.len() <= max_len && !url.chars().any(char::is_control)
 }
 
 /// A path on this site. `//host/…` and `/\host/…` begin with a slash too, but
@@ -153,6 +165,16 @@ mod tests {
         assert_eq!(clean.image_url.as_deref(), Some("https://cdn.example/a.webp"));
         let key = clean.collapse_key.unwrap();
         assert!(key.starts_with("sha256:") && key.len() == 7 + 64);
+    }
+
+    #[test]
+    fn only_emoji_the_text_names_are_kept() {
+        let mut raw = request();
+        raw.title = Localized::new("ありす :cat:さん", "Alice :cat:");
+        raw.body = Localized::same("hi :bad:");
+        let of = |name: &str, url: &str| (name.to_owned(), url.to_owned());
+        raw.emojis = [of("cat", "/remote/1"), of("dog", "/remote/2"), of("bad", "javascript:alert(1)")].into();
+        assert_eq!(sanitize(raw).unwrap().emojis, [of("cat", "/remote/1")].into());
     }
 
     #[test]

@@ -265,7 +265,7 @@ function DecideDialog({
       <FormDialog
         open
         onOpenChange={(open) => !open && onClose()}
-        title={t("staff.dialogTitle", { host: host || "…" })}
+        title={t("staff.dialogTitle", { host: shownName(host) || "…" })}
         submitLabel={t("staff.save")}
         cancelLabel={false}
         danger={suspending}

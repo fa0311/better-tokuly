@@ -126,6 +126,35 @@ async fn a_post_deleted_or_narrowed_elsewhere_takes_only_its_own_notifications()
 }
 
 #[tokio::test]
+async fn the_emoji_of_another_server_come_with_the_text_that_names_them() {
+    let ctx = start().await;
+    let owner = ctx.app.user("owner").await;
+    let (note_id, reply) = (Uuid::now_v7(), Uuid::now_v7());
+    let of = |name: &str| (name.to_owned(), format!("/remote/{name}"));
+    let mut request = remote_reply(&owner, note_id, reply, "すてき :cat:", None);
+    request.title = Localized::same("ボブ :wave:");
+    let request = request.emojis([of("cat"), of("wave"), of("unused")]);
+    ctx.deliver_to_inbox(&request).await;
+    let shown = || async {
+        let entry = ctx.inbox(&owner).await.notifications.remove(0);
+        let emojis = entry.emojis.iter().map(|emoji| (emoji.name.clone(), emoji.image.url.clone())).collect::<Vec<_>>();
+        (entry.body, emojis)
+    };
+    assert_eq!(shown().await, ("すてき :cat:".to_owned(), vec![of("cat"), of("wave")]));
+
+    // Edited there: the new text's, and those of the title, which stays.
+    let mut edit = edited(reply, &owner, "やっぱり :dog:", Utc::now());
+    edit.data["emojis"] = serde_json::json!({ "dog": "/remote/dog", "bad": "javascript:alert(1)" });
+    ctx.notify.handle_event(edit).await.unwrap();
+    assert_eq!(shown().await, ("やっぱり :dog:".to_owned(), vec![of("dog"), of("wave")]));
+
+    // The first request once more, late: as it reads now.
+    let late = event_at(NOTIFY_TOPIC, request, Utc::now() - chrono::Duration::seconds(60));
+    ctx.notify.handle_request(&late).await.unwrap();
+    assert_eq!(shown().await, ("やっぱり :dog:".to_owned(), vec![of("dog"), of("wave")]));
+}
+
+#[tokio::test]
 async fn a_push_still_queued_for_a_withdrawn_reply_is_not_sent() {
     let ctx = start_insecure().await;
     let (owner, dave) = (ctx.app.user("owner").await, ctx.app.user("dave").await);

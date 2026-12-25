@@ -87,6 +87,17 @@ message Notification {
   // pack bought by "someone"): nothing about them is sent. Clients show a
   // neutral "someone" face instead of a system icon.
   bool actor_unnamed = 17;
+  // The custom emoji of another server that `title` and `body` name as
+  // `:name:`. Pushes carry the names as they are.
+  repeated NotificationEmoji emojis = 18;
+}
+
+// A custom emoji of another server: drawn where `:name:` appears.
+message NotificationEmoji {
+  // The shortcode, without colons.
+  string name = 1;
+  // Its picture, served by this server.
+  tokuly.common.v1.Image image = 2;
 }
 
 // Unread inbox entries. A grouped entry counts once.

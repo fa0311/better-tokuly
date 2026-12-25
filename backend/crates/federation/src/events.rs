@@ -2,7 +2,10 @@
 //! `docs/domains/federation.md`). Written in the transaction of the change
 //! they describe.
 use serde::{Deserialize, Serialize};
-use tokuly_core::{outbound::Localized, prelude::*};
+use tokuly_core::{
+    outbound::{Emojis, Localized},
+    prelude::*,
+};
 
 /// A reply or mention from another server no longer counts: its post was
 /// deleted there or narrowed to an audience, or its account is gone.
@@ -28,6 +31,8 @@ pub struct InteractionEdited {
     pub user_id: Uuid,
     /// What its notifications show now.
     pub body: Localized,
+    /// The custom emoji of its server the body names, their pictures served by this one.
+    pub emojis: Emojis,
     /// The version: the post's `updated` (never later than when it came).
     pub edited_at: Time,
 }
@@ -46,13 +51,18 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_value(InteractionEdited {
-                interaction_id, user_id, body: Localized::same("⚠️"), edited_at
+                interaction_id,
+                user_id,
+                body: Localized::same(":cat:"),
+                emojis: [("cat".to_owned(), "/remote/1".to_owned())].into(),
+                edited_at
             })
             .unwrap(),
             serde_json::json!({
                 "interaction_id": interaction_id,
                 "user_id": user_id,
-                "body": { "ja": "⚠️", "en": "⚠️" },
+                "body": { "ja": ":cat:", "en": ":cat:" },
+                "emojis": { "cat": "/remote/1" },
                 "edited_at": edited_at,
             })
         );

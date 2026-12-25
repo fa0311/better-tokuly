@@ -97,6 +97,12 @@ inbox, except the subject owner's of a top-level comment, which becomes the ordi
 (`owner_notice`). Nobody the comment was hidden from is shown the new text. The latest edit per comment is
 remembered, so out-of-order handling ends in the latest state.
 
+**Custom emoji of another server.** A request whose title or body comes from another server brings the emoji they name
+as `:name:` (`NotificationRequest::emojis`, name and picture; only those named are kept). They are stored with the
+entry and handed out as `Notification.emojis`; an edit brings those of the new body. The clients draw them in the
+`note.remote_*` kinds and this server's catalogue in all others, never the one for the other: the same name is
+another emoji there. A push is plain text and keeps the names.
+
 **Where somebody was.** A request that says so (a check-in's, `NotificationRequest::telling_where`) names the `Where`
 and brings a title and a path without the place. The recipient has the full title, body and path only while they may
 have that `Where` (`core.wheres.seen`, [geo](geo.md#check-ins)), asked each time the entry is listed, sent as an event,

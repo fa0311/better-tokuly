@@ -23,12 +23,12 @@ use futures::{StreamExt as _, TryStreamExt as _};
 use sqlx::{PgExecutor, Postgres, Transaction};
 use tokuly_core::{
     link_names::NamedLinks,
-    outbound::{Localized, TellsWhere},
+    outbound::{Emojis, Localized, TellsWhere},
     prelude::*,
 };
 use tokuly_proto::{
-    common::{SubjectRef, UserSummary},
-    notify::{Notification, UnreadCount},
+    common::{Image, SubjectRef, UserSummary},
+    notify::{Notification, NotificationEmoji, UnreadCount},
 };
 
 use crate::warnings;
@@ -38,7 +38,7 @@ macro_rules! notification_columns {
     () => {
         "id, user_id, kind, category, actor_id, actor_unnamed, title_ja, title_en, body_ja, body_en, image_url, path, \
          subject_type, subject_id, collapse_key, data, urgent, group_count, read_at, occurred_at, \
-         where_id, without_where_ja, without_where_en, without_where_path"
+         where_id, without_where_ja, without_where_en, without_where_path, emojis"
     };
 }
 pub(crate) use notification_columns;
@@ -72,6 +72,8 @@ pub struct NotificationRow {
     pub without_where_ja: Option<String>,
     pub without_where_en: Option<String>,
     pub without_where_path: Option<String>,
+    /// The custom emoji of another server the title and body name.
+    pub emojis: sqlx::types::Json<Emojis>,
 }
 
 impl NotificationRow {
@@ -127,6 +129,15 @@ impl NotificationRow {
             read: self.read_at.is_some(),
             read_at: opt_ts(self.read_at),
             occurred_at: ts(self.occurred_at),
+            emojis: self
+                .emojis
+                .iter()
+                .map(|(name, url)| NotificationEmoji {
+                    name: name.clone(),
+                    image: Some(Image { url: url.clone(), ..Default::default() }).into(),
+                    ..Default::default()
+                })
+                .collect(),
             data_json: if self.data.is_null() { String::new() } else { self.data.to_string() },
             ..Default::default()
         }
@@ -154,6 +165,7 @@ pub struct NewNotification<'a> {
     /// When its event was committed: which of two with one collapse key is the later.
     pub committed_at: Time,
     pub tells_where: Option<&'a TellsWhere>,
+    pub emojis: &'a Emojis,
 }
 
 /// Stores a notification, replacing the user's entry with the same collapse
@@ -170,8 +182,8 @@ pub async fn upsert(
         "INSERT INTO notifications
             (user_id, kind, category, actor_id, title_ja, title_en, body_ja, body_en, image_url, path,
              subject_type, subject_id, collapse_key, data, refs, urgent, occurred_at, actor_unnamed,
-             where_id, without_where_ja, without_where_en, without_where_path, committed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+             where_id, without_where_ja, without_where_en, without_where_path, committed_at, emojis)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
          ON CONFLICT (user_id, collapse_key) WHERE collapse_key IS NOT NULL DO UPDATE SET
             kind = EXCLUDED.kind, category = EXCLUDED.category, actor_id = EXCLUDED.actor_id,
             actor_unnamed = EXCLUDED.actor_unnamed,
@@ -181,7 +193,7 @@ pub async fn upsert(
             subject_type = EXCLUDED.subject_type, subject_id = EXCLUDED.subject_id,
             data = EXCLUDED.data, where_id = EXCLUDED.where_id,
             without_where_ja = EXCLUDED.without_where_ja, without_where_en = EXCLUDED.without_where_en,
-            without_where_path = EXCLUDED.without_where_path,
+            without_where_path = EXCLUDED.without_where_path, emojis = EXCLUDED.emojis,
             -- Unread, the entry stands for every event folded in since it was
             -- read, so it refers to what all of them refer to.
             refs = CASE WHEN notifications.read_at IS NULL
@@ -219,6 +231,7 @@ pub async fn upsert(
     .bind(new.tells_where.map(|tells| &tells.title.en))
     .bind(new.tells_where.map(|tells| &tells.path))
     .bind(new.committed_at)
+    .bind(sqlx::types::Json(new.emojis))
     .fetch_optional(&mut **tx)
     .await?;
     Ok(row)
@@ -449,6 +462,7 @@ mod tests {
             without_where_ja: None,
             without_where_en: None,
             without_where_path: None,
+            emojis: sqlx::types::Json(Emojis::new()),
         }
     }
 

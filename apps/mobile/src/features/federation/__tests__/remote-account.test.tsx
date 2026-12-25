@@ -2,10 +2,13 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { create, federation } from "@tokuly/api";
 import { router } from "expo-router";
+import { toast } from "#/components/toast";
+import { currentAccount } from "#/features/session/account";
 import { testQueryClient } from "#/testing/query";
 import { RemoteAccountView } from "../remote-account";
 
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
+jest.mock("#/components/toast", () => ({ toast: Object.assign(jest.fn(), { error: jest.fn() }) }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 
 type Init = Parameters<typeof create<typeof federation.RemoteAccountSchema>>[1];
@@ -57,5 +60,23 @@ describe("an account elsewhere that moved", () => {
     await show({});
     expect(screen.getByTestId("remote-follow")).toBeOnTheScreen();
     expect(screen.queryByTestId("remote-moved")).toBeNull();
+  });
+});
+
+describe("an account of a server the staff limited", () => {
+  it("keeps the follow button, which says why instead of following", async () => {
+    await show({ followRefused: true });
+    const button = screen.getByTestId("remote-follow");
+    expect(button).toHaveStyle({ opacity: 0.55 });
+    const why = "このサーバーのアカウントは、いまは新しくフォローできないよ";
+    expect(button.props.accessibilityHint).toBe(why);
+    await fireEvent.press(button);
+    expect(toast).toHaveBeenCalledWith(why);
+    expect(currentAccount).not.toHaveBeenCalled();
+  });
+
+  it("can still be unfollowed", async () => {
+    await show({ followRefused: true, followState: federation.RemoteFollowState.FOLLOWING });
+    expect(screen.getByTestId("remote-unfollow")).toHaveStyle({ opacity: 1 });
   });
 });

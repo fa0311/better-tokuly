@@ -29,6 +29,7 @@ import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { markRead, removeNotifications, useInbox, useUnread } from "./data";
+import { EntryText } from "./entry-text";
 import { PushCard } from "./push-card";
 import { targetOf } from "./target";
 
@@ -265,12 +266,12 @@ function EntryRow({
               numberOfLines={1}
               className={`shrink text-ink ${entry.read ? "font-bold" : "font-black"}`}
             >
-              {entry.title}
+              <EntryText entry={entry} text={entry.title} size={16} />
             </Text>
           </View>
           {entry.body ? (
             <Text numberOfLines={2} className="text-sm text-ink-soft">
-              {entry.body}
+              <EntryText entry={entry} text={entry.body} size={14} />
             </Text>
           ) : null}
           <Text className="text-xs font-bold text-ink-faint">

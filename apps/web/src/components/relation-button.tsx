@@ -6,6 +6,7 @@ import {
 } from "@tokuly/core/profile";
 import { Check, ChevronDown, Clock, Plus, UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { Button, type ButtonProps } from "#/components/ui/button";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
@@ -28,6 +29,8 @@ export interface RelationButtonProps {
   actions?: MenuAction[];
   loading?: boolean;
   disabled?: boolean;
+  /** Why the tie cannot be made now: the button stays, dimmed, and says so when it is pressed. */
+  refused?: string;
   size?: Extract<ButtonProps["size"], "sm" | "md">;
   block?: boolean;
   /**
@@ -67,6 +70,7 @@ export function RelationButton({
   actions,
   loading,
   disabled,
+  refused,
   size = "md",
   block,
   activeIcon,
@@ -83,12 +87,14 @@ export function RelationButton({
         size={size}
         block={block}
         variant={quiet ? "secondary" : "primary"}
-        className={cn(quiet && "text-brand", className)}
+        className={cn(quiet && "text-brand", refused && "opacity-55", className)}
         icon={NONE_ICON[kind]}
         labels={labels}
         loading={loading}
         disabled={disabled}
-        onClick={onClick}
+        aria-disabled={refused ? true : undefined}
+        aria-description={refused}
+        onClick={refused ? () => void toast(refused) : onClick}
         data-relation={state}
         {...rest}
       >

@@ -201,6 +201,7 @@ fn inbox_entry<'a>(
         occurred_at: event.occurred_at,
         committed_at: event.committed_at(),
         tells_where: request.tells_where.as_ref(),
+        emojis: &request.emojis,
     }
 }
 
@@ -326,7 +327,13 @@ impl Notify {
         // A comment or post edited after this was asked for: the new text, or
         // nothing for a mention the edit took out.
         let current = edits::current(&mut *tx, &request.kind, request.user_id, &request.data).await?;
-        if !current.apply(&mut request.kind, &mut request.title, &mut request.body, &mut request.data) {
+        if !current.apply(
+            &mut request.kind,
+            &mut request.title,
+            &mut request.body,
+            &mut request.emojis,
+            &mut request.data,
+        ) {
             tx.commit().await?;
             return Ok(RequestOutcome::Dropped(DropReason::Withdrawn));
         }

@@ -14,11 +14,14 @@ import { UserFace, UserName } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, reasonText } from "#/lib/errors";
 import { askToForward } from "./forward";
 import { remoteEmojiText } from "./remote-emoji-text";
 
 const service = (from: Api) => from.service(federation.FederationService);
+
+/** Why a follow is refused that the profile says itself when it is read again. */
+const STALE = ["REMOTE_ACCOUNT_MOVED", "REMOTE_SERVER_LIMITED"];
 
 const { ReportCategory } = engagement;
 /** The categories offered for an account elsewhere; their names are `federation:report.categories.<key>`. */
@@ -118,8 +121,8 @@ export function RemoteAccountView({
     } catch (error) {
       if (!isActive(signedIn)) return;
       toast.error(errorMessage(error, { namespace: "federation" }));
-      // It moved after it was looked up: the profile says where to.
-      if (errorReason(error) === "REMOTE_ACCOUNT_MOVED")
+      // It moved, or its server was limited, after it was looked up: the profile says so.
+      if (STALE.includes(errorReason(error) ?? ""))
         for (const key of [account.address, account.actorUrl])
           void query.invalidateQueries({ queryKey: federationKeys.account(key) });
     } finally {
@@ -198,6 +201,9 @@ export function RemoteAccountView({
     });
 
   const movedTo = account.movedTo;
+  /** Why nobody newly follows it. */
+  const refused =
+    account.followRefused && !following ? reasonText("REMOTE_SERVER_LIMITED") : undefined;
   const followButton = account.blocked ? (
     <Button
       testID="remote-unblock"
@@ -228,6 +234,7 @@ export function RemoteAccountView({
       }
       size="sm"
       disabled={busy}
+      refused={refused}
       accessibilityLabel={following ? t("account.unfollow") : undefined}
       onPress={following ? () => void unfollow() : () => void follow()}
     />
@@ -335,7 +342,7 @@ export function RemoteAccountView({
           <Text className="text-sm font-bold text-brand">{t("account.openOnServer")} ↗</Text>
         </Pressable>
       ) : null}
-      {!account.blocked && !account.moved && (
+      {!account.blocked && !account.moved && !refused && (
         <Text className="text-xs text-ink-soft">{t("account.postsHint")}</Text>
       )}
       <View className="flex-row flex-wrap items-center gap-2 border-t border-line pt-3">

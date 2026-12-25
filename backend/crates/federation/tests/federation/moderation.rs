@@ -234,6 +234,8 @@ async fn staff_silence_limit_and_suspend_servers() {
 
     // Silenced: only who follows its accounts hears from them.
     ctx.follow_accepted(&yui, &remote, "bob").await;
+    let bob = ctx.rpc("LookUpRemoteAccount", Some(&other), json!({ "address": remote.actor("bob") })).await.unwrap();
+    assert_ne!(bob["account"]["followRefused"], true);
     ctx.admin("SetInstancePolicy", Some(&moderator), policy("INSTANCE_POLICY_SILENCE", "スパムが多い")).await.unwrap();
     ctx.send(remote.signed("bob", "/ap/inbox", &like(&remote, "bob", "Like", &note_url))).await;
     ctx.send(remote.signed("carol", "/ap/inbox", &like(&remote, "carol", "Like", &note_url))).await;
@@ -247,6 +249,12 @@ async fn staff_silence_limit_and_suspend_servers() {
         ctx.rpc("FollowRemoteAccount", Some(&other), json!({ "actorUrl": remote.actor("dave") })).await.unwrap_err(),
         "REMOTE_SERVER_LIMITED"
     );
+    let refused = |answer: Value| answer["followRefused"].as_bool().unwrap_or_default();
+    let dave = json!({ "address": remote.actor("dave") });
+    let looked_up = ctx.rpc("LookUpRemoteAccount", Some(&other), dave.clone()).await.unwrap();
+    assert!(refused(looked_up["account"].clone()), "said before anyone presses the button");
+    let following = ctx.rpc("ListRemoteFollowing", Some(&yui), json!({})).await.unwrap();
+    assert!(refused(following["accounts"][0].clone()));
     ctx.send(remote.signed("dave", "/ap/inbox", &remote.follow("dave", &ctx.actor_url(&other).await))).await;
     assert_eq!(ctx.follower_count(&other).await, 0);
 
@@ -541,6 +549,42 @@ async fn a_reply_behind_a_content_warning_is_quoted_by_its_warning() {
             assert!(!body.to_string().contains(hidden), "{body} quotes what the warning covers");
         }
     }
+}
+
+#[tokio::test]
+async fn notifications_carry_the_emoji_of_a_name_and_a_post_as_it_reads_now() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let (_, note_url) = published(&ctx, &yui, "こんにちは").await;
+    remote.rename("carol", json!("carol"), json!("キャロル :wave:"));
+    let send = |kind: &'static str, object: Value| {
+        let request = remote.signed("carol", "/ap/inbox", &remote.activity("carol", kind, &object));
+        let ctx = &ctx;
+        async move { ctx.send(request).await.status }
+    };
+    let emoji = |name: &str| {
+        let url = format!("http://{}/emoji/{name}.png", remote.host());
+        json!({ "type": "Emoji", "name": format!(":{name}:"), "icon": { "type": "Image", "url": url } })
+    };
+    let mut post = reply(&remote, "carol", "すてき :blobcat:", Some(&note_url), &[]);
+    post["tag"] = json!([emoji("blobcat"), emoji("unused")]);
+    assert_eq!(send("Create", post.clone()).await, 202);
+
+    let (_, notice) = &notices(&ctx, &yui).await[0];
+    assert_eq!(notice["title"]["ja"], "キャロル :wave:さんから返信がきたよ！");
+    let names = |emojis: &Value| emojis.as_object().unwrap().keys().cloned().collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(names(&notice["emojis"]), ["blobcat", "wave"].map(str::to_owned).into(), "those the text names");
+    let picture = notice["emojis"]["wave"].as_str().unwrap();
+    assert!(!picture.is_empty() && !picture.contains(&remote.host()), "served by this server: {picture}");
+
+    post["content"] = json!("<p>やっぱり :blobdog:</p>");
+    post["tag"] = json!([emoji("blobdog")]);
+    post["updated"] = json!("2026-01-02T00:00:00Z");
+    assert_eq!(send("Update", post).await, 202);
+    let edited = ctx.app.events("federation.interaction.edited").await;
+    let ours = edited.iter().find(|event| event.data["user_id"] == json!(yui.id)).unwrap();
+    assert_eq!(names(&ours.data["emojis"]), ["blobdog".to_owned()].into());
 }
 
 #[tokio::test]
