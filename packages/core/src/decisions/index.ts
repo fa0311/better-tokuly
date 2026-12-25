@@ -5,7 +5,6 @@ import { decisionKeys } from "./keys";
 
 export { decisionKeys } from "./keys";
 export {
-  APPEAL_TEXT_MAX,
   type DecisionState,
   decisionState,
   decisionTitleKey,

@@ -166,6 +166,17 @@ describe("the comment rules", () => {
     await waitFor(() => expect(screen.getByTestId("comment-rules-word")).toHaveProp("value", ""));
   });
 
+  it("take no word that is too long, and say so under it", async () => {
+    const state = server();
+    await open(<Rules />);
+    await fireEvent.changeText(await screen.findByTestId("comment-rules-word"), "あ".repeat(51));
+    await fireEvent.press(screen.getByTestId("comment-rules-add"));
+    expect(await screen.findByText(/言葉は1〜50文字/)).toBeOnTheScreen();
+    expect(state.saves).toHaveLength(0);
+    await fireEvent.changeText(screen.getByTestId("comment-rules-word"), "あ");
+    expect(screen.queryByText(/言葉は1〜50文字/)).toBeNull();
+  });
+
   it("save two switches moved one after the other, neither undoing the other", async () => {
     const state = server();
     await open(<Rules />);

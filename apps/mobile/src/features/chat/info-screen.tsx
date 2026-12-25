@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { chat, type common, errorReason, fromDate, media } from "@tokuly/api";
+import { chat, type common, fromDate, media } from "@tokuly/api";
 import {
   canInvite,
   chatKeys,
@@ -16,7 +16,7 @@ import {
   seesMembers,
   viewerIn,
 } from "@tokuly/core/chat";
-import { GROUP_NAME_MAX, groupNameRule } from "@tokuly/core/chat/rules";
+import { GROUP_NAME_MAX, groupNameRule, RENAME_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import {
@@ -49,6 +49,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
+import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import {
@@ -62,7 +63,7 @@ import {
 } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
-import { FieldRow, TextField } from "#/components/text-field";
+import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { useAddMedia } from "#/features/media/add-media";
@@ -73,7 +74,7 @@ import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { AVATAR_FRAME } from "#/features/settings/profile-image";
-import { errorMessage, notThere, reasonText } from "#/lib/errors";
+import { errorMessage, notThere } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { useAddMembers } from "./add-members";
@@ -295,8 +296,6 @@ function GroupIdentity({
   const canEdit = manages(conversation.viewer?.role);
   const [saving, setSaving] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(conversation.name);
-  const [problem, setProblem] = useState<string>();
 
   const update = (change: { name?: string; iconAssetId?: string }) =>
     putAnswer(queryClient, conversation.id, () =>
@@ -336,24 +335,18 @@ function GroupIdentity({
   });
 
   // The name by `@tokuly/core/chat/rules`; a refusal of it lands under the field.
-  const rename = async () => {
-    const checked = v.safeParse(groupNameRule, name);
-    if (!checked.success) {
-      setProblem(reasonText(checked.issues[0].message, { namespace: "chat" }));
-      return;
-    }
-    setSaving(true);
-    try {
-      const answer = await asAccount(() => update({ name: checked.output }));
-      if (answer) setRenaming(false);
-    } catch (error) {
-      if (errorReason(error) === "GROUP_NAME_INVALID")
-        setProblem(errorMessage(error, { namespace: "chat" }));
-      else toast.error(errorMessage(error, { namespace: "chat" }));
-    } finally {
-      setSaving(false);
-    }
-  };
+  const rename = useAppForm({
+    defaultValues: { name: conversation.name },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const answer = await asAccount(() => update({ name: v.parse(groupNameRule, value.name) }));
+        if (answer) setRenaming(false);
+      } catch (error) {
+        showRefusal(formApi, error, RENAME_FIELD_OF_REASON, "chat");
+      }
+    },
+  });
+  const { submitting, blocked } = useSubmitting(rename);
 
   return (
     <View className="items-center gap-2">
@@ -388,27 +381,27 @@ function GroupIdentity({
         <View className="w-full">
           <FieldRow>
             <View className="min-w-0 flex-1">
-              <TextField
-                testID="group-rename"
-                label={t("group.name")}
-                value={name}
-                onChangeText={(text) => {
-                  setName(text);
-                  setProblem(undefined);
-                }}
-                maxLength={GROUP_NAME_MAX}
-                error={problem}
-                // The field appears because the person asked to rename.
-                autoFocus
-              />
+              <rename.AppField name="name" validators={{ onChange: groupNameRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="chat"
+                    testID="group-rename"
+                    label={t("group.name")}
+                    maxLength={GROUP_NAME_MAX}
+                    sends
+                    // The field appears because the person asked to rename.
+                    autoFocus
+                  />
+                )}
+              </rename.AppField>
             </View>
             <View className="pb-1">
               <IconButton
                 testID="group-rename-save"
                 label={t("actions.save")}
-                disabled={saving}
+                disabled={submitting || blocked}
                 icon={<Check size={20} color={colors.ink} />}
-                onPress={() => void rename()}
+                onPress={() => void submitForm(rename)}
               />
             </View>
           </FieldRow>
@@ -428,8 +421,7 @@ function GroupIdentity({
               label={t("group.rename")}
               icon={<Pencil size={18} color={colors["ink-soft"]} />}
               onPress={() => {
-                setName(conversation.name);
-                setProblem(undefined);
+                rename.reset({ name: conversation.name });
                 setRenaming(true);
               }}
             />

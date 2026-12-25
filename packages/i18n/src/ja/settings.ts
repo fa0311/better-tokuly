@@ -145,7 +145,6 @@ export default {
       submitNone: "パスワードを設定する",
       changed: "パスワードを変えたよ！ほかのデバイスはログアウトされたよ",
       created: "パスワードを設定したよ！",
-      wrongCurrent: "いまのパスワードがちがうよ",
       show: "パスワードを表示",
       hide: "パスワードを隠す",
     },

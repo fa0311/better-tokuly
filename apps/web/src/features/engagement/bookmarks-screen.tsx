@@ -2,7 +2,11 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { readReaction, type Subject } from "@tokuly/core/engagement";
-import { COLLECTION_NAME_MAX, collectionNameRule } from "@tokuly/core/engagement/rules";
+import {
+  COLLECTION_FIELD_OF_REASON,
+  COLLECTION_NAME_MAX,
+  collectionNameRule,
+} from "@tokuly/core/engagement/rules";
 import { BookmarkX, Ellipsis, FolderOpen, FolderPlus, Pencil, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -32,7 +36,7 @@ import {
   useUnreact,
 } from "./api";
 import type { BookmarksSearch, BookmarksTab } from "./bookmarks-search";
-import { COLLECTION_FIELD_OF_REASON, useCollectionName } from "./collection-chooser";
+import { useCollectionName } from "./collection-chooser";
 import { openCollectionChooser } from "./collection-chooser-host";
 import { ReactionEmoji } from "./reaction-emoji";
 import { SubjectCard } from "./subject-card";

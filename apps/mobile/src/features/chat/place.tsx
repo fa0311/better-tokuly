@@ -1,6 +1,7 @@
 import { Camera, type CameraRef, Map as MapLibre } from "@maplibre/maplibre-react-native";
 import type { chat } from "@tokuly/api";
 import type { OutgoingPlace } from "@tokuly/core/chat";
+import { LOCATION_NAME_MAX, locationNameRule } from "@tokuly/core/chat/rules";
 import { wherePath } from "@tokuly/core/map";
 import { DEFAULT_CENTER, type LatLng } from "@tokuly/core/places";
 import { type Href, router } from "expo-router";
@@ -10,16 +11,14 @@ import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { useAppForm } from "#/components/form";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { askPermission } from "#/components/permission";
-import { TextField } from "#/components/text-field";
 import { devicePosition } from "#/features/places/data";
 import { useMapStyle } from "#/lib/map-style";
 import { useTheme } from "#/lib/theme";
 
-/** A place's name is at most this long (the server's limit). */
-const NAME_MAX = 100;
 const ZOOM = 15;
 
 /** The map with the pin standing on its middle; moving the map moves the spot. */
@@ -131,8 +130,15 @@ function PlaceShareBody({
   /** Whether the app knows where the phone is: until then the lead says to move the map. */
   const [located, setLocated] = useState(false);
   const [locating, setLocating] = useState(false);
-  const [name, setName] = useState("");
   const moved = useRef(false);
+
+  const form = useAppForm({
+    defaultValues: { name: "" },
+    onSubmit: ({ value }) => {
+      onShare({ lat: spot.lat, lng: spot.lng, name: value.name.trim(), address: "" });
+      onClose();
+    },
+  });
 
   const goTo = (position: LatLng) => {
     setSpot({ lat: position.lat, lng: position.lng });
@@ -193,25 +199,26 @@ function PlaceShareBody({
         className="gap-3 border-t border-line bg-surface px-4 pt-3"
         style={{ paddingBottom: insets.bottom + 12 }}
       >
-        <TextField
-          testID="chat-place-name"
-          label={t("location.name")}
-          placeholder={t("location.namePlaceholder")}
-          value={name}
-          maxLength={NAME_MAX}
-          onChangeText={setName}
-        />
-        <Button
-          testID="chat-place-send"
-          block
-          icon={<Send size={18} color={colors["on-brand"]} />}
-          onPress={() => {
-            onShare({ lat: spot.lat, lng: spot.lng, name: name.trim(), address: "" });
-            onClose();
-          }}
-        >
-          {t("location.send")}
-        </Button>
+        <form.AppField name="name" validators={{ onChange: locationNameRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="chat"
+              testID="chat-place-name"
+              label={t("location.name")}
+              placeholder={t("location.namePlaceholder")}
+              maxLength={LOCATION_NAME_MAX}
+            />
+          )}
+        </form.AppField>
+        <form.AppForm>
+          <form.SubmitButton
+            testID="chat-place-send"
+            block
+            icon={<Send size={18} color={colors["on-brand"]} />}
+          >
+            {t("location.send")}
+          </form.SubmitButton>
+        </form.AppForm>
       </View>
     </View>
   );

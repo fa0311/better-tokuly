@@ -1,7 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
-import { GROUP_NAME_MAX, groupMembersRule, groupNameRule } from "@tokuly/core/chat/rules";
+import {
+  GROUP_FIELD_OF_REASON,
+  GROUP_NAME_MAX,
+  groupMembersRule,
+  groupNameRule,
+} from "@tokuly/core/chat/rules";
 import { ChevronRight, type LucideIcon, UsersRound, VenetianMask } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -231,13 +236,6 @@ function KindButton({
     </button>
   );
 }
-
-/** Which field a refusal of the server belongs under. */
-const GROUP_FIELD_OF_REASON = {
-  GROUP_NAME_INVALID: "name",
-  NO_MEMBERS: "members",
-  TOO_MANY_MEMBERS: "members",
-} as const;
 
 /**
  * A new group, by the rules of `@tokuly/core/chat/rules`; a refusal lands under its field. Into an

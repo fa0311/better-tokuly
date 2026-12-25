@@ -1,7 +1,13 @@
 import { FlashList } from "@shopify/flash-list";
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { engagementKeys, readReaction, type Subject } from "@tokuly/core/engagement";
+import {
+  COLLECTION_FIELD_OF_REASON,
+  COLLECTION_NAME_MAX,
+  collectionNameRule,
+} from "@tokuly/core/engagement/rules";
 import { Image } from "expo-image";
 import { BookmarkX, FolderOpen, FolderPlus, MoreHorizontal, Undo2 } from "lucide-react-native";
 import { useState } from "react";
@@ -11,11 +17,11 @@ import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog, confirm } from "#/components/confirm";
+import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { currentAccount } from "#/features/session/account";
@@ -25,7 +31,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import {
   bookmarkClient,
-  COLLECTION_NAME_MAX,
   refreshBookmarks,
   useBookmark,
   useBookmarks,
@@ -250,28 +255,31 @@ function CollectionNameDialog({
 }) {
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
-  const [name, setName] = useState(collection?.name ?? "");
-  const [busy, setBusy] = useState(false);
-  const trimmed = name.trim();
-  const save = async () => {
-    setBusy(true);
-    try {
-      const answer = await asAccount<{ collection?: engagement.Collection }>(() =>
-        collection
-          ? bookmarkClient().updateCollection({ collectionId: collection.id, name: trimmed })
-          : bookmarkClient().createCollection({ name: trimmed }),
-      );
-      if (!answer) return;
-      await queryClient.invalidateQueries({ queryKey: engagementKeys.collections });
-      toast.success(collection ? t("bookmarks.renamed") : t("bookmarks.created"));
-      if (answer.collection) onSaved(answer.collection);
-      onClose();
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "engagement" }));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const form = useAppForm({
+    defaultValues: { name: collection?.name ?? "" },
+    onSubmit: async ({ value, formApi }) => {
+      const name = value.name.trim();
+      try {
+        const answer = await asAccount<{ collection?: engagement.Collection }>(() =>
+          collection
+            ? bookmarkClient().updateCollection({ collectionId: collection.id, name })
+            : bookmarkClient().createCollection({ name }),
+        );
+        if (!answer) return;
+        await queryClient.invalidateQueries({ queryKey: engagementKeys.collections });
+        toast.success(collection ? t("bookmarks.renamed") : t("bookmarks.created"));
+        if (answer.collection) onSaved(answer.collection);
+        onClose();
+      } catch (error) {
+        showRefusal(formApi, error, COLLECTION_FIELD_OF_REASON, "engagement");
+      }
+    },
+  });
+  const { submitting, blocked } = useSubmitting(form);
+  const unchanged = useStore(
+    form.store,
+    (state) => collection !== undefined && state.values.name.trim() === collection.name,
+  );
   return (
     <ConfirmDialog
       testID="collection-name"
@@ -279,19 +287,22 @@ function CollectionNameDialog({
       onOpenChange={(open) => !open && onClose()}
       title={collection ? t("bookmarks.renameTitle") : t("bookmarks.createTitle")}
       confirmLabel={collection ? t("bookmarks.saveName") : t("bookmarks.create")}
-      confirmDisabled={!trimmed || trimmed === collection?.name}
-      loading={busy}
-      onConfirm={() => void save()}
+      confirmDisabled={blocked || unchanged}
+      loading={submitting}
+      onConfirm={() => void submitForm(form)}
     >
-      <TextField
-        testID="collection-name-input"
-        label={t("bookmarks.collectionName")}
-        placeholder={t("bookmarks.collectionNamePlaceholder")}
-        value={name}
-        onChangeText={setName}
-        maxLength={COLLECTION_NAME_MAX}
-        autoFocus
-      />
+      <form.AppField name="name" validators={{ onChange: collectionNameRule }}>
+        {(field) => (
+          <field.TextField
+            namespace="engagement"
+            testID="collection-name-input"
+            label={t("bookmarks.collectionName")}
+            placeholder={t("bookmarks.collectionNamePlaceholder")}
+            maxLength={COLLECTION_NAME_MAX}
+            autoFocus
+          />
+        )}
+      </form.AppField>
     </ConfirmDialog>
   );
 }

@@ -2,19 +2,22 @@ import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { admin, type Timestamp, toDate } from "@tokuly/api";
 import {
-  APPEAL_TEXT_MAX,
   decisionKeys,
   decisionState,
   decisionTitleKey,
   waitsForCheck,
   withDecision,
 } from "@tokuly/core/decisions";
+import {
+  APPEAL_FIELD_OF_REASON,
+  APPEAL_TEXT_MAX,
+  appealTextRule,
+} from "@tokuly/core/decisions/rules";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { FormError, useAppForm } from "#/components/ui/form";
+import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { decisionClient } from "./api";
 
@@ -102,7 +105,7 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
   const [error, setError] = useState<string>();
   const form = useAppForm({
     defaultValues: { text: "" },
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, formApi }) => {
       setError(undefined);
       try {
         const { decision: appealed } = await decisionClient().appealDecision({
@@ -118,7 +121,7 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
         );
         toast.success(t("appeal.sent"));
       } catch (refusal) {
-        setError(errorMessage(refusal, { namespace: NS }));
+        setError(refuseFields(formApi, refusal, APPEAL_FIELD_OF_REASON, NS));
       }
     },
   });
@@ -130,12 +133,7 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
       </p>
       <form.AppForm>
         <form.Form className="flex flex-col gap-3">
-          <form.AppField
-            name="text"
-            validators={{
-              onChange: ({ value }) => (value.trim() ? undefined : "APPEAL_TEXT_INVALID"),
-            }}
-          >
+          <form.AppField name="text" validators={{ onChange: appealTextRule }}>
             {(field) => (
               <field.TextArea
                 namespace={NS}

@@ -1,18 +1,26 @@
+import { useStore } from "@tanstack/react-form";
 import { chat } from "@tokuly/api";
 import { BOT_TOOL_SWITCHES, type BotToolSwitch } from "@tokuly/core/chat";
+import { API_KEY_FIELD_OF_REASON, API_KEY_MAX, apiKeyRule } from "@tokuly/core/chat/rules";
 import { shownName } from "@tokuly/core/hosts";
 import { router } from "expo-router";
 import { MessageCircle, Send, Trash2 } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { EmptyState, LoadFailed, Page, Section, Skeleton } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { toast } from "#/components/toast";
+import { asAccount } from "#/features/session/as-account";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { AiMessageConsentSwitch } from "./ai-consent-switch";
-import { assistClient, useAssistSettings, useAssistSettingsChange } from "./ai-settings";
+import {
+  assistClient,
+  useAssistSettings,
+  useAssistSettingsChange,
+  useStoreAssistSettings,
+} from "./ai-settings";
 import { useEnableBot, useOpenBot } from "./bot";
 
 /**
@@ -247,47 +255,61 @@ function ToolSwitch({ settings, entry }: { settings: chat.AssistSettings; entry:
 function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat.OwnApiKey }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
-  const [key, setKey] = useState("");
-  const save = useAssistSettingsChange(
-    (apiKey: string) => assistClient().setOwnApiKey({ provider, apiKey }),
-    t("aiSettings.keySaved"),
-  );
+  const store = useStoreAssistSettings();
+  const form = useAppForm({
+    defaultValues: { key: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const answer = await asAccount(() =>
+          assistClient().setOwnApiKey({ provider, apiKey: value.key.trim() }),
+        );
+        if (!answer) return;
+        store(answer.settings);
+        toast.success(t("aiSettings.keySaved"));
+        formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, API_KEY_FIELD_OF_REASON, "chat");
+      }
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.key.trim() !== "");
+  const { submitting } = useSubmitting(form);
   const remove = useAssistSettingsChange(
     () => assistClient().removeOwnApiKey({ provider }),
     t("aiSettings.keyRemoved"),
   );
   const id = chat.AiProvider[provider];
   const name = t(`aiAdmin.providers.${id}`);
-  const submit = () => {
-    if (key.trim()) save.mutate(key.trim(), { onSuccess: (answer) => answer && setKey("") });
-  };
   return (
     <View className="gap-3 border-b border-line p-4">
-      <TextField
-        testID={`own-key-${id}`}
-        label={name}
-        hint={stored ? t("aiSettings.keySet", { last4: stored.last4 }) : t("aiSettings.keyNone")}
-        placeholder={t("aiSettings.keyPlaceholder")}
-        value={key}
-        onChangeText={setKey}
-        maxLength={512}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="off"
-        returnKeyType="done"
-        onSubmitEditing={submit}
-      />
+      <SentFields sending={submitting}>
+        <form.AppField name="key" validators={{ onChange: apiKeyRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="chat"
+              testID={`own-key-${id}`}
+              label={name}
+              hint={
+                stored ? t("aiSettings.keySet", { last4: stored.last4 }) : t("aiSettings.keyNone")
+              }
+              placeholder={t("aiSettings.keyPlaceholder")}
+              maxLength={API_KEY_MAX}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="off"
+              sends
+              returnKeyType="done"
+            />
+          )}
+        </form.AppField>
+      </SentFields>
       <View className="flex-row gap-2">
-        <Button
-          testID={`own-key-${id}-save`}
-          size="sm"
-          loading={save.isPending}
-          disabled={!key.trim()}
-          onPress={submit}
-        >
-          {t("aiSettings.saveKey")}
-        </Button>
+        <form.AppForm>
+          <form.SubmitButton testID={`own-key-${id}-save`} size="sm" disabled={!typed}>
+            {t("aiSettings.saveKey")}
+          </form.SubmitButton>
+        </form.AppForm>
         {stored && (
           <Button
             testID={`own-key-${id}-remove`}

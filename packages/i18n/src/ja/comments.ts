@@ -143,7 +143,6 @@ export default {
     addWord: "追加",
     removeWord: "「{{word}}」を外す",
     noWords: "まだ登録していないよ",
-    tooMany: "登録できるのは{{count}}個までだよ",
   },
   blocked: {
     lead: "ブロックした人は、あなたのコンテンツにコメントできないよ。相手には伝わらないよ。",

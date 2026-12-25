@@ -2,7 +2,11 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
-import { COLLECTION_NAME_MAX, collectionNameRule } from "@tokuly/core/engagement/rules";
+import {
+  COLLECTION_FIELD_OF_REASON,
+  COLLECTION_NAME_MAX,
+  collectionNameRule,
+} from "@tokuly/core/engagement/rules";
 import { BookmarkX, Check, FolderPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,12 +25,6 @@ import {
   useCollectionsFor,
   useEngagement,
 } from "./api";
-
-/** Which field a refusal of a collection's name belongs under. */
-export const COLLECTION_FIELD_OF_REASON = {
-  COLLECTION_NAME_INVALID: "name",
-  COLLECTION_NAME_TAKEN: "name",
-} as const;
 
 /** A collection's name as people see it: the default one is called "saved" by the server and gets a localized name. */
 export function useCollectionName(): (

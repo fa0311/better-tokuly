@@ -2,7 +2,11 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
 import { isAnonymous, manages, putAnswer, SILENCE_TIMES, SLOW_MODE_TIMES } from "@tokuly/core/chat";
-import { PERSONA_NAME_MAX, personaNameRule } from "@tokuly/core/chat/rules";
+import {
+  PERSONA_FIELD_OF_REASON,
+  PERSONA_NAME_MAX,
+  personaNameRule,
+} from "@tokuly/core/chat/rules";
 import { PERSONA_COLORS, personaColor } from "@tokuly/core/identity";
 import { MessageCircleOff, Pencil } from "lucide-react-native";
 import { useState } from "react";
@@ -100,12 +104,6 @@ export function SilenceSheet({
 
 const indexOfColor = (color: string) => (PERSONA_COLORS as readonly string[]).indexOf(color);
 
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = {
-  PERSONA_NAME_INVALID: "name",
-  PERSONA_NAME_TAKEN: "name",
-} as const;
-
 /** Who the viewer is to the others in an anonymous group, and the way to change it. */
 export function ShownAs({
   conversation,
@@ -175,7 +173,7 @@ function PersonaSheet({
         toast.success(t("anonymous.personaSaved"));
         onClose();
       } catch (refusal) {
-        showRefusal(formApi, refusal, FIELD_OF_REASON, "chat");
+        showRefusal(formApi, refusal, PERSONA_FIELD_OF_REASON, "chat");
       }
     },
   });

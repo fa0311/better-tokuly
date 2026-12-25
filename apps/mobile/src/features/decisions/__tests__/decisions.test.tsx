@@ -87,7 +87,9 @@ test("a decision says what and why, and takes one appeal", async () => {
   await show(<DecisionScreen decisionId="d1" />);
   expect(await screen.findByText("警告しました")).toBeOnTheScreen();
   expect(screen.getByText("いやがらせにあたるコメント")).toBeOnTheScreen();
-  expect(screen.getByTestId("appeal-submit")).toBeDisabled();
+  await fireEvent.press(screen.getByTestId("appeal-submit"));
+  expect(await screen.findByText("理由を1〜2000文字で入力してください")).toBeOnTheScreen();
+  expect(asked.some(({ text }) => text !== undefined)).toBe(false);
   await fireEvent.changeText(screen.getByTestId("appeal-text"), " 冗談でした ");
   await fireEvent.press(screen.getByTestId("appeal-submit"));
   expect(await screen.findByText("異議を受け付けました")).toBeOnTheScreen();

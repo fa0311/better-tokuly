@@ -49,6 +49,12 @@ export const collectionNameRule = textRule({
   stored: cleanText,
 });
 
+/** Which field a refusal of a collection's name is about. */
+export const COLLECTION_FIELD_OF_REASON = {
+  COLLECTION_NAME_INVALID: "name",
+  COLLECTION_NAME_TAKEN: "name",
+} as const;
+
 export const REPORT_TEXT_MAX = 1000;
 
 /** What someone adds to a report; `taken` characters of it go to what is attached. */
@@ -103,6 +109,8 @@ export const blockedWordsRule = (held: readonly string[]) =>
       "BLOCKED_WORDS_INVALID",
     ),
   );
+
+export const BLOCKED_WORDS_FIELD_OF_REASON = { BLOCKED_WORDS_INVALID: "words" } as const;
 
 /** Those of `words` that are not among `held`, whatever their case. */
 export const newWords = (words: readonly string[], held: readonly string[]) => {

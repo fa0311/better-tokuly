@@ -99,3 +99,26 @@ it("shows what somebody else saved meanwhile and keeps what the person wrote", a
   await act(async () => answerConfirm(true));
   await waitFor(() => expect(saved).toEqual([{ text: "短めに", revision: 2n }]));
 });
+
+it("says at once when the text is too long, and does not send it", async () => {
+  await show(chat.ConversationKind.DIRECT);
+  await press("info-bot-instructions");
+  await write("あ".repeat(1001));
+  expect(screen.getByRole("alert")).toHaveTextContent(/1000/);
+  await press("bot-instructions-save");
+  expect(saved).toEqual([]);
+});
+
+it("writes over what somebody else saved once that was seen, not before", async () => {
+  await show(chat.ConversationKind.DIRECT);
+  await press("info-bot-instructions");
+  await write("短めに");
+  now = { text: "関西弁で", revision: 2n };
+  await press("bot-instructions-save");
+  await waitFor(() => expect(pendingConfirms()).toHaveLength(1));
+  await act(async () => answerConfirm(false));
+  await waitFor(() => expect(screen.getByTestId("bot-instructions-save")).toBeEnabled());
+  expect(saved).toEqual([]);
+  await press("bot-instructions-save");
+  await waitFor(() => expect(saved).toEqual([{ text: "短めに", revision: 2n }]));
+});

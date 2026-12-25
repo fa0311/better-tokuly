@@ -1,21 +1,24 @@
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { admin } from "@tokuly/api";
 import {
-  APPEAL_TEXT_MAX,
   decisionKeys,
   decisionState,
   decisionTitleKey,
   waitsForCheck,
   withDecision,
 } from "@tokuly/core/decisions";
+import {
+  APPEAL_FIELD_OF_REASON,
+  APPEAL_TEXT_MAX,
+  appealTextRule,
+} from "@tokuly/core/decisions/rules";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { Panel } from "#/components/card";
-import { FormError, TextField } from "#/components/text-field";
+import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { errorMessage } from "#/lib/errors";
 import { openLegal } from "#/lib/legal";
 import { decisionClient, NS, useMoment } from "./data";
 
@@ -91,10 +94,10 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
   const { t } = useTranslation(NS);
   const moment = useMoment();
   const queryClient = useQueryClient();
-  const [text, setText] = useState("");
+  const [error, setError] = useState<string>();
   const appeal = useMutation({
-    mutationFn: () =>
-      decisionClient().appealDecision({ decisionId: decision.id, text: text.trim(), appealToken }),
+    mutationFn: (text: string) =>
+      decisionClient().appealDecision({ decisionId: decision.id, text, appealToken }),
     onSuccess: ({ decision: appealed }) => {
       if (!appealed) return;
       queryClient.setQueryData(decisionKeys.one(decision.id), appealed);
@@ -105,6 +108,18 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
       toast.success(t("appeal.sent"));
     },
   });
+  const form = useAppForm({
+    defaultValues: { text: "" },
+    onSubmit: async ({ value, formApi }) => {
+      setError(undefined);
+      try {
+        await appeal.mutateAsync(value.text.trim());
+      } catch (refusal) {
+        setError(refuseFields(formApi, refusal, APPEAL_FIELD_OF_REASON, NS));
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
   return (
     <View className="gap-3">
       <Text accessibilityRole="header" className="text-base font-black text-ink">
@@ -113,27 +128,26 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
       <Text className="text-sm leading-5 text-ink-soft">
         {t("appeal.lead", { time: moment(decision.appealUntil) })}
       </Text>
-      <TextField
-        testID="appeal-text"
-        multiline
-        label={t("appeal.field")}
-        hint={t("appeal.hint", { max: APPEAL_TEXT_MAX })}
-        maxLength={APPEAL_TEXT_MAX}
-        value={text}
-        onChangeText={setText}
-      />
-      <FormError>
-        {appeal.error ? errorMessage(appeal.error, { namespace: NS }) : undefined}
-      </FormError>
-      <Button
-        testID="appeal-submit"
-        block
-        loading={appeal.isPending}
-        disabled={!text.trim()}
-        onPress={() => appeal.mutate()}
-      >
-        {t("appeal.submit")}
-      </Button>
+      <SentFields sending={submitting}>
+        <form.AppField name="text" validators={{ onChange: appealTextRule }}>
+          {(field) => (
+            <field.TextField
+              namespace={NS}
+              testID="appeal-text"
+              multiline
+              label={t("appeal.field")}
+              hint={t("appeal.hint", { max: APPEAL_TEXT_MAX })}
+              maxLength={APPEAL_TEXT_MAX}
+            />
+          )}
+        </form.AppField>
+      </SentFields>
+      <FormError>{error}</FormError>
+      <form.AppForm>
+        <form.SubmitButton testID="appeal-submit" block>
+          {t("appeal.submit")}
+        </form.SubmitButton>
+      </form.AppForm>
     </View>
   );
 }

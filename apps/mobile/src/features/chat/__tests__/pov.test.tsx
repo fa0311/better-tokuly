@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, create, fromDate } from "@tokuly/api";
+import { Code, ConnectError, chat, create, fromDate } from "@tokuly/api";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { said } from "#/testing/overlays";
@@ -124,6 +124,30 @@ describe("asking for a POV", () => {
     await fireEvent.press(screen.getByTestId("pov-request-send"));
     await waitFor(() => expect(said).toHaveBeenCalled());
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("says a refused note under it, and keeps the words", async () => {
+    mockPov.requestPov.mockRejectedValue(
+      new ConnectError(
+        "no",
+        Code.InvalidArgument,
+        new Headers({ "x-tokuly-error": "NOTE_TOO_LONG" }),
+      ),
+    );
+    await show(
+      <PovRequestSheet
+        visible
+        conversationId="c1"
+        peer={peer}
+        onClose={jest.fn()}
+        onSent={jest.fn()}
+      />,
+    );
+    await fireEvent.changeText(screen.getByTestId("pov-note"), "いまどこ");
+    await fireEvent.press(screen.getByTestId("pov-request-send"));
+    expect(await screen.findByText("ひとことは200文字までだよ")).toBeOnTheScreen();
+    expect(screen.getByTestId("pov-note")).toHaveProp("value", "いまどこ");
+    expect(said).not.toHaveBeenCalled();
   });
 
   it("shows nothing of a request under an account that took over meanwhile", async () => {

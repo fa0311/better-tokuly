@@ -13,9 +13,6 @@ import { errorMessage } from "#/lib/errors";
 
 export const bookmarkClient = () => api().service(engagement.BookmarkService);
 
-/** The longest collection name the server takes. */
-export const COLLECTION_NAME_MAX = 50;
-
 /** The viewer's collections, the default one ("ぜんぶ") first. */
 export const useCollections = () =>
   useQuery({

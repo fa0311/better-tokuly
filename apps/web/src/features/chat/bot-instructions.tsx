@@ -1,7 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { type chat, errorReason } from "@tokuly/api";
 import { isGroup } from "@tokuly/core/chat";
-import { BOT_INSTRUCTIONS_MAX, botInstructionsRule } from "@tokuly/core/chat/rules";
+import {
+  BOT_INSTRUCTIONS_FIELD_OF_REASON,
+  BOT_INSTRUCTIONS_MAX,
+  botInstructionsRule,
+} from "@tokuly/core/chat/rules";
 import { Bot, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -15,9 +19,6 @@ import { AiMessageConsentSwitch } from "./ai-consent-switch";
 import { useAssistSettings } from "./ai-settings";
 import { assistClient, chatKeys } from "./api";
 import { errorMessage } from "./errors";
-
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = { BOT_INSTRUCTIONS_TOO_LONG: "text" } as const;
 
 /**
  * 「Tokuly Bot への指示」 in a conversation's info, where the bot is a member: what the members ask
@@ -90,7 +91,7 @@ function InstructionsDialog({
             return;
           }
         }
-        showRefusal(formApi, refusal, FIELD_OF_REASON, "chat");
+        showRefusal(formApi, refusal, BOT_INSTRUCTIONS_FIELD_OF_REASON, "chat");
       }
     },
   });
