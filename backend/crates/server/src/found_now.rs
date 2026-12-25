@@ -232,8 +232,10 @@ async fn what_a_locked_account_posted_is_found_by_its_followers_alone_at_once() 
     let lock = json!({ "settings": { "locked": true } });
     world.call(author, "social.v1.FollowService/UpdateFollowSettings", lock).await;
     // No domain heard of it: every document is still there.
-    assert_eq!(world.found(Some(author)).await, all, "the author finds their own");
-    assert_eq!(world.found(Some(follower)).await, all, "a follower finds them");
+    // The page of a hashtag of shorts is one for everybody: they leave it for who may see them as well.
+    let theirs = world.kinds(|kind| kind != "HASHTAG (shorts)");
+    assert_eq!(world.found(Some(author)).await, theirs, "the author finds their own");
+    assert_eq!(world.found(Some(follower)).await, theirs, "a follower finds them");
     let open = world.kinds(|kind| !FOLLOW_THE_LOCK.contains(&kind));
     assert_eq!(world.found(Some(&world.stranger)).await, open, "a stranger");
     assert_eq!(world.found(None).await, open, "a visitor");
