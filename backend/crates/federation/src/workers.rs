@@ -22,6 +22,14 @@ impl Kind for Measure {
     const KIND: JobKind = JobKind::worker("federation.measure");
 }
 
+/// Reads the documents of followers elsewhere again, some every hour.
+struct RereadFollowers;
+
+impl Kind for RereadFollowers {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("federation.reread_followers");
+}
+
 /// Removes what is past its keep-by date, every hour.
 struct Housekeeping;
 
@@ -59,11 +67,16 @@ impl Federation {
             let federation = federation.clone();
             async move { federation.follow_move(&job.from, &job.to).await }
         });
-        // Run again: both read, or remove, what is there.
+        // Run again: all read, or remove, what is there.
         let federation = self.clone();
         self.core.jobs.every(Measure, Schedule::EveryMinutes(1, 0), move || {
             let federation = federation.clone();
             async move { federation.report_waiting_deliveries().await }
+        });
+        let federation = self.clone();
+        self.core.jobs.every(RereadFollowers, Schedule::HourlyAt(11), move || {
+            let federation = federation.clone();
+            async move { federation.reread_followers().await }
         });
         let federation = self.clone();
         self.core.jobs.every(Housekeeping, Schedule::HourlyAt(41), move || {

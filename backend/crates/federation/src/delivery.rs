@@ -76,56 +76,51 @@ pub(crate) struct Outgoing<'a> {
     pub note: Option<(Uuid, i32)>,
 }
 
-/// The inboxes the account's followers' servers take deliveries at, each once.
-pub(crate) async fn follower_inboxes(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
-    Ok(sqlx::query_scalar(
-        "SELECT DISTINCT COALESCE(a.shared_inbox, a.inbox) FROM federation_followers f
-         JOIN federation_remote_actors a ON a.uri = f.actor_uri WHERE f.user_id = $1",
-    )
-    .bind(user_id)
-    .fetch_all(&mut *tx)
-    .await?)
+/// Whom an activity of an account is for.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Audience {
+    /// The account's followers.
+    Followers,
+    /// The followers, and the accounts elsewhere the note named but those in a
+    /// block with its author.
+    Note(Uuid),
+    /// The followers, and everyone the note named: also an account in a block
+    /// hears that a note it was sent is gone.
+    NoteGone(Uuid),
+    /// Everyone who was sent something of the account that still stands: its
+    /// followers and the accounts its published notes named.
+    EveryoneTold,
 }
 
-/// The inboxes a note's activities go to: the followers' and those of the
-/// accounts elsewhere it named, each once. An account in a block with the author hears
-/// nothing new of it, but still that a note it was sent is gone (`all`).
-pub(crate) async fn note_inboxes(
-    tx: &mut PgConnection,
-    author_id: Uuid,
-    note_id: Uuid,
-    all: bool,
-) -> AppResult<Vec<String>> {
-    Ok(sqlx::query_scalar(
-        "SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_followers f
-         JOIN federation_remote_actors a ON a.uri = f.actor_uri WHERE f.user_id = $1
-         UNION
-         SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_note_mentions m
-         JOIN federation_remote_actors a ON a.uri = m.actor_uri
-         WHERE m.note_id = $2 AND ($3 OR (
-             NOT EXISTS (SELECT 1 FROM federation_blocked_actors b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)
-             AND NOT EXISTS (SELECT 1 FROM federation_blocked_by b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)))",
-    )
-    .bind(author_id)
+/// The inboxes an activity of `user_id` goes to, each once: the one place that
+/// picks them. An account that moved is sent nothing (FEP-7628: "Publishers
+/// SHOULD NOT deliver activities to actor's inbox if `movedTo` property is
+/// present"); others on its server still are, at the inbox they share.
+pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audience) -> AppResult<Vec<String>> {
+    let (named, note_id) = match audience {
+        Audience::Followers => ("", None),
+        Audience::Note(note_id) => (
+            "UNION SELECT m.actor_uri FROM federation_note_mentions m WHERE m.note_id = $2
+             AND NOT EXISTS (SELECT 1 FROM federation_blocked_actors b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)
+             AND NOT EXISTS (SELECT 1 FROM federation_blocked_by b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)",
+            Some(note_id),
+        ),
+        Audience::NoteGone(note_id) => {
+            ("UNION SELECT m.actor_uri FROM federation_note_mentions m WHERE m.note_id = $2", Some(note_id))
+        }
+        Audience::EveryoneTold => (
+            "UNION SELECT m.actor_uri FROM federation_notes n JOIN federation_note_mentions m USING (note_id)
+             WHERE n.author_id = $1 AND n.state = 'published'",
+            None,
+        ),
+    };
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "WITH told AS (SELECT actor_uri FROM federation_followers WHERE user_id = $1 {named})
+         SELECT DISTINCT COALESCE(a.shared_inbox, a.inbox)
+         FROM told JOIN federation_remote_actors a ON a.uri = told.actor_uri WHERE NOT a.moved"
+    )))
+    .bind(user_id)
     .bind(note_id)
-    .bind(all)
-    .fetch_all(&mut *tx)
-    .await?)
-}
-
-/// The inboxes of everyone who was sent something of the account that still
-/// stands: its followers' and those of the accounts its notes named.
-pub(crate) async fn inboxes_of_everyone_told(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
-    Ok(sqlx::query_scalar(
-        "SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_followers f
-         JOIN federation_remote_actors a ON a.uri = f.actor_uri WHERE f.user_id = $1
-         UNION
-         SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_notes n
-         JOIN federation_note_mentions m ON m.note_id = n.note_id
-         JOIN federation_remote_actors a ON a.uri = m.actor_uri
-         WHERE n.author_id = $1 AND n.state = 'published'",
-    )
-    .bind(user_id)
     .fetch_all(&mut *tx)
     .await?)
 }

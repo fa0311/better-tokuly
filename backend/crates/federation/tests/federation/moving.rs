@@ -1,6 +1,7 @@
 //! Accounts elsewhere that change, move or go.
 use serde_json::json;
 use tokuly_core::jobs::JobKind;
+use tokuly_testkit::TestUser;
 
 use crate::common::*;
 
@@ -110,4 +111,219 @@ async fn who_follows_or_blocked_an_account_goes_along_when_it_moves() {
 
     let found = ctx.rpc("LookUpRemoteAccount", Some(&ren), json!({ "address": new.actor("bob") })).await.unwrap();
     assert_eq!(found["account"]["blocked"], true, "a block goes along");
+}
+
+/// `name` follows `user`, accepted and told so.
+async fn follower(ctx: &Ctx, user: &TestUser, remote: &Remote, name: &str) {
+    let follow = remote.follow(name, &ctx.actor_url(user).await);
+    assert_eq!(ctx.send(remote.signed(name, "/ap/inbox", &follow)).await.status, 202);
+    assert_eq!(ctx.deliver_all(user).await, ["accept"]);
+}
+
+/// `name` tells the app how its account reads now.
+async fn tell(ctx: &Ctx, remote: &Remote, name: &str) {
+    let update = remote.activity(name, "Update", &remote.document(name));
+    assert_eq!(ctx.send(remote.signed(name, "/ap/inbox", &update)).await.status, 202);
+}
+
+/// A public post of `user`'s; what was sent for it.
+async fn published(ctx: &Ctx, user: &TestUser) -> (uuid::Uuid, Vec<String>) {
+    let note = ctx.post(user, "おしらせ", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, user.id).await.unwrap();
+    (note, ctx.deliver_all(user).await)
+}
+
+/// How many followers elsewhere the owner, other servers and the owner's list say there are.
+async fn followers_shown(ctx: &Ctx, user: &TestUser) -> (u64, u64, usize) {
+    let settings = ctx.rpc("GetFederationSettings", Some(user), json!({})).await.unwrap();
+    let listed = ctx.rpc("ListRemoteFollowers", Some(user), json!({})).await.unwrap();
+    let collection = ctx.get(&format!("{}/followers", ctx.actor_path(user).await)).await.body;
+    let count = |value: &serde_json::Value| {
+        value.as_u64().or_else(|| value.as_str().and_then(|text| text.parse().ok())).unwrap_or(0)
+    };
+    (
+        count(&settings["settings"]["remoteFollowerCount"]),
+        count(&collection["totalItems"]),
+        listed["followers"].as_array().map_or(0, Vec::len),
+    )
+}
+
+#[tokio::test]
+async fn a_follower_that_moved_is_sent_nothing_and_counted_nowhere() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &old, "alice").await;
+    let (note, sent) = published(&ctx, &yui).await;
+    assert_eq!(sent, ["create"]);
+    assert_eq!(followers_shown(&ctx, &yui).await, (1, 1, 1));
+    let received = old.received().len();
+
+    // The new account does not confirm it: the old one is inactive all the same.
+    old.succeed("alice", "movedTo", &new.actor("alice"));
+    tell(&ctx, &old, "alice").await;
+    assert_eq!(followers_shown(&ctx, &yui).await, (0, 0, 0));
+    assert!(published(&ctx, &yui).await.1.is_empty(), "no post");
+    ctx.notes("EditNote", &yui, json!({ "noteId": note, "text": "直した" })).await;
+    ctx.fed.note_edited(note, yui.id, Some(1)).await.unwrap();
+    ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
+    ctx.notes("DeleteNote", &yui, json!({ "noteId": note })).await;
+    ctx.fed.note_deleted(note, yui.id).await.unwrap();
+    assert!(ctx.deliver_all(&yui).await.is_empty(), "no edit, no new key, no deletion");
+    // Nor is it made to follow from where it moved to.
+    assert_eq!(old.received().len(), received);
+    assert!(new.received().is_empty());
+
+    // It came back: it still follows.
+    old.stay("alice");
+    tell(&ctx, &old, "alice").await;
+    assert_eq!(followers_shown(&ctx, &yui).await, (1, 1, 1));
+    assert_eq!(published(&ctx, &yui).await.1, ["create"]);
+
+    // The farewell is a delivery like the others.
+    old.succeed("alice", "movedTo", &new.actor("alice"));
+    tell(&ctx, &old, "alice").await;
+    ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await.unwrap();
+    assert!(ctx.deliver_all(&yui).await.is_empty(), "no farewell");
+}
+
+#[tokio::test]
+async fn who_did_not_move_still_gets_the_post_at_the_shared_inbox() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &old, "alice").await;
+    follower(&ctx, &yui, &old, "carol").await;
+    old.succeed("alice", "movedTo", &new.actor("alice"));
+    tell(&ctx, &old, "alice").await;
+    assert_eq!(published(&ctx, &yui).await.1, ["create"], "once, for carol");
+    assert_eq!(old.received().last().unwrap().path, "/inbox");
+    assert_eq!(followers_shown(&ctx, &yui).await, (1, 1, 1));
+
+    // Locked, the account reaches nobody elsewhere: neither who moved nor who did not.
+    ctx.app
+        .call::<_, serde_json::Value>(
+            "tokuly.social.v1.FollowService/UpdateFollowSettings",
+            Some(&yui),
+            &json!({ "settings": { "locked": true } }),
+        )
+        .await
+        .unwrap();
+    assert!(published(&ctx, &yui).await.1.is_empty());
+}
+
+#[tokio::test]
+async fn an_account_named_in_a_note_is_sent_nothing_once_it_moved() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    old.succeed("dave", "movedTo", &new.actor("dave"));
+    let text = format!("@dave@{} @erin@{} やあ", old.host(), new.host());
+    let note = ctx.post(&yui, &text, "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["create"], "for erin");
+    assert!(old.received().is_empty());
+    assert_eq!(new.last_of("Create")["object"]["type"], "Note");
+}
+
+#[tokio::test]
+async fn a_move_alone_or_a_copy_leaves_the_follower() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &old, "alice").await;
+    let moving = || {
+        let mut moving = old.activity("alice", "Move", &json!(old.actor("alice")));
+        moving["target"] = json!(new.actor("alice"));
+        moving
+    };
+    // Its document says nothing of it, or that it goes on (`copiedTo`).
+    assert_eq!(ctx.send(old.signed("alice", "/ap/inbox", &moving())).await.status, 202);
+    assert_eq!(published(&ctx, &yui).await.1, ["create"]);
+    old.succeed("alice", "copiedTo", &new.actor("alice"));
+    assert_eq!(ctx.send(old.signed("alice", "/ap/inbox", &moving())).await.status, 202);
+    assert_eq!(published(&ctx, &yui).await.1, ["create"]);
+    // An account that names itself went nowhere.
+    old.succeed("alice", "movedTo", &old.actor("alice"));
+    tell(&ctx, &old, "alice").await;
+    assert_eq!(published(&ctx, &yui).await.1, ["create"]);
+
+    // Someone else cannot say it for alice.
+    let mut document = old.document("alice");
+    document["movedTo"] = json!(new.actor("alice"));
+    ctx.send(old.signed("mallory", "/ap/inbox", &old.activity("mallory", "Update", &document))).await;
+    let mut forged = moving();
+    forged["actor"] = json!(old.actor("mallory"));
+    ctx.send(old.signed("mallory", "/ap/inbox", &forged)).await;
+    assert_eq!(published(&ctx, &yui).await.1, ["create"]);
+
+    // The Move has the document read again, without an Update.
+    old.succeed("alice", "movedTo", &new.actor("alice"));
+    assert_eq!(ctx.send(old.signed("alice", "/ap/inbox", &moving())).await.status, 202);
+    assert!(published(&ctx, &yui).await.1.is_empty());
+}
+
+#[tokio::test]
+async fn an_account_that_moved_cannot_follow_until_it_is_back() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &old, "alice").await;
+    old.succeed("alice", "movedTo", &new.actor("alice"));
+    tell(&ctx, &old, "alice").await;
+    let follow = || async { old.follow("alice", &ctx.actor_url(&yui).await) };
+    ctx.send(old.signed("alice", "/ap/inbox", &follow().await)).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["reject"]);
+    // Refused, it does not follow here either: coming back does not bring the old follow.
+    old.stay("alice");
+    tell(&ctx, &old, "alice").await;
+    assert_eq!(ctx.follower_count(&yui).await, 0);
+    // Known as moved here, but its document no longer says so.
+    old.succeed("alice", "movedTo", &new.actor("alice"));
+    tell(&ctx, &old, "alice").await;
+    old.stay("alice");
+    ctx.send(old.signed("alice", "/ap/inbox", &follow().await)).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["accept"]);
+    // The new account follows like anyone.
+    follower(&ctx, &yui, &new, "alice").await;
+    assert_eq!(followers_shown(&ctx, &yui).await, (2, 2, 2));
+}
+
+#[tokio::test]
+async fn a_follower_that_went_quiet_is_read_again() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &old, "alice").await;
+    old.succeed("alice", "movedTo", &new.actor("alice"));
+    ctx.fed.reread_followers().await.unwrap();
+    assert_eq!(published(&ctx, &yui).await.1, ["create"], "read a moment ago");
+    sqlx::query("UPDATE federation_remote_actors SET fetched_at = now() - interval '8 days' WHERE uri = $1")
+        .bind(old.actor("alice"))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.fed.reread_followers().await.unwrap();
+    assert!(published(&ctx, &yui).await.1.is_empty());
+}
+
+#[tokio::test]
+async fn a_new_account_can_say_that_the_old_one_moved_only_if_the_old_one_does() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    ctx.follow_accepted(&yui, &old, "bob").await;
+    let follow_move = JobKind::worker("federation.follow_move");
+    let pull = async || {
+        let mut moving = new.activity("bob", "Move", &json!(old.actor("bob")));
+        moving["target"] = json!(new.actor("bob"));
+        assert_eq!(ctx.send(new.signed("bob", "/ap/inbox", &moving)).await.status, 202);
+        ctx.app.job_waits(follow_move, old.actor("bob")).await
+    };
+    new.alias("bob", &old.actor("bob"));
+    assert!(!pull().await, "anyone can claim to be bob");
+    old.succeed("bob", "movedTo", &new.actor("mallory"));
+    assert!(!pull().await, "bob moved elsewhere");
+    old.succeed("bob", "movedTo", &new.actor("bob"));
+    assert!(pull().await);
 }

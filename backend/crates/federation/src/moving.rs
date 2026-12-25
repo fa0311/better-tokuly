@@ -1,15 +1,24 @@
-//! An account elsewhere that moved to another one (`Move`, as Mastodon and
-//! Misskey send it).
+//! An account elsewhere that moved to another one (FEP-7628: `Move`, as
+//! Mastodon and Misskey send it, and `movedTo`).
 //!
-//! The old account signs it and names the new one; the new one must name
+//! An account whose document has `movedTo` is inactive: it is no follower of
+//! anyone here while it says so ([`crate::delivery::inboxes`], the view
+//! `federation_current_followers`). Its follow is not carried to the new account:
+//! that one never asked for it, and its server would drop what it is sent.
+//! It follows by itself if it wants to.
+//!
+//! The other way, who follows it here goes along. The old account signs the
+//! `Move` and names the new one; the new one must name
 //! the old as itself (`alsoKnownAs`), read from its server at that moment, so
-//! nobody can send their followers to someone who did not ask for them. Then
-//! whoever here follows the old account follows the new one instead (its server is asked
-//! like for every follow), and whoever blocked the old one has blocked the new one.
+//! nobody can send their followers to someone who did not ask for them. Signed by
+//! the new account instead, the old one's document must name the new one, so nobody
+//! can take another's followers. Then whoever here follows the old account follows
+//! the new one instead (its server is asked like for every follow), and whoever blocked the old one has blocked the new one.
 //! That is a job ([`FollowMove`]), one account here at a time.
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use futures::StreamExt as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokuly_core::{
@@ -19,13 +28,23 @@ use tokuly_core::{
 
 use crate::{
     Federation,
-    as2::id_of,
+    as2::{id_of, ids_of},
     inbox::Answer,
     remote::{FetchError, RemoteActor},
 };
 
 /// Moves of one account that are looked at per day, tries of its server included.
 const MOVES_PER_DAY: u32 = 10;
+
+/// Followers whose documents are read again in an hour, and how many at once.
+const REREAD_AT_A_TIME: i64 = 500;
+const REREAD_TOGETHER: usize = 8;
+
+/// Whether the old account's document names `new` as the account it moved to
+/// (`movedTo`) or goes on at (`copiedTo`).
+fn names_successor(document: &Value, new: &str) -> bool {
+    ["movedTo", "copiedTo"].into_iter().any(|property| ids_of(&document[property]).contains(&new))
+}
 
 /// The job that takes the people here along.
 pub(crate) struct FollowMove;
@@ -47,41 +66,102 @@ pub(crate) struct FollowMoveJob {
 }
 
 impl Federation {
-    /// `Move` of `signer` to the account its `target` names.
+    /// `Move` of an account to the one its `target` names, sent by the old
+    /// account (FEP-7628's push mode) or by the new one (pull mode).
     pub(crate) async fn moved(&self, signer: &RemoteActor, activity: &Value) -> AppResult<Answer> {
-        let target = id_of(&activity["target"]).filter(|target| *target != signer.uri);
+        let target = id_of(&activity["target"]);
         let (Some(from), Some(target)) = (id_of(&activity["object"]), target) else {
             return Ok((StatusCode::BAD_REQUEST, "no move"));
         };
-        if from != signer.uri {
+        if from == target {
+            return Ok((StatusCode::BAD_REQUEST, "no move"));
+        }
+        let pulled = target == signer.uri;
+        if from != signer.uri && !pulled {
             return Ok((StatusCode::BAD_REQUEST, "someone else's move"));
         }
-        let concerns_us: bool = sqlx::query_scalar(
+        let (goes_along, follows): (bool, bool) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM federation_following WHERE actor_uri = $1)
-                 OR EXISTS (SELECT 1 FROM federation_blocked_actors WHERE actor_uri = $1)",
+                 OR EXISTS (SELECT 1 FROM federation_blocked_actors WHERE actor_uri = $1),
+                    EXISTS (SELECT 1 FROM federation_followers WHERE actor_uri = $1)",
         )
-        .bind(&signer.uri)
+        .bind(from)
         .fetch_one(&self.core.db)
         .await?;
-        if !concerns_us {
+        if !goes_along && !follows {
             return Ok((StatusCode::ACCEPTED, "ignored"));
         }
         let limit = format!("federation:move:{}", signer.uri);
         self.core.cache.rate_limit(&limit, MOVES_PER_DAY, Duration::from_secs(24 * 3600)).await?;
-        let to = match self.actor_now(target, Some(&signer.host)).await {
-            Ok((to, aliases)) if aliases.contains(&signer.uri) => to,
-            Ok(_) => return Ok((StatusCode::ACCEPTED, "the new account does not name the old one")),
-            // Its server does not answer just now: the sender tries again.
-            Err(FetchError::Failed(_) | FetchError::Limited) => {
-                return Ok((StatusCode::SERVICE_UNAVAILABLE, "try again"));
+        // Its server does not answer just now: the sender tries again.
+        let later = Ok((StatusCode::SERVICE_UNAVAILABLE, "try again"));
+        // The old account's own document says whether it is still active, which is kept
+        // with it: a `Move` alone does not (`copiedTo`: it stays in use).
+        if pulled || follows {
+            match self.actor_now(from, Some(&signer.host)).await {
+                // The new account's word is not enough to take an account's followers.
+                Ok((_, document)) if pulled && !names_successor(&document, target) => {
+                    return Ok((StatusCode::ACCEPTED, "the old account does not name the new one"));
+                }
+                Ok(_) => {}
+                Err(FetchError::Failed(_) | FetchError::Limited) => return later,
+                Err(_) if pulled => return Ok((StatusCode::ACCEPTED, "no such old account")),
+                Err(_) => {}
             }
+        }
+        if !goes_along {
+            return Ok((StatusCode::ACCEPTED, "noted"));
+        }
+        let to = match self.actor_now(target, Some(&signer.host)).await {
+            Ok((to, document)) if ids_of(&document["alsoKnownAs"]).contains(&from) => to,
+            Ok(_) => return Ok((StatusCode::ACCEPTED, "the new account does not name the old one")),
+            Err(FetchError::Failed(_) | FetchError::Limited) => return later,
             Err(_) => return Ok((StatusCode::ACCEPTED, "no such new account")),
         };
         let mut tx = self.core.db.begin().await?;
-        let job = FollowMoveJob { from: signer.uri.clone(), to: to.uri };
+        let job = FollowMoveJob { from: from.to_owned(), to: to.uri };
         jobs::enqueue(&mut tx, FollowMove, &job, EnqueueOptions::default()).await?;
         tx.commit().await?;
         Ok((StatusCode::ACCEPTED, "moved"))
+    }
+
+    /// Reads again the documents of followers elsewhere not read for a week, those
+    /// longest unread first: an account that moved goes quiet, and its server
+    /// need not tell this one. Every hour (`workers`).
+    pub async fn reread_followers(&self) -> AppResult<()> {
+        let due: Vec<String> = sqlx::query_scalar(
+            "UPDATE federation_remote_actors SET reread_at = now() WHERE uri IN (
+                 SELECT a.uri FROM federation_remote_actors a
+                 WHERE GREATEST(a.fetched_at, a.reread_at) < now() - interval '7 days' AND a.suspended_at IS NULL
+                   AND EXISTS (SELECT 1 FROM federation_followers f WHERE f.actor_uri = a.uri)
+                 ORDER BY GREATEST(a.fetched_at, a.reread_at) LIMIT $1)
+             RETURNING uri",
+        )
+        .bind(REREAD_AT_A_TIME)
+        .fetch_all(&self.core.db)
+        .await?;
+        futures::stream::iter(due)
+            .for_each_concurrent(REREAD_TOGETHER, async |uri| {
+                if let Err(error) = self.actor_now(&uri, None).await {
+                    tracing::debug!(%uri, %error, "a follower's account could not be read again");
+                    // Many on one server: the rest of them tomorrow.
+                    if error == FetchError::Limited
+                        && let Err(error) = self.reread_tomorrow(&uri).await
+                    {
+                        tracing::warn!(%error, "a follower's account is read again only in a week");
+                    }
+                }
+            })
+            .await;
+        Ok(())
+    }
+
+    async fn reread_tomorrow(&self, uri: &str) -> AppResult<()> {
+        sqlx::query("UPDATE federation_remote_actors SET reread_at = now() - interval '6 days' WHERE uri = $1")
+            .bind(uri)
+            .execute(&self.core.db)
+            .await?;
+        Ok(())
     }
 
     /// The body of the `federation.follow_move` job: takes everyone here along from

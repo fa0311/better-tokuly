@@ -267,10 +267,11 @@ async fn followers(
         Ok(account) => account,
         Err(response) => return response,
     };
-    let count: Result<i64, _> = sqlx::query_scalar("SELECT count(*) FROM federation_followers WHERE user_id = $1")
-        .bind(account.id)
-        .fetch_one(&federation.core.db)
-        .await;
+    let count: Result<i64, _> =
+        sqlx::query_scalar("SELECT count(*) FROM federation_current_followers WHERE user_id = $1")
+            .bind(account.id)
+            .fetch_one(&federation.core.db)
+            .await;
     match count {
         Ok(count) => activity_json(&documents::counted_collection(federation.urls.followers(account.actor_id), count)),
         Err(e) => failed(e.into()),

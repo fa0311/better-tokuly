@@ -26,7 +26,7 @@ use tokuly_proto::common::SubjectType;
 
 use crate::{
     Federation,
-    delivery::{self, Outgoing},
+    delivery::{self, Audience, Outgoing},
     documents, mentions,
     notes::PublicNote,
 };
@@ -226,7 +226,7 @@ impl Federation {
             }
             _ => ("create", documents::create(&self.urls, actor.actor_id, &note, &mentioned, generation)),
         };
-        let inboxes = delivery::note_inboxes(&mut tx, author_id, note_id, false).await?;
+        let inboxes = delivery::inboxes(&mut tx, author_id, Audience::Note(note_id)).await?;
         let out = Outgoing { user_id: author_id, kind, activity: &activity, note: Some((note_id, generation)) };
         delivery::queue(&mut tx, &out, &inboxes).await?;
         tx.commit().await?;
@@ -275,7 +275,7 @@ impl Federation {
                 .await?;
         if let Some((true, actor_id)) = account {
             let delete = documents::delete(&self.urls, actor_id, note_id, generation);
-            let inboxes = delivery::note_inboxes(&mut tx, author_id, note_id, true).await?;
+            let inboxes = delivery::inboxes(&mut tx, author_id, Audience::NoteGone(note_id)).await?;
             let out = Outgoing { user_id: author_id, kind: "delete", activity: &delete, note: None };
             delivery::queue(&mut tx, &out, &inboxes).await?;
         }

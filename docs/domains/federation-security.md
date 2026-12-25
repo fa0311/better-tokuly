@@ -227,7 +227,8 @@ Ed25519; `Content-Digest` of B.2).
   seen of it when its server answers that the account is not there (404 or 410).
 - An actor changes only by its own signed `Update`, checked like a fetched document. A
   `Move` counts only when the new account, read from its server then, names
-  the old one (`alsoKnownAs`), so nobody is sent followers they did not ask for, and at most a few times a
+  the old one (`alsoKnownAs`), so nobody is sent followers they did not ask for; one the new account
+  sends also needs the old one to name it (`movedTo`, `copiedTo`), so nobody takes another's followers; at most a few times a
   day per account; follows go neither to a limited or suspended server nor past a block.
 - A signed request is taken once: its key and what it signed (inbox, date,
   digest) are remembered for as long as its date can be accepted, and a repeat is

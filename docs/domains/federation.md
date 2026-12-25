@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2612_federation_note_mentions.sql`, API `tokuly.federation.v1`
+`2614_federation_moved_accounts.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -39,12 +39,17 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   it. A video that is only a stream (over a minute) is a link to the note, as is a note
   of nothing but a stamp or a poll. Quotes, stamps, polls and places are not sent.
 - People elsewhere follow it (accepted at once); the owner can remove or block them.
+  One whose account says it moved (`movedTo`, [FEP-7628](https://codeberg.org/fediverse/fep/src/branch/main/fep/7628/fep-7628.md))
+  is inactive: it is sent nothing more, deletions included, is no longer counted or listed, and cannot follow. Its
+  follow is not carried to the new account, which follows by itself if it wants to; it is a follower again if it
+  stops saying so (`federation_current_followers`). Whom an activity goes to is picked in one place
+  (`delivery::inboxes`).
 - It follows accounts elsewhere, found by address: their public posts reach its
   following timeline as read-only text, marked as remote and reportable, their
   pictures and videos through this server, which
   [screens them like uploads](media.md#pictures-and-videos-of-other-servers) first. A changed name, avatar or address
   (`Update` of the account) shows on every post of theirs. An account that moves (`Move`, confirmed by
-  the new one's `alsoKnownAs`) takes along who follows it here, as new
+  the new one's `alsoKnownAs`, and by the old one's `movedTo` or `copiedTo` when the new one sends it) takes along who follows it here, as new
   follows its server is asked for, and who blocked it; the old one's posts leave the
   timeline with the follow. A deleted account goes with its posts, also when its
   server no longer shows its key. Accounts elsewhere can be reported;
@@ -166,6 +171,8 @@ hidden.
 - Job `federation.announce_profile` (`{ user_id }`), one an account — sends the actor to
   its followers' servers if it changed.
 - Timer `federation.measure`, every minute — how many deliveries wait.
+- Timer `federation.reread_followers`, hourly — reads again the accounts of followers elsewhere not read for a
+  week, 500 at most, those longest unread first: one that moved goes quiet.
 - Timer `federation.housekeeping`, hourly — drops settled deliveries, turned-off accounts (their keys) a day
   after nothing is left to deliver, and remote actors that nobody here follows,
   is followed by or names in a published note.

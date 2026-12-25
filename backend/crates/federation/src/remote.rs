@@ -58,8 +58,6 @@ const ACTOR_FRESH_FOR: chrono::Duration = chrono::Duration::days(1);
 /// Longest username and display name kept from another server.
 const MAX_USERNAME_CHARS: usize = 64;
 const MAX_DISPLAY_NAME_CHARS: usize = 100;
-/// Aliases of an account that are read.
-const MAX_ALIASES: usize = 50;
 const MAX_URL_BYTES: usize = 2048;
 
 /// Why another server's document could not be had.
@@ -116,6 +114,8 @@ pub struct RemoteActor {
     pub fields: sqlx::types::Json<Vec<ProfileField>>,
     /// The custom emoji its name, profile text and fields use.
     pub emojis: sqlx::types::Json<Vec<RemoteEmoji>>,
+    /// It says it moved to another account (`movedTo`, FEP-7628): inactive, it is sent nothing.
+    pub moved: bool,
     pub fetched_at: Time,
 }
 
@@ -128,7 +128,7 @@ pub struct ProfileField {
 }
 
 pub(crate) const ACTOR_COLUMNS: &str = "id, uri, host, inbox, shared_inbox, key_id, public_key_pem, username, display_name, \
-     profile_url, summary, bot, avatar_url, header_url, fields, emojis, fetched_at";
+     profile_url, summary, bot, avatar_url, header_url, fields, emojis, moved, fetched_at";
 
 /// [`ACTOR_COLUMNS`] of the table aliased `alias`.
 pub(crate) fn prefixed_actor_columns(alias: &str) -> String {
@@ -493,21 +493,14 @@ impl Federation {
     }
 
     /// The account whose actor is `uri`, as its server says now, and the
-    /// accounts it says it also is (`alsoKnownAs`).
+    /// document that says so.
     pub(crate) async fn actor_now(
         &self,
         uri: &str,
         requester: Option<&str>,
-    ) -> Result<(RemoteActor, Vec<String>), FetchError> {
+    ) -> Result<(RemoteActor, Value), FetchError> {
         let url = self.usable_actor_url(uri).await?;
-        let (actor, document) = self.fetch_actor(&url, requester).await?;
-        let aliases = as2::values(&document["alsoKnownAs"])
-            .into_iter()
-            .filter_map(|alias| alias.as_str())
-            .take(MAX_ALIASES)
-            .map(str::to_owned)
-            .collect();
-        Ok((actor, aliases))
+        self.fetch_actor(&url, requester).await
     }
 
     async fn usable_actor_url(&self, uri: &str) -> Result<url::Url, FetchError> {
@@ -642,6 +635,7 @@ impl Federation {
             .take(MAX_FIELDS)
             .collect();
         let emojis = emojis_of(&actor["tag"], checked);
+        let moved = as2::ids_of(&actor["movedTo"]).into_iter().any(|to| !to.is_empty() && to != uri);
         Ok(RemoteActor {
             id: Uuid::nil(),
             uri,
@@ -660,6 +654,7 @@ impl Federation {
             header_url,
             fields: sqlx::types::Json(fields),
             emojis: sqlx::types::Json(emojis),
+            moved,
             fetched_at: chrono::Utc::now(),
         })
     }
@@ -672,11 +667,11 @@ impl Federation {
         let mut before = pictures_of(&mut tx, std::slice::from_ref(&actor.uri)).await?;
         let id = sqlx::query_scalar(
             "INSERT INTO federation_remote_actors (uri, host, inbox, shared_inbox, key_id, public_key_pem, username, display_name,
-                                                   profile_url, summary, bot, fetched_at, avatar_url, header_url, fields, emojis)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+                                                   profile_url, summary, bot, fetched_at, avatar_url, header_url, fields, emojis, moved)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
              ON CONFLICT (uri) DO UPDATE SET host = $2, inbox = $3, shared_inbox = $4, key_id = $5, public_key_pem = $6,
                  username = $7, display_name = $8, profile_url = $9, summary = $10, bot = $11, fetched_at = $12,
-                 avatar_url = $13, header_url = $14, fields = $15, emojis = $16
+                 avatar_url = $13, header_url = $14, fields = $15, emojis = $16, moved = $17
              RETURNING id",
         )
         .bind(&actor.uri)
@@ -695,6 +690,7 @@ impl Federation {
         .bind(&actor.header_url)
         .bind(&actor.fields)
         .bind(&actor.emojis)
+        .bind(actor.moved)
         .fetch_one(&mut *tx)
         .await?;
         before.retain(|(_, url)| *url != actor.avatar_url && *url != actor.header_url);

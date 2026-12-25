@@ -441,6 +441,8 @@ struct RemoteState {
     gone: Mutex<Vec<String>>,
     /// The accounts others say they also are (`alsoKnownAs`).
     aliases: Mutex<HashMap<String, String>>,
+    /// The property (`movedTo`, `copiedTo`) and the account others say they are now.
+    successors: Mutex<HashMap<String, (&'static str, String)>>,
     received: Mutex<Vec<Received>>,
 }
 
@@ -478,6 +480,7 @@ impl Remote {
             names: Mutex::default(),
             gone: Mutex::default(),
             aliases: Mutex::default(),
+            successors: Mutex::default(),
             received: Mutex::default(),
         });
         let router = Router::new()
@@ -530,6 +533,16 @@ impl Remote {
     /// From now on `name` says it is the account `actor` too.
     pub fn alias(&self, name: &str, actor: &str) {
         self.state.aliases.lock().unwrap().insert(name.to_owned(), actor.to_owned());
+    }
+
+    /// From now on the document of `name` has `property` (`movedTo`, `copiedTo`) naming `actor`.
+    pub fn succeed(&self, name: &str, property: &'static str, actor: &str) {
+        self.state.successors.lock().unwrap().insert(name.to_owned(), (property, actor.to_owned()));
+    }
+
+    /// From now on `name` has not moved.
+    pub fn stay(&self, name: &str) {
+        self.state.successors.lock().unwrap().remove(name);
     }
 
     /// The actor's document as it is served now.
@@ -653,7 +666,7 @@ fn actor_document(remote: &Remote, name: &str, key: &SigningKey) -> Value {
         .cloned()
         .unwrap_or_else(|| (json!(name), json!(format!("{name} (remote)"))));
     let alias = remote.state.aliases.lock().unwrap().get(name).cloned();
-    json!({
+    let mut document = json!({
         "@context": ["https://www.w3.org/ns/activitystreams", "https://w3id.org/security/v1"],
         "alsoKnownAs": alias.into_iter().collect::<Vec<_>>(),
         "id": actor,
@@ -676,7 +689,11 @@ fn actor_document(remote: &Remote, name: &str, key: &SigningKey) -> Value {
             { "type": "Emoji", "name": ":bad name:", "icon": { "type": "Image", "url": format!("{}/emoji/bad.png", remote.state.base) } },
         ],
         "publicKey": { "id": remote.key_id(name), "owner": actor, "publicKeyPem": key.public_key_pem().unwrap() },
-    })
+    });
+    if let Some((property, actor)) = remote.state.successors.lock().unwrap().get(name) {
+        document[*property] = json!(actor);
+    }
+    document
 }
 
 #[derive(serde::Deserialize)]
