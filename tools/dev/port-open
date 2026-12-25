@@ -1,0 +1,11 @@
+#!/usr/bin/perl
+# port-open <port>: exit 0 when something on this machine accepts connections there, 1 when nothing
+# does, within a second. Connects only, sends nothing. Not bash's /dev/tcp: where the system drops a
+# connection to a closed port instead of refusing it (WSL2 with mirrored networking), that waits two
+# minutes, and macOS has no `timeout` to cut it short. Perl comes with both systems.
+use strict;
+use warnings;
+use IO::Socket::INET;
+my $port = shift // '';
+$port =~ /^\d+$/ or do { warn "usage: port-open <port>\n"; exit 2 };
+exit(IO::Socket::INET->new(PeerAddr => '127.0.0.1', PeerPort => $port, Timeout => 1) ? 0 : 1);

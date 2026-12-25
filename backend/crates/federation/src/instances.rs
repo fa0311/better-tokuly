@@ -251,14 +251,14 @@ impl Federation {
         let query = searched_host(query);
         let mut rows: Vec<InstanceRow> = sqlx::query_as(
             "SELECT i.host, i.policy, i.reason, i.first_seen_at, i.last_seen_at, i.policy_changed_at,
-                    (SELECT count(*) FROM federation_remote_actors a WHERE a.host = i.host) AS accounts,
-                    (SELECT count(*) FROM federation_current_followers f JOIN federation_remote_actors a ON a.uri = f.actor_uri
-                     WHERE a.host = i.host) AS followers,
-                    (SELECT count(*) FROM federation_following f JOIN federation_remote_actors a ON a.uri = f.actor_uri
-                     WHERE a.host = i.host) AS following,
-                    (SELECT count(*) FROM federation_interactions x JOIN federation_remote_actors a ON a.uri = x.actor_uri
-                     WHERE a.host = i.host) AS interactions
+                    n.accounts, n.followers, n.following, n.interactions
              FROM federation_instances i
+             CROSS JOIN LATERAL (
+                 SELECT COALESCE(sum(accounts), 0)::bigint AS accounts, COALESCE(sum(followers), 0)::bigint AS followers,
+                        COALESCE(sum(following), 0)::bigint AS following,
+                        COALESCE(sum(interactions), 0)::bigint AS interactions
+                 FROM federation_instance_counts c WHERE c.host = i.host
+             ) n
              WHERE ($1::text IS NULL OR i.policy = $1)
                AND ($2 = '' OR i.host LIKE $2 || '%')
                AND ($3::timestamptz IS NULL OR (i.last_seen_at, i.host) < ($3, $4))
@@ -290,6 +290,24 @@ impl Federation {
             })
             .collect();
         Ok((instances, info))
+    }
+
+    /// Makes one row of the many that changes added for a server
+    /// (`federation_instance_counts`): its numbers stay the same, for a
+    /// reader in the middle of it as well.
+    pub async fn fold_counts(&self) -> AppResult<()> {
+        sqlx::query(
+            "WITH taken AS (
+                 DELETE FROM federation_instance_counts
+                 WHERE host IN (SELECT host FROM federation_instance_counts GROUP BY host HAVING count(*) > 1)
+                 RETURNING host, accounts, followers, following, interactions
+             )
+             INSERT INTO federation_instance_counts (host, accounts, followers, following, interactions)
+             SELECT host, sum(accounts), sum(followers), sum(following), sum(interactions) FROM taken GROUP BY host",
+        )
+        .execute(&self.core.db)
+        .await?;
+        Ok(())
     }
 
     /// `SetInstancePolicy`: a moderator's decision about a server, kept with

@@ -234,6 +234,21 @@ pub async fn start_with(cfg: FederationConfig) -> Ctx {
     Ctx { app, fed, notify, routes, reader: Mutex::default() }
 }
 
+/// A transaction that has `tables` to itself, for a test that takes their triggers away; roll it back. It gets all of
+/// them at once or asks again: holding one while it waits for another would stop the other tests of this database.
+pub async fn alone_with(db: &sqlx::PgPool, tables: &str) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    loop {
+        let mut tx = db.begin().await.unwrap();
+        let lock = format!("LOCK TABLE {tables} IN ACCESS EXCLUSIVE MODE NOWAIT");
+        match sqlx::query(sqlx::AssertSqlSafe(lock)).execute(&mut *tx).await {
+            Ok(_) => return tx,
+            Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("55P03") => tx.rollback().await.unwrap(),
+            Err(e) => panic!("{e}"),
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
 /// An HTTP answer of the federation endpoints.
 pub struct Answer {
     pub status: StatusCode,

@@ -97,7 +97,11 @@ async fn the_migration_counts_what_is_there() {
     let ctx = start().await;
     let yui = ctx.app.user("yui").await.id;
     // Rolled back: the database is other tests' too.
-    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    let mut tx = alone_with(
+        &ctx.app.core.db,
+        "federation_remote_actors, federation_followers, federation_following, federation_follow_counts",
+    )
+    .await;
     sqlx::raw_sql(
         "DROP TRIGGER federation_followers_moved ON federation_followers;
          DROP TRIGGER federation_followers_added ON federation_followers;

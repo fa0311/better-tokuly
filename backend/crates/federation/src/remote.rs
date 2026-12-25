@@ -774,7 +774,7 @@ impl Federation {
                                                    moved_to, also_known_as, suspended_there_at)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
                      CASE WHEN $17 THEN now() END, $18, $19, CASE WHEN $20 THEN now() END)
-             ON CONFLICT (uri) DO UPDATE SET host = $2, inbox = $3, shared_inbox = $4, key_id = $5, public_key_pem = $6,
+             ON CONFLICT (uri) DO UPDATE SET inbox = $3, shared_inbox = $4, key_id = $5, public_key_pem = $6,
                  username = $7, display_name = $8, profile_url = $9, summary = $10, bot = $11, fetched_at = $12,
                  avatar_url = $13, header_url = $14, fields = $15, emojis = $16,
                  moved_at = CASE WHEN $17 THEN COALESCE(federation_remote_actors.moved_at, now()) END,
