@@ -16,6 +16,7 @@ import { UserRow } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
+import { LinkCard } from "#/features/engagement/link-card";
 import { friendClient } from "#/features/friends/data";
 import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
@@ -35,7 +36,8 @@ const MAX_AUDIENCE = 150;
 interface Item {
   /** Which one it is while the list is reordered. */
   key: string;
-  media: LocalMedia;
+  /** A photo or video, or the address of a thing. */
+  content: { media: LocalMedia } | { thingUrl: string };
   caption: string;
 }
 
@@ -43,16 +45,18 @@ let itemsMade = 0;
 
 /**
  * Leaving a story (記憶): up to ten photos and videos from the library or
- * the camera, a title and a word for each, shown to every friend or only to
+ * the camera, and the thing that was shared here (`/stories/new?thing=`), a title and a word for each, shown to every friend or only to
  * the close friends picked for it. It goes up in the background: the tray
  * shows how it is doing.
  */
-export function StoryComposerScreen() {
+export function StoryComposerScreen({ thing }: { thing?: string }) {
   const { t } = useTranslation("stories");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const limit = useRecordingLimit(media.AssetPurpose.STORY);
-  const [items, setItems] = useState<Item[]>([]);
+  const [items, setItems] = useState<Item[]>(() =>
+    thing ? [{ key: `item-${++itemsMade}`, content: { thingUrl: thing }, caption: "" }] : [],
+  );
   // What the share chooser handed to a new story: its pictures and videos, as if picked.
   useEffect(() => {
     const handed = useHanded.getState().take("story");
@@ -65,7 +69,7 @@ export function StoryComposerScreen() {
             : [],
         )
         .slice(0, MAX_ITEMS)
-        .map((media) => ({ key: `item-${++itemsMade}`, media, caption: "" })),
+        .map((media) => ({ key: `item-${++itemsMade}`, content: { media }, caption: "" })),
     );
   }, []);
   const [title, setTitle] = useState("");
@@ -86,7 +90,11 @@ export function StoryComposerScreen() {
       setItems((held) =>
         [
           ...held,
-          ...added.map((media) => ({ key: `item-${++itemsMade}`, media, caption: "" })),
+          ...added.map((media) => ({
+            key: `item-${++itemsMade}`,
+            content: { media },
+            caption: "",
+          })),
         ].slice(0, MAX_ITEMS),
       ),
   });
@@ -99,14 +107,17 @@ export function StoryComposerScreen() {
           kind: "story",
           story: {
             title: title.trim(),
-            captions: items.map((item) => item.caption.trim()),
+            items: items.map(({ content, caption }) => ({
+              caption: caption.trim(),
+              ...("thingUrl" in content && content),
+            })),
             audience,
             audienceUserIds: picked,
             adultsOnly,
             onMap: map.onMap,
           },
         },
-        items.map((item) => item.media),
+        items.flatMap(({ content }) => ("media" in content ? [content.media] : [])),
       );
       router.back();
     } catch (error) {
@@ -157,39 +168,29 @@ export function StoryComposerScreen() {
           {(item, index) => (
             <View className="flex-row items-center gap-2 rounded-card bg-surface py-2 pr-2">
               <SortableGrip label={t("create.move")} />
-              {item.media.kind === "image" ? (
-                <Image
-                  source={item.media.uri}
-                  style={{ width: 64, height: 96, borderRadius: 12 }}
-                  contentFit="cover"
+              {"media" in item.content && <Picked media={item.content.media} />}
+              <View className="min-w-0 flex-1 gap-1">
+                {"thingUrl" in item.content && (
+                  // What it is, not a way out of the form.
+                  <View testID="story-composer-thing" pointerEvents="none">
+                    <LinkCard url={item.content.thingUrl} />
+                  </View>
+                )}
+                <TextInput
+                  testID={`story-caption-${index}`}
+                  value={item.caption}
+                  maxLength={MAX_CAPTION}
+                  onChangeText={(caption) =>
+                    setItems((held) =>
+                      held.map((other) => (other.key === item.key ? { ...other, caption } : other)),
+                    )
+                  }
+                  placeholder={t("create.caption")}
+                  placeholderTextColor={colors["ink-faint"]}
+                  className="text-base text-ink"
+                  multiline
                 />
-              ) : (
-                <View
-                  className="items-center justify-center rounded-xl bg-surface-3"
-                  style={{ width: 64, height: 96 }}
-                >
-                  <Text className="text-2xl">🎬</Text>
-                  {item.media.duration ? (
-                    <Text className="text-xs font-bold text-ink-soft">
-                      {clock(item.media.duration)}
-                    </Text>
-                  ) : null}
-                </View>
-              )}
-              <TextInput
-                testID={`story-caption-${index}`}
-                value={item.caption}
-                maxLength={MAX_CAPTION}
-                onChangeText={(caption) =>
-                  setItems((held) =>
-                    held.map((other) => (other.key === item.key ? { ...other, caption } : other)),
-                  )
-                }
-                placeholder={t("create.caption")}
-                placeholderTextColor={colors["ink-faint"]}
-                className="flex-1 text-base text-ink"
-                multiline
-              />
+              </View>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={tm("stories.remove")}
@@ -246,6 +247,11 @@ export function StoryComposerScreen() {
               </Pressable>
             ))}
           </View>
+          {items.some(({ content }) => "thingUrl" in content) && (
+            <Text testID="story-thing-audience" className="px-1 text-xs text-ink-soft">
+              {t("create.thingAudience")}
+            </Text>
+          )}
           {closeOnly && (
             <View className="overflow-hidden rounded-card bg-surface">
               {(friends.data?.friends ?? []).map((friend) => {
@@ -293,5 +299,28 @@ export function StoryComposerScreen() {
       </KeyboardAwareScrollView>
       {adder.node}
     </SafeAreaView>
+  );
+}
+
+/** A picked photo as it is; of a video, how long it is. */
+function Picked({ media }: { media: LocalMedia }) {
+  if (media.kind === "image")
+    return (
+      <Image
+        source={media.uri}
+        style={{ width: 64, height: 96, borderRadius: 12 }}
+        contentFit="cover"
+      />
+    );
+  return (
+    <View
+      className="items-center justify-center rounded-xl bg-surface-3"
+      style={{ width: 64, height: 96 }}
+    >
+      <Text className="text-2xl">🎬</Text>
+      {media.duration ? (
+        <Text className="text-xs font-bold text-ink-soft">{clock(media.duration)}</Text>
+      ) : null}
+    </View>
   );
 }

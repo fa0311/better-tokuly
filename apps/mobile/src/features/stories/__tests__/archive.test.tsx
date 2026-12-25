@@ -26,7 +26,11 @@ const story = (id: string, fields: MessageInitShape<typeof notes.StorySchema> = 
     expired: true,
     viewCount: 3,
     createdAt: fromDate(new Date(today.getFullYear(), today.getMonth(), 1, 12)),
-    items: [{ media: { image: { url: `https://media/${id}.webp` } } }],
+    items: [
+      {
+        content: { case: "media" as const, value: { image: { url: `https://media/${id}.webp` } } },
+      },
+    ],
     ...fields,
   });
 

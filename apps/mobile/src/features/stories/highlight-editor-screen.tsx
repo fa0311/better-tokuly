@@ -9,7 +9,6 @@ import {
 } from "@tokuly/core/notes/rules";
 import { storyCover } from "@tokuly/core/stories";
 import { formatterLocale } from "@tokuly/i18n/language";
-import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,8 +23,8 @@ import { Reveal } from "#/components/reveal";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { asAccount } from "#/features/session/as-account";
-import { mediaUrl } from "#/lib/config";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { StoryCover } from "./cover";
 import { refreshHighlights, useArchivedStories, useHighlight } from "./data";
 import { HIGHLIGHT_MAX_STORIES } from "./highlights";
 
@@ -145,7 +144,6 @@ export function HighlightEditorScreen({
                 <View className="flex-row gap-2 pb-2">
                   {row.map((story) => {
                     const order = selected.indexOf(story.id);
-                    const cover = mediaUrl(storyCover(story)?.url);
                     const day = new Intl.DateTimeFormat(
                       formatterLocale(i18n.language, Intl.DateTimeFormat),
                       { month: "short", day: "numeric" },
@@ -164,13 +162,11 @@ export function HighlightEditorScreen({
                           borderColor: order >= 0 ? colors.ink : colors.line,
                         }}
                       >
-                        {cover ? (
-                          <Image
-                            source={cover}
-                            contentFit="cover"
-                            style={{ width: "100%", height: "100%", opacity: order >= 0 ? 1 : 0.7 }}
-                          />
-                        ) : null}
+                        <StoryCover
+                          image={storyCover(story)}
+                          width={160}
+                          opacity={order >= 0 ? 1 : 0.7}
+                        />
                         <View
                           className={`absolute top-1.5 right-1.5 size-6 items-center justify-center rounded-full border-2 ${order >= 0 ? "bg-lime" : "bg-surface/80"}`}
                           style={{ borderColor: colors.ink }}

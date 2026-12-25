@@ -60,6 +60,18 @@ impl LinkNames {
         *self.namer.write() = Some(namer);
     }
 
+    /// What each of `urls` names for `viewer`, in order: for a domain that
+    /// takes the address of a thing as its input. In a build without the
+    /// engagement domain nothing is the page of a thing.
+    pub async fn of(&self, viewer: Option<Uuid>, urls: Vec<String>) -> AppResult<Vec<Option<LinkName>>> {
+        // The guard must not live across the await.
+        let namer = self.namer.read().clone();
+        match namer {
+            Some(namer) if !urls.is_empty() => namer.names(viewer, urls).await,
+            _ => Ok(vec![None; urls.len()]),
+        }
+    }
+
     /// The names of the own links in `texts` as `viewer` may see them. Most
     /// texts have none and cost a string search. Never fails: a line whose
     /// links could not be read keeps their addresses, and is sent. At most

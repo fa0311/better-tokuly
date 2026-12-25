@@ -46,6 +46,8 @@ export default {
     title: "記憶をのこす",
     lead: "ともだちに24時間見せたあと、あなたのアーカイブに残るよ！",
     pick: "写真や動画をえらぶ",
+    removeThing: "カードをはずす",
+    thingAudience: "カードの中身が見えるのは、それを見られる人だけだよ",
     pickHint: "{{count}}つまで。ここにドロップしてもOK!",
     addMore: "もっと追加 (あと{{count}}つ)",
     move: "ならびかえ",
@@ -117,7 +119,7 @@ export default {
     toNotes: "ノートへ",
   },
   errors: {
-    TOO_MANY_ITEMS: "写真や動画は10こまでだよ",
+    TOO_MANY_ITEMS: "ひとつの記憶に入れられるのは10こまでだよ",
     TITLE_TOO_LONG: "タイトルは140文字までだよ",
     CAPTION_TOO_LONG: "ひとことは200文字までだよ",
   },

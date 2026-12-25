@@ -4,6 +4,7 @@ mod audiences;
 mod common;
 mod concurrency;
 mod discovery;
+mod failing_account;
 mod feeds;
 mod owner_locks;
 mod pipeline;

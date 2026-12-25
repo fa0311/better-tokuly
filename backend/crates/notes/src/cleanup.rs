@@ -12,7 +12,7 @@ use tokuly_proto::{common::SubjectType, media::Attachment, notes::StoryItem};
 use crate::{
     Notes, authors,
     events::{ContentRemoved, RemovalReason},
-    model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, to_json},
+    model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, item_media, to_json},
     posting::search_doc,
     visibility,
 };
@@ -295,7 +295,7 @@ impl Notes {
             let remaining: Vec<StoryItem> = story
                 .items()
                 .into_iter()
-                .filter(|item| item.media.as_option().is_none_or(|media| media.asset_id != asset))
+                .filter(|item| item_media(item).is_none_or(|media| media.asset_id != asset))
                 .collect();
             let mut tx = db.begin().await?;
             if remaining.is_empty() {

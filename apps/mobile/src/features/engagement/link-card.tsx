@@ -87,6 +87,8 @@ export interface LinkCardProps {
   title?: string;
   /** Opens the page (default: the app's screen for it, else the web one). */
   onOpen?(url: string): void;
+  /** Called as the card takes the person to another screen: what stands over the page (a story) closes. */
+  onLeave?(): void;
   /** Where the text around it has a menu under a long press (a message): the card has it too. */
   onLongPress?(): void;
   /** In a conversation: a plan's and an event's card has what can be done with it under it. */
@@ -142,7 +144,13 @@ export function LinkCard({ actions, ...props }: LinkCardProps) {
   );
 }
 
-function NamedCard({ url, title: called, onOpen, onLongPress }: Omit<LinkCardProps, "actions">) {
+function NamedCard({
+  url,
+  title: called,
+  onOpen,
+  onLeave,
+  onLongPress,
+}: Omit<LinkCardProps, "actions">) {
   const { t } = useTranslation("engagement");
   const { colors } = useTheme();
   const height = useCardHeight();
@@ -150,7 +158,11 @@ function NamedCard({ url, title: called, onOpen, onLongPress }: Omit<LinkCardPro
   useLinkCardLive(url, card);
   const [failed, setFailed] = useState<string>();
   if (!card) return null;
-  const open = () => (onOpen ? onOpen(url) : openPath(ownLinkPath(url)));
+  const open = () => {
+    onLeave?.();
+    if (onOpen) onOpen(url);
+    else openPath(ownLinkPath(url));
+  };
   if (card.status === "plain")
     return (
       <OwnPageCard
@@ -259,13 +271,13 @@ function NamedCard({ url, title: called, onOpen, onLongPress }: Omit<LinkCardPro
         </View>
         <ChevronRight size={20} color={colors["ink-faint"]} />
       </Pressable>
-      <OnMapButton subject={card.subject} />
+      <OnMapButton subject={card.subject} onLeave={onLeave} />
     </View>
   );
 }
 
 /** A post on the map opens there too: under the arrow, where the card has nothing else. */
-function OnMapButton({ subject }: { subject: Subject }) {
+function OnMapButton({ subject, onLeave }: { subject: Subject; onLeave?(): void }) {
   const [entry] = useShowOnMap(subject);
   if (!entry) return null;
   return (
@@ -273,7 +285,10 @@ function OnMapButton({ subject }: { subject: Subject }) {
       testID="link-card-on-map"
       accessibilityRole="button"
       accessibilityLabel={entry.label}
-      onPress={entry.onPress}
+      onPress={() => {
+        onLeave?.();
+        entry.onPress();
+      }}
       className="absolute right-0 bottom-0 size-11 items-center justify-center active:opacity-70"
     >
       {entry.icon}

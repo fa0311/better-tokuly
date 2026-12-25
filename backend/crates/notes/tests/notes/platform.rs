@@ -398,12 +398,14 @@ async fn a_forcibly_deleted_upload_is_taken_out_of_what_shows_it() {
     assert!(captioned.attachments.is_empty() && captioned.text == "with words");
     assert_eq!(ctx.search_changes("note", id(&captioned.id)).await.len(), 2, "the search document is refreshed");
 
-    let story = ctx.story_with(&alice, "two photos", 2, |_| {}).await;
+    ctx.app.core.link_names.register(std::sync::Arc::new(tokuly_testkit::OneNote { reader: alice.id }));
+    let address = "https://tokuly.example/notes/1";
+    let story = ctx.story_with(&alice, "two photos and a card", 2, |r| r.items.push(thing(address, "the card"))).await;
     let single = ctx.post_story(&alice, "one photo").await;
-    ctx.notes.handle_event(asset_deleted(&story.items[0].media.asset_id)).await.unwrap();
+    ctx.notes.handle_event(asset_deleted(&media(&story.items[0]).asset_id)).await.unwrap();
     let story = ctx.get_story(&alice, &story.id).await.unwrap();
-    assert_eq!(story.items.iter().map(|item| item.caption.as_str()).collect::<Vec<_>>(), vec!["photo 2"]);
-    ctx.notes.handle_event(asset_deleted(&single.items[0].media.asset_id)).await.unwrap();
+    assert_eq!(story.items.iter().map(|item| item.caption.as_str()).collect::<Vec<_>>(), vec!["photo 2", "the card"]);
+    ctx.notes.handle_event(asset_deleted(&media(&single.items[0]).asset_id)).await.unwrap();
     assert_eq!(ctx.get_story(&alice, &single.id).await.unwrap_err().reason, "STORY_NOT_FOUND");
     // An upload nothing here shows is none of this domain's business.
     ctx.notes.handle_event(asset_deleted(&Uuid::now_v7().to_string())).await.unwrap();

@@ -238,8 +238,17 @@ export const WEB_SCREENS: Record<string, Entry> = {
 
   ...area("stories", {
     "_app/stories.$storyId.tsx": member({
-      params: (w) => ({ storyId: w.stories.friend }),
-      ready: '[data-testid="story-stage"] img',
+      variants: ["", "thing", "gone", "loading"],
+      params: (w, variant) => ({
+        storyId: variant === "gone" ? w.stories.gone : variant ? w.stories.thing : w.stories.friend,
+      }),
+      ready: '[data-testid="story-stage"] img, [data-testid="story-thing"]',
+      act: async (page, variant) => {
+        if (variant === "loading") {
+          await page.route("**/*EngagementService/ResolveLinks", () => {});
+          await page.reload();
+        } else if (variant) await page.getByTestId("link-card").waitFor({ timeout: 15_000 });
+      },
     }),
     "_app/stories.archive.tsx": owner(),
   }),

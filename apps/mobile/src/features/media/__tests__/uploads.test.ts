@@ -1,12 +1,21 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { common, create, media, notes } from "@tokuly/api";
+import * as v from "valibot";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { forgetFiles, keepFile, putFile, slicePart, writeQueue } from "#/platform/transfer";
+import {
+  forgetFiles,
+  keepFile,
+  putFile,
+  readQueue,
+  slicePart,
+  writeQueue,
+} from "#/platform/transfer";
 import {
   type Post,
   pauseRunning,
   resumeInterrupted,
+  resumePosts,
   runPost,
   submitPost,
   usePosts,
@@ -80,6 +89,60 @@ beforeEach(() => {
   usePosts.setState({ posts: [] });
 });
 
+describe("a story with a shared thing", () => {
+  const url = "https://tokuly.test/notes/1";
+  const created = () => {
+    const createStory = jest.fn(async (_request: object, _options?: object) => ({
+      story: { id: "s" },
+    }));
+    signIn("A", {
+      ...account("a").object,
+      service: () => ({ createStory }),
+    } as never);
+    return createStory;
+  };
+
+  it("needs no file, and is sent in its place among them", async () => {
+    const createStory = created();
+    const id = await submitPost(
+      {
+        kind: "story",
+        story: {
+          title: "",
+          items: [{ thingUrl: url, caption: "みて！" }],
+          audience: notes.StoryAudience.FRIENDS,
+          audienceUserIds: [],
+        },
+      },
+      [],
+    );
+    await runPost(id);
+    expect(createStory.mock.calls[0]?.[0]).toMatchObject({
+      items: [{ content: { case: "thingUrl", value: url }, caption: "みて！" }],
+    });
+  });
+
+  it("reads a story the queue kept from before stories held things", async () => {
+    const createStory = created();
+    jest.mocked(readQueue).mockImplementationOnce(async (schema) => [
+      v.parse(schema as never, {
+        id: "old",
+        sessionId: "A",
+        kind: "story",
+        story: { title: "", captions: ["うみ"], audience: 1, audienceUserIds: [] },
+        media: [{ kind: "image", upload: {}, assetId: "asset-1" }],
+        status: "interrupted",
+        createdAt: Date.now(),
+      }),
+    ]);
+    await resumePosts(new Set(["A"]));
+    await runPost("old");
+    expect(createStory.mock.calls[0]?.[0]).toMatchObject({
+      items: [{ content: { case: "assetId", value: "asset-1" }, caption: "うみ" }],
+    });
+  });
+});
+
 describe("uploads", () => {
   it("resumes interrupted posts only when the network comes back", async () => {
     const a = account("a");
@@ -90,7 +153,7 @@ describe("uploads", () => {
       kind: "story",
       story: {
         title: "",
-        captions: [""],
+        items: [{ caption: "" }],
         audience: notes.StoryAudience.FRIENDS,
         audienceUserIds: [],
       },
@@ -318,7 +381,7 @@ describe("uploads", () => {
         kind: "story",
         story: {
           title: "",
-          captions: [""],
+          items: [{ caption: "" }],
           audience: notes.StoryAudience.FRIENDS,
           audienceUserIds: [],
         },
@@ -364,7 +427,7 @@ describe("uploads", () => {
         kind: "story",
         story: {
           title: "",
-          captions: [""],
+          items: [{ caption: "" }],
           audience: notes.StoryAudience.FRIENDS,
           audienceUserIds: [],
         },
@@ -402,7 +465,7 @@ describe("uploads", () => {
         kind: "story",
         story: {
           title: "",
-          captions: [""],
+          items: [{ caption: "" }],
           audience: notes.StoryAudience.FRIENDS,
           audienceUserIds: [],
         },
@@ -448,7 +511,7 @@ describe("uploads", () => {
         kind: "story",
         story: {
           title: "",
-          captions: ["", ""],
+          items: [{ caption: "" }, { caption: "" }],
           audience: notes.StoryAudience.FRIENDS,
           audienceUserIds: [],
         },

@@ -379,6 +379,7 @@ const SHARE_TARGET_KEYS: Partial<Record<engagement.ShareTarget, string>> = {
   [engagement.ShareTarget.EXTERNAL]: "external",
   [engagement.ShareTarget.NOTE]: "note",
   [engagement.ShareTarget.COMMUNITY]: "community",
+  [engagement.ShareTarget.STORY]: "story",
 };
 
 /** The numbers of one of the viewer's own notes: views, reactions, saves, and how it was shared. */

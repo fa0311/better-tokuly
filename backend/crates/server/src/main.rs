@@ -61,6 +61,8 @@ mod one_tokuly;
 mod person_reach;
 mod settings;
 #[cfg(test)]
+mod stories_of_things;
+#[cfg(test)]
 mod testing;
 
 #[derive(Parser)]

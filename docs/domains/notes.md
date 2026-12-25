@@ -4,7 +4,7 @@ Crate `tokuly-notes`, migrations `0700`–`0707`, API `tokuly.notes.v1` (`NoteSe
 `NoteMuteService`, `NoteListService`, `AntennaService`, `NoteChannelService`, `ClipService`, `StoryService`; realtime
 `NotesEvent`). Depends on `identity`, `social`, `stamp`, `media` and `emoji`.
 
-Notes are short posts (「今何してる?」); stories are 「記憶」: a title plus 1–10 photos or videos that the owner's
+Notes are short posts (「今何してる?」); stories are 「記憶」: a title plus 1–10 photos, videos or things that the owner's
 friends see for a day and that stay in the owner's archive afterwards.
 
 ## Behaviour
@@ -26,6 +26,13 @@ Posts and stories:
   `results_visibility` and never move when a voter's account is deleted.
 - Stories: a title and items, visible to friends (or a chosen subset, close friends) while live, then the owner's
   archive by day; viewer list, reactions (replies are DMs), highlights on the profile.
+- An item of a story is an upload or a thing of this instance (a note, a video, a place), and a story may be things
+  only. Of a thing the item holds the address and nothing else: whoever watches reads its card with
+  [`ResolveLinks`](engagement.md#links-to-things), so the audience of the story never widens the thing's, and a thing
+  that is deleted, hidden, for adults only or across a block is the "not available" card in a story that stays. The
+  author is asked to be able to see it when they post (`STORY_THING_NOT_FOUND`), through `core.link_names`; another
+  site's address is refused (`STORY_LINK_UNSUPPORTED`). The cover of a story is its first photo or video, and a story
+  of things has none; a report names the things by address.
 - Timelines: friends, following, global, per user, per hashtag, mentions, lists, antennas, channels, clips. Trends
   (hashtags and notes, per language) count each person once, by their latest use, halved over time; accounts too young
   count for nothing, same-day new accounts count as one person, suspended accounts and the author's own reactions do
@@ -240,7 +247,7 @@ The event consumer and:
 - timer `notes.expire_stories` — marks stories past their day as archived and emits `notes.story.expired` once each; visibility never
   depends on this pass;
 - timer `notes.author_standing` — lists or unlists the notes of accounts whose lock or suspension, or its end, was missed
-  or only partly applied, hourly;
+  or only partly applied, hourly; one account's failure keeps no other from its turn, and the job fails at its end;
 - timer `notes.trends` — recomputes `hashtag_trends` (with `hashtag_trend_authors`) and `note_trends`, one at a time (advisory lock);
 - timer `notes.due` — closes ended polls and tells voters once; publishes each due draft as its author exactly once,
   keeping the reason on the draft when posting fails;

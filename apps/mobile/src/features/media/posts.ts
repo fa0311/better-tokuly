@@ -44,7 +44,8 @@ export interface LocalMedia {
 
 export interface StoryDraft {
   title: string;
-  captions: string[];
+  /** In the order they play. One without a `thingUrl` is the next of the post's photos and videos. */
+  items: { caption: string; thingUrl?: string }[];
   audience: notes.StoryAudience;
   /** CLOSE_FRIENDS: who may see it. */
   audienceUserIds: string[];
@@ -190,6 +191,10 @@ const StoredPost = v.pipe(
   }),
   v.transform((stored) => {
     const post = stored as unknown as Post;
+    // One kept by a version whose stories were photos and videos only.
+    const captions = (post.story as { captions?: string[] } | undefined)?.captions;
+    if (post.story && captions)
+      return { ...post, story: { ...post.story, items: captions.map((caption) => ({ caption })) } };
     // One kept by a version that asked only for a title and a description.
     return post.videoDraft
       ? { ...post, videoDraft: { ...newUploadDetails(), ...post.videoDraft } }
@@ -282,12 +287,15 @@ async function publish(
 ): Promise<string> {
   if (post.kind === "story") {
     const draft = post.story!;
+    const uploads = assetIds.values();
     const { story } = await account.api.service(notes.StoryService).createStory(
       {
         title: draft.title,
-        items: assetIds.map((assetId, index) => ({
-          assetId,
-          caption: draft.captions[index] ?? "",
+        items: draft.items.map(({ caption, thingUrl }) => ({
+          caption,
+          content: thingUrl
+            ? { case: "thingUrl", value: thingUrl }
+            : { case: "assetId", value: uploads.next().value ?? "" },
         })),
         audience: draft.audience,
         audienceUserIds:

@@ -521,6 +521,8 @@ enum ShareTarget {
   SHARE_TARGET_SYSTEM = 4;
   SHARE_TARGET_QR_CODE = 5;
   SHARE_TARGET_OTHER = 6;
+  // A Tokuly story.
+  SHARE_TARGET_STORY = 7;
 }
 
 message ShareShortRequest {
