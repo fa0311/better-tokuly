@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
@@ -21,14 +22,13 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { useAppForm } from "#/components/form";
 import { Sheet } from "#/components/sheet";
-import { TextInput } from "#/components/sheet-text";
-import { Field } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
-import { useTheme } from "#/lib/theme";
 import { GiftBubble, tierColors } from "./chat-line";
 import { useCoins, useGiftTiers } from "./data";
 import { keepPendingGift, readPendingGift, settlePendingGift } from "./pending-gift";
@@ -59,14 +59,17 @@ export function GiftSheet({
   onClose(): void;
 }) {
   const { t, i18n } = useTranslation("live");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const me = useMe();
   const tiersQuery = useGiftTiers();
   const balance = useCoins();
-  const [amountText, setAmountText] = useState("100");
-  const [message, setMessage] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const form = useAppForm({
+    defaultValues: { amount: "100", message: "" },
+    // Sending the form asks once more; the gift itself goes with that answer (`send`).
+    onSubmit: () => setConfirming(true),
+  });
+  const { amount: amountText, message } = useStore(form.store, (state) => state.values);
   const [sending, setSending] = useState(false);
   /** A send is on its way: a second press before the button shows it must not start another. */
   const busy = useRef(false);
@@ -78,8 +81,10 @@ export function GiftSheet({
   const tiers = tiersQuery.data?.tiers ?? [];
   const minCoins = tiersQuery.data?.minCoins ?? 10n;
   const maxCoins = tiersQuery.data?.maxCoins ?? 100_000n;
+  const sendable = (amount: bigint | null): amount is bigint =>
+    amount !== null && amount >= minCoins && amount <= maxCoins;
   const coins = parseCoins(amountText);
-  const inRange = coins !== null && coins >= minCoins && coins <= maxCoins;
+  const inRange = sendable(coins);
   const tier = inRange ? tierFor(tiers, coins) : undefined;
   const maxLength = tier?.maxMessageLength ?? 0;
   const text = message.slice(0, maxLength).trim();
@@ -99,16 +104,17 @@ export function GiftSheet({
       if (closed || !pending) return;
       setLast(pending);
       setUnanswered(true);
-      setAmountText(String(pending.coins));
-      setMessage(pending.message);
+      form.setFieldValue("amount", String(pending.coins));
+      form.setFieldValue("message", pending.message);
       setConfirming(true);
     });
     return () => {
       closed = true;
     };
-  }, [userId, streamId]);
+  }, [userId, streamId, form]);
   // Amounts that are decided or paid are exact; the tier chips may be compact.
   const exact = (value: bigint) => exactCoins(value, i18n.language);
+  const amountRange = t("gift.amountRange", { min: exact(minCoins), max: exact(maxCoins) });
   const compact = (value: bigint) => compactCount(Number(value), i18n.language);
 
   const back = () => setConfirming(false);
@@ -152,7 +158,7 @@ export function GiftSheet({
       setLast(null);
       setUnanswered(false);
       setConfirming(false);
-      setMessage("");
+      form.setFieldValue("message", "");
       onClose();
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "live" }));
@@ -217,7 +223,7 @@ export function GiftSheet({
                         level: option.level,
                         coins: exact(option.minCoins),
                       })}
-                      onPress={() => setAmountText(String(option.minCoins))}
+                      onPress={() => form.setFieldValue("amount", String(option.minCoins))}
                       className={`h-10 w-[23%] items-center justify-center rounded-xl border-2 ${selected ? "border-ink" : "border-transparent"}`}
                       style={{ backgroundColor: look.background }}
                     >
@@ -228,41 +234,41 @@ export function GiftSheet({
                   );
                 })}
               </View>
-              <Field
-                label={t("gift.amount")}
-                error={
-                  amountText !== "" && !inRange
-                    ? t("gift.amountRange", { min: exact(minCoins), max: exact(maxCoins) })
-                    : short
-                      ? t("gift.short")
-                      : undefined
-                }
+              <form.AppField
+                name="amount"
+                validators={{
+                  onChange: ({ value }) => (sendable(parseCoins(value)) ? undefined : amountRange),
+                }}
               >
-                <TextInput
-                  testID="gift-amount"
-                  value={amountText}
-                  onChangeText={setAmountText}
-                  keyboardType="number-pad"
-                  accessibilityLabel={t("gift.amount")}
-                  placeholderTextColor={colors["ink-faint"]}
-                  className="h-12 py-0 rounded-control border-2 border-line bg-surface px-4 text-base text-ink"
-                />
-              </Field>
+                {(field) => (
+                  <field.Control>
+                    {(value: string, change) => (
+                      <TextField
+                        testID="gift-amount"
+                        label={t("gift.amount")}
+                        value={value}
+                        onChangeText={change}
+                        keyboardType="number-pad"
+                        error={
+                          value && !inRange ? amountRange : short ? t("gift.short") : undefined
+                        }
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
               {maxLength > 0 ? (
-                <Field label={t("gift.message")}>
-                  <TextInput
-                    testID="gift-message"
-                    value={message}
-                    onChangeText={setMessage}
-                    maxLength={maxLength}
-                    multiline
-                    accessibilityLabel={t("gift.message")}
-                    className="min-h-20 rounded-control border-2 border-line bg-surface px-4 py-3 text-base text-ink"
-                  />
-                  <Text className="px-1 text-xs text-ink-faint">
-                    {t("gift.messageHint", { count: message.length, max: maxLength })}
-                  </Text>
-                </Field>
+                <form.AppField name="message">
+                  {(field) => (
+                    <field.TextField
+                      testID="gift-message"
+                      label={t("gift.message")}
+                      hint={t("gift.messageHint", { count: message.length, max: maxLength })}
+                      maxLength={maxLength}
+                      multiline
+                    />
+                  )}
+                </form.AppField>
               ) : (
                 inRange && <Text className="px-1 text-sm text-ink-soft">{t("gift.noMessage")}</Text>
               )}
@@ -300,13 +306,11 @@ export function GiftSheet({
                 {t("gift.buyCoins")}
               </Button>
             ) : (
-              <Button
-                testID="gift-next"
-                disabled={!inRange || !tier}
-                onPress={() => setConfirming(true)}
-              >
-                {t("gift.next")}
-              </Button>
+              <form.AppForm>
+                <form.SubmitButton testID="gift-next" disabled={!inRange || !tier}>
+                  {t("gift.next")}
+                </form.SubmitButton>
+              </form.AppForm>
             )}
           </View>
         </ScrollView>

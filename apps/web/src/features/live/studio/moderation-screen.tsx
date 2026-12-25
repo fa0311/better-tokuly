@@ -13,7 +13,7 @@ import {
   RAID_POLICIES,
   raidPolicyKey,
 } from "@tokuly/core/live";
-import { bannedWordRule } from "@tokuly/core/live/rules";
+import { BANNED_WORD_FIELD_OF_REASON, bannedWordRule } from "@tokuly/core/live/rules";
 import { Plus, UserMinus, X } from "lucide-react";
 import { Fragment } from "react";
 import { toast } from "sonner";
@@ -211,7 +211,7 @@ function BannedWords({ channelId, canChange }: { channelId: string; canChange: b
         store(await changeBannedWords(chatClient, channelId, { add: value.word.trim() }));
         if (formApi.state.values.word === value.word) formApi.reset();
       } catch (error) {
-        showRefusal(formApi, error, { BANNED_WORDS_INVALID: "word" }, "live");
+        showRefusal(formApi, error, BANNED_WORD_FIELD_OF_REASON, "live");
       }
     },
   });

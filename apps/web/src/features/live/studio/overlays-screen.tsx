@@ -12,8 +12,10 @@ import {
   overlaySettings,
 } from "@tokuly/core/live";
 import {
+  NEW_OVERLAY_FIELD_OF_REASON,
   newOverlayNameRule,
   OVERLAY_CSS_MAX,
+  OVERLAY_FIELD_OF_REASON,
   OVERLAY_NAME_MAX,
   overlayCssRule,
   overlayNameRule,
@@ -293,12 +295,6 @@ function SettingsFields({
   return null;
 }
 
-/** Which field a refusal of the server belongs under. */
-const OVERLAY_REFUSALS = {
-  OVERLAY_NAME_INVALID: "name",
-  OVERLAY_CSS_TOO_LONG: "customCss",
-} as const;
-
 /** One widget's configurator: its style and options with a preview that follows, and the URL for OBS. */
 function OverlayEditor({
   overlay,
@@ -334,7 +330,7 @@ function OverlayEditor({
         store(response.overlay);
         toast.success(t(resetGoal ? "overlays.goalReset" : "overlays.saved"));
       } catch (error) {
-        showRefusal(formApi, error, OVERLAY_REFUSALS, "live");
+        showRefusal(formApi, error, OVERLAY_FIELD_OF_REASON, "live");
       }
     },
   });
@@ -544,7 +540,7 @@ function Overlays({
         setCreating(false);
         toast.success(t("overlays.created"));
       } catch (error) {
-        showRefusal(formApi, error, { OVERLAY_NAME_INVALID: "name" }, "live");
+        showRefusal(formApi, error, NEW_OVERLAY_FIELD_OF_REASON, "live");
       }
     },
   });

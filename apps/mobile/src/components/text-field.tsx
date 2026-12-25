@@ -29,6 +29,8 @@ interface FieldMessages {
 export interface TextFieldProps extends TextInputProps, SheetTextProps, FieldMessages {
   ref?: ComponentProps<typeof TextInput>["ref"];
   label: string;
+  /** The label is only read out: the field stands in a row whose place says what it is. */
+  labelHidden?: boolean;
   labelTestID?: string;
   /** The whole field, its label and message included, for a form that brings it into view. */
   frame?: Ref<Part>;
@@ -152,13 +154,15 @@ export function FieldRow({
 export function Field(
   given: FieldMessages & {
     label: string;
+    labelHidden?: boolean;
     labelTestID?: string;
     children: ReactNode;
     testID?: string;
     frame?: Ref<Part>;
   },
 ) {
-  const { label, labelTestID, hint, otherHints, error, children, testID, frame } = given;
+  const { label, labelHidden, labelTestID, hint, otherHints, error, children, testID, frame } =
+    given;
   const id = useId();
   const tellRow = useContext(RowErrors);
   // Before the screen is drawn: the row says it in the same frame as the field turns red.
@@ -169,9 +173,11 @@ export function Field(
   return (
     // A view that only groups is flattened away on Android, and could not be measured.
     <View ref={frame} collapsable={frame ? false : undefined} testID={testID} className="gap-1.5">
-      <Text testID={labelTestID} className="px-1 text-sm font-bold text-ink-soft">
-        {label}
-      </Text>
+      {!labelHidden && (
+        <Text testID={labelTestID} className="px-1 text-sm font-bold text-ink-soft">
+          {label}
+        </Text>
+      )}
       {children}
       {"error" in given && !tellRow ? (
         <FieldMessage hint={hint} otherHints={otherHints} error={error} />
@@ -192,7 +198,18 @@ export function Field(
  * platform's) and the height is a minimum.
  */
 export function TextField(given: TextFieldProps) {
-  const { label, labelTestID, hint, otherHints, error, frame, onFocus, onBlur, ...input } = given;
+  const {
+    label,
+    labelHidden,
+    labelTestID,
+    hint,
+    otherHints,
+    error,
+    frame,
+    onFocus,
+    onBlur,
+    ...input
+  } = given;
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const border = error ? "border-danger" : focused ? "border-brand" : "border-line";
@@ -200,6 +217,7 @@ export function TextField(given: TextFieldProps) {
   return (
     <Field
       label={label}
+      labelHidden={labelHidden}
       labelTestID={labelTestID}
       hint={hint}
       otherHints={otherHints}

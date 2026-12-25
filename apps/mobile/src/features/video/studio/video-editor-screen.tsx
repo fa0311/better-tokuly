@@ -1,5 +1,7 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, fromDate, isNotFound, type media, toMillis, video } from "@tokuly/api";
+import { shownProblem } from "@tokuly/core/form";
 import { beingChecked } from "@tokuly/core/media";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import {
@@ -14,6 +16,7 @@ import {
   VIDEO_VISIBILITIES,
   videoKeys,
 } from "@tokuly/core/video";
+import { DETAILS_FIELD_OF_REASON, PUBLISH_FIELD_OF_REASON } from "@tokuly/core/video/rules";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react-native";
@@ -24,6 +27,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { BeingChecked } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
@@ -130,13 +134,8 @@ function Editor({
   const queryClient = useQueryClient();
   const summary = item.summary as video.VideoSummary;
   const [tab, setTab] = useState<EditorTab>(initialTab);
-  const [draft, setDraft] = useState<DetailsDraft>(() => draftFrom(item));
   // What the server holds, in the draft's shape: the form is "changed" while it differs.
   const [saved, setSaved] = useState<DetailsDraft>(() => draftFrom(item));
-  const [saving, setSaving] = useState(false);
-  const dirty = draftSignature(draft) !== draftSignature(saved);
-  const problem = draftProblem(draft, summary.durationSeconds);
-
   const asset = useProcessedAsset(item, videoKey);
   const withheld = useBeingChecked(item.studio?.assetId, Boolean(item.playback));
   const uri = withheld ? undefined : mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url);
@@ -150,24 +149,41 @@ function Editor({
     void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
   };
 
-  /** Saves what the form holds; resolves to whether it went through. */
+  /** Saves the details; whether they went through (nothing does once another account is in use). */
   const save = async (next: DetailsDraft): Promise<boolean> => {
-    setSaving(true);
-    try {
-      const answer = await asAccount(() =>
-        videoClient().updateVideo({ videoId: summary.id, ...draftToUpdate(next) }),
-      );
-      if (!answer) return false;
-      store(answer.video);
-      setSaved(next);
-      return true;
-    } catch (error) {
-      say(error);
-      return false;
-    } finally {
-      setSaving(false);
-    }
+    const answer = await asAccount(() =>
+      videoClient().updateVideo({ videoId: summary.id, ...draftToUpdate(next) }),
+    );
+    if (!answer) return false;
+    store(answer.video);
+    setSaved(next);
+    return true;
   };
+  const form = useAppForm({
+    defaultValues: saved,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        if (!(await save(value))) return;
+        toast.success(t("studio.toast.saved"));
+        // The form stays: a chapter added next is not called wrong because of this submit.
+        if (formApi.state.values === value) formApi.reset(value);
+      } catch (error) {
+        showRefusal(formApi, error, DETAILS_FIELD_OF_REASON, "video");
+      }
+    },
+  });
+  const draft = useStore(form.store, (state) => state.values);
+  const dirty = draftSignature(draft) !== draftSignature(saved);
+  const problem = draftProblem(draft, summary.durationSeconds);
+  // Beside the button it is said when the fields say it: once one was left, or a save was tried.
+  const problemSaid = useStore(form.store, ({ fieldMeta, submissionAttempts }) =>
+    Object.values(fieldMeta).some(
+      (meta) =>
+        meta !== undefined &&
+        shownProblem(meta, { live: false, tried: submissionAttempts > 0 }) !== undefined,
+    ),
+  );
+  const said = problemSaid ? problem : null;
 
   /** Publishing can change the audience: the form follows, so a later save does not undo it. */
   const storePublished = (updated: video.Video | undefined) => {
@@ -175,7 +191,8 @@ function Editor({
     const visibility = updated?.summary?.visibility;
     if (!visibility) return;
     const circleId = updated?.studio?.circleId ?? "";
-    setDraft((current) => ({ ...current, visibility, circleId }));
+    form.setFieldValue("visibility", visibility);
+    form.setFieldValue("circleId", circleId);
     setSaved((current) => ({ ...current, visibility, circleId }));
   };
 
@@ -195,7 +212,7 @@ function Editor({
               draft={draft}
               dirty={dirty}
               problem={problem}
-              saveDraft={() => save(draft)}
+              saveDraft={() => save(form.state.values)}
               onStored={storePublished}
             />
             {item.playback && withheld ? (
@@ -240,8 +257,7 @@ function Editor({
                   </Section>
                 ) : null}
                 <DetailsForm
-                  draft={draft}
-                  onChange={setDraft}
+                  form={form}
                   durationSeconds={summary.durationSeconds}
                   playerTime={item.playback ? () => player.currentTime : undefined}
                 />
@@ -261,28 +277,20 @@ function Editor({
           >
             <View className="flex-1">
               <SteadyText
-                accessibilityRole={problem ? "alert" : undefined}
+                accessibilityRole={said ? "alert" : undefined}
                 others={[
                   t("studio.editor.unsaved"),
                   t("studio.editor.problem.title"),
-                  t("studio.editor.problem.circle"),
                   t("studio.editor.problem.chapters"),
                 ]}
-                className={`text-sm font-bold ${problem ? "text-danger" : "text-ink"}`}
+                className={`text-sm font-bold ${said ? "text-danger" : "text-ink"}`}
               >
-                {problem ? t(`studio.editor.problem.${problem}`) : t("studio.editor.unsaved")}
+                {said ? t(`studio.editor.problem.${said}`) : t("studio.editor.unsaved")}
               </SteadyText>
             </View>
-            <Button
-              testID="editor-save"
-              disabled={problem !== null}
-              loading={saving}
-              onPress={() =>
-                void save(draft).then((ok) => ok && toast.success(t("studio.toast.saved")))
-              }
-            >
-              {t("actions.save")}
-            </Button>
+            <form.AppForm>
+              <form.SubmitButton testID="editor-save">{t("actions.save")}</form.SubmitButton>
+            </form.AppForm>
           </View>
         )}
       </KeyboardAvoidingView>
@@ -496,57 +504,53 @@ function PublishSheet({
   const { colors } = useTheme();
   const me = useMe();
   const zone = me?.timeZone || DEFAULT_TIME_ZONE;
-  // "Publish" on a video that is still private means: show it to people.
-  const [audience, setAudience] = useState<common.Visibility | null>(null);
-  const chosen =
-    audience ?? (visibility === common.Visibility.PRIVATE ? common.Visibility.PUBLIC : visibility);
-  const [circle, setCircle] = useState(circleId);
-  const [when, setWhen] = useState<"now" | "later">(summary.scheduledAt ? "later" : "now");
-  const [at, setAt] = useState(() =>
-    summary.scheduledAt
-      ? new Date(toMillis(summary.scheduledAt))
-      : new Date(Math.ceil((Date.now() + 3_600_000) / 300_000) * 300_000),
-  );
   const [picking, setPicking] = useState<"date" | "time" | null>(null);
-  const [busy, setBusy] = useState(false);
   const map = useOnTheMap();
-  const validTime = when === "now" || at.getTime() > Date.now();
-  const day = ymd(at, zone);
-  const time = timeOf(at, zone);
-
-  const publish = async () => {
-    const owner = currentAccount();
-    setBusy(true);
-    try {
-      if (beforePublish && !(await beforePublish())) return;
-      const answer = await asAccount(
-        () =>
-          videoClient().publishVideo({
-            videoId: summary.id,
-            visibility: chosen,
-            circleId: chosen === common.Visibility.CIRCLE ? circle : "",
-            publishAt: when === "later" ? fromDate(at) : undefined,
-            onMap: map.onMap && when === "now",
-          }),
-        owner,
-      );
-      if (!answer) return;
-      onPublished(answer.video);
-      onClose();
-      const status = answer.video?.summary?.status;
-      toast.success(
-        status === VideoStatus.PUBLISHED
-          ? t("studio.toast.published")
-          : when === "later"
-            ? t("studio.toast.scheduled")
-            : t("studio.toast.publishWhenReady"),
-      );
-    } catch (error) {
-      say(error);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const form = useAppForm({
+    defaultValues: {
+      // "Publish" on a video that is still private means: show it to people.
+      visibility: visibility === common.Visibility.PRIVATE ? common.Visibility.PUBLIC : visibility,
+      circleId,
+      when: (summary.scheduledAt && !publishesWhenReady(summary) ? "later" : "now") as
+        | "now"
+        | "later",
+      at: summary.scheduledAt
+        ? new Date(toMillis(summary.scheduledAt))
+        : new Date(Math.ceil((Date.now() + 3_600_000) / 300_000) * 300_000),
+    },
+    onSubmit: async ({ value, formApi }) => {
+      const owner = currentAccount();
+      const later = value.when === "later";
+      try {
+        if (beforePublish && !(await beforePublish())) return;
+        const answer = await asAccount(
+          () =>
+            videoClient().publishVideo({
+              videoId: summary.id,
+              visibility: value.visibility,
+              circleId: value.visibility === common.Visibility.CIRCLE ? value.circleId : "",
+              publishAt: later ? fromDate(value.at) : undefined,
+              onMap: map.onMap && !later,
+            }),
+          owner,
+        );
+        if (!answer) return;
+        onPublished(answer.video);
+        onClose();
+        toast.success(
+          answer.video?.summary?.status === VideoStatus.PUBLISHED
+            ? t("studio.toast.published")
+            : later
+              ? t("studio.toast.scheduled")
+              : t("studio.toast.publishWhenReady"),
+        );
+      } catch (error) {
+        showRefusal(formApi, error, PUBLISH_FIELD_OF_REASON, "video");
+      }
+    },
+  });
+  const { visibility: chosen, when } = useStore(form.store, (state) => state.values);
+  const { submitting } = useSubmitting(form);
 
   return (
     <Sheet visible onClose={onClose} testID="publish-sheet">
@@ -564,7 +568,7 @@ function PublishSheet({
             testID="publish-audience"
             label={t("studio.editor.audience")}
             value={String(chosen)}
-            onChange={(value) => setAudience(Number(value) as common.Visibility)}
+            onChange={(value) => form.setFieldValue("visibility", Number(value))}
             options={VIDEO_VISIBILITIES.map((option) => ({
               value: String(option.value),
               label: t(`visibility.${option.key}`),
@@ -572,77 +576,95 @@ function PublishSheet({
             }))}
           />
           {chosen === common.Visibility.CIRCLE && (
-            <CircleField value={circle} onChange={setCircle} />
+            <form.AppField name="circleId">
+              {(field) => (
+                <field.Control>
+                  {(circle: string, change) => <CircleField value={circle} onChange={change} />}
+                </field.Control>
+              )}
+            </form.AppField>
           )}
           <LockedNote text={t("visibility.lockedNote")} />
         </Section>
         <Tabs<"now" | "later">
           testID="publish-when"
           value={when}
-          onChange={setWhen}
+          onChange={(next) => form.setFieldValue("when", next)}
           items={[
             { value: "now", label: t("studio.publish.whenNow") },
             { value: "later", label: t("studio.publish.whenLater") },
           ]}
         />
         {when === "later" && (
-          <Section lead={t("studio.publish.atHint")}>
-            <Row
-              testID="publish-date"
-              label={t("studio.publish.at")}
-              hint={day}
-              onPress={() => setPicking("date")}
-            />
-            <Row testID="publish-time" label={time} onPress={() => setPicking("time")} />
-          </Section>
+          <form.AppField
+            name="at"
+            validators={{
+              onChange: ({ value }) =>
+                value.getTime() > Date.now() ? undefined : t("studio.publish.atInvalid"),
+            }}
+          >
+            {(field) => {
+              const at = field.state.value;
+              const day = ymd(at, zone);
+              const time = timeOf(at, zone);
+              return (
+                <>
+                  <Section lead={t("studio.publish.atHint")}>
+                    <Row
+                      testID="publish-date"
+                      label={t("studio.publish.at")}
+                      hint={day}
+                      onPress={() => setPicking("date")}
+                    />
+                    <Row testID="publish-time" label={time} onPress={() => setPicking("time")} />
+                  </Section>
+                  <field.Errors live namespace="video" />
+                  <PickerSheet
+                    testID="publish"
+                    visible={picking !== null}
+                    title={t("studio.publish.at")}
+                    value={at}
+                    zone={zone}
+                    mode={picking === "time" ? "time" : "date"}
+                    minimumDate={new Date()}
+                    confirmLabel={t("common:actions.ok")}
+                    onSelect={(picked) => {
+                      const next =
+                        picking === "time"
+                          ? combine(day, timeOf(picked, zone), zone)
+                          : combine(ymd(picked, zone), time, zone);
+                      if (next) field.handleChange(next);
+                    }}
+                    onClose={() => setPicking(null)}
+                  />
+                </>
+              );
+            }}
+          </form.AppField>
         )}
-        <OnTheMapSwitch place={map} idle={when === "later"} disabled={busy} />
-        <FormError>
-          {blocked
-            ? t("studio.publish.fixFirst")
-            : validTime
-              ? undefined
-              : t("studio.publish.atInvalid")}
-        </FormError>
+        <OnTheMapSwitch place={map} idle={when === "later"} disabled={submitting} />
+        <FormError>{blocked ? t("studio.publish.fixFirst") : undefined}</FormError>
         <View className="flex-row justify-end gap-2">
           <Button variant="ghost" onPress={onClose}>
             {t("actions.cancel")}
           </Button>
-          <Button
-            testID="publish-confirm"
-            icon={
-              when === "later" ? (
-                <CalendarClock size={16} color={colors["on-brand"]} />
-              ) : (
-                <Eye size={16} color={colors["on-brand"]} />
-              )
-            }
-            disabled={!validTime || blocked}
-            loading={busy}
-            onPress={() => void publish()}
-          >
-            {when === "later" ? t("studio.publish.schedule") : t("studio.publish.now")}
-          </Button>
+          <form.AppForm>
+            <form.SubmitButton
+              testID="publish-confirm"
+              icon={
+                when === "later" ? (
+                  <CalendarClock size={16} color={colors["on-brand"]} />
+                ) : (
+                  <Eye size={16} color={colors["on-brand"]} />
+                )
+              }
+              disabled={blocked}
+            >
+              {when === "later" ? t("studio.publish.schedule") : t("studio.publish.now")}
+            </form.SubmitButton>
+          </form.AppForm>
         </View>
       </View>
-      <PickerSheet
-        testID="publish"
-        visible={picking !== null}
-        title={t("studio.publish.at")}
-        value={at}
-        zone={zone}
-        mode={picking === "time" ? "time" : "date"}
-        minimumDate={new Date()}
-        confirmLabel={t("common:actions.ok")}
-        onSelect={(picked) => {
-          const next =
-            picking === "time"
-              ? combine(day, timeOf(picked, zone), zone)
-              : combine(ymd(picked, zone), time, zone);
-          if (next) setAt(next);
-        }}
-        onClose={() => setPicking(null)}
-      />
     </Sheet>
   );
 }

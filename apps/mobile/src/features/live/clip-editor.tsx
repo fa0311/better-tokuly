@@ -14,6 +14,7 @@ import {
   moveClipRange,
   storeClip,
 } from "@tokuly/core/live";
+import { CLIP_FIELD_OF_REASON, clipTitleRule } from "@tokuly/core/live/rules";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Play, Scissors } from "lucide-react-native";
@@ -22,13 +23,12 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { videoClient } from "#/features/video/data";
 import { mediaUrl } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { ClipRangePicker } from "./clip-range";
 import { useStream } from "./data";
@@ -255,14 +255,10 @@ function Publish({
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState(defaultTitle.slice(0, CLIP_TITLE_LENGTH));
-  const [adultsOnly, setAdultsOnly] = useState(false);
   const create = useMutation({
-    mutationFn: () =>
+    mutationFn: (asked: { title: string; adultsOnly: boolean }) =>
       asAccount((account) =>
-        account.api
-          .service(live.ClipService)
-          .createClip(clipRequest(source, { title, adultsOnly }, range)),
+        account.api.service(live.ClipService).createClip(clipRequest(source, asked, range)),
       ),
     onSuccess: (answer) => {
       const clip = answer?.clip;
@@ -271,29 +267,48 @@ function Publish({
       toast.success(t("clip.created"));
       router.replace(`/clip/${clip.shortId}`);
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
+  });
+  const form = useAppForm({
+    defaultValues: { title: defaultTitle.slice(0, CLIP_TITLE_LENGTH), adultsOnly: false },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await create.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, CLIP_FIELD_OF_REASON, "live");
+      }
+    },
   });
   return (
     <View className="gap-3">
-      <TextField
-        testID="clip-title"
-        label={t("clip.titleLabel")}
-        value={title}
-        maxLength={CLIP_TITLE_LENGTH}
-        onChangeText={setTitle}
-        hint={t("clip.titleHint", { max: CLIP_MAX_SECONDS })}
-      />
-      <AdultsOnlySwitch value={adultsOnly} onChange={setAdultsOnly} disabled={create.isPending} />
-      <Button
-        testID="clip-publish"
-        block
-        icon={<Scissors size={18} color={colors["on-brand"]} />}
-        loading={create.isPending}
-        disabled={!title.trim()}
-        onPress={() => create.mutate()}
-      >
-        {t("clip.publish")}
-      </Button>
+      <form.AppField name="title" validators={{ onChange: clipTitleRule }}>
+        {(field) => (
+          <field.TextField
+            namespace="live"
+            testID="clip-title"
+            label={t("clip.titleLabel")}
+            maxLength={CLIP_TITLE_LENGTH}
+            hint={t("clip.titleHint", { max: CLIP_MAX_SECONDS })}
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="adultsOnly">
+        {(field) => (
+          <field.Control>
+            {(value: boolean, change) => (
+              <AdultsOnlySwitch value={value} onChange={change} disabled={create.isPending} />
+            )}
+          </field.Control>
+        )}
+      </form.AppField>
+      <form.AppForm>
+        <form.SubmitButton
+          testID="clip-publish"
+          block
+          icon={<Scissors size={18} color={colors["on-brand"]} />}
+        >
+          {t("clip.publish")}
+        </form.SubmitButton>
+      </form.AppForm>
     </View>
   );
 }

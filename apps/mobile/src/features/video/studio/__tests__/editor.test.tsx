@@ -121,8 +121,10 @@ describe("the video editor", () => {
     expect(screen.queryByTestId("editor-save-bar")).toBeNull();
 
     await fireEvent.changeText(title, "");
-    expect(screen.getByTestId("editor-save")).toBeDisabled();
-    expect(screen.getAllByText("タイトルを入力してね").length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByTestId("editor-save"));
+    // Under the field and beside the button; nothing is sent.
+    await waitFor(() => expect(screen.getAllByText("タイトルを入力してね")).toHaveLength(2));
+    expect(calls.some(([method]) => method === "updateVideo")).toBe(false);
 
     await fireEvent.changeText(screen.getByTestId("editor-title"), "文化祭の準備 その2");
     await fireEvent.changeText(screen.getByTestId("editor-tags"), "ダンス ");
@@ -140,16 +142,39 @@ describe("the video editor", () => {
     expect(said).toHaveBeenCalledWith("保存したよ！");
   });
 
+  it("says a refusal under its field, and keeps what was typed", async () => {
+    serve({
+      getVideo: () => ({ video: aVideo() }),
+      updateVideo: () => {
+        throw new ConnectError("no", Code.InvalidArgument, {
+          "x-tokuly-error": "DESCRIPTION_TOO_LONG",
+        });
+      },
+    });
+    await show();
+    await fireEvent.changeText(await screen.findByTestId("editor-description"), "ながい");
+    await fireEvent.press(screen.getByTestId("editor-save"));
+    await waitFor(() =>
+      expect(screen.getByTestId("editor-description").props.accessibilityHint).toBeTruthy(),
+    );
+    expect(screen.getByTestId("editor-description").props.value).toBe("ながい");
+    expect(screen.getByTestId("editor-save-bar")).toBeOnTheScreen();
+    expect(said).not.toHaveBeenCalled();
+  });
+
   it("adds chapters, the second at the player's position, and names what is wrong", async () => {
     serve({ getVideo: () => ({ video: aVideo() }) });
     await show();
 
-    // The very first chapter starts at 0:00; it needs a name before it can be saved.
+    // The very first chapter starts at 0:00; it needs a name, which is said once it is left.
     await fireEvent.press(await screen.findByTestId("chapter-add"));
     expect(screen.getByTestId("chapter-time-0").props.value).toBe("0:00");
-    expect(screen.getByTestId("editor-save")).toBeDisabled();
-    await fireEvent.changeText(screen.getByTestId("chapter-name-0"), "はじめに");
-    expect(screen.getByTestId("editor-save")).not.toBeDisabled();
+    const name = () => screen.getByTestId("chapter-name-0");
+    expect(name().props.accessibilityHint).toBeUndefined();
+    await fireEvent(name(), "blur");
+    expect(name().props.accessibilityHint).toBeTruthy();
+    await fireEvent.changeText(name(), "はじめに");
+    expect(name().props.accessibilityHint).toBeUndefined();
 
     // The next one is put where the preview stands.
     await fireEvent.press(screen.getByTestId("chapter-add"));

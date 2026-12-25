@@ -12,6 +12,7 @@ import {
   draftToUpdate,
   publishesWhenReady,
 } from "@tokuly/core/video";
+import { DETAILS_FIELD_OF_REASON, PUBLISH_FIELD_OF_REASON } from "@tokuly/core/video/rules";
 import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -107,13 +108,6 @@ export function VideoEditorScreen({
   );
 }
 
-/** Which field a refusal of the details belongs under. */
-const DETAILS_REFUSALS = {
-  TITLE_INVALID: "title",
-  DESCRIPTION_TOO_LONG: "description",
-  GAME_INVALID: "game",
-} as const;
-
 function Editor({
   item,
   videoKey,
@@ -152,7 +146,7 @@ function Editor({
         // The form stays: a chapter added next is not called wrong because of this submit.
         if (formApi.state.values === value) formApi.reset(value);
       } catch (error) {
-        showRefusal(formApi, error, DETAILS_REFUSALS, "video");
+        showRefusal(formApi, error, DETAILS_FIELD_OF_REASON, "video");
       }
     },
   });
@@ -561,7 +555,7 @@ function PublishDialog({
               : t("studio.toast.publishWhenReady"),
         );
       } catch (error) {
-        showRefusal(formApi, error, { PUBLISH_TIME_INVALID: "at" }, "video");
+        showRefusal(formApi, error, PUBLISH_FIELD_OF_REASON, "video");
       }
     },
   });

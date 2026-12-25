@@ -5,6 +5,7 @@ import { create, live } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
+import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
@@ -50,6 +51,14 @@ function serve({ clip = CLIP as live.Clip | null, switchFirst = false } = {}) {
       },
       batchGetEngagement: async () => ({ engagements: [] }),
       listComments: async () => ({ comments: [], commentsEnabled: true, page: {} }),
+      updateClip: async ({ title }: { title: string }) => {
+        sent.push(`rename ${title}`);
+        if (title === "だめ")
+          throw new ConnectError("", Code.InvalidArgument, {
+            "x-tokuly-error": "CLIP_TITLE_INVALID",
+          });
+        return { clip: create(live.ClipSchema, { ...CLIP, title }) };
+      },
       deleteClip: async (request: { clipId: string }) => {
         sent.push(`delete ${request.clipId}`);
         if (switchFirst) switched = true;
@@ -100,6 +109,29 @@ describe("a clip", () => {
     serve({ clip: null });
     await show();
     expect(await screen.findByText("このクリップは見つからないよ")).toBeOnTheScreen();
+  });
+
+  it("is renamed; a title that is refused stays to be mended", async () => {
+    const sent = serve();
+    useSessionStore.setState({
+      state: { status: "signedIn", sessionId: "s1", me: { user: { id: "u2" } } },
+    } as never);
+    await show();
+    await fireEvent.press(await screen.findByTestId("clip-more"));
+    await fireEvent.press(await screen.findByTestId("sheet-rename"));
+    const typed = await screen.findByTestId("clip-rename-input");
+    await fireEvent.changeText(typed, " ");
+    await fireEvent.press(screen.getByTestId("clip-rename-ok"));
+    expect(await screen.findByText("タイトルは1〜64文字で入力してね")).toBeOnTheScreen();
+    expect(sent).toEqual([]);
+    await fireEvent.changeText(typed, "だめ");
+    await fireEvent.press(screen.getByTestId("clip-rename-ok"));
+    expect(await screen.findByText("タイトルは1〜64文字で入力してね")).toBeOnTheScreen();
+    expect(typed.props.value).toBe("だめ");
+    await fireEvent.changeText(typed, "すごい ");
+    await fireEvent.press(screen.getByTestId("clip-rename-ok"));
+    await waitFor(() => expect(screen.queryByTestId("clip-rename-input")).toBeNull());
+    expect(sent).toEqual(["rename だめ", "rename すごい"]);
   });
 
   it("is deleted as the account that asked, and not left for another", async () => {

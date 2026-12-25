@@ -78,12 +78,6 @@ export function chapterAtMoment(
   return { index: index < 0 ? drafts.length : index, row };
 }
 
-/** The rows with a new one for the moment `at` of the video in its place (`chapterAtMoment`). */
-export function withChapterAt(drafts: ChapterDraft[], at: number): ChapterDraft[] {
-  const { index, row } = chapterAtMoment(drafts, at);
-  return [...drafts.slice(0, index), row, ...drafts.slice(index)];
-}
-
 /** Lowercases, strips `#` and blanks, and drops what is already there: a tag as the server stores it. */
 export function normalizeTag(input: string): string {
   return input.trim().replace(/^#+/, "").replace(/\s+/g, "").toLowerCase().slice(0, 30);

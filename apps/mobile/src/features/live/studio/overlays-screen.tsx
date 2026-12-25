@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import {
@@ -10,6 +11,15 @@ import {
   overlaySettings,
 } from "@tokuly/core/live";
 import {
+  NEW_OVERLAY_FIELD_OF_REASON,
+  newOverlayNameRule,
+  OVERLAY_CSS_MAX,
+  OVERLAY_FIELD_OF_REASON,
+  OVERLAY_NAME_MAX,
+  overlayCssRule,
+  overlayNameRule,
+} from "@tokuly/core/live/rules";
+import {
   BarChart3,
   BellRing,
   type LucideIcon,
@@ -21,19 +31,20 @@ import {
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
+import { refuseFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field, FormError, TextField } from "#/components/text-field";
+import { Field, FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { overlayClient } from "../data";
 import { OverlayPreview } from "./overlay-preview";
@@ -50,9 +61,6 @@ const ICONS: Record<OverlayKindKey, LucideIcon> = {
   goal: Target,
   poll: BarChart3,
 };
-
-const NAME_LENGTH = 50;
-const CSS_LENGTH = 50_000;
 
 /** `/studio/live/overlays`: the OBS widgets of a channel: their URLs, how they look, and new ones. */
 export function OverlaysScreen() {
@@ -215,8 +223,7 @@ function NewOverlay({
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [kind, setKind] = useState<live.OverlayKind>(OverlayKind.CHAT_BOX);
-  const [name, setName] = useState("");
+  const [refused, setRefused] = useState<string>();
   const add = useWrite(
     `overlay-new-${channelId}`,
     (account, asked: { kind: live.OverlayKind; name: string }) =>
@@ -231,15 +238,23 @@ function NewOverlay({
       toast.success(t("overlays.created"));
       onCreated(overlay);
     },
-    // Said above the button, not in a toast: one is drawn under an open sheet.
-    { once: true, failed: () => {} },
   );
+  const form = useAppForm({
+    defaultValues: { kind: OverlayKind.CHAT_BOX as live.OverlayKind, name: "" },
+    onSubmit: async ({ value: { kind, name }, formApi }) => {
+      setRefused(undefined);
+      try {
+        await add.send({ kind, name: name.trim() || t(`overlays.kinds.${overlayKindKey(kind)}`) });
+      } catch (error) {
+        setRefused(refuseFields(formApi, error, NEW_OVERLAY_FIELD_OF_REASON, "live"));
+      }
+    },
+  });
+  const kind = useStore(form.store, (state) => state.values.kind);
+  const { submitting } = useSubmitting(form);
   return (
-    <Sheet visible onClose={onClose} dismissible={!add.isPending} testID="overlay-new">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
-      >
+    <Sheet visible onClose={onClose} dismissible={!submitting} testID="overlay-new">
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
           {t("overlays.addTitle")}
         </Text>
@@ -254,8 +269,8 @@ function NewOverlay({
                   testID={`overlay-kind-${entry.key}`}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: chosen }}
-                  disabled={add.isPending}
-                  onPress={() => setKind(entry.kind)}
+                  disabled={submitting}
+                  onPress={() => form.setFieldValue("kind", entry.kind)}
                   className={`flex-row items-center gap-3 rounded-2xl border-2 p-3 ${chosen ? "border-ink bg-brand-soft" : "border-line"}`}
                 >
                   <Icon size={20} color={colors.ink} />
@@ -272,39 +287,37 @@ function NewOverlay({
             })}
           </View>
         </Field>
-        <TextField
-          testID="overlay-new-name"
-          label={t("overlays.name")}
-          hint={t("overlays.nameHint")}
-          value={name}
-          maxLength={NAME_LENGTH}
-          editable={!add.isPending}
-          onChangeText={setName}
-        />
-        <FormError testID="overlay-new-error">
-          {add.error ? errorMessage(add.error, { namespace: "live" }) : undefined}
-        </FormError>
-        <Button
-          testID="overlay-create"
-          block
-          loading={add.isPending}
-          onPress={() =>
-            add.write({ kind, name: name.trim() || t(`overlays.kinds.${overlayKindKey(kind)}`) })
-          }
-        >
-          {t("overlays.create")}
-        </Button>
-      </ScrollView>
+        <form.AppField name="name" validators={{ onChange: newOverlayNameRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="live"
+              testID="overlay-new-name"
+              label={t("overlays.name")}
+              hint={t("overlays.nameHint")}
+              maxLength={OVERLAY_NAME_MAX}
+              editable={!submitting}
+            />
+          )}
+        </form.AppField>
+        <FormError testID="overlay-new-error">{refused}</FormError>
+        <form.AppForm>
+          <form.SubmitButton testID="overlay-create" block>
+            {t("overlays.create")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
     </Sheet>
   );
 }
 
-/** What the form of a widget says; `touched` are its options once one was changed. */
+/** What a save of a widget says; `touched` are its options once one was changed. */
 type OverlayForm = {
   name: string;
   preset: string;
   customCss: string;
   touched: live.OverlaySettings | undefined;
+  /** The button pressed: `restart` also starts the goal over. */
+  by: "save" | "restart";
 };
 
 /** One widget: the URL for OBS, a preview that follows the form, and its style and options. */
@@ -322,11 +335,24 @@ function OverlayEditor({
   const { t, i18n } = useTranslation(["live", "common"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [name, setName] = useState(overlay.name);
-  const [preset, setPreset] = useState(overlay.preset);
-  const [customCss, setCustomCss] = useState(overlay.customCss);
-  // `undefined` until an option is touched: then a save leaves what is stored alone.
-  const [touched, setTouched] = useState<live.OverlaySettings>();
+  const form = useAppForm({
+    defaultValues: {
+      name: overlay.name,
+      preset: overlay.preset,
+      customCss: overlay.customCss,
+      // Until an option is touched a save leaves what is stored alone.
+      touched: undefined,
+      by: "save",
+    } as OverlayForm,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.send(value);
+      } catch (error) {
+        showRefusal(formApi, error, OVERLAY_FIELD_OF_REASON, "live");
+      }
+    },
+  });
+  const { name, preset, customCss, touched } = useStore(form.store, (state) => state.values);
   const settings = touched ?? overlaySettings(overlay);
   const dirty =
     name.trim() !== overlay.name ||
@@ -345,27 +371,27 @@ function OverlayEditor({
   };
   const save = useWrite(
     `overlay-${overlay.id}`,
-    (account, asked: { form: OverlayForm; resetGoal: boolean }) =>
+    (account, asked: OverlayForm) =>
       account.api.service(live.OverlayService).updateOverlay({
         overlayId: overlay.id,
-        name: asked.form.name.trim() === overlay.name ? undefined : asked.form.name.trim(),
-        preset: asked.form.preset === overlay.preset ? undefined : asked.form.preset,
-        customCss: asked.form.customCss === overlay.customCss ? undefined : asked.form.customCss,
-        settings: asked.form.touched,
-        resetGoal: asked.resetGoal,
+        name: asked.name.trim() === overlay.name ? undefined : asked.name.trim(),
+        preset: asked.preset === overlay.preset ? undefined : asked.preset,
+        customCss: asked.customCss === overlay.customCss ? undefined : asked.customCss,
+        settings: asked.touched,
+        resetGoal: asked.by === "restart",
       }),
-    ({ overlay: next }, { form, resetGoal }) => {
+    ({ overlay: next }, asked) => {
       store(next);
       // What was typed since the tap is not saved yet, and stays.
+      const now = form.state.values;
       if (next) {
-        setName((current) => (current === form.name ? next.name : current));
-        setPreset((current) => (current === form.preset ? next.preset : current));
-        setCustomCss((current) => (current === form.customCss ? next.customCss : current));
+        if (now.name === asked.name) form.setFieldValue("name", next.name);
+        if (now.preset === asked.preset) form.setFieldValue("preset", next.preset);
+        if (now.customCss === asked.customCss) form.setFieldValue("customCss", next.customCss);
       }
-      setTouched((current) => (current === form.touched ? undefined : current));
-      toast.success(t(resetGoal ? "overlays.goalReset" : "overlays.saved"));
+      if (now.touched === asked.touched) form.setFieldValue("touched", undefined);
+      toast.success(t(asked.by === "restart" ? "overlays.goalReset" : "overlays.saved"));
     },
-    { once: true },
   );
   const rotate = useWrite(
     `overlay-${overlay.id}`,
@@ -396,8 +422,6 @@ function OverlayEditor({
     (answer) => toast.success(t("overlays.testSent", { count: answer.overlayCount })),
     { once: true },
   );
-  const form = { name, preset, customCss, touched };
-  const saving = save.isPending;
 
   return (
     <View testID="overlay-editor" className="gap-4">
@@ -432,19 +456,22 @@ function OverlayEditor({
           ))}
         </View>
       )}
-      <TextField
-        testID="overlay-name"
-        label={t("overlays.name")}
-        value={name}
-        maxLength={NAME_LENGTH}
-        onChangeText={setName}
-      />
+      <form.AppField name="name" validators={{ onChange: overlayNameRule }}>
+        {(field) => (
+          <field.TextField
+            namespace="live"
+            testID="overlay-name"
+            label={t("overlays.name")}
+            maxLength={OVERLAY_NAME_MAX}
+          />
+        )}
+      </form.AppField>
       <View className="overflow-hidden rounded-card bg-surface-2">
         <SelectField
           testID="overlay-preset"
           label={t("overlays.preset")}
           value={preset}
-          onChange={setPreset}
+          onChange={(next) => form.setFieldValue("preset", next)}
           options={styles.map((candidate) => ({
             value: candidate.id,
             label:
@@ -453,40 +480,41 @@ function OverlayEditor({
           }))}
         />
       </View>
-      <OverlaySettingsFields settings={settings} onChange={setTouched} />
-      <TextField
-        testID="overlay-css"
-        label={t("overlays.customCss")}
-        hint={t("overlays.customCssHint")}
-        value={customCss}
-        maxLength={CSS_LENGTH}
-        multiline
-        autoCapitalize="none"
-        autoCorrect={false}
-        spellCheck={false}
-        onChangeText={setCustomCss}
+      <OverlaySettingsFields
+        settings={settings}
+        onChange={(next) => form.setFieldValue("touched", next)}
       />
-      <Button
-        testID="overlay-save"
-        block
-        loading={saving && !save.asked?.resetGoal}
-        disabled={!dirty || !name.trim() || saving}
-        onPress={() => save.write({ form, resetGoal: false })}
-      >
-        {t("common:actions.save")}
-      </Button>
-      {overlay.kind === OverlayKind.GOAL && (
-        <Button
-          testID="overlay-reset"
-          block
-          variant="secondary"
-          loading={save.asked?.resetGoal}
-          disabled={saving || !name.trim()}
-          onPress={() => save.write({ form, resetGoal: true })}
-        >
-          {t("overlays.resetGoal")}
-        </Button>
-      )}
+      <form.AppField name="customCss" validators={{ onChange: overlayCssRule }}>
+        {(field) => (
+          <field.TextField
+            namespace="live"
+            testID="overlay-css"
+            label={t("overlays.customCss")}
+            hint={t("overlays.customCssHint")}
+            maxLength={OVERLAY_CSS_MAX}
+            multiline
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+          />
+        )}
+      </form.AppField>
+      <form.AppForm>
+        <form.SubmitButton testID="overlay-save" block name="by" value="save" disabled={!dirty}>
+          {t("common:actions.save")}
+        </form.SubmitButton>
+        {overlay.kind === OverlayKind.GOAL && (
+          <form.SubmitButton
+            testID="overlay-reset"
+            block
+            variant="secondary"
+            name="by"
+            value="restart"
+          >
+            {t("overlays.resetGoal")}
+          </form.SubmitButton>
+        )}
+      </form.AppForm>
       <View className="flex-row flex-wrap justify-between gap-2">
         <Button
           testID="overlay-rotate"
