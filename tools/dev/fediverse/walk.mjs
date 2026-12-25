@@ -844,7 +844,7 @@ async function walk(Server) {
       });
       await line("farewells", OUT, "kai turns federation off", async () => {
         const there = await thereOf(kai);
-        await bob.follow(there);
+        if (!(await bob.relation(there)).following) await bob.follow(there);
         await until(async () => (await bob.relation(there)).following);
         const word = mark("farewell");
         await kai.post(word);
