@@ -24,7 +24,7 @@ use tokuly_identity::users;
 use tokuly_proto::dev::*;
 use tokuly_wallet::ledger_tx::{self, Hides, Transfer};
 
-use crate::{Dev, apps::AppRow, clean_name, clean_text, events::PaymentEvent, scopes};
+use crate::{Dev, apps::AppRow, events::PaymentEvent, scopes};
 
 /// How long a payment that was asked for can be confirmed.
 const CONFIRM_MINUTES: i32 = 15;
@@ -99,19 +99,7 @@ fn not_found() -> AppError {
     AppError::not_found("PAYMENT_NOT_FOUND", "payment not found")
 }
 
-/// 8 to 64 characters of what the ledger's own keys are made of.
-fn check_key(key: &str) -> AppResult<&str> {
-    ensure!(
-        (8..=64).contains(&key.len())
-            && key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-')),
-        invalid,
-        "IDEMPOTENCY_KEY_INVALID",
-        "the idempotency key is 8 to 64 letters, digits, '.', '_', ':' or '-'"
-    );
-    Ok(key)
-}
-
-/// What an application asks a person to pay.
+/// What an application asks a person to pay, as the rules of `RequestAppPaymentRequest` let it through.
 struct Asked<'a> {
     amount: i64,
     title: &'a str,
@@ -170,10 +158,9 @@ impl Dev {
     async fn request_payment(&self, app: &AppRow, payer: Uuid, asked: Asked<'_>) -> AppResult<PaymentRow> {
         self.payments_on()?;
         let max = self.cfg.max_app_payment;
-        ensure!((1..=max).contains(&asked.amount), invalid, "AMOUNT_INVALID", "a payment is 1 to {max} coins");
-        let title = clean_name(asked.title, 80, "TITLE_INVALID", "the title")?;
-        let reference = clean_text(asked.reference, 200, "REFERENCE_INVALID", "the reference")?;
-        let key = check_key(asked.key)?;
+        ensure!(asked.amount <= max, invalid, "AMOUNT_INVALID", "a payment is 1 to {max} coins");
+        let (title, reference) = (asked.title.trim(), asked.reference.trim());
+        ensure!(!title.is_empty(), invalid, "TITLE_INVALID", "a payment has a title");
         ensure!(app.owner_id != payer, invalid, "OWN_APPLICATION", "an application's owner does not pay themselves");
         // Each one opens a sheet in front of the person.
         self.core
@@ -191,9 +178,9 @@ impl Dev {
         .bind(payer)
         .bind(self.app_user_id(app.id, payer))
         .bind(asked.amount)
-        .bind(&title)
-        .bind(&reference)
-        .bind(key)
+        .bind(title)
+        .bind(reference)
+        .bind(asked.key)
         .bind(CONFIRM_MINUTES)
         .fetch_optional(&self.core.db)
         .await?;
@@ -206,7 +193,7 @@ impl Dev {
         )))
         .bind(app.id)
         .bind(payer)
-        .bind(key)
+        .bind(asked.key)
         .fetch_optional(&self.core.db)
         .await?
         .ok_or_else(not_found)?;
@@ -236,6 +223,16 @@ impl Dev {
 
         let mut tx = self.core.db.begin().await?;
         ledger_tx::bound(&mut tx).await?;
+        // Taken down or suspended since it was read. The application first, held until the coins have moved, then the
+        // payment: the order in which deleting the application takes them.
+        let takes: Option<bool> = sqlx::query_scalar(
+            "SELECT p.status = 'active' AND u.banned_at IS NULL AND u.deleted_at IS NULL
+             FROM dev_apps p JOIN users u ON u.id = p.owner_id WHERE p.id = $1 AND p.owner_id = $2 FOR SHARE OF p",
+        )
+        .bind(app_id)
+        .bind(owner)
+        .fetch_optional(&mut *tx)
+        .await?;
         // This domain's rows first, then the accounts.
         let held: PaymentRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM dev_app_payments p WHERE p.id = $1 AND p.payer_id = $2 FOR UPDATE"
@@ -258,15 +255,6 @@ impl Dev {
             "PAYMENT_EXPIRED",
             "this payment was not confirmed in time"
         );
-        // Taken down or suspended since it was read: held until the coins have moved.
-        let takes: Option<bool> = sqlx::query_scalar(
-            "SELECT p.status = 'active' AND u.banned_at IS NULL AND u.deleted_at IS NULL
-             FROM dev_apps p JOIN users u ON u.id = p.owner_id WHERE p.id = $1 AND p.owner_id = $2 FOR SHARE OF p",
-        )
-        .bind(app_id)
-        .bind(owner)
-        .fetch_optional(&mut *tx)
-        .await?;
         if takes != Some(true) {
             return Err(suspended());
         }

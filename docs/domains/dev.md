@@ -139,7 +139,8 @@ A person pays an application's owner in coins (`AppPaymentService`, `payments.rs
   granted `wallet:write`. `ConfirmAppPayment` and `DeclineAppPayment` are session only, so no token of any kind
   moves coins to its own developer: the person confirms in Tokuly's sheet, outside the application's frame. Each
   payment is one confirmation; nothing lets an application charge again, and there are no subscriptions. A request
-  can be confirmed for 15 minutes; one nobody confirmed is deleted a day later by the hourly job.
+  can be confirmed for 15 minutes; one nobody confirmed is deleted a day later by the hourly job. A person can be
+  asked 30 times a minute, by all applications together.
 - **The coins** move through the wallet's ledger in the transaction that marks the row paid
   ([wallet](wallet.md#for-other-domains): `ledger_tx::transfer`, reason `dev.payment`, key `dev.payment:<id>`): from
   the person's coins to the owner's earnings, minus `app_payment_fee_percent`. So the person's own monthly limit

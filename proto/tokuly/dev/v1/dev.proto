@@ -1591,9 +1591,10 @@ service AppPaymentService {
   // mini app the person has open and has granted `wallet:write`. The same
   // `idempotency_key` answers the same payment. It can be confirmed for 15
   // minutes.
-  // Errors: APP_NOT_FOUND, MINI_APP_SCOPE_NOT_GRANTED, AMOUNT_INVALID,
-  // TITLE_INVALID, REFERENCE_INVALID, OWN_APPLICATION (an application's owner
-  // does not pay themselves), NOT_FOR_BOTS, RATE_LIMITED.
+  // Errors: APP_NOT_FOUND, MINI_APP_NOT_FOUND, MINI_APP_SCOPE_NOT_GRANTED,
+  // AMOUNT_INVALID, TITLE_INVALID, REFERENCE_INVALID, IDEMPOTENCY_KEY_INVALID,
+  // IDEMPOTENCY_KEY_REUSED (for a different payment), OWN_APPLICATION (an
+  // application's owner does not pay themselves), RATE_LIMITED.
   rpc RequestAppPayment(RequestAppPaymentRequest) returns (RequestAppPaymentResponse);
   // The payer reads it (signed in, or with their token of this application);
   // so does the application's owner (signed in, or with a personal token).
@@ -1603,7 +1604,7 @@ service AppPaymentService {
   // Errors: PAYMENT_EXPIRED, PAYMENT_DECLINED, PAYMENT_REFUNDED,
   // INSUFFICIENT_COINS, SPENDING_LIMIT_REACHED (the payer's own monthly
   // limit), APP_SUSPENDED (the application is disabled, or its owner
-  // suspended or gone), NOT_FOR_BOTS.
+  // suspended or gone).
   rpc ConfirmAppPayment(ConfirmAppPaymentRequest) returns (ConfirmAppPaymentResponse);
   // The person says no. Session only.
   // Errors: PAYMENT_PAID.
@@ -1660,11 +1661,34 @@ message AppPayment {
 message RequestAppPaymentRequest {
   // The application. With an OAuth token: empty, or the token's own.
   string app_id = 1;
-  int64 amount = 2;
-  string title = 3;
-  string reference = 4;
+  // At most what the server takes for one payment (`max_app_payment`).
+  int64 amount = 2 [
+    (buf.validate.field).int64 = {
+      gte: 1
+      lte: 100000000
+    },
+    (tokuly.common.v1.reason) = "AMOUNT_INVALID"
+  ];
+  string title = 3 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 80
+      pattern: "^\\P{Cc}*$"
+    },
+    (tokuly.common.v1.reason) = "TITLE_INVALID"
+  ];
+  string reference = 4 [
+    (buf.validate.field).string = {
+      max_len: 200
+      pattern: "^[\\P{Cc}\\n]*$"
+    },
+    (tokuly.common.v1.reason) = "REFERENCE_INVALID"
+  ];
   // 8 to 64 characters of `A-Z a-z 0-9 . _ : -`.
-  string idempotency_key = 5;
+  string idempotency_key = 5 [
+    (buf.validate.field).string.pattern = "^[A-Za-z0-9._:-]{8,64}$",
+    (tokuly.common.v1.reason) = "IDEMPOTENCY_KEY_INVALID"
+  ];
   // For Tokuly's own client: the owner's draft of the mini app is open.
   bool draft = 6;
 }
