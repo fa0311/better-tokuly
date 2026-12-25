@@ -94,6 +94,15 @@ describe("the pages of the signed-in app", () => {
     expect(screen.getByText("the chats")).toBeTruthy();
   });
 
+  it("name no route on the way back: iOS writes the name of the page before next to its arrow", async () => {
+    await renderRouter(APP, { initialUrl: "/chats" });
+    await go(() => router.push("/settings"));
+    const drawn = JSON.stringify(screen.toJSON());
+    // What "minimal" is called where the system has no version, as here.
+    expect(drawn).toContain('"backTitleVisible":false');
+    expect(drawn).not.toMatch(/"title":"\((tabs|pages)\)"/);
+  });
+
   it("have the tabs under them when a link opened one", async () => {
     await renderRouter(APP, { initialUrl: "/settings" });
     expect(marked()).toBe("tab-map");
