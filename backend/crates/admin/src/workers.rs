@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
-    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick, Turns},
     prelude::*,
 };
 
@@ -52,44 +52,26 @@ impl Admin {
         }
     }
 
-    /// One pass of the periodic work. Each part logs its own failure so one
-    /// cannot starve the other.
-    pub async fn run_maintenance(&self) {
-        match self.expire_due_suspensions().await {
-            Ok(0) => {}
-            Ok(lifted) => tracing::info!(lifted, "expired suspensions lifted"),
-            Err(e) => tracing::error!(error = %e, "lifting expired suspensions failed"),
+    /// One pass of the periodic work. A part that fails keeps no other from
+    /// its turn; the first failure is returned at the end.
+    pub async fn run_maintenance(&self) -> AppResult<()> {
+        let mut turns = Turns::new("admin maintenance");
+        let lifted = turns.took("expired suspensions", self.expire_due_suspensions().await).unwrap_or(0);
+        let forgotten = turns.took("access blocks that ended long ago", self.forget_ended_blocks().await).unwrap_or(0);
+        let released = turns.took("evidence of old cases", self.release_due_evidence().await).unwrap_or(0);
+        let gone = turns.took("content past appeal", self.let_go_of_final_takedowns().await).unwrap_or(0);
+        let queued = turns.took("announcement broadcasts", self.queue_due_broadcasts().await).unwrap_or(0);
+        let measured = turns.took("object storage by kind", self.measure_storage_if_due().await).unwrap_or(false);
+        if lifted > 0 || forgotten > 0 || released > 0 || gone > 0 || queued > 0 || measured {
+            tracing::info!(lifted, forgotten, released, gone, queued, measured, "admin maintenance done");
         }
-        match self.forget_ended_blocks().await {
-            Ok(0) => {}
-            Ok(forgotten) => tracing::info!(forgotten, "access blocks that ended long ago deleted"),
-            Err(e) => tracing::error!(error = %e, "deleting old access blocks failed"),
-        }
-        match self.release_due_evidence().await {
-            Ok(0) => {}
-            Ok(released) => tracing::info!(released, "evidence of old cases released"),
-            Err(e) => tracing::error!(error = %e, "releasing the evidence of old cases failed"),
-        }
-        match self.let_go_of_final_takedowns().await {
-            Ok(0) => {}
-            Ok(gone) => tracing::info!(gone, "content past appeal let go"),
-            Err(e) => tracing::error!(error = %e, "letting go of content past appeal failed"),
-        }
-        match self.queue_due_broadcasts().await {
-            Ok(0) => {}
-            Ok(queued) => tracing::info!(queued, "announcement broadcasts queued"),
-            Err(e) => tracing::error!(error = %e, "queueing announcement broadcasts failed"),
-        }
-        match self.measure_storage_if_due().await {
-            Ok(false) => {}
-            Ok(true) => tracing::info!("object storage measured by kind"),
-            Err(e) => tracing::error!(error = %e, "measuring the object storage failed"),
-        }
+        // Somebody else's server, which may be out of reach for good: no failure of the job.
         match self.check_releases_if_due().await {
             Ok(false) => {}
             Ok(true) => tracing::info!("published releases read"),
             Err(e) => tracing::warn!(error = %e, "the published releases could not be read"),
         }
+        turns.end()
     }
 
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
@@ -109,10 +91,7 @@ impl Admin {
         // Run again: each part does what is due and marks it done.
         self.core.jobs.every(Maintenance, Schedule::EveryMinutes(1, 0), move || {
             let admin = admin.clone();
-            async move {
-                admin.run_maintenance().await;
-                Ok(())
-            }
+            async move { admin.run_maintenance().await }
         });
     }
 

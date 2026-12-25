@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use tokuly_core::{
     events::{self as bus, ConsumeOptions, Event},
     export::DataExporter,
-    jobs::{JobKind, Kind, Tick},
+    jobs::{JobKind, Kind, Tick, Turns},
     outbound::{self, ActivityAudience, ActivityEntry, NotificationRequest},
     prelude::*,
 };
@@ -120,16 +120,20 @@ impl Plans {
     /// may run it at once (rows are claimed with `SKIP LOCKED`). Public so
     /// tests and operators can trigger a pass.
     pub async fn run_due_work(&self) -> AppResult<WorkDone> {
-        Ok(WorkDone {
-            statuses_expired: self.expire_free_statuses().await?,
-            day_before_reminders: self.send_plan_reminders(Reminder::DayBefore).await?,
-            soon_reminders: self.send_plan_reminders(Reminder::Soon).await?,
-            plans_attended: self.announce_attendance().await?,
-            polls_closed: self.close_due_polls().await?,
-            polls_reminded: self.remind_due_polls().await?,
-            countdowns_reached: self.notify_due_countdowns().await?,
-            counters_checked: self.announce_due_milestones().await?,
-        })
+        let mut turns = Turns::new("plans that are due");
+        let done = WorkDone {
+            statuses_expired: turns.took("statuses expired", self.expire_free_statuses().await).unwrap_or(0),
+            day_before_reminders: turns
+                .took("day before reminders", self.send_plan_reminders(Reminder::DayBefore).await)
+                .unwrap_or(0),
+            soon_reminders: turns.took("soon reminders", self.send_plan_reminders(Reminder::Soon).await).unwrap_or(0),
+            plans_attended: turns.took("plans attended", self.announce_attendance().await).unwrap_or(0),
+            polls_closed: turns.took("polls closed", self.close_due_polls().await).unwrap_or(0),
+            polls_reminded: turns.took("polls reminded", self.remind_due_polls().await).unwrap_or(0),
+            countdowns_reached: turns.took("countdowns reached", self.notify_due_countdowns().await).unwrap_or(0),
+            counters_checked: turns.took("counters checked", self.announce_due_milestones().await).unwrap_or(0),
+        };
+        turns.end().map(|()| done)
     }
 
     /// Reminds the people going (or maybe going) to the plans whose reminder

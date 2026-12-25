@@ -3,7 +3,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events as core_events, keys::Keys, outbound, prelude::*, wheres::NamedPlace};
+use tokuly_core::{events as core_events, jobs::Turns, keys::Keys, outbound, prelude::*, wheres::NamedPlace};
 use tokuly_media::assets::{self, image_from_json};
 use tokuly_proto::{
     common::{LatLng, PageInfo},
@@ -40,8 +40,6 @@ const CHECK_IN_CLOSES_AFTER: chrono::Duration = chrono::Duration::hours(6);
 const CODE_KEY_LABEL: &str = "community/check-in/v1";
 /// Longest calendar range one request may ask for.
 const MAX_RANGE: chrono::Duration = chrono::Duration::days(92);
-/// Events reminded per pass of the worker.
-const REMINDERS_PER_PASS: usize = 200;
 
 pub fn event_not_found() -> AppError {
     AppError::not_found("EVENT_NOT_FOUND", "event not found")
@@ -1038,73 +1036,87 @@ impl Community {
     /// Sends the reminders that are due: about a day and about an hour
     /// before an event starts, to everyone going or interested whose
     /// notification level is not "none". Returns how many events were
-    /// reminded. Safe to run on several workers at once.
+    /// reminded. An event that fails keeps no other from its turn. Safe to
+    /// run on several workers at once.
     pub async fn send_due_reminders(&self) -> AppResult<usize> {
         let mut reminded = 0;
+        let mut turns = Turns::new("reminding of an event");
         for reminder in [Reminder::Hour, Reminder::Day] {
-            while reminded < REMINDERS_PER_PASS {
-                let mut tx = self.core.db.begin().await?;
-                // An event created after a reminder's moment gets none of that kind.
-                let query = match reminder {
-                    Reminder::Hour => concat!(
-                        "SELECT ",
-                        event_columns!(),
-                        " FROM community_events e
-                          WHERE e.deleted_at IS NULL AND e.cancelled_at IS NULL AND e.reminded_hour_at IS NULL
-                            AND e.starts_at > now() AND e.starts_at <= now() + interval '1 hour'
-                            AND e.created_at <= e.starts_at - interval '90 minutes'
-                          ORDER BY e.starts_at LIMIT 1 FOR UPDATE SKIP LOCKED"
-                    ),
-                    Reminder::Day => concat!(
-                        "SELECT ",
-                        event_columns!(),
-                        " FROM community_events e
-                          WHERE e.deleted_at IS NULL AND e.cancelled_at IS NULL AND e.reminded_hour_at IS NULL
-                            AND e.reminded_day_at IS NULL
-                            AND e.starts_at > now() + interval '1 hour' AND e.starts_at <= now() + interval '24 hours'
-                            AND e.created_at <= e.starts_at - interval '25 hours'
-                          ORDER BY e.starts_at LIMIT 1 FOR UPDATE SKIP LOCKED"
-                    ),
-                };
-                let Some(event): Option<EventRow> = sqlx::query_as(query).fetch_optional(&mut *tx).await? else {
-                    break;
-                };
-                let mark = match reminder {
-                    Reminder::Hour => "UPDATE community_events SET reminded_hour_at = now() WHERE id = $1",
-                    Reminder::Day => "UPDATE community_events SET reminded_day_at = now() WHERE id = $1",
-                };
-                sqlx::query(mark).bind(event.id).execute(&mut *tx).await?;
-                // On the transaction's own connection: a worker holding the
-                // event's lock never asks the pool for a second one.
-                let community: Option<CommunityRow> = sqlx::query_as(concat!(
-                    "SELECT ",
-                    community_columns!(),
-                    " FROM communities c WHERE c.id = $1 AND c.deleted_at IS NULL"
-                ))
-                .bind(event.community_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-                if let Some(community) = community {
-                    let recipients: Vec<Uuid> = sqlx::query_scalar(
-                        "SELECT a.user_id FROM community_event_attendees a
-                         JOIN community_members m ON m.community_id = $2 AND m.user_id = a.user_id
-                         WHERE a.event_id = $1 AND a.status IN (1, 3) AND m.notification_level <> $3",
-                    )
-                    .bind(event.id)
-                    .bind(community.id)
-                    .bind(level::NONE)
-                    .fetch_all(&mut *tx)
-                    .await?;
-                    for recipient in recipients {
-                        outbound::notify(&mut *tx, &notices::event_reminder(recipient, &community, &event, reminder))
-                            .await?;
-                    }
-                }
-                tx.commit().await?;
-                reminded += 1;
+            let due: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT e.id FROM community_events e WHERE {} ORDER BY e.starts_at",
+                reminder_due(reminder)
+            )))
+            .fetch_all(&self.core.db)
+            .await?;
+            for event_id in due {
+                let went = self.remind_of_event(event_id, reminder).await;
+                reminded += usize::from(turns.took(event_id, went).unwrap_or(false));
             }
         }
-        Ok(reminded)
+        turns.end().map(|()| reminded)
+    }
+
+    /// Sends one reminder of an event, if it is still due and nobody else is at it.
+    async fn remind_of_event(&self, event_id: Uuid, reminder: Reminder) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let event: Option<EventRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {} FROM community_events e WHERE e.id = $1 AND {} FOR UPDATE SKIP LOCKED",
+            event_columns!(),
+            reminder_due(reminder)
+        )))
+        .bind(event_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(event) = event else { return Ok(false) };
+        let mark = match reminder {
+            Reminder::Hour => "UPDATE community_events SET reminded_hour_at = now() WHERE id = $1",
+            Reminder::Day => "UPDATE community_events SET reminded_day_at = now() WHERE id = $1",
+        };
+        sqlx::query(mark).bind(event.id).execute(&mut *tx).await?;
+        // On the transaction's own connection: a worker holding the
+        // event's lock never asks the pool for a second one.
+        let community: Option<CommunityRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            community_columns!(),
+            " FROM communities c WHERE c.id = $1 AND c.deleted_at IS NULL"
+        ))
+        .bind(event.community_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(community) = community {
+            let recipients: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT a.user_id FROM community_event_attendees a
+                 JOIN community_members m ON m.community_id = $2 AND m.user_id = a.user_id
+                 WHERE a.event_id = $1 AND a.status IN (1, 3) AND m.notification_level <> $3",
+            )
+            .bind(event.id)
+            .bind(community.id)
+            .bind(level::NONE)
+            .fetch_all(&mut *tx)
+            .await?;
+            for recipient in recipients {
+                outbound::notify(&mut *tx, &notices::event_reminder(recipient, &community, &event, reminder)).await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+}
+
+/// Which events `e` a reminder is due for. An event created after a reminder's
+/// moment gets none of that kind.
+const fn reminder_due(reminder: Reminder) -> &'static str {
+    match reminder {
+        Reminder::Hour => {
+            "e.deleted_at IS NULL AND e.cancelled_at IS NULL AND e.reminded_hour_at IS NULL
+             AND e.starts_at > now() AND e.starts_at <= now() + interval '1 hour'
+             AND e.created_at <= e.starts_at - interval '90 minutes'"
+        }
+        Reminder::Day => {
+            "e.deleted_at IS NULL AND e.cancelled_at IS NULL AND e.reminded_hour_at IS NULL AND e.reminded_day_at IS NULL
+             AND e.starts_at > now() + interval '1 hour' AND e.starts_at <= now() + interval '24 hours'
+             AND e.created_at <= e.starts_at - interval '25 hours'"
+        }
     }
 }
 

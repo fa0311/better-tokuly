@@ -43,6 +43,7 @@ use tokuly_core::{
     auth::ClientMeta,
     egress::pauses,
     host::{self, same_origin},
+    jobs::Turns,
     keys,
     prelude::*,
     storage::Bucket,
@@ -483,31 +484,41 @@ async fn remember(core: &Core, cache_key: &str, webp: Option<&[u8]>) -> AppResul
 
 /// Removes cached pictures older than their lifetime, rows and objects.
 /// Returns how many entries went.
-pub(crate) async fn expire(core: &Core, limit: i64) -> AppResult<u64> {
-    let rows: Vec<(String, bool)> = sqlx::query_as(
-        "SELECT cache_key, found FROM link_preview_images
-         WHERE fetched_at < now() - make_interval(secs => $1) ORDER BY fetched_at LIMIT $2",
-    )
-    .bind(CACHE_SECONDS as f64)
-    .bind(limit)
-    .fetch_all(&core.db)
-    .await?;
-    let mut expired = 0;
-    for (cache_key, found) in rows {
-        if found {
-            core.storage.delete(Bucket::Private, &object_key(&cache_key)).await?;
-        }
-        // Only if nobody fetched it again meanwhile (its object is then new).
-        let done = sqlx::query(
-            "DELETE FROM link_preview_images WHERE cache_key = $1 AND fetched_at < now() - make_interval(secs => $2)",
+pub(crate) async fn expire(core: &Core, batch: i64) -> AppResult<u64> {
+    let mut turns = Turns::new("removing a cached link preview picture");
+    let (mut expired, mut after) = (0, String::new());
+    loop {
+        let rows: Vec<(String, bool)> = sqlx::query_as(
+            "SELECT cache_key, found FROM link_preview_images
+             WHERE fetched_at < now() - make_interval(secs => $1) AND cache_key > $2 ORDER BY cache_key LIMIT $3",
         )
-        .bind(&cache_key)
         .bind(CACHE_SECONDS as f64)
-        .execute(&core.db)
+        .bind(&after)
+        .bind(batch)
+        .fetch_all(&core.db)
         .await?;
-        expired += done.rows_affected();
+        let Some((last, _)) = rows.last() else { break };
+        after.clone_from(last);
+        for (cache_key, found) in rows {
+            expired += turns.took(&cache_key, expire_one(core, &cache_key, found).await).unwrap_or(0);
+        }
     }
-    Ok(expired)
+    turns.end().map(|()| expired)
+}
+
+async fn expire_one(core: &Core, cache_key: &str, found: bool) -> AppResult<u64> {
+    if found {
+        core.storage.delete(Bucket::Private, &object_key(cache_key)).await?;
+    }
+    // Only if nobody fetched it again meanwhile (its object is then new).
+    let done = sqlx::query(
+        "DELETE FROM link_preview_images WHERE cache_key = $1 AND fetched_at < now() - make_interval(secs => $2)",
+    )
+    .bind(cache_key)
+    .bind(CACHE_SECONDS as f64)
+    .execute(&core.db)
+    .await?;
+    Ok(done.rows_affected())
 }
 
 /// What the per-client limit counts: the address, or its /64 for IPv6

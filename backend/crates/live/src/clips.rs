@@ -29,7 +29,7 @@ use std::{
 use tokuly_core::{
     events as core_events,
     ids::Ref,
-    jobs::{self, EnqueueOptions},
+    jobs::{self, EnqueueOptions, Turns},
     outbound,
     prelude::*,
     subject::Seen,
@@ -942,10 +942,11 @@ impl Live {
         .bind(minutes)
         .fetch_all(&self.core.db)
         .await?;
+        let mut turns = Turns::new("failing a clip that is stuck");
         for clip in &stuck {
-            self.fail_clip(clip, "the clip could not be produced in time").await?;
+            turns.took(clip.id, self.fail_clip(clip, "the clip could not be produced in time").await);
         }
-        Ok(stuck.len() as u64)
+        turns.end().map(|()| stuck.len() as u64)
     }
 
     async fn push_clip(&self, clip: &ClipRow) {

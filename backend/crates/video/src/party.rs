@@ -25,7 +25,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use tokuly_core::{prelude::*, realtime::TopicGuard};
+use tokuly_core::{jobs::Turns, prelude::*, realtime::TopicGuard};
 use tokuly_proto::{
     common::StampRef,
     video::{
@@ -650,50 +650,60 @@ pub struct Sweep {
 /// `max_hours`, and deletes parties a day after they ended.
 pub async fn sweep(core: &Core, member_timeout_seconds: u64, max_hours: i64) -> AppResult<Sweep> {
     let mut sweep = Sweep::default();
+    let mut turns = Turns::new("looking after a watch party");
     let stale: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "SELECT m.party_id, m.id FROM watch_party_members m JOIN watch_parties p ON p.id = m.party_id
          WHERE p.ended_at IS NULL AND m.last_seen_at < now() - make_interval(secs => $1)
-         ORDER BY m.last_seen_at LIMIT 500",
+         ORDER BY m.last_seen_at",
     )
     .bind(member_timeout_seconds as f64)
     .fetch_all(&core.db)
     .await?;
     for (party_id, member_id) in stale {
-        let mut tx = core.db.begin().await?;
-        let Ok(party) = lock_open(&mut tx, party_id).await else { continue };
-        // A heartbeat may have arrived while we waited for the lock.
-        let still_stale: Option<MemberRow> = sqlx::query_as(concat!(
-            "SELECT ",
-            member_columns!(),
-            " FROM watch_party_members m WHERE m.id = $1 AND m.last_seen_at < now() - make_interval(secs => $2)"
-        ))
-        .bind(member_id)
-        .bind(member_timeout_seconds as f64)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let Some(member) = still_stale else { continue };
-        let departure = remove_member_in(&mut tx, &party, &member).await?;
-        tx.commit().await?;
-        announce_departure(core, &departure, PartyLeaveReason::PARTY_LEAVE_REASON_TIMED_OUT).await;
-        sweep.timed_out += 1;
+        let went = time_out(core, party_id, member_id, member_timeout_seconds).await;
+        sweep.timed_out += u64::from(turns.took(member_id, went).unwrap_or(false));
     }
 
-    let expired: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id FROM watch_parties WHERE ended_at IS NULL AND created_at < now() - make_interval(hours => $1) LIMIT 500")
-            .bind(max_hours as i32)
-            .fetch_all(&core.db)
-            .await?;
+    let expired: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM watch_parties WHERE ended_at IS NULL AND created_at < now() - make_interval(hours => $1)",
+    )
+    .bind(max_hours as i32)
+    .fetch_all(&core.db)
+    .await?;
     for party_id in expired {
-        if end(core, party_id, PartyEndReason::PARTY_END_REASON_EXPIRED).await? {
-            sweep.expired += 1;
-        }
+        let went = end(core, party_id, PartyEndReason::PARTY_END_REASON_EXPIRED).await;
+        sweep.expired += u64::from(turns.took(party_id, went).unwrap_or(false));
     }
 
     sweep.purged = sqlx::query("DELETE FROM watch_parties WHERE ended_at < now() - interval '1 day'")
         .execute(&core.db)
         .await?
         .rows_affected();
-    Ok(sweep)
+    turns.end().map(|()| sweep)
+}
+
+/// Takes a member who fell silent out of their party; false if they are heard again.
+async fn time_out(core: &Core, party_id: Uuid, member_id: Uuid, member_timeout_seconds: u64) -> AppResult<bool> {
+    let mut tx = core.db.begin().await?;
+    let party = match lock_open(&mut tx, party_id).await {
+        Err(e) if e.is_not_found() => return Ok(false),
+        party => party?,
+    };
+    // A heartbeat may have arrived while we waited for the lock.
+    let still_stale: Option<MemberRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        member_columns!(),
+        " FROM watch_party_members m WHERE m.id = $1 AND m.last_seen_at < now() - make_interval(secs => $2)"
+    ))
+    .bind(member_id)
+    .bind(member_timeout_seconds as f64)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(member) = still_stale else { return Ok(false) };
+    let departure = remove_member_in(&mut tx, &party, &member).await?;
+    tx.commit().await?;
+    announce_departure(core, &departure, PartyLeaveReason::PARTY_LEAVE_REASON_TIMED_OUT).await;
+    Ok(true)
 }
 
 /// Whether `position` and `rate` describe a playback state a party can be in

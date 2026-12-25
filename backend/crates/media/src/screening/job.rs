@@ -17,7 +17,7 @@ use opentelemetry::metrics::Gauge;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
-    jobs::{self, EnqueueOptions, JobKind, Kind, Retries, ServeOptions},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries, ServeOptions, Turns},
     prelude::*,
     storage::Bucket,
 };
@@ -27,10 +27,14 @@ use super::{Finding, Scores, hashes, placement, record};
 use crate::{
     Media,
     assets::{AssetRow, STORED_COLUMNS},
+    janitor::each,
     process::{image::decode_within, storyboard},
     recipe::{self, ContentClass},
     store,
 };
+
+/// Uploads listed at a time by the sweep.
+const SWEEP_BATCH: i64 = 200;
 
 /// Screens an upload somebody waits for.
 pub struct ScreenAsset;
@@ -494,6 +498,7 @@ impl Media {
     /// screening was switched off.
     pub async fn sweep_screening(&self) -> AppResult<()> {
         let core = &self.core;
+        let mut turns = Turns::new("sweeping the screening");
         if !self.screening_on() {
             let waiting: Vec<Uuid> = sqlx::query_scalar(
                 "UPDATE media_assets SET screening_since = NULL WHERE screening_since IS NOT NULL AND deleted_at IS NULL RETURNING id",
@@ -501,36 +506,47 @@ impl Media {
             .fetch_all(&core.db)
             .await?;
             for asset_id in waiting {
-                crate::remote::looked_at(core, asset_id).await?;
-                super::publish_now(core, asset_id, false).await?;
+                let went = async {
+                    crate::remote::looked_at(core, asset_id).await?;
+                    super::publish_now(core, asset_id, false).await
+                };
+                turns.took(asset_id, went.await);
             }
         }
-        for asset_id in placement::misplaced(core, 200).await? {
-            if let Err(error) = placement::place(core, asset_id).await {
-                tracing::error!(%asset_id, %error, "the objects of a held or released upload could not be moved; will retry");
-            }
-        }
-        for asset_id in placement::left_behind(core, 200).await? {
-            if let Err(error) = placement::place_again(core, asset_id).await {
-                tracing::error!(%asset_id, %error, "what a stopped job wrote for a held upload could not be moved; will retry");
-            }
-        }
-        for asset_id in super::unpublished(core, 200).await? {
-            super::publish_now(core, asset_id, false).await?;
-        }
+        let went = each(
+            "moving the objects of a held or released upload",
+            |after| placement::misplaced(core, after, SWEEP_BATCH),
+            |asset_id| *asset_id,
+            |asset_id| placement::place(core, asset_id),
+        );
+        turns.took("objects out of place", went.await);
+        let went = each(
+            "moving what a stopped job wrote for a held upload",
+            |after| placement::left_behind(core, after, SWEEP_BATCH),
+            |asset_id| *asset_id,
+            |asset_id| placement::place_again(core, asset_id),
+        );
+        turns.took("objects left behind", went.await);
+        let went = each(
+            "publishing a screened upload",
+            |after| super::unpublished(core, after, SWEEP_BATCH),
+            |asset_id| *asset_id,
+            |asset_id| super::publish_now(core, asset_id, false),
+        );
+        turns.took("unpublished uploads", went.await);
         let due: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM media_assets
              WHERE screening_since IS NOT NULL AND deleted_at IS NULL
                AND COALESCE(screening_queued_at, screening_since - interval '1 day') < now() - make_interval(secs => $1)
-             ORDER BY screening_since LIMIT 500",
+             ORDER BY screening_since",
         )
         .bind(QUEUE_AGAIN_AFTER_SECONDS as f64)
         .fetch_all(&core.db)
         .await?;
         for asset_id in due {
-            enqueue_again(core, asset_id).await?;
+            turns.took(asset_id, enqueue_again(core, asset_id).await);
         }
-        Ok(())
+        turns.end()
     }
 
     /// Says how long the oldest upload has waited for its screening

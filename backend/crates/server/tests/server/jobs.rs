@@ -144,11 +144,36 @@ async fn an_error_no_retry_cures_ends_the_job_where_an_operator_sees_it_and_can_
     assert_eq!((row.pending, row.unacknowledged), (0, 0), "what was given up on does not wait");
 
     fixed.store(true, SeqCst);
-    let redriven = core.redrive_dead_letters(Some("job-jobtest-refused"), 100).await.unwrap();
-    assert_eq!((redriven.sent, redriven.failed), (2, 0));
+    let redriven = core.redrive_dead_letters(Some("job-jobtest-refused"), Duration::from_secs(60)).await.unwrap();
+    assert_eq!((redriven.sent, redriven.failed, redriven.left), (2, 0, 0));
     until("the redriven one is done", async || done.load(SeqCst) == 1).await;
     until("the unreadable one is given up on again", async || letters(core, "jobtest.refused").await.len() == 1).await;
     stop.cancel();
+}
+
+/// More than are read at a time; nobody does them, so that each redrive is seen by itself.
+#[tokio::test]
+async fn a_redrive_goes_through_all_jobs_and_says_how_many_it_did_not_get_to() {
+    let app = app().await;
+    let core = &app.core;
+    sqlx::query("SELECT graphile_worker.add_job('jobtest.many', '{}') FROM generate_series(1, 230)")
+        .execute(&core.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE graphile_worker._private_jobs j SET attempts = max_attempts
+         FROM graphile_worker._private_tasks t WHERE t.id = j.task_id AND t.identifier = 'jobtest.many'",
+    )
+    .execute(&core.db)
+    .await
+    .unwrap();
+    let redrive = async |within: Duration| {
+        let done = core.redrive_dead_letters(Some("job-jobtest-many"), within).await.unwrap();
+        (done.sent, done.failed, done.left)
+    };
+    assert_eq!(redrive(Duration::ZERO).await, (0, 0, 230));
+    assert_eq!(redrive(Duration::from_secs(60)).await, (230, 0, 0));
+    assert_eq!(redrive(Duration::from_secs(60)).await, (0, 0, 0));
 }
 
 kind!(Flaky, "jobtest.flaky", Item, RETRIES: Retries = SOON);

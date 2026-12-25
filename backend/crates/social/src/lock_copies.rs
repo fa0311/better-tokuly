@@ -49,7 +49,7 @@
 use std::collections::HashSet;
 
 use sqlx::{PgConnection, Postgres, Transaction};
-use tokuly_core::prelude::*;
+use tokuly_core::{jobs::Turns, prelude::*};
 
 use crate::audience::{is_locked_in, locked_among};
 
@@ -127,19 +127,11 @@ where
 {
     owners.sort_unstable();
     owners.dedup();
-    let mut failures = 0;
-    let mut failed = Ok(());
+    let mut turns = Turns::new("bringing an account in line with its lock or suspension");
     for owner in &owners {
-        if let Err(e) = pass(*owner).await {
-            tracing::error!(%owner, error = %e, "an account could not be brought in line with its lock or suspension");
-            failures += 1;
-            failed = failed.and(Err(e));
-        }
+        turns.took(owner, pass(*owner).await);
     }
-    if failures > 0 {
-        tracing::error!(failures, accounts = owners.len(), "accounts are not in line with their lock or suspension");
-    }
-    failed.map(|()| owners.len())
+    turns.end().map(|()| owners.len())
 }
 
 /// The owners in `rows` whose copy of a suspension says something else than

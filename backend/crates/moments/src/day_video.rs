@@ -12,7 +12,7 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
-    jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries, Turns},
     prelude::*,
     storage::Bucket,
 };
@@ -220,10 +220,16 @@ impl Moments {
 
     /// The files first: a row without its file is removed by the next run, a file without its row never.
     async fn remove_day_videos(&self, video_ids: &[Uuid]) -> AppResult<()> {
+        let mut turns = Turns::new("removing the video of a day");
         for video_id in video_ids {
-            self.core.storage.delete(Bucket::Private, &object_key(*video_id)).await?;
-            sqlx::query("DELETE FROM moment_day_videos WHERE id = $1").bind(video_id).execute(&self.core.db).await?;
+            turns.took(video_id, self.remove_day_video(*video_id).await);
         }
+        turns.end()
+    }
+
+    async fn remove_day_video(&self, video_id: Uuid) -> AppResult<()> {
+        self.core.storage.delete(Bucket::Private, &object_key(video_id)).await?;
+        sqlx::query("DELETE FROM moment_day_videos WHERE id = $1").bind(video_id).execute(&self.core.db).await?;
         Ok(())
     }
 }

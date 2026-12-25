@@ -307,7 +307,7 @@ impl Live {
         erase: bool,
         taken_down: bool,
     ) -> AppResult<()> {
-        self.finish_stream(stream.id, EndReason::END_REASON_REMOVED, None, None).await?;
+        self.finish_stream(stream.id, EndReason::END_REASON_REMOVED, None).await?;
         let mut tx = self.core.db.begin().await?;
         let aftermath = match streams::lock(&mut tx, stream.id).await? {
             Some(current) => streams::delete_in(&mut tx, &current, actor, taken_down).await?,
@@ -576,7 +576,7 @@ impl Live {
             let owned = self.streams_where("owner_id", owner_id).await?;
             for stream in owned.iter().filter(|stream| !stream.is_deleted()) {
                 if stream.is_live() {
-                    self.finish_stream(stream.id, EndReason::END_REASON_REMOVED, None, None).await?;
+                    self.finish_stream(stream.id, EndReason::END_REASON_REMOVED, None).await?;
                 } else if stream.encoder_connected {
                     // The reconciler sends away one that comes back.
                     self.kick_quietly(stream).await;

@@ -6,6 +6,7 @@ mod challenge;
 mod common;
 mod connections;
 mod device_accounts;
+mod failing_account;
 mod handoff;
 mod identity;
 mod leak;

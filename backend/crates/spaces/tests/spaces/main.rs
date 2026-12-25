@@ -4,6 +4,7 @@ mod cleanup;
 mod common;
 mod concurrency;
 mod discovery;
+mod failing_account;
 mod hangouts;
 mod hidden_listeners;
 mod livekit_webhook;

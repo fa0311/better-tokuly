@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::{
     adults_only, events as core_events,
     ids::{Ref, Refs},
-    jobs::{self, EnqueueOptions},
+    jobs::{self, EnqueueOptions, Turns},
     outbound,
     prelude::*,
     subject::Seen,
@@ -1044,45 +1044,47 @@ impl Shorts {
     pub async fn reconcile(&self) -> AppResult<u64> {
         let core = &self.core;
         let mut touched = 0;
+        let mut turns = Turns::new("catching a short up with its media");
         let drafts: Vec<ShortRow> = sqlx::query_as(concat!(
             "SELECT ",
             short_columns!(),
-            " FROM shorts s WHERE s.status = 1 AND s.created_at < now() - interval '1 minute' ORDER BY s.id LIMIT 500"
+            " FROM shorts s WHERE s.status = 1 AND s.created_at < now() - interval '1 minute' ORDER BY s.id"
         ))
         .fetch_all(&core.db)
         .await?;
         for draft in drafts {
-            self.sync_processing(&draft).await?;
-            if find_by_id(core, draft.id).await?.is_some_and(|row| row.status != PROCESSING) {
-                touched += 1;
-            }
+            let went = async {
+                self.sync_processing(&draft).await?;
+                Ok(find_by_id(core, draft.id).await?.is_some_and(|row| row.status != PROCESSING))
+            };
+            touched += u64::from(turns.took(draft.id, went.await).unwrap_or(false));
         }
         let pending: Vec<Uuid> = sqlx::query_scalar(
             "SELECT cover_pending_asset_id FROM shorts
-             WHERE cover_pending_asset_id IS NOT NULL AND updated_at < now() - interval '1 minute' LIMIT 500",
+             WHERE cover_pending_asset_id IS NOT NULL AND updated_at < now() - interval '1 minute'",
         )
         .fetch_all(&core.db)
         .await?;
         for asset_id in pending {
-            if self.sync_cover(asset_id).await? {
-                touched += 1;
-            }
+            let went = self.sync_cover(asset_id).await;
+            touched += u64::from(turns.took(format_args!("cover {asset_id}"), went).unwrap_or(false));
         }
         let uncut: Vec<(Uuid, i32)> = sqlx::query_as(
             "SELECT id, cover_offset_ms FROM shorts
              WHERE status = 2 AND cover_kind = 2 AND cover_asset_id IS NULL AND cover_pending_asset_id IS NULL
-               AND cover_offset_ms IS NOT NULL AND updated_at < now() - interval '10 minutes'
-             LIMIT 200",
+               AND cover_offset_ms IS NOT NULL AND updated_at < now() - interval '10 minutes'",
         )
         .fetch_all(&core.db)
         .await?;
         for (short_id, offset_ms) in uncut {
-            let mut tx = core.db.begin().await?;
-            queue_cover(&mut tx, short_id, offset_ms).await?;
-            tx.commit().await?;
-            touched += 1;
+            let went = async {
+                let mut tx = core.db.begin().await?;
+                queue_cover(&mut tx, short_id, offset_ms).await?;
+                Ok(tx.commit().await?)
+            };
+            touched += u64::from(turns.took(short_id, went.await).is_some());
         }
-        Ok(touched)
+        turns.end().map(|()| touched)
     }
 }
 
@@ -1454,7 +1456,7 @@ pub async fn purge_withdrawn(core: &Core, retention_days: i32) -> AppResult<u64>
     let rows: Vec<ShortRow> = sqlx::query_as(concat!(
         "SELECT ",
         short_columns!(),
-        " FROM shorts s WHERE s.status = 4 AND s.withdrawn_at < now() - make_interval(days => $1) ORDER BY s.id LIMIT 200"
+        " FROM shorts s WHERE s.status = 4 AND s.withdrawn_at < now() - make_interval(days => $1) ORDER BY s.id"
     ))
     .bind(retention_days)
     .fetch_all(&core.db)
@@ -1546,10 +1548,11 @@ pub(crate) async fn delete_of_owner(core: &Core, owner_id: Uuid, removal: Remova
 
 async fn delete_each(core: &Core, rows: Vec<ShortRow>, removal: Removal) -> AppResult<u64> {
     let mut count = 0;
+    let mut turns = Turns::new("deleting a short");
     for row in rows {
-        count += u64::from(delete(core, &row, None, removal).await?);
+        count += u64::from(turns.took(row.id, delete(core, &row, None, removal).await).unwrap_or(false));
     }
-    Ok(count)
+    turns.end().map(|()| count)
 }
 
 #[cfg(test)]

@@ -34,7 +34,7 @@ use sha2::{Digest as _, Sha256};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokio::io::AsyncWriteExt as _;
 use tokuly_core::{
-    jobs::{self, EnqueueOptions, JobKind, Kind as Job, Retries, ServeOptions},
+    jobs::{self, EnqueueOptions, JobKind, Kind as Job, Retries, ServeOptions, Turns},
     prelude::*,
     storage::Bucket,
 };
@@ -46,6 +46,7 @@ use crate::{
     Media,
     assets::{ASSET_COLUMNS, AssetRow},
     holders,
+    janitor::each,
     lifecycle::{self, ProcessJob, Processed},
     link_preview::image_proxy::{NoPicture, Origin, origin_of},
     process::{ProcessError, ProcessResult, Progress, blocking, image},
@@ -321,14 +322,28 @@ pub(super) async fn changed(core: &Core, asset_id: Uuid) -> AppResult<()> {
 /// forgotten. What there is or was a case about stays: removed, its address
 /// shows nothing for good; given back, nobody decides twice. Beyond
 /// [`FILES_KEPT`] the oldest go before their time.
-pub(crate) async fn expire(core: &Core, limit: i64) -> AppResult<u64> {
-    let old: Vec<Uuid> = sqlx::query_scalar(
+pub(crate) async fn expire(core: &Core, batch: i64) -> AppResult<u64> {
+    let mut turns = Turns::new("files of other servers");
+    let went = each(
+        "forgetting a file of another server",
+        |after| too_old(core, after, batch),
+        |asset_id| *asset_id,
+        |asset_id| forget(core, asset_id),
+    );
+    let forgotten = turns.took("files taken long ago", went.await).unwrap_or(0);
+    turns.took("rows of what is gone", remove_gone(core, batch).await);
+    turns.end().map(|()| forgotten)
+}
+
+/// The files taken long enough ago, by ID.
+async fn too_old(core: &Core, after: Uuid, limit: i64) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
         "SELECT f.asset_id FROM media_remote_files f JOIN media_assets a ON a.id = f.asset_id
          WHERE (f.taken_at < now() - make_interval(secs => CASE WHEN a.status = $4 THEN $1 WHEN f.kind = 'video' THEN $3 ELSE $2 END)
                 OR f.taken_at <= (SELECT taken_at FROM media_remote_files ORDER BY taken_at DESC OFFSET $7 LIMIT 1))
            AND a.status IN ($4, $5) AND a.deleted_at IS NULL AND a.taken_down_by IS NULL
            AND NOT EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = a.id AND s.case_opened_at IS NOT NULL)
-         ORDER BY f.taken_at LIMIT $6",
+           AND f.asset_id > $8 ORDER BY f.asset_id LIMIT $6",
     )
     .bind(FAILURE_SECONDS as f64)
     .bind(PICTURE_SECONDS as f64)
@@ -337,22 +352,29 @@ pub(crate) async fn expire(core: &Core, limit: i64) -> AppResult<u64> {
     .bind(AssetStatus::ASSET_STATUS_READY as i32)
     .bind(limit)
     .bind(FILES_KEPT)
+    .bind(after)
     .fetch_all(&core.db)
-    .await?;
-    for asset_id in &old {
-        forget(core, *asset_id).await?;
+    .await?)
+}
+
+/// Removes the rows of files of other servers whose objects are gone.
+async fn remove_gone(core: &Core, batch: i64) -> AppResult<()> {
+    loop {
+        let removed = sqlx::query(
+            "DELETE FROM media_assets WHERE id IN (
+                 SELECT a.id FROM media_assets a
+                 WHERE a.owner_id IS NULL AND a.purged_at IS NOT NULL AND a.repurge_after IS NULL AND a.holder_count = 0
+                   AND NOT EXISTS (SELECT 1 FROM media_remote_files f WHERE f.asset_id = a.id)
+                 LIMIT $1)",
+        )
+        .bind(batch)
+        .execute(&core.db)
+        .await?
+        .rows_affected();
+        if removed < batch as u64 {
+            return Ok(());
+        }
     }
-    sqlx::query(
-        "DELETE FROM media_assets WHERE id IN (
-             SELECT a.id FROM media_assets a
-             WHERE a.owner_id IS NULL AND a.purged_at IS NOT NULL AND a.repurge_after IS NULL AND a.holder_count = 0
-               AND NOT EXISTS (SELECT 1 FROM media_remote_files f WHERE f.asset_id = a.id)
-             LIMIT $1)",
-    )
-    .bind(limit)
-    .execute(&core.db)
-    .await?;
-    Ok(old.len() as u64)
 }
 
 /// Screening has looked at the asset, or its case was decided: the file of a

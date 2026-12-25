@@ -378,14 +378,17 @@ async fn revoke_all(core: &Core, domains: &app::Domains) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The most dead letters one command reads.
-const DEAD_LETTERS_PER_RUN: usize = 10_000;
+/// The most dead letters one command lists.
+const DEAD_LETTERS_LISTED: usize = 10_000;
+
+/// How long one command sends dead letters again.
+const REDRIVE_WITHIN: std::time::Duration = std::time::Duration::from_secs(3600);
 
 async fn dead_letters(core: &Core, action: DeadLettersAction) -> anyhow::Result<()> {
     match action {
         DeadLettersAction::List { consumer } => {
             let found = core
-                .dead_letters(consumer.as_deref(), DEAD_LETTERS_PER_RUN)
+                .dead_letters(consumer.as_deref(), DEAD_LETTERS_LISTED)
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
             for item in &found {
@@ -404,11 +407,12 @@ async fn dead_letters(core: &Core, action: DeadLettersAction) -> anyhow::Result<
         }
         DeadLettersAction::Redrive { consumer } => {
             let done = core
-                .redrive_dead_letters(consumer.as_deref(), DEAD_LETTERS_PER_RUN)
+                .redrive_dead_letters(consumer.as_deref(), REDRIVE_WITHIN)
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
             println!("{} sent round again, {} could not be sent and stay buried", done.sent, done.failed);
             anyhow::ensure!(done.failed == 0, "some dead letters could not be sent; the log says why");
+            anyhow::ensure!(done.left == 0, "{} were not tried; run it again to go on", done.left);
         }
     }
     Ok(())
