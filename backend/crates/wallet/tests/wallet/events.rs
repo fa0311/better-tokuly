@@ -551,3 +551,61 @@ async fn a_hidden_recipient_stays_hidden_after_deleting_their_account() {
         .to_string();
     assert!(!export.contains(&owner.id.to_string()));
 }
+
+/// The same of who bought: a creator's line and export read as before once the
+/// buyer deleted their account, and the coins stay where they are.
+#[tokio::test]
+async fn a_hidden_payer_stays_hidden_after_deleting_their_account() {
+    let (app, wallet) = app().await;
+    let (buyer, creator) = (app.user("buyer").await, app.user("creator").await);
+    fund(&app, &buyer, 1000).await;
+    let memo = serde_json::json!({ "pack_id": "p1" });
+    let sale =
+        ledger::transfer(&app.core, buyer.id, creator.id, 300, 30, "stamp.pack", &key("s"), memo, ledger::Hides::Payer)
+            .await
+            .unwrap();
+    let before = history(&app, &creator).await;
+    assert!(before[0].counterpart.as_option().is_none() && before[0].counterpart_hidden);
+
+    wallet.handle_event(user_deleted(&buyer)).await.unwrap();
+    assert_eq!(history(&app, &creator).await, before, "the creator's line reads exactly as before");
+    let named: i64 = sqlx::query_scalar("SELECT count(*) FROM wallet_entries WHERE hidden_user_id = $1")
+        .bind(buyer.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(named, 0, "no entry names the deleted account");
+    let exporter = app.core.exporters.all().into_iter().find(|exporter| exporter.name() == "wallet").unwrap();
+    assert!(!exporter.export(creator.id).await.unwrap().to_string().contains(&buyer.id.to_string()));
+
+    let refund = ledger::refund(&app.core, sale.entry_id, "stamp.pack.refund").await.unwrap_err();
+    assert_eq!(refund.reason, "REFUND_IMPOSSIBLE");
+    assert_eq!(ledger::balance(&app.core, creator.id).await.unwrap().earnings, 210);
+}
+
+/// One sale asked for many times at once and given back many times at once
+/// moves the coins once each way, and both entries keep the buyer hidden.
+#[tokio::test]
+async fn a_sale_and_its_refund_at_once_happen_once_and_hide_the_buyer() {
+    let (app, _) = app().await;
+    let (buyer, creator) = (app.user("buyer").await, app.user("creator").await);
+    fund(&app, &buyer, 1000).await;
+    let sale = key("sale");
+    let sell = || {
+        let memo = serde_json::json!({});
+        ledger::transfer(&app.core, buyer.id, creator.id, 100, 30, "stamp.pack", &sale, memo, ledger::Hides::Payer)
+    };
+    let (one, other) = tokio::join!(sell(), sell());
+    let (one, other) = (one.unwrap(), other.unwrap());
+    assert_eq!(one.entry_id, other.entry_id);
+    assert_ne!(one.applied, other.applied);
+    let give_back = || ledger::refund(&app.core, one.entry_id, "stamp.pack.refund");
+    let (first, second) = tokio::join!(give_back(), give_back());
+    first.unwrap();
+    second.unwrap();
+    assert_eq!(ledger::balance(&app.core, buyer.id).await.unwrap().coins, 1000);
+    assert_eq!(ledger::balance(&app.core, creator.id).await.unwrap().earnings, 0);
+    let entries = history(&app, &creator).await;
+    assert_eq!(entries.len(), 2);
+    assert!(entries.iter().all(|entry| entry.counterpart.as_option().is_none() && entry.counterpart_hidden));
+}
