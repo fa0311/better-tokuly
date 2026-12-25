@@ -99,6 +99,7 @@ export function CheckInDialog({
         });
         void queryClient.invalidateQueries({ queryKey: ["geo"] });
         void queryClient.invalidateQueries({ queryKey: mapKeys.happenings });
+        void queryClient.invalidateQueries({ queryKey: mapKeys.happeningDays });
         onOpenChange(false);
         const { place, center } = visit ?? {};
         toast.success(

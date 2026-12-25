@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
+import { isReplaying } from "../replay-store";
 import type { OpensOnMap } from "./open";
 import { HappeningLines } from "./row";
-import { markOpened, useHappenings } from "./store";
+import { markOpened, useHappenings, useShown } from "./store";
 
 /**
  * Everything at one pin or place, or on the whole map (`ids` unset). What left
@@ -17,10 +18,10 @@ export function HappeningsPanel({
   ids: readonly string[] | undefined;
   onEmpty(): void;
 } & OpensOnMap) {
-  const { shown } = useHappenings((state) => state.layer);
+  const shown = useShown();
   const things = ids ? shown.filter((thing) => ids.includes(thing.id)) : shown;
   // What was new as the list opened stays marked while it is read; on the map it no longer is.
-  const [unseen] = useState(() => useHappenings.getState().unseen);
+  const [unseen] = useState(() => (isReplaying() ? undefined : useHappenings.getState().unseen));
   const listed = things.map(({ id }) => id).join();
   useEffect(() => {
     if (listed) markOpened(listed.split(","));

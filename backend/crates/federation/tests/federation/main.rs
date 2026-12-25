@@ -1,4 +1,5 @@
 //! Integration tests of the federation domain, one binary (one database).
+mod batches_migration;
 mod common;
 
 mod delivery;

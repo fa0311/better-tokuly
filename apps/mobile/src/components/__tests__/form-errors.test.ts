@@ -15,6 +15,7 @@ const NO_FORM = [
   "components/text-field.tsx", // the fields' and the form's own
   "features/chat/assist.tsx", // a translation's, in the translation's place
   "features/chat/new-group-screen.tsx", // one line that says how many or what is wrong
+  "features/map/happenings/replay.tsx", // how the day stands, in the line that says it
   "features/notifications/push-card.tsx", // a card's state
   "features/places/check-in-screen.tsx", // no position, in the place of where one is
   "features/shorts/mine-screen.tsx", // a short that failed, in its row

@@ -24,7 +24,6 @@ pub struct ApplySynonyms;
 impl Kind for ApplySynonyms {
     type Payload = ApplySynonymsJob;
     const KIND: JobKind = JobKind::worker("search.synonyms.apply");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(_: &ApplySynonymsJob) -> Option<String> {
         Some(Self::KIND.name().to_owned())

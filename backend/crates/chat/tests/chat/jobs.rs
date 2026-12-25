@@ -1,5 +1,4 @@
-//! The jobs of a message: there with it, or not at all, taken over from the
-//! bus, and answered once. (On its own: its workers take every job there is.)
+//! The jobs of a message: there with it, or not at all, and answered once. (On its own: its workers take every job there is.)
 use std::{
     sync::{
         Arc,
@@ -10,9 +9,11 @@ use std::{
 
 use crate::common::*;
 use axum::{Json, Router, routing::post};
-use tokuly_chat::{BotReply, BotReplyJob, ChatConfig, LinkPreview, LinkPreviewJob, NoticeBatch, Notices};
-use tokuly_core::{jobs::Kind as _, outbound::Localized};
-use tokuly_media::Looks;
+use tokuly_chat::{BotReply, BotReplyJob, ChatConfig, LinkPreview, NoticeBatch, Notices};
+use tokuly_core::{
+    jobs::{self, EnqueueOptions, Kind as _},
+    outbound::Localized,
+};
 use tokuly_proto::chat::*;
 use uuid::Uuid;
 
@@ -83,21 +84,21 @@ async fn the_jobs_of_a_message_are_there_with_it_and_a_reply_is_posted_once() {
     assert!(ctx.app.job_waits(BotReply::KIND, message_id).await);
     assert!(ctx.app.job_waits(LinkPreview::KIND, message_id).await);
 
-    // As the release before left them: on the bus, one of them twice.
-    sqlx::query("DELETE FROM graphile_worker._private_jobs").execute(db).await.unwrap();
     let notice = NoticeBatch {
         conversation_ids: vec![direct.id.parse().unwrap()],
-        key: "test:moved".into(),
+        key: "test:twice".into(),
         notice: Localized::new("おしらせ", "A notice"),
     };
-    core.jobs.enqueue(BotReply::KIND, &BotReplyJob { message_id }).await.unwrap();
-    core.jobs.enqueue(LinkPreview::KIND, &LinkPreviewJob { message_id, before: Looks::default() }).await.unwrap();
-    core.jobs.enqueue(Notices::KIND, &notice).await.unwrap();
+    let mut tx = db.begin().await.unwrap();
+    jobs::enqueue(&mut tx, Notices, &notice, EnqueueOptions::default()).await.unwrap();
+    tx.commit().await.unwrap();
     core.start_jobs(tokuly_core::jobs::JOB_ROLES);
     until("the AI service is asked", async || asked.load(SeqCst) == 1).await;
-    // An old process, and a job that runs again, while the answer is on its way.
-    core.jobs.enqueue(BotReply::KIND, &BotReplyJob { message_id }).await.unwrap();
-    core.jobs.enqueue(Notices::KIND, &notice).await.unwrap();
+    // Both once more while the answer is on its way.
+    let mut tx = db.begin().await.unwrap();
+    jobs::enqueue(&mut tx, BotReply, &BotReplyJob { message_id }, EnqueueOptions::default()).await.unwrap();
+    jobs::enqueue(&mut tx, Notices, &notice, EnqueueOptions::default()).await.unwrap();
+    tx.commit().await.unwrap();
     ctx.chat.answer_as_bot(message_id).await.unwrap();
     until("everything is done", async || {
         let latest = ctx.latest(&taro, &direct.id).await;

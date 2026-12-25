@@ -137,7 +137,6 @@ impl Kind for ReadPack {
     type Payload = ImportJob;
     const KIND: JobKind = JobKind::worker("emoji.import");
     const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &ImportJob) -> Option<String> {
         Some(job.import_id.to_string())
@@ -151,7 +150,6 @@ impl Kind for WritePack {
     type Payload = ExportJob;
     const KIND: JobKind = JobKind::worker("emoji.export");
     const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &ExportJob) -> Option<String> {
         Some(job.export_id.to_string())

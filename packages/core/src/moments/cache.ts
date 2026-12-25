@@ -65,7 +65,12 @@ export function rememberPostedMoment(queryClient: QueryClient, moment: moments.M
   }));
   // A new moment: nothing can be reading it yet.
   queryClient.setQueryData(momentKeys.moment(moment.id), moment);
-  void reread(queryClient, [momentKeys.friends, momentKeys.calendars, mapKeys.happenings]);
+  void reread(queryClient, [
+    momentKeys.friends,
+    momentKeys.calendars,
+    mapKeys.happenings,
+    mapKeys.happeningDays,
+  ]);
 }
 
 /**
@@ -86,7 +91,9 @@ export function removeMoment(queryClient: QueryClient, momentId: string): void {
     today.mine?.id === momentId ? { ...today, mine: undefined, unlocked: false } : today,
   );
   void reread(queryClient, [
-    ...(mine ? [momentKeys.today, momentKeys.friends, mapKeys.happenings] : []),
+    ...(mine
+      ? [momentKeys.today, momentKeys.friends, mapKeys.happenings, mapKeys.happeningDays]
+      : []),
     momentKeys.calendars,
   ]);
 }
@@ -175,7 +182,12 @@ export function applyMomentsEvent(
         posted: false,
         unlocked: false,
       }));
-      void reread(queryClient, [momentKeys.today, momentKeys.friends, mapKeys.happenings]);
+      void reread(queryClient, [
+        momentKeys.today,
+        momentKeys.friends,
+        mapKeys.happenings,
+        mapKeys.happeningDays,
+      ]);
       break;
     case "friendPosted":
       // Read as the caller may see it: locked or not. The map hears of it by itself (`FeedEvent.happened`).

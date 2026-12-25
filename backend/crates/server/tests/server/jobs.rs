@@ -11,7 +11,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 use tokuly_core::{
-    AppError, AppResult, Core, backlog,
+    AppError, Core, backlog,
     dead_letters::Found,
     job_coverage,
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries, Schedule, ServeOptions, Tick},
@@ -369,29 +369,6 @@ async fn a_timer_works_when_a_test_says_so_while_the_run_of_its_minute_sleeps() 
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    stop.cancel();
-}
-
-kind!(Moved, "jobtest.moved", Item, WAS_ON_THE_BUS: bool = true);
-
-#[tokio::test]
-async fn what_the_release_before_put_on_the_bus_is_done() {
-    let app = app().await;
-    let core = &app.core;
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let sink = seen.clone();
-    let handler = move |item: Item| {
-        sink.lock().unwrap().push(item.n);
-        async { AppResult::Ok(()) }
-    };
-    // Before the upgrade, and while it is rolled out.
-    core.jobs.enqueue(Moved::KIND, &Item { id: Uuid::now_v7(), n: 1 }).await.unwrap();
-    core.jobs.serve(Moved, ServeOptions::default(), handler);
-    let stop = CancellationToken::new();
-    core.jobs.start_kind(Moved::KIND, &stop);
-    until("the old one is done", async || *seen.lock().unwrap() == [1]).await;
-    core.jobs.enqueue(Moved::KIND, &Item { id: Uuid::now_v7(), n: 2 }).await.unwrap();
-    until("one of an old instance is done", async || *seen.lock().unwrap() == [1, 2]).await;
     stop.cancel();
 }
 

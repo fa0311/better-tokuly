@@ -29,7 +29,6 @@ export function FriendPin({
   onHeight?(height: number): void;
 }) {
   const friendName = useFriendName();
-  const { colors } = useTheme();
   const faded = !sos && pinState(location, now) !== "live";
   const label = sos ? "SOS" : pinLabel(location, now);
   return (
@@ -42,9 +41,29 @@ export function FriendPin({
       className="items-center"
       style={{ opacity: faded ? 0.6 : 1 }}
     >
+      <PinBody user={friend?.user} label={label} sos={sos} online={online} />
+    </Pressable>
+  );
+}
+
+/** A face as a sticker, over a pill that stands on the spot. */
+function PinBody({
+  user,
+  label,
+  sos = false,
+  online = false,
+}: {
+  user: common.UserSummary | undefined;
+  label: string;
+  sos?: boolean;
+  online?: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <>
       <View>
         {sos && <View className="absolute -inset-1.5 rounded-3xl bg-danger" />}
-        <UserFace link={false} user={friend?.user} size="md" outlined online={online && !sos} />
+        <UserFace link={false} user={user} size="md" outlined online={online && !sos} />
       </View>
       <View
         className={`mt-1 rounded-full px-2 py-0.5 ${sos ? "bg-danger" : "bg-surface"}`}
@@ -57,7 +76,25 @@ export function FriendPin({
           {label}
         </Text>
       </View>
-    </Pressable>
+    </>
+  );
+}
+
+/** Who was on their way at the moment a replay is at: nothing to open, they are not there now. */
+export function TravellerPin({ user }: { user: common.UserSummary }) {
+  const nameOf = useNameOf();
+  const { t } = useTranslation("map");
+  const name = nameOf({ user });
+  return (
+    <View
+      testID="replay-traveller"
+      accessible
+      accessibilityLabel={t("replay.onTheWay", { name })}
+      pointerEvents="none"
+      className="max-w-28 items-center"
+    >
+      <PinBody user={user} label={name} />
+    </View>
   );
 }
 

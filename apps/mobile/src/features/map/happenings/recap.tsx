@@ -1,8 +1,8 @@
-import { GeoJSONSource, Layer, Marker } from "@maplibre/maplibre-react-native";
+import { Marker } from "@maplibre/maplibre-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { compactAge, compactDuration } from "@tokuly/core/format";
 import { type Happening, recapIn, recapListing, wayMeters } from "@tokuly/core/happenings";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -14,7 +14,8 @@ import { LAYERS, type Spot } from "./geometry";
 import type { OpensOnMap } from "./open";
 import { HappeningLines } from "./row";
 import { useStanding } from "./standing";
-import { useHappenings } from "./store";
+import { useShown } from "./store";
+import { WayLine } from "./way-line";
 
 /** The recap as the map has it now, first as it was handed over; `null` once it is not on it any more. */
 function useRecapNow(handed: Happening): Happening | null {
@@ -71,44 +72,17 @@ export function RecapPanel({
   );
 }
 
-const ROUND = { "line-cap": "round", "line-join": "round" } as const;
-
 /** The way of a recap, drawn while it is open: the web's line, with a mark where each thing was posted. */
 export function RecapLayer({ thing }: { thing: Happening }) {
   const way = useRecapNow(thing)?.way;
   // What is still on the layer has its bubble there; what is older has only this mark.
-  const shown = useHappenings((state) => state.layer.shown);
-  const points = way?.points;
-  const line = useMemo(
-    () => ({
-      type: "Feature" as const,
-      properties: {},
-      geometry: {
-        type: "LineString" as const,
-        coordinates: (points ?? []).map(({ lng, lat }) => [lng, lat]),
-      },
-    }),
-    [points],
-  );
+  const shown = useShown();
   if (!way) return null;
   const [from] = way.points;
   const to = way.points.at(-1);
   return (
     <>
-      <GeoJSONSource id="recap" data={line}>
-        <Layer
-          id="recap-casing"
-          type="line"
-          layout={ROUND}
-          paint={{ "line-color": "#17122b", "line-width": 8, "line-opacity": 0.9 }}
-        />
-        <Layer
-          id="recap-line"
-          type="line"
-          layout={ROUND}
-          paint={{ "line-color": "#7c5cff", "line-width": 5 }}
-        />
-      </GeoJSONSource>
+      <WayLine id="recap" points={way.points} />
       {from && <Stop id="from" at={from} />}
       {to && <Stop id="to" at={to} emoji="🏁" />}
       {way.along.map(({ id, at, emoji }) =>

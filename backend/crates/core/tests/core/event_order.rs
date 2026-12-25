@@ -13,7 +13,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tokuly_core::{
     AppError, AppResult,
-    bus::{Bus, STREAM_ANALYTICS, STREAM_DEAD, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS},
+    bus::{Bus, STREAM_ANALYTICS, STREAM_DEAD, STREAM_EVENTS, STREAM_LOCATIONS},
     dead_letters,
     events::{self, ConsumeOptions, Event, Key},
 };
@@ -59,7 +59,7 @@ impl Deployment {
 
     async fn end(self) {
         self.stop.cancel();
-        for name in [STREAM_EVENTS, STREAM_JOBS, STREAM_ANALYTICS, STREAM_LOCATIONS, STREAM_DEAD] {
+        for name in [STREAM_EVENTS, STREAM_ANALYTICS, STREAM_LOCATIONS, STREAM_DEAD] {
             self.bus.js.delete_stream(self.bus.stream_name(name)).await.expect("stream is deleted");
         }
     }

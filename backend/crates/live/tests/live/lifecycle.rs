@@ -10,10 +10,10 @@ use axum::body::Body;
 use common::*;
 use futures::future::join_all;
 use http_body_util::BodyExt as _;
-use tokuly_core::prelude::*;
+use tokuly_core::{jobs::Kind as _, prelude::*};
 use tokuly_live::{
     LiveConfig,
-    events::{AnnounceJob, AnnouncePhase, ArchiveJob},
+    events::{AnnounceJob, AnnouncePhase, Archive, ArchiveJob},
 };
 use tokuly_proto::{
     common::{SubjectType, Visibility},
@@ -967,10 +967,10 @@ async fn the_recording_of_an_ended_stream_becomes_a_video() {
         1
     );
 
-    // The stream ends; the event queues the archive, the job makes it.
+    // The stream ends, and its archive is queued with that; the job makes it.
     let ended = ctx.end(&alice, &stream).await;
     assert_eq!(ended.archive_status, ArchiveStatus::ARCHIVE_STATUS_PENDING);
-    assert_eq!(ctx.deliver("live.stream.ended", alice.id).await, 1);
+    assert!(ctx.app.job_waits(Archive::KIND, row.id).await);
     ctx.live.archive(ArchiveJob { stream_id: row.id }).await.unwrap();
     let archived = ctx.get_stream(Some(&bob), &card(&stream).id).await.unwrap();
     assert_eq!(archived.archive_status, ArchiveStatus::ARCHIVE_STATUS_READY);

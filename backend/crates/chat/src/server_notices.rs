@@ -39,7 +39,6 @@ impl Kind for Notices {
     type Payload = NoticeBatch;
     const KIND: JobKind = JobKind::worker("chat.notices");
     const RETRIES: Retries = Retries { tries: 5, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(batch: &NoticeBatch) -> Option<String> {
         batch.conversation_ids.first().map(|first| format!("{}:{first}", batch.key))

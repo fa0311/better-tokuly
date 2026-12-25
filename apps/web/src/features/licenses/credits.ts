@@ -316,6 +316,12 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("Turf circle", "@turf/circle", "https://turfjs.org/", "MIT"),
         library("Turf distance", "@turf/distance", "https://turfjs.org/", "MIT"),
         library("Turf length", "@turf/length", "https://turfjs.org/", "MIT"),
+        library(
+          "Turf nearest point on line",
+          "@turf/nearest-point-on-line",
+          "https://turfjs.org/",
+          "MIT",
+        ),
         library("unified", "unified", "https://unifiedjs.com/", "MIT"),
         library("Valibot", "valibot", "https://valibot.dev/", "MIT"),
         library("use-debounce", "use-debounce", "https://github.com/xnimorz/use-debounce", "MIT"),

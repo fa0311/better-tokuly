@@ -39,7 +39,6 @@ impl Kind for ScreenAsset {
     type Payload = ScreenJob;
     const KIND: JobKind = JobKind::models("media.screen");
     const RETRIES: Retries = RETRIES;
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &ScreenJob) -> Option<String> {
         Some(job.asset_id.to_string())
@@ -69,7 +68,6 @@ impl Kind for ScreenBackfill {
     type Payload = Backfill;
     const KIND: JobKind = JobKind::models("media.screen_backfill");
     const RETRIES: Retries = RETRIES;
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &Backfill) -> Option<String> {
         Some(job.run.to_string())
@@ -124,7 +122,6 @@ pub struct Backfill {
     pub again: bool,
     /// Which backfill this is: its next batch takes the place of the one
     /// before, and two that were ordered do not take each other's.
-    #[serde(default = "new_id")]
     pub run: Uuid,
 }
 

@@ -21,14 +21,14 @@
 //! long ago and pass it by. They must, because a letter can be a month old
 //! and the records consumers keep of what they handled are not (notify and
 //! feed remember event IDs for a week): sent to everyone, a redrive would
-//! notify people again of what happened weeks ago. A redriven job goes back
-//! on its queue.
+//! notify people again of what happened weeks ago.
 //!
-//! A job on the PostgreSQL queue ([`crate::jobs`]) is not moved when it is
-//! given up on: its row stays where it is, for as long, and a redrive sets it
-//! to be tried again. Both kinds are one list to an operator: that is what
-//! the functions of [`Core`] here are, while those of this module that take
-//! the [`Bus`] know the stream only.
+//! A job ([`crate::jobs`]) is not moved when it is given up on: its row stays
+//! where it is, for as long, and a redrive sets it to be tried again. Both
+//! are one list to an operator: that is what the functions of [`Core`] here
+//! are, while those of this module that take the [`Bus`] know the stream only.
+//! Jobs on the stream were given up on by a release before v0.3.0-rc.11: they
+//! are listed until they expire, and nothing can do them any more.
 //!
 //! A redriven event is late: events of the same key that came after it were
 //! handled meanwhile, so the order of [`crate::events`] does not hold for it.
@@ -134,8 +134,8 @@ impl Core {
         Ok(count(&self.bus).await? + failed::count(&self.db).await?)
     }
 
-    /// Sends dead letters round again ([`redrive`]); jobs of the PostgreSQL
-    /// queue are tried again from the start. At most `limit` of either.
+    /// Sends dead letters round again ([`redrive`]); jobs are tried again from
+    /// the start. At most `limit` of either.
     pub async fn redrive_dead_letters(&self, consumer_prefix: Option<&str>, limit: usize) -> AppResult<Redriven> {
         let mut done = redrive(&self.bus, consumer_prefix, limit).await?;
         for (id, letter) in failed::list(&self.db, consumer_prefix, i64::try_from(limit).unwrap_or(i64::MAX)).await? {
@@ -191,30 +191,6 @@ pub async fn bury(
     bus.publish_durable(grave(consumer), body, None).await
 }
 
-/// [`bury`] for the consumers: a message that cannot be buried is lost, as
-/// every such message was before, and the log says so.
-pub(crate) async fn bury_or_log(
-    bus: &Bus,
-    consumer: &str,
-    subject: &str,
-    payload: &[u8],
-    error: &str,
-    deliveries: i64,
-) {
-    match bury(bus, consumer, subject, payload, error, deliveries).await {
-        Ok(()) => tracing::error!(
-            consumer,
-            subject,
-            deliveries,
-            error,
-            "gave up on a message; buried (see `tokuly dead-letters list`)"
-        ),
-        Err(e) => {
-            tracing::error!(consumer, subject, deliveries, error, bury_error = %e, "gave up on a message and could not bury it; lost")
-        }
-    }
-}
-
 /// How many messages are buried on the stream.
 pub(crate) async fn count(bus: &Bus) -> AppResult<u64> {
     let unavailable = |e: String| AppError::unavailable("BUS_UNAVAILABLE", format!("dead letters cannot be read: {e}"));
@@ -249,7 +225,7 @@ pub async fn list(bus: &Bus, consumer_prefix: Option<&str>, limit: usize) -> App
 
 /// Sends buried messages round again, each to the consumer it failed in
 /// (see the module documentation), and removes the ones that were sent. Run it once the cause of the failures
-/// is fixed: a message that fails again is buried again.
+/// is fixed: a message that fails again is buried again. A job among them has no queue to go back to and stays.
 pub async fn redrive(bus: &Bus, consumer_prefix: Option<&str>, limit: usize) -> AppResult<Redriven> {
     let stream = bus
         .js
@@ -258,6 +234,16 @@ pub async fn redrive(bus: &Bus, consumer_prefix: Option<&str>, limit: usize) -> 
         .map_err(|e| AppError::unavailable("BUS_UNAVAILABLE", format!("dead letters cannot be read: {e}")))?;
     let mut done = Redriven::default();
     for Buried { sequence, letter } in list(bus, consumer_prefix, limit).await? {
+        if events::parse_subject(&letter.subject).is_none() {
+            // Published, it would be gone: a server that had such jobs may still have their stream.
+            tracing::warn!(
+                sequence,
+                subject = %letter.subject,
+                "a job that a release before v0.3.0-rc.11 gave up on cannot be done any more; it stays until it expires"
+            );
+            done.failed += 1;
+            continue;
+        }
         let payload = match &letter.raw {
             Some(text) => text.clone().into_bytes(),
             None => serde_json::to_vec(&letter.payload)

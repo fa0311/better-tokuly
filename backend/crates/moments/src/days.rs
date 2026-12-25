@@ -50,7 +50,6 @@ pub struct Prompt;
 impl Kind for Prompt {
     type Payload = PromptJob;
     const KIND: JobKind = JobKind::worker("moments.prompt");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &PromptJob) -> Option<String> {
         Some(job.day_id.to_string())

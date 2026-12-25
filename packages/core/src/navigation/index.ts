@@ -762,8 +762,28 @@ export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
       ],
     },
   },
+  {
+    id: "replay",
+    path: "/map?panel=replay",
+    label: "map:replay.open",
+    icon: "History",
+    keywords: {
+      ja: [
+        "リプレイ",
+        "再生",
+        "ふりかえり",
+        "振り返る",
+        "きょうのできごと",
+        "昨日",
+        "きのう",
+        "タイムラプス",
+        "さかのぼる",
+      ],
+      en: ["replay", "play the day", "time lapse", "yesterday", "look back", "what happened"],
+    },
+  },
 ];
-export type MapPanelId = "ghost";
+export type MapPanelId = "ghost" | "replay";
 
 /** The panel an address of the map asks for, if it is one of them. */
 export function mapPanel(value: unknown): MapPanelId | undefined {

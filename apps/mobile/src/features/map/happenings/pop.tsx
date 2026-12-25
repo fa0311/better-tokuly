@@ -15,6 +15,7 @@ import { UserFace } from "#/components/identity";
 import { useHaptics } from "#/features/settings/preferences";
 import { mediaUrl } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";
+import { isReplaying } from "../replay-store";
 import { LAYERS, type Placed } from "./geometry";
 import { tint } from "./stickers";
 
@@ -63,7 +64,10 @@ export function Pop({
   useLayoutEffect(() => {
     latest.current = vibrate;
   });
-  useEffect(() => latest.current("light"), []);
+  // What is only told again is not felt again.
+  useEffect(() => {
+    if (!isReplaying()) latest.current("light");
+  }, []);
   useEffect(() => {
     scale.value = withSpring(1, { damping: 9, stiffness: 190, mass: 0.7 });
     burst.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
