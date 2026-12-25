@@ -81,7 +81,7 @@ export function chapterAtMoment(
 /** The rows with a new one for the moment `at` of the video in its place (`chapterAtMoment`). */
 export function withChapterAt(drafts: ChapterDraft[], at: number): ChapterDraft[] {
   const { index, row } = chapterAtMoment(drafts, at);
-  return drafts.toSpliced(index, 0, row);
+  return [...drafts.slice(0, index), row, ...drafts.slice(index)];
 }
 
 /** Lowercases, strips `#` and blanks, and drops what is already there: a tag as the server stores it. */
