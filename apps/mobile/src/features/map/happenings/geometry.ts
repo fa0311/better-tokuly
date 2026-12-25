@@ -187,9 +187,10 @@ export function gatheredLines(
   shown: readonly Happening[],
   hosts: readonly Host[],
   viewerId: string,
+  sosIds: ReadonlySet<string>,
 ): Line[] {
   const hostOf = (id: string) => hosts.find((host) => host.memberIds.includes(id));
-  return joinedPairs(shown, viewerId).flatMap((pair) => {
+  return joinedPairs(shown, viewerId, sosIds).flatMap((pair) => {
     const [from, to] = pair.map(hostOf);
     return from && to && from !== to
       ? [{ id: pair.join(" "), spots: bent(from.spot, to.spot) }]

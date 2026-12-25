@@ -91,7 +91,7 @@ export const SUBJECT_TYPE_EMOJI: Record<SubjectTypeKey, string> = {
   note: "📝",
   story: "📸",
   video: "🎬",
-  short: "⚡",
+  short: "📱",
   live: "🔴",
   clip: "✂️",
   playlist: "🎶",

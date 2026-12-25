@@ -1,5 +1,5 @@
 import type { feed } from "@tokuly/api";
-import { distanceMeters } from "../format";
+import { length } from "@turf/length";
 import { mapKeys } from "../map/keys";
 import { type ClientSource, journal } from "../query";
 import type { Listing } from "./listing";
@@ -33,9 +33,12 @@ export function recapIn(listing: Listing, whereId: string, standing: Standing): 
 }
 
 /** How long a way is on the ground. */
-export function wayMeters(points: readonly Point[]): number {
-  return points.reduce((sum, point, at) => {
-    const before = points[at - 1];
-    return before ? sum + distanceMeters(before, point) : sum;
-  }, 0);
-}
+export const wayMeters = (points: readonly Point[]): number =>
+  length(
+    {
+      type: "Feature",
+      properties: {},
+      geometry: { type: "LineString", coordinates: points.map(({ lng, lat }) => [lng, lat]) },
+    },
+    { units: "meters" },
+  );

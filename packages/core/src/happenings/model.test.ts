@@ -380,7 +380,7 @@ describe("privacy", () => {
         ],
       }),
     );
-    expect(joinedPairs(state.shown, "me")).toEqual([["me", "mei"]]);
+    expect(joinedPairs(state.shown, "me", new Set())).toEqual([["me", "mei"]]);
   });
 
   it("joins the friends in a room without the viewer one with the next", () => {
@@ -390,11 +390,12 @@ describe("privacy", () => {
       thing("a", "aoi", NOON, room),
       thing("r", "ren", NOON, room),
     ];
-    expect(joinedPairs(shown, "me")).toEqual([
+    expect(joinedPairs(shown, "me", new Set())).toEqual([
       ["aoi", "mei"],
       ["mei", "ren"],
     ]);
-    expect(joinedPairs(shown.slice(0, 1), "me")).toEqual([]);
+    expect(joinedPairs(shown.slice(0, 1), "me", new Set())).toEqual([]);
+    expect(joinedPairs(shown, "me", new Set(["mei"]))).toEqual([["aoi", "ren"]]);
   });
 
   it("knows at once that the viewer came into the room or left it", () => {

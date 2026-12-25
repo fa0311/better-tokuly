@@ -24,37 +24,42 @@ function useRecapNow(handed: Happening): Happening | null {
   return data ? recapIn(data, whereId, standing) : handed;
 }
 
+/** How far a trip was, how long, and when it was over: the line under its title. */
+export function RecapFigures({ thing: handed }: { thing: Happening }) {
+  const { i18n } = useTranslation("map");
+  const formatDistance = useFormatDistance();
+  const clock = useNow();
+  const { way, startedAt } = useRecapNow(handed) ?? handed;
+  if (!way) return null;
+  const lasted = way.startedAt && way.endedAt ? way.endedAt - way.startedAt : 0;
+  return [
+    formatDistance(wayMeters(way.points)),
+    lasted > 0 && compactDuration(i18n.language, lasted),
+    compactAge(i18n, way.endedAt ?? startedAt, clock),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /**
- * A trip that is over, as the web's: how far and how long it was, and what was posted on the way. The
- * map draws the way (`RecapLayer`). When the recap leaves the map, the card does too.
+ * A trip that is over, as the web's: what was posted on the way. The map draws the way
+ * (`RecapLayer`). When the recap leaves the map, the card does too.
  */
 export function RecapPanel({
   thing: handed,
   onGone,
   ...opens
 }: { thing: Happening; onGone(): void } & OpensOnMap) {
-  const { t, i18n } = useTranslation("map");
-  const formatDistance = useFormatDistance();
-  const clock = useNow();
+  const { t } = useTranslation("map");
   const now = useRecapNow(handed);
   const gone = now === null;
   useEffect(() => {
     if (gone) onGone();
   }, [gone, onGone]);
-  const { way, startedAt } = now ?? handed;
+  const { way } = now ?? handed;
   if (!way) return null;
-  const lasted = way.startedAt && way.endedAt ? way.endedAt - way.startedAt : 0;
   return (
-    <View testID="recap-panel" className="gap-3">
-      <Text className="px-1 text-sm font-bold text-ink-soft">
-        {[
-          formatDistance(wayMeters(way.points)),
-          lasted > 0 && compactDuration(i18n.language, lasted),
-          compactAge(i18n, way.endedAt ?? startedAt, clock),
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </Text>
+    <View testID="recap-panel">
       <PanelSection title={t("recap.along")}>
         {way.along.length > 0 ? (
           <HappeningLines things={way.along} {...opens} />

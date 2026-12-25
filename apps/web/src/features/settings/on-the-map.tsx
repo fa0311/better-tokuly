@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import {
+  ON_THE_MAP_HINTS,
   type OnTheMapChoice,
   onTheMapChoice,
   postedPlaceQuery,
@@ -64,6 +65,7 @@ export function OnTheMapSwitch({
       hint={t(
         idle ? "onTheMap.later" : (refused ?? (startedOff ? "onTheMap.hidden" : "onTheMap.hint")),
       )}
+      otherHints={ON_THE_MAP_HINTS.map((key) => t(key))}
       checked={onMap && !idle}
       onChange={choose}
       disabled={closed || !offered}

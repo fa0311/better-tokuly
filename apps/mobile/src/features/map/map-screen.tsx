@@ -69,6 +69,7 @@ import {
   type OpensOnMap,
   PlayingPin,
   PostCard,
+  RecapFigures,
   RecapLayer,
   RecapPanel,
   ReelPanel,
@@ -102,6 +103,8 @@ const PIN_GAP = 8;
 const SIDE_SHEET = 400;
 /** A sheet keeps this much where a small screen has no room for both it and the pin. */
 const MIN_SHEET = 240;
+/** What a sheet about several places leaves of the map: all of them are in view there. */
+const SEVERAL_ROOM = 140;
 
 type Panel =
   /** `sos`: the one that was running when the card was opened. */
@@ -198,6 +201,8 @@ export function MapScreen() {
   const recap = stack.findLast((open) => open.kind === "recap")?.thing;
   const setPanel = (next: Panel) => setStack([next]);
   const pushPanel = (next: Panel) => setStack((open) => [...open, next]);
+  /** How far down each sheet of the stack was read: back leads to the same line of it. */
+  const read = useRef(new WeakMap<Panel, number>()).current;
   const { data: gatherings = [] } = useGatherings();
   const [friendSearch, setFriendSearch] = useState("");
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
@@ -313,6 +318,15 @@ export function MapScreen() {
   const cardRoom = aside
     ? { top: 0, right: 0, bottom: 0, left: side.left + insets.left + 8 + asideWidth }
     : { top: pinRoom.top, right: 0, bottom: pinRoom.bottom + pinSheetMax, left: 0 };
+  // With a sheet about several places (a trip's way, the friends in a group) they share what it leaves,
+  // under the SOS line where the screen has the height for it.
+  const severalTop = pinRoom.top - pinHeight;
+  const severalSheetMax = aside
+    ? sheetMax
+    : Math.min(
+        sheetMax,
+        Math.max(MIN_SHEET, mapSize.height - severalTop - pinRoom.bottom - SEVERAL_ROOM),
+      );
   const focus = (lng: number, lat: number, withSheet = false) => {
     flying.current = true;
     if (!mapLoaded.current) sentTo.current = [lng, lat, withSheet];
@@ -373,46 +387,46 @@ export function MapScreen() {
     onPins: (userIds) => showPins(pins.filter(({ userId }) => userIds.includes(userId))),
   });
   /** These pins, above the sheet that lists them. */
-  const showPins = (seen: geo.FriendLocation[]) => showBounds(boundsOf(seen));
-  const showBounds = ([west, south, east, north]: readonly [number, number, number, number]) => {
+  const showPins = (seen: geo.FriendLocation[]) => showBounds(boundsOf(seen), pinHeight);
+  /** All of this ground, with room for what stands `above` its northern edge. */
+  const showBounds = (
+    [west, south, east, north]: readonly [number, number, number, number],
+    above = 0,
+  ) => {
     // Closer together than this, their streets are looked at, not their doorsteps.
     if (Math.max(east - west, north - south) < 0.004)
       return focus((west + east) / 2, (south + north) / 2, true);
     flying.current = true;
+    const bottom = pinRoom.bottom + (aside ? 0 : severalSheetMax);
     camera.current?.fitBounds([west, south, east, north], {
       padding: {
-        top: pinRoom.top,
+        top: Math.min(severalTop, mapSize.height - bottom - SEVERAL_ROOM) + above,
         right: insets.right + 80,
-        bottom: aside ? pinRoom.bottom : cardRoom.bottom,
+        bottom,
         left: cardRoom.left + 48,
       },
       duration: 600,
     });
   };
-  /** From the list of a spot, "back" leads to that list again. */
-  const openFlag = ({ flag, title, emoji, at }: Happening) => {
+  const openFlag = ({ flag, title, emoji, at }: Happening, open: typeof setPanel) => {
     if (!flag) return;
-    const open = panel?.kind === "happenings" ? pushPanel : setPanel;
     open({ kind: "flag", flag, title, emoji });
     if (at !== "pin") focus(at.lng, at.lat, true);
   };
-  /** From the list of a spot, "back" leads to that list again, as from a flag. */
-  const openRecap = (thing: Happening) => {
+  const openRecap = (thing: Happening, open: typeof setPanel) => {
     if (!thing.way) return;
-    const open = panel?.kind === "happenings" ? pushPanel : setPanel;
     open({ kind: "recap", thing });
     showBounds(boundsOfPoints(thing.way.points));
   };
-  const opens: OpensOnMap = {
-    onPost: (thing) => {
-      // Opened from a recap, its way stays on the map, and back leads to it.
-      const open = panel?.kind === "recap" ? pushPanel : setPanel;
-      if (thing.post) open({ kind: "post", thing, post: thing.post });
-    },
-    onFlag: openFlag,
-    onRecap: openRecap,
+  const opening = (open: typeof setPanel): OpensOnMap => ({
+    onPost: (thing) => thing.post && open({ kind: "post", thing, post: thing.post }),
+    onFlag: (thing) => openFlag(thing, open),
+    onRecap: (thing) => openRecap(thing, open),
     onReel: (userId) => setPanel({ kind: "reel", userId }),
-  };
+  });
+  /** Tapped on the map, a thing takes the place of what is open; from a line of a sheet, back leads there again. */
+  const opens = opening(setPanel);
+  const opensFromSheet = opening(pushPanel);
   const openDrawn = useOpenDrawn({
     ...opens,
     onList: (ids) => setPanel({ kind: "happenings", ids }),
@@ -834,7 +848,13 @@ export function MapScreen() {
             <Sheet
               key={panel.kind}
               title={panelTitle[panel.kind]}
-              subtitle={subtitles[panel.kind]}
+              subtitle={
+                panel.kind === "recap" ? (
+                  <RecapFigures key={panel.thing.id} thing={panel.thing} />
+                ) : (
+                  subtitles[panel.kind]
+                )
+              }
               leading={
                 panel.kind === "place" ? (
                   <PlaceBubble place={panel.place} />
@@ -842,6 +862,8 @@ export function MapScreen() {
                   <PointBubble />
                 ) : panel.kind === "me" ? (
                   <UserFace link={false} user={me} size="md" outlined />
+                ) : panel.kind === "recap" ? (
+                  <UserFace link={false} user={panel.thing.user} size="md" outlined />
                 ) : panel.kind === "flag" ? (
                   <Text allowFontScaling={false} className="text-3xl">
                     {panel.emoji}
@@ -871,8 +893,16 @@ export function MapScreen() {
                   )
                 )
               }
-              maxHeight={WITH_PIN.has(panel.kind) ? pinSheetMax : sheetMax}
+              maxHeight={
+                panel.kind === "recap" || (panel.kind === "list" && panel.group)
+                  ? severalSheetMax
+                  : WITH_PIN.has(panel.kind)
+                    ? pinSheetMax
+                    : sheetMax
+              }
               tall={TALL.has(panel.kind)}
+              startsAt={read.get(panel)}
+              onScroll={(y) => read.set(panel, y)}
               onBack={stack.length > 1 ? backPanel : undefined}
               onClose={closePanel}
             >
@@ -881,7 +911,7 @@ export function MapScreen() {
                   key={panel.ids?.join()}
                   ids={panel.ids}
                   onEmpty={closePanel}
-                  {...opens}
+                  {...opensFromSheet}
                 />
               ) : panel.kind === "flag" ? (
                 <FlagCard key={panel.flag.id} flag={panel.flag} />
@@ -890,7 +920,7 @@ export function MapScreen() {
                   key={panel.thing.id}
                   thing={panel.thing}
                   onGone={closePanel}
-                  {...opens}
+                  {...opensFromSheet}
                 />
               ) : panel.kind === "reel" ? (
                 <ReelPanel
@@ -947,13 +977,13 @@ export function MapScreen() {
                   key={panel.place.id}
                   place={panel.place}
                   onGone={closePanel}
-                  {...opens}
+                  {...opensFromSheet}
                 />
               ) : panel.kind === "point" ? (
                 <PointSpot
                   key={`${panel.point.lat},${panel.point.lng}`}
                   point={panel.point}
-                  {...opens}
+                  {...opensFromSheet}
                 />
               ) : panel.kind === "post" ? (
                 <PostCard
@@ -1084,12 +1114,14 @@ function Sheet({
   leading,
   maxHeight,
   tall = false,
+  startsAt = 0,
+  onScroll,
   onBack,
   onClose,
   children,
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   leading?: React.ReactNode;
   maxHeight: number;
   /**
@@ -1097,12 +1129,17 @@ function Sheet({
    * above it moves when it does.
    */
   tall?: boolean;
+  /** How far down it opens. */
+  startsAt?: number;
+  onScroll(y: number): void;
   onBack?(): void;
   onClose(): void;
   children: React.ReactNode;
 }) {
   const { colors } = useTheme();
   const { t } = useTranslation("common");
+  // Only where it opens: given again, it would scroll there again.
+  const [from] = useState(() => ({ x: 0, y: startsAt }));
   return (
     <View
       className="shrink rounded-[32px] bg-surface/95"
@@ -1135,6 +1172,8 @@ function Sheet({
       <ScrollView
         className="shrink"
         contentContainerClassName="px-4 pb-4 pt-1"
+        contentOffset={from}
+        onScroll={({ nativeEvent: { contentOffset } }) => onScroll(contentOffset.y)}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
