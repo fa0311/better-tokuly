@@ -35,6 +35,47 @@ async fn the_gift_ladder_is_served_by_the_api() {
     assert!(response.tiers.windows(2).all(|pair| pair[1].min_coins > pair[0].min_coins && pair[1].highlight_seconds >= pair[0].highlight_seconds));
 }
 
+/// What the Studio and the control rooms do while they show a stream.
+async fn look_at_dashboard(ctx: &Ctx, streamer: &TestUser, stream: &Stream) {
+    let _: GetRealtimeStatsResponse = ctx
+        .call(
+            ANALYTICS,
+            "GetRealtimeStats",
+            Some(streamer),
+            &GetRealtimeStatsRequest { stream_id: card(stream).id.clone(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_gift_alerts_the_streamer_again_once_the_dashboard_is_gone() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let bob = ctx.app.user("bob").await;
+    let channel = ctx.channel(&alice, "スタジオch").await;
+    let stream = ctx.on_air(&alice, &channel, "スタジオからの配信").await;
+    let other = ctx.on_air(&alice, &channel, "もうひとつの配信").await;
+    ctx.coins(&bob, 1_000).await;
+
+    look_at_dashboard(&ctx, &alice, &stream).await;
+    ctx.gift(&bob, &stream, 10, "", "studio-key-0001").await.unwrap();
+    assert!(ctx.notifications(&alice, "live.gift").await.is_empty(), "they see it on the dashboard");
+    // It is the dashboard of that stream, not of everything they have on air.
+    ctx.gift(&bob, &other, 10, "", "studio-key-0002").await.unwrap();
+    assert_eq!(ctx.notifications(&alice, "live.gift").await.len(), 1);
+
+    // The Studio was closed, or lost its connection: it does not ask again, and what it said last
+    // runs out after three report intervals. The test does not wait for that.
+    let cache = &ctx.app.core.cache;
+    let open = format!("live:dashboard:{}", card(&stream).id);
+    let left: i64 = redis::cmd("TTL").arg(&open).query_async(&mut cache.conn()).await.unwrap();
+    assert!((1..=45).contains(&left), "{left}");
+    cache.del(&open).await.unwrap();
+    ctx.gift(&bob, &stream, 10, "", "studio-key-0003").await.unwrap();
+    assert_eq!(ctx.notifications(&alice, "live.gift").await.len(), 2);
+}
+
 #[tokio::test]
 async fn a_gift_moves_coins_once_and_shows_up_highlighted() {
     let ctx = start().await;
@@ -116,15 +157,7 @@ async fn a_gift_moves_coins_once_and_shows_up_highlighted() {
     assert_eq!(ctx.row(&stream).await.gift_count, 1);
 
     // With the dashboard open no notification is needed.
-    let _: GetRealtimeStatsResponse = ctx
-        .call(
-            ANALYTICS,
-            "GetRealtimeStats",
-            Some(&alice),
-            &GetRealtimeStatsRequest { stream_id: card(&stream).id.clone(), ..Default::default() },
-        )
-        .await
-        .unwrap();
+    look_at_dashboard(&ctx, &alice, &stream).await;
     ctx.gift(&bob, &stream, 10, "", "gift-key-0002").await.unwrap();
     assert_eq!(ctx.notifications(&alice, "live.gift").await.len(), 1);
 

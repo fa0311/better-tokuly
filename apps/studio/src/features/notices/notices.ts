@@ -1,4 +1,5 @@
 import { live } from "@tokuly/api";
+import { authorName } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import type { ServerFrame } from "@tokuly/realtime";
 import { storedMark } from "#/lib/desktop";
@@ -13,12 +14,7 @@ import { studioHasFocus } from "#/lib/second-window";
  */
 
 /** What of the inbox is told; the rest of it is not a streamer's business. */
-const KINDS = new Set([
-  "live.gift",
-  "video.subscribed",
-  "social.new_follower",
-  "social.follow_request",
-]);
+const KINDS = new Set(["video.subscribed", "social.new_follower", "social.follow_request"]);
 
 /** How long the same matter rests after it was told, so that a rain of gifts is not one of notices. */
 const REST_MS = 10_000;
@@ -60,12 +56,22 @@ export function noticeOf(frame: Pick<ServerFrame, "body">): Notice | undefined {
     if (!entry || entry.read || !KINDS.has(entry.kind)) return undefined;
     return { about: entry.id, title: entry.title, body: entry.body };
   }
-  // A raid is told in the stream's chat alone (`Rooms` follows those on air).
+  // Raids and gifts are read from the stream's chat (`Rooms` follows those on air): a raid is told
+  // there alone, and the inbox gets no gift while the Studio shows the stream.
   if (frame.body.case !== "live") return undefined;
   const event = frame.body.value.event;
-  if (event.case !== "chatMessage" || event.value.kind !== live.ChatMessageKind.NOTICE)
-    return undefined;
-  const { id, notice } = event.value;
+  if (event.case !== "chatMessage") return undefined;
+  const { id, kind, streamId, gift, notice } = event.value;
+  if (kind === live.ChatMessageKind.GIFT && gift)
+    return {
+      about: `gift:${streamId}`,
+      title: i18n.t("studio:notices.gift"),
+      body: i18n.t("live:overlay.alert.gift", {
+        name: authorName(event.value),
+        coins: formatCount(i18n.language, gift.coins),
+      }),
+    };
+  if (kind !== live.ChatMessageKind.NOTICE) return undefined;
   if (notice?.kind !== live.ChatNoticeKind.RAID) return undefined;
   return {
     about: id,

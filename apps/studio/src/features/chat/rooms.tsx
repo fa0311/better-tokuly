@@ -1,7 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import { useChannelStreams, useStream } from "../streams/queries";
 import { useChatWindow } from "./chat-window";
-import { useStudioRoom } from "./room";
+import { dashboardOpen, useStudioRoom } from "./room";
 
 /**
  * Keeps the rooms of the stream looked at, of the one whose chat has a window and of everything
@@ -14,7 +15,7 @@ export function Rooms({ channelIds, streamId }: { channelIds: string[]; streamId
   return (
     <>
       {open.map((id) => (
-        <Room key={id} streamId={id} />
+        <Room key={id} streamId={id} shown />
       ))}
       {channelIds.map((channelId) => (
         <OnAir key={channelId} channelId={channelId} except={open} />
@@ -31,9 +32,21 @@ function OnAir({ channelId, except }: { channelId: string; except: string[] }) {
   return onAir.map((stream) => <Room key={stream.id} streamId={stream.id} />);
 }
 
-function Room({ streamId }: { streamId: string }) {
+/** `shown`: the streamer has it before them, not only on air behind another view. */
+function Room({ streamId, shown = false }: { streamId: string; shown?: boolean }) {
   const { data: stream } = useStream(streamId);
-  return stream?.viewer?.isOwner ? <Followed stream={stream} /> : null;
+  if (!stream?.viewer?.isOwner) return null;
+  return (
+    <>
+      <Followed stream={stream} />
+      {shown && <Dashboard stream={stream} />}
+    </>
+  );
+}
+
+function Dashboard({ stream }: { stream: live.Stream }) {
+  useQuery(dashboardOpen(stream));
+  return null;
 }
 
 function Followed({ stream }: { stream: live.Stream }) {

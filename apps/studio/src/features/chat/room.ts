@@ -1,4 +1,4 @@
-import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import {
   LiveChats,
@@ -16,7 +16,7 @@ import { analyticsClient, chatClient, friendClient } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 
-const { ChatMessageKind, ClipStatus } = live;
+const { ChatMessageKind, ClipStatus, StreamStatus } = live;
 
 /** The chats of the streams open in the studio (`LiveChats` of `@tokuly/core/live`). */
 const liveChats = new LiveChats(chatClient);
@@ -36,13 +36,29 @@ export function addOwnMessage(queryClient: QueryClient, message: live.ChatMessag
  * pushed gift has the query read again, which replaces a read on its way.
  */
 export function useRealtimeStats(streamId: string, enabled: boolean) {
-  return useQuery({
+  return useQuery({ ...realtimeStats(streamId), enabled });
+}
+
+const realtimeStats = (streamId: string) =>
+  queryOptions({
     queryKey: liveKeys.realtimeStats(streamId),
     queryFn: async ({ signal }) =>
       (await analyticsClient().getRealtimeStats({ streamId }, { signal })).stats ?? null,
-    enabled,
   });
-}
+
+/**
+ * The totals read again and again, for as long as the stream is on air: this is what tells the
+ * server that the streamer has its dashboard open, so that a gift does not alert their phone too.
+ * One reading holds for three report intervals (`docs/domains/live.md#notifications`). It goes on
+ * while the window is behind others: the Studio has notices of its own then (`features/notices`).
+ */
+export const dashboardOpen = (stream: live.Stream) =>
+  queryOptions({
+    ...realtimeStats(stream.summary?.id ?? ""),
+    enabled: stream.summary?.status === StreamStatus.LIVE,
+    refetchInterval: (stream.reportIntervalSeconds || 15) * 1000,
+    refetchIntervalInBackground: true,
+  });
 
 /**
  * Keeps an open stream current while the studio shows it: subscribes to its
