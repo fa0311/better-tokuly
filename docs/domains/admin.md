@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1613_admin_audit_log_looks.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1614_admin_logs_one_rule.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
 `AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -106,7 +106,9 @@ it has not kept up (`screening_stalled_since`). An upload shown without its auth
 [stamp somebody made themselves](stamp.md#registrations). The case
 asks the owner from the bridged `HiddenOwners` lookup and marks it (`moderation_cases.owner_hidden`); without a
 lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is handled as the community does
-(see [community](community.md)):
+(see [community](community.md)). Where an upload or a stamp was shown without a name is written down when it is sent, by
+the domain that showed it, so its case knows who is involved also when the message or post was gone before the case was
+opened:
 
 - Lists and the answers to changes never name a hidden owner (`owner_withheld`, `target_withheld`);
   `ListCases` by `owner_id` leaves such cases out.
@@ -118,9 +120,30 @@ lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is h
   `conflict_of_interest`; `ResolveCase` and `TakedownContent` answer `CONFLICT_OF_INTEREST` whatever the action. They get no
   notes and no report but their own: who reported it is somebody of the same thread or group.
 - Everywhere else an entry about such a post carries no account and nothing matchable against the account's own
-  record: the moderation log, audit log and resolved cases cut times to the day and withhold reason, note and
-  expiry; the account's own history leaves them out; a suspension for such a post has no `case_id`. What stays
-  visible is that an account is suspended and since when.
+  record, for any reader: the moderation log and the audit log show it with a random ID (`shown_id`) under its day
+  (`shown_at`), after the others of its day in no order, and page and filter by these; both and resolved cases withhold
+  reason, note and expiry; the account's own history leaves it out; a suspension for such a post has no `case_id`. The
+  two logs share the rule (`src/logs.rs`, `admin_log_shown_at` and `admin_log_shown_id` in SQL).
+- **Untold days.** A day (UTC) on which a log has an entry about a hidden author is untold to every reader involved in that
+  post: on it they are told nothing about any one person, whoever it is, except what they did themselves. An entry that
+  names a person says who did what and when, but neither to whom nor why (`day_withheld`); a list filtered by an
+  account, the account's history and its record in numbers leave the day out; a suspension of that day says since which
+  day and to which day, and neither who suspended nor why. Otherwise they would match the withheld entry with the one account
+  suspended, or opened by the same colleague, on that day. The rule covers every account because one that covered only the
+  author, or only the members of the group, would name them by applying. An unfiltered log keeps the withheld entries in
+  their place: a log with silent gaps could not be relied on. Moderators who are not involved see such a day in full.
+- `reports_filed` in an account's record never counts reports on a post whose author is hidden, for any reader: whoever
+  reports such a post takes part in the thread or group. Deciding a case about the account does not need the number.
+- What stays:
+  - That an account is suspended, and since which day: staff must see that an account is locked. If it is the only one
+    suspended on that day, a moderator who is involved can guess.
+  - How the cases of other people that were decided on an untold day ended: every case says how it was decided. Who
+    knows all of a day's decisions can take these away and see what is left.
+  - The ID of an appeal tells when it was sent. Nothing staff see of an account says when it appealed.
+  - Cases opened before their group or community was asked about, whose group or community is gone, keep the owner's
+    name: nothing says any more that it was hidden.
+  - An entry that hides its account without a subject (`ask.sender_revealed`) makes no day untold: nobody but the sender
+    and the recipient is involved, and the log does not say in what.
 - Unmasking is rate limited per staff member and hour (admins included, a reopened case counts once);
   past it `GetCase` answers `RATE_LIMITED`.
 
@@ -270,9 +293,8 @@ about no person ([emoji](emoji.md)). A stamp pack in the review queue is there f
 - **What runs for a moderator without their asking has no role**: subject resolvers behind links, reactions and
   notifications, the guard of realtime topics, jobs.
 - Only admins read the log. An anonymous author or sender is withheld from them too (`target_withheld`), and so is when it
-  was: the entry has a random ID and the day, stands after the others of its day in no order, and a filter by time takes it
-  by its day (`shown_at`). Otherwise a colleague's look at an account right after a case would say whose post it was. What
-  is left: that both were on that day.
+  was. An admin who is involved in the post is told nothing about any one person on that day, looks at accounts included
+  ([untold days](#behaviour)). Otherwise a colleague's look at an account right after a case would say whose post it was.
 - No RPC changes or removes an entry. A staff account that is erased stays its actor.
 
 **Server settings (「サーバー設定」).** `ServerSettingsService` is the console layer of the settings system

@@ -218,6 +218,7 @@ export default {
     ownerGone: "No owner",
     ownerWithheld: "Anonymous post (author not shown)",
     targetWithheld: "Anonymous author (not shown)",
+    dayWithheld: "Not shown: you are involved in an anonymous post handled that day",
     conflict: {
       title: "This case is for another moderator",
       body: "You are involved in this anonymous post: you reported it, wrote in the same thread, were mentioned or answered by its author, or are, were or asked to be in the same anonymous group. Its author is not shown to you, and you cannot act on the case.",
@@ -529,6 +530,8 @@ export default {
       since: "Since",
       ends: "Ends",
       never: "Never",
+      dayWithheld:
+        "Why and by whom is not shown to you: on that day something was done about an anonymous post you are involved in. This says nothing about whose post it was; every account suspended that day looks like this to you.",
       case: "Case behind it",
     },
     actions: {

@@ -30,7 +30,7 @@ impl UserAdminService for Admin {
         request: ServiceRequest<'_, SearchUsersRequest>,
     ) -> ServiceResult<SearchUsersResponse> {
         handle(async {
-            Staff::moderator(&ctx)?;
+            let staff = Staff::moderator(&ctx)?;
             let role = request.role.trim();
             ensure!(role.is_empty() || ROLES.contains(&role), invalid, "ROLE_INVALID", "unknown role {role:?}");
             let filter = UserFilter {
@@ -48,7 +48,7 @@ impl UserAdminService for Admin {
                 at_nobody(&ctx);
             }
             ok(SearchUsersResponse {
-                users: self.accounts_listed(&rows).await?,
+                users: self.accounts_listed(&staff, &rows).await?,
                 page: info.into(),
                 ..Default::default()
             })
@@ -64,15 +64,15 @@ impl UserAdminService for Admin {
         handle(async {
             let staff = Staff::moderator(&ctx)?;
             let user_id = parse_id(request.user_id)?;
-            let user = self.admin_user(user_id).await?;
+            let user = self.admin_user(&staff, user_id).await?;
             self.core.staff_looks.record(&ctx, Look::at_person(LookKind::User, user_id)).await?;
             let history = ActionFilter { target_user_id: Some(user_id), ..Default::default() };
-            let (actions, _) = self.list_actions(&history, &first_page(RECENT_ACTIONS)).await?;
+            let (actions, _) = self.list_actions(&staff, &history, &first_page(RECENT_ACTIONS)).await?;
             ok(GetUserResponse {
                 user: user.into(),
-                moderation: self.moderation_summary(user_id, None).await?.into(),
+                moderation: self.moderation_summary(&staff, user_id, None).await?.into(),
                 // Not what was done about an anonymous post: here it would say whose post that was.
-                recent_actions: self.actions_listed(&staff, &actions).await?,
+                recent_actions: self.log_listed(&staff, &actions).await?,
                 ..Default::default()
             })
         })
@@ -134,7 +134,7 @@ impl UserAdminService for Admin {
             tx.commit().await?;
             self.after_suspension(&target, changed).await;
             ok(SuspendUserResponse {
-                user: self.admin_user(target.id).await?.into(),
+                user: self.admin_user(&staff, target.id).await?.into(),
                 action: self.action_to_proto(&action).await?.into(),
                 ..Default::default()
             })
@@ -160,7 +160,7 @@ impl UserAdminService for Admin {
                 "only admins can act on staff accounts"
             );
             self.lift_suspension(&staff, &target, &note).await?;
-            ok(UnsuspendUserResponse { user: self.admin_user(target.id).await?.into(), ..Default::default() })
+            ok(UnsuspendUserResponse { user: self.admin_user(&staff, target.id).await?.into(), ..Default::default() })
         })
         .await
     }
@@ -193,7 +193,7 @@ impl UserAdminService for Admin {
                 .record(&mut *tx)
                 .await?;
             tx.commit().await?;
-            ok(SetUserVerifiedResponse { user: self.admin_user(target.id).await?.into(), ..Default::default() })
+            ok(SetUserVerifiedResponse { user: self.admin_user(&staff, target.id).await?.into(), ..Default::default() })
         })
         .await
     }
@@ -252,7 +252,10 @@ impl UserAdminService for Admin {
             }
             tx.commit().await?;
             self.identity.account_changed(stored.changed).await;
-            ok(SetUserBirthdateResponse { user: self.admin_user(target.id).await?.into(), ..Default::default() })
+            ok(SetUserBirthdateResponse {
+                user: self.admin_user(&staff, target.id).await?.into(),
+                ..Default::default()
+            })
         })
         .await
     }
@@ -295,7 +298,7 @@ impl UserAdminService for Admin {
             tx.commit().await?;
             // A removed role is gone from the next request on, and with it the streams it opened.
             self.identity.account_changed(changed).await;
-            ok(SetUserRolesResponse { user: self.admin_user(target.id).await?.into(), ..Default::default() })
+            ok(SetUserRolesResponse { user: self.admin_user(&staff, target.id).await?.into(), ..Default::default() })
         })
         .await
     }

@@ -62,6 +62,7 @@ pub mod events;
 pub mod evidence;
 mod flags_svc;
 mod intake;
+mod logs;
 mod moderation_svc;
 mod notices;
 mod owners;
@@ -83,14 +84,6 @@ pub use config::AdminConfig;
 pub use evidence::ReportEvidence;
 pub use owners::HiddenOwners;
 pub use reported::ReportedSubjects;
-
-/// The day (UTC) of a moment, for what is shown about an anonymous post
-/// without its author: an exact time would line up with the one account
-/// suspended or warned at that moment.
-pub(crate) fn day_of(at: chrono::DateTime<chrono::Utc>) -> chrono::DateTime<chrono::Utc> {
-    use chrono::DurationRound as _;
-    at.duration_trunc(chrono::TimeDelta::days(1)).unwrap_or(at)
-}
 
 /// The first `limit` rows of a listing, for previews embedded in other responses.
 pub(crate) fn first_page(limit: i64) -> Page {

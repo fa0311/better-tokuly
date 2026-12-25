@@ -27,7 +27,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { SuspendedAddressesDialog } from "../access-blocks/suspended-addresses-dialog";
 import { userAdminClient } from "../api";
-import { formatDateTime } from "../format";
+import { formatDate, formatDateTime } from "../format";
 import { ActionList } from "../moderation/action-list";
 import { ModerationRecord } from "../moderation/parts";
 import { useStaffAccess } from "../roles";
@@ -277,23 +277,33 @@ function SuspensionCard({
   onAddresses?(): void;
 }) {
   const { t } = useTranslation("admin");
+  const format = suspension.dayWithheld ? formatDate : formatDateTime;
   return (
     <Section
       title={t(suspension.permanent ? "users.suspension.banTitle" : "users.suspension.title")}
       className="border-danger"
     >
+      {suspension.dayWithheld && (
+        <p data-testid="suspension-day-withheld" className="px-4 pt-3 text-xs text-ink-soft">
+          {t("users.suspension.dayWithheld")}
+        </p>
+      )}
       <dl className="divide-y divide-line">
-        <Fact label={t("common.reasonShort")}>
-          <span className="whitespace-pre-wrap">{suspension.reason || "—"}</span>
-        </Fact>
-        <Fact label={t("users.suspension.by")}>
-          <UserCell user={suspension.moderator} fallback={t("users.suspension.outside")} />
-        </Fact>
-        <Fact label={t("users.suspension.since")}>{formatDateTime(suspension.startedAt)}</Fact>
+        {!suspension.dayWithheld && (
+          <>
+            <Fact label={t("common.reasonShort")}>
+              <span className="whitespace-pre-wrap">{suspension.reason || "—"}</span>
+            </Fact>
+            <Fact label={t("users.suspension.by")}>
+              <UserCell user={suspension.moderator} fallback={t("users.suspension.outside")} />
+            </Fact>
+          </>
+        )}
+        <Fact label={t("users.suspension.since")}>{format(suspension.startedAt)}</Fact>
         <Fact label={t("users.suspension.ends")}>
           {suspension.permanent || !suspension.expiresAt
             ? t("users.suspension.never")
-            : formatDateTime(suspension.expiresAt)}
+            : format(suspension.expiresAt)}
         </Fact>
         {suspension.caseId && (
           <Fact label={t("users.suspension.case")}>

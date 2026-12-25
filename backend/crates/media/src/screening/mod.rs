@@ -156,6 +156,7 @@ pub(crate) fn waits(purpose: AssetPurpose) -> bool {
 #[derive(sqlx::FromRow)]
 struct State {
     held: bool,
+    shown_unnamed: bool,
     matched: bool,
     verdict: i16,
     owner_id: Option<Uuid>,
@@ -186,7 +187,7 @@ pub(crate) async fn settle(
     stopped: Option<(Audience, Stop)>,
 ) -> AppResult<()> {
     let state: Option<State> = sqlx::query_as(
-        "SELECT a.held_at IS NOT NULL AS held, s.matched, s.verdict, a.owner_id, a.kind, s.model, s.sexual, s.violence
+        "SELECT a.held_at IS NOT NULL AS held, a.shown_unnamed, s.matched, s.verdict, a.owner_id, a.kind, s.model, s.sexual, s.violence
          FROM media_assets a JOIN media_screenings s ON s.asset_id = a.id
          WHERE a.id = $1 AND a.deleted_at IS NULL AND a.taken_down_by IS NULL
            AND s.case_opened_at IS NULL AND s.decided_at IS NULL
@@ -198,15 +199,15 @@ pub(crate) async fn settle(
     .await?;
     let Some(state) = state else { return Ok(()) };
     // Holds from before screening do not say who they show it to: not open.
-    let (used, open, unnamed): (bool, bool, bool) = sqlx::query_as(
-        "SELECT COALESCE(bool_or(NOT keeps), false), COALESCE(bool_or(open), false),
-                COALESCE(bool_or(unnamed), false)
+    let (used, open): (bool, bool) = sqlx::query_as(
+        "SELECT COALESCE(bool_or(NOT keeps), false), COALESCE(bool_or(open), false)
          FROM media_asset_holders WHERE asset_id = $1 AND taken_down_by IS NULL",
     )
     .bind(asset_id)
     .fetch_one(&mut *conn)
     .await?;
-    let unnamed = unnamed || stopped.is_some_and(|(meant, _)| meant.unnamed);
+    // Also when what showed it without a name is gone.
+    let unnamed = state.shown_unnamed || stopped.is_some_and(|(meant, _)| meant.unnamed);
     let withhold = open || stopped.is_some_and(|(_, stop)| stop == Stop::Withhold || !used);
     let hold = state.matched || (state.verdict == Verdict::Hold as i16 && withhold);
     let case = hold || (state.verdict > 0 && (open || stopped.is_some()));
@@ -247,16 +248,15 @@ pub(crate) async fn settle(
     Ok(())
 }
 
-/// Which of these uploads screening has asked for a case about. Final once the
-/// caller holds their rows (whoever detached them does): [`settle`] takes the
-/// same lock.
-pub async fn asked_about(conn: &mut PgConnection, assets: &[Uuid]) -> AppResult<Vec<Uuid>> {
-    Ok(sqlx::query_scalar(
-        "SELECT asset_id FROM media_screenings WHERE asset_id = ANY($1) AND case_opened_at IS NOT NULL",
-    )
-    .bind(assets)
-    .fetch_all(conn)
-    .await?)
+/// These uploads are shown without their uploader's name now. That stays
+/// known when what shows them is gone: screening may look at one only then,
+/// and its case must not name the owner either ([`settle`]).
+pub(crate) async fn shown_unnamed(conn: &mut PgConnection, assets: &[Uuid]) -> AppResult<()> {
+    sqlx::query("UPDATE media_assets SET shown_unnamed = true WHERE id = ANY($1) AND NOT shown_unnamed")
+        .bind(assets)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// The gate stopped an upload on its way to everyone, because of its score:

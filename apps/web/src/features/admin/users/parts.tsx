@@ -1,6 +1,6 @@
 import { admin } from "@tokuly/api";
 import { useTranslation } from "#/lib/use-translation";
-import { formatDateTime } from "../format";
+import { formatDate, formatDateTime } from "../format";
 import { accountStateKey, roleKey } from "../labels";
 import { type Tone, ToneChip } from "../ui/tone";
 
@@ -22,7 +22,9 @@ export function AccountStateChip({ account }: { account: admin.AdminUser }) {
       </ToneChip>
       {suspension && !suspension.permanent && suspension.expiresAt && (
         <span className="text-xs whitespace-nowrap text-ink-soft">
-          {t("users.until", { time: formatDateTime(suspension.expiresAt) })}
+          {t("users.until", {
+            time: (suspension.dayWithheld ? formatDate : formatDateTime)(suspension.expiresAt),
+          })}
         </span>
       )}
     </span>

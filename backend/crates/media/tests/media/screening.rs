@@ -1168,6 +1168,34 @@ async fn showing_openly_what_the_score_forbids_is_refused_and_one_case() {
     assert_eq!(s.flagged(&anonymous).await[0].owner_id, None);
 }
 
+/// The message is unsent, or the group has another picture, before screening looks: what showed the upload hid whose it
+/// was, and so does its case.
+#[tokio::test]
+async fn what_was_shown_without_a_name_is_a_case_without_one_when_what_showed_it_is_gone() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let unnamed = Shown::chosen_unnamed_if(true);
+    for (seed, shown, is_replaced) in [(40.0, unnamed, false), (25.0, unnamed, true), (31.0, Shown::CHOSEN, false)] {
+        let known = hex::encode(hashes::hash(&shapes(seed)).unwrap());
+        hashes::replace(core, &hashes::parse(&known).unwrap()).await.unwrap();
+        let photo = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, seed).await;
+        let holder = format!("chat:message:{seed}");
+        s.attach(&photo, &holder, shown).await;
+        let mut conn = core.db.acquire().await.unwrap();
+        if is_replaced {
+            assets::replace(&mut conn, &holder, &[], shown).await.unwrap();
+        } else {
+            assets::detach_holder(&mut conn, &holder).await.unwrap();
+        }
+        drop(conn);
+        s.h.media.sweep_screening().await.unwrap();
+        s.h.media.screen_waiting(asset_id(&photo)).await.unwrap();
+        let flagged = s.flagged(&photo).await;
+        let named = (shown == Shown::CHOSEN).then_some(s.owner.id);
+        assert_eq!(flagged.iter().map(|flagged| flagged.owner_id).collect::<Vec<_>>(), [named], "{seed}");
+    }
+}
+
 /// Attaching looks again: whoever did not ask, or asked before the score or
 /// the audience changed, gets nothing past the gate.
 #[tokio::test]

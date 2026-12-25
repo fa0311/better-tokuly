@@ -14,6 +14,7 @@ use crate::{
     Community,
     events::{AssetDeleted, ContentRemoved, ReportCreated, UserDeleted},
     model::{CommunityRow, community_columns},
+    moderated,
     moderation::Post,
     modlog::{self, LogEntry},
     notices::{self, MembershipNotice},
@@ -156,6 +157,7 @@ impl Community {
             // An entry about an anonymous post keeps the key its pseudonym
             // is made from, exactly like the post itself does.
             "UPDATE community_moderation_log SET target_user_id = NULL WHERE target_user_id = $1 AND NOT target_anonymous",
+            moderated::ERASE,
         ] {
             sqlx::query(statement).bind(user_id).execute(&mut *tx).await?;
         }
@@ -371,6 +373,7 @@ impl Community {
     /// of the file). Whatever showed it stops showing it; a reply that was
     /// nothing but the image goes with it.
     async fn on_asset_deleted(&self, asset_id: Uuid) -> AppResult<()> {
+        moderated::forget_upload(&self.core, asset_id).await?;
         let db = &self.core.db;
         for statement in [
             "UPDATE communities SET icon = NULL, icon_asset_id = NULL WHERE icon_asset_id = $1",

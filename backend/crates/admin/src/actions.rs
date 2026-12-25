@@ -10,11 +10,15 @@ use tokuly_proto::{
     common::{SubjectRef, UserSummary},
 };
 
-use crate::{Admin, staff::Staff};
+use crate::{
+    Admin,
+    logs::{push_page, push_told},
+    staff::Staff,
+};
 
 macro_rules! action_columns {
     () => {
-        "id, kind, moderator_id, target_user_id, target_hidden, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, created_at, \
+        "id, shown_id, shown_at, kind, moderator_id, target_user_id, target_hidden, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, created_at, \
          CASE WHEN kind IN (2, 3, 4, 5, 8, 9) AND target_user_id IS NOT NULL \
               THEN created_at + make_interval(days => appeal_days) END AS appeal_until, undone_at, \
          (SELECT p.id FROM moderation_appeals p WHERE p.action_id = moderation_actions.id) AS appeal_id, \
@@ -27,6 +31,10 @@ pub(crate) use action_columns;
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ActionRow {
     pub id: Uuid,
+    /// The ID and the time the log shows (`logs.rs`): of an entry about a
+    /// hidden author a random one, and the day.
+    pub shown_id: Uuid,
+    pub shown_at: DateTime<Utc>,
     pub kind: i32,
     pub moderator_id: Option<Uuid>,
     pub target_user_id: Option<Uuid>,
@@ -59,6 +67,8 @@ impl ActionRow {
     pub fn sample(kind: ModerationActionKind) -> Self {
         Self {
             id: Uuid::now_v7(),
+            shown_id: Uuid::now_v7(),
+            shown_at: Utc::now(),
             kind: kind as i32,
             moderator_id: None,
             target_user_id: None,
@@ -93,6 +103,9 @@ pub(crate) enum Shown {
     /// anything that could be matched against that account's own record:
     /// no expiry, no reason or note, only the day.
     WithoutTarget,
+    /// The entry of a day that is untold to the reader (`logs.rs`): what was
+    /// done, by whom and when, and nothing that leads to a person.
+    WithoutPerson,
 }
 
 impl ActionRow {
@@ -102,29 +115,32 @@ impl ActionRow {
 
     pub fn to_proto(&self, people: &HashMap<Uuid, UserSummary>, shown: Shown) -> ModerationAction {
         let person = |id: Option<Uuid>| id.and_then(|id| people.get(&id).cloned());
+        let untold = shown == Shown::WithoutPerson;
         let subject = match (self.subject_type, self.subject_id) {
-            (Some(subject_type), Some(id)) => {
+            (Some(subject_type), Some(id)) if !untold => {
                 Some(SubjectRef { r#type: subject_type.into(), id: id.to_string(), ..Default::default() })
             }
             _ => None,
         };
         let opaque = shown == Shown::WithoutTarget;
-        let text = |text: &str| if opaque { String::new() } else { text.to_owned() };
+        let text = |text: &str| if opaque || untold { String::new() } else { text.to_owned() };
+        let id = |id: Option<Uuid>| id.filter(|_| !untold).map(|id| id.to_string()).unwrap_or_default();
         ModerationAction {
-            id: self.id.to_string(),
+            id: self.shown_id.to_string(),
             kind: self.kind.into(),
             moderator: person(self.moderator_id).into(),
             target_user: person(self.target_user_id.filter(|_| shown == Shown::All)).into(),
-            target_withheld: shown == Shown::WithoutTarget,
+            target_withheld: opaque,
+            day_withheld: untold,
             subject: subject.into(),
-            subject_title: self.subject_title.clone(),
-            case_id: self.case_id.map(|id| id.to_string()).unwrap_or_default(),
+            subject_title: if untold { String::new() } else { self.subject_title.clone() },
+            case_id: id(self.case_id),
             reason: text(&self.reason),
             note: text(&self.note),
-            expires_at: opt_ts(self.expires_at.filter(|_| !opaque)),
-            created_at: ts(if opaque { crate::day_of(self.created_at) } else { self.created_at }),
-            undone_at: opt_ts(self.undone_at.map(|at| if opaque { crate::day_of(at) } else { at })),
-            appeal_id: self.appeal_id.map(|id| id.to_string()).unwrap_or_default(),
+            expires_at: opt_ts(self.expires_at.filter(|_| !opaque && !untold)),
+            created_at: ts(if opaque { crate::logs::day_of(self.created_at) } else { self.created_at }),
+            undone_at: opt_ts(self.undone_at.map(|at| if opaque { crate::logs::day_of(at) } else { at })),
+            appeal_id: id(self.appeal_id),
             appeal_state: buffa::EnumValue::<AppealState>::from(self.appeal_state),
             ..Default::default()
         }
@@ -256,8 +272,10 @@ impl Admin {
     /// has no entry about its anonymous content: the entry itself would say
     /// whose it was. Left out by the query, since a page that comes short, or
     /// empty with a cursor to the next, would say that there is one.
+    /// The days that are `untold` to `staff` are left out for the same reason.
     pub(crate) async fn list_actions(
         &self,
+        staff: &Staff,
         filter: &ActionFilter,
         page: &Page,
     ) -> AppResult<(Vec<ActionRow>, tokuly_proto::common::PageInfo)> {
@@ -265,6 +283,7 @@ impl Admin {
             QueryBuilder::new(concat!("SELECT ", action_columns!(), " FROM moderation_actions WHERE true"));
         if let Some(user_id) = filter.target_user_id {
             query.push(" AND NOT target_hidden AND target_user_id = ").push_bind(user_id);
+            push_told(&mut query, "moderator_id", staff, &self.untold_days_of(staff, user_id).await?);
         }
         if let Some(moderator_id) = filter.moderator_id {
             query.push(" AND moderator_id = ").push_bind(moderator_id);
@@ -275,12 +294,9 @@ impl Admin {
         if let Some(case_id) = filter.case_id {
             query.push(" AND case_id = ").push_bind(case_id);
         }
-        if let Some(after) = page.decode::<Uuid>()? {
-            query.push(" AND id < ").push_bind(after);
-        }
-        query.push(" ORDER BY id DESC LIMIT ").push_bind(page.fetch());
+        push_page(&mut query, "shown_id", page)?;
         let mut rows: Vec<ActionRow> = query.build_query_as().fetch_all(&self.core.db).await?;
-        let info = page.finish(&mut rows, |r| r.id);
+        let info = page.finish(&mut rows, |r| (r.shown_at, r.shown_id));
         Ok((rows, info))
     }
 
@@ -298,7 +314,24 @@ impl Admin {
         Ok(self.actions_to_proto(std::slice::from_ref(row)).await?.remove(0))
     }
 
-    /// Log entries as a list or a history shows them. An entry about
+    /// Log entries as the log or a history shows them: also without the people
+    /// of a day that is untold to `staff`.
+    pub(crate) async fn log_listed(&self, staff: &Staff, rows: &[ActionRow]) -> AppResult<Vec<ModerationAction>> {
+        let untold = self.untold_days(staff, rows.iter().map(|row| row.created_at)).await?;
+        let shown: Vec<Shown> = rows
+            .iter()
+            .map(|row| match row {
+                row if row.target_hidden => Shown::WithoutTarget,
+                row if untold.hide(staff, row.moderator_id, row.created_at) => Shown::WithoutPerson,
+                _ => Shown::All,
+            })
+            .collect();
+        let mut actions = self.actions_shown(rows, &shown).await?;
+        Self::without_notes_about(staff, rows, &mut actions);
+        Ok(actions)
+    }
+
+    /// The entries behind appeals, as their queue shows them. An entry about
     /// anonymous content never names the account it hit, to anyone:
     /// `GetCase` is the one place a hidden author is named (counted and on
     /// record, `owners.rs`).

@@ -54,6 +54,7 @@ pub mod events;
 mod export;
 mod membership;
 mod model;
+mod moderated;
 mod moderation;
 mod moderation_svc;
 mod modlog;

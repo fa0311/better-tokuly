@@ -1,6 +1,6 @@
 # stamp — スタンプ
 
-Crate `tokuly-stamp`, migration `0500_stamp.sql`, API `tokuly.stamp.v1`
+Crate `tokuly-stamp`, migrations `0500_stamp.sql` to `0502_stamp_personal_unnamed.sql`, API `tokuly.stamp.v1`
 (`StampStoreService`, `StampLibraryService`, `StampStudioService`,
 `StampReviewService`; no realtime event). Depends on `identity`, `media` and
 `wallet`.
@@ -171,7 +171,8 @@ down or deleted.
 - Media holder `stamp:<stamp_id>` for the upload the stamp was made from,
   attached and detached in the transaction that stores or deletes the stamp
   (a stamp's picture is never replaced). `SaveStamp` copying a personal
-  stamp holds the same asset under its own ID.
+  stamp holds the same asset under its own ID. A personal stamp holds it without the uploader's name
+  ([media](media.md#behaviour)), so a case screening opens about the picture names nobody either.
 - Subjects: `SUBJECT_TYPE_STAMP_PACK` (UUID or short ID; interactions only
   while published; keeps like and comment counts) and `SUBJECT_TYPE_STAMP`
   (for reports only; a personal one names its owner to them and to nobody

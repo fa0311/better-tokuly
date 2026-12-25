@@ -794,6 +794,7 @@ async fn the_author_of_an_anonymous_post_is_withheld_from_moderators_who_are_inv
         )
         .await
         .unwrap();
+    a_day_earlier(&app, author.id, "別件").await;
     for staff in [&reporting, &answered] {
         let seen = staff_view(staff).await;
         assert_eq!(seen.len(), 1, "{}", staff.handle);
@@ -1095,6 +1096,24 @@ async fn a_moderator_does_not_read_staff_notes_about_themselves() {
     }
 }
 
+/// What was done to `user` for `reason` was done yesterday, on a day of its own.
+async fn a_day_earlier(app: &tokuly_testkit::TestApp, user: Uuid, reason: &str) {
+    let moved = sqlx::query(
+        "WITH suspended AS (
+             UPDATE user_suspensions SET created_at = created_at - interval '1 day' WHERE user_id = $1 AND reason = $2
+         ), logged AS (
+             UPDATE admin_audit_log SET created_at = created_at - interval '1 day' WHERE target_user_id = $1 AND reason = $2
+         )
+         UPDATE moderation_actions SET created_at = created_at - interval '1 day' WHERE target_user_id = $1 AND reason = $2",
+    )
+    .bind(user)
+    .bind(reason)
+    .execute(&app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(moved.rows_affected(), 1);
+}
+
 /// An anonymous thread by `author` in which `involved` took part, reported by
 /// someone else; returns the case's ID.
 async fn anonymous_case(
@@ -1169,7 +1188,14 @@ async fn an_appeal_does_not_give_a_hidden_author_away() {
         [app.user_with_roles("first", &["moderator"]).await, app.user_with_roles("neutral", &["moderator"]).await];
     let case_id = anonymous_case(&app, &admin, author.id, vec![involved.id]).await;
     let case = get_case(&app, &first, &case_id).await.moderation_case.into_option().unwrap();
-    let warned = resolve(&app, &first, resolution(&case, WARN, "嫌がらせ")).await.unwrap().actions.remove(0).id;
+    let logged = resolve(&app, &first, resolution(&case, WARN, "嫌がらせ")).await.unwrap().actions.remove(0).id;
+    let warned: Uuid = sqlx::query_scalar("SELECT id FROM moderation_actions WHERE shown_id = $1::uuid")
+        .bind(&logged)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    let warned = warned.to_string();
+    assert_ne!(logged, warned, "the log does not show the ID the author has");
     appeal(&app, &author, &warned).await.unwrap();
     let id = appeal_id(&app, &warned).await;
 
@@ -1221,7 +1247,10 @@ async fn an_involved_moderator_is_not_told_which_case_suspended_a_hidden_author(
     // The account is suspended for everyone to see, like any direct suspension: not for which post.
     for staff in [&neutral, &involved] {
         let shown = suspension(staff_view_of(&app, staff, author.id).await.user.as_option());
-        assert!(shown.case_id.is_empty() && shown.reason == "匿名スレッドでの嫌がらせ", "{shown:?}");
+        assert!(shown.case_id.is_empty(), "{shown:?}");
+        let told = staff.id == neutral.id;
+        assert_eq!(shown.reason, if told { "匿名スレッドでの嫌がらせ" } else { "" });
+        assert_eq!((shown.moderator.is_set(), !shown.id.is_empty(), !shown.day_withheld), (told, told, told));
         let searched: SearchUsersResponse = app
             .call(
                 &format!("{USERS}/SearchUsers"),
@@ -1348,6 +1377,183 @@ async fn the_audit_log_does_not_time_a_look_at_a_hidden_author() {
     assert!(withheld.iter().all(|entry| entry.target_withheld), "{withheld:?}");
 }
 
+/// One moderator is suspended for an anonymous post and somebody else, the same day, for something of their own: to who
+/// was in the thread the two look alike everywhere, and to everybody else as ever.
+#[tokio::test]
+async fn a_day_of_a_hidden_author_tells_who_is_involved_nothing_about_anybody() {
+    let (app, admin) = start().await;
+    let (author, bystander) = (app.user("author").await, app.user("bystander").await);
+    let involved = app.user_with_roles("involved", &["admin"]).await;
+    let neutral = app.user_with_roles("neutral", &["admin"]).await;
+    let case_id = anonymous_case(&app, &admin, author.id, vec![involved.id]).await;
+    let case = get_case(&app, &neutral, &case_id).await.moderation_case.into_option().unwrap();
+    let day =
+        ResolveCaseRequest { suspension_seconds: 86_400, ..resolution(&case, SUSPEND, "匿名での嫌がらせ") };
+    resolve(&app, &neutral, day).await.unwrap();
+    let warned =
+        WarnUserRequest { user_id: bystander.id.to_string(), reason: "前の件".into(), ..Default::default() };
+    let _: WarnUserResponse = app.call(&format!("{USERS}/WarnUser"), Some(&neutral), &warned).await.unwrap();
+    a_day_earlier(&app, bystander.id, "前の件").await;
+    suspend_user(&app, &neutral, &bystander, 86_400).await;
+
+    // The accounts, opened and searched for.
+    let seen = async |staff: &tokuly_testkit::TestUser, user: Uuid| {
+        let view = staff_view_of(&app, staff, user).await;
+        let request = SearchUsersRequest { query: user.to_string(), ..Default::default() };
+        let found: SearchUsersResponse =
+            app.call(&format!("{USERS}/SearchUsers"), Some(staff), &request).await.unwrap();
+        let opened = view.user.suspension.clone().into_option().expect("suspended");
+        assert_eq!(found.users[0].suspension.as_option(), Some(&opened));
+        (opened, view.recent_actions, view.moderation.into_option().unwrap())
+    };
+    let (hidden, history, _) = seen(&involved, author.id).await;
+    let (direct, others, record) = seen(&involved, bystander.id).await;
+    assert_eq!(hidden, direct);
+    assert!(hidden.day_withheld && hidden.reason.is_empty() && hidden.id.is_empty() && hidden.moderator.is_unset());
+    for at in [&hidden.started_at, &hidden.expires_at] {
+        assert_eq!((at.seconds % 86_400, at.nanos), (0, 0), "the day");
+    }
+    assert!(history.is_empty());
+    // What was done on another day is told, and only that is counted.
+    let reasons = |actions: &[ModerationAction]| actions.iter().map(|a| a.reason.clone()).collect::<Vec<_>>();
+    assert_eq!(reasons(&others), ["前の件"]);
+    assert_eq!((record.warnings, record.suspensions), (1, 0));
+    let (told, others, record) = seen(&neutral, bystander.id).await;
+    assert!(!told.day_withheld && told.moderator.id == neutral.id.to_string() && !told.reason.is_empty());
+    assert_eq!((others.len(), record.warnings, record.suspensions), (2, 1, 1));
+
+    // The moderation log says that somebody was suspended, and not that it was the bystander.
+    let log = async |staff: &tokuly_testkit::TestUser| {
+        let request = ListModerationActionsRequest { moderator_id: neutral.id.to_string(), ..Default::default() };
+        let listed: ListModerationActionsResponse =
+            app.call(&format!("{MODERATION}/ListModerationActions"), Some(staff), &request).await.unwrap();
+        listed.actions
+    };
+    let actions = log(&involved).await;
+    let [direct, hidden, before] = actions.as_slice() else { panic!("{actions:?}") };
+    assert!(direct.day_withheld && direct.kind == SUSPEND && direct.target_user.is_unset(), "{direct:?}");
+    assert!(direct.reason.is_empty() && direct.expires_at.is_unset() && direct.moderator.is_set(), "{direct:?}");
+    assert!(hidden.target_withheld && !hidden.day_withheld);
+    assert_eq!(before.target_user.id, bystander.id.to_string());
+    assert_eq!(log(&neutral).await[0].target_user.id, bystander.id.to_string());
+
+    // So does the audit log, where the colleague opened the thread and then an account; by account it has nothing.
+    let audit = async |staff: &tokuly_testkit::TestUser, request: ListAuditLogRequest| {
+        let request = ListAuditLogRequest { actor_id: neutral.id.to_string(), ..request };
+        let listed: ListAuditLogResponse =
+            app.call(&format!("{SYSTEM}/ListAuditLog"), Some(staff), &request).await.unwrap();
+        listed.entries
+    };
+    let entries = audit(&involved, ListAuditLogRequest::default()).await;
+    let named: Vec<&str> =
+        entries.iter().filter(|entry| entry.target_user.is_set()).map(|entry| entry.reason.as_str()).collect();
+    assert_eq!(named, ["前の件"], "{entries:?}");
+    for person in [&author, &bystander] {
+        let person = person.id.to_string();
+        let untold = entries.iter().filter(|entry| entry.day_withheld || entry.target_withheld);
+        assert!(untold.clone().count() > 2 && untold.clone().all(|entry| entry.target_user.is_unset()));
+        for entry in untold {
+            assert!(!format!("{entry:?}").contains(&person), "{entry:?}");
+            assert!(entry.reason.is_empty(), "{entry:?}");
+        }
+    }
+    assert!(entries.iter().any(|entry| entry.day_withheld && entry.action == "user.viewed"), "{entries:?}");
+    let all = audit(&neutral, ListAuditLogRequest::default()).await;
+    assert_eq!(all.len(), entries.len(), "the log does not lack entries without saying so");
+    assert!(all.iter().all(|entry| !entry.day_withheld));
+    for (person, expected) in [(&author, 0), (&bystander, 1)] {
+        for by_account in [
+            ListAuditLogRequest { target_user_id: person.id.to_string(), ..Default::default() },
+            ListAuditLogRequest { target_type: "user".into(), target_id: person.id.to_string(), ..Default::default() },
+        ] {
+            assert_eq!(audit(&involved, by_account).await.len(), expected);
+        }
+    }
+
+    // What they do themselves that day they are told.
+    let other = app.user("other").await;
+    suspend_user(&app, &involved, &other, 86_400).await;
+    let (own, history, record) = seen(&involved, other.id).await;
+    assert_eq!((own.moderator.id.clone(), own.day_withheld), (involved.id.to_string(), false));
+    assert_eq!((history.len(), record.suspensions), (1, 1));
+    let mine = audit_by(&app, &involved, involved.id).await;
+    assert!(mine.iter().any(|entry| entry.action == "user.suspended" && entry.target_user.is_set()), "{mine:?}");
+}
+
+/// The moderation log keeps its entries about hidden authors as the audit log does: under their day, with an ID that
+/// does not say when, after what has a time.
+#[tokio::test]
+async fn the_moderation_log_does_not_time_what_was_done_about_a_hidden_author() {
+    let (app, admin) = start().await;
+    let (author, bystander) = (app.user("author").await, app.user("bystander").await);
+    let involved = app.user_with_roles("involved", &["moderator"]).await;
+    let neutral = app.user_with_roles("neutral", &["moderator"]).await;
+    let case_id = anonymous_case(&app, &admin, author.id, vec![involved.id]).await;
+    let case = get_case(&app, &neutral, &case_id).await.moderation_case.into_option().unwrap();
+    let warn = async |reason: &str| {
+        let request =
+            WarnUserRequest { user_id: bystander.id.to_string(), reason: reason.into(), ..Default::default() };
+        let _: WarnUserResponse = app.call(&format!("{USERS}/WarnUser"), Some(&neutral), &request).await.unwrap();
+    };
+    warn("まえ").await;
+    resolve(&app, &neutral, ResolveCaseRequest { remove_content: true, ..resolution(&case, WARN, "嫌がらせ") })
+        .await
+        .unwrap();
+    warn("あと").await;
+
+    for staff in [&neutral, &involved] {
+        let (mut actions, mut cursor) = (Vec::new(), String::new());
+        loop {
+            let page = tokuly_proto::common::PageRequest { limit: 1, cursor, ..Default::default() };
+            let request = ListModerationActionsRequest {
+                moderator_id: neutral.id.to_string(),
+                page: page.into(),
+                ..Default::default()
+            };
+            let listed: ListModerationActionsResponse =
+                app.call(&format!("{MODERATION}/ListModerationActions"), Some(staff), &request).await.unwrap();
+            cursor = listed.page.next_cursor.clone();
+            actions.extend(listed.actions);
+            if cursor.is_empty() {
+                break;
+            }
+        }
+        let withheld: Vec<bool> = actions.iter().map(|action| action.target_withheld).collect();
+        assert_eq!(withheld, [false, false, true, true], "{actions:?}");
+        for action in &actions[2..] {
+            assert_eq!(action.id.parse::<Uuid>().unwrap().get_version_num(), 4, "an ID that says when: {action:?}");
+            assert_eq!(action.created_at.as_option().unwrap().seconds % 86_400, 0);
+        }
+    }
+    // What refers to the actions still does.
+    let own = "tokuly.admin.v1.DecisionService/ListMyDecisions";
+    let decisions: ListMyDecisionsResponse =
+        app.call(own, Some(&author), &ListMyDecisionsRequest::default()).await.unwrap();
+    for decision in &decisions.decisions {
+        assert_eq!(decision.id.parse::<Uuid>().unwrap().get_version_num(), 7);
+    }
+    assert_eq!(decisions.decisions.len(), 2);
+}
+
+/// Who reports an anonymous post is somebody of its thread or group.
+#[tokio::test]
+async fn an_account_is_not_counted_as_having_reported_an_anonymous_post() {
+    let (app, admin) = start().await;
+    let (author, reporter) = (app.user("author").await, app.user("rep").await);
+    let involved = app.user_with_roles("involved", &["moderator"]).await;
+    let neutral = app.user_with_roles("neutral", &["moderator"]).await;
+    let filed = async |staff: &tokuly_testkit::TestUser| {
+        staff_view_of(&app, staff, reporter.id).await.moderation.into_option().unwrap().reports_filed
+    };
+    open_case(&app, &admin, &neutral, &reporter, &author).await;
+    assert_eq!((filed(&involved).await, filed(&neutral).await), (1, 1));
+    let thread = Uuid::now_v7();
+    let involved_in = FakeAnonymousPosts { thread_id: thread, author_id: author.id, involved: vec![involved.id] };
+    admin.set_hidden_owners(Arc::new(involved_in));
+    admin.handle_event(report_event(reporter.id, (THREAD, thread), Uuid::nil(), "SPAM", "")).await.unwrap();
+    assert_eq!((filed(&involved).await, filed(&neutral).await), (1, 1));
+}
+
 /// Every community thread is an anonymous post by `author`, and nobody is involved.
 struct EveryThreadBy {
     author: Uuid,
@@ -1424,7 +1630,7 @@ async fn nothing_shown_about_an_anonymous_post_lines_up_with_its_authors_suspens
     let suspended: SearchUsersResponse = app
         .call(
             &format!("{USERS}/SearchUsers"),
-            Some(&involved),
+            Some(&neutral),
             &SearchUsersRequest { query: author.id.to_string(), ..Default::default() },
         )
         .await

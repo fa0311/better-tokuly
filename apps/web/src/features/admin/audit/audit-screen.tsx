@@ -11,7 +11,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { systemClient } from "../api";
 import { SUBJECT_TYPES } from "../filter-values";
 import { formatDate, formatDateTime, fromLocalInput } from "../format";
-import { subjectTypeKey } from "../labels";
+import { subjectTypeKey, withheldKey } from "../labels";
 import { parseChoice } from "../params";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
@@ -257,6 +257,7 @@ const shortId = (id: string) => (/^[0-9a-f]{8}-/.test(id) ? `${id.slice(0, 8)}â€
 function Target({ entry }: { entry: admin.AuditEntry }) {
   const { t } = useTranslation("admin");
   const type = parseChoice(entry.targetType, TARGET_TYPES);
+  const withheld = withheldKey(entry);
   const linkClass = "font-mono text-xs font-bold break-all text-brand hover:underline";
   let reference: ReactNode = null;
   if (type === "case" && entry.targetId) {
@@ -319,10 +320,9 @@ function Target({ entry }: { entry: admin.AuditEntry }) {
       {/* For an account, the person is the reference. */}
       {entry.targetUser ? (
         <UserCell user={entry.targetUser} />
-      ) : entry.targetWithheld ? (
-        // An anonymous post you are involved in: its author stays hidden here too.
+      ) : withheld ? (
         <span data-testid="audit-target-withheld" className="text-xs text-ink-soft">
-          {t("moderation.targetWithheld")}
+          {t(withheld)}
         </span>
       ) : (
         type === "user" && (

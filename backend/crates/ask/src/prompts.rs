@@ -24,7 +24,7 @@ use crate::{
     Ask,
     events::{PROMPT_OPENED, PromptOpened, RESPONSE_STORED, Stored},
     questions::{REMOVED_BY_MODERATION, REMOVED_BY_OWNER},
-    text,
+    text, unnamed_uploads,
 };
 
 /// How long a prompt stays open when the owner does not say.
@@ -39,14 +39,6 @@ const PROMPTS_PER_DAY: u32 = 10;
 /// What holds the image of a prompt response in the media domain.
 pub(crate) fn response_holder(response_id: Uuid) -> String {
     format!("ask:response:{response_id}")
-}
-
-/// Whether `user_id` wrote the response or received it: neither may learn from
-/// the moderation queue who the other is.
-pub async fn is_party(core: &Core, response_id: Uuid, user_id: Uuid) -> AppResult<bool> {
-    let party = "SELECT EXISTS(SELECT 1 FROM ask_prompt_responses r JOIN ask_prompts p ON p.id = r.prompt_id
-                               WHERE r.id = $1 AND (p.owner_id = $2 OR r.sender_id = $2))";
-    Ok(sqlx::query_scalar(party).bind(response_id).bind(user_id).fetch_one(&core.db).await?)
 }
 
 pub(crate) fn prompt_path(prompt_id: Uuid) -> String {
@@ -476,6 +468,10 @@ impl Ask {
                 assets::Shown::chosen_unnamed_if(!signed),
             )
             .await?;
+            if !signed {
+                let people = [Some(sender), Some(prompt.owner_id)];
+                unnamed_uploads::keep(&mut tx, *asset_id, response_id, people).await?;
+            }
         }
         events::emit(
             &mut *tx,

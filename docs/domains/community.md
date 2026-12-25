@@ -1,6 +1,6 @@
 # community — コミュニティ
 
-Crate `tokuly-community`, migrations `2300_community.sql` to `2306_community_threads_all_listed.sql`, API `tokuly.community.v1` (`CommunityService`,
+Crate `tokuly-community`, migrations `2300_community.sql` to `2307_community_moderated.sql`, API `tokuly.community.v1` (`CommunityService`,
 `CommunityBoardService`, `CommunityModerationService`, `CommunityEventService`, `CommunityDiscoveryService`),
 realtime `CommunityEvent`. Depends on `identity`, `social` (friends, blocks), `media` (icons, banners, post images,
 event covers) and `stamp` (stamps in posts).
@@ -121,7 +121,10 @@ community.is_party_for_moderation(subject_type, subject_id, user_id) -> AppResul
 `Community::new` must also run in gateway processes (the topic guard lives in `core.topic_guards`). The server
 bridges the two moderation functions to [admin](admin.md#for-other-domains) (`HiddenOwners`,
 `backend/crates/server/src/bridges.rs`): a case about an anonymous post can then warn, suspend or ban the author
-under the rule of `RevealAuthor`, and each reveal is audited. Also public: `tokuly_community::pseudonym::pseudonym`,
+under the rule of `RevealAuthor`, and each reveal is audited. `community_moderated` (`src/moderated.rs`) keeps what such a
+case needs once the post or the community is gone: a post when its case is opened, an upload when it is posted, and who was
+involved before anything of the thread is purged. It stays as long as the case; an upload no case asked about is
+forgotten when it is deleted, and an erased account is taken out. Also public: `tokuly_community::pseudonym::pseudonym`,
 `permissions::{allows, permissions_of, may_assign, Role, MemberGrants}` and the payload structs in
 `tokuly_community::events`.
 

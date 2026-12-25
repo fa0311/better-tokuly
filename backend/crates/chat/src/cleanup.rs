@@ -360,6 +360,7 @@ impl Chat {
         for conversation_id in groups {
             self.push_conversation_shared(conversation_id).await;
         }
+        moderated::forget_upload(core, asset_id).await?;
         let gone = asset_id.to_string();
         for message_id in self.messages_of_asset(asset_id).await? {
             if self.is_view_once(message_id).await? {
