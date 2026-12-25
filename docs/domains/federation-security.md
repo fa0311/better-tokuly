@@ -215,7 +215,8 @@ Ed25519; `Content-Digest` of B.2).
   own key (`/ap/actor`).
 - Private keys are made per account on opt-in, stored only sealed with the server
   secret (`tokuly rekey` reseals them) and can be replaced by their owner
-  (`RotateFederationKey`; the followers' servers get the new key).
+  (`RotateFederationKey`; every server that may hold something of the account gets the new key, or it could
+  not check the farewell, when the key can no longer be fetched).
 - An activity posted to an inbox is believed only with a signature that covers
   request line, host, date and digest (RFC 9421: method, target URI made from
   this server's own address, and `Content-Digest`), a signed time within an hour
@@ -227,7 +228,8 @@ Ed25519; `Content-Digest` of B.2).
   seen of it when its server answers that the account is not there (404 or 410).
 - An actor changes only by its own signed `Update`, checked like a fetched document. A
   `Move` counts only when the new account, read from its server then, names
-  the old one (`alsoKnownAs`), so nobody is sent followers they did not ask for, and at most a few times a
+  the old one (`alsoKnownAs`), so nobody is sent followers they did not ask for; one the new account
+  sends also needs the old one to name it (`movedTo`, `copiedTo`), so nobody takes another's followers; at most a few times a
   day per account; follows go neither to a limited or suspended server nor past a block.
 - A signed request is taken once: its key and what it signed (inbox, date,
   digest) are remembered for as long as its date can be accepted, and a repeat is

@@ -234,7 +234,7 @@ impl Federation {
         let mut rows: Vec<InstanceRow> = sqlx::query_as(
             "SELECT i.host, i.policy, i.reason, i.first_seen_at, i.last_seen_at, i.policy_changed_at,
                     (SELECT count(*) FROM federation_remote_actors a WHERE a.host = i.host) AS accounts,
-                    (SELECT count(*) FROM federation_followers f JOIN federation_remote_actors a ON a.uri = f.actor_uri
+                    (SELECT count(*) FROM federation_current_followers f JOIN federation_remote_actors a ON a.uri = f.actor_uri
                      WHERE a.host = i.host) AS followers,
                     (SELECT count(*) FROM federation_following f JOIN federation_remote_actors a ON a.uri = f.actor_uri
                      WHERE a.host = i.host) AS following,

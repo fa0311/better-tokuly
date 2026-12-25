@@ -20,7 +20,7 @@ use tokuly_proto::federation::{FederationSettings, FederationUnavailableReason};
 
 use crate::{
     Federation,
-    delivery::{self, Outgoing},
+    delivery::{self, Audience, Outgoing},
     documents::{self, Face, LocalActor},
     keys::{ACCOUNT_KEY_LABEL, INSTANCE_KEY_LABEL, SigningKey},
 };
@@ -200,7 +200,7 @@ impl Federation {
             account.is_some() && reason == FederationUnavailableReason::FEDERATION_UNAVAILABLE_REASON_UNSPECIFIED;
         let (followers, following): (i64, i64) = if enabled {
             sqlx::query_as(
-                "SELECT (SELECT count(*) FROM federation_followers WHERE user_id = $1),
+                "SELECT (SELECT count(*) FROM federation_current_followers WHERE user_id = $1),
                         (SELECT count(*) FROM federation_following WHERE user_id = $1)",
             )
             .bind(user_id)
@@ -278,7 +278,7 @@ impl Federation {
                 .fetch_optional(&mut *tx)
                 .await?;
         let Some((true, actor_id)) = account else { return Ok(()) };
-        let inboxes = delivery::inboxes_of_everyone_told(&mut tx, user_id).await?;
+        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::EveryoneTold).await?;
         let farewell = documents::delete_actor(&self.urls, actor_id, new_id());
         delivery::queue(
             &mut tx,
@@ -304,7 +304,8 @@ impl Federation {
 
     /// Replaces the account's key and tells its followers' servers
     /// (`Update(Person)` with the new key; they also fetch it again when an
-    /// old signature fails).
+    /// old signature fails). Whoever may hold something of the account is told: its
+    /// farewell is signed with this key, and by then nobody can fetch it.
     pub(crate) async fn rotate_key(&self, user_id: Uuid) -> AppResult<()> {
         let Some(actor) = self.federating(user_id).await? else {
             bail!(precondition, "FEDERATION_OFF", "the account does not federate")
@@ -332,7 +333,7 @@ impl Federation {
         .execute(&mut *tx)
         .await?;
         ensure!(updated.rows_affected() == 1, precondition, "FEDERATION_OFF", "the account does not federate");
-        let inboxes = delivery::follower_inboxes(&mut tx, user_id).await?;
+        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::EveryoneTold).await?;
         delivery::queue(
             &mut tx,
             &Outgoing { user_id, kind: "update_actor", activity: &announcement, note: None },
@@ -378,7 +379,7 @@ impl Federation {
             return Ok(());
         }
         let announcement = documents::update_actor(&self.urls, actor.actor_id, person, new_id());
-        let inboxes = delivery::follower_inboxes(&mut tx, user_id).await?;
+        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::Followers).await?;
         delivery::queue(
             &mut tx,
             &Outgoing { user_id, kind: "update_actor", activity: &announcement, note: None },

@@ -581,6 +581,17 @@ impl Federation {
             return Ok((StatusCode::NOT_FOUND, "no such account"));
         };
         let user_id = account.id;
+        // An account that moved is sent nothing new, so it does not follow. What is
+        // kept of it may be a day old: its server says whether it still is.
+        let moved = signer.moved_at.is_some()
+            && match self.actor_now(&signer.uri, Some(&signer.host)).await {
+                Ok((actor, _)) => actor.moved_at.is_some(),
+                // Not answered just now: the sender tries again, and nothing of its is dropped.
+                Err(FetchError::Failed(_) | FetchError::Limited) => {
+                    return Ok((StatusCode::SERVICE_UNAVAILABLE, "try again"));
+                }
+                Err(_) => true,
+            };
         // A limited server's accounts follow nobody new here.
         let limited = self.policy_of(&signer.host).await?.refuses_follows();
         // Someone elsewhere is a stranger here: they follow when everyone may.
@@ -602,13 +613,14 @@ impl Federation {
         .fetch_one(&mut *tx)
         .await?;
         let (followers, already): (i64, bool) = sqlx::query_as(
-            "SELECT count(*), bool_or(actor_uri = $2) IS TRUE FROM federation_followers WHERE user_id = $1",
+            "SELECT (SELECT count(*) FROM federation_current_followers WHERE user_id = $1),
+                    EXISTS (SELECT 1 FROM federation_followers WHERE user_id = $1 AND actor_uri = $2)",
         )
         .bind(user_id)
         .bind(&signer.uri)
         .fetch_one(&mut *tx)
         .await?;
-        let accepted = !blocked && !limited && (already || (open && followers < self.cfg.max_followers));
+        let accepted = !blocked && !limited && !moved && (already || (open && followers < self.cfg.max_followers));
         if accepted {
             sqlx::query(
                 "INSERT INTO federation_followers (user_id, actor_uri, follow_id) VALUES ($1, $2, $3)
@@ -619,6 +631,13 @@ impl Federation {
             .bind(follow_id)
             .execute(&mut *tx)
             .await?;
+        } else if moved {
+            // Its server is told that it does not follow: nor does it here.
+            sqlx::query("DELETE FROM federation_followers WHERE user_id = $1 AND actor_uri = $2")
+                .bind(user_id)
+                .bind(&signer.uri)
+                .execute(&mut *tx)
+                .await?;
         }
         let kind = if accepted { "Accept" } else { "Reject" };
         let answer = documents::answer(&self.urls, kind, actor_id, follow_id, &signer.uri, new_id());
