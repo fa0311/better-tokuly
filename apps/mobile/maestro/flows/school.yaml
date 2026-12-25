@@ -35,6 +35,7 @@ env:
 - scrollUntilVisible:
     element: { id: "school-assignments" }
     direction: UP
+    centerElement: true
 - tapOn: { id: "school-assignments" }
 - extendedWaitUntil:
     visible: { id: "${'assignment-' + output.homework}" }

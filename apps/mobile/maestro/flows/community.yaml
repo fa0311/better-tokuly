@@ -38,6 +38,7 @@ env:
 - scrollUntilVisible:
     element: { id: "community-join" }
     direction: UP
+    centerElement: true
 - tapOn: { id: "community-join" }
 - extendedWaitUntil:
     visible: { id: "community-joined" }
@@ -66,6 +67,7 @@ env:
 - scrollUntilVisible:
     element: { id: "action-thread" }
     direction: UP
+    centerElement: true
 - tapOn: { id: "action-thread" }
 - extendedWaitUntil:
     visible: { id: "thread-compose" }
@@ -87,6 +89,7 @@ env:
 - scrollUntilVisible:
     element: { id: "community-members" }
     direction: UP
+    centerElement: true
 - tapOn: { id: "community-members" }
 - extendedWaitUntil:
     visible: { id: "${'member-' + output.owner}" }

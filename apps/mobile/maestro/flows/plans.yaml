@@ -144,6 +144,7 @@ env:
 - scrollUntilVisible:
     element: { id: "plans-tab-plans" }
     direction: UP
+    centerElement: true
 - tapOn: { id: "plans-tab-plans" }
 
 - tapOn: { id: "plans-filter-invited" }

@@ -84,6 +84,7 @@ env:
 - scrollUntilVisible:
     element: { id: "school-period-1" }
     direction: UP
+    centerElement: true
 - tapOn: { id: "school-period-1" }
 - extendedWaitUntil:
     visible: { id: "change-save" }
