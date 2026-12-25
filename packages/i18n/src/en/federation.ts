@@ -83,6 +83,8 @@ export default {
     movedTo: "Moved to {{address}}",
     movedAway: "This account is no longer used",
     seeNew: "See the new account",
+    suspendedThere: "Suspended on its server",
+    gone: "This account is no longer on its server",
     followed: "Followed! Their posts arrive once their server accepts",
     unfollowed: "Unfollowed",
     blockedToast: "Blocked",

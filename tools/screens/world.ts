@@ -68,6 +68,8 @@ export interface World {
   news: { article: string };
   /** `question` is answered, `unanswered` waits in the inbox. */
   ask: { prompt: string; question: string; unanswered: string };
+  /** Accounts on another server the main person follows, by address; one its own server suspended. */
+  elsewhere: { known: string; suspended: string };
   /** Live links from the mail: opening one shows its page and changes nothing until a press. */
   mailLinks: { verify: string; reset: string; undo: string };
   dev: {

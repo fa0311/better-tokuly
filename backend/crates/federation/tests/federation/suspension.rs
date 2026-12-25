@@ -365,10 +365,13 @@ async fn an_account_its_own_server_suspended_is_hidden_until_that_ends() {
     tell(&ctx, &remote, "bob").await;
     assert!(ctx.timeline(&yui).await.is_empty());
     assert_eq!(posts(&ctx, &yui, &remote).await, (202, 0));
-    for method in ["LookUpRemoteAccount", "FollowRemoteAccount"] {
+    // Somebody who has nothing to do with it neither finds nor follows it.
+    let ren = ctx.federating("ren").await;
+    for (user, method) in [(&ren, "LookUpRemoteAccount"), (&ren, "FollowRemoteAccount"), (&yui, "FollowRemoteAccount")]
+    {
         let request =
             if method == "LookUpRemoteAccount" { look_up.clone() } else { json!({ "actorUrl": remote.actor("bob") }) };
-        assert_eq!(ctx.rpc(method, Some(&yui), request).await.unwrap_err(), "REMOTE_ACCOUNT_SUSPENDED");
+        assert_eq!(ctx.rpc(method, Some(user), request).await.unwrap_err(), "REMOTE_ACCOUNT_SUSPENDED");
     }
     // Both follows stand; the one from here is listed, by name only.
     assert_eq!(ctx.follower_count(&yui).await, 1);
@@ -377,7 +380,14 @@ async fn an_account_its_own_server_suspended_is_hidden_until_that_ends() {
         (&listed["displayName"], &listed["followState"]),
         (&json!("bob (remote)"), &json!("REMOTE_FOLLOW_STATE_FOLLOWING"))
     );
-    assert!(listed["avatar"].is_null() && listed["summary"].is_null() && listed["fields"].is_null());
+    // Opened, it says the same and no more.
+    let opened = ctx.rpc("LookUpRemoteAccount", Some(&yui), look_up.clone()).await.unwrap()["account"].clone();
+    for shown in [&listed, &opened] {
+        assert_eq!(shown["followRefusal"], SUSPENDED);
+        only_named(shown);
+    }
+    let followers = ctx.rpc("ListRemoteFollowers", Some(&yui), json!({})).await.unwrap();
+    assert_eq!(followers["followers"][0]["suspended"], true);
 
     remote.suspend("bob", false);
     tell(&ctx, &remote, "bob").await;
@@ -385,6 +395,101 @@ async fn an_account_its_own_server_suspended_is_hidden_until_that_ends() {
     assert_eq!(posts(&ctx, &yui, &remote).await, (202, 2));
     let back = ctx.rpc("LookUpRemoteAccount", Some(&yui), look_up).await.unwrap()["account"].clone();
     assert!(back["summary"].as_str().unwrap().contains("elsewhere"));
+    assert!(back["followRefusal"].is_null());
+    let followers = ctx.rpc("ListRemoteFollowers", Some(&yui), json!({})).await.unwrap();
+    assert!(followers["followers"][0]["suspended"].is_null());
+}
+
+const SUSPENDED: &str = "REMOTE_FOLLOW_REFUSAL_ACCOUNT_SUSPENDED";
+
+/// Nothing the account wrote or showed but its name.
+fn only_named(account: &Value) {
+    assert_eq!(account["displayName"], "bob (remote)");
+    for hidden in ["avatar", "header", "summary", "fields", "moved", "movedTo"] {
+        assert!(account[hidden].is_null(), "{hidden}: {account}");
+    }
+}
+
+#[tokio::test]
+async fn an_account_its_own_server_suspended_can_be_left() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    ctx.follow_accepted(&yui, &remote, "bob").await;
+    follower(&ctx, &yui, &remote, "bob").await;
+    ctx.deliver_all(&yui).await;
+    remote.suspend("bob", true);
+    tell(&ctx, &remote, "bob").await;
+    let look_up = json!({ "address": format!("@bob@{}", remote.host()) });
+    let bob = json!({ "actorUrl": remote.actor("bob") });
+
+    ctx.rpc("UnfollowRemoteAccount", Some(&yui), bob.clone()).await.unwrap();
+    let following = ctx.rpc("ListRemoteFollowing", Some(&yui), json!({})).await.unwrap();
+    assert!(following["accounts"].is_null());
+    assert_eq!(ctx.deliver_all(&yui).await, ["undo_follow"]);
+    assert_eq!(count(&remote, "Undo"), 1);
+    // It still follows: its profile opens, without a follow of it.
+    let opened = ctx.rpc("LookUpRemoteAccount", Some(&yui), look_up.clone()).await.unwrap()["account"].clone();
+    assert_eq!((&opened["followState"], &opened["followRefusal"]), (&Value::Null, &json!(SUSPENDED)));
+
+    let followers = ctx.rpc("ListRemoteFollowers", Some(&yui), json!({})).await.unwrap();
+    let id = followers["followers"][0]["id"].clone();
+    ctx.rpc("RemoveRemoteFollower", Some(&yui), json!({ "followerId": id })).await.unwrap();
+    assert_eq!(ctx.follower_count(&yui).await, 0);
+    assert_eq!(ctx.deliver_all(&yui).await, ["reject"]);
+    assert_eq!(
+        ctx.rpc("LookUpRemoteAccount", Some(&yui), look_up.clone()).await.unwrap_err(),
+        "REMOTE_ACCOUNT_SUSPENDED",
+        "nothing ties them any more"
+    );
+    // Blocked, it can be found to lift the block.
+    ctx.rpc("BlockRemoteAccount", Some(&yui), bob).await.unwrap();
+    let opened = ctx.rpc("LookUpRemoteAccount", Some(&yui), look_up).await.unwrap();
+    assert_eq!(opened["account"]["blocked"], true);
+}
+
+/// What is kept of the accounts of `remote` no longer counts as fresh.
+async fn a_day_later(ctx: &Ctx, remote: &Remote) {
+    sqlx::query("UPDATE federation_remote_actors SET fetched_at = fetched_at - interval '2 days' WHERE host = $1")
+        .bind(remote.host())
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_account_whose_server_does_not_answer_or_no_longer_has_it_can_be_left() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, ren) = (ctx.federating("yui").await, ctx.federating("ren").await);
+    ctx.follow_accepted(&yui, &remote, "bob").await;
+    let look_up = json!({ "address": format!("@bob@{}", remote.host()) });
+    let open = async |user: &TestUser| ctx.rpc("LookUpRemoteAccount", Some(user), look_up.clone()).await;
+
+    // No answer says nothing about the account: it is shown as it was last known.
+    a_day_later(&ctx, &remote).await;
+    remote.busy("bob", true);
+    let opened = open(&yui).await.unwrap()["account"].clone();
+    assert!(opened["summary"].as_str().unwrap().contains("elsewhere") && opened["followRefusal"].is_null());
+    assert_eq!(open(&ren).await.unwrap_err(), "REMOTE_ACCOUNT_NOT_FOUND");
+    remote.busy("bob", false);
+
+    remote.leave("bob");
+    let opened = open(&yui).await.unwrap()["account"].clone();
+    assert_eq!(opened["followRefusal"], "REMOTE_FOLLOW_REFUSAL_ACCOUNT_GONE");
+    assert_eq!(opened["followState"], "REMOTE_FOLLOW_STATE_FOLLOWING");
+    only_named(&opened);
+    assert_eq!(open(&ren).await.unwrap_err(), "REMOTE_ACCOUNT_NOT_FOUND");
+
+    // What staff here closed stays closed, tie or not.
+    ctx.rpc("BlockRemoteAccount", Some(&yui), json!({ "actorUrl": remote.actor("bob") })).await.unwrap();
+    assert_eq!(open(&yui).await.unwrap()["account"]["blocked"], true);
+    sqlx::query("UPDATE federation_remote_actors SET suspended_at = now() WHERE host = $1")
+        .bind(remote.host())
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(open(&yui).await.unwrap_err(), "REMOTE_ACCOUNT_NOT_FOUND");
 }
 
 #[tokio::test]

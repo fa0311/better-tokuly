@@ -11,6 +11,7 @@ jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isAc
 jest.mock("#/components/toast", () => ({ toast: Object.assign(jest.fn(), { error: jest.fn() }) }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 
+const { RemoteFollowRefusal } = federation;
 type Init = Parameters<typeof create<typeof federation.RemoteAccountSchema>>[1];
 
 const movedTo = { actorUrl: "https://new.example/users/bob", address: "@bob@new.example" };
@@ -65,7 +66,7 @@ describe("an account elsewhere that moved", () => {
 
 describe("an account of a server the staff limited", () => {
   it("keeps the follow button, which says why instead of following", async () => {
-    await show({ followRefused: true });
+    await show({ followRefusal: RemoteFollowRefusal.SERVER_LIMITED });
     const button = screen.getByTestId("remote-follow");
     expect(button).toHaveStyle({ opacity: 0.55 });
     const why = "このサーバーのアカウントは、いまは新しくフォローできないよ";
@@ -76,7 +77,40 @@ describe("an account of a server the staff limited", () => {
   });
 
   it("can still be unfollowed", async () => {
-    await show({ followRefused: true, followState: federation.RemoteFollowState.FOLLOWING });
+    await show({
+      followRefusal: RemoteFollowRefusal.SERVER_LIMITED,
+      followState: federation.RemoteFollowState.FOLLOWING,
+    });
     expect(screen.getByTestId("remote-unfollow")).toHaveStyle({ opacity: 1 });
+  });
+});
+
+describe("an account its own server suspended", () => {
+  const init = { displayName: "ボブ", followRefusal: RemoteFollowRefusal.ACCOUNT_SUSPENDED };
+  const why = "このアカウントは、元のサーバーで停止されているよ";
+  const followState = federation.RemoteFollowState.FOLLOWING;
+
+  it("says so in a list before its address, and can be unfollowed", async () => {
+    await show({ ...init, followState }, true);
+    expect(screen.getByTestId("remote-suspended")).toHaveTextContent(/元のサーバーで停止中/);
+    expect(screen.getByText(/@bob@old\.example/)).toBeOnTheScreen();
+    expect(screen.getByTestId("remote-unfollow")).toHaveStyle({ opacity: 1 });
+  });
+
+  it("says so on its profile, whose follow button only says why", async () => {
+    await show({ ...init, followState });
+    expect(screen.getByTestId("remote-closed")).toHaveTextContent(why);
+    expect(screen.getByTestId("remote-unfollow")).toBeOnTheScreen();
+    await show(init);
+    await fireEvent.press(screen.getByTestId("remote-follow"));
+    expect(toast).toHaveBeenCalledWith(why);
+  });
+
+  it("is told apart from one its server no longer has", async () => {
+    await show({ followRefusal: RemoteFollowRefusal.ACCOUNT_GONE, followState });
+    expect(screen.getByTestId("remote-closed")).toHaveTextContent(
+      "このアカウントは、元のサーバーにもうないよ",
+    );
+    expect(screen.getByTestId("remote-unfollow")).toBeOnTheScreen();
   });
 });

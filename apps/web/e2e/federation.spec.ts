@@ -266,3 +266,64 @@ test("an account elsewhere that moved leads to the new one, in place of followin
     await fediverse.close();
   }
 });
+
+test("an account its own server suspended says so, can be left, and is whole again after", async ({
+  page,
+  request,
+  me,
+  baseURL,
+}) => {
+  await needsFederation(request, me);
+  await rpc(request, `${FEDERATION}/UpdateFederationSettings`, { enabled: true }, me);
+  const fediverse = await startFediverse(API_URL ?? "", new URL(baseURL ?? "").host);
+  const tell = async (suspended: boolean) => {
+    fediverse.suspend("bob", suspended);
+    const update = activity(fediverse, "bob", "Update", fediverse.document("bob"));
+    expect(await fediverse.post("bob", update)).toBe(202);
+  };
+  const rows = page.getByTestId("remote-account");
+  const row = rows.filter({ hasText: "bob" });
+  const height = async () => (await row.boundingBox())?.height;
+  const why = "このアカウントは、元のサーバーで停止されているよ";
+  try {
+    await signInAs(page, me);
+    for (const name of ["alice", "bob"]) {
+      const actorUrl = fediverse.actor(name);
+      await rpc(request, `${FEDERATION}/FollowRemoteAccount`, { actorUrl }, me);
+    }
+    await page.goto("/settings/federation");
+    await expect(rows).toHaveCount(2);
+    const before = await height();
+
+    await tell(true);
+    await page.reload();
+    await expect(row).toContainText("元のサーバーで停止中");
+    await expect(row).toContainText(`@bob@${fediverse.host}`);
+    expect(await height()).toBe(before);
+    await row.getByRole("link").click();
+    await expect(page.getByTestId("remote-closed")).toHaveText(why);
+    await expect(rows).not.toContainText("こんにちは");
+
+    await tell(false);
+    await page.reload();
+    await expect(rows).toContainText("こんにちは");
+    await expect(page.getByTestId("remote-closed")).toHaveCount(0);
+
+    await tell(true);
+    await page.reload();
+    await rows.getByRole("button", { name: "申請中" }).click();
+    await page.getByRole("menuitem", { name: "フォローをやめる" }).click();
+    const follow = rows.getByRole("button", { name: "フォロー", exact: true });
+    await expect(follow).toHaveAttribute("aria-disabled", "true");
+    // Playwright waits for `aria-disabled` to go; a person's press does not.
+    await follow.click({ force: true });
+    await expect(page.locator("[data-sonner-toast]").filter({ hasText: why })).toBeVisible();
+    await expect
+      .poll(() => fediverse.received.filter((received) => received.type === "Undo").length)
+      .toBe(1);
+    await page.goto("/settings/federation");
+    await expect(rows).toHaveCount(1);
+  } finally {
+    await fediverse.close();
+  }
+});

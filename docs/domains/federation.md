@@ -110,10 +110,28 @@ Mastodon defined for it, `suspended` (`toot:suspended`) in the actor's document.
   turns federation on again; the followers it had elsewhere are not restored, because their servers deleted the follow.
 
 An account elsewhere whose document says `suspended` is hidden here the same way (`suspended_there_at`, apart from staff's
-own `suspended_at`): its posts leave the timelines, it can be neither looked up nor followed (`REMOTE_ACCOUNT_SUSPENDED`), and nothing new of
-it is taken. Only its own server can say so: in an `Update` the account signed, or in its document read there. What was known of its profile and every follow is kept, and is there again once its document no longer
-says so. Who follows it sees it in the list of follows by name and address alone, and can unfollow. If it posts although it
+own `suspended_at`): its posts leave the timelines, nobody newly follows it (`REMOTE_ACCOUNT_SUSPENDED`), and nothing new of
+it is taken. Only its own server can say so: in an `Update` the account signed, or in its document read there. What was known
+of its profile and every follow is kept, and is there again once its document no longer says so. If it posts although it
 counts as suspended, its server is asked how it stands, so an end nobody told of is found.
+
+### An account elsewhere that can no longer be shown
+
+Who has a tie to it (follows it, is followed by it, or blocked it) still sees who it is, and can leave: the lists and the
+profile keep its name and its address, and unfollowing never asks its server. Everyone else gets the reason of the lookup.
+`RemoteAccount.follow_refusal` says why nobody newly follows it.
+
+| Its state | In the lists | Its profile, for someone with a tie | Lookup by someone without one |
+| --- | --- | --- | --- |
+| Suspended by its own server | "suspended on its server" before the address | name and address, and that its server suspended it (`ACCOUNT_SUSPENDED`) | `REMOTE_ACCOUNT_SUSPENDED` |
+| Its server answers 404 or 410 | as before: only a read of the account finds out | name and address, and that it is no longer there (`ACCOUNT_GONE`) | `REMOTE_ACCOUNT_NOT_FOUND` |
+| Its server sent `Delete` | gone, with the follow | none: there is no tie left | `REMOTE_ACCOUNT_NOT_FOUND` |
+| Its server does not answer | as before | as last known, without a word: servers come back | the lookup's error |
+| It moved | the new account under it | a link to the new account | the same |
+| Its server is limited by staff here | as before | whole; a new follow is refused (`SERVER_LIMITED`) | the same |
+| It or its server is suspended by staff here | gone, with the follow | none, like a suspended account of this server | `REMOTE_ACCOUNT_NOT_FOUND` |
+
+An open list or profile shows a change when it is next read.
 
 ## Endpoints
 

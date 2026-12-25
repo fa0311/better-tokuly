@@ -235,7 +235,7 @@ async fn staff_silence_limit_and_suspend_servers() {
     // Silenced: only who follows its accounts hears from them.
     ctx.follow_accepted(&yui, &remote, "bob").await;
     let bob = ctx.rpc("LookUpRemoteAccount", Some(&other), json!({ "address": remote.actor("bob") })).await.unwrap();
-    assert_ne!(bob["account"]["followRefused"], true);
+    assert_eq!(bob["account"]["followRefusal"], Value::Null);
     ctx.admin("SetInstancePolicy", Some(&moderator), policy("INSTANCE_POLICY_SILENCE", "スパムが多い")).await.unwrap();
     ctx.send(remote.signed("bob", "/ap/inbox", &like(&remote, "bob", "Like", &note_url))).await;
     ctx.send(remote.signed("carol", "/ap/inbox", &like(&remote, "carol", "Like", &note_url))).await;
@@ -249,7 +249,7 @@ async fn staff_silence_limit_and_suspend_servers() {
         ctx.rpc("FollowRemoteAccount", Some(&other), json!({ "actorUrl": remote.actor("dave") })).await.unwrap_err(),
         "REMOTE_SERVER_LIMITED"
     );
-    let refused = |answer: Value| answer["followRefused"].as_bool().unwrap_or_default();
+    let refused = |answer: Value| answer["followRefusal"] == "REMOTE_FOLLOW_REFUSAL_SERVER_LIMITED";
     let dave = json!({ "address": remote.actor("dave") });
     let looked_up = ctx.rpc("LookUpRemoteAccount", Some(&other), dave.clone()).await.unwrap();
     assert!(refused(looked_up["account"].clone()), "said before anyone presses the button");

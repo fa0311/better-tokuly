@@ -9,6 +9,7 @@ import {
   inviteCode,
   join,
 } from "../e2e/communities";
+import { activity, startFediverse } from "../e2e/fediverse";
 import { promptReached } from "../e2e/moment-prompt";
 import { postMoment, postVlog } from "../e2e/moments";
 import { discPicture, type Rgb, uploadPicture } from "../e2e/pictures";
@@ -1353,6 +1354,10 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
     );
   });
 
+  const elsewhere = await step("accounts elsewhere", { known: "", suspended: "" }, () =>
+    seedElsewhere(request, me),
+  );
+
   // ── Notifications: what the friends did above reached me; a few more. ─
   await step("notifications", undefined, async () => {
     await rpc(
@@ -1394,6 +1399,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
     news,
     ask,
     dev,
+    elsewhere,
     mailLinks,
     moderationCase: adminCase,
     decisions: { open: decisions.open, sent: decisions.sent, answered: decisions.answered },
@@ -1466,6 +1472,42 @@ async function seedNews(
     // The articles' icons are fetched when a screen first shows them: the feed's site stays up for
     // as long as the run does, without keeping it from ending.
     server.unref();
+  }
+}
+
+/**
+ * Accounts of another server (the browser tests' stand-in) which the main person follows and which
+ * follow back. It is gone when the shots are taken: whoever follows an account sees it as it was last known.
+ */
+async function seedElsewhere(request: APIRequestContext, me: Account): Promise<World["elsewhere"]> {
+  const api = process.env.TOKULY_E2E_API_URL;
+  if (!api) throw new Error("needs TOKULY_E2E_API_URL: an API on this machine that federates");
+  const call = <T>(method: string, body: object) =>
+    rpc<T>(request, `tokuly.federation.v1.FederationService/${method}`, body, me);
+  const { settings } = await call<{ settings: { actorUrl: string } }>("UpdateFederationSettings", {
+    enabled: true,
+  });
+  const fediverse = await startFediverse(api, new URL(settings.actorUrl).host);
+  const send = async (name: string, type: string, object: unknown) => {
+    const status = await fediverse.post(name, activity(fediverse, name, type, object));
+    if (status !== 202) throw new Error(`${type} of ${name}: ${status}`);
+  };
+  try {
+    for (const name of ["haruka", "bob", "mei"]) {
+      const actorUrl = fediverse.actor(name);
+      await call("FollowRemoteAccount", { actorUrl });
+      const asked = () =>
+        fediverse.received.find(({ type, object }) => type === "Follow" && object === actorUrl);
+      for (let attempt = 0; attempt < 40 && !asked(); attempt++)
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      await send(name, "Accept", asked());
+      await send(name, "Follow", settings.actorUrl);
+    }
+    fediverse.suspend("bob", true);
+    await send("bob", "Update", fediverse.document("bob"));
+    return { known: `@haruka@${fediverse.host}`, suspended: `@bob@${fediverse.host}` };
+  } finally {
+    await fediverse.close();
   }
 }
 

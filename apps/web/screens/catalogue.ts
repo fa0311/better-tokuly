@@ -207,8 +207,14 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/notes.tags.$tag.tsx": redirect("/tag/<tag>"),
     "_app/tag.$tag.tsx": member({ params: (w) => ({ tag: w.notes.tag }) }),
     "_app/fediverse.$address.tsx": member({
-      params: () => ({ address: "nobody@fediverse.invalid" }),
-      note: "no remote server in the seeded world: shows what an unknown address shows",
+      variants: ["known", "suspended", "unknown"],
+      params: (w, variant) => ({
+        address:
+          (variant === "known" && w.elsewhere.known) ||
+          (variant === "suspended" && w.elsewhere.suspended) ||
+          "nobody@fediverse.invalid",
+      }),
+      note: "accounts elsewhere are there when the API federates; the other server is gone by now",
       expectedFailures: /FederationService\/LookUpRemoteAccount/,
     }),
   }),
