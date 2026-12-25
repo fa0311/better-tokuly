@@ -27,7 +27,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     db,
-    outbound::{self, Localized, NotificationRequest, SearchDoc},
+    outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
 use tokuly_media::assets;
@@ -174,9 +174,6 @@ const MODERATOR_CHANGES_PER_HOUR: u32 = 60;
 const PINS_PER_MINUTE: u32 = 30;
 const REMOVALS_PER_MINUTE: u32 = 60;
 
-/// Search document kind of a channel.
-pub const SEARCH_KIND: &str = "note_channel";
-
 /// Every column of `note_channels`, for queries that alias the table as `c`.
 pub(crate) const CHANNEL_COLUMNS: &str = "c.id, c.owner_id, c.name, c.description, c.banner_asset_id, c.banner, c.color, \
      c.follower_count, c.note_count, c.archived_at, c.last_note_at, c.created_at";
@@ -201,24 +198,6 @@ pub(crate) struct ChannelRow {
 impl ChannelRow {
     fn banner(&self) -> Option<tokuly_proto::common::Image> {
         assets::image_from_json(self.banner.as_ref())
-    }
-
-    /// The channel in search: findable by everyone while it is not archived.
-    fn search_doc(&self) -> SearchDoc {
-        SearchDoc {
-            kind: SEARCH_KIND.to_owned(),
-            id: self.id,
-            title: self.name.clone(),
-            text: self.description.clone(),
-            tags: Vec::new(),
-            owner_id: Some(self.owner_id),
-            public: self.archived_at.is_none(),
-            image_url: self.banner().map(|image| image.url).filter(|url| !url.is_empty()),
-            path: channel_path(self.id),
-            created_at: self.created_at.timestamp(),
-            score: self.follower_count as f64,
-            extra: serde_json::json!({ "color": self.color, "follower_count": self.follower_count }),
-        }
     }
 }
 
@@ -501,7 +480,6 @@ impl Notes {
         if let Some(asset_id) = row.banner_asset_id {
             assets::attach(&mut *tx, asset_id, &channel_holder(row.id), shown).await?;
         }
-        outbound::index(&mut *tx, row.search_doc()).await?;
         tx.commit().await?;
         Ok(row)
     }
@@ -563,7 +541,6 @@ impl Notes {
             .bind(banner)
             .fetch_one(&mut *tx)
             .await?;
-        outbound::index(&mut *tx, row.search_doc()).await?;
         tx.commit().await?;
         Ok(row)
     }
@@ -589,7 +566,6 @@ impl Notes {
         );
         let row: ChannelRow =
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(channel.id).bind(archived).fetch_one(&mut *tx).await?;
-        outbound::index(&mut *tx, row.search_doc()).await?;
         tx.commit().await?;
         Ok(row)
     }
@@ -973,7 +949,6 @@ impl Notes {
                 .await?;
             sqlx::query("DELETE FROM note_channels WHERE id = $1").bind(channel_id).execute(&mut *tx).await?;
             assets::detach_holder(&mut tx, &channel_holder(channel_id)).await?;
-            outbound::unindex(&mut *tx, SEARCH_KIND, channel_id).await?;
             tx.commit().await?;
         }
         Ok(())
@@ -982,15 +957,10 @@ impl Notes {
     /// `media.asset.deleted`: a banner upload is gone; the channels showing
     /// it go without a banner.
     pub(crate) async fn forget_channel_banner(&self, asset_id: Uuid) -> AppResult<()> {
-        let mut tx = self.core.db.begin().await?;
-        let sql = format!(
-            "UPDATE note_channels AS c SET banner_asset_id = NULL, banner = NULL WHERE c.banner_asset_id = $1 RETURNING {CHANNEL_COLUMNS}"
-        );
-        let rows: Vec<ChannelRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(asset_id).fetch_all(&mut *tx).await?;
-        for row in rows {
-            outbound::index(&mut *tx, row.search_doc()).await?;
-        }
-        tx.commit().await?;
+        sqlx::query("UPDATE note_channels SET banner_asset_id = NULL, banner = NULL WHERE banner_asset_id = $1")
+            .bind(asset_id)
+            .execute(&self.core.db)
+            .await?;
         Ok(())
     }
 
