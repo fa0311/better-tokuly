@@ -216,3 +216,53 @@ test("a like from elsewhere counts on the note, and staff can suspend its server
     await fediverse.close();
   }
 });
+
+test("an account elsewhere that moved leads to the new one, in place of following it", async ({
+  page,
+  request,
+  me,
+  baseURL,
+}) => {
+  await needsFederation(request, me);
+  await rpc(request, `${FEDERATION}/UpdateFederationSettings`, { enabled: true }, me);
+  const fediverse = await startFediverse(API_URL ?? "", new URL(baseURL ?? "").host);
+  const open = (name: string) => page.goto(`/fediverse/@${name}@${fediverse.host}`);
+  const card = page.getByTestId("remote-account").first();
+  const follow = card.getByRole("button", { name: "フォロー", exact: true });
+  try {
+    await signInAs(page, me);
+    fediverse.move("carol", "carol2", true);
+    fediverse.move("dave", "mallory", false);
+
+    await open("carol");
+    await expect(card).toContainText(`@carol2@${fediverse.host} に引っ越したよ`);
+    await expect(follow).toHaveCount(0);
+    await card.getByRole("link", { name: "新しいアカウントを見る" }).click();
+    await expect(page).toHaveURL(/carol2/);
+    await expect(follow).toBeVisible();
+    await expect(card.getByTestId("remote-moved")).toHaveCount(0);
+
+    // The account it names does not say so too: nobody is sent there.
+    await open("dave");
+    await expect(card).toContainText("このアカウントはもう使われていないよ");
+    await expect(card).not.toContainText("mallory");
+    await expect(follow).toHaveCount(0);
+
+    // Who follows an account that moves keeps the follow, and sees the same line.
+    await open("erin");
+    await follow.click();
+    await expect(card.getByRole("button", { name: "申請中" })).toBeVisible();
+    fediverse.move("erin", "erin2", true);
+    const update = activity(fediverse, "erin", "Update", fediverse.document("erin"));
+    expect(await fediverse.post("erin", update)).toBe(202);
+    await page.reload();
+    await expect(card.getByTestId("remote-moved")).toContainText(`@erin2@${fediverse.host}`);
+    await expect(card.getByRole("button", { name: "申請中" })).toBeVisible();
+    await page.goto("/settings/federation");
+    await expect(card).toContainText(`@erin2@${fediverse.host} に引っ越したよ`);
+    await card.getByTestId("remote-moved").click();
+    await expect(page).toHaveURL(/erin2/);
+  } finally {
+    await fediverse.close();
+  }
+});

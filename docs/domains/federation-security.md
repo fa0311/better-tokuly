@@ -231,6 +231,10 @@ Ed25519; `Content-Digest` of B.2).
   the old one (`alsoKnownAs`), so nobody is sent followers they did not ask for; one the new account
   sends also needs the old one to name it (`movedTo`, `copiedTo`), so nobody takes another's followers; at most a few times a
   day per account; follows go neither to a limited or suspended server nor past a block.
+- An account that says it moved leads people to the new one only when that one, read under the same guard and limits
+  as any lookup, names the old one and is not suspended here, nor its server. Otherwise the new address is not shown at all: it is one
+  account's word about another, and people would be sent to someone who has nothing to do with it, or to who pretends
+  to be the old one. A list of followed accounts asks no server; only looking one up does.
 - A signed request is taken once: its key and what it signed (inbox, date,
   digest) are remembered for as long as its date can be accepted, and a repeat is
   refused.

@@ -67,7 +67,9 @@ service FederationService {
   // in the caller's following timeline. Following again is not an error.
   // Errors:
   // FEDERATION_OFF, REMOTE_ACCOUNT_NOT_FOUND, REMOTE_ACCOUNT_BLOCKED (one
-  // of the two blocked the other), FOLLOWING_LIMIT_REACHED, RATE_LIMITED.
+  // of the two blocked the other), REMOTE_SERVER_LIMITED (staff limited its
+  // server), REMOTE_ACCOUNT_MOVED (`moved`: follow the account it moved to),
+  // FOLLOWING_LIMIT_REACHED, RATE_LIMITED.
   rpc FollowRemoteAccount(FollowRemoteAccountRequest) returns (FollowRemoteAccountResponse);
   // Stops following it (its server is told); its posts leave the home
   // timeline. Not following it is not an error.
@@ -236,6 +238,20 @@ message RemoteAccount {
   // The custom emoji its server gives for `:name:`s in its display name,
   // profile text and fields (their pictures served by this server).
   repeated RemoteEmoji emojis = 14;
+  // It says that it moved to another account: it is no longer used and
+  // cannot be followed. Who follows it already still does.
+  bool moved = 15;
+  // The account it moved to, when that one says so too; unset otherwise
+  // (nobody confirms it, or the account cannot be had here).
+  RemoteAccountRef moved_to = 16;
+}
+
+// An account elsewhere, named by another one.
+message RemoteAccountRef {
+  // What LookUpRemoteAccount takes.
+  string actor_url = 1;
+  // `@name@host`.
+  string address = 2;
 }
 
 // One profile field of an account elsewhere (a name and its value).

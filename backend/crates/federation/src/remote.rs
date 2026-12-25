@@ -59,6 +59,8 @@ const ACTOR_FRESH_FOR: chrono::Duration = chrono::Duration::days(1);
 const MAX_USERNAME_CHARS: usize = 64;
 const MAX_DISPLAY_NAME_CHARS: usize = 100;
 const MAX_URL_BYTES: usize = 2048;
+/// The most other accounts one is kept to say it is.
+const MAX_ALIASES: usize = 50;
 
 /// Why another server's document could not be had.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,6 +119,11 @@ pub struct RemoteActor {
     /// Since when it is known to say that it moved to another account (`movedTo`,
     /// FEP-7628): inactive, it is sent nothing new.
     pub moved_at: Option<Time>,
+    /// The actor it says it moved to. Its word alone: a person is led there only when that
+    /// one says so too ([`Self::confirms`]).
+    pub moved_to: Option<String>,
+    /// The other accounts it says it is (`alsoKnownAs`), as written.
+    pub also_known_as: Vec<String>,
     pub fetched_at: Time,
 }
 
@@ -129,7 +136,7 @@ pub struct ProfileField {
 }
 
 pub(crate) const ACTOR_COLUMNS: &str = "id, uri, host, inbox, shared_inbox, key_id, public_key_pem, username, display_name, \
-     profile_url, summary, bot, avatar_url, header_url, fields, emojis, moved_at, fetched_at";
+     profile_url, summary, bot, avatar_url, header_url, fields, emojis, moved_at, moved_to, also_known_as, fetched_at";
 
 /// [`ACTOR_COLUMNS`] of the table aliased `alias`.
 pub(crate) fn prefixed_actor_columns(alias: &str) -> String {
@@ -145,6 +152,12 @@ impl RemoteActor {
     /// `@name@host`.
     pub fn address(&self) -> String {
         format!("@{}@{}", self.username, self.host)
+    }
+
+    /// Whether it is where `old` says it moved to, and says itself that it is `old`:
+    /// one without the other could send people to someone who did not ask for them.
+    pub fn confirms(&self, old: &RemoteActor) -> bool {
+        old.moved_to.as_deref() == Some(self.uri.as_str()) && self.also_known_as.contains(&old.uri)
     }
 
     /// How its posts are shown.
@@ -636,7 +649,14 @@ impl Federation {
             .take(MAX_FIELDS)
             .collect();
         let emojis = emojis_of(&actor["tag"], checked);
-        let moved = as2::ids_of(&actor["movedTo"]).into_iter().any(|to| !to.is_empty() && to != uri);
+        let successors: Vec<&str> =
+            as2::ids_of(&actor["movedTo"]).into_iter().filter(|to| !to.is_empty() && *to != uri).collect();
+        let also_known_as = as2::ids_of(&actor["alsoKnownAs"])
+            .into_iter()
+            .filter(|alias| !alias.is_empty() && alias.len() <= MAX_URL_BYTES)
+            .take(MAX_ALIASES)
+            .map(str::to_owned)
+            .collect();
         Ok(RemoteActor {
             id: Uuid::nil(),
             uri,
@@ -655,7 +675,9 @@ impl Federation {
             header_url,
             fields: sqlx::types::Json(fields),
             emojis: sqlx::types::Json(emojis),
-            moved_at: moved.then(chrono::Utc::now),
+            moved_at: (!successors.is_empty()).then(chrono::Utc::now),
+            moved_to: successors.into_iter().find_map(checked),
+            also_known_as,
             fetched_at: chrono::Utc::now(),
         })
     }
@@ -668,13 +690,15 @@ impl Federation {
         let mut before = pictures_of(&mut tx, std::slice::from_ref(&actor.uri)).await?;
         let id = sqlx::query_scalar(
             "INSERT INTO federation_remote_actors (uri, host, inbox, shared_inbox, key_id, public_key_pem, username, display_name,
-                                                   profile_url, summary, bot, fetched_at, avatar_url, header_url, fields, emojis, moved_at)
+                                                   profile_url, summary, bot, fetched_at, avatar_url, header_url, fields, emojis, moved_at,
+                                                   moved_to, also_known_as)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-                     CASE WHEN $17 THEN now() END)
+                     CASE WHEN $17 THEN now() END, $18, $19)
              ON CONFLICT (uri) DO UPDATE SET host = $2, inbox = $3, shared_inbox = $4, key_id = $5, public_key_pem = $6,
                  username = $7, display_name = $8, profile_url = $9, summary = $10, bot = $11, fetched_at = $12,
                  avatar_url = $13, header_url = $14, fields = $15, emojis = $16,
-                 moved_at = CASE WHEN $17 THEN COALESCE(federation_remote_actors.moved_at, now()) END
+                 moved_at = CASE WHEN $17 THEN COALESCE(federation_remote_actors.moved_at, now()) END,
+                 moved_to = $18, also_known_as = $19
              RETURNING id",
         )
         .bind(&actor.uri)
@@ -694,6 +718,8 @@ impl Federation {
         .bind(&actor.fields)
         .bind(&actor.emojis)
         .bind(actor.moved_at.is_some())
+        .bind(&actor.moved_to)
+        .bind(&actor.also_known_as)
         .fetch_one(&mut *tx)
         .await?;
         before.retain(|(_, url)| *url != actor.avatar_url && *url != actor.header_url);

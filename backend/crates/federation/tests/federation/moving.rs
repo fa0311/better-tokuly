@@ -1,5 +1,5 @@
 //! Accounts elsewhere that change, move or go.
-use serde_json::json;
+use serde_json::{Value, json};
 use tokuly_core::jobs::JobKind;
 use tokuly_testkit::TestUser;
 
@@ -387,4 +387,108 @@ async fn a_new_account_can_say_that_the_old_one_moved_only_if_the_old_one_does()
     assert!(!pull().await, "bob moved elsewhere");
     old.succeed("bob", "movedTo", &new.actor("bob"));
     assert!(pull().await);
+}
+
+/// What `user` is shown of `name`'s account.
+async fn looked_up(ctx: &Ctx, user: &TestUser, remote: &Remote, name: &str) -> Value {
+    let request = json!({ "address": format!("@{name}@{}", remote.host()) });
+    ctx.rpc("LookUpRemoteAccount", Some(user), request).await.unwrap()["account"].clone()
+}
+
+/// What is kept of `name`'s account was read two minutes ago.
+async fn read_two_minutes_ago(ctx: &Ctx, remote: &Remote, name: &str) {
+    sqlx::query("UPDATE federation_remote_actors SET fetched_at = now() - interval '2 minutes' WHERE uri = $1")
+        .bind(remote.actor(name))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_account_that_moved_leads_to_the_new_one_only_if_that_one_confirms_it() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    ctx.follow_accepted(&yui, &old, "bob").await;
+    let bob = looked_up(&ctx, &yui, &old, "bob").await;
+    assert!(bob["moved"].is_null() && bob["movedTo"].is_null(), "{bob}");
+
+    // Nobody can send people to someone who does not say they are the same.
+    old.succeed("bob", "movedTo", &new.actor("bob"));
+    tell(&ctx, &old, "bob").await;
+    let bob = looked_up(&ctx, &yui, &old, "bob").await;
+    assert_eq!(bob["moved"], true);
+    assert!(bob["movedTo"].is_null(), "{bob}");
+
+    // Said a moment later: the new account is asked again, not at every look.
+    new.alias("bob", &old.actor("bob"));
+    let asked = new.times_asked("bob");
+    assert!(looked_up(&ctx, &yui, &old, "bob").await["movedTo"].is_null());
+    assert_eq!(new.times_asked("bob"), asked, "read a moment ago");
+    read_two_minutes_ago(&ctx, &new, "bob").await;
+    let bob = looked_up(&ctx, &yui, &old, "bob").await;
+    let to = json!({ "actorUrl": new.actor("bob"), "address": format!("@bob@{}", new.host()) });
+    assert_eq!(bob["movedTo"], to);
+    assert_eq!(bob["followState"], "REMOTE_FOLLOW_STATE_FOLLOWING", "the follow stays");
+    let listed = ctx.rpc("ListRemoteFollowing", Some(&yui), json!({})).await.unwrap();
+    assert_eq!(listed["accounts"][0]["movedTo"], to);
+    // The address named leads there.
+    assert!(looked_up(&ctx, &yui, &new, "bob").await["moved"].is_null());
+
+    // Not to a server staff suspended.
+    sqlx::query("UPDATE federation_instances SET policy = 'suspend' WHERE host = $1")
+        .bind(new.host())
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let bob = looked_up(&ctx, &yui, &old, "bob").await;
+    assert_eq!(bob["moved"], true);
+    assert!(bob["movedTo"].is_null(), "{bob}");
+
+    // Back again, it is like any other.
+    old.stay("bob");
+    tell(&ctx, &old, "bob").await;
+    let bob = looked_up(&ctx, &yui, &old, "bob").await;
+    assert!(bob["moved"].is_null() && bob["movedTo"].is_null(), "{bob}");
+}
+
+#[tokio::test]
+async fn a_move_to_nowhere_that_may_be_asked_only_says_so() {
+    let ctx = start().await;
+    let old = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let ren = ctx.federating("ren").await;
+    for to in [ctx.actor_url(&ren).await, "http://10.0.0.1/users/bob".into(), "javascript:alert(1)".into()] {
+        old.succeed("bob", "movedTo", &to);
+        tell(&ctx, &old, "bob").await;
+        let bob = looked_up(&ctx, &yui, &old, "bob").await;
+        assert_eq!(bob["moved"], true, "{to}");
+        assert!(bob["movedTo"].is_null(), "{bob}");
+    }
+}
+
+#[tokio::test]
+async fn an_account_that_moved_cannot_be_followed_until_it_is_back() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    let ren = ctx.federating("ren").await;
+    ctx.follow_accepted(&ren, &old, "bob").await;
+    old.succeed("bob", "movedTo", &new.actor("bob"));
+    tell(&ctx, &old, "bob").await;
+    let follow = async |user| ctx.rpc("FollowRemoteAccount", Some(user), json!({ "actorUrl": old.actor("bob") })).await;
+    assert_eq!(follow(&yui).await.unwrap_err(), "REMOTE_ACCOUNT_MOVED");
+    // Its server does not answer just now: as it was last known.
+    old.busy("bob", true);
+    assert_eq!(follow(&yui).await.unwrap_err(), "REMOTE_ACCOUNT_MOVED");
+    old.busy("bob", false);
+    assert!(ctx.deliver_all(&yui).await.is_empty());
+    // Who follows it already is told nothing went wrong.
+    let still = follow(&ren).await.unwrap();
+    assert_eq!(still["account"]["followState"], "REMOTE_FOLLOW_STATE_FOLLOWING");
+
+    // It came back, and its server never said so: it is asked.
+    old.stay("bob");
+    assert_eq!(follow(&yui).await.unwrap()["account"]["followState"], "REMOTE_FOLLOW_STATE_PENDING");
+    assert_eq!(ctx.deliver_all(&yui).await, ["follow"]);
 }
