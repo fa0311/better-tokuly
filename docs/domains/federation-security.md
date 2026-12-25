@@ -263,8 +263,9 @@ production) admits loopback addresses; private ranges stay refused.
 `/.well-known/nodeinfo` and `/nodeinfo/2.1` (built with `actpub-nodeinfo`) say
 only what federation shows anyway: the software and its version, ActivityPub,
 closed registrations, how many accounts federate and how many notes they
-published. No activity figures, nothing of accounts that do not federate; 404
-while the server does not federate.
+published, both up to ten minutes old (`nodeinfo::USAGE_KEPT`). No activity
+figures, nothing of accounts that do not federate; 404 while the server does not
+federate.
 
 ## Abuse limits
 

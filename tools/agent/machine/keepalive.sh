@@ -155,7 +155,7 @@ get() { local key="$1_${2//[!a-zA-Z0-9]/_}"; echo "${!key:-}"; }
 
 # One infrastructure service per line: name, port its health is judged by.
 infra_ports="valkey:6379 nats:4222 rustfs:9000 clickhouse:8123 meili:7700 mailpit:8025 mediamtx:9997 livekit:7880 tiles:58090"
-port_open() { timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$1" 2>/dev/null; }
+port_open() { "$HERE/../../dev/port-open" "$1"; }
 postmaster_pid() { head -1 "$TOKULY_DEV_HOME/data/postgres/postmaster.pid" 2>/dev/null; }
 postgres_up() { local p; p=$(postmaster_pid); [ -n "$p" ] && kill -0 "$p" 2>/dev/null && ps -o comm= -p "$p" 2>/dev/null | grep -qE '(^|/)postgres *$'; }
 api_up() { [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:58081/healthz)" = 200 ]; }

@@ -350,8 +350,9 @@ stop() {
 }
 
 wait_port() { # name port
-  for _ in $(seq 1 100); do
-    if (exec 3<>"/dev/tcp/127.0.0.1/$2") 2>/dev/null; then exec 3>&- 3<&-; return 0; fi
+  local until=$((SECONDS + 20))
+  while [ "$SECONDS" -lt "$until" ]; do
+    if "$REPO/tools/dev/port-open" "$2"; then return 0; fi
     sleep 0.2
   done
   echo "  WARNING: $1 did not open port $2 (see $LOGS/$1.log)"; return 1
