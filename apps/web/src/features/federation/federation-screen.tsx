@@ -20,8 +20,7 @@ import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { federationClient, federationKeys, federationQueries, unavailableText } from "./data";
-import { RemoteAccountCard } from "./remote-account";
-import { RemoteEmojiText } from "./remote-emoji-text";
+import { RemoteAccountCard, RemoteRow } from "./remote-account";
 
 /** A follower about to be removed, and whether for good. */
 type Removal = { follower: federation.RemoteFollower; block: boolean };
@@ -238,7 +237,7 @@ function Following() {
       <Group title={t("following.title")} flush>
         {following.isPending ? (
           <Held>
-            <Skeleton className="h-14" />
+            <Skeleton className="h-19" />
           </Held>
         ) : rows.length === 0 ? (
           <p className="px-3 py-3 text-sm text-ink-soft">{t("following.empty")}</p>
@@ -329,7 +328,7 @@ function Followers() {
     <Group title={t("followers.title")} flush>
       {followers.isPending ? (
         <Held>
-          <Skeleton className="h-14" />
+          <Skeleton className="h-19" />
         </Held>
       ) : rows.length === 0 ? (
         <p className="px-3 py-3 text-sm text-ink-soft">{t("followers.empty")}</p>
@@ -337,32 +336,22 @@ function Followers() {
         <ul>
           {rows.map((follower) => (
             <li key={follower.id} className="flex items-center gap-3 rounded-2xl px-3 py-2">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-bold">
-                  <RemoteEmojiText
-                    // biome-ignore lint/plugin: a remote account is no Tokuly person; it has no marks or profile here.
-                    text={follower.displayName || shownAccount(follower.address)}
-                    emojis={follower.emojis}
-                  />
-                </span>
-                <span className="block truncate text-sm text-ink-soft">
-                  {shownAccount(follower.address)}
-                </span>
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setRemoval({ follower, block: false })}
-              >
-                {t("followers.remove")}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setRemoval({ follower, block: true })}
-              >
-                {t("followers.block")}
-              </Button>
+              <RemoteRow account={follower} suspended={follower.suspended}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setRemoval({ follower, block: false })}
+                >
+                  {t("followers.remove")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setRemoval({ follower, block: true })}
+                >
+                  {t("followers.block")}
+                </Button>
+              </RemoteRow>
             </li>
           ))}
         </ul>

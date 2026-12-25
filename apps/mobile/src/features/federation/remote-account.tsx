@@ -20,8 +20,10 @@ import { remoteEmojiText } from "./remote-emoji-text";
 
 const service = (from: Api) => from.service(federation.FederationService);
 
+const { RemoteFollowRefusal } = federation;
+
 /** Why a follow is refused that the profile says itself when it is read again. */
-const STALE = ["REMOTE_ACCOUNT_MOVED", "REMOTE_SERVER_LIMITED"];
+const STALE = ["REMOTE_ACCOUNT_MOVED", "REMOTE_SERVER_LIMITED", "REMOTE_ACCOUNT_SUSPENDED"];
 
 const { ReportCategory } = engagement;
 /** The categories offered for an account elsewhere; their names are `federation:report.categories.<key>`. */
@@ -121,10 +123,15 @@ export function RemoteAccountView({
     } catch (error) {
       if (!isActive(signedIn)) return;
       toast.error(errorMessage(error, { namespace: "federation" }));
-      // It moved, or its server was limited, after it was looked up: the profile says so.
-      if (STALE.includes(errorReason(error) ?? ""))
-        for (const key of [account.address, account.actorUrl])
-          void query.invalidateQueries({ queryKey: federationKeys.account(key) });
+      // It moved, was suspended there, or its server was limited, after it was looked up: the profile says so.
+      const reason = errorReason(error) ?? "";
+      if (STALE.includes(reason))
+        for (const key of [account.address, account.actorUrl]) {
+          const queryKey = federationKeys.account(key);
+          // What a suspended account showed is not kept on screen, whatever the new answer is.
+          if (reason === "REMOTE_ACCOUNT_SUSPENDED") void query.resetQueries({ queryKey });
+          else void query.invalidateQueries({ queryKey });
+        }
     } finally {
       if (isActive(signedIn)) setBusy(false);
     }
@@ -201,9 +208,20 @@ export function RemoteAccountView({
     });
 
   const movedTo = account.movedTo;
+  const refusal = account.followRefusal;
+  const suspended = refusal === RemoteFollowRefusal.ACCOUNT_SUSPENDED;
+  /** That its own server hides it or no longer has it: said on its profile, followed or not. */
+  const closedThere = suspended
+    ? reasonText("REMOTE_ACCOUNT_SUSPENDED")
+    : refusal === RemoteFollowRefusal.ACCOUNT_GONE
+      ? t("account.gone")
+      : undefined;
   /** Why nobody newly follows it. */
-  const refused =
-    account.followRefused && !following ? reasonText("REMOTE_SERVER_LIMITED") : undefined;
+  const refused = following
+    ? undefined
+    : refusal === RemoteFollowRefusal.SERVER_LIMITED
+      ? reasonText("REMOTE_SERVER_LIMITED")
+      : closedThere;
   const followButton = account.blocked ? (
     <Button
       testID="remote-unblock"
@@ -239,19 +257,18 @@ export function RemoteAccountView({
       onPress={following ? () => void unfollow() : () => void follow()}
     />
   );
-  const names = (
-    <View className="min-w-0 flex-1">
-      <UserName
-        user={asUser(account)}
-        drawName={(name, size) => remoteEmojiText(name, account.emojis, size)}
-        link={false}
-      />
-      <Text className="text-sm text-ink-soft" numberOfLines={1}>
-        🌐 {shownAccount(account.address)}
-      </Text>
-    </View>
+  const address = shownAccount(account.address);
+  const name = (
+    <UserName
+      user={asUser(account)}
+      drawName={(text, size) => remoteEmojiText(text, account.emojis, size)}
+      link={false}
+    />
   );
 
+  // The address stands below the name and the button, over the whole width: it does not fit beside a
+  // button. One its own server suspended says so before it: the row is as high as the others, and
+  // nothing in it moves when a suspension begins or ends.
   if (compact)
     return (
       <Pressable
@@ -262,8 +279,21 @@ export function RemoteAccountView({
       >
         <View className="flex-row items-center gap-3">
           <UserFace link={false} user={asUser(account)} size="md" />
-          {names}
-          {followButton}
+          <View className="min-w-0 flex-1">
+            <View className="flex-row items-center gap-3">
+              <View className="min-w-0 flex-1">{name}</View>
+              {followButton}
+            </View>
+            <Text className="mt-1 text-sm text-ink-soft" numberOfLines={1}>
+              {suspended ? (
+                <Text testID="remote-suspended" className="font-bold">
+                  {t("account.suspendedThere")}
+                  {" · "}
+                </Text>
+              ) : null}
+              {address}
+            </Text>
+          </View>
         </View>
         <MovedLine account={account} />
       </Pressable>
@@ -282,7 +312,12 @@ export function RemoteAccountView({
       ) : null}
       <View className="flex-row items-center gap-3">
         <UserFace link={false} user={asUser(account)} size="lg" />
-        {names}
+        <View className="min-w-0 flex-1">
+          {name}
+          <Text className="text-sm text-ink-soft" numberOfLines={1}>
+            🌐 {address}
+          </Text>
+        </View>
       </View>
       {account.summary ? (
         <Text className="text-sm text-ink">
@@ -304,6 +339,11 @@ export function RemoteAccountView({
         </View>
       ) : null}
       <MovedLine account={account} />
+      {closedThere ? (
+        <Text testID="remote-closed" className="text-sm font-bold text-ink-soft">
+          {closedThere}
+        </Text>
+      ) : null}
       <View className="flex-row flex-wrap items-center gap-2">
         {followButton}
         {account.blocked ? (
@@ -342,7 +382,7 @@ export function RemoteAccountView({
           <Text className="text-sm font-bold text-brand">{t("account.openOnServer")} ↗</Text>
         </Pressable>
       ) : null}
-      {!account.blocked && !account.moved && !refused && (
+      {!account.blocked && !account.moved && !refused && !closedThere && (
         <Text className="text-xs text-ink-soft">{t("account.postsHint")}</Text>
       )}
       <View className="flex-row flex-wrap items-center gap-2 border-t border-line pt-3">

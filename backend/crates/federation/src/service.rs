@@ -22,6 +22,7 @@ struct FollowerRow {
     display_name: String,
     emojis: sqlx::types::Json<Vec<notes::RemoteEmoji>>,
     profile_url: String,
+    suspended: bool,
 }
 
 impl Federation {
@@ -87,7 +88,8 @@ impl FederationService for Federation {
             let page = Page::from_view(request.page.as_option(), 100);
             let before: Option<Uuid> = page.decode()?;
             let mut rows: Vec<FollowerRow> = sqlx::query_as(
-                "SELECT f.id, f.created_at, a.uri, a.host, a.username, a.display_name, a.emojis, a.profile_url
+                "SELECT f.id, f.created_at, a.uri, a.host, a.username, a.display_name, a.emojis, a.profile_url,
+                        a.suspended_there_at IS NOT NULL AS suspended
                  FROM federation_current_followers f JOIN federation_remote_actors a ON a.uri = f.actor_uri
                  WHERE f.user_id = $1 AND ($2::uuid IS NULL OR f.id < $2)
                  ORDER BY f.id DESC LIMIT $3",
@@ -107,6 +109,7 @@ impl FederationService for Federation {
                     display_name: row.display_name,
                     emojis: emojis_view(&self.core, &row.emojis),
                     profile_url: row.profile_url,
+                    suspended: row.suspended,
                     followed_at: ts(row.created_at),
                     ..Default::default()
                 })

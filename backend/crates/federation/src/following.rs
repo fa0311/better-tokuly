@@ -23,7 +23,9 @@ use tokuly_core::prelude::*;
 use tokuly_media::remote::{self as remote_files, Kind};
 use tokuly_proto::{
     common::{Image, PageInfo},
-    federation::{RemoteAccount, RemoteAccountRef, RemoteEmoji, RemoteFollowState, RemoteProfileField},
+    federation::{
+        RemoteAccount, RemoteAccountRef, RemoteEmoji, RemoteFollowRefusal, RemoteFollowState, RemoteProfileField,
+    },
 };
 
 use crate::{
@@ -56,6 +58,35 @@ pub(crate) fn emojis_view(core: &Core, emojis: &[notes::RemoteEmoji]) -> Vec<Rem
         .collect()
 }
 
+/// Why `actor` cannot be followed now. `gone`: its server said just now that it is not there (any more).
+fn refusal(actor: &RemoteActor, policy: Policy, gone: bool) -> RemoteFollowRefusal {
+    if gone {
+        RemoteFollowRefusal::REMOTE_FOLLOW_REFUSAL_ACCOUNT_GONE
+    } else if actor.suspended_there_at.is_some() {
+        RemoteFollowRefusal::REMOTE_FOLLOW_REFUSAL_ACCOUNT_SUSPENDED
+    } else if policy.refuses_follows() {
+        RemoteFollowRefusal::REMOTE_FOLLOW_REFUSAL_SERVER_LIMITED
+    } else {
+        RemoteFollowRefusal::REMOTE_FOLLOW_REFUSAL_UNSPECIFIED
+    }
+}
+
+/// What is shown of an account its own server suspended or no longer has: who it is, so that a tie with it can be
+/// ended. The emoji stay because its name is written with them.
+fn only_named(actor: &RemoteActor) -> RemoteActor {
+    let in_name = |emoji: &notes::RemoteEmoji| actor.display_name.contains(&format!(":{}:", emoji.name));
+    RemoteActor {
+        avatar_url: String::new(),
+        header_url: String::new(),
+        summary: String::new(),
+        fields: Default::default(),
+        emojis: sqlx::types::Json(actor.emojis.iter().filter(|emoji| in_name(emoji)).cloned().collect()),
+        moved_at: None,
+        moved_to: None,
+        ..actor.clone()
+    }
+}
+
 /// An account elsewhere as the owner of `user_id` sees it; `successor`: the account it moved to
 /// ([`Federation::successors`]).
 fn account_view(
@@ -64,26 +95,22 @@ fn account_view(
     successor: Option<&RemoteActor>,
     state: Option<&str>,
     blocked: bool,
-    policy: Policy,
+    refusal: RemoteFollowRefusal,
 ) -> RemoteAccount {
     // From this server, once looked at: the other one never learns who looks.
     let picture = |url: &str, kind: Kind| {
         (!url.is_empty()).then(|| Image { url: remote_files::proxy_url(core, kind, url), ..Default::default() })
     };
-    // Hidden by its own server: only who it is, so that its follow can be ended.
-    let named;
-    let actor = if actor.suspended_there_at.is_some() {
-        named = RemoteActor {
-            avatar_url: String::new(),
-            header_url: String::new(),
-            summary: String::new(),
-            fields: Default::default(),
-            emojis: Default::default(),
-            ..actor.clone()
-        };
-        &named
-    } else {
-        actor
+    let hidden = matches!(
+        refusal,
+        RemoteFollowRefusal::REMOTE_FOLLOW_REFUSAL_ACCOUNT_SUSPENDED
+            | RemoteFollowRefusal::REMOTE_FOLLOW_REFUSAL_ACCOUNT_GONE
+    );
+    let gone = refusal == RemoteFollowRefusal::REMOTE_FOLLOW_REFUSAL_ACCOUNT_GONE;
+    let named = hidden.then(|| only_named(actor));
+    let (actor, successor) = match &named {
+        Some(named) => (named, None),
+        None => (actor, successor),
     };
     RemoteAccount {
         id: actor.id.to_string(),
@@ -103,7 +130,8 @@ fn account_view(
         address: actor.address(),
         display_name: actor.display_name.clone(),
         summary: actor.summary.clone(),
-        profile_url: actor.profile_url.clone(),
+        // Of an account that is gone, so is its page.
+        profile_url: if gone { String::new() } else { actor.profile_url.clone() },
         bot: actor.bot,
         follow_state: match state {
             Some("accepted") => RemoteFollowState::REMOTE_FOLLOW_STATE_FOLLOWING,
@@ -112,7 +140,7 @@ fn account_view(
         }
         .into(),
         blocked,
-        follow_refused: policy.refuses_follows(),
+        follow_refusal: refusal.into(),
         moved: actor.moved_at.is_some(),
         moved_to: successor
             .map(|to| RemoteAccountRef { actor_url: to.uri.clone(), address: to.address(), ..Default::default() })
@@ -127,6 +155,10 @@ fn not_found(e: FetchError) -> AppError {
         FetchError::Limited => AppError::rate_limited("RATE_LIMITED", "too many requests to that server just now"),
         _ => AppError::not_found("REMOTE_ACCOUNT_NOT_FOUND", "no such account on that server"),
     }
+}
+
+fn suspended_there() -> AppError {
+    AppError::not_found("REMOTE_ACCOUNT_SUSPENDED", "its own server suspended the account")
 }
 
 #[derive(sqlx::FromRow)]
@@ -151,8 +183,8 @@ impl Federation {
             .await
     }
 
-    /// Where the owner of `user_id` stands with `actor`.
-    async fn view(&self, user_id: Uuid, actor: &RemoteActor) -> AppResult<RemoteAccount> {
+    /// Where the owner of `user_id` stands with `actor` (`gone`: see [`refusal`]).
+    async fn view(&self, user_id: Uuid, actor: &RemoteActor, gone: bool) -> AppResult<RemoteAccount> {
         let (state, blocked, hidden): (Option<String>, bool, bool) = sqlx::query_as(
             "SELECT (SELECT state FROM federation_following WHERE user_id = $1 AND actor_uri = $2),
                     EXISTS (SELECT 1 FROM federation_blocked_actors WHERE user_id = $1 AND actor_uri = $2),
@@ -164,8 +196,8 @@ impl Federation {
         .fetch_one(&self.core.db)
         .await?;
         let successors = self.successors([actor]).await?;
-        let policy = self.policy_of(&actor.host).await?;
-        let view = account_view(&self.core, actor, successors.get(&actor.uri), state.as_deref(), blocked, policy);
+        let refusal = refusal(actor, self.policy_of(&actor.host).await?, gone);
+        let view = account_view(&self.core, actor, successors.get(&actor.uri), state.as_deref(), blocked, refusal);
         Ok(RemoteAccount { server_hidden: hidden, ..view })
     }
 
@@ -216,16 +248,45 @@ impl Federation {
         }
     }
 
-    /// `actor`, unless its own server suspended it (`REMOTE_ACCOUNT_SUSPENDED`): then there is nothing to show and
-    /// nobody to follow. What is kept may be a day old, so its server is asked whether it still does.
-    async fn shown_there(&self, actor: RemoteActor, requester: Option<&str>) -> AppResult<RemoteActor> {
+    /// `actor` as it stands now. What is kept may be a day old, and nobody need have told that a suspension ended: the
+    /// server of an account that counts as suspended is asked.
+    async fn standing_now(&self, actor: RemoteActor, requester: Option<&str>) -> Result<RemoteActor, FetchError> {
         if actor.suspended_there_at.is_none() {
             return Ok(actor);
         }
         match self.actor_now(&actor.uri, requester).await {
-            Ok((now, _)) if now.suspended_there_at.is_none() => Ok(now),
-            Err(error @ (FetchError::Limited | FetchError::Gone)) => Err(not_found(error)),
-            _ => Err(AppError::not_found("REMOTE_ACCOUNT_SUSPENDED", "its own server suspended the account")),
+            Ok((now, _)) => Ok(now),
+            Err(error @ (FetchError::Limited | FetchError::Gone)) => Err(error),
+            Err(_) => Ok(actor),
+        }
+    }
+
+    /// The account at an address or actor URL as it is kept here, if `user_id` follows it, is followed by it or
+    /// blocked it, and staff did not suspend it or its server.
+    async fn tied_to(&self, user_id: Uuid, address: &str) -> AppResult<Option<RemoteActor>> {
+        let (uri, name, host) = match (self.check_remote_url(address), parse_address(address)) {
+            (Ok(url), _) => (url.to_string(), String::new(), String::new()),
+            (_, Some((name, host))) => (String::new(), name, host),
+            _ => return Ok(None),
+        };
+        let tied: Option<RemoteActor> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {columns} FROM federation_remote_actors a
+             WHERE (a.uri = $2 OR (a.host = $4 AND lower(a.username) = lower($3)))
+               AND (EXISTS (SELECT 1 FROM federation_following f WHERE f.user_id = $1 AND f.actor_uri = a.uri)
+                 OR EXISTS (SELECT 1 FROM federation_followers f WHERE f.user_id = $1 AND f.actor_uri = a.uri)
+                 OR EXISTS (SELECT 1 FROM federation_blocked_actors b WHERE b.user_id = $1 AND b.actor_uri = a.uri))
+             ORDER BY a.fetched_at DESC LIMIT 1",
+            columns = crate::remote::prefixed_actor_columns("a"),
+        )))
+        .bind(user_id)
+        .bind(uri)
+        .bind(name)
+        .bind(host)
+        .fetch_optional(&self.core.db)
+        .await?;
+        match tied {
+            Some(actor) if !self.closed_by_staff(&actor.uri).await? => Ok(Some(actor)),
+            _ => Ok(None),
         }
     }
 
@@ -242,18 +303,32 @@ impl Federation {
             .rate_limit(&format!("federation:lookups:{user_id}"), LOOKUPS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let address = address.trim();
-        let actor = if address.starts_with("https://") || address.starts_with("http://") {
+        let tied = self.tied_to(user_id, address).await?;
+        let found = if let Some(tied) = &tied {
+            self.actor_at(&tied.uri, requester).await
+        } else if address.starts_with("https://") || address.starts_with("http://") {
             self.actor_at(address, requester).await
         } else {
             let (name, host) = parse_address(address)
                 .ok_or_else(|| AppError::invalid("INVALID_ADDRESS", "an address looks like @name@host"))?;
             ensure!(!self.urls.is_host(&host), invalid, "INVALID_ADDRESS", "that is an account of this server");
             self.actor_by_address(&name, &host, requester).await
+        };
+        let found = match found {
+            Ok(actor) => self.standing_now(actor, requester).await,
+            failed => failed,
+        };
+        let (actor, gone) = match (found, tied) {
+            (Ok(actor), None) if actor.suspended_there_at.is_some() => return Err(suspended_there()),
+            (Ok(actor), _) => (actor, false),
+            // Its server does not say who it is now: the tie is with who it was.
+            (Err(error), Some(tied)) => (tied, error == FetchError::Gone),
+            (Err(error), None) => return Err(not_found(error)),
+        };
+        if !gone && actor.suspended_there_at.is_none() {
+            self.get_to_know_successor(&actor, requester).await;
         }
-        .map_err(not_found)?;
-        let actor = self.shown_there(actor, requester).await?;
-        self.get_to_know_successor(&actor, requester).await;
-        self.view(user_id, &actor).await
+        self.view(user_id, &actor, gone).await
     }
 
     /// `FollowRemoteAccount`: asks the account's server to let `user_id` follow it.
@@ -265,8 +340,11 @@ impl Federation {
     ) -> AppResult<RemoteAccount> {
         let me = self.require_federating(user_id).await?;
         self.limit_follow_changes(user_id).await?;
-        let mut actor = self.actor_at(actor_url, requester).await.map_err(not_found)?;
-        actor = self.shown_there(actor, requester).await?;
+        let actor = self.actor_at(actor_url, requester).await.map_err(not_found)?;
+        let mut actor = self.standing_now(actor, requester).await.map_err(not_found)?;
+        if actor.suspended_there_at.is_some() {
+            return Err(suspended_there());
+        }
         // What is kept may be a day old: it may have come back.
         if actor.moved_at.is_some()
             && let Ok((now, _)) = self.actor_now(actor_url, requester).await
@@ -312,7 +390,7 @@ impl Federation {
             self.ask_to_follow(&mut tx, user_id, me.actor_id, &actor).await?;
             tx.commit().await?;
         }
-        self.view(user_id, &actor).await
+        self.view(user_id, &actor, false).await
     }
 
     /// Records the follow of `actor`, pending, and sends its server the `Follow`.
@@ -489,7 +567,8 @@ impl Federation {
             let successor = successors.get(&row.actor.uri);
             // A blocked account is followed by nobody who blocked it.
             let policy = policies.get(&row.actor.host).copied().unwrap_or(Policy::None);
-            account_view(&self.core, &row.actor, successor, Some(&row.state), false, policy)
+            let refusal = refusal(&row.actor, policy, false);
+            account_view(&self.core, &row.actor, successor, Some(&row.state), false, refusal)
         });
         Ok((accounts.collect(), info))
     }

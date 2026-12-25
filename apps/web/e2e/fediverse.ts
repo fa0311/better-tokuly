@@ -26,6 +26,8 @@ export interface Fediverse {
   post(name: string, activity: Record<string, unknown>): Promise<number>;
   /** `from`'s document says it moved to `to` (`movedTo`); `confirmed`: `to`'s names it (`alsoKnownAs`). */
   move(from: string, to: string, confirmed: boolean): void;
+  /** The server suspends `name` as Mastodon does (its document shows nothing of it), or ends that. */
+  suspend(name: string, suspended: boolean): void;
   /** The actor document of `name`, as this server hands it out. */
   document(name: string): Record<string, unknown>;
   close(): Promise<void>;
@@ -161,6 +163,18 @@ export async function startFediverse(apiUrl: string, appHost: string): Promise<F
     move: (from, to, confirmed) => {
       says.set(from, { movedTo: actor(to) });
       if (confirmed) says.set(to, { alsoKnownAs: [actor(from)] });
+    },
+    suspend: (name, suspended) => {
+      if (suspended)
+        says.set(name, {
+          suspended: true,
+          name: "",
+          summary: "",
+          icon: null,
+          image: null,
+          tag: [],
+        });
+      else says.delete(name);
     },
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };

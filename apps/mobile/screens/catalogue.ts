@@ -203,10 +203,19 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/notes/user/[id].tsx": member(undefined, {
       params: (w) => ({ id: w.friend.userId }),
     }),
-    "(app)/(pages)/fediverse/[address].tsx": member("_app/fediverse.$address.tsx", {
-      params: () => ({ address: "nobody@fediverse.invalid" }),
-      note: "no remote server in the seeded world: shows what an unknown address shows",
-    }),
+    "(app)/(pages)/fediverse/[address].tsx": member(
+      (variant) => `_app/fediverse.$address.tsx#${variant}`,
+      {
+        variants: ["known", "suspended", "unknown"],
+        params: (w, variant) => ({
+          address:
+            (variant === "known" && w.elsewhere.known) ||
+            (variant === "suspended" && w.elsewhere.suspended) ||
+            "nobody@fediverse.invalid",
+        }),
+        note: "accounts elsewhere are there when the API federates; the other server is gone by now",
+      },
+    ),
   }),
 
   ...area("stories", {

@@ -82,6 +82,8 @@ export default {
     movedTo: "{{address}} に引っ越したよ",
     movedAway: "このアカウントはもう使われていないよ",
     seeNew: "新しいアカウントを見る",
+    suspendedThere: "元のサーバーで停止中",
+    gone: "このアカウントは、元のサーバーにもうないよ",
     followed: "フォローしたよ！相手のサーバーが承認したら投稿が届くよ",
     unfollowed: "フォローをやめたよ",
     blockedToast: "ブロックしたよ",

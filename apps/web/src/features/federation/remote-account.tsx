@@ -4,7 +4,7 @@ import { common, errorReason, federation } from "@tokuly/api";
 import { hostOfAddress } from "@tokuly/core/federation";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { ArrowRight, Bot, ExternalLink, EyeOff, Globe, UserMinus } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { RelationButton } from "#/components/relation-button";
 import { Button, buttonLook } from "#/components/ui/button";
@@ -15,8 +15,10 @@ import { useTranslation } from "#/lib/use-translation";
 import { federationClient, federationKeys } from "./data";
 import { RemoteEmojiText } from "./remote-emoji-text";
 
+const { RemoteFollowRefusal } = federation;
+
 /** Why a follow is refused that the profile says itself when it is read again. */
-const STALE = ["REMOTE_ACCOUNT_MOVED", "REMOTE_SERVER_LIMITED"];
+const STALE = ["REMOTE_ACCOUNT_MOVED", "REMOTE_SERVER_LIMITED", "REMOTE_ACCOUNT_SUSPENDED"];
 
 /** The first letter of an account elsewhere, where a picture would be (none is fetched). */
 export function RemoteInitial({
@@ -89,12 +91,17 @@ function useAccountActions(account: federation.RemoteAccount) {
       },
       onError: (error) => {
         failed(error);
-        // It moved, or its server was limited, after it was looked up: the profile says so.
-        if (STALE.includes(errorReason(error) ?? ""))
+        // It moved, was suspended there, or its server was limited, after it was looked up: the profile says so.
+        const reason = errorReason(error) ?? "";
+        if (STALE.includes(reason))
           return Promise.all(
-            [account.address, actorUrl].map((key) =>
-              queryClient.invalidateQueries({ queryKey: federationKeys.account(key) }),
-            ),
+            [account.address, actorUrl].map((key) => {
+              const queryKey = federationKeys.account(key);
+              // What a suspended account showed is not kept on screen, whatever the new answer is.
+              return reason === "REMOTE_ACCOUNT_SUSPENDED"
+                ? queryClient.resetQueries({ queryKey })
+                : queryClient.invalidateQueries({ queryKey });
+            }),
           );
       },
     }),
@@ -162,6 +169,70 @@ function MovedLine({ account }: { account: federation.RemoteAccount }) {
 }
 
 /**
+ * An account elsewhere in a row of a list: its name beside the row's buttons, and its address below
+ * both, over the whole width, since an address does not fit beside a button on a phone. One its own
+ * server suspended says so before the address: the row is as high as the others, and nothing in it
+ * moves when a suspension begins or ends. `link`: the row leads to the profile.
+ */
+export function RemoteRow({
+  account,
+  suspended,
+  bot,
+  link,
+  children,
+}: {
+  account: { displayName: string; address: string; emojis: federation.RemoteEmoji[] };
+  suspended: boolean;
+  bot?: boolean;
+  link?: boolean;
+  /** The row's buttons. */
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("federation");
+  const address = shownAccount(account.address);
+  const name = (
+    <>
+      {/* biome-ignore lint/plugin: a remote account is no Tokuly person; its name comes with its server's emoji. */}
+      <RemoteEmojiText text={account.displayName || address} emojis={account.emojis} />
+      {bot && (
+        <span className="ml-1.5 inline-flex items-center gap-0.5 align-middle text-xs font-bold text-ink-soft">
+          <Bot className="size-3.5" aria-hidden />
+          {t("account.bot")}
+        </span>
+      )}
+    </>
+  );
+  return (
+    <div className="relative min-w-0 flex-1">
+      <div className="flex items-center gap-3">
+        {link ? (
+          // The link covers the row, under its buttons.
+          <Link
+            to="/fediverse/$address"
+            params={{ address: account.address }}
+            className="min-w-0 flex-1 truncate font-black after:absolute after:inset-0 hover:underline"
+          >
+            {name}
+          </Link>
+        ) : (
+          <span className="min-w-0 flex-1 truncate font-black">{name}</span>
+        )}
+        <div className="relative z-1 flex shrink-0 items-center gap-3">{children}</div>
+      </div>
+      <p className="mt-1 truncate text-sm text-ink-soft">
+        {suspended && (
+          <span data-testid="remote-suspended" className="font-bold">
+            {t("account.suspendedThere")}
+            {" · "}
+          </span>
+        )}
+        {address}
+      </p>
+    </div>
+  );
+}
+
+/**
  * An account on another server: its name, address and profile text as
  * plain text, a link to its own page, and the caller's follow and block.
  * `compact`: a row of a list, the name linking to the full profile.
@@ -182,9 +253,20 @@ export function RemoteAccountCard({
   const following = state !== federation.RemoteFollowState.UNSPECIFIED;
   const busy = Object.values(actions).some((action) => action.isPending);
 
+  const refusal = account.followRefusal;
+  const suspended = refusal === RemoteFollowRefusal.ACCOUNT_SUSPENDED;
+  /** That its own server hides it or no longer has it: said on its profile, followed or not. */
+  const closedThere = suspended
+    ? reasonText("REMOTE_ACCOUNT_SUSPENDED")
+    : refusal === RemoteFollowRefusal.ACCOUNT_GONE
+      ? t("account.gone")
+      : undefined;
   /** Why nobody newly follows it. */
-  const refused =
-    account.followRefused && !following ? reasonText("REMOTE_SERVER_LIMITED") : undefined;
+  const refused = following
+    ? undefined
+    : refusal === RemoteFollowRefusal.SERVER_LIMITED
+      ? reasonText("REMOTE_SERVER_LIMITED")
+      : closedThere;
   const followButton = account.blocked ? (
     <Button variant="secondary" size="sm" disabled={busy} onClick={() => actions.unblock.mutate()}>
       {t("account.unblock")}
@@ -231,6 +313,20 @@ export function RemoteAccountCard({
     />
   );
 
+  if (compact) {
+    return (
+      <div className="flex flex-col gap-2 rounded-2xl px-3 py-2" data-testid="remote-account">
+        <div className="flex items-center gap-3">
+          <RemoteInitial account={account} />
+          <RemoteRow account={account} suspended={suspended} bot={account.bot} link>
+            {followButton}
+          </RemoteRow>
+        </div>
+        <MovedLine account={account} />
+      </div>
+    );
+  }
+
   const name = (
     <span className="block truncate font-black">
       <RemoteEmojiText
@@ -246,28 +342,6 @@ export function RemoteAccountCard({
       )}
     </span>
   );
-
-  if (compact) {
-    return (
-      <div className="flex flex-col gap-2 rounded-2xl px-3 py-2" data-testid="remote-account">
-        <div className="flex items-center gap-3">
-          <RemoteInitial account={account} />
-          <Link
-            to="/fediverse/$address"
-            params={{ address: account.address }}
-            className="min-w-0 flex-1 hover:underline"
-          >
-            {name}
-            <span className="block truncate text-sm text-ink-soft">
-              {shownAccount(account.address)}
-            </span>
-          </Link>
-          {followButton}
-        </div>
-        <MovedLine account={account} />
-      </div>
-    );
-  }
 
   return (
     <div className="flex flex-col gap-3" data-testid="remote-account">
@@ -312,6 +386,11 @@ export function RemoteAccountCard({
         </dl>
       )}
       <MovedLine account={account} />
+      {closedThere && (
+        <p data-testid="remote-closed" className="text-sm font-bold text-ink-soft">
+          {closedThere}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {followButton}
         {!account.blocked && (
@@ -340,7 +419,7 @@ export function RemoteAccountCard({
           </a>
         )}
       </div>
-      {!account.blocked && !account.moved && !refused && (
+      {!account.blocked && !account.moved && !refused && !closedThere && (
         <p className="text-xs text-ink-soft">{t("account.postsHint")}</p>
       )}
       <div className="flex flex-wrap items-center gap-2 border-t-2 border-line pt-3">
