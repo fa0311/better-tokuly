@@ -379,7 +379,8 @@ pub async fn audience_member_ids(core: &Core, owner: Uuid, audience: ContentAudi
 /// Of `people`, those besides `owner` whom something of theirs shared with
 /// `audience` reaches: what whoever tells people about it asks, on the
 /// transaction that tells them, which holds the owner and the row it read
-/// `audience` from (see [`crate::lock_copies`]). `account` is what the hold
+/// `audience` from (see [`crate::lock_copies`]). `audience` is what the owner
+/// chose, before any lock narrows it: that is done here. `account` is what the hold
 /// answered, `copy` what the row says of the account: the stricter of both
 /// decides, so nobody is told of what they cannot open yet or any more. Active
 /// accounts only, nobody in a block with the owner. Reads PostgreSQL, like

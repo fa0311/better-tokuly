@@ -640,7 +640,7 @@ impl Video {
             return Ok(0);
         }
         let people: Vec<Uuid> = batch.iter().map(|(user_id, ..)| *user_id).collect();
-        let (audience, copy) = (video.effective_audience(), video.owner_copy());
+        let (audience, copy) = (video.audience(false), video.owner_copy());
         let reached = graph::reached_among_in(&mut tx, video.owner_id, audience, owner, copy, &people).await?;
         // Claim the batch: whoever moves the cursor past it tells it.
         let claimed = sqlx::query(

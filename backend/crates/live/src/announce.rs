@@ -223,7 +223,7 @@ impl Live {
             return Ok(0);
         }
         let people: Vec<Uuid> = batch.iter().map(|(id, _)| *id).collect();
-        let (audience, copy) = (stream.audience(stream.owner_locked), stream.owner_copy());
+        let (audience, copy) = (stream.audience(false), stream.owner_copy());
         let reached = graph::reached_among_in(&mut tx, stream.owner_id, audience, owner, copy, &people).await?;
         let next = match more_after {
             Some(last) => Some(AnnounceJob { stream_id: stream.id, phase, after: Some(last) }),

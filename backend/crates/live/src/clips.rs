@@ -679,11 +679,11 @@ pub async fn reach_in(tx: &mut Tx<'_>, clip_id: Uuid) -> AppResult<Option<ClipRe
     // The video decides once there is one, the stream before that.
     let (audience, copy, adults_only) = if let Some(video_id) = clip.video_id {
         let Some(video) = videos::find_many_in(tx, &[video_id]).await?.remove(&video_id) else { return Ok(None) };
-        let audience = if video.is_published() { video.effective_audience() } else { ContentAudience::Private };
+        let audience = if video.is_published() { video.audience(false) } else { ContentAudience::Private };
         (audience, video.owner_copy(), video.adults_only)
     } else if let Some(stream_id) = clip.stream_id {
         let Some(stream) = streams::find_many_in(tx, &[stream_id]).await?.remove(&stream_id) else { return Ok(None) };
-        (stream.audience(stream.owner_locked), stream.owner_copy(), stream.adults_only)
+        (stream.audience(false), stream.owner_copy(), stream.adults_only)
     } else {
         return Ok(None);
     };

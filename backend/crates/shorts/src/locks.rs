@@ -94,7 +94,7 @@ impl Held {
         if !row.is_published() || matches!(self.clip, Played::Gone) {
             return Ok(HashSet::new());
         }
-        let (audience, copy) = (row.audience(row.owner_locked), row.owner_copy());
+        let (audience, copy) = (row.audience(false), row.owner_copy());
         let mut reached = graph::reached_among_in(tx, row.owner_id, audience, self.owner, copy, user_ids).await?;
         let mut adults_only = row.adults_only;
         if let Played::Clip(clip) = &self.clip {
