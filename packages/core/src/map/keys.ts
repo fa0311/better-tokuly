@@ -24,6 +24,9 @@ export const mapKeys = {
   /** What happened where, every part of it that was read (`@tokuly/core/happenings`). */
   happenings: ["feed", "happenings"] as const,
   happeningsIn: (where: string) => ["feed", "happenings", where] as const,
+  /** What happened on one day, for its replay on the map. */
+  happeningDays: ["feed", "happeningDays"] as const,
+  happeningDay: (date: string, zone: string) => ["feed", "happeningDays", date, zone] as const,
   storyReels: ["feed", "mapStories", "reel"] as const,
   storyReel: (userId: string) => ["feed", "mapStories", "reel", userId] as const,
 };

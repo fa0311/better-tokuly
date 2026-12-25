@@ -138,6 +138,8 @@
  * main (212.9 of 213 kB) and is at 213.1 kB; its budget is 216 kB, about 1.5 % above what main had.
  * The map had 0.2 kB left on main (1124.8 of 1125 kB); a story as a place to share to (#1560) adds its icon
  * and entry, 0.2 kB, its composer loads when chosen. The budget is 1140 kB, about 1.5 % above what main had.
+ * In the same budget a day's replay (#2212) loads with the happenings layer, after the map: what the map
+ * has from the start is that one can be open, the way in and what ends it, 1.7 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -1,9 +1,15 @@
 import { type common, feed } from "@tokuly/api";
-import { type LayerState, NO_HAPPENINGS, tellOpened } from "@tokuly/core/happenings";
+import {
+  type Happening,
+  type LayerState,
+  NO_HAPPENINGS,
+  tellOpened,
+} from "@tokuly/core/happenings";
 import { readStorage } from "@tokuly/core/stored";
 import * as v from "valibot";
 import { create } from "zustand";
 import { api } from "#/lib/api";
+import { endReplay, isReplaying, useReplay } from "./replay-store";
 
 const CALM_KEY = "tokuly.map.calm";
 
@@ -45,8 +51,18 @@ export const useHappenings = create<HappeningsStore>((set) => ({
   },
 }));
 
-/** The viewer opens these here. Only what was marked as new is worth telling the server. */
+const NOTHING: readonly Happening[] = [];
+
+/** What stands on the map: what is going on now, or, in a day's replay, what had happened by then. */
+export function useShown(): readonly Happening[] {
+  const live = useHappenings(({ layer }) => layer.shown);
+  const then = useReplay(({ date, moment }) => date !== null && (moment?.shown ?? NOTHING));
+  return then || live;
+}
+
+/** The viewer opens these here. In a replay that says nothing about what is new on the map. Only what was marked as new is worth telling the server. */
 export function markOpened(ids: readonly string[]): void {
+  if (isReplaying()) return;
   const { unseen } = useHappenings.getState();
   tellOpened(
     () => api().service(feed.HappeningService),
@@ -65,6 +81,7 @@ export function wereOpened(ids: readonly string[]): void {
 
 /** Nothing of the account's friends stays in memory, and the next one starts lively. */
 export function clearHappenings(): void {
+  endReplay();
   useHappenings.setState({
     layer: NO_HAPPENINGS,
     playing: null,

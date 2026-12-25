@@ -2,6 +2,9 @@ import ExpoSlider from "@expo/ui/community/slider";
 import { Text, View } from "react-native";
 import { useTheme } from "#/lib/theme";
 
+/** Android draws a mark at every step: past so many they are a bar of dots, and it glides instead. */
+const MARKS = 50;
+
 /**
  * A single-thumb slider for picking a number in a range (a radius, a level), as the web's
  * `Slider`: the platform's own (SwiftUI, Material 3) through `@expo/ui`, under its label and the
@@ -15,6 +18,7 @@ export function Slider({
   step = 1,
   label,
   valueText,
+  bare = false,
   disabled,
   testID,
 }: {
@@ -25,6 +29,8 @@ export function Slider({
   step?: number;
   label: string;
   valueText?: string;
+  /** Without the line above it, where the screen shows the value itself; a screen reader reads both. */
+  bare?: boolean;
   disabled?: boolean;
   testID?: string;
 }) {
@@ -32,22 +38,24 @@ export function Slider({
   const shown = valueText ?? String(value);
   return (
     <View className="gap-1">
-      <View className="flex-row items-center justify-between px-1">
-        <Text className="text-sm font-bold text-ink-soft">{label}</Text>
-        <Text
-          testID={testID && `${testID}-value`}
-          className="font-black text-ink"
-          style={{ fontVariant: ["tabular-nums"] }}
-        >
-          {shown}
-        </Text>
-      </View>
+      {!bare && (
+        <View className="flex-row items-center justify-between px-1">
+          <Text className="text-sm font-bold text-ink-soft">{label}</Text>
+          <Text
+            testID={testID && `${testID}-value`}
+            className="font-black text-ink"
+            style={{ fontVariant: ["tabular-nums"] }}
+          >
+            {shown}
+          </Text>
+        </View>
+      )}
       <ExpoSlider
         testID={testID}
         value={value}
         minimumValue={min}
         maximumValue={max}
-        step={step}
+        step={(max - min) / step > MARKS ? undefined : step}
         disabled={disabled}
         minimumTrackTintColor={colors.brand}
         thumbTintColor={colors.brand}

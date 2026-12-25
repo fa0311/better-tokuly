@@ -1,6 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import type { QueryClient } from "@tanstack/query-core";
-import type { feed, geo } from "@tokuly/api";
+import { type feed, type geo, toMillis } from "@tokuly/api";
 import { dropWhere, rereadWheres } from "../engagement/cache";
 import { mapKeys } from "../map/keys";
 import { dropMomentPlaces } from "../moments/cache";
@@ -33,6 +33,8 @@ const PAGE = 100;
  * view keeps its newest; nearer, the same number reaches further back.
  */
 const PAGES = 3;
+/** So many pages of one day are read for its replay, the newest first. */
+export const DAY_PAGES = 5;
 /** How far back the past of one spot reaches: the server answers for a month at most. */
 const PAST_MS = 30 * 24 * 60 * 60_000;
 /** The smallest side of an area, in degrees (under a kilometre): closer than this nothing is read again. */
@@ -130,8 +132,44 @@ export const happeningQueries = {
   }),
 };
 
+/** One day as it was read for its replay (`./replay`). */
+export interface HappeningDay {
+  happenings: Listing;
+  /** When the day had more than is read ({@link DAY_PAGES}): nothing from before this moment is in it. */
+  since?: number;
+}
+
+/** What happened on one day, everywhere; `from` and `to` are when the day begins and ends. */
+export const dayQuery = (
+  client: Happenings,
+  { date, zone, from, to }: { date: string; zone: string; from: number; to: number },
+) => ({
+  queryKey: mapKeys.happeningDay(date, zone),
+  queryFn: async ({ signal }: { signal: AbortSignal }): Promise<HappeningDay> => {
+    const span = { from: timestampFromMs(from), to: timestampFromMs(to) };
+    const happenings: feed.Happening[] = [];
+    let cursor: string | undefined = "";
+    for (let page = 0; page < DAY_PAGES && cursor !== undefined; page++) {
+      const answer = await client().listHappenings(
+        { ...span, page: { limit: PAGE, cursor } },
+        { signal },
+      );
+      happenings.push(...answer.happenings);
+      cursor = nextCursor(answer);
+    }
+    const last = happenings.at(-1)?.activity;
+    return {
+      happenings,
+      since: cursor === undefined ? undefined : toMillis(last?.where?.at ?? last?.occurredAt),
+    };
+  },
+  persister: journal,
+  staleTime: 60_000,
+  refetchOnMount: "always" as const,
+});
+
 /** What to read again after a gap: on every Welcome and when the app comes to the front. */
-export const HAPPENING_KEYS = [mapKeys.happenings, mapKeys.storyReels];
+export const HAPPENING_KEYS = [mapKeys.happenings, mapKeys.happeningDays, mapKeys.storyReels];
 
 const whereOf = (happening: feed.Happening) => happening.activity?.where?.id;
 
@@ -169,8 +207,13 @@ export function dropPerson(listing: Listing, userId: string): Listing {
 // Below: the same in everything an app holds. Reads in flight are changed too (`pushToAll`), so
 // an answer made before does not bring a thing back.
 
-const change = (queryClient: QueryClient, update: (listing: Listing) => Listing) =>
+function change(queryClient: QueryClient, update: (listing: Listing) => Listing): void {
   pushToAll<Listing>(queryClient, mapKeys.happenings, update);
+  pushToAll<HappeningDay>(queryClient, mapKeys.happeningDays, (day) => {
+    const happenings = update(day.happenings);
+    return happenings === day.happenings ? day : { ...day, happenings };
+  });
+}
 
 /** The entries `gone` picks leave every listing and every reel. */
 function dropEntries(queryClient: QueryClient, gone: (entry: feed.Activity) => boolean): void {

@@ -8,6 +8,8 @@ import { DEFAULT_CENTER, type LatLng } from "#/features/places";
 import { accountTimeZone } from "#/lib/account-time";
 import { dopamineFactor } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
+import { useMediaQuery } from "#/lib/media-query";
+import { usePlayback } from "#/lib/playback";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 
@@ -126,50 +128,23 @@ function Route({ track, path }: { track: TrackPoint[]; path: LatLng[] }) {
   const timed = track.length > 1;
   const [progress, setProgress] = useState(SCRUB_STEPS);
   const [playing, setPlaying] = useState(false);
-  const progressRef = useRef(progress);
-  progressRef.current = progress;
-
   const first = track[0]?.at ?? 0;
   const last = track.at(-1)?.at ?? 0;
   const at = first + ((last - first) * progress) / SCRUB_STEPS;
   const reached = timed ? positionAt(track, at) : null;
 
-  useEffect(() => {
-    if (!playing) return;
-    // Motion turned off: the replay still runs, in a handful of jumps instead of a glide.
-    const reduced =
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches || dopamineFactor() <= 0;
-    const from = progressRef.current >= SCRUB_STEPS ? 0 : progressRef.current;
-    const began = performance.now();
-    let frame = 0;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const advance = () => {
-      const next = Math.min(
-        SCRUB_STEPS,
-        from + ((performance.now() - began) / REPLAY_MS) * SCRUB_STEPS,
-      );
+  // Motion turned off: the replay still runs, in a handful of jumps instead of a glide.
+  const still = useMediaQuery("(prefers-reduced-motion: reduce)") || dopamineFactor() <= 0;
+  usePlayback({
+    playing,
+    stepMs: still ? 1000 : undefined,
+    advance: (elapsed) => {
+      const next = Math.min(SCRUB_STEPS, progress + (elapsed / REPLAY_MS) * SCRUB_STEPS);
       setProgress(next);
       if (next >= SCRUB_STEPS) setPlaying(false);
-      return next < SCRUB_STEPS;
-    };
-    if (reduced) timer = setInterval(advance, 1000);
-    else {
-      const step = () => {
-        if (advance()) frame = requestAnimationFrame(step);
-      };
-      frame = requestAnimationFrame(step);
-    }
-    // A replay nobody is watching stops where it is (the cleanup below ends the frames and the interval).
-    const onHidden = () => {
-      if (document.visibilityState === "hidden") setPlaying(false);
-    };
-    document.addEventListener("visibilitychange", onHidden);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onHidden);
-    };
-  }, [playing]);
+    },
+    pause: () => setPlaying(false),
+  });
 
   const colour = dark
     ? { rest: "#6d6594", done: "#c6f24e", casing: "#0d0b14" }
@@ -228,7 +203,10 @@ function Route({ track, path }: { track: TrackPoint[]; path: LatLng[] }) {
               <button
                 type="button"
                 aria-label={playing ? t("replay.pause") : t("replay.play")}
-                onClick={() => setPlaying((current) => !current)}
+                onClick={() => {
+                  if (!playing && progress >= SCRUB_STEPS) setProgress(0);
+                  setPlaying(!playing);
+                }}
                 className={cn(
                   "pressable grid size-9 shrink-0 place-items-center rounded-full border-2 border-ink",
                   playing ? "bg-surface" : "bg-lime text-[#17122b]",

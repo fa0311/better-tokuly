@@ -25,6 +25,7 @@ import {
   BellRing,
   Compass,
   Ghost,
+  History,
   Link2,
   LocateFixed,
   Minus,
@@ -37,6 +38,7 @@ import {
   Users,
 } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import * as v from "valibot";
 import { NotificationsBell } from "#/components/notifications-bell";
 import { onDemand } from "#/components/on-demand";
@@ -48,6 +50,7 @@ import { NothingStrip } from "#/features/create/nothing";
 import { useCreateSubject } from "#/features/create/store";
 import { openQuickSearch } from "#/features/search";
 import { useFormatDistance } from "#/features/settings/preferences";
+import { accountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { browserFamily } from "#/lib/permissions";
 import { useStandsOnBottom, useUrgent } from "#/lib/toast-room";
@@ -89,6 +92,7 @@ import {
   useMapValue,
 } from "./pins";
 import { PressedPoint } from "./pressed-point";
+import { endReplay, isLivePanel, startReplay, useReplay, useReplaying } from "./replay-store";
 import { SafetyPanel, SosBanners } from "./safety";
 import { SharesPanel } from "./shares";
 import { useCoveredInset, useIsWide } from "./sheet";
@@ -220,10 +224,9 @@ export function MapScreen({
         <MapView initialCenter={view.center} initialZoom={view.zoom} finding={!named}>
           <Camera centerOnFirstFix={!view.remembered} />
           <RememberView />
+          <ReplayEnds asked={subject !== null} />
           <CreateHere />
-          <FriendLayer />
-          <TripLayer />
-          <OwnMarker />
+          <LivePins />
           <LinkedPointMarker />
           <PressedPoint />
           <Suspense>
@@ -400,6 +403,36 @@ function CreateHere() {
     if (top) return {};
     return { here: hereOnMap(map.getCenter(), map.getZoom()) };
   });
+  return null;
+}
+
+/** Who is where now; a day's replay has its own pins, and nothing of now moves under them. */
+function LivePins() {
+  if (useReplaying()) return null;
+  return (
+    <>
+      <FriendLayer />
+      <TripLayer />
+      <OwnMarker />
+    </>
+  );
+}
+
+/**
+ * A replay ends with whatever is about now: an SOS, a panel about it, what an address leads to. The
+ * map stays where that wants it.
+ */
+function ReplayEnds({ asked }: { asked: boolean }) {
+  const { t } = useTranslation("map");
+  const replaying = useReplaying();
+  const { data: sos } = useActiveSos();
+  const alarm = Boolean(sos?.mine) || sosUserIds(sos).size > 0;
+  const live = useMapUi(({ stack }) => stack.some(isLivePanel));
+  useEffect(() => {
+    if (!replaying || !(alarm || live || asked)) return;
+    endReplay();
+    if (alarm) toast(t("replay.sos"));
+  }, [replaying, alarm, live, asked]);
   return null;
 }
 
@@ -683,6 +716,7 @@ function OwnMarker() {
 /** Opens the panel the address names, once: closed again, a reload does not bring it back. */
 function OpenPanel({ panel }: { panel: MapPanelId }) {
   const navigate = useNavigate({ from: "/map" });
+  const map = useMap();
   useEffect(() => {
     // The address first, as `OpenSubject` does: the panel's history entry goes above the plain map's.
     useMapUi.getState().close();
@@ -690,7 +724,10 @@ function OpenPanel({ panel }: { panel: MapPanelId }) {
       to: "/map",
       search: ({ panel: _opened, ...rest }) => rest,
       replace: true,
-    }).then(() => useMapUi.getState().open({ kind: panel }));
+    }).then(() => {
+      if (panel === "replay") startReplay(map, accountToday());
+      else useMapUi.getState().open({ kind: panel });
+    });
   }, [navigate, panel]);
   return null;
 }
@@ -976,6 +1013,8 @@ function MapButtons() {
   const bearing = useMapValue((instance) => Math.round(instance.getBearing()), "rotate");
 
   const showEveryone = () => {
+    const { replay } = useReplay.getState();
+    if (replay) return fitMapToPoints(map, [...replay.points], { maxZoom: 15 });
     const points = Object.values(useLocations.getState().friends)
       .filter((location) => location.position)
       .map((location) => ({ lat: location.position?.lat ?? 0, lng: location.position?.lng ?? 0 }));
@@ -1028,6 +1067,11 @@ function MapButtons() {
         }
         actions={[
           { label: t("me.menu"), icon: <UserRound />, onSelect: () => open({ kind: "me" }) },
+          {
+            label: t("replay.open"),
+            icon: <History />,
+            onSelect: () => startReplay(map, accountToday()),
+          },
           {
             label: t("trips.title"),
             icon: <Navigation />,
@@ -1082,7 +1126,7 @@ function BottomChrome() {
   const flyToUser = useFlyToUser();
   const { open } = useMapUi();
   const now = useNow(30_000);
-  const shown = !wide && !sheetOpen;
+  const shown = !useReplaying() && !wide && !sheetOpen;
   const ref = useCoveredInset<HTMLDivElement>("bottom", shown);
   // The next thing to do on a map without friends: toasts stop above it.
   const invitation = useStandsOnBottom(ref);
