@@ -66,7 +66,7 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   about as `SUBJECT_TYPE_QUESTION`, a 🔥 included, about which no case is). Between whom the item was sent is written
   down when a case is opened about it and when staff look up its sender (`ask_moderated`), since the item may be gone
   while the case and the log's entry stay; an erased account is taken out. What is on the recipient's page is theirs,
-  and a case about it is about them.
+  and a case about it is about them; taken down from there, it does not become the sender's by a second takedown.
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it
   needs first and takes the lock last, and code holding a transaction uses only that connection. A round's reward
   that could not be paid when it ended is paid by the next `GetRound`; a bot's round ends with no reward.

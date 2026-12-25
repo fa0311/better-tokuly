@@ -21,7 +21,7 @@ use tokuly_core::prelude::*;
 
 use crate::{
     prompts::response_in_box,
-    questions::{ANSWERED, FRIENDS, PUBLIC, in_box},
+    questions::{ANSWERED, FRIENDS, PUBLIC, REMOVED_BY_MODERATION, in_box},
 };
 
 /// Who sent an item and who got it.
@@ -30,7 +30,10 @@ struct Parties {
     sender_id: Option<Uuid>,
     recipient_id: Option<Uuid>,
     /// A case about it is about its sender: a question or a response that is
-    /// not on its recipient's page. (A 🔥 is no subject of a case.)
+    /// not on its recipient's page. Not one that moderation took down: whose it
+    /// was then is settled, the sender's if they were asked for (`asked`), and
+    /// what was on the page does not become theirs by a second takedown. (A 🔥
+    /// is no subject of a case.)
     hides_sender: bool,
     vote: bool,
 }
@@ -41,14 +44,16 @@ async fn parties(conn: &mut PgConnection, item_id: Uuid) -> AppResult<Option<Par
         "SELECT q.sender_id, q.owner_id AS recipient_id,
                 (",
         in_box!(),
-        " AND q.folder = $2 AND q.answer_audience IN ($3, $4)) IS NOT TRUE AS hides_sender, false AS vote
+        " AND q.folder = $2 AND q.answer_audience IN ($3, $4)) IS NOT TRUE
+                AND q.removed_by IS DISTINCT FROM $5 AS hides_sender, false AS vote
          FROM ask_questions q WHERE q.id = $1
          UNION ALL
          SELECT r.sender_id, r.owner_id,
                 (",
         response_in_box!(),
         " AND r.published_at IS NOT NULL AND NOT r.held
-                 AND EXISTS (SELECT 1 FROM ask_prompts p WHERE p.id = r.prompt_id AND p.removed_at IS NULL)) IS NOT TRUE,
+                 AND EXISTS (SELECT 1 FROM ask_prompts p WHERE p.id = r.prompt_id AND p.removed_at IS NULL)) IS NOT TRUE
+                AND r.removed_by IS DISTINCT FROM $5,
                 false
          FROM ask_prompt_responses r WHERE r.id = $1
          UNION ALL
@@ -58,6 +63,7 @@ async fn parties(conn: &mut PgConnection, item_id: Uuid) -> AppResult<Option<Par
     .bind(ANSWERED)
     .bind(PUBLIC)
     .bind(FRIENDS)
+    .bind(REMOVED_BY_MODERATION)
     .fetch_optional(conn)
     .await?)
 }
