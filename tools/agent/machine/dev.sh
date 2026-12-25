@@ -6,6 +6,8 @@ REPO=${TOKULY_REPO:-$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show
 DETACHED=$REPO/tools/dev/detached
 # shellcheck source=tools/agent/machine/emulators.sh
 . "$(dirname "$(readlink -f "$0")")/emulators.sh"
+# shellcheck source=tools/agent/machine/own-server.sh
+. "$(dirname "$(readlink -f "$0")")/own-server.sh"
 # macOS: Homebrew's ffmpeg has no WebP encoder and its ffmpeg-full is not linked. The API takes the first
 # one on its PATH, so it comes first here, whatever the shell that starts it has.
 [ -x /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg ] && PATH=/opt/homebrew/opt/ffmpeg-full/bin:$PATH
@@ -15,8 +17,9 @@ DETACHED=$REPO/tools/dev/detached
 RUN=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run; LOGS=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs
 mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; } # GNU, BSD
 BIN=${TOKULY_BIN:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/target/main/debug/tokuly}; [ -x "$BIN" ] || BIN=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/tokuly-dev-api
-# Where the web servers fetch media from: the object store infra.sh runs, on whatever port it has here.
-MEDIA_URL=$("$REPO/tools/dev/infra.sh" env | sed -n 's/^export TOKULY_S3_ENDPOINT="\(.*\)"$/\1/p')/tokuly-media
+# Where the web servers fetch the media of the API at port $1 from: the object store infra.sh runs, on
+# whatever port it has here.
+media_url() { echo "$("$REPO/tools/dev/infra.sh" env | sed -n 's/^export TOKULY_S3_ENDPOINT="\(.*\)"$/\1/p')/$(own_media_bucket "$1")"; }
 # The name a pair of servers of your own (`api-here`, `web-build-here`, `web-here`) is opened under:
 # `localhost`, or what TOKULY_DEV_HOST says in any alphabet. Every name under `.localhost` is this machine
 # (RFC 6761, section 6.3) and a secure context, with no hosts file: `TOKULY_DEV_HOST=とくりー.ゆき.localhost`
@@ -32,7 +35,7 @@ browser_addresses() {
     # CORS headers: infra.sh); a pair's API (`api-here`) links them on the page's own origin.
     export TOKULY_MEDIA_URL=http://localhost:$P_WEB/media
     # A store started by an older infra.sh sends none: Lottie stamps then stay empty here.
-    curl -sI -H 'Origin: http://localhost' "$MEDIA_URL/" | grep -qi '^access-control-allow-origin' ||
+    curl -sI -H 'Origin: http://localhost' "$(media_url 58081)/" | grep -qi '^access-control-allow-origin' ||
       echo "the object store answers without CORS headers: restart it with this checkout's tools/dev/infra.sh" >&2
   else
     export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$(($1 + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://$DEV_HOST:$(($1 + 1))/rt/ws"
@@ -121,6 +124,16 @@ not_older_than_checkout() {
     exit 1
   }
 }
+# The generated API client is not in git: after a pull it can be an older API's, and the server then refuses
+# the page by its version.
+client_matches() {
+  local top want have
+  top=$(git rev-parse --show-toplevel); want=$(cat "$top/proto/VERSION")
+  have=$(sed -n 's/^export const API_VERSION = "\(.*\)";$/\1/p' "$top/packages/api/src/gen/version.ts" 2>/dev/null || true)
+  [ "$have" = "$want" ] || {
+    echo "the generated API client is ${have:-not there}, this checkout's API is $want: pnpm --filter @tokuly/api run generate" >&2; exit 1
+  }
+}
 # The start time of a process, to tell it from a later one that got its PID.
 started_at() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
 # Remember what was just started in the background under <name> (its PID is $!): the pid file, and
@@ -156,19 +169,14 @@ stop_one() {
 # settings and database carry the name, so a second checkout that picked the same one would stop the
 # first one's server and take its database. Refused while a server of that name runs for another checkout.
 claim() { # <name>
-  local mine owner f pid
+  local mine owner running
+  own_name_free "$1" || exit 2
   mine=$(git rev-parse --show-toplevel)
-  case "$1" in *[!A-Za-z0-9._-]*) echo "dev.sh: a name is [A-Za-z0-9._-]+" >&2; exit 2 ;; esac
   exec 6>"$RUN/names.lock"; flock 6
-  owner=$(cat "$RUN/$1.checkout" 2>/dev/null || true)
-  if [ -n "$owner" ] && [ "$owner" != "$mine" ]; then
-    for f in "$RUN"/{api,web,metro,mediamtx}-"$1".pid; do
-      pid=$(cat "$f" 2>/dev/null) || continue
-      if kill -0 "$pid" 2>/dev/null && [ "$(started_at "$pid")" = "$(cat "${f%.pid}.start" 2>/dev/null)" ]; then
-        echo "dev.sh: the name $1 is in use by $owner (${f##*/}); take your checkout's: $("$REPO/tools/agent/scratch.sh" name)" >&2
-        exit 1
-      fi
-    done
+  owner=$(cat "$RUN/$1.checkout" 2>/dev/null || true); running=$(own_running "$1")
+  if [ -n "$running" ] && [ -n "$owner" ] && [ "$owner" != "$mine" ]; then
+    echo "dev.sh: the name $1 is in use by $owner (${running//$'\n'/ }); take your checkout's: $("$REPO/tools/agent/scratch.sh" name)" >&2
+    exit 1
   fi
   echo "$mine" >"$RUN/$1.checkout"
   exec 6>&-
@@ -214,7 +222,7 @@ case "${1:-}" in
     stop_one web
     cd "$REPO/apps/web"; browser_addresses 58081
     TOKULY_DEV_API_URL=http://127.0.0.1:58081 TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
-      TOKULY_DEV_MEDIA_URL=$MEDIA_URL \
+      TOKULY_DEV_MEDIA_URL=$(media_url 58081) \
       "$DETACHED" pnpm exec vite dev --port "$P_WEB" --strictPort --host 127.0.0.1 >"$LOGS/web.log" 2>&1 & record_pid web
     for _ in $(seq 60); do
       grep -q 'ready in' "$LOGS/web.log" 2>/dev/null && break
@@ -241,7 +249,8 @@ case "${1:-}" in
   metro-here-stop) stop_one "metro-${2:?name}" ;;
   api-here)
     # A complete, separate backend for the checkout you are in: its own database, cache, event
-    # streams, analytics database and search indexes, so it can run next to the shared API.
+    # streams, analytics database, search indexes and buckets (own-server.sh), so it can run next to the
+    # shared API. `api-here-stop <name> --drop` removes all of it.
     #   TOKULY_BIN=<your build>/debug/tokuly dev.sh api-here <name> <api port> <web port>
     # Listens on <api port> (API), <api port>+1 (realtime WebSocket), <api port>+2 (WebTransport);
     # while the shared MediaMTX runs, the pair gets its own on <api port>+3 to +9 (`pair_mediamtx`).
@@ -251,31 +260,40 @@ case "${1:-}" in
     not_older_than_checkout "$TOKULY_BIN"
     stop_one "api-$name"
     eval "$("$REPO/tools/dev/infra.sh" env)"
-    ADMIN_URL="$TOKULY_DATABASE_URL"; db="tokuly_${name//[^a-z0-9_]/_}"
+    ADMIN_URL="$TOKULY_DATABASE_URL"; own_places "$name"; db=$OWN_DB; own_record "$name" "$port"
     psql "$ADMIN_URL" -qc "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "CREATE DATABASE $db" >/dev/null
     curl -fsS "$TOKULY_CLICKHOUSE_URL/" --user "$TOKULY_CLICKHOUSE_USER:$TOKULY_CLICKHOUSE_PASSWORD" \
       --data-binary "CREATE DATABASE IF NOT EXISTS $db" >/dev/null
     export TOKULY_DATABASE_URL="${ADMIN_URL%/*}/$db" TOKULY_CLICKHOUSE_DATABASE="$db"
     first_config "$name"
-    export TOKULY_VALKEY_URL="${TOKULY_VALKEY_URL%/}/$(( port % 14 + 2 ))"
-    export TOKULY_NATS_PREFIX="${name//[^a-zA-Z0-9_]/_}" TOKULY_SEARCH_INDEX_PREFIX="${name//[^a-zA-Z0-9_]/_}_"
+    export TOKULY_VALKEY_URL="${TOKULY_VALKEY_URL%/}/$OWN_VALKEY"
+    export TOKULY_NATS_PREFIX="$OWN_BUS" TOKULY_SEARCH_INDEX_PREFIX="${OWN_BUS}_"
+    export TOKULY_S3_MEDIA_BUCKET="tokuly-media-$OWN_BUCKET" TOKULY_S3_PRIVATE_BUCKET="tokuly-private-$OWN_BUCKET"
     export TOKULY_PUBLIC_URL="http://$DEV_HOST:$webport" TOKULY_API_LISTEN="127.0.0.1:$port"
     export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_QUEST_CLOCK_BADGES=false TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true
     export TOKULY_RT_WS_LISTEN="127.0.0.1:$((port + 1))" TOKULY_RT_WT_LISTEN="0.0.0.0:$((port + 2))"
     export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$((port + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://$DEV_HOST:$((port + 1))/rt/ws"
     [ -z "${TOKULY_MEDIAMTX_API_URL:-}" ] || pair_mediamtx "$name" "$port"
     "$DETACHED" "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & record_pid "api-$name" ;;
-  api-here-stop) stop_one "api-${2:?name}"; stop_one "mediamtx-$2" ;;
+  api-here-stop)
+    #   dev.sh api-here-stop <name>            stops it; what it made stays for the next start
+    #   dev.sh api-here-stop <name> --drop     stops every server of the name and removes what they made
+    case "${3:-}" in
+      '') stop_one "api-${2:?name}"; stop_one "mediamtx-$2" ;;
+      --drop) own_drop "${2:?name}" ;;
+      *) echo "usage: dev.sh api-here-stop <name> [--drop]" >&2; exit 2 ;;
+    esac ;;
+  api-here-list) own_list ;;
   web-here)
     # A dev server for the checkout you are in (a git worktree):
     #   dev.sh web-here <name> <port> [<api port>]     default API: the shared one on 58081
     # logs: $TOKULY_DEV_HOME/logs/web-<name>.log
-    name=${2:?name}; port=${3:?port}; api=${4:-58081}; claim "$name"
+    name=${2:?name}; port=${3:?port}; api=${4:-58081}; client_matches; claim "$name"
     stop_one "web-$name"
     extra_server_gate web "$name"
     cd "$(git rev-parse --show-toplevel)/apps/web"; browser_addresses "$api"
     TOKULY_DEV_API_URL=http://127.0.0.1:$api TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
-      TOKULY_DEV_MEDIA_URL=$MEDIA_URL \
+      TOKULY_DEV_MEDIA_URL=$(media_url "$api") \
       "$DETACHED" pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1 7>&- >"$LOGS/web-$name.log" 2>&1 & record_pid "web-$name" ;;
   web-build-here)
     # A production build of the checkout you are in, served as CI's browser tests use it. Run the
@@ -283,16 +301,16 @@ case "${1:-}" in
     # one on its first visit, which often takes longer than the tests wait.
     #   dev.sh web-build-here <name> <port> [<api port>]     builds, then serves; stop: web-here-stop
     # logs: $TOKULY_DEV_HOME/logs/web-<name>-build.log, web-<name>.log
-    name=${2:?name}; port=${3:?port}; api=${4:-58081}; claim "$name"
+    name=${2:?name}; port=${3:?port}; api=${4:-58081}; client_matches; claim "$name"
     stop_one "web-$name"
     cd "$(git rev-parse --show-toplevel)/apps/web"; browser_addresses "$api"
-    export TOKULY_DEV_API_URL=http://127.0.0.1:$api TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
-      TOKULY_DEV_MEDIA_URL=$MEDIA_URL
+    TOKULY_DEV_MEDIA_URL=$(media_url "$api")
+    export TOKULY_DEV_MEDIA_URL TOKULY_DEV_API_URL=http://127.0.0.1:$api TOKULY_DEV_TILES_URL=http://127.0.0.1:58090
     build_gate pnpm build >"$LOGS/web-$name-build.log" 2>&1 || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
     PORT=$port HOST=127.0.0.1 "$DETACHED" node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
     record_pid "web-$name" ;;
   web-here-stop) stop_one "web-${2:?name}" ;;
   api-stop) stop_one api ;;
   stop) stop_one api; stop_one web ;;
-  *) echo "usage: dev.sh api [fresh] | web | metro | metro-here <name> <port> [--watch] | metro-here-stop <name> | api-stop | api-here <name> <api port> <web port> | api-here-stop <name> | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name> | stop"; exit 1 ;;
+  *) echo "usage: dev.sh api [fresh] | web | metro | metro-here <name> <port> [--watch] | metro-here-stop <name> | api-stop | api-here <name> <api port> <web port> | api-here-stop <name> [--drop] | api-here-list | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name> | stop"; exit 1 ;;
 esac

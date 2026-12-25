@@ -10,7 +10,8 @@
 #                            file kept somewhere.
 #   scratch.sh name          the checkout's name on this machine: a slot's or worktree's folder name under
 #                            $TOKULY_DEV_HOME/wt, else the folder's name with a number from its path
-#   scratch.sh drop          deletes the folder and the build directory (when the work is done)
+#   scratch.sh drop          when the work is done: stops the checkout's own servers and removes what they made
+#                            (`dev.sh api-here-stop <name> --drop`), then deletes the folder and the build directory
 # What is shared on purpose is not here: the emulator, the build slots and the servers of
 # `dev.sh api|web|metro` have locks of their own.
 set -euo pipefail
@@ -48,6 +49,11 @@ SH
     ;;
   drop)
     [ "$name" != dev-api ] || { echo "scratch.sh: target/dev-api is the shared API's build" >&2; exit 1; }
+    for claimed in "$home"/run/*.checkout; do
+      [ -f "$claimed" ] && [ "$(cat "$claimed")" = "$(git rev-parse --show-toplevel)" ] || continue
+      server=${claimed##*/}
+      "$top/tools/agent/machine/dev.sh" api-here-stop "${server%.checkout}" --drop
+    done
     rm -rf "$scratch" "$target"
     echo "deleted $scratch and $target" ;;
   *) echo "usage: scratch.sh [name | env | drop]" >&2; exit 2 ;;
