@@ -60,37 +60,20 @@ what counts.
 - The first release with migration 2412 reads every OAuth token and code sealed before it once, right after the migrations
   (`OAuthStore::read_earlier_records`, seconds), to learn which consent each is from. The step goes, and `scopes` becomes
   `NOT NULL`, once a stable release has it.
-- The first release with partitioned events (one entity's events in order): its worker also works off what the
-  release before had published (`drain_unpartitioned` in `backend/crates/core/src/events/drain.rs`), so all roles of
-  the server are updated together. Nothing is lost or handled twice while both run: a row both relays publish has one
-  ID, which the stream takes once; the old consumers read only the old subjects and the new ones only the new; the
-  numbering at the commit is the table's trigger (`0004_core_outbox_commit_order.sql`), so it holds for the old
-  processes' events too. An old and a new event of one entity can cross until the drain is done. Going back leaves the
-  events on the new subjects that were not handled yet unread.
-  The release after it removes `events/drain.rs` with its two uses in `events/consumer.rs` (`create_all` then starts
-  every partition at `ConsumeOptions::start`), its test (`old_events_are_drained_by_the_consumer_they_were_waiting_for`),
-  and this line. `events::parse_subject` and `redrive_subject` stop knowing subjects without a partition only once
-  the longest dead-letter retention has passed. The consumers' guards stay
-  ([which and why](../develop/backend/cross-domain.md#guards)).
-- The same release numbers events per partition and drops the `NOTIFY` of the outbox (`0006_core_outbox_partitions.sql`).
-  Old processes go on writing events, and the trigger numbers theirs too. But a worker of the release before is no longer
-  told of new events and looks every 2 seconds, so while it is the one that runs, and again after going back to it, events
-  and the notifications they end in come up to 2 seconds late. The migration waits for open transactions that have
-  written events and holds up new ones for that long. This line goes with the one above.
-- The first release with jobs in PostgreSQL: its worker carries over what the release before queued on the bus
-  (`carry_over_from_bus` in `backend/crates/core/src/jobs/drain.rs`), and a trigger turns the webhook retries its
-  instances still schedule into jobs (`2407_dev_webhook_jobs.sql`). The release after it removes that module,
-  `WAS_ON_THE_BUS`, the durable consumers `job-<kind>` of those kinds, the trigger and the column
-  `next_attempt_at` (a new migration), and this line. The same for deliveries to other servers
-  (`2609_federation_delivery_batches.sql`: its trigger and function, `next_attempt_at` with its index, the alias
-  `delivery_id` of `DeliverJob`; `batch` becomes `NOT NULL`), and for the pushes the release before had sent
-  (`devices_done` in `backend/crates/notify/src/delivery.rs` stops reading Valkey). The live domain stops consuming
-  `live.stream.ended` (`on_stream_ended`), from which the release before started its archives.
-  Nothing uses the queue on the bus then, and it goes too: `backend/crates/core/src/jobs/bus_queue.rs` with
-  `JobOptions`, the stream `JOBS` (made in `bus.rs`, read in `job_coverage.rs`, `backlog.rs` and `admin/src/stats.rs`),
-  the serde default of `Backfill::run` (`media/src/screening/job.rs`), and the tests that put jobs on the bus. Jobs the
-  releases before gave up on lie in the stream `DEAD` and can be sent round again only while the bridge is there: before
-  that update, `tokuly dead-letters list job-`, and `redrive job-` for what is still wanted.
+- v0.3.0-rc.11 is the one release that takes over what the ones before it left on NATS: events without a partition
+  (since it, one entity's events are in order) and queued jobs. The notes of every later pre-release say: a server older
+  than it is updated to it first, and to a later release once its `worker` has worked off both. The staff console shows
+  how far the consumers of `EVENTS` are; for the jobs
+  `docker compose exec nats wget -qO- 'http://127.0.0.1:8222/jsz?streams=true'` has to show 0 `messages` for the stream
+  `JOBS` (the console and `tokuly.consumer.pending` do not tell: they count the jobs in PostgreSQL too). Jobs that are
+  still on it at the update are not done; `worker` says how many at every start, until they expire there after two weeks.
+  Jobs the releases before had given up on can be sent round again on v0.3.0-rc.11 only: before the update,
+  `tokuly dead-letters list job-`, and `redrive job-` for what is still wanted. Later they are only listed, and keep the
+  alert `DeadLetters` on, until they expire.
+  - `events::parse_subject` and `redrive_subject` stop knowing subjects without a partition once the longest dead-letter
+    retention has passed. The consumers' guards stay ([which and why](../develop/backend/cross-domain.md#guards)).
+  - The warning about jobs (`warn_of_jobs_left_on_the_bus` in `backend/crates/core/src/jobs/mod.rs`) and this line go
+    once a stable release has it.
 - The first release that queues its mails: verification, reset, security and moderation mails are sent by `worker`, no
   longer by `api`. The notes say that `TOKULY_SMTP_URL` and `TOKULY_MAIL_FROM` have to be set for `worker` too, and that
   it has to reach the mail server (`compose.yaml` gives all roles the same settings), that no such mail goes out while

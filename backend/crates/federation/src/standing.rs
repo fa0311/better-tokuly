@@ -21,6 +21,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions},
     prelude::*,
 };
+use tokuly_social::lock_copies;
 
 use crate::{
     Federation,
@@ -183,7 +184,7 @@ impl Federation {
     }
 
     /// [`Self::sync_standing`] for every account whose servers were told otherwise than it stands, or for which
-    /// something still waits after its suspension. Every hour (`workers`).
+    /// something still waits after its suspension, whether or not another's fails. Every hour (`workers`).
     pub async fn sync_standings(&self) -> AppResult<()> {
         let behind: Vec<Uuid> = sqlx::query_scalar(
             "SELECT a.user_id FROM federation_accounts a JOIN users u ON u.id = a.user_id
@@ -196,10 +197,7 @@ impl Federation {
         )
         .fetch_all(&self.core.db)
         .await?;
-        for user_id in behind {
-            self.sync_standing(user_id).await?;
-        }
-        Ok(())
+        lock_copies::bring_in_line(behind, |user_id| self.sync_standing(user_id)).await.map(drop)
     }
 
     /// Drops what has waited too long for the end of a suspension, and the answers to follows that ended meanwhile

@@ -340,7 +340,7 @@ impl Ctx {
         let mut items = Vec::new();
         for index in 0..photos {
             items.push(StoryItemInput {
-                asset_id: self.story_image(owner).await,
+                content: Some(story_item_input::Content::AssetId(self.story_image(owner).await)),
                 caption: format!("photo {}", index + 1),
                 ..Default::default()
             });
@@ -453,4 +453,21 @@ pub async fn pushes(listener: &mut FrameListener, window: Duration) -> Vec<Push>
 pub async fn trends_lock() -> tokio::sync::MutexGuard<'static, ()> {
     static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     LOCK.lock().await
+}
+
+/// An item that is a thing of this instance, as a client sends it.
+pub fn thing(url: &str, caption: &str) -> StoryItemInput {
+    StoryItemInput {
+        content: Some(story_item_input::Content::ThingUrl(url.to_owned())),
+        caption: caption.to_owned(),
+        ..Default::default()
+    }
+}
+
+/// The photo or video of a story's item.
+pub fn media(item: &StoryItem) -> &tokuly_proto::media::Attachment {
+    match &item.content {
+        Some(story_item::Content::Media(media)) => media,
+        other => panic!("not a photo or a video: {other:?}"),
+    }
 }

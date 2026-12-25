@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2627_federation_poll_results.sql`, API `tokuly.federation.v1`
+`2630_federation_poll_results.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -240,7 +240,8 @@ Mastodon defined for it, `suspended` (`toot:suspended`) in the actor's document.
   there, and the account is seen again only when that server's staff lift theirs.
 - What other servers were last told is `federation_accounts.told_suspended`. It is compared with `users.banned_at` under
   the row's lock (`standing.rs`), so events may come twice, late or in the other order. The hourly housekeeping makes up for one
-  that never came, or that came while the server's switch was off.
+  that never came, or that came while the server's switch was off; one account's failure keeps no other from its turn,
+  and the job fails at its end.
 - A ban without an end is a suspension without an end: nothing erases the account by itself. The farewell
   (`Delete(Person)`) goes out when the account is erased or its owner turns federation off.
 - Misskey does not know `suspended`: the posts it already has stay visible there, and nothing new arrives. Its
@@ -323,7 +324,9 @@ account as it is now, so a repeated or late event changes nothing; withdrawals
 are handled while the server's switch is off too, publications are not):
 
 - `notes.note.created` — published (`Create` to the followers' inboxes) if its
-  author federates and everyone may see it.
+  author federates and everyone may see it. Once published it is looked at
+  again: somebody who narrowed it or locked the account meanwhile found nothing
+  to withdraw. An event that comes again makes up for a look that was missed.
 - `subject.restricted` — a published note that was marked for adults is
   withdrawn (`Delete`).
 - `subject.unrestricted` — a withdrawn note whose mark was taken off (by its

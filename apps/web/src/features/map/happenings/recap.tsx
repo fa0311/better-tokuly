@@ -9,7 +9,7 @@ import { api } from "#/lib/api";
 import { compactAge, compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useFlyToPoints } from "../camera";
-import { useHappenings } from "../happenings-store";
+import { useShown } from "../happenings-store";
 import { MapPin, RouteLine } from "../map-view";
 import { MapSheet, SheetSection } from "../sheet";
 import { useMapUi } from "../ui-store";
@@ -83,7 +83,7 @@ export function RecapLayer() {
 function RecapWay({ thing }: { thing: Happening }) {
   const way = useRecapNow(thing)?.way;
   // What is still on the layer has its bubble there; what is older has only this mark.
-  const shown = useHappenings((state) => state.layer.shown);
+  const shown = useShown();
   if (!way) return null;
   const [from] = way.points;
   const to = way.points.at(-1);

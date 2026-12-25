@@ -64,7 +64,6 @@ pub struct Deliver;
 impl Kind for Deliver {
     type Payload = DeliverJob;
     const KIND: JobKind = JobKind::worker("federation.deliver");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &DeliverJob) -> Option<String> {
         Some(job.batch.to_string())
@@ -74,10 +73,6 @@ impl Kind for Deliver {
 /// The job payload.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliverJob {
-    /// The release before had a job per delivery; what it stored are batches of
-    /// one, named by the delivery (`2609_federation_delivery_batches.sql`,
-    /// where the end of this alias is noted).
-    #[serde(alias = "delivery_id")]
     pub batch: Uuid,
 }
 

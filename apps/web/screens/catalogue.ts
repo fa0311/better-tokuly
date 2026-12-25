@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { World } from "../../../tools/screens/world.ts";
+import { replayIs } from "./open.ts";
 import type { Renewal } from "./world.ts";
 
 /**
@@ -143,7 +144,17 @@ export const WEB_SCREENS: Record<string, Entry> = {
 
   ...area("map", {
     "_app/map.tsx": member({
-      variants: ["first-visit", "sharing", "friend", "place", "point"],
+      variants: [
+        "first-visit",
+        "sharing",
+        "friend",
+        "place",
+        "point",
+        "replay",
+        "replay-loading",
+        "replay-empty",
+        "replay-failed",
+      ],
       search: (w, variant) =>
         variant === "friend"
           ? `friend=${w.friend.userId}`
@@ -151,8 +162,11 @@ export const WEB_SCREENS: Record<string, Entry> = {
             ? `place=${w.place}`
             : variant === "point"
               ? "at=35.66123,139.70093"
-              : undefined,
+              : variant.startsWith("replay")
+                ? "panel=replay"
+                : undefined,
       act: async (page, variant) => {
+        if (variant.startsWith("replay")) return replayIs(page, variant);
         if (variant !== "sharing") return;
         await page
           .getByTestId("sharing-notice")
@@ -227,8 +241,17 @@ export const WEB_SCREENS: Record<string, Entry> = {
 
   ...area("stories", {
     "_app/stories.$storyId.tsx": member({
-      params: (w) => ({ storyId: w.stories.friend }),
-      ready: '[data-testid="story-stage"] img',
+      variants: ["", "thing", "gone", "loading"],
+      params: (w, variant) => ({
+        storyId: variant === "gone" ? w.stories.gone : variant ? w.stories.thing : w.stories.friend,
+      }),
+      ready: '[data-testid="story-stage"] img, [data-testid="story-thing"]',
+      act: async (page, variant) => {
+        if (variant === "loading") {
+          await page.route("**/*EngagementService/ResolveLinks", () => {});
+          await page.reload();
+        } else if (variant) await page.getByTestId("link-card").waitFor({ timeout: 15_000 });
+      },
     }),
     "_app/stories.archive.tsx": owner(),
   }),

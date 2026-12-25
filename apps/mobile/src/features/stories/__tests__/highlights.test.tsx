@@ -25,7 +25,11 @@ const story = (id: string) =>
   create(notes.StorySchema, {
     id,
     title: `記憶${id}`,
-    items: [{ media: { image: { url: `https://media/${id}.webp` } } }],
+    items: [
+      {
+        content: { case: "media" as const, value: { image: { url: `https://media/${id}.webp` } } },
+      },
+    ],
   });
 
 /**

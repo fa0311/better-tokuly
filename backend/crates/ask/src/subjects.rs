@@ -24,10 +24,11 @@
 //!   took it back: withdrawing abuse must not put it out of a report's
 //!   reach.
 //! - **not published, asked for by staff** (`resolve_for_staff`, never an
-//!   ordinary lookup): the sender. This is how a takedown
-//!   reaches the account that wrote an anonymous question. Every time it
-//!   happens it is recorded in the audit log, like a lookup through
-//!   `AskModerationService`.
+//!   ordinary lookup): nobody either. A case or a takedown reaches the
+//!   account that wrote an anonymous question through `moderated.rs`, as its
+//!   hidden owner: site moderation shows that account to a moderator who is
+//!   not involved and to nobody who is. That staff opened the item is in the
+//!   audit log, on a day the two people involved are not told.
 //!
 //! A moderator who is the recipient or the sender of a question is treated
 //! as that, not as staff: nobody moderates their own box.
@@ -45,7 +46,7 @@ use tokuly_proto::common::SubjectType;
 use tokuly_social::graph;
 
 use crate::{
-    moderation_svc::sender_revealed,
+    moderated,
     prompts::{prompt_path, response_in_box},
     questions::{ANSWERED, FRIENDS, PUBLIC, REMOVED_BY_MODERATION, in_box, question_path},
 };
@@ -91,8 +92,6 @@ pub(crate) struct Decision {
 pub(crate) enum Owner {
     /// The box or prompt owner.
     Recipient,
-    /// Whoever sent it; only ever answered to staff.
-    Sender,
     Nobody,
 }
 
@@ -105,15 +104,6 @@ enum Item {
 }
 
 impl Item {
-    fn sender_query(self) -> &'static str {
-        match self {
-            Self::Question => "SELECT sender_id FROM ask_questions WHERE id = $1",
-            // Nobody sent it: its owner wrote it.
-            Self::Prompt => "SELECT owner_id FROM ask_prompts WHERE id = $1",
-            Self::PromptResponse => "SELECT sender_id FROM ask_prompt_responses WHERE id = $1",
-        }
-    }
-
     /// The target's type in the audit log, the same names `AskModerationService` writes.
     fn kind(self) -> &'static str {
         match self {
@@ -170,8 +160,9 @@ pub(crate) fn decide_question(viewer: Viewer, facts: QuestionFacts) -> Option<De
         Viewer::Sender => None,
         Viewer::Staff if published => Some(on_page),
         // Also when its recipient deleted it or its sender withdrew it: a
-        // report filed before must still reach the account that wrote it.
-        Viewer::Staff => Some(Decision { owner: Owner::Sender, interactions: false }),
+        // report filed before must still reach the account that wrote it,
+        // which site moderation finds as the case's hidden owner.
+        Viewer::Staff => Some(Decision { owner: Owner::Nobody, interactions: false }),
         Viewer::Friend if published => Some(on_page),
         Viewer::Other if published && facts.audience == PUBLIC => Some(on_page),
         Viewer::Friend | Viewer::Other => None,
@@ -205,7 +196,7 @@ pub(crate) fn decide_response(viewer: Viewer, facts: ResponseFacts) -> Option<De
         Viewer::Recipient if facts.in_box && facts.published => none(Owner::Recipient),
         Viewer::Recipient => none(Owner::Nobody),
         Viewer::Staff if facts.in_box && facts.published => none(Owner::Recipient),
-        Viewer::Staff => none(Owner::Sender),
+        Viewer::Staff => none(Owner::Nobody),
         Viewer::Friend if facts.in_box && facts.published => none(Owner::Recipient),
         // Their own words: nothing to report.
         Viewer::Sender | Viewer::Friend | Viewer::Other => None,
@@ -309,21 +300,21 @@ impl AskSubjects {
         item: Item,
         id: Uuid,
     ) -> AppResult<Option<Uuid>> {
-        let (owner_id, look) = match owner {
-            Owner::Nobody => (NO_OWNER, item_viewed(item.kind(), id, None)),
-            Owner::Recipient => (recipient, item_viewed(item.kind(), id, Some(recipient))),
-            // The one place outside `moderation_svc.rs` that reads the
-            // sender of an anonymous item.
-            Owner::Sender => {
-                let sender: Option<Uuid> =
-                    sqlx::query_scalar(item.sender_query()).bind(id).fetch_optional(&self.core.db).await?.flatten();
-                (sender.unwrap_or(NO_OWNER), sender_revealed(item.kind(), id, sender))
+        let owner_id = match owner {
+            Owner::Nobody => NO_OWNER,
+            Owner::Recipient => recipient,
+        };
+        let Some(role) = asker.role.filter(|_| who == Viewer::Staff) else { return Ok(Some(owner_id)) };
+        let look = match owner {
+            Owner::Recipient => item_viewed(item.kind(), id, Some(recipient)),
+            // Somebody sent it without their name: the day of the look tells
+            // the two people involved nothing, also once the item is gone.
+            Owner::Nobody => {
+                moderated::looked_at(&self.core, id).await?;
+                item_viewed(item.kind(), id, None).hiding(Some((SubjectType::SUBJECT_TYPE_QUESTION as i32, id)))
             }
         };
-        match asker.role {
-            Some(role) if who == Viewer::Staff => Ok(role.open(look).await?.map(|_| owner_id)),
-            _ => Ok(Some(owner_id)),
-        }
+        Ok(role.open(look).await?.map(|_| owner_id))
     }
 
     async fn questions(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Vec<QuestionSubject>> {
@@ -516,50 +507,17 @@ mod tests {
         QuestionFacts { answered: true, audience, ..incoming() }
     }
 
+    /// The resolver has no answer that is the sender (`Owner` cannot say it):
+    /// what is not on the recipient's page is nobody's, for staff as well.
     #[test]
-    fn the_recipient_is_never_told_that_the_sender_owns_a_question() {
-        // Whatever the state: the recipient's answer never names the sender.
-        for (received, in_box) in [(true, true), (true, false), (false, false)] {
-            for is_answered in [true, false] {
-                for audience in [0, PUBLIC, FRIENDS, PRIVATE] {
-                    let facts = QuestionFacts { received, in_box, taken_down: false, answered: is_answered, audience };
-                    if let Some(decision) = decide_question(Viewer::Recipient, facts) {
-                        assert_ne!(decision.owner, Owner::Sender, "{facts:?}");
-                    }
-                }
-            }
+    fn what_is_not_on_the_page_is_nobodys_to_staff_too() {
+        for facts in [incoming(), answered(PRIVATE), gone_from_the_box(), never_received()] {
+            let staff = decide_question(Viewer::Staff, facts).map(|decision| decision.owner);
+            assert_eq!(staff, Some(Owner::Nobody), "{facts:?}");
         }
-    }
-
-    #[test]
-    fn only_staff_are_ever_told_the_sender() {
-        for viewer in VIEWERS {
-            for facts in [
-                incoming(),
-                answered(PUBLIC),
-                answered(FRIENDS),
-                answered(PRIVATE),
-                gone_from_the_box(),
-                never_received(),
-            ] {
-                if let Some(decision) = decide_question(viewer, facts)
-                    && decision.owner == Owner::Sender
-                {
-                    assert_eq!(viewer, Viewer::Staff, "{viewer:?} was told the sender of {facts:?}");
-                }
-            }
-            for facts in [
-                response(true, true, false),
-                response(true, true, true),
-                response(true, false, false),
-                response(false, false, false),
-            ] {
-                if let Some(decision) = decide_response(viewer, facts)
-                    && decision.owner == Owner::Sender
-                {
-                    assert_eq!(viewer, Viewer::Staff, "{viewer:?} was told the sender of {facts:?}");
-                }
-            }
+        for facts in [response(true, true, false), response(true, false, false), response(false, false, false)] {
+            let staff = decide_response(Viewer::Staff, facts).map(|decision| decision.owner);
+            assert_eq!(staff, Some(Owner::Nobody), "{facts:?}");
         }
     }
 
@@ -571,7 +529,7 @@ mod tests {
         );
         assert_eq!(
             decide_question(Viewer::Staff, incoming()),
-            Some(Decision { owner: Owner::Sender, interactions: false })
+            Some(Decision { owner: Owner::Nobody, interactions: false })
         );
         for stranger in [Viewer::Sender, Viewer::Friend, Viewer::Other] {
             assert_eq!(decide_question(stranger, incoming()), None, "{stranger:?}");
@@ -618,7 +576,7 @@ mod tests {
             decide_question(Viewer::Recipient, gone),
             Some(Decision { owner: Owner::Nobody, interactions: false })
         );
-        assert_eq!(decide_question(Viewer::Staff, gone), Some(Decision { owner: Owner::Sender, interactions: false }));
+        assert_eq!(decide_question(Viewer::Staff, gone), Some(Decision { owner: Owner::Nobody, interactions: false }));
         for viewer in [Viewer::Sender, Viewer::Friend, Viewer::Other] {
             assert_eq!(decide_question(viewer, gone), None, "{viewer:?}");
         }
@@ -629,10 +587,10 @@ mod tests {
         // A guessed ID must not resolve for the person it was meant for.
         assert_eq!(decide_question(Viewer::Recipient, never_received()), None);
         assert_eq!(decide_response(Viewer::Recipient, response(false, false, false)), None);
-        // Staff still reach the sender of something that was reported earlier.
+        // Staff still reach what was reported earlier.
         assert_eq!(
             decide_question(Viewer::Staff, never_received()),
-            Some(Decision { owner: Owner::Sender, interactions: false })
+            Some(Decision { owner: Owner::Nobody, interactions: false })
         );
     }
 
@@ -670,7 +628,7 @@ mod tests {
         );
         assert_eq!(
             decide_response(Viewer::Staff, received),
-            Some(Decision { owner: Owner::Sender, interactions: false })
+            Some(Decision { owner: Owner::Nobody, interactions: false })
         );
         assert_eq!(decide_response(Viewer::Friend, received), None, "friends only see what is on the page");
         assert_eq!(

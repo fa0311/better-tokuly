@@ -165,7 +165,7 @@ impl Core {
         let models = ModelCalls::new(&cfg.models_url, keys.clone())?;
         let core = Self(Arc::new(CoreInner {
             rt: Realtime::new(bus.clone()),
-            jobs: Jobs::new(bus.clone(), db.clone()),
+            jobs: Jobs::new(db.clone()),
             models,
             flags: Flags::new(db.clone()),
             view_events: ViewEvents::default(),

@@ -1,4 +1,3 @@
-import type { geo } from "@tokuly/api";
 import { type Drawn, type Happening, joinedPairs, type PinHost } from "@tokuly/core/happenings";
 import { nameAsGiven } from "#/components/identity";
 import type { Crowd } from "../crowds";
@@ -18,6 +17,12 @@ export interface Spot {
 /** A pin or stack where the engine anchors it, with its face for the layout. */
 export interface Host extends PinHost {
   spot: Spot;
+}
+
+/** Whose pin stands alone, and where: a friend's, or in a replay whoever is on their way. */
+export interface LonePin {
+  userId: string;
+  position?: Spot;
 }
 
 /** What lies over what: the rings under the faces they go around, the stickers over them, what bursts out on top. */
@@ -71,7 +76,7 @@ export function hostsOf({
   project,
 }: {
   /** The pins that stand alone. */
-  pins: readonly geo.FriendLocation[];
+  pins: readonly LonePin[];
   crowds: readonly Crowd[];
   own: Spot | null;
   viewerId: string;

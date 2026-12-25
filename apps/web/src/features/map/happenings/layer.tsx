@@ -20,16 +20,21 @@ import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { useActiveSos, useFriendsById, useNow } from "../data";
 import { useMotion } from "../effects";
-import { useHappenings } from "../happenings-store";
+import { useHappenings, useShown } from "../happenings-store";
 import { useMap } from "../map-view";
+import { isReplaying, useReplay, useReplaying } from "../replay-store";
 import { useMapUi } from "../ui-store";
 import { HappeningsCanvas } from "./canvas";
 import { Flights } from "./flights";
 import { Glow } from "./glow";
 import { useOpenHappening } from "./open";
 import { RecapLayer } from "./recap";
+import { ReplayLayer } from "./replay";
 import { useHappeningSources } from "./sources";
 import { useUntil } from "./until";
+
+/** In a replay nothing is new. */
+const NOTHING_NEW: ReadonlySet<string> = new Set();
 
 /**
  * What friends do, drawn on the map at their pin or at the place
@@ -37,14 +42,16 @@ import { useUntil } from "./until";
  * buttons for the keyboard and a screen reader.
  */
 export function HappeningsLayer() {
+  const replaying = useReplaying();
   return (
     <>
       <LayerSync />
       <UnseenSync />
       <Glow />
-      <Flights />
+      {!replaying && <Flights />}
       <LayerCanvas />
       <RecapLayer />
+      <ReplayLayer />
     </>
   );
 }
@@ -53,7 +60,9 @@ function LayerCanvas() {
   const map = useMap();
   const viewerId = useMe()?.user?.id ?? "";
   const { data: sos } = useActiveSos();
-  const { layer, playing, calm, focusedKey, unseen } = useHappenings();
+  const { playing, calm, focusedKey, unseen: isNew } = useHappenings();
+  const shown = useShown();
+  const unseen = useReplaying() ? NOTHING_NEW : isNew;
   const motion = useMotion();
   const until = useUntil();
   const covered = useMapUi((state) =>
@@ -92,7 +101,7 @@ function LayerCanvas() {
   useLayoutEffect(() => {
     canvas.current?.show({
       viewerId,
-      shown: layer.shown,
+      shown,
       sosIds: sosUserIds(sos),
       playing,
       covered,
@@ -102,17 +111,22 @@ function LayerCanvas() {
       unseen,
       until,
     });
-  }, [viewerId, layer, sos, playing, covered, calm, motion, focusedKey, unseen, until]);
+  }, [viewerId, shown, sos, playing, covered, calm, motion, focusedKey, unseen, until]);
 
   // After what is shown: a pop needs its thing on the layer.
-  useEffect(
-    () =>
-      useHappenings.subscribe((next, previous) => {
-        if (next.layer !== previous.layer && !next.calm)
-          canvas.current?.pop(arrivals(previous.layer, next.layer, serverNow()));
-      }),
-    [],
-  );
+  useEffect(() => {
+    const offLive = useHappenings.subscribe((next, previous) => {
+      if (next.layer !== previous.layer && !next.calm && !isReplaying())
+        canvas.current?.pop(arrivals(previous.layer, next.layer, serverNow()));
+    });
+    const offReplay = useReplay.subscribe(({ passed }, previous) => {
+      if (passed !== previous.passed && !useHappenings.getState().calm) canvas.current?.pop(passed);
+    });
+    return () => {
+      offLive();
+      offReplay();
+    };
+  }, []);
 
   return <DrawnList drawn={drawn} onOpen={open} />;
 }
@@ -159,7 +173,12 @@ function UnseenSync() {
   const viewerId = useMe()?.user?.id ?? "";
   const layer = useHappenings((state) => state.layer);
   const opened = useHappenings((state) => state.opened);
-  const { data: look } = useQuery(mapLookQuery(() => api().service(feed.HappeningService)));
+  // A replay is no look at what goes on now.
+  const enabled = !useReplaying();
+  const { data: look } = useQuery({
+    ...mapLookQuery(() => api().service(feed.HappeningService)),
+    enabled,
+  });
   useLayoutEffect(() => {
     useHappenings.setState(({ unseen }) => ({
       unseen: unseenOf(layer.shown, viewerId, look, opened, unseen),

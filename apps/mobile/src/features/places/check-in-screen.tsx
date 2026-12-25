@@ -74,6 +74,7 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: ReactN
       void queryClient.invalidateQueries({ queryKey: placeKeys.all });
       void queryClient.invalidateQueries({ queryKey: historyKeys.all });
       void queryClient.invalidateQueries({ queryKey: mapKeys.happenings });
+      void queryClient.invalidateQueries({ queryKey: mapKeys.happeningDays });
       const { place: at, center } = answer.visit ?? {};
       toast.success(
         t("checkIn.done"),

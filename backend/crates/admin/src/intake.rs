@@ -45,6 +45,9 @@ impl Admin {
         }
         // Owner and reporter are looked up rather than trusted, so an event
         // about an account that has since been erased still files cleanly.
+        // A hidden owner does not take the place of somebody else the open case
+        // names: who published an answer and takes it back does not turn the
+        // case about it into one about who asked.
         let case_id: Uuid = sqlx::query_scalar(
             "INSERT INTO moderation_cases (subject_type, subject_id, subject_owner_id, subject_title, subject_path, report_count, categories, last_reported_at, owner_hidden, reported_content)
              VALUES ($1, $2, (SELECT id FROM users WHERE id = $3 AND deleted_at IS NULL), $4, $5, 1, ARRAY[$6], $7, $8, $9)
@@ -53,8 +56,13 @@ impl Admin {
                  categories       = CASE WHEN $6 = ANY(moderation_cases.categories) THEN moderation_cases.categories
                                          ELSE array_append(moderation_cases.categories, $6) END,
                  last_reported_at = greatest(moderation_cases.last_reported_at, EXCLUDED.last_reported_at),
-                 subject_owner_id = COALESCE(EXCLUDED.subject_owner_id, moderation_cases.subject_owner_id),
-                 owner_hidden     = moderation_cases.owner_hidden OR EXCLUDED.owner_hidden,
+                 (subject_owner_id, owner_hidden) = (
+                     SELECT CASE WHEN stays THEN moderation_cases.subject_owner_id
+                                 ELSE COALESCE(EXCLUDED.subject_owner_id, moderation_cases.subject_owner_id) END,
+                            moderation_cases.owner_hidden OR (EXCLUDED.owner_hidden AND NOT stays)
+                     FROM (SELECT EXCLUDED.owner_hidden AND NOT moderation_cases.owner_hidden
+                                  AND moderation_cases.subject_owner_id IS NOT NULL
+                                  AND moderation_cases.subject_owner_id IS DISTINCT FROM EXCLUDED.subject_owner_id AS stays) s),
                  subject_title    = CASE WHEN EXCLUDED.subject_title <> '' THEN EXCLUDED.subject_title ELSE moderation_cases.subject_title END,
                  subject_path     = CASE WHEN EXCLUDED.subject_path <> '' THEN EXCLUDED.subject_path ELSE moderation_cases.subject_path END,
                  reported_content = CASE WHEN EXCLUDED.reported_content <> '' THEN EXCLUDED.reported_content ELSE moderation_cases.reported_content END
