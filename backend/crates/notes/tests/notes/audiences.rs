@@ -474,9 +474,9 @@ async fn the_hourly_job_finds_a_missed_lock_and_a_pass_that_broke_off() {
         _ = ctx.notes.sync_author(author.id) => panic!("the pass ended before it could break off"),
         _ = waiter_of(ctx, holder) => {}
     }
-    held.rollback().await.unwrap();
     ctx.set_locked(author, true).await;
     assert_eq!(many.listed().await, 400);
+    held.rollback().await.unwrap();
     ctx.notes.sync_standings().await.unwrap();
     many.assert_listed(0, true).await;
 }
