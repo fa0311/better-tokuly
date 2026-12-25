@@ -564,7 +564,11 @@ pub async fn auth_middleware(
     }
     // An API token was told above that it takes a session.
     if session_refused {
-        let error = AppError::denied(ORIGIN_NOT_ALLOWED, "a page of another site calls with an API token only");
+        let error = AppError::denied(
+            ORIGIN_NOT_ALLOWED,
+            "a page of another site calls with an API token only; whoever runs this server names the other \
+             addresses of Tokuly's own pages in TOKULY_CORS_ORIGINS",
+        );
         return api_tokens::render(error, headers);
     }
     if let AuthState::Authenticated(ctx) = &state
