@@ -279,6 +279,7 @@ async fn told(app: &mut FrameListener) -> (HashSet<String>, HashSet<String>) {
             FeedPush::GoneUserId(id) => {
                 gone.insert(format!("everything of {id}"));
             }
+            FeedPush::Opened(_) => {}
         }
     }
     (happened, gone)

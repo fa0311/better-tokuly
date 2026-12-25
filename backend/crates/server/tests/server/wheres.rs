@@ -394,7 +394,7 @@ async fn gone(world: &World, user: &TestUser, app: &mut FrameListener) -> Vec<St
             Some(FeedPush::GoneWhereId(id)) if id == marker => return gone,
             Some(FeedPush::GoneWhereId(id)) => gone.push(id),
             Some(FeedPush::GoneUserId(id)) => gone.push(format!("everything of {id}")),
-            Some(FeedPush::Happened(_)) | None => {}
+            Some(FeedPush::Happened(_) | FeedPush::Opened(_)) | None => {}
         }
     }
 }
