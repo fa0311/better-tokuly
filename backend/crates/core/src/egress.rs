@@ -30,6 +30,8 @@
 //! even there, and every other host is judged by the policy as usual
 //! ([`client_builder_allowing`], [`check_url_allowing`],
 //! [`check_peer_allowing`]).
+pub mod pauses;
+
 use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     sync::Arc,

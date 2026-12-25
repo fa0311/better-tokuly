@@ -423,8 +423,8 @@ Consumed:
   nothing: the mark stays, and a second job (`{ user_id, again }`) looks again
   after 10 minutes and then after growing waits, or as long as `Retry-After`
   asks. A page still without an answer a day after the first failure
-  (`failing_since`) loses the mark. A host that failed three times in a row is
-  left alone for ten minutes, but for the look a mark hangs on.
+  (`failing_since`) loses the mark. A host that is down is
+  [left alone](media.md#sites-that-cannot-be-asked), but for the look a mark hangs on.
 - Hourly timer — erases accounts whose deletion grace period ran out (the
   プロフ帳 and its uploads included) and emits `identity.user.deleted`; removes
   dead letters about accounts erased in the last day that were buried after the

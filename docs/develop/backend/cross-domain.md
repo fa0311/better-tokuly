@@ -77,7 +77,7 @@ nothing is pushed when a setting changes, a frame that goes to several people le
 | Background work, now or at a time | `jobs::enqueue(&mut tx, Deliver, &payload, opts)`, done by the handler the domain declared with `core.jobs.serve(…)` ([jobs](jobs.md)) |
 | Do something every hour or day | `core.jobs.every(Housekeeping, Schedule::HourlyAt(37), handler)` ([timers](jobs.md#timers)) |
 | Ask an ML model while a person waits | a `ModelService` registered with `core.models` ([below](#models)) |
-| Fetch a URL that comes from outside (previews, feeds, webhooks, push endpoints) | `tokuly_core::egress`: `check_url`, `client_builder(Some(policy), timeout)` (guarded resolver, no redirects, no proxy), `check_peer`, `read_capped` |
+| Fetch a URL that comes from outside (previews, feeds, webhooks, push endpoints) | `tokuly_core::egress`: `check_url`, `client_builder(Some(policy), timeout)` (guarded resolver, no redirects, no proxy), `check_peer`, `read_capped`. What is remembered of an answer is only what the site said; a site that could not be asked is left alone for a while with `egress::pauses` |
 | Product analytics | `core.analytics.track(AnalyticsEvent::new("video.view").user(…).subject("video", id))` |
 | Comments, likes, reports on your content | a `SubjectResolver` for your `SubjectType` in `core.subjects` |
 | Personal data export | a `DataExporter` in `core.exporters` |

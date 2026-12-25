@@ -12,11 +12,13 @@
 //! (`tokuly_core::egress` underneath): public addresses only, every redirect
 //! hop checked, at most 512 KiB read, five seconds per page.
 //!
-//! A page that could not be asked (`FetchError::may_pass`: no answer, a
+//! A page that could not be asked (`fetch::FetchError::may_pass`: no answer, a
 //! server in trouble, one that asks to wait) says nothing about the link:
 //! the mark stays, and the page is looked at again after ten minutes and
 //! then after longer and longer waits ([`look_again_in`]). One that still
 //! gives no answer [`PATIENCE`] after the first failure loses the mark.
+//! A host that is down is not asked for each of its links: [`pauses`] says how
+//! long it is left alone, whatever part of the server it failed.
 //! What is stored is since when, not how often: a run that is repeated, or
 //! asked for in between, neither shortens nor extends the time.
 use std::{ops::ControlFlow, time::Duration};
@@ -25,11 +27,12 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
+    egress::pauses,
     host::{same_origin, server},
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries, Tick},
     prelude::*,
 };
-use tokuly_media::link_preview::fetch::{self, FetchError};
+use tokuly_media::link_preview::fetch;
 use url::Url;
 
 use crate::Identity;
@@ -46,10 +49,6 @@ const RECHECK_AFTER_DAYS: i32 = 7;
 pub const PATIENCE: Duration = Duration::from_secs(24 * 3600);
 /// The first wait before a page that gave no answer is looked at again.
 const FIRST_WAIT: Duration = Duration::from_secs(10 * 60);
-/// A host that failed this often in a row, each time within [`HOST_PAUSE`],
-/// is left alone for that long.
-pub const HOST_FAILURES: u32 = 3;
-const HOST_PAUSE: Duration = Duration::from_secs(10 * 60);
 
 /// When to look again at a page that has given no answer `failing_for` long:
 /// ten minutes after the first failure, then 40 minutes, 2 h 40 min, 10 h
@@ -179,7 +178,7 @@ impl Identity {
             let now = Utc::now();
             let failing_for = failing_since.and_then(|since| (now - since).to_std().ok()).unwrap_or_default();
             let look = match Url::parse(url) {
-                Ok(url) => self.look_at_page(&client, url, &user.handle, failing_for >= PATIENCE).await?,
+                Ok(url) => self.look_at_page(&client, url, &user.handle, failing_for >= PATIENCE).await,
                 Err(_) => Look::Answered { links_back: false },
             };
             let again = match look {
@@ -219,44 +218,34 @@ impl Identity {
 
     /// Looks at the page of a link. `last`: the mark hangs on this look, so the
     /// page itself is asked, also when its host is being left alone.
-    async fn look_at_page(&self, client: &reqwest::Client, url: Url, handle: &str, last: bool) -> AppResult<Look> {
+    async fn look_at_page(&self, client: &reqwest::Client, url: Url, handle: &str, last: bool) -> Look {
         let server = server(&url);
         // Few requests at a time to any one site, whoever's links point there.
         let _slot = self.link_host_slot(&server).await;
-        // And few in all while it is down. Counted without a lock: a failure that is lost
-        // to another at the same moment costs one more request.
-        let failures_key = format!("link-check-failing:{server}");
-        let failures = self.core.cache.get_json::<u32>(&failures_key).await?.unwrap_or_default();
-        if failures >= HOST_FAILURES && !last {
-            return Ok(Look::NoAnswer { retry_after: None });
+        // And few in all while it is down.
+        let cache = &self.core.cache;
+        if !last && let Some(wait) = pauses::left_alone(cache, &url).await {
+            return Look::NoAnswer { retry_after: Some(wait) };
         }
         let policy = self.link_policy();
-        let look =
-            match fetch::fetch_limited(client, policy, url, "text/html,application/xhtml+xml", MAX_PAGE_BYTES).await {
-                Ok(page) => {
-                    let html = String::from_utf8_lossy(&page.body);
-                    let links_back = rel_me_targets(&html, &page.url)
-                        .iter()
-                        .any(|target| is_profile_url(target, self.core.cfg.public_url(), handle));
-                    Look::Answered { links_back }
-                }
-                Err(error) => {
-                    tracing::debug!(%error, "profile link not fetched");
-                    match error {
-                        FetchError::Status { retry_after, .. } if error.may_pass() => Look::NoAnswer { retry_after },
-                        _ if error.may_pass() => Look::NoAnswer { retry_after: None },
-                        _ => Look::Answered { links_back: false },
-                    }
-                }
-            };
-        match look {
-            Look::NoAnswer { .. } => {
-                self.core.cache.set_json(&failures_key, &failures.saturating_add(1), Some(HOST_PAUSE)).await?;
+        let accept = "text/html,application/xhtml+xml";
+        match fetch::fetch_limited(client, policy, url.clone(), accept, MAX_PAGE_BYTES).await {
+            Ok(page) => {
+                pauses::answered(cache, &url).await;
+                let html = String::from_utf8_lossy(&page.body);
+                let links_back = rel_me_targets(&html, &page.url)
+                    .iter()
+                    .any(|target| is_profile_url(target, self.core.cfg.public_url(), handle));
+                Look::Answered { links_back }
             }
-            Look::Answered { .. } if failures > 0 => self.core.cache.del(&failures_key).await?,
-            Look::Answered { .. } => {}
+            Err(failed) => {
+                tracing::debug!(error = %failed.error, "profile link not fetched");
+                match failed.pause(cache, &url).await {
+                    Some(_) => Look::NoAnswer { retry_after: failed.retry_after() },
+                    None => Look::Answered { links_back: false },
+                }
+            }
         }
-        Ok(look)
     }
 
     /// Queues the account's next look at pages that gave no answer.

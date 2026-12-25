@@ -41,13 +41,13 @@ use tokuly_core::{
 use tokuly_proto::media::{AssetKind, AssetPurpose, AssetStatus};
 use url::Url;
 
-use super::{Kind, MAX_BYTES};
+use super::{Kind, MAX_BYTES, Refused};
 use crate::{
     Media,
     assets::{ASSET_COLUMNS, AssetRow},
     holders,
     lifecycle::{self, ProcessJob, Processed},
-    link_preview::image_proxy::{Origin, origin_of},
+    link_preview::image_proxy::{NoPicture, Origin, origin_of},
     process::{ProcessError, ProcessResult, Progress, blocking, image},
     store,
 };
@@ -64,7 +64,7 @@ fn holder(asset_id: Uuid) -> String {
 /// looked at (nothing of the video is kept), or that there was nothing.
 const PICTURE_SECONDS: i64 = 24 * 3600;
 const VIDEO_SECONDS: i64 = 30 * 24 * 3600;
-const FAILURE_SECONDS: i64 = 30 * 60;
+pub(super) const FAILURE_SECONDS: i64 = 30 * 60;
 
 /// Fetches towards one site per minute, whoever asked.
 const HOST_PICTURES_PER_MINUTE: u32 = 120;
@@ -124,6 +124,9 @@ pub(super) enum Known {
     Withheld,
     /// There is nothing to show, or it was removed.
     Gone,
+    /// Its server could not be asked for this asset's file. It is asked again once
+    /// it is not left alone any more, when somebody looks.
+    Unreachable(Uuid),
 }
 
 fn key_of(kind: Kind, url: &str) -> String {
@@ -244,6 +247,9 @@ pub(super) async fn known(core: &Core, kind: Kind, url: &str) -> AppResult<Known
     Ok(match row {
         None => Known::Gone,
         Some(row) if row.held => Known::Withheld,
+        Some(row) if row.has_status(AssetStatus::ASSET_STATUS_FAILED) && row.error == UNREACHABLE => {
+            Known::Unreachable(row.id)
+        }
         Some(row) if row.is_withheld() || row.has_status(AssetStatus::ASSET_STATUS_FAILED) => Known::Gone,
         Some(row) if row.is_ready() => Known::Shown(Box::new(row), total_bytes),
         Some(_) => Known::Waiting,
@@ -296,7 +302,7 @@ pub(crate) async fn given_back(conn: &mut PgConnection, asset_id: Uuid) -> AppRe
 
 /// Lets go of the asset of an address: the next look asks for it anew. A case
 /// about it keeps it as evidence.
-async fn forget(core: &Core, asset_id: Uuid) -> AppResult<()> {
+pub(super) async fn forget(core: &Core, asset_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     sqlx::query("DELETE FROM media_remote_files WHERE asset_id = $1").bind(asset_id).execute(&mut *tx).await?;
     holders::detach(&mut tx, asset_id, &holder(asset_id)).await?;
@@ -401,6 +407,13 @@ fn nothing(detail: impl Into<String>) -> ProcessError {
     ProcessError::rejected("REMOTE_UNAVAILABLE", detail)
 }
 
+/// Its server could not be asked, which says nothing about the file ([`Known::Unreachable`]).
+fn unreachable(detail: impl Into<String>) -> ProcessError {
+    ProcessError::rejected(UNREACHABLE, detail)
+}
+
+const UNREACHABLE: &str = "REMOTE_UNREACHABLE";
+
 impl Media {
     pub(crate) fn register_remote_jobs(&self) {
         let media = self.clone();
@@ -465,7 +478,10 @@ impl Media {
         if kind == Kind::Video {
             return self.process_remote_video(asset, &url, progress).await;
         }
-        let bytes = self.previews.download(&url).await.ok_or_else(|| nothing("no picture"))?;
+        let bytes = self.previews.download(core, &url).await.map_err(|none| match none {
+            NoPicture::Nothing => nothing("no picture"),
+            NoPicture::Unreachable(_) => unreachable("its server cannot be asked"),
+        })?;
         let decoded = blocking(move || image::decode(&bytes)).await?;
         let image = self.publish_image(asset.id, decoded, kind.longest_edge()).await?;
         Ok(Processed {
@@ -513,7 +529,10 @@ impl Media {
     /// The whole file, at most [`MAX_BYTES`]: its length and what it is.
     async fn download_video(&self, url: &Url, path: &Path) -> ProcessResult<(u64, &'static str)> {
         let request = self.streams.client.get(url.clone()).header(axum::http::header::ACCEPT, super::ACCEPT);
-        let response = self.fetch(request, url).await.map_err(|_| nothing("unreachable"))?;
+        let response = self.fetch(request, url).await.map_err(|refused| match refused {
+            Refused::Unreachable(_) => unreachable("its server cannot be asked"),
+            _ => nothing("not an address we go to"),
+        })?;
         if !response.status().is_success() || response.content_length().is_some_and(|length| length > MAX_BYTES) {
             return Err(nothing(format!("status {}, {:?} bytes", response.status(), response.content_length())));
         }
@@ -522,7 +541,13 @@ impl Media {
         let mut chunks = response.bytes_stream();
         let mut head = Vec::new();
         while let Some(chunk) = chunks.next().await {
-            let chunk = chunk.map_err(|error| nothing(format!("cut short: {error}")))?;
+            let chunk = match chunk {
+                Ok(chunk) => chunk,
+                Err(error) => {
+                    self.unreachable(url, false, None, &error).await;
+                    return Err(unreachable(format!("cut short: {error}")));
+                }
+            };
             total += chunk.len() as u64;
             if total > MAX_BYTES {
                 return Err(nothing("too long"));

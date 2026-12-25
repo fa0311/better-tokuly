@@ -1005,6 +1005,12 @@ async fn verified_links(ext: &Ext, name: &str, count: usize) -> (TestUser, Movin
     (user, page)
 }
 
+/// The host of the address `page` is left alone no more: its time has passed, or the test is over (its port comes again, and
+/// what is remembered of it stands in a cache that all tests of the machine share).
+async fn no_longer_left_alone(ext: &Ext, page: &str) {
+    tokuly_core::egress::pauses::answered(&ext.app.core.cache, &url::Url::parse(page).unwrap()).await;
+}
+
 async fn make_due(ext: &Ext, user: &TestUser) {
     run(ext, user, "UPDATE profile_links SET checked_at = now() - interval '8 days' WHERE user_id = $1").await;
 }
@@ -1054,6 +1060,7 @@ async fn a_page_without_an_answer_keeps_the_mark_and_is_looked_at_again_soon() {
         assert_eq!(marks(&ext, &user).await, kept, "{answer:?}");
         assert_eq!(next_look(&ext, &user).await, (wait, wait), "{answer:?}");
         assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 0, "{answer:?}: not due before that");
+        no_longer_left_alone(&ext, &page.url).await;
     }
 
     // The page is back at the next look: as if nothing had been.
@@ -1061,6 +1068,7 @@ async fn a_page_without_an_answer_keeps_the_mark_and_is_looked_at_again_soon() {
     page.answers(Answer::Status(503));
     ext.identity.check_profile_links(user.id).await.unwrap();
     run(&ext, &user, "UPDATE profile_links SET look_again_at = now() WHERE user_id = $1").await;
+    no_longer_left_alone(&ext, &page.url).await;
     page.answers(Answer::LinksBack);
     assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 1);
     assert_eq!((marks(&ext, &user).await, next_look(&ext, &user).await.0), (1, None));
@@ -1076,6 +1084,7 @@ async fn a_page_without_an_answer_keeps_the_mark_and_is_looked_at_again_soon() {
         .unwrap();
     ext.identity.check_profile_links(user.id).await.unwrap();
     assert_eq!((marks(&ext, &user).await, next_look(&ext, &user).await.0), (1, Some(10)));
+    no_longer_left_alone(&ext, &format!("http://{closed}/")).await;
 }
 
 #[tokio::test]
@@ -1106,6 +1115,7 @@ async fn a_page_that_stays_away_for_a_day_loses_the_mark() {
     ext.identity.check_profile_links(user.id).await.unwrap();
     assert_eq!((marks(&ext, &user).await, next_look(&ext, &user).await.0), (0, None));
     assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 0, "due again in a week");
+    no_longer_left_alone(&ext, &page.url).await;
 }
 
 #[tokio::test]
@@ -1117,18 +1127,18 @@ async fn two_checks_at_once_count_as_one() {
     one.unwrap();
     two.unwrap();
     assert_eq!((marks(&ext, &user).await, next_look(&ext, &user).await), (1, (Some(10), Some(10))));
+    no_longer_left_alone(&ext, &page.url).await;
 }
 
-/// Many links to one host that is down: it is asked a few times, not once for each.
+/// Many links to one host that is down: it is asked once, not once for each.
 #[tokio::test]
 async fn a_host_that_is_down_is_left_alone() {
     let ext = start(IdentityConfig { profile_links_allow_loopback: true, ..Default::default() }).await;
     let (user, page) = verified_links(&ext, "Many", 8).await;
     page.answers(Answer::Status(503));
     let before = page.hits();
-    let failures = tokuly_identity::link_check::HOST_FAILURES as usize;
     assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 8);
-    assert_eq!((page.hits() - before, marks(&ext, &user).await), (failures, 8));
+    assert_eq!((page.hits() - before, marks(&ext, &user).await), (1, 8));
 
     // No mark goes without its own page having been asked at the end.
     let over = "UPDATE profile_links SET failing_since = now() - interval '1 day', look_again_at = now()
@@ -1136,7 +1146,7 @@ async fn a_host_that_is_down_is_left_alone() {
     run(&ext, &user, over).await;
     page.answers(Answer::LinksBack);
     ext.identity.check_profile_links(user.id).await.unwrap();
-    assert_eq!((page.hits() - before, marks(&ext, &user).await), (failures + 8, 8));
+    assert_eq!((page.hits() - before, marks(&ext, &user).await), (1 + 8, 8));
 }
 
 /// Links that spell one host in several ways are links to one host.
@@ -1159,12 +1169,9 @@ async fn a_host_is_left_alone_however_it_is_spelled() {
     let links = ProfileLinkList { items: items.collect(), ..Default::default() };
     update(&ext, &user, &UpdateProfileExtrasRequest { links: links.into(), ..Default::default() }).await.unwrap();
     assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 4);
-    let failures: Option<u32> = ext.app.core.cache.get_json(&format!("link-check-failing:{ascii}:443")).await.unwrap();
-    assert_eq!(
-        failures,
-        Some(tokuly_identity::link_check::HOST_FAILURES),
-        "all but the last were asked, and counted once"
-    );
+    // `INCR` leaves a plain number.
+    let failures = ext.app.core.cache.get_string(&format!("egress:failures:{ascii}:443")).await.unwrap();
+    assert_eq!(failures.as_deref(), Some("1"), "only the first was asked");
 }
 
 // ───────────────────────────── pinned song ─────────────────────────────
