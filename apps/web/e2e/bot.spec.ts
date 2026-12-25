@@ -259,6 +259,7 @@ test("Tokuly Bot looks at the picture it is shown, and says when its AI service 
       await page.getByRole("button", { name: "新しいチャット" }).click();
       await page.getByTestId("talk-to-bot").click();
       await expect(page.getByRole("dialog").getByText("写真をつけて聞いたり")).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("bot-consent.png") });
       await agree(page);
 
       const show = async (text: string) => {

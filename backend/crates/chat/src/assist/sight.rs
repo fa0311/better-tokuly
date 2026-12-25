@@ -62,8 +62,12 @@ pub(crate) struct Attached {
     pub lines_without_pictures: String,
 }
 
-/// The pictures and the number of videos of a message.
+/// The pictures and the number of videos of a message. None of one that is for the people it was sent to: a
+/// picture that opens once and a secret one are of other kinds, the answer to a POV is not.
 fn seen_in(row: &MessageRow) -> (Vec<Uuid>, usize) {
+    if !matches!(row.kind, msg::TEXT | msg::MEDIA) || row.pov_request_id.is_some() {
+        return (Vec::new(), 0);
+    }
     let attachments = row.attachments();
     let is = |attachment: &tokuly_proto::media::Attachment, kinds: &[AssetKind]| {
         attachment.kind.as_known().is_some_and(|kind| kinds.contains(&kind))
@@ -125,13 +129,7 @@ impl Chat {
                     && row.created_at > question.created_at - BEFORE_QUESTION
             })
             .chain(replied_to)
-            // A view-once picture, a secret one and the answer to a POV are not of these kinds, or are for the people they were sent to.
-            .filter(|row| {
-                matches!(row.kind, msg::TEXT | msg::MEDIA)
-                    && row.sender_id.is_some()
-                    && row.pov_request_id.is_none()
-                    && shows(row)
-            })
+            .filter(|row| row.sender_id.is_some() && shows(row))
             .collect();
         shown.sort_by_key(|row| row.seq);
         Ok(shown)
