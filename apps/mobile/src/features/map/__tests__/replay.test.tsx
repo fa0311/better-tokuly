@@ -183,10 +183,17 @@ describe("a day played on the map", () => {
   });
 
   it("offers to read a day again that could not be read, under a bar that is whole", async () => {
-    mockList.mockRejectedValue(new Error("down"));
+    let fail = () => {};
+    mockList.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error("down"));
+        }),
+    );
     await replayed();
     expect(screen.getByTestId("replay-loading")).toBeOnTheScreen();
     expect(screen.getByTestId("replay-play")).toBeDisabled();
+    await act(() => fail());
     await waitFor(() => expect(screen.getByTestId("replay-failed")).toBeOnTheScreen());
     mockList.mockResolvedValue({ happenings: [], nextPageToken: "" });
     await fireEvent.press(screen.getByTestId("replay-play"));
