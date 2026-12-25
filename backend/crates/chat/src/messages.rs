@@ -15,6 +15,7 @@ use tokuly_proto::{
 use crate::{
     Chat,
     access::{self, Access, Content, message_not_found},
+    assist::writing,
     content,
     events::{MESSAGE_DELETED, MessageDeleted},
     model::{ConversationRow, MSG, MentionRef, MessageRow, msg, removed, request, role},
@@ -468,7 +469,7 @@ impl Chat {
             "UPDATE chat_messages x SET
                  deleted_at = now(), deleted_by = $2, text = '', mentions = '[]', mention_all = false, stamp_id = NULL,
                  attachments = '[]', location = NULL, link_url = NULL, link_preview = NULL, link_checked_at = NULL, reply_to_id = NULL,
-                 mls_ciphertext = NULL
+                 mls_ciphertext = NULL, answer_state = NULL
              WHERE x.id = $1
              RETURNING {MSG}"
         )))
@@ -476,6 +477,9 @@ impl Chat {
         .bind(deleted_by)
         .fetch_one(&mut *tx)
         .await?;
+        if row.is_being_written() {
+            writing::forget(&mut tx, message_id).await?;
+        }
         if row.kind == msg::ENCRYPTED {
             secret::note_unsent(&mut tx, row.conversation_id, message_id).await?;
         }
@@ -731,6 +735,7 @@ impl Chat {
         for original in &originals {
             let forwardable = !original.is_deleted()
                 && !original.is_pov_reply()
+                && !original.is_being_written()
                 && matches!(original.kind, msg::TEXT | msg::STAMP | msg::MEDIA | msg::LOCATION);
             ensure!(forwardable, precondition, "MESSAGE_NOT_FORWARDABLE", "this message cannot be forwarded");
             let mut draft = Draft {

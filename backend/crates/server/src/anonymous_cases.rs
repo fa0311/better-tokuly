@@ -37,6 +37,10 @@ struct Scene {
     inside: [TestUser; 3],
 }
 
+/// The migration changes the cases of every scene in the database: whoever puts
+/// one back to how it was before, and runs it, does so alone.
+static CARRYING_OVER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn scene() -> Scene {
     let (app, domains) = every_domain().await;
     // The scenes share a database, and a list has the cases of all.
@@ -283,6 +287,7 @@ async fn a_stamp_made_by_who_sent_it_there_names_nobody_to_them_either() {
     let case = scene.case_about(&stamp).await;
     scene.assert_shown_outside_only(&case).await;
 
+    let _alone = CARRYING_OVER.lock().await;
     // As a case about it was stored before.
     let as_before = format!(
         "UPDATE moderation_cases SET owner_hidden = false WHERE id = '{case}';
@@ -348,6 +353,7 @@ async fn an_erased_account_leaves_the_records_of_cases() {
 /// deciding can be refused).
 #[tokio::test]
 async fn cases_from_before_are_carried_over() {
+    let _alone = CARRYING_OVER.lock().await;
     let scene = scene().await;
     scene.report().await;
     let case = scene.case().await;

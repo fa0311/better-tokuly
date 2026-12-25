@@ -13,9 +13,9 @@ env:
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: school }
-- scrollUntilVisible:
-    element: { id: "school-friends" }
-- tapOn: { id: "school-friends" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "school-friends" }
 
 # The friend who shares her timetable, with what she is in now.
 - extendedWaitUntil:

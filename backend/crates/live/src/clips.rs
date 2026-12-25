@@ -32,6 +32,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions},
     outbound,
     prelude::*,
+    subject::Seen,
 };
 use tokuly_media::assets;
 use tokuly_media::ffmpeg::{self, Args};
@@ -243,9 +244,11 @@ pub struct Source {
     pub video_short_id: Option<String>,
     /// Whether the viewer may watch the source (and with it the clip).
     pub watchable: bool,
+    /// Whether the viewer finds the source without having been given its link.
+    pub listed: bool,
     /// Whether everyone may find it by what is stored: what its search
     /// document is written from. Says nothing about today (`watchable` does):
-    /// search asks about each hit of a clip.
+    /// search asks about each hit ([`seen_among`]).
     pub public: bool,
     /// Who owns the source, and whether it is for adults only.
     pub owner_id: Uuid,
@@ -349,6 +352,7 @@ impl Sources {
                 video_short_id: Some(video.short_id.clone()),
                 watchable: viewer.can_watch(&video.facts())
                     && self.reaches_now(core, viewer, video.lock_facts()).await?,
+                listed: viewer.sees_listed(&video.facts()),
                 public: video.is_public(),
                 owner_id: video.owner_id,
                 adults_only: video.adults_only,
@@ -365,6 +369,7 @@ impl Sources {
             visibility: tokuly_video::access::shown_visibility(stream.visibility, viewer.is(stream.owner_id)),
             watchable: access::can_watch(viewer, &stream.facts())
                 && self.reaches_now(core, viewer, stream.lock_facts()).await?,
+            listed: access::sees_listed(viewer, &stream.facts()),
             public: stream.visibility == access::PUBLIC && !stream.suspended && !stream.owner_locked,
             owner_id: stream.owner_id,
             adults_only: stream.adults_only,
@@ -407,6 +412,27 @@ pub async fn open_among(core: &Core, viewer: &Viewer, clip_ids: &[Uuid]) -> AppR
         }
     }
     Ok(open)
+}
+
+/// Of `clip_ids`, the clips that are there for `viewer` right now, each with
+/// whoever cut it: those they may open whose source they find too, for a clip
+/// of an unlisted video would give it away. Whoever cut it, and the owner of
+/// the footage, find it whatever became of the source.
+pub(crate) async fn seen_among(core: &Core, viewer: &Viewer, clip_ids: &[Uuid]) -> AppResult<Seen> {
+    let rows = find_many(core, clip_ids).await?;
+    let mut sources = Sources::of_all(core, viewer, &rows).await?;
+    let mut seen = Seen::new();
+    for row in rows.iter().filter(|row| row.is_ready() || viewer.is(row.creator_id)) {
+        let theirs = viewer.is(row.creator_id) || viewer.is(row.owner_id);
+        if sources
+            .of(core, viewer, row)
+            .await?
+            .is_some_and(|source| visible(viewer, row, &source) && (theirs || source.listed))
+        {
+            seen.insert(row.id, row.creator_id);
+        }
+    }
+    Ok(seen)
 }
 
 /// Clips as `viewer` may see them, in order: clips whose source is gone or

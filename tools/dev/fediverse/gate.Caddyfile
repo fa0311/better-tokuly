@@ -1,0 +1,28 @@
+# TLS for the three names, with a CA that lives in this container (Caddy's own, `tls internal`).
+# Its log has every request between the servers: `fediverse.sh compose logs gate`.
+{
+	admin off
+	skip_install_trust
+}
+
+https://xn--w8j2f.test {
+	tls internal
+	log
+	reverse_proxy edge:8088
+}
+
+https://mastodon.test {
+	tls internal
+	log
+	handle_path /system/* {
+		root * /mastodon-files
+		file_server
+	}
+	reverse_proxy mastodon:3000
+}
+
+https://misskey.test {
+	tls internal
+	log
+	reverse_proxy misskey:3000
+}

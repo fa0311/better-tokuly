@@ -18,6 +18,8 @@ use tokuly_proto::{
     },
 };
 
+use tokuly_social::lock_copies::Hold;
+
 use crate::{
     Notes, authors, content, copy, counts, drafts,
     events::RemovalReason,
@@ -106,7 +108,7 @@ impl Notes {
             .map(String::from);
 
         let mut tx = core.db.begin().await?;
-        authors::lock_author(&mut tx, user_id, false).await?;
+        authors::lock_author(&mut tx, user_id, Hold::Row).await?;
         let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1 FOR UPDATE");
         let current: NoteRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(note.id)

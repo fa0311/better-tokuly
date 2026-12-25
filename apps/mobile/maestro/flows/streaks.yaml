@@ -13,9 +13,9 @@ env:
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: quest }
-- scrollUntilVisible:
-    element: { id: "quest-streaks" }
-- tapOn: { id: "quest-streaks" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "quest-streaks" }
 
 # The server turns the two messages into a streak a moment later: pull to read again until it is there.
 - repeat:

@@ -451,7 +451,7 @@ impl Notes {
         viewer.drop_newly_locked(&self.core, &mut replies, |row| row).await?;
         // The chain above the note stops at a newly locked author too.
         let mut kept = Vec::with_capacity(ancestors.len());
-        let locked = viewer.newly_locked(&self.core, &ancestors.iter().collect::<Vec<_>>()).await?;
+        let locked = viewer.newly_locked(&self.core, ancestors.iter().map(|row| (row.author_id, row.listed))).await?;
         for row in ancestors.into_iter().rev() {
             if row.listed && locked.contains(&row.author_id) && !viewer.is_tied_to(row.author_id) {
                 break;

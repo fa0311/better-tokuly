@@ -44,8 +44,8 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   named. A server that fetched a note by itself and shows no sign of it is not known, and not told.
 - Other servers take a post's files once, when it arrives, so a note whose video
   is still being made goes out when the file is there, or after six hours without
-  it. A video that is only a stream (over a minute) is a link to the note, as is a note
-  of nothing but a stamp or a poll. Quotes, stamps, polls and places are not sent.
+  it. A video that is only a stream (over a minute), a quote, a stamp, a poll and a place are not sent:
+  the note ends with a link to itself here instead.
 - People elsewhere follow it (accepted at once); the owner can remove or block them.
   One whose account says it moved (`movedTo`, [FEP-7628](https://codeberg.org/fediverse/fep/src/branch/main/fep/7628/fep-7628.md))
   is inactive: it is sent no new post and no change of the profile, is no longer counted or listed, and cannot follow.
@@ -143,12 +143,13 @@ does not federate.
 | Path | What |
 |---|---|
 | `GET /.well-known/webfinger?resource=acct:<handle>@<host>` | the actor of an account that federates, suspended or not |
+| `GET /.well-known/webfinger?resource=acct:<host>@<host>` | the server's actor: Mastodon asks for it before it believes a fetch or a report that actor signed |
 | `GET /ap/users/<actor id>` | the actor (`Person`, `Service` for bots), with its public key |
 | `GET /ap/users/<actor id>/outbox` | `Create(Note)` for the notes everyone may see, paged |
 | `GET /ap/users/<actor id>/followers`, `/following` | counts only |
 | `POST /ap/users/<actor id>/inbox`, `POST /ap/inbox` | activities from other servers |
 | `GET /ap/notes/<id>` | a note everyone may see, a Tombstone (410) once withdrawn, 403 while its author is suspended |
-| `GET /ap/actor` | the server's actor, whose key signs fetches |
+| `GET /ap/actor` | the server's actor, whose key signs fetches and reports |
 | `GET /.well-known/nodeinfo`, `/nodeinfo/2.1` | where the NodeInfo document is; NodeInfo 2.1 |
 
 ## For other domains

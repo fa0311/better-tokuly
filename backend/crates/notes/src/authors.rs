@@ -8,7 +8,9 @@
 //! domain keeps what it applied (`note_authors`) and on each public note
 //! whether it reaches only the ties of a locked author (`author_locked`).
 //!
-//! Who writes what, and why it stays consistent:
+//! Who writes what, and why it stays consistent (the way every domain with a
+//! copy of the lock does it, [`tokuly_social::lock_copies`], with the
+//! suspension in the same pass):
 //! - everything that lists notes reads both states again under the author's
 //!   lock ([`state_now`]), never from the event or from before the lock. Of two
 //!   changes handled at once, whoever comes later therefore reads the later
@@ -37,7 +39,10 @@ use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{events, outbound, prelude::*};
 use tokuly_proto::common::UserSummary;
-use tokuly_social::graph::{self, ContentAudience};
+use tokuly_social::{
+    graph::{self, ContentAudience},
+    lock_copies::{self, Hold},
+};
 
 use crate::{
     Notes, counts,
@@ -54,15 +59,10 @@ const RELIST_BATCH: i64 = 200;
 const AUTHORS_PER_LOOK: i64 = 1000;
 
 /// Takes the author's lock for the rest of `tx`: shared by everything that
-/// decides whether one note is listed, exclusive for a re-listing pass.
-pub(crate) async fn lock_author(tx: &mut Transaction<'_, Postgres>, author: Uuid, exclusive: bool) -> AppResult<()> {
-    let sql = if exclusive {
-        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))"
-    } else {
-        "SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))"
-    };
-    sqlx::query(sql).bind(format!("notes:author:{author}")).execute(&mut **tx).await?;
-    Ok(())
+/// decides whether one note is listed, exclusive for a re-listing pass. Says
+/// whether their account is locked.
+pub(crate) async fn lock_author(tx: &mut Transaction<'_, Postgres>, author: Uuid, how: Hold) -> AppResult<bool> {
+    lock_copies::hold(tx, "notes", author, how).await
 }
 
 /// What decides whether an author's public notes are listed.
@@ -79,15 +79,15 @@ impl State {
     }
 }
 
-/// How the author's account is now (`None`: erased). Asked under their lock.
-async fn state_now(tx: &mut Transaction<'_, Postgres>, author: Uuid) -> AppResult<Option<State>> {
+/// Takes the author's lock and reads how their account is now (`None`: erased).
+async fn state_now(tx: &mut Transaction<'_, Postgres>, author: Uuid, how: Hold) -> AppResult<Option<State>> {
+    let locked = lock_author(tx, author, how).await?;
     let suspended: Option<bool> =
         sqlx::query_scalar("SELECT banned_at IS NOT NULL FROM users WHERE id = $1 AND deleted_at IS NULL")
             .bind(author)
             .fetch_optional(&mut **tx)
             .await?;
-    let Some(suspended) = suspended else { return Ok(None) };
-    Ok(Some(State { locked: graph::is_locked_in(tx, author).await?, suspended }))
+    Ok(suspended.map(|suspended| State { locked, suspended }))
 }
 
 /// Takes the author's lock shared and reads how their account is now, for a
@@ -96,8 +96,7 @@ async fn state_now(tx: &mut Transaction<'_, Postgres>, author: Uuid) -> AppResul
 /// [`Notes::sync_author`]; until that ran they are marked for the hourly job.
 /// Call it before locking notes or hashtags.
 pub(crate) async fn hold_author(tx: &mut Transaction<'_, Postgres>, author: Uuid) -> AppResult<(State, bool)> {
-    lock_author(tx, author, false).await?;
-    let Some(state) = state_now(tx, author).await? else {
+    let Some(state) = state_now(tx, author, Hold::Row).await? else {
         return Ok((State { locked: false, suspended: true }, false)); // erased: nobody sees it
     };
     // The first time this domain hears of them there is nothing to bring in line.
@@ -176,8 +175,7 @@ impl Notes {
                 graph::audience_member_ids(core, author, ContentAudience::Followers).await?.into_iter().collect();
 
             let mut tx = core.db.begin().await?;
-            lock_author(&mut tx, author, true).await?;
-            let Some(state) = state_now(&mut tx, author).await? else { return Ok(changed) };
+            let Some(state) = state_now(&mut tx, author, Hold::Pass).await? else { return Ok(changed) };
             let sql = format!(
                 "SELECT {NOTE_COLUMNS} FROM notes n
                  WHERE n.author_id = $1 AND n.visibility = {public}

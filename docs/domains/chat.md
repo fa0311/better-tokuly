@@ -228,6 +228,24 @@ writing assistant and Tokuly Bot.
   tool given while the person was too young are void for good (`Identity::answers_by`): they are asked anew. The bot's agreement is not
   the assistant's: the bot sends the conversation and what it may look at, not one text the person pressed a button for.
 
+- An answer appears as it is written (`assist/writing.rs`). It is **one message from its first words on**: its ID and its
+  place stay, its text grows.
+  - The AI service is read as a stream, through rig, by the transport every request takes: the same outbound guard, size
+    limit, recipient and agreement as a whole answer. The bot types until there are words; lookups come before them. What a
+    model wrote before it declined is replaced by the words for a refusal, none of it stays.
+  - While it is written `Message.answer_state` is WRITING, and its text so far stands in `chat_bot_replies.written`, which
+    every read of the message shows: who missed every push has it from a read alone. Text and push follow every 400 ms at
+    most, which reads as writing and is a few pushes for an answer instead of one per token. It moves into the
+    message when the answer ends, so the search indexes it once.
+  - It ends once, whoever is first (`Chat::end_answer`): whole; STOPPED by who asked (`StopBotAnswer`), or because the
+    question was unsent or the bot may not answer them any more (asked again every two seconds: a block, a switch, an
+    agreement taken back, a removed member); INTERRUPTED when the service failed or the server stopped. What was
+    written stays, and nobody asks the service again for it: only an answer without a word yet is tried once more.
+  - **Notifications are made when it ends**, from its text then, for the members who are not looking then; who stopped it
+    gets none. Until then it cannot be forwarded or translated, and it goes along with no question.
+  - Clients keep the later copy (`packages/core/src/chat/answer.ts`): the higher `answer_revision` of two that are being
+    written, and never one that is being written over one that ended.
+
 - What the bot looks up (`assist/tools.rs`), in the person's direct conversation with it and with their leave switch by
   switch (`BotTool`, off until they turn it on in the AI settings):
 
@@ -523,6 +541,8 @@ who declined a conversation receive nothing from it. Contract and ordering:
 - `message_created` — any new message (user, system, call, POV) to members who can see it.
 - `message_updated` — edited, deleted (tombstone), link preview, attachment finished/failed/removed, pinned, call or
   POV state changed, a photo or video that opens once was opened or is over.
+- `answer_grew` — an answer of Tokuly Bot has more words: all of its text so far with its revision, to the members who can
+  see it. Its first words are a `message_created`, its end is a `message_updated` with reason ANSWERED.
 - `messages_expired` — messages disappeared: their IDs, once the job settled them.
 - `reaction_changed` — a reaction was added or removed, with the new count of that emoji.
 - `read_receipt` — another member's read cursor moved forward, to the accepted members but the reader; reading a
@@ -565,7 +585,10 @@ Analytics events `chat.message.send` (`kind`, `group`, `anonymous`, `forwarded`)
 - Job `chat.link_preview` — queued with the message or its edit; fetches a message's first link through `tokuly_media::link_preview` and pushes
   `message_updated`; `chat.links` (every five minutes) queues again those that were given up on, for a day.
 - Job `chat.bot_reply` — queued with a message that addresses Tokuly Bot, and answers it; claims the message first so
-  that a job that runs twice answers nothing twice, then posts the answer or a fixed text (limit reached, assistant off, AI failed).
+  that a job that runs twice answers nothing twice, then writes the answer or posts a fixed text (limit reached, assistant off, AI failed). A process that stops gives an answer
+  three seconds to end by itself, then ends it as interrupted.
+- Job `chat.bot_answers` (every 10 seconds) — ends as interrupted the answers nobody has written on for 15 seconds: their
+  process was killed.
 - Job `chat.notices` — posts `Chat::queue_notices` batches; conversations that are gone are skipped.
 - Job `chat.ringing` — queued with a call that rings, for when its ringing time is up; does nothing for one that was
   answered, declined or is over.

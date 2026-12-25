@@ -294,3 +294,37 @@ async fn a_lock_never_widens_a_short_that_was_announced_to_nobody() {
     assert_eq!(visibility_of(&public), Some(serde_json::json!(6)));
     assert_eq!(visibility_of(&unlisted), Some(serde_json::json!(3)), "not widened to friends in the feed");
 }
+
+#[tokio::test]
+async fn a_hashtags_number_leaves_a_just_locked_or_suspended_account_out() {
+    let ctx = start().await;
+    let (author, other) = (ctx.app.user("author").await, ctx.app.user("other").await);
+    let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+    ctx.follow(&follower, &author).await;
+    let (shared, theirs) = (unique("all"), unique("one"));
+    let (a, b) = (ctx.channel(&author, "a").await, ctx.channel(&other, "b").await);
+    ctx.short(&author, &a, &format!("a #{shared} #{theirs}")).await;
+    ctx.short(&other, &b, &format!("b #{shared}")).await;
+    let numbers = async |viewer: Option<&TestUser>| {
+        [hashtag(&ctx, viewer, &shared).await[0].clone(), hashtag(&ctx, viewer, &theirs).await[0].clone()]
+    };
+    assert_eq!(numbers(Some(&stranger)).await, ["2", "1"]);
+
+    // The worker has heard of nothing yet.
+    ctx.set_locked(&author, true).await;
+    assert_eq!(hashtag(&ctx, Some(&stranger), &shared).await, serde_json::json!(["1", "1"]), "number and page agree");
+    for viewer in [Some(&stranger), None] {
+        assert_eq!(numbers(viewer).await, ["1", "HASHTAG_NOT_FOUND"], "locked");
+    }
+    for viewer in [&follower, &author] {
+        assert_eq!(numbers(Some(viewer)).await, ["2", "1"], "who sees the short");
+    }
+    ctx.set_locked(&author, false).await;
+    assert_eq!(numbers(Some(&stranger)).await, ["2", "1"], "unlocked");
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
+        .bind(author.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(numbers(None).await, ["1", "HASHTAG_NOT_FOUND"], "suspended");
+}

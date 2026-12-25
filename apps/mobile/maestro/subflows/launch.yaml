@@ -3,7 +3,8 @@ name: Launch the app afresh, onto the welcome screen
 ---
 # Every flow starts here: no data or keychain, with permissions allowed where supported.
 # Location defaults to in-use on iOS or allow on Android; flows needing background
-# location pass always. Other permission overrides use allow, deny, or unset.
+# location pass always; refused, it is never on iOS and deny on Android. Other permission
+# overrides use allow, deny, or unset.
 #
 # Clearing the data kills the app, and about a second later Android gives up waiting for
 # its old screen and kills the app's process again, whichever one it is by then. When the

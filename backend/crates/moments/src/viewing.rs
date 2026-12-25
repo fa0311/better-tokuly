@@ -21,9 +21,9 @@
 //!
 //! Every unlocked moment shown to someone other than its owner is recorded
 //! (`moment_deliveries`): they can still report it after it is gone.
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use tokuly_core::{adults_only, adults_only_shown, prelude::*, wheres::Where};
+use tokuly_core::{adults_only, adults_only_shown, prelude::*, subject::Seen, wheres::Where};
 use tokuly_identity::users;
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{
@@ -155,10 +155,10 @@ impl Moments {
 
     /// Of `ids`, the moments whose content `viewer` gets now: their own, and
     /// friends' ([`Self::visible_moment`]) once those are [`Self::unlocked`].
-    pub(crate) async fn open_moments(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    pub(crate) async fn open_moments(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<Seen> {
         let audience = tokuly_social::graph::AudienceViewer::load(&self.core, Some(viewer)).await?;
-        let seen: Vec<Uuid> = sqlx::query_scalar(concat!(
-            "SELECT m.id FROM moments m
+        let seen: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
+            "SELECT m.id, m.user_id FROM moments m
              JOIN users u ON u.id = m.user_id
              WHERE m.id = ANY($2) AND m.deleted_at IS NULL
                AND (m.user_id = $1

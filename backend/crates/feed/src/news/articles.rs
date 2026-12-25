@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use tokuly_core::{
     outbound::SearchDoc,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{Seen, SubjectInfo, SubjectResolver},
 };
 use tokuly_media::link_preview::image_proxy::{self, Kind};
 use tokuly_proto::feed::{NewsArticle, NewsFeedback, NewsSource};
@@ -246,6 +246,14 @@ impl SubjectResolver for NewsSubjects {
             interactions_enabled: true,
             own_replies: false,
         }))
+    }
+
+    async fn seen_among(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<Seen> {
+        let seen: Vec<Uuid> = sqlx::query_scalar(concat!("SELECT n.id", visible_articles!(), " AND n.id = ANY($1)"))
+            .bind(ids)
+            .fetch_all(&self.core.db)
+            .await?;
+        Ok(seen.into_iter().map(|id| (id, Uuid::nil())).collect())
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {

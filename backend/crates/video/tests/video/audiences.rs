@@ -5,6 +5,7 @@ use crate::common;
 use common::*;
 use tokuly_proto::{common::Visibility, video::*};
 use tokuly_testkit::TestUser;
+use uuid::Uuid;
 
 /// Search documents written for `id`, oldest first (`None` = removed).
 async fn search_docs(ctx: &Ctx, id: &str) -> Vec<Option<serde_json::Value>> {
@@ -416,4 +417,161 @@ async fn a_video_narrowed_to_friends_is_at_none_of_the_addresses_everyone_had() 
     let _: UpdateVideoResponse = ctx.call(VIDEOS, "UpdateVideo", Some(&alice), &widen).await.unwrap();
     public.work().await;
     public.is_seen_anew_in(&ctx.get_video(Some(&stranger), &video_id).await.unwrap()).await;
+}
+
+/// The backend that waits for `holder`, as soon as one does.
+async fn waiter_of(ctx: &Ctx, holder: i32) -> i32 {
+    for _ in 0..1000 {
+        let waiting: Option<i32> = sqlx::query_scalar(
+            "SELECT pid FROM pg_stat_activity
+             WHERE wait_event_type = 'Lock' AND datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))",
+        )
+        .bind(holder)
+        .fetch_optional(&ctx.app.core.db)
+        .await
+        .unwrap();
+        if let Some(waiter) = waiting {
+            return waiter;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("nobody waits");
+}
+
+/// The account changes back while a pass is in its third batch, and a second
+/// pass starts: both end, the last change holds, and every video tells of each
+/// change it went through once.
+#[tokio::test]
+async fn of_a_lock_and_an_unlock_in_quick_succession_the_last_one_holds() {
+    for locked in [true, false] {
+        let ctx = start().await;
+        let alice = ctx.app.user("alice").await;
+        let channel = ctx.channel(&alice, "ch").await;
+        ctx.public_video(&alice, &channel, "たくさん").await;
+        multiply(&ctx, &alice, 901).await;
+        if !locked {
+            ctx.set_locked(&alice, true).await;
+            assert_eq!(ctx.video.sync_owner_lock(alice.id).await.unwrap(), 901);
+        }
+        let told = async || ctx.app.events_by("video.video.visibility_changed", alice.id).await.len();
+        let (marked, before) = (marked_locked(&ctx, &alice).await, told().await);
+
+        ctx.set_locked(&alice, locked).await;
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        let holder: i32 = sqlx::query_scalar(
+            "SELECT pg_backend_pid() FROM videos
+             WHERE id = (SELECT id FROM videos WHERE owner_id = $1 ORDER BY id OFFSET 450 LIMIT 1) FOR UPDATE",
+        )
+        .bind(alice.id)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+        let second = async {
+            let first = waiter_of(&ctx, holder).await;
+            assert_eq!((marked_locked(&ctx, &alice).await - marked).abs(), 400, "within the third batch");
+            ctx.set_locked(&alice, !locked).await;
+            let release = async {
+                waiter_of(&ctx, first).await;
+                held.rollback().await.unwrap();
+            };
+            tokio::join!(ctx.video.sync_owner_lock(alice.id), release).0.unwrap()
+        };
+        let both = async { tokio::join!(ctx.video.sync_owner_lock(alice.id), second) };
+        let (first, second) =
+            tokio::time::timeout(std::time::Duration::from_secs(60), both).await.expect("both passes end");
+        assert_eq!(marked_locked(&ctx, &alice).await, marked, "as the account is");
+        // The first two batches there and back; the third read the lock before the change came.
+        assert_eq!(first.unwrap() + second, 1200);
+        assert_eq!(told().await - before, 1200);
+        assert_eq!(ctx.video.sync_owner_lock(alice.id).await.unwrap(), 0, "nothing is left to do");
+    }
+}
+
+/// What is added while the account is locked, and its event has not been
+/// handled, is stored as locked: it was never in search.
+#[tokio::test]
+async fn what_is_added_right_after_a_lock_is_never_in_search() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "ch").await;
+    ctx.set_locked(&alice, true).await;
+    let video = card(&ctx.public_video(&alice, &channel, "あとから").await).id.clone();
+    assert!(search_docs(&ctx, &video).await.iter().all(Option::is_none));
+    assert_eq!(marked_locked(&ctx, &alice).await, 1);
+    // A pass and an upload at the same moment wait for each other, not forever.
+    let (pass, more) = tokio::join!(ctx.video.sync_owner_lock(alice.id), ctx.public_video(&alice, &channel, "同時に"));
+    assert_eq!(pass.unwrap(), 0);
+    assert!(search_docs(&ctx, &card(&more).id).await.iter().all(Option::is_none));
+}
+
+/// Whether nobody holds the row `id` of `table`.
+async fn is_free(ctx: &Ctx, table: &str, id: Uuid) -> bool {
+    let sql = format!("SELECT id FROM {table} WHERE id = $1 FOR UPDATE SKIP LOCKED");
+    let free: Option<Uuid> =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(id).fetch_optional(&ctx.app.core.db).await.unwrap();
+    free.is_some()
+}
+
+/// Whoever locks several channels or playlists waits for the one with the
+/// lowest ID before holding another (`crate::locks`), and so never crosses with
+/// a pass over an account's.
+#[tokio::test]
+async fn several_channels_and_playlists_are_locked_by_id() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let (low, high) = (ctx.channel(&alice, "one").await, ctx.channel(&alice, "two").await);
+    let default = async |channel: &Channel| {
+        let request = SetDefaultChannelRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
+        let _: SetDefaultChannelResponse =
+            ctx.call(CHANNELS, "SetDefaultChannel", Some(&alice), &request).await.unwrap();
+    };
+    let hold = async |table: &str, id: Uuid| {
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        let sql = format!("SELECT pg_backend_pid() FROM {table} WHERE id = $1 FOR UPDATE");
+        let holder: i32 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(id).fetch_one(&mut *held).await.unwrap();
+        (held, holder)
+    };
+    let (low_id, high_id) = (id(&low.summary.id), id(&high.summary.id));
+    assert!(low_id < high_id);
+
+    default(&high).await;
+    let (held, holder) = hold("channels", low_id).await;
+    let look = async {
+        waiter_of(&ctx, holder).await;
+        let free = is_free(&ctx, "channels", high_id).await;
+        held.rollback().await.unwrap();
+        free
+    };
+    assert!(tokio::join!(default(&low), look).1, "the default moves from the higher to the lower");
+
+    let video = ctx.public_video(&alice, &high, "リストの動画").await;
+    let mut lists = Vec::new();
+    for title in ["一", "二"] {
+        let request = CreatePlaylistRequest { title: title.into(), ..Default::default() };
+        let created: CreatePlaylistResponse =
+            ctx.call(PLAYLISTS, "CreatePlaylist", Some(&alice), &request).await.unwrap();
+        lists.push(created.playlist.id.clone());
+    }
+    lists.sort();
+    // The higher one first, so that its entry is also the first to go.
+    for list in lists.iter().rev() {
+        let request = AddPlaylistItemRequest {
+            playlist_id: list.clone(),
+            video_id: card(&video).id.clone(),
+            ..Default::default()
+        };
+        let _: AddPlaylistItemResponse = ctx.call(PLAYLISTS, "AddPlaylistItem", Some(&alice), &request).await.unwrap();
+    }
+    let (held, holder) = hold("playlists", id(&lists[0])).await;
+    let look = async {
+        waiter_of(&ctx, holder).await;
+        let free = is_free(&ctx, "playlists", id(&lists[1])).await;
+        held.rollback().await.unwrap();
+        free
+    };
+    let request = DeleteVideoRequest { video_id: card(&video).id.clone(), ..Default::default() };
+    let delete = async {
+        let _: DeleteVideoResponse = ctx.call(VIDEOS, "DeleteVideo", Some(&alice), &request).await.unwrap();
+    };
+    assert!(tokio::join!(delete, look).1, "a video leaves the playlists it was in");
 }

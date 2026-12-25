@@ -9,13 +9,14 @@
 //! | job `live.clip` | — | [`Live::cut_clip`]: cuts a clip |
 //! | job `live.reconcile` | `reconcile_interval_seconds` | [`Live::reconcile`]: follows the media server, ends abandoned streams, samples viewers |
 //! | job `live.polls` | 1 s | [`Live::tick_polls`]: closes polls whose time is up, pushes held-back vote counts |
+//! | job `live.owner_locks` | hourly | [`Live::sync_owner_locks`]: applies locks and unlocks that streams missed |
 //! | job `live.sweep` | 5 min | [`Live::sweep_recordings`] |
 //!
 //! The reconciler holds a short lock in Valkey: a process that stood still long
 //! enough to be taken for dead, and wakes up in the middle of its look at the
 //! media server, must not apply it beside the one that took over. Should the
 //! lock run out before, the next look, seconds later, puts right what an old one changed.
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
@@ -33,6 +34,8 @@ use tokuly_video::{
     events::{ChannelEvent, SubscriptionEvent, VideoEvent},
     videos,
 };
+
+use tokuly_social::lock_copies::Hold;
 
 use crate::{
     Live, chat, clips,
@@ -75,6 +78,14 @@ struct Sweep;
 impl Kind for Sweep {
     type Payload = Tick;
     const KIND: JobKind = JobKind::worker("live.sweep");
+}
+
+/// Finds the accounts whose lock did not reach all of their streams ([`Live::sync_owner_locks`]), every hour.
+struct OwnerLocks;
+
+impl Kind for OwnerLocks {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("live.owner_locks");
 }
 
 impl Live {
@@ -130,6 +141,19 @@ impl Live {
         self.core.jobs.every(Polls, Schedule::EverySeconds(1), move || {
             let live = live.clone();
             async move { live.tick_polls().await.map(drop) }
+        });
+
+        let live = self.clone();
+        // Again after success: they are in line.
+        self.core.jobs.every(OwnerLocks, Schedule::HourlyAt(51), move || {
+            let live = live.clone();
+            async move {
+                match live.sync_owner_locks().await? {
+                    0 => {}
+                    accounts => tracing::info!(accounts, "streams brought in line with their owners' lock"),
+                }
+                Ok(())
+            }
         });
 
         let live = self.clone();
@@ -426,12 +450,8 @@ impl Live {
         Ok(())
     }
 
-    /// An account was suspended or reinstated: its streams disappear from
-    /// (or return to) everyone else's view; one that is on air ends.
-    ///
-    /// The two events can arrive late or in the wrong order, so they only
-    /// say "look again": what counts is whether the account is banned now.
-    /// Applies whether `owner_id`'s account is locked to their streams: the
+    /// Applies whether `owner_id`'s account is locked to their streams, as
+    /// [`tokuly_social::lock_copies`] describes: the
     /// copy in `live_streams.owner_locked`, search, one
     /// `live.stream.visibility_changed` per open stream whose reach changed,
     /// and — for a lock — the realtime subscriptions and media sessions of
@@ -439,46 +459,34 @@ impl Live {
     /// `social.follow.settings_changed`. Idempotent; returns how many open
     /// streams changed reach.
     pub async fn sync_owner_lock(&self, owner_id: Uuid) -> AppResult<u64> {
-        let mut changed = 0;
-        // A lock and an unlock in quick succession can have their passes
-        // cross: the last word is what the social domain says afterwards.
-        loop {
-            let locked = tokuly_video::access::is_locked_now(&self.core, owner_id).await?;
-            changed += self.sync_lock_to(owner_id, locked).await?;
-            if tokuly_video::access::is_locked_now(&self.core, owner_id).await? == locked {
-                return Ok(changed);
-            }
-        }
-    }
-
-    /// One pass of [`Self::sync_owner_lock`]: brings every stream to `locked`.
-    async fn sync_lock_to(&self, owner_id: Uuid, locked: bool) -> AppResult<u64> {
         let core = &self.core;
         // Everything from elsewhere is read before the transaction.
         let tied = streams::audience_members(core, owner_id, tokuly_social::graph::ContentAudience::Followers).await?;
-        let owned: Vec<StreamRow> =
-            self.streams_where("owner_id", owner_id).await?.into_iter().filter(|s| !s.is_deleted()).collect();
-        let mut channels_of = std::collections::HashMap::new();
-        for stream in owned.iter().filter(|stream| stream.owner_locked != locked) {
-            if let std::collections::hash_map::Entry::Vacant(e) = channels_of.entry(stream.channel_id) {
-                e.insert(tokuly_video::channels::find_by_id(core, stream.channel_id).await?);
-            }
+        let mut channels = HashMap::new();
+        for channel in tokuly_video::channels::owned_by(core, owner_id).await? {
+            channels.insert(channel.id, channel);
         }
         let mut tx = core.db.begin().await?;
-        let mut changed = Vec::new();
-        for stream in &owned {
-            let Some(current) = streams::lock(&mut tx, stream.id).await? else { continue };
-            if current.owner_locked == locked {
-                continue;
-            }
+        let locked = streams::hold_owner(&mut tx, owner_id, Hold::Pass).await?;
+        let behind: Vec<StreamRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            stream_columns!(),
+            " FROM live_streams s WHERE s.owner_id = $1 AND s.owner_locked <> $2 AND s.deleted_at IS NULL
+              ORDER BY s.id FOR UPDATE"
+        ))
+        .bind(owner_id)
+        .bind(locked)
+        .fetch_all(&mut *tx)
+        .await?;
+        let mut changed = 0;
+        for current in behind {
             sqlx::query("UPDATE live_streams SET owner_locked = $2 WHERE id = $1")
                 .bind(current.id)
                 .bind(locked)
                 .execute(&mut *tx)
                 .await?;
             let updated = StreamRow { owner_locked: locked, ..current };
-            let channel = channels_of.get(&updated.channel_id).and_then(Option::as_ref);
-            search::sync_stream(&mut tx, &updated, channel).await?;
+            search::sync_stream(&mut tx, &updated, channels.get(&updated.channel_id)).await?;
             if crate::access::is_open(updated.visibility) {
                 let visible_to = if locked {
                     tied.clone().map(|members| tokuly_core::events::bounded_audience(members, None))
@@ -486,29 +494,53 @@ impl Live {
                     None
                 };
                 streams::emit_visibility_changed_in(&mut tx, &updated, visible_to).await?;
-                changed.push(updated);
+                changed += 1;
             }
         }
         tx.commit().await?;
+        // What follows is done for every open stream, whether or not this run
+        // changed it: a run that broke off here left it to the next.
+        let open: Vec<StreamRow> = self
+            .streams_where("owner_id", owner_id)
+            .await?
+            .into_iter()
+            .filter(|stream| !stream.is_deleted() && crate::access::is_open(stream.visibility))
+            .collect();
         // Clips of these streams leave (or rejoin) search with them.
-        for stream in &changed {
+        for stream in &open {
             self.reindex_clips_of_stream(stream.id).await?;
         }
-        if locked && !changed.is_empty() {
+        if locked && !open.is_empty() {
             // Strangers stop following and watching the streams at once.
-            for stream in &changed {
+            for stream in &open {
                 core.rt.recheck_topic(&stream.topic()).await;
             }
             self.access_changed(&[owner_id]).await?;
-            for stream in changed.iter().filter(|stream| stream.is_live()) {
+            for stream in open.iter().filter(|stream| stream.is_live()) {
                 if let Err(error) = self.enforce_access(stream, true).await {
                     tracing::warn!(stream_id = %stream.id, %error, "could not cut viewers after a lock");
                 }
             }
         }
-        Ok(changed.len() as u64)
+        Ok(changed)
     }
 
+    /// Runs [`Self::sync_owner_lock`] for every account whose streams say
+    /// something else than the account. Returns how many there were.
+    pub async fn sync_owner_locks(&self) -> AppResult<usize> {
+        let kept = "(SELECT owner_id, owner_locked FROM live_streams WHERE deleted_at IS NULL)";
+        let behind = tokuly_social::lock_copies::owners_behind(&self.core, kept).await?;
+        for owner_id in &behind {
+            self.sync_owner_lock(*owner_id).await?;
+        }
+        Ok(behind.len())
+    }
+
+    /// An account was suspended or reinstated: its streams disappear from
+    /// (or return to) everyone else's view; one that is on air ends.
+    ///
+    /// The two events can arrive late or in the wrong order, so they only
+    /// say "look again": what counts is whether the account is banned now.
     async fn on_user_suspended(&self, user_id: Uuid) -> AppResult<()> {
         let core = &self.core;
         let suspended: bool =
@@ -531,6 +563,8 @@ impl Live {
             }
         }
         let mut tx = core.db.begin().await?;
+        // Alone: it holds many streams, like a pass over them.
+        streams::hold_owner(&mut tx, user_id, Hold::Pass).await?;
         let streams = sqlx::query("UPDATE live_streams SET suspended = $2 WHERE owner_id = $1")
             .bind(user_id)
             .bind(suspended)

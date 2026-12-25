@@ -6,10 +6,7 @@
 //! likes of a playlist in `playlists.like_count`. Likes of a *video* are not
 //! taken from here: they have their own RPC (`VideoService.RateVideo`),
 //! which is the only source of `videos.like_count`.
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -17,7 +14,7 @@ use tokuly_core::{
     export::DataExporter,
     ids::{Ref, Refs},
     prelude::*,
-    subject::{Cards, ShownNow, SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Cards, Seen, ShownNow, SubjectInfo, SubjectResolver, SubjectState},
     takedown,
 };
 use tokuly_proto::common::SubjectType;
@@ -62,6 +59,15 @@ impl SubjectResolver for ChannelSubjects {
             interactions_enabled: true,
             own_replies: false,
         }))
+    }
+
+    /// A locked owner's channel is there for everyone, as its page is: what
+    /// is on it is not (`channels::shut_for`).
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let mut channels = channels::find_many(&self.core, ids).await?;
+        channels.retain(|channel| viewer.may_see_owner(channel.owner_id, channel.suspended));
+        Ok(channels.into_iter().map(|channel| (channel.id, channel.owner_id)).collect())
     }
 
     /// A channel stays reportable when it hides itself from the reporter by
@@ -181,12 +187,12 @@ impl SubjectResolver for VideoSubjects {
         Ok(rows.iter().flat_map(|row| Refs::naming(ids, row.id, &row.short_id).map(|id| (id, card(row)))).collect())
     }
 
-    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
         let viewer = Viewer::load(&self.core, viewer).await?;
-        let mut rows: Vec<VideoRow> = videos::find_many(&self.core, ids).await?.into_values().collect();
-        rows.retain(|row| viewer.sees_listed(&row.facts()));
-        viewer.drop_locked(&self.core, &mut rows, VideoRow::lock_facts).await?;
-        Ok(rows.iter().map(|row| row.id).collect())
+        let mut rows = videos::facts_of(&self.core, ids).await?;
+        rows.retain(|(_, facts)| viewer.sees_listed(facts));
+        viewer.drop_locked(&self.core, &mut rows, |(_, facts)| facts.lock_facts()).await?;
+        Ok(rows.into_iter().map(|(id, facts)| (id, facts.owner_id)).collect())
     }
 
     /// A video the reporter watched stays reportable after its uploader made
@@ -258,6 +264,14 @@ impl SubjectResolver for PlaylistSubjects {
             interactions_enabled: playlist.visibility != crate::access::PRIVATE,
             own_replies: false,
         }))
+    }
+
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let mut rows = playlists::find_many(&self.core, ids).await?;
+        rows.retain(|row| row.is_listed() && row.visible_to(&viewer));
+        viewer.drop_locked(&self.core, &mut rows, |row| (row.owner_id, row.is_open(), row.owner_locked)).await?;
+        Ok(rows.iter().map(|row| (row.id, row.owner_id)).collect())
     }
 
     async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {

@@ -1653,8 +1653,8 @@ async fn a_short_from_a_clip_of_a_closed_owner_reaches_whom_the_source_does() {
     }
     // What search asks for a page of hits.
     let ids = [id(&short.id), id(&other.id), Uuid::now_v7()];
-    let open = ctx.app.core.subjects.open_among(SubjectType::SUBJECT_TYPE_SHORT, &ids).await.unwrap();
-    assert_eq!(open, HashSet::from([id(&other.id)]));
+    let open = ctx.app.core.subjects.seen_among(SubjectType::SUBJECT_TYPE_SHORT, &ids, None).await.unwrap();
+    assert_eq!(open.into_keys().collect::<Vec<_>>(), [id(&other.id)]);
 }
 
 /// Nobody hears of a short they cannot open: neither whom an edit mentions, nor

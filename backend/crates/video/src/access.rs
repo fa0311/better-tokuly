@@ -264,7 +264,7 @@ pub async fn keep_for_everyone<R>(core: &Core, rows: &mut Vec<R>, owner: impl Fn
 }
 
 /// What access decisions need to know about a video.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, sqlx::FromRow)]
 pub struct VideoFacts {
     pub owner_id: Uuid,
     pub status: i32,
@@ -275,6 +275,19 @@ pub struct VideoFacts {
     /// The owner's account is locked, as this domain's copy knows it.
     pub owner_locked: bool,
     pub adults_only: bool,
+}
+
+impl VideoFacts {
+    /// Whether anyone with the link may watch it, were the owner not locked.
+    pub fn is_open(&self) -> bool {
+        is_open(self.visibility) || (self.visibility == FRIENDS && self.allow_link)
+    }
+
+    /// The owner, whether the video is open to everyone, and the copy of the
+    /// owner's lock: what [`Viewer::drop_locked`] needs.
+    pub fn lock_facts(&self) -> (Uuid, bool, bool) {
+        (self.owner_id, self.is_open(), self.owner_locked)
+    }
 }
 
 /// The caller of a read, with the parts of the social graph the rules need.
@@ -427,8 +440,8 @@ impl Viewer {
     /// Whether the viewer may watch the video right now: [`Self::can_watch`]
     /// and [`Self::reaches_now`].
     pub async fn can_watch_now(&self, core: &Core, video: &VideoFacts) -> AppResult<bool> {
-        let open = is_open(video.visibility) || (video.visibility == FRIENDS && video.allow_link);
-        Ok(self.can_watch(video) && self.reaches_now(core, video.owner_id, open, video.owner_locked).await?)
+        let (owner_id, open, owner_locked) = video.lock_facts();
+        Ok(self.can_watch(video) && self.reaches_now(core, owner_id, open, owner_locked).await?)
     }
 
     /// The answer at the address of a video: `VIDEO_NOT_FOUND` for whoever may

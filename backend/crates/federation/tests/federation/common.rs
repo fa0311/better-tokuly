@@ -52,6 +52,7 @@ fn public(note: tokuly_notes::listed::ListedNote) -> PublicNote {
         language: note.language,
         reply_to_id: note.reply_to_id,
         media: note.media.iter().map(|(shown, details)| PublicMedia::of(shown, details)).collect(),
+        has_more: note.has_more,
         created_at: note.created_at,
         edited_at: note.edited_at,
     }

@@ -512,6 +512,54 @@ async fn quotes_are_listed_and_notes_are_read_in_batches() {
 }
 
 #[tokio::test]
+async fn a_hashtags_number_never_counts_what_is_not_there_for_its_reader() {
+    let ctx = start().await;
+    let (author, other) = (ctx.member("author").await, ctx.member("other").await);
+    let (follower, stranger) = (ctx.member("follower").await, ctx.member("stranger").await);
+    ctx.follow(&follower, &author).await;
+    let stem = unique("told");
+    let (shared, theirs) = (format!("{stem}all"), format!("{stem}one"));
+    ctx.post(&author, &format!("a #{shared} #{theirs}")).await;
+    ctx.post(&other, &format!("b #{shared}")).await;
+    // The number of the page and its notes, and what typing the start of a hashtag offers.
+    let told = async |viewer: Option<&TestUser>| {
+        let mut told = Vec::new();
+        for tag in [&shared, &theirs] {
+            let request = GetHashtagTimelineRequest { tag: tag.clone(), page: page(50, ""), ..Default::default() };
+            let shown: GetHashtagTimelineResponse = ctx.note("GetHashtagTimeline", viewer, &request).await.unwrap();
+            assert_eq!(shown.hashtag.note_count as usize, shown.entries.len(), "the number is of the page: {tag}");
+            told.push(shown.entries.len());
+        }
+        let request = SearchHashtagsRequest { prefix: stem.clone(), limit: 30, ..Default::default() };
+        let offered: SearchHashtagsResponse = ctx.note("SearchHashtags", viewer, &request).await.unwrap();
+        let offered: Vec<usize> = offered.hashtags.iter().map(|hashtag| hashtag.note_count as usize).collect();
+        assert_eq!(offered, told.iter().copied().filter(|count| *count > 0).collect::<Vec<_>>(), "completion");
+        told
+    };
+    assert_eq!(told(Some(&stranger)).await, [2, 1]);
+
+    // The worker has heard of nothing yet.
+    ctx.set_locked(&author, true).await;
+    assert_eq!(told(Some(&stranger)).await, [1, 0], "locked");
+    assert_eq!(told(None).await, [1, 0], "locked, for a visitor");
+    assert_eq!(told(Some(&follower)).await, [2, 1], "a follower sees them");
+    assert_eq!(told(Some(&author)).await, [2, 1], "and so does the author");
+    ctx.set_locked(&author, false).await;
+    assert_eq!(told(Some(&stranger)).await, [2, 1], "unlocked");
+
+    ctx.block(&author, &stranger).await;
+    assert_eq!(told(Some(&stranger)).await, [1, 0], "blocked");
+    assert_eq!(told(None).await, [2, 1], "a visitor is in no block");
+
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
+        .bind(author.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(told(None).await, [1, 0], "suspended");
+}
+
+#[tokio::test]
 async fn hashtags_trend_when_several_people_use_them_and_complete_while_typing() {
     let ctx = start().await;
     let (alice, bob, carol) = (ctx.member("alice").await, ctx.member("bob").await, ctx.member("carol").await);

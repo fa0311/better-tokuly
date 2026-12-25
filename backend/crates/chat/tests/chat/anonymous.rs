@@ -286,6 +286,7 @@ fn every_rpc(group: &Group, theirs: &str, own: &str, persona: &str) -> Vec<(&'st
         ("Assist", "OpenBotConversation", json!({})),
         ("Assist", "SetBotEnabled", json!({})),
         ("Assist", "SetBotToolAllowed", json!({})),
+        ("Assist", "StopBotAnswer", json!({ "messageId": theirs })),
         ("Assist", "GetBotInstructions", conv()),
         ("Assist", "SetBotInstructions", with(json!({ "text": "やさしく" }))),
         ("AssistAdmin", "GetAssistInstance", json!({})),

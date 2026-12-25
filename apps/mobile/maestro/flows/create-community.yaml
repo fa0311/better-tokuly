@@ -27,9 +27,9 @@ env:
 - runFlow: ../subflows/done-typing.yaml
 - tapOn: { id: "community-category-game" }
 - takeScreenshot: 58-community-create
-- scrollUntilVisible:
-    element: { id: "community-create-submit" }
-- tapOn: { id: "community-create-submit" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "community-create-submit" }
 
 # The new community opens, with its creator a member already.
 - extendedWaitUntil:

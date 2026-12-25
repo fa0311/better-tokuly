@@ -364,6 +364,13 @@ fn named_host(label: &str) -> Option<String> {
     Site::of(&url).filter(|site| site.host.as_str().contains('.')).map(|site| site.to_string())
 }
 
+/// The name in a label that is an address (`@name@host`) at the site its link goes to.
+fn mentioned<'a>(label: &'a str, site: &Site) -> Option<&'a str> {
+    let (name, host) = label.trim().strip_prefix('@')?.split_once('@')?;
+    let is_name = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+    (is_name && Site::of_address(&format!("https://{host}")).as_ref() == Some(site)).then_some(name)
+}
+
 /// Makes a paragraph's links say where they go: a label naming another host
 /// than its target becomes the target itself; a link to a host other than
 /// the author's own is followed by that host (`ラベル (example.org)`), and so
@@ -382,6 +389,10 @@ fn show_targets(paragraph: Vec<Inline>, author_host: &str) -> Vec<Inline> {
         let Ok(address) = Url::parse(&url) else { continue };
         let Some(site) = Site::of(&address) else { continue };
         let target = site.to_string();
+        if let Some(name) = mentioned(&label, &site) {
+            out.push(Inline::Link { url, label: format!("@{name}@{}", site.shown()) });
+            continue;
+        }
         match named_host(&label) {
             Some(named)
                 if named.strip_prefix("www.").unwrap_or(&named) == target.strip_prefix("www.").unwrap_or(&target) =>
@@ -655,6 +666,20 @@ mod tests {
     }
 
     #[test]
+    fn a_mention_with_its_server_is_an_address() {
+        // Misskey writes who a note names with the host, spelt as it goes over the wire.
+        let post = |html: &str| read_post(html, "misskey.example").paragraphs;
+        assert_eq!(
+            post(r#"<p><a href="https://ゆき.test/u/yui" class="u-url mention">@yui@xn--w8j2f.test</a> やあ</p>"#),
+            [vec![link("https://xn--w8j2f.test/u/yui", "@yui@ゆき.test"), text(" やあ")]]
+        );
+        assert_eq!(
+            post(r#"<p><a href="https://m.example/@bob_2">@bob_2@m.example</a></p>"#),
+            [vec![link("https://m.example/@bob_2", "@bob_2@m.example")]]
+        );
+    }
+
+    #[test]
     fn a_label_cannot_borrow_another_sites_name() {
         let post = |html: &str| read_post(html, "m.example").paragraphs;
         // The part before `@` is a user name, not the host: the real address shows.
@@ -666,6 +691,14 @@ mod tests {
             post(r#"<p><a href="https://evil.example/">bank.example:pw@evil.example</a></p>"#),
             [vec![link("https://evil.example/", "https://evil.example/")]]
         );
+        // An address (`@name@host`) is one only of the server the link goes to, and its name has no dot.
+        for label in ["@bob@bank.example", "@bank.example@evil.example", "@bob:pw@evil.example"] {
+            assert_eq!(
+                post(&format!(r#"<p><a href="https://evil.example/@bob">{label}</a></p>"#)),
+                [vec![link("https://evil.example/@bob", "https://evil.example/@bob")]],
+                "{label}"
+            );
+        }
         // Letters that look like ASCII ones (a Cyrillic а): the host follows as it is spelt.
         assert_eq!(
             post(r#"<p><a href="https://bаnk.example/login">bаnk.example/login</a></p>"#),

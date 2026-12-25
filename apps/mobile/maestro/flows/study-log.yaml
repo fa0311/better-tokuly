@@ -12,9 +12,9 @@ env:
       ACCOUNT: ${output.me}
 
 - tapOn: { id: "tab-me" }
-- scrollUntilVisible:
-    element: { id: "me-school" }
-- tapOn: { id: "me-school" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "me-school" }
 - tapOn: { id: "school-timer-entry" }
 
 # This week's totals by day and subject, then the year's calendar.
@@ -26,9 +26,9 @@ env:
     element: { id: "school-heatmap" }
 
 # Time the timer missed, logged afterwards: an hour that ends now, for 数学.
-- scrollUntilVisible:
-    element: { id: "log-add" }
-- tapOn: { id: "log-add" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "log-add" }
 - extendedWaitUntil:
     visible: { id: "log-save" }
     timeout: 15000

@@ -47,6 +47,7 @@ mod idcache;
 mod interaction_svc;
 mod invites;
 mod livegeo;
+pub mod lock_copies;
 mod maintenance;
 mod map_reactions;
 mod map_views;
@@ -58,6 +59,7 @@ mod ranking;
 pub mod reach;
 pub mod reachable;
 mod requests;
+pub mod sight;
 mod signals;
 pub mod suggestions;
 

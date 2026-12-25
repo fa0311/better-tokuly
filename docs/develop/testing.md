@@ -209,6 +209,32 @@ PORTS=<metro port> tools/agent/android.sh use tools/dev/localhost-names.mjs \
 
 The flow also runs on CI, against `localhost`, where the links to other sites are what it checks.
 
+## Against a real Mastodon and Misskey
+
+The federation tests answer as we think other servers do (`backend/crates/federation/tests/federation/common.rs`,
+`apps/web/e2e/fediverse.ts`). What the real ones do is seen beside them:
+
+```bash
+TOKULY_BIN=<your build>/debug/tokuly tools/dev/fediverse.sh up
+tools/dev/fediverse.sh walk                      # both servers, every step
+tools/dev/fediverse.sh walk misskey follow keys  # one server, some steps
+tools/dev/fediverse.sh compose logs -f gate      # every request between the servers
+tools/dev/fediverse.sh down --images
+```
+
+- `up` starts Tokuly (`ゆき.test`, so every name in it is a Punycode one), Mastodon and Misskey in fixed versions, each
+  with its own database, over HTTPS. The names, the addresses and the CA exist inside the containers only: nothing is
+  added to this machine's trust store, and Tokuly's egress guard stays on (`tools/dev/fediverse/compose.yaml` says how).
+- `walk` makes accounts on both sides and goes through what they do to each other: find, follow, posts, files, audiences,
+  answers, edits, profiles, blocks, moves, suspensions, locks, keys, reports, a server that was away, Mastodon's
+  authorized fetch, farewells. Each line says who did what and what the other side has of it. The lines are also in
+  `.dev/fediverse/walk.jsonl`, and the exit code is the number that failed.
+- It is no part of CI. Run it when what is sent or taken changes, and when the versions in the Compose file do.
+- What it takes: Docker with 8 GB of memory (about 5 GB in use), 12 GB of disk, about three minutes for the first `up` and
+  45 seconds for the next, five to eight minutes for a walk with Mastodon and four with Misskey. The binary has to run on
+  Ubuntu 26.04. Where there is no Docker, `tools/agent/machine/vm/create-vm.sh` makes a machine that has it.
+- What a server did that the tests did not know becomes a test of ours, with the stand-in answering the same way.
+
 ## Screenshot gallery
 
 Every screen with data in it, as one page to scroll through: the way to review the product, or the areas a

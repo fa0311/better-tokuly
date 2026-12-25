@@ -83,6 +83,13 @@ pub(crate) mod removed {
     pub const DELETED: i16 = 2;
 }
 
+/// `tokuly.chat.v1.AnswerState` as stored; `NULL` for a whole answer and every other message.
+pub(crate) mod answer {
+    pub const WRITING: i16 = 1;
+    pub const STOPPED: i16 = 2;
+    pub const INTERRUPTED: i16 = 3;
+}
+
 pub(crate) const CONV: &str = "c.id, c.kind, c.user_lo, c.user_hi, c.name, c.icon, c.icon_asset_id, \
      c.member_count, c.last_seq, c.last_message_id, c.last_activity_at, c.read_only, c.join_approval, c.members_can_invite, \
      c.disappear_after_seconds, c.disappear_set_by, c.only_managers_post, c.members_hidden, c.slow_mode_seconds, c.created_at";
@@ -232,7 +239,14 @@ pub(crate) fn muted_now(muted: bool, muted_until: Option<Time>) -> bool {
     muted && muted_until.is_none_or(|until| until > now())
 }
 
-pub(crate) const MSG: &str = "x.id, x.conversation_id, x.seq, x.sender_id, x.kind, x.client_id, x.text, x.mentions, \
+/// A message as it is read. The text of an answer still being written is the one its writer keeps beside
+/// it ([`crate::assist::writing`]), here so that no reader has to know.
+pub(crate) const MSG: &str = "x.id, x.conversation_id, x.seq, x.sender_id, x.kind, x.client_id, \
+     CASE WHEN x.answer_state = 1 THEN COALESCE((SELECT w.written FROM chat_bot_replies w WHERE w.reply_message_id = x.id), '') \
+          ELSE x.text END AS text, \
+     x.answer_state, \
+     CASE WHEN x.answer_state = 1 THEN COALESCE((SELECT w.revision FROM chat_bot_replies w WHERE w.reply_message_id = x.id), 0) \
+          ELSE 0 END AS answer_revision, x.mentions, \
      x.mention_all, x.stamp_id, x.attachments, x.location, x.link_url, x.link_preview, x.link_checked_at, x.reply_to_id, \
      x.forwarded, x.forwarded_sender_id, x.system, x.call_id, x.pov_request_id, x.edited_at, x.deleted_at, x.created_at, \
      x.mls_epoch, x.mls_device_id, x.mls_ciphertext, x.mls_control, x.expires_at, x.as_group";
@@ -274,9 +288,21 @@ pub(crate) struct MessageRow {
     pub expires_at: Option<Time>,
     /// Posted as the anonymous group it is in: only the sender's own copies name them.
     pub as_group: bool,
+    /// An answer of Tokuly Bot that is not whole ([`answer`]).
+    pub answer_state: Option<i16>,
+    /// The version of `text` while it is being written.
+    pub answer_revision: i32,
 }
 
+// The one in `MSG`.
+const _: () = assert!(answer::WRITING == 1);
+
 impl MessageRow {
+    /// An answer of Tokuly Bot that is still growing.
+    pub fn is_being_written(&self) -> bool {
+        self.answer_state == Some(answer::WRITING)
+    }
+
     pub fn is_deleted(&self) -> bool {
         self.deleted_at.is_some()
     }

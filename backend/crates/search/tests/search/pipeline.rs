@@ -44,6 +44,7 @@ async fn documents_published_by_other_domains_become_searchable_through_the_work
     // Another domain publishes a document inside its own transaction.
     let word = unique("pipeline");
     let video = doc("video", Some(creator.id), &format!("{word} の動画"));
+    ctx.library.add(&video);
     let mut tx = core.db.begin().await.unwrap();
     outbound::index(&mut *tx, video.clone()).await.unwrap();
     tx.commit().await.unwrap();
@@ -105,7 +106,9 @@ async fn documents_published_by_other_domains_become_searchable_through_the_work
     // Synonyms saved by an administrator are applied by the job.
     let (known, alias) = (unique("known"), unique("alias"));
     let mut tx = core.db.begin().await.unwrap();
-    outbound::index(&mut *tx, doc("note", None, &known)).await.unwrap();
+    let note = doc("note", None, &known);
+    ctx.library.add(&note);
+    outbound::index(&mut *tx, note).await.unwrap();
     tx.commit().await.unwrap();
     let _: SaveSynonymGroupResponse = ctx
         .call(

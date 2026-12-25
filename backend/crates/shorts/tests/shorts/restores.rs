@@ -125,3 +125,24 @@ async fn a_short_comes_back_without_the_likes_of_who_was_erased_meanwhile() {
         assert_eq!(numbers, (1, 1, 1), "told first: {told_first}");
     }
 }
+
+/// The account was locked while its short was taken down: the short is back for
+/// its followers, and was in no list or search for a moment.
+#[tokio::test]
+async fn a_short_of_an_account_locked_meanwhile_comes_back_unlisted() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let short = ctx.short(&alice, &ctx.channel(&alice, "main").await, "消されて戻る").await;
+    let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_SHORT, &short.id).await;
+    tokuly_media::testing::keep_taken_down(&ctx.app.core, takedown.action_id, &takedown.holders).await.unwrap();
+    ctx.deliver_event("admin.content.removed", None, takedown.removed.clone()).await;
+    ctx.set_locked(&alice, true).await;
+    ctx.app.reverse_takedown(&takedown).await;
+    tokuly_media::testing::put_back(&ctx.app.core, takedown.action_id).await.unwrap();
+    let written = ctx.app.events("search.changed").await.len();
+    ctx.deliver_event("admin.content.restored", None, takedown.restored.clone()).await;
+    let row = ctx.row(&short.id).await;
+    assert_eq!((row.owner_locked, row.listed), (true, false));
+    let since = ctx.app.events("search.changed").await.split_off(written);
+    assert!(since.iter().all(|event| event.data["doc"].is_null()), "{since:?}");
+}

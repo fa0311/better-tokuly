@@ -36,20 +36,17 @@ impl Hashtags {
     }
 
     /// Of `ids`, the hashtags that are there for `viewer` right now, with what
-    /// their document says to them. `None`: this process serves no domain that
-    /// has hashtags, so there is nobody to ask.
-    pub async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Option<HashMap<Uuid, Extra>>> {
+    /// their document says to them. Nothing where this process serves no domain
+    /// that has hashtags: there is nobody to ask.
+    pub async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Extra>> {
         // The guard must not live across the await.
         let sources = self.0.read().clone();
-        if sources.is_empty() {
-            return Ok(None);
-        }
         let mut shown = HashMap::new();
         if !ids.is_empty() {
             for source in sources {
                 shown.extend(source.shown_now(ids, viewer).await?);
             }
         }
-        Ok(Some(shown))
+        Ok(shown)
     }
 }

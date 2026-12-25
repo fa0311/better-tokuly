@@ -87,6 +87,12 @@ impl PlaylistRow {
         self.kind == KIND_CUSTOM && matches!(self.visibility, access::PUBLIC | access::UNLISTED)
     }
 
+    /// Listed for whoever is in its audience ([`listed_playlist!`]): an
+    /// unlisted one is only opened by its link.
+    pub fn is_listed(&self) -> bool {
+        self.kind == KIND_CUSTOM && matches!(self.visibility, access::PUBLIC | access::FOLLOWERS)
+    }
+
     /// Path of the playlist page in the web app.
     pub fn path(&self) -> String {
         format!("/playlist/{}", self.short_id)
@@ -120,6 +126,27 @@ pub async fn find_by_id(core: &Core, playlist_id: Uuid) -> AppResult<Option<Play
         .bind(playlist_id)
         .fetch_optional(&core.db)
         .await?)
+}
+
+/// The playlists with these IDs, whoever may see them.
+pub(crate) async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<Vec<PlaylistRow>> {
+    Ok(sqlx::query_as(concat!("SELECT ", playlist_columns!(), " FROM playlists p WHERE p.id = ANY($1)"))
+        .bind(ids)
+        .fetch_all(&core.db)
+        .await?)
+}
+
+/// Locks the playlists `video_ids` are in, by ID: before the videos go, for
+/// each entry that goes with them counts on its playlist, in no order.
+pub(crate) async fn lock_holding_in(tx: &mut Tx<'_>, video_ids: &[Uuid]) -> AppResult<()> {
+    sqlx::query(
+        "SELECT 1 FROM playlists WHERE id IN (SELECT playlist_id FROM playlist_items WHERE video_id = ANY($1))
+         ORDER BY id FOR NO KEY UPDATE",
+    )
+    .bind(video_ids)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 pub(crate) async fn find_in(tx: &mut Tx<'_>, playlist_id: Uuid) -> AppResult<Option<PlaylistRow>> {
