@@ -47,6 +47,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/comments` | `settings/comments`; a comment opens what it is on, not the thread at that comment (no thread of the app goes to one yet) | partial |
 | `/settings/deck` | — | web only |
 | `/settings/federation` | `settings/federation` | same |
+| `/settings/move` | `settings/move` | same |
 | `/settings/follows` | `settings/follows` | same |
 | `/settings/import` | `settings/import` | same |
 | `/settings/licenses` | `licenses` | same |

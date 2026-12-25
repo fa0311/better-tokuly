@@ -18,6 +18,7 @@ export {
   isCloseFriends,
   refreshFollows,
   summaryFromProfile,
+  takesNoFollow,
 } from "@tokuly/core/friends";
 
 /**

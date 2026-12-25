@@ -15,7 +15,13 @@ export {
   contactsKey,
 } from "./contacts";
 export { findPeople, friendListView, peopleQuery } from "./find";
-export { FOLLOW_CARD, isCloseFriends, refreshFollows, summaryFromProfile } from "./follows";
+export {
+  FOLLOW_CARD,
+  isCloseFriends,
+  refreshFollows,
+  summaryFromProfile,
+  takesNoFollow,
+} from "./follows";
 export { FOLLOW_PUSHES, FRIEND_PUSHES, forgetUserFriends } from "./forget";
 export { friendInviteHref } from "./invite";
 export { circleKeys, followKeys, friendKeys } from "./keys";

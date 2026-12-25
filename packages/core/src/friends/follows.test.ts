@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { create, identity, social } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { profileKeys } from "../profile/keys";
-import { FOLLOW_CARD, refreshFollows, summaryFromProfile } from "./follows";
+import { FOLLOW_CARD, refreshFollows, summaryFromProfile, takesNoFollow } from "./follows";
 import { followKeys, friendKeys } from "./keys";
 
 describe("summaryFromProfile", () => {
@@ -33,6 +33,22 @@ describe("summaryFromProfile", () => {
     expect(summaryFromProfile(create(identity.ProfileSchema, { user: { id: "aoi" } }))).toBe(
       undefined,
     );
+  });
+});
+
+describe("takesNoFollow", () => {
+  const answer = (moved: boolean, following: social.FollowState) =>
+    takesNoFollow(
+      create(identity.ProfileSchema, {
+        movedTo: moved ? { address: "@yui@new.example" } : undefined,
+      }),
+      create(social.FollowSummarySchema, { relation: { following } }),
+    );
+  it("is so for an account that moved, unless there is a follow to end", () => {
+    expect(answer(true, social.FollowState.NONE)).toBe(true);
+    expect(answer(true, social.FollowState.FOLLOWING)).toBe(false);
+    expect(answer(true, social.FollowState.REQUESTED)).toBe(false);
+    expect(answer(false, social.FollowState.NONE)).toBe(false);
   });
 });
 

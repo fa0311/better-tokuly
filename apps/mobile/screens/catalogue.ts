@@ -633,6 +633,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/settings/notes.tsx": owner("_app/settings.notes.tsx"),
     "(app)/(pages)/settings/reactions.tsx": owner("_app/settings.reactions.tsx"),
     "(app)/(pages)/settings/federation.tsx": owner("_app/settings.federation.tsx"),
+    "(app)/(pages)/settings/move.tsx": owner("_app/settings.move.tsx"),
     "(app)/(pages)/settings/import.tsx": owner("_app/settings.import.tsx"),
     "(app)/(pages)/settings/server.tsx": owner(),
     "(app)/(pages)/licenses.tsx": member("_app/settings.licenses.tsx"),

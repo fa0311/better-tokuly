@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type Api, common, engagement, errorReason, federation } from "@tokuly/api";
 import { federationKeys, hostOfAddress } from "@tokuly/core/federation";
-import { shownAccount, shownName } from "@tokuly/core/hosts";
+import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
@@ -56,6 +56,40 @@ const asUser = (account: federation.RemoteAccount) => ({
   avatar: account.avatar,
 });
 
+/** Opens the page of an account that a move names: here for one of this server, else as an account elsewhere. */
+export const openMovedTo = (account: { address: string; handle: string }) =>
+  account.handle ? router.push(`/u/${account.handle}`) : openRemoteProfile(account.address);
+
+/** That an account moved, as a link to the new one; `children`: what stands beside it. */
+export function MovedToRow({
+  movedTo,
+  testID,
+  children,
+}: {
+  movedTo: { address: string; handle: string };
+  testID: string;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation("federation");
+  const address = movedTo.handle ? ownAccount(movedTo.address) : shownAccount(movedTo.address);
+  return (
+    <View className="min-h-11 flex-row items-center gap-3 rounded-2xl bg-surface-2 px-3 py-1">
+      <Pressable
+        testID={testID}
+        accessibilityRole="link"
+        onPress={() => openMovedTo(movedTo)}
+        className="min-h-11 min-w-0 flex-1 flex-row items-center gap-2 active:opacity-70"
+      >
+        <Text className="min-w-0 shrink text-sm font-bold text-brand">
+          {t("account.movedTo", { address })}
+        </Text>
+        <Text className="text-sm font-bold text-brand">→</Text>
+      </Pressable>
+      {children}
+    </View>
+  );
+}
+
 /** That an account elsewhere moved: a link to the new one, or only that this one is no longer used. */
 function MovedLine({ account: { moved, movedTo } }: { account: federation.RemoteAccount }) {
   const { t } = useTranslation("federation");
@@ -66,19 +100,7 @@ function MovedLine({ account: { moved, movedTo } }: { account: federation.Remote
         {t("account.movedAway")}
       </Text>
     );
-  return (
-    <Pressable
-      testID="remote-moved"
-      accessibilityRole="link"
-      onPress={() => openRemoteProfile(movedTo.address)}
-      className="min-h-11 flex-row items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2.5 active:opacity-70"
-    >
-      <Text className="min-w-0 flex-1 text-sm font-bold text-brand">
-        {t("account.movedTo", { address: shownAccount(movedTo.address) })}
-      </Text>
-      <Text className="text-sm font-bold text-brand">→</Text>
-    </Pressable>
-  );
+  return <MovedToRow movedTo={movedTo} testID="remote-moved" />;
 }
 
 /**
@@ -89,9 +111,12 @@ function MovedLine({ account: { moved, movedTo } }: { account: federation.Remote
 export function RemoteAccountView({
   account,
   compact,
+  followOnly,
 }: {
   account: federation.RemoteAccount;
   compact?: boolean;
+  /** Its follow button alone, for a page that is about someone else. */
+  followOnly?: boolean;
 }) {
   const { t } = useTranslation("federation");
   const query = useQueryClient();
@@ -235,7 +260,7 @@ export function RemoteAccountView({
   ) : account.moved && !following ? (
     // Nobody follows an account that moved: the way to the new one stands in the button's place.
     movedTo && (
-      <Button testID="remote-see-new" size="sm" onPress={() => openRemoteProfile(movedTo.address)}>
+      <Button testID="remote-see-new" size="sm" onPress={() => openMovedTo(movedTo)}>
         {t("account.seeNew")}
       </Button>
     )
@@ -257,6 +282,7 @@ export function RemoteAccountView({
       onPress={following ? () => void unfollow() : () => void follow()}
     />
   );
+  if (followOnly) return followButton;
   const address = shownAccount(account.address);
   const name = (
     <UserName

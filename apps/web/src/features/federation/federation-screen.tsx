@@ -1,10 +1,10 @@
 import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type federation, toDate } from "@tokuly/api";
-import { isRemoteAddress, normalizeAddress } from "@tokuly/core/federation";
+import { typedAccount } from "@tokuly/core/federation";
 import { remoteAccountRule } from "@tokuly/core/federation/rules";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
-import { Check, Copy, Globe, KeyRound, Search } from "lucide-react";
+import { Globe, KeyRound, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -16,9 +16,9 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Group, SettingsPage } from "#/features/settings/shell/settings-page";
-import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { AddressRow } from "./address-row";
 import { federationClient, federationKeys, federationQueries, unavailableText } from "./data";
 import { RemoteAccountCard, RemoteRow } from "./remote-account";
 
@@ -148,31 +148,6 @@ export function FederationScreen() {
   );
 }
 
-function AddressRow({ address }: { address: string }) {
-  const { t } = useTranslation("federation");
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    if (!(await copyAndSay(address, t("address.copied")))) return;
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
-  return (
-    <div className="flex items-center gap-3">
-      <code className="min-w-0 flex-1 truncate font-mono text-[15px] font-bold">
-        {ownAccount(address)}
-      </code>
-      <Button
-        variant="secondary"
-        size="sm"
-        icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-        onClick={copy}
-      >
-        {t("address.copy")}
-      </Button>
-    </div>
-  );
-}
-
 /** Finding accounts elsewhere by address, and the ones the caller follows. */
 function Following() {
   const { t } = useTranslation("federation");
@@ -185,10 +160,7 @@ function Following() {
   const rows = following.data?.pages.flatMap((page) => page.accounts) ?? [];
   const form = useAppForm({
     defaultValues: { account: "" },
-    onSubmit: ({ value }) => {
-      const typed = value.account.trim();
-      setAddress(isRemoteAddress(typed) ? normalizeAddress(typed) : typed);
-    },
+    onSubmit: ({ value }) => setAddress(typedAccount(value.account)),
   });
   const typed = useStore(form.store, (state) => state.values.account.trim() !== "");
 

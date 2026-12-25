@@ -1,5 +1,13 @@
 import { activity, clip, photo, publicNote, startFediverse } from "./fediverse";
-import { adminAccount, expect as baseExpect, rpc, signInAs, test } from "./support";
+import {
+  adminAccount,
+  expect as baseExpect,
+  createAccount,
+  PASSWORD,
+  rpc,
+  signInAs,
+  test,
+} from "./support";
 
 // Following an account on another server: found by address, followed, and
 // its public post in the following timeline, marked as from elsewhere, without
@@ -323,6 +331,99 @@ test("an account its own server suspended says so, can be left, and is whole aga
       .toBe(1);
     await page.goto("/settings/federation");
     await expect(rows).toHaveCount(1);
+  } finally {
+    await fediverse.close();
+  }
+});
+
+test("an account names another one of its owner's, moves to it, and comes back", async ({
+  page,
+  request,
+  me,
+  baseURL,
+}) => {
+  await needsFederation(request, me);
+  await signInAs(page, me);
+  await page.goto("/settings/move");
+  // Without federation there is only the way to turn it on.
+  await expect(page.getByRole("link", { name: "連合の設定をひらく" })).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  const { settings } = await rpc<{ settings: { actorUrl: string } }>(
+    request,
+    `${FEDERATION}/UpdateFederationSettings`,
+    { enabled: true },
+    me,
+  );
+  const fediverse = await startFediverse(API_URL ?? "", new URL(baseURL ?? "").host);
+  const received = (type: string) => fediverse.received.filter((each) => each.type === type);
+  try {
+    const follow = activity(fediverse, "bob", "Follow", settings.actorUrl);
+    expect(await fediverse.post("bob", follow)).toBe(202);
+    await expect.poll(() => received("Accept").length).toBe(1);
+
+    await page.reload();
+    const old = page.getByRole("textbox", { name: "前のアカウント" });
+    await old.fill("だれか");
+    await page.getByRole("button", { name: "登録", exact: true }).click();
+    await expect(page.getByText("アドレスは @name@server.example の形で入れてね")).toBeVisible();
+    await old.fill(`carol@${fediverse.host}`);
+    await page.getByRole("button", { name: "登録", exact: true }).click();
+    const alias = page.getByTestId("account-alias");
+    await expect(alias).toContainText(`@carol@${fediverse.host}`);
+    await expect(old).toHaveValue("");
+    await alias.getByRole("button", { name: /外す/ }).click();
+    await expect(alias).toHaveCount(0);
+
+    // The new account does not name this one yet: said under the field, and nothing happens.
+    const target = page.getByRole("textbox", { name: "引っ越し先のアカウント" });
+    await target.fill(`@yui@${fediverse.host}`);
+    const check = page.getByRole("button", { name: "確かめる" });
+    await check.click();
+    await expect(page.getByText(/このアカウントがまだ登録されていないよ/)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    fediverse.alias("yui", settings.actorUrl);
+    await check.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(`@yui@${fediverse.host}`);
+    await expect(dialog).toContainText("移ったフォロワーは戻ってこないよ");
+    const password = dialog.getByRole("textbox", { name: "いまのパスワード" });
+    await password.fill("wrong horse");
+    await dialog.getByRole("button", { name: "引っ越す" }).click();
+    await expect(password).toHaveAttribute("aria-invalid", "true");
+    expect(received("Move")).toHaveLength(0);
+    await password.fill(PASSWORD);
+    await dialog.getByRole("button", { name: "引っ越す" }).click();
+    await expect(page.getByTestId("move-moved")).toContainText(
+      `@yui@${fediverse.host} に引っ越したよ`,
+    );
+    await expect(target).toHaveCount(0);
+    // Its followers' server is told once the new account confirmed it again.
+    await expect.poll(() => received("Move")[0]?.target).toBe(fediverse.actor("yui"));
+
+    // On the profile, for someone else: where it went, no follow button, and the new one to follow.
+    const other = await createAccount(request, "moved-seen");
+    await rpc(request, `${FEDERATION}/UpdateFederationSettings`, { enabled: true }, other);
+    const visitor = await page.context().browser()?.newContext({ baseURL });
+    if (!visitor) throw new Error("no browser");
+    const seen = await visitor.newPage();
+    await signInAs(seen, other);
+    await seen.goto(`/u/${me.handle}`);
+    const notice = seen.getByTestId("profile-moved");
+    await expect(notice).toContainText(`@yui@${fediverse.host} に引っ越したよ`);
+    await expect(seen.getByTestId("follow-button")).toHaveCount(0);
+    await notice.getByRole("button", { name: "フォロー", exact: true }).click();
+    await expect(notice.getByRole("button", { name: "申請中" })).toBeVisible();
+    await expect.poll(() => received("Follow")[0]?.object).toBe(fediverse.actor("yui"));
+
+    await page.getByRole("button", { name: "引っ越しを取り消す" }).click();
+    await expect(dialog).toContainText("移ったフォロワーは戻ってこないよ");
+    await dialog.getByRole("button", { name: "引っ越しを取り消す" }).click();
+    await expect(page.getByTestId("move-moved")).toHaveCount(0);
+    await expect(page.getByTestId("move-wait")).toContainText("次に引っ越せるのは");
+    await seen.reload();
+    await expect(seen.getByTestId("follow-button")).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    await visitor.close();
   } finally {
     await fediverse.close();
   }
