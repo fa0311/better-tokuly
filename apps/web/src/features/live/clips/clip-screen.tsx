@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, live } from "@tokuly/api";
 import { CLIP_TITLE_LENGTH, liveQueries, storeClip } from "@tokuly/core/live";
-import { clipTitleRule } from "@tokuly/core/live/rules";
+import { CLIP_FIELD_OF_REASON, clipTitleRule } from "@tokuly/core/live/rules";
 import { Film, Loader, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -77,7 +77,7 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
         setRenaming(false);
         toast.success(t("clip.renamed"));
       } catch (error) {
-        showRefusal(formApi, error, { CLIP_TITLE_INVALID: "title" }, "live");
+        showRefusal(formApi, error, CLIP_FIELD_OF_REASON, "live");
       }
     },
   });

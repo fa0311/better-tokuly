@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   type ChapterDraft,
+  chapterAtMoment,
   normalizeTag,
   toChapters,
   toDrafts,
   validateChapters,
-  withChapterAt,
 } from "./chapters";
 
 const draft = (time: string, title = "part"): ChapterDraft => ({ key: time, time, title });
@@ -50,13 +50,13 @@ describe("chapters", () => {
   });
 
   it("adds a chapter where it belongs in time, the first always at zero", () => {
-    expect(withChapterAt([], 42).map((entry) => entry.time)).toEqual(["0:00"]);
-    expect(withChapterAt([draft("0:00"), draft("1:00")], 30.7).map((entry) => entry.time)).toEqual([
-      "0:00",
-      "0:30",
-      "1:00",
-    ]);
-    expect(withChapterAt([draft("0:00")], 90).map((entry) => entry.time)).toEqual(["0:00", "1:30"]);
+    const added = (drafts: ChapterDraft[], at: number) => {
+      const { index, row } = chapterAtMoment(drafts, at);
+      return [...drafts.slice(0, index), row, ...drafts.slice(index)].map((entry) => entry.time);
+    };
+    expect(added([], 42)).toEqual(["0:00"]);
+    expect(added([draft("0:00"), draft("1:00")], 30.7)).toEqual(["0:00", "0:30", "1:00"]);
+    expect(added([draft("0:00")], 90)).toEqual(["0:00", "1:30"]);
   });
 
   it("normalizes tags the way the server stores them", () => {

@@ -9,7 +9,7 @@ import {
   RESTRICT_REASON_LENGTH,
   rereadRestricted,
 } from "@tokuly/core/live";
-import { restrictReasonRule } from "@tokuly/core/live/rules";
+import { RESTRICT_FIELD_OF_REASON, restrictReasonRule } from "@tokuly/core/live/rules";
 import { AtSign, Ban, Flag, Pin, Timer, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -60,7 +60,7 @@ export function RestrictDialog({
         rereadRestricted(queryClient, channelId);
         onOpenChange(false);
       } catch (error) {
-        showRefusal(formApi, error, { RESTRICTION_INVALID: "reason" }, "live");
+        showRefusal(formApi, error, RESTRICT_FIELD_OF_REASON, "live");
       }
     },
   });

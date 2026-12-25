@@ -30,7 +30,6 @@ export {
   toChapters,
   toDrafts,
   validateChapters,
-  withChapterAt,
 } from "./chapters";
 export {
   channelVideosQuery,

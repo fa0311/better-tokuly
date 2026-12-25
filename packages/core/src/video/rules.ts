@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { reasonOf } from "../form";
 import { NO_CONTROLS, cleanLine as spaced, textRule } from "../text-rules";
 import { DESCRIPTION_MAX, TITLE_MAX } from "./studio";
 import { SUBTITLE_FILE_MAX_BYTES } from "./subtitles";
@@ -56,6 +57,30 @@ export const linkTitleRule = v.pipe(
 
 export const linkUrlRule = v.pipe(v.string(), v.trim(), v.check(webUrl, "CHANNEL_LINKS_INVALID"));
 
+/** What is wrong with a part of a link's row; nothing in a row left empty, which is not sent (`linksOf`). */
+export function linkPartProblem(
+  part: "title" | "url",
+  row: { title: string; url: string },
+): string | undefined {
+  if (!row.title.trim() && !row.url.trim()) return undefined;
+  return reasonOf(part === "title" ? linkTitleRule : linkUrlRule, row[part]);
+}
+
+/** The links of a channel as they are sent: trimmed, the rows left empty dropped. */
+export const linksOf = (rows: { title: string; url: string }[]) =>
+  rows
+    .map(({ title, url }) => ({ title: title.trim(), url: url.trim() }))
+    .filter(({ title, url }) => title || url);
+
+/** Which field a refusal of a channel is about (a link's row is not said: those belong to none). */
+export const CHANNEL_FIELD_OF_REASON = {
+  CHANNEL_NAME_INVALID: "name",
+  HANDLE_INVALID: "handle",
+  HANDLE_RESERVED: "handle",
+  HANDLE_TAKEN: "handle",
+  CHANNEL_DESCRIPTION_TOO_LONG: "description",
+} as const;
+
 // ── A video, a playlist, subtitles, a guest of a party ──
 
 export const PLAYLIST_DESCRIPTION_MAX = 1000;
@@ -84,6 +109,14 @@ export const gameRule = textRule({
   stored: spaced,
   count: "graphemes",
 });
+/** Which field a refusal of a video's details is about. */
+export const DETAILS_FIELD_OF_REASON = {
+  TITLE_INVALID: "title",
+  DESCRIPTION_TOO_LONG: "description",
+  GAME_INVALID: "game",
+} as const;
+/** And of its being published. */
+export const PUBLISH_FIELD_OF_REASON = { PUBLISH_TIME_INVALID: "at" } as const;
 export const playlistDescriptionRule = textRule({
   max: PLAYLIST_DESCRIPTION_MAX,
   reason: "PLAYLIST_DESCRIPTION_TOO_LONG",
@@ -110,3 +143,10 @@ export const subtitleFileRule = v.pipe(
   v.string(),
   v.maxBytes(SUBTITLE_FILE_MAX_BYTES, "SUBTITLE_TOO_LARGE"),
 );
+
+/** Which field a refusal of a track is about. */
+export const SUBTITLE_FIELD_OF_REASON = {
+  SUBTITLE_LABEL_INVALID: "label",
+  SUBTITLE_INVALID: "content",
+  SUBTITLE_TOO_LARGE: "content",
+} as const;

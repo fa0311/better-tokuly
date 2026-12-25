@@ -1,24 +1,26 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, errorReason, isNotFound, media, video } from "@tokuly/api";
-import { handleInput, handleRule } from "@tokuly/core/profile/rules";
+import { useStore } from "@tanstack/react-form";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { common, isNotFound, media, video } from "@tokuly/api";
+import type { HandleCheck } from "@tokuly/core/profile/rules";
 import { videoKeys } from "@tokuly/core/video";
 import {
+  CHANNEL_FIELD_OF_REASON,
   CHANNEL_LINKS_MAX,
   CHANNEL_NAME_MAX,
   channelDescriptionRule,
   channelNameRule,
   LINK_TITLE_MAX,
-  linkTitleRule,
-  linkUrlRule,
+  linkPartProblem,
+  linksOf,
 } from "@tokuly/core/video/rules";
 import { router } from "expo-router";
 import { Plus, Star, Trash2, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import * as v from "valibot";
 import { Button } from "#/components/button";
 import { ConfirmDialog, confirm } from "#/components/confirm";
+import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useLeaveGuard } from "#/components/leave-guard";
@@ -26,10 +28,9 @@ import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/pag
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { type ArtDraft, ArtField } from "#/features/media/art-field";
-import { useHandleCheck } from "#/features/session/handle-check";
+import { HandleField, useHandleValidators } from "#/features/session/handle-field";
 import type { ProfileFrame } from "#/features/settings/profile-image";
 import { mediaUrl } from "#/lib/config";
-import { reasonText } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { alertError, channelClient } from "../data";
 import { asAccount, useStudioChannel } from "./data";
@@ -96,23 +97,16 @@ interface ChannelDraft {
   trailer: string;
 }
 
-type FieldName = "name" | "handle" | "description";
-
-/** Which field a refusal of the server belongs under (a link's row is not said: those are a toast). */
-const FIELD_OF_REASON: Record<string, FieldName> = {
-  CHANNEL_NAME_INVALID: "name",
-  HANDLE_INVALID: "handle",
-  HANDLE_RESERVED: "handle",
-  HANDLE_TAKEN: "handle",
-  CHANNEL_DESCRIPTION_TOO_LONG: "description",
-};
-
 const ART_FRAMES: Record<"icon" | "banner", ProfileFrame> = {
   icon: { aspect: 1, width: 640 },
   banner: { aspect: 4, width: 2048 },
 };
 
-const askChannel = (handle: string) => channelClient().checkChannelHandle({ handle });
+/** Whether a channel may take the handle (channels have a namespace of their own): the reason it may not. */
+const channelHandle: HandleCheck = async (handle, signal) => {
+  const result = await channelClient().checkChannelHandle({ handle }, { signal });
+  return result.available ? undefined : result.reason || "HANDLE_INVALID";
+};
 
 const draftOf = (channel: video.Channel | undefined): ChannelDraft => ({
   name: channel?.summary?.name ?? "",
@@ -124,15 +118,9 @@ const draftOf = (channel: video.Channel | undefined): ChannelDraft => ({
   trailer: channel?.trailerVideoId || NO_TRAILER,
 });
 
-/** The links as they are sent: trimmed, the rows left empty dropped. */
-const linksOf = (draft: ChannelDraft) =>
-  draft.links
-    .map(({ title, url }) => ({ title: title.trim(), url: url.trim() }))
-    .filter(({ title, url }) => title || url);
-
 /** What a save sends of an existing channel: only what was changed. */
 function changesOf(before: ChannelDraft, after: ChannelDraft) {
-  const links = linksOf(after);
+  const links = linksOf(after.links);
   return {
     ...(after.name.trim() !== before.name ? { name: after.name.trim() } : {}),
     ...(after.handle !== before.handle ? { handle: after.handle } : {}),
@@ -141,7 +129,9 @@ function changesOf(before: ChannelDraft, after: ChannelDraft) {
       : {}),
     ...(after.icon.assetId !== undefined ? { iconAssetId: after.icon.assetId } : {}),
     ...(after.banner.assetId !== undefined ? { bannerAssetId: after.banner.assetId } : {}),
-    ...(JSON.stringify(links) !== JSON.stringify(linksOf(before)) ? { links: { links } } : {}),
+    ...(JSON.stringify(links) !== JSON.stringify(linksOf(before.links))
+      ? { links: { links } }
+      : {}),
     ...(after.trailer !== before.trailer
       ? { trailerVideoId: after.trailer === NO_TRAILER ? "" : after.trailer }
       : {}),
@@ -155,55 +145,68 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
   const { select } = useStudioChannel();
   const summary = channel?.summary;
   const [before] = useState(() => draftOf(channel));
-  const [draft, setDraft] = useState(before);
-  const [refused, setRefused] = useState<Partial<Record<FieldName, string>>>({});
-  const [typingLink, setTypingLink] = useState<number>();
-  const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
-  const free = useHandleCheck(draft.handle, before.handle, askChannel);
+  const handle = useHandleValidators(before.handle, channelHandle);
 
-  const update = (patch: Partial<ChannelDraft>) => {
-    setDraft((current) => ({ ...current, ...patch }));
-    setRefused({});
-  };
-  const updateLink = (index: number, patch: Partial<ChannelDraft["links"][number]>) =>
-    update({
-      links: draft.links.map((link, at) => (at === index ? { ...link, ...patch } : link)),
-    });
-
-  const artWords = (slot: "icon" | "banner") => ({
-    label: t(`studio.channel.${slot}`),
-    choose: t("studio.channel.chooseImage"),
-    change: t("studio.channel.changeImage"),
-    remove: t("studio.channel.removeImage"),
+  const save = useMutation({
+    mutationFn: (draft: ChannelDraft) =>
+      asAccount(async ({ api }) => {
+        const service = api.service(video.ChannelService);
+        if (summary)
+          return service.updateChannel({ channelId: summary.id, ...changesOf(before, draft) });
+        return service.createChannel({
+          name: draft.name.trim(),
+          handle: draft.handle,
+          description: draft.description.trim(),
+          iconAssetId: draft.icon.assetId ?? "",
+          bannerAssetId: draft.banner.assetId ?? "",
+          links: linksOf(draft.links),
+        });
+      }),
+    onSuccess: (answer) => {
+      if (!answer) return;
+      const created = summary ? undefined : answer.channel;
+      const id = created?.summary?.id;
+      // The screen this one was opened from (a video or short to post) has its channel at once.
+      if (created && id) {
+        select(id);
+        queryClient.setQueryData<video.ListMyChannelsResponse>(videoKeys.myChannels, (cached) =>
+          cached && !cached.channels.some((entry) => entry.summary?.id === id)
+            ? { ...cached, channels: [...cached.channels, created] }
+            : cached,
+        );
+      }
+      toast.success(t(summary ? "studio.channel.saved" : "studio.channel.created"));
+      void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
+      setDone(true);
+    },
   });
-
-  const changes = changesOf(before, draft);
-  const dirty = Object.keys(changes).length > 0;
-  const uploading = Boolean(draft.icon.uploading || draft.banner.uploading);
-  const problems: Record<FieldName, string | undefined> = {
-    name: v.is(channelNameRule, draft.name) ? refused.name : "CHANNEL_NAME_INVALID",
-    handle: !v.is(handleRule, draft.handle)
-      ? "HANDLE_INVALID"
-      : free.status === "unavailable"
-        ? free.reason || "HANDLE_INVALID"
-        : refused.handle,
-    description: v.is(channelDescriptionRule, draft.description)
-      ? refused.description
-      : "CHANNEL_DESCRIPTION_TOO_LONG",
-  };
-  // What was not touched yet is not called wrong.
-  const problem = (field: FieldName) => {
-    const reason = problems[field];
-    return reason && draft[field] !== before[field]
-      ? reasonText(reason, { namespace: "video" })
-      : undefined;
-  };
-  const linksOk = linksOf(draft).every(
-    ({ title, url }) => v.is(linkTitleRule, title) && v.is(linkUrlRule, url),
-  );
-  const ready =
-    dirty && !uploading && free.status !== "checking" && !Object.values(problems).some(Boolean);
+  const form = useAppForm({
+    defaultValues: before,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, CHANNEL_FIELD_OF_REASON, "video");
+      }
+    },
+  });
+  const [dirty, uploading] = useStore(form.store, ({ values }) => [
+    Object.keys(changesOf(before, values)).length > 0,
+    Boolean(values.icon.uploading || values.banner.uploading),
+  ]);
+  const art = (slot: "icon" | "banner") => ({
+    slot,
+    testID: `channel-${slot}`,
+    frame: ART_FRAMES[slot],
+    words: {
+      label: t(`studio.channel.${slot}`),
+      choose: t("studio.channel.chooseImage"),
+      change: t("studio.channel.changeImage"),
+      remove: t("studio.channel.removeImage"),
+    },
+    namespace: "video",
+  });
 
   useLeaveGuard(
     (dirty || uploading) && !done,
@@ -223,54 +226,6 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
     else router.replace("/studio");
   }, [done]);
 
-  const save = async () => {
-    // The row that is wrong says so, even the one still being typed in.
-    if (!linksOk) return setTypingLink(undefined);
-    setSaving(true);
-    try {
-      if (summary) {
-        const answer = await asAccount(({ api }) =>
-          api.service(video.ChannelService).updateChannel({ channelId: summary.id, ...changes }),
-        );
-        if (!answer) return;
-        toast.success(t("studio.channel.saved"));
-      } else {
-        const answer = await asAccount(({ api }) =>
-          api.service(video.ChannelService).createChannel({
-            name: draft.name.trim(),
-            handle: draft.handle,
-            description: draft.description.trim(),
-            iconAssetId: draft.icon.assetId ?? "",
-            bannerAssetId: draft.banner.assetId ?? "",
-            links: linksOf(draft),
-          }),
-        );
-        if (!answer) return;
-        const created = answer.channel;
-        const id = created?.summary?.id;
-        // The screen this one was opened from (a video or short to post) has its channel at once.
-        if (created && id) {
-          select(id);
-          queryClient.setQueryData<video.ListMyChannelsResponse>(videoKeys.myChannels, (cached) =>
-            cached && !cached.channels.some((entry) => entry.summary?.id === id)
-              ? { ...cached, channels: [...cached.channels, created] }
-              : cached,
-          );
-        }
-        toast.success(t("studio.channel.created"));
-      }
-      void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
-      setDone(true);
-    } catch (error) {
-      const reason = errorReason(error) ?? "";
-      const field = FIELD_OF_REASON[reason];
-      if (field) setRefused({ [field]: reason });
-      else alertError(error);
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
     <Page testID="channel-form">
       {!channel && (
@@ -278,147 +233,172 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
       )}
       <Section title={t("studio.channel.basics")}>
         <View className="gap-4 p-4">
-          <TextField
-            testID="channel-name"
-            label={t("studio.channel.name")}
-            placeholder={t("studio.channel.namePlaceholder")}
-            maxLength={CHANNEL_NAME_MAX}
-            value={draft.name}
-            error={problem("name")}
-            onChangeText={(name) => update({ name })}
-          />
-          <TextField
-            testID="channel-handle"
-            label={t("studio.channel.handleLabel")}
-            hint={t(
-              free.status === "available"
-                ? "studio.channel.handle.available"
-                : "studio.channel.handle.hint",
+          <form.AppField name="name" validators={{ onChange: channelNameRule }}>
+            {(field) => (
+              <field.TextField
+                live
+                namespace="video"
+                testID="channel-name"
+                label={t("studio.channel.name")}
+                placeholder={t("studio.channel.namePlaceholder")}
+                maxLength={CHANNEL_NAME_MAX}
+              />
             )}
-            otherHints={[t("studio.channel.handle.available"), t("studio.channel.handle.hint")]}
-            placeholder="yuru_games"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-            maxLength={24}
-            value={draft.handle}
-            error={problem("handle")}
-            onChangeText={(handle) => update({ handle: handleInput(handle) })}
-          />
-          <TextField
-            testID="channel-description"
-            label={t("studio.channel.description")}
-            placeholder={t("studio.channel.descriptionPlaceholder")}
-            multiline
-            value={draft.description}
-            error={problem("description")}
-            onChangeText={(description) => update({ description })}
-          />
+          </form.AppField>
+          <form.AppField name="handle" validators={handle.validators}>
+            {() => (
+              <HandleField
+                namespace="video"
+                testID="channel-handle"
+                label={t("studio.channel.handleLabel")}
+                hint={t("studio.channel.handle.hint")}
+                availableHint={t("studio.channel.handle.available")}
+                available={handle.available}
+                placeholder="yuru_games"
+                autoComplete="off"
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="description" validators={{ onChange: channelDescriptionRule }}>
+            {(field) => (
+              <field.TextField
+                live
+                namespace="video"
+                testID="channel-description"
+                label={t("studio.channel.description")}
+                placeholder={t("studio.channel.descriptionPlaceholder")}
+                multiline
+              />
+            )}
+          </form.AppField>
         </View>
       </Section>
       <Section title={t("studio.channel.art")} lead={t("studio.channel.artLead")}>
         <View className="gap-4 p-4">
-          <ArtField
-            slot="icon"
-            testID="channel-icon"
-            frame={ART_FRAMES.icon}
-            words={artWords("icon")}
-            namespace="video"
-            purpose={media.AssetPurpose.CHANNEL_ICON}
-            draft={draft.icon}
-            onChange={(icon) => update({ icon })}
-          />
-          <ArtField
-            slot="banner"
-            testID="channel-banner"
-            frame={ART_FRAMES.banner}
-            words={artWords("banner")}
-            namespace="video"
-            purpose={media.AssetPurpose.CHANNEL_BANNER}
-            draft={draft.banner}
-            onChange={(banner) => update({ banner })}
-          />
+          <form.AppField name="icon">
+            {(field) => (
+              <field.Control>
+                {(icon: ArtDraft, change) => (
+                  <ArtField
+                    {...art("icon")}
+                    purpose={media.AssetPurpose.CHANNEL_ICON}
+                    draft={icon}
+                    onChange={change}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+          <form.AppField name="banner">
+            {(field) => (
+              <field.Control>
+                {(banner: ArtDraft, change) => (
+                  <ArtField
+                    {...art("banner")}
+                    purpose={media.AssetPurpose.CHANNEL_BANNER}
+                    draft={banner}
+                    onChange={change}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
         </View>
       </Section>
       <Section title={t("studio.channel.links")} lead={t("studio.channel.linksLead")}>
-        <View className="gap-4 p-4">
-          {draft.links.map((link, index) => {
-            // Not while it is being typed in: a half-written address is not called wrong.
-            const wrong =
-              typingLink !== index &&
-              (link.title.trim() || link.url.trim()) &&
-              !(v.is(linkTitleRule, link.title) && v.is(linkUrlRule, link.url));
-            const focus = {
-              onFocus: () => setTypingLink(index),
-              onBlur: () => setTypingLink((current) => (current === index ? undefined : current)),
-            };
-            return (
-              <View key={index} className="flex-row items-start gap-2">
-                <View className="min-w-0 flex-1 gap-3">
-                  <TextField
-                    testID={`channel-link-title-${index}`}
-                    label={t("studio.channel.linkTitle")}
-                    maxLength={LINK_TITLE_MAX}
-                    {...focus}
-                    value={link.title}
-                    onChangeText={(title) => updateLink(index, { title })}
-                  />
-                  <TextField
-                    testID={`channel-link-url-${index}`}
-                    label={t("studio.channel.linkUrl")}
-                    placeholder="https://"
-                    keyboardType="url"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    {...focus}
-                    value={link.url}
-                    error={
-                      wrong
-                        ? reasonText("CHANNEL_LINKS_INVALID", { namespace: "video" })
-                        : undefined
-                    }
-                    onChangeText={(url) => updateLink(index, { url })}
+        <form.AppField name="links" mode="array">
+          {(links) => (
+            <View className="gap-4 p-4">
+              {links.state.value.map((_, index) => (
+                <View key={index} className="flex-row items-start gap-2">
+                  <View className="min-w-0 flex-1 gap-3">
+                    <form.AppField
+                      name={`links[${index}].title`}
+                      validators={{
+                        onChangeListenTo: [`links[${index}].url`],
+                        onChange: ({ fieldApi }) =>
+                          linkPartProblem("title", fieldApi.form.getFieldValue(`links[${index}]`)),
+                      }}
+                    >
+                      {(field) => (
+                        <field.TextField
+                          namespace="video"
+                          testID={`channel-link-title-${index}`}
+                          label={t("studio.channel.linkTitle")}
+                          maxLength={LINK_TITLE_MAX}
+                        />
+                      )}
+                    </form.AppField>
+                    <form.AppField
+                      name={`links[${index}].url`}
+                      validators={{
+                        onChangeListenTo: [`links[${index}].title`],
+                        onChange: ({ fieldApi }) =>
+                          linkPartProblem("url", fieldApi.form.getFieldValue(`links[${index}]`)),
+                      }}
+                    >
+                      {(field) => (
+                        <field.TextField
+                          namespace="video"
+                          testID={`channel-link-url-${index}`}
+                          label={t("studio.channel.linkUrl")}
+                          placeholder="https://"
+                          keyboardType="url"
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                        />
+                      )}
+                    </form.AppField>
+                  </View>
+                  <IconButton
+                    testID={`channel-link-remove-${index}`}
+                    label={t("studio.channel.removeLink")}
+                    icon={<X size={20} color={colors["ink-soft"]} />}
+                    onPress={() => links.removeValue(index)}
                   />
                 </View>
-                <IconButton
-                  testID={`channel-link-remove-${index}`}
-                  label={t("studio.channel.removeLink")}
-                  icon={<X size={20} color={colors["ink-soft"]} />}
-                  onPress={() => update({ links: draft.links.filter((_, at) => at !== index) })}
-                />
-              </View>
-            );
-          })}
-          {draft.links.length < CHANNEL_LINKS_MAX && (
-            <Button
-              testID="channel-link-add"
-              variant="secondary"
-              icon={<Plus size={16} color={colors.ink} />}
-              onPress={() => update({ links: [...draft.links, { title: "", url: "" }] })}
-            >
-              {t("studio.channel.addLink")}
-            </Button>
+              ))}
+              {links.state.value.length < CHANNEL_LINKS_MAX && (
+                <Button
+                  testID="channel-link-add"
+                  variant="secondary"
+                  icon={<Plus size={16} color={colors.ink} />}
+                  onPress={() => links.pushValue({ title: "", url: "" })}
+                >
+                  {t("studio.channel.addLink")}
+                </Button>
+              )}
+            </View>
           )}
-        </View>
+        </form.AppField>
       </Section>
       {channel && summary && (
-        <Featured
-          channel={channel}
-          channelId={summary.id}
-          trailer={draft.trailer}
-          onChange={(trailer) => update({ trailer })}
-        />
+        <form.AppField name="trailer">
+          {(field) => (
+            <field.Control>
+              {(trailer: string, change) => (
+                <Featured
+                  channel={channel}
+                  channelId={summary.id}
+                  trailer={trailer}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
       )}
-      <Button
-        testID="channel-save"
-        block
-        size="lg"
-        loading={saving}
-        disabled={!ready}
-        onPress={() => void save()}
-      >
-        {t(channel ? "actions.save" : "studio.channel.create")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton
+          testID="channel-save"
+          block
+          size="lg"
+          // A picture still on its way up would be left out of what is saved.
+          disabled={Boolean(channel && !dirty) || uploading}
+        >
+          {t(channel ? "actions.save" : "studio.channel.create")}
+        </form.SubmitButton>
+      </form.AppForm>
       {summary && <DeleteChannel summary={summary} onDeleted={() => setDone(true)} />}
     </Page>
   );

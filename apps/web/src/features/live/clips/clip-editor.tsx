@@ -12,7 +12,7 @@ import {
   moveClipRange,
   storeClip,
 } from "@tokuly/core/live";
-import { clipTitleRule } from "@tokuly/core/live/rules";
+import { CLIP_FIELD_OF_REASON, clipTitleRule } from "@tokuly/core/live/rules";
 import { Play, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -109,7 +109,7 @@ function ClipForm({
       try {
         await onSubmit(value);
       } catch (error) {
-        showRefusal(formApi, error, { CLIP_TITLE_INVALID: "title" }, "live");
+        showRefusal(formApi, error, CLIP_FIELD_OF_REASON, "live");
       }
     },
   });

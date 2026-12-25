@@ -4,18 +4,18 @@ import { useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, media, video } from "@tokuly/api";
 import type { HandleCheck } from "@tokuly/core/profile/rules";
 import {
+  CHANNEL_FIELD_OF_REASON,
   CHANNEL_LINKS_MAX,
   CHANNEL_NAME_MAX,
   channelDescriptionRule,
   channelNameRule,
   LINK_TITLE_MAX,
-  linkTitleRule,
-  linkUrlRule,
+  linkPartProblem,
+  linksOf,
 } from "@tokuly/core/video/rules";
 import { ImagePlus, Plus, Star, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import type * as v from "valibot";
 import { OwnPicture } from "#/components/being-checked";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
@@ -23,7 +23,7 @@ import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow, TextField } from "#/components/ui/field";
-import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
+import { refuseFields, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -100,34 +100,11 @@ export function EditChannelScreen({ channelId }: { channelId: string }) {
   );
 }
 
-/** Which field a refusal of the server belongs under (a link's row is not said: those show as a toast). */
-const FIELD_OF_REASON = {
-  CHANNEL_NAME_INVALID: "name",
-  HANDLE_INVALID: "handle",
-  HANDLE_RESERVED: "handle",
-  HANDLE_TAKEN: "handle",
-  CHANNEL_DESCRIPTION_TOO_LONG: "description",
-} as const;
-
 /** Whether a channel handle is free (channels have a namespace of their own): the reason it is not. */
 const channelHandle: HandleCheck = async (handle, signal) => {
   const result = await channelClient().checkChannelHandle({ handle }, { signal });
   return result.available ? undefined : result.reason || "HANDLE_INVALID";
 };
-
-/** A link row's rule, unless the whole row is left empty (it is then dropped, not sent). */
-const linkPart =
-  (rule: v.GenericSchema, other: "title" | "url", index: number) =>
-  ({
-    value,
-    fieldApi,
-  }: {
-    value: string;
-    fieldApi: { form: { getFieldValue(name: `links[${number}].${"title" | "url"}`): string } };
-  }) =>
-    !value.trim() && !fieldApi.form.getFieldValue(`links[${index}].${other}`).trim()
-      ? undefined
-      : reasonOf(rule, value);
 
 function ChannelForm({
   channel,
@@ -166,9 +143,7 @@ function ChannelForm({
       trailer: channel?.trailerVideoId || NO_TRAILER,
     },
     onSubmit: async ({ value, formApi }) => {
-      const links = value.links
-        .map((link) => ({ title: link.title.trim(), url: link.url.trim() }))
-        .filter((link) => link.title || link.url);
+      const links = linksOf(value.links);
       try {
         if (channel && summary) {
           await channelClient().updateChannel({
@@ -208,7 +183,7 @@ function ChannelForm({
         void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
         void guard.leave(() => navigate(afterChannelCreation(continuation ?? {})));
       } catch (error) {
-        const text = refuseFields(formApi, error, FIELD_OF_REASON, "video");
+        const text = refuseFields(formApi, error, CHANNEL_FIELD_OF_REASON, "video");
         if (text) toast.error(text);
       }
     },
@@ -317,7 +292,11 @@ function ChannelForm({
                           name={`links[${index}].title`}
                           validators={{
                             onChangeListenTo: [`links[${index}].url`],
-                            onChange: linkPart(linkTitleRule, "url", index),
+                            onChange: ({ fieldApi }) =>
+                              linkPartProblem(
+                                "title",
+                                fieldApi.form.getFieldValue(`links[${index}]`),
+                              ),
                           }}
                         >
                           {(field) => (
@@ -333,7 +312,11 @@ function ChannelForm({
                           name={`links[${index}].url`}
                           validators={{
                             onChangeListenTo: [`links[${index}].title`],
-                            onChange: linkPart(linkUrlRule, "title", index),
+                            onChange: ({ fieldApi }) =>
+                              linkPartProblem(
+                                "url",
+                                fieldApi.form.getFieldValue(`links[${index}]`),
+                              ),
                           }}
                         >
                           {(field) => (

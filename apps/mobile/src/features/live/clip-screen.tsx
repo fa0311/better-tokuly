@@ -2,6 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { common, live } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { CLIP_TITLE_LENGTH, liveKeys, storeClip } from "@tokuly/core/live";
+
+import { CLIP_FIELD_OF_REASON, clipTitleRule } from "@tokuly/core/live/rules";
 import { router, Stack } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Film, Radio, TriangleAlert } from "lucide-react-native";
@@ -11,9 +13,9 @@ import { ActivityIndicator, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { ConfirmDialog, confirm } from "#/components/confirm";
+import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { VideoStage } from "#/components/video-stage";
 import { CommentThread } from "#/features/comments";
@@ -25,7 +27,7 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement/content-actions";
-import { type Account, currentAccount } from "#/features/session/account";
+import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
@@ -98,7 +100,6 @@ function ClipPlayer({ clip }: { clip: live.Clip }) {
 
 function ClipView({ clip }: { clip: live.Clip }) {
   const { t, i18n } = useTranslation("live");
-  const { t: tc } = useTranslation("common");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const me = useMe();
@@ -106,33 +107,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
   const subject: Subject = { type: common.SubjectType.CLIP, id: clip.id };
   const ready = clip.status === ClipStatus.READY;
   const [renaming, setRenaming] = useState(false);
-  const [title, setTitle] = useState(clip.title);
-  const [busy, setBusy] = useState(false);
 
-  /** A write as the account that pressed; `undefined` when another account is in use by then. */
-  const write = async <T,>(
-    send: () => Promise<T>,
-    owner: Account | null = currentAccount(),
-  ): Promise<T | undefined> => {
-    setBusy(true);
-    try {
-      return await asAccount(send, owner);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "live" }));
-      return undefined;
-    } finally {
-      setBusy(false);
-    }
-  };
-  const rename = async () => {
-    const answer = await write(() =>
-      clipClient().updateClip({ clipId: clip.id, title: title.trim() }),
-    );
-    if (!answer?.clip) return;
-    storeClip(queryClient, answer.clip);
-    setRenaming(false);
-    toast.success(t("clip.renamed"));
-  };
   const remove = async () => {
     const owner = currentAccount();
     const yes = await confirm({
@@ -142,11 +117,15 @@ function ClipView({ clip }: { clip: live.Clip }) {
       danger: true,
     });
     if (!yes) return;
-    const done = await write(() => clipClient().deleteClip({ clipId: clip.id }), owner);
-    if (!done) return;
-    void queryClient.invalidateQueries({ queryKey: liveKeys.clips });
-    toast.success(t("clip.deleted"));
-    router.back();
+    try {
+      const done = await asAccount(() => clipClient().deleteClip({ clipId: clip.id }), owner);
+      if (!done) return;
+      void queryClient.invalidateQueries({ queryKey: liveKeys.clips });
+      toast.success(t("clip.deleted"));
+      router.back();
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: "live" }));
+    }
   };
   const actions: SheetAction[] = [
     ...(mine
@@ -154,10 +133,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
           {
             key: "rename",
             label: t("clip.rename"),
-            onPress: () => {
-              setTitle(clip.title);
-              setRenaming(true);
-            },
+            onPress: () => setRenaming(true),
           },
         ]
       : []),
@@ -249,25 +225,54 @@ function ClipView({ clip }: { clip: live.Clip }) {
       {clip.channel && <ClipStrip of="channel" id={clip.channel.id} />}
       {ready && <CommentThread subject={subject} />}
 
-      <ConfirmDialog
-        testID="clip-rename"
-        open={renaming}
-        onOpenChange={setRenaming}
-        title={t("clip.rename")}
-        confirmLabel={tc("actions.save")}
-        loading={busy}
-        confirmDisabled={!title.trim()}
-        onConfirm={() => void rename()}
-      >
-        <TextField
-          testID="clip-rename-input"
-          label={t("clip.titleLabel")}
-          value={title}
-          maxLength={CLIP_TITLE_LENGTH}
-          onChangeText={setTitle}
-          autoFocus
-        />
-      </ConfirmDialog>
+      {renaming && <RenameDialog clip={clip} onClose={() => setRenaming(false)} />}
     </View>
+  );
+}
+
+function RenameDialog({ clip, onClose }: { clip: live.Clip; onClose(): void }) {
+  const { t } = useTranslation(["live", "common"]);
+  const queryClient = useQueryClient();
+  const form = useAppForm({
+    defaultValues: { title: clip.title },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const answer = await asAccount(() =>
+          clipClient().updateClip({ clipId: clip.id, title: value.title.trim() }),
+        );
+        if (!answer?.clip) return;
+        storeClip(queryClient, answer.clip);
+        onClose();
+        toast.success(t("clip.renamed"));
+      } catch (error) {
+        showRefusal(formApi, error, CLIP_FIELD_OF_REASON, "live");
+      }
+    },
+  });
+  const { submitting, blocked } = useSubmitting(form);
+  return (
+    <ConfirmDialog
+      testID="clip-rename"
+      open
+      onOpenChange={onClose}
+      title={t("clip.rename")}
+      confirmLabel={t("common:actions.save")}
+      loading={submitting}
+      confirmDisabled={blocked}
+      onConfirm={() => void submitForm(form)}
+    >
+      <form.AppField name="title" validators={{ onChange: clipTitleRule }}>
+        {(field) => (
+          <field.TextField
+            namespace="live"
+            testID="clip-rename-input"
+            label={t("clip.titleLabel")}
+            maxLength={CLIP_TITLE_LENGTH}
+            autoFocus
+            sends
+          />
+        )}
+      </form.AppField>
+    </ConfirmDialog>
   );
 }

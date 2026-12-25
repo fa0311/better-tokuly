@@ -55,6 +55,8 @@ function server({ channels = [mine()], maxChannels = 5, taken = "" } = {}) {
     createChannel: async (request: Record<string, unknown>) => {
       calls.push(["create", request]);
       if (request.name === "refused") throw new ConnectError("no", Code.Unavailable);
+      if (request.name === "gone")
+        throw new ConnectError("no", Code.AlreadyExists, { "x-tokuly-error": "HANDLE_TAKEN" });
       return { channel: mine() };
     },
     updateChannel: record("update"),
@@ -122,6 +124,24 @@ it("keeps the form when creating fails", async () => {
   expect(router.back).not.toHaveBeenCalled();
 });
 
+it("says a handle taken meanwhile under its field, with what was typed still there", async () => {
+  const calls = server({ channels: [] });
+  await show(<NewChannelScreen />);
+  await type("channel-name", "gone");
+  await type("channel-handle", "cozy_club");
+  await ready();
+  await press("channel-save");
+  expect(await screen.findByText("このハンドルはもう使われているよ")).toBeTruthy();
+  expect(screen.getByTestId("channel-handle").props.value).toBe("cozy_club");
+  expect(router.back).not.toHaveBeenCalled();
+  await type("channel-name", "Cozy");
+  await type("channel-handle", "cozy_two");
+  await ready();
+  await press("channel-save");
+  await waitFor(() => expect(router.back).toHaveBeenCalled());
+  expect(calls).toHaveLength(2);
+});
+
 it("says when there is no room for another", async () => {
   server({ maxChannels: 1 });
   await show(<NewChannelScreen />);
@@ -134,8 +154,12 @@ it("sends only what was changed, and no half-filled link", async () => {
   await press("channel-link-add");
   await type("channel-link-url-1", "example.org");
   await press("channel-save");
-  expect(screen.getByText(/http\(s\)/)).toBeTruthy();
+  // The name is missing and the address has no scheme.
+  expect(screen.getAllByText(/http\(s\)/)).toHaveLength(2);
   expect(calls).toEqual([]);
+  await type("channel-link-title-1", "Site");
+  await type("channel-link-url-1", "https://example.org");
+  expect(screen.queryByText(/http\(s\)/)).toBeNull();
   await press("channel-link-remove-1");
   await type("channel-description", "new words");
   await ready();

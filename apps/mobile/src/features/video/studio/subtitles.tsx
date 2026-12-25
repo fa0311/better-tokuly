@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
 import {
@@ -7,17 +8,24 @@ import {
   subtitleLanguageName,
   videoKeys,
 } from "@tokuly/core/video";
+import {
+  SUBTITLE_FIELD_OF_REASON,
+  SUBTITLE_LABEL_MAX,
+  subtitleFileRule,
+  subtitleLabelRule,
+} from "@tokuly/core/video/rules";
 import { FileUp, Pencil, Plus, Star, Trash2, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, LoadFailed, Section, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { FormScrollView } from "#/components/reveal";
 import { toast } from "#/components/toast";
 import { pickFile } from "#/features/media/files";
 import { asAccount } from "#/features/session/as-account";
@@ -212,11 +220,6 @@ function SubtitleForm({
   const insets = useScreenInsets();
   const firstFree =
     SUBTITLE_LANGUAGES.find((language) => !usedLanguages.has(language.tag))?.tag ?? "ja";
-  const [language, setLanguage] = useState(track?.language ?? firstFree);
-  const [label, setLabel] = useState(track?.label ?? "");
-  const [isDefault, setIsDefault] = useState(track?.isDefault ?? usedLanguages.size === 0);
-  const [content, setContent] = useState<string | null>(track ? null : "");
-  const [saving, setSaving] = useState(false);
   // An existing track's text is fetched once, to be edited in place.
   const stored = useQuery({
     queryKey: ["video", "captions", "source", track?.url ?? ""],
@@ -228,8 +231,41 @@ function SubtitleForm({
     enabled: Boolean(track),
     staleTime: Number.POSITIVE_INFINITY,
   });
-  const text = content ?? stored.data ?? "";
-  const textChanged = content !== null && content !== (stored.data ?? "");
+  const saved = stored.data ?? "";
+  const form = useAppForm({
+    defaultValues: {
+      language: track?.language ?? firstFree,
+      label: track?.label ?? "",
+      isDefault: track?.isDefault ?? usedLanguages.size === 0,
+      content: saved,
+    },
+    onSubmit: async ({ value, formApi }) => {
+      const { language, isDefault, content } = value;
+      const fields = {
+        language,
+        label: value.label.trim() || subtitleLanguageName(language),
+        isDefault,
+      };
+      const source = { case: "content", value: content } as const;
+      try {
+        const done = await asAccount<unknown>(() =>
+          track
+            ? videoClient().updateSubtitle({
+                subtitleId: track.id,
+                ...fields,
+                source: content === saved ? { case: undefined } : source,
+              })
+            : videoClient().addSubtitle({ videoId, ...fields, source }),
+        );
+        if (!done) return;
+        toast.success(track ? t("studio.subtitles.saved") : t("studio.subtitles.added"));
+        onDone();
+      } catch (error) {
+        showRefusal(formApi, error, SUBTITLE_FIELD_OF_REASON, "video");
+      }
+    },
+  });
+  const { language, content } = useStore(form.store, (state) => state.values);
 
   const choose = async () => {
     try {
@@ -241,41 +277,9 @@ function SubtitleForm({
         toast.error(t("errors:SUBTITLE_TOO_LARGE"));
         return;
       }
-      setContent(await (await fetch(file.uri)).text());
+      form.setFieldValue("content", await (await fetch(file.uri)).text());
     } catch (error) {
       say(error);
-    }
-  };
-
-  const save = async () => {
-    if (!text.trim() || saving) return;
-    const name = label.trim() || subtitleLanguageName(language);
-    setSaving(true);
-    try {
-      const done = await asAccount<unknown>(() =>
-        track
-          ? videoClient().updateSubtitle({
-              subtitleId: track.id,
-              language,
-              label: name,
-              isDefault,
-              source: textChanged ? { case: "content", value: text } : { case: undefined },
-            })
-          : videoClient().addSubtitle({
-              videoId,
-              language,
-              label: name,
-              isDefault,
-              source: { case: "content", value: text },
-            }),
-      );
-      if (!done) return;
-      toast.success(track ? t("studio.subtitles.saved") : t("studio.subtitles.added"));
-      onDone();
-    } catch (error) {
-      say(error);
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -304,29 +308,28 @@ function SubtitleForm({
             <X size={22} color={colors.ink} />
           </Pressable>
         </View>
-        <ScrollView
-          testID="subtitle-form"
-          keyboardShouldPersistTaps="handled"
-          contentContainerClassName="gap-4 px-4 pt-2 pb-6"
-        >
+        <FormScrollView testID="subtitle-form" contentContainerClassName="gap-4 px-4 pt-2 pb-6">
           <Section>
             <SelectField
               testID="subtitle-language"
               label={t("studio.subtitles.language")}
               value={language}
-              onChange={setLanguage}
+              onChange={(tag) => form.setFieldValue("language", tag)}
               options={options}
             />
           </Section>
-          <TextField
-            testID="subtitle-label"
-            label={t("studio.subtitles.label")}
-            value={label}
-            maxLength={40}
-            placeholder={subtitleLanguageName(language)}
-            hint={t("studio.subtitles.labelHint")}
-            onChangeText={setLabel}
-          />
+          <form.AppField name="label" validators={{ onChange: subtitleLabelRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="video"
+                testID="subtitle-label"
+                label={t("studio.subtitles.label")}
+                maxLength={SUBTITLE_LABEL_MAX}
+                placeholder={subtitleLanguageName(language)}
+                hint={t("studio.subtitles.labelHint")}
+              />
+            )}
+          </form.AppField>
           <View className="flex-row flex-wrap items-center gap-2">
             <Button
               testID="subtitle-file"
@@ -342,29 +345,40 @@ function SubtitleForm({
           {track && stored.isPending ? (
             <Spinner />
           ) : (
-            <TextField
-              testID="subtitle-content"
-              label={t("studio.subtitles.content")}
-              value={text}
-              multiline
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              placeholder={SUBTITLE_SAMPLE + t("studio.subtitles.sampleLine")}
-              hint={t("studio.subtitles.contentHint")}
-              onChangeText={setContent}
-            />
+            <form.AppField name="content" validators={{ onChange: subtitleFileRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="video"
+                  testID="subtitle-content"
+                  label={t("studio.subtitles.content")}
+                  multiline
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  spellCheck={false}
+                  placeholder={SUBTITLE_SAMPLE + t("studio.subtitles.sampleLine")}
+                  hint={t("studio.subtitles.contentHint")}
+                />
+              )}
+            </form.AppField>
           )}
           <Section>
-            <SwitchRow
-              testID="subtitle-default"
-              label={t("studio.subtitles.defaultSwitch")}
-              hint={t("studio.subtitles.defaultHint")}
-              value={isDefault}
-              onChange={setIsDefault}
-            />
+            <form.AppField name="isDefault">
+              {(field) => (
+                <field.Control>
+                  {(value: boolean, change) => (
+                    <SwitchRow
+                      testID="subtitle-default"
+                      label={t("studio.subtitles.defaultSwitch")}
+                      hint={t("studio.subtitles.defaultHint")}
+                      value={value}
+                      onChange={change}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
           </Section>
-        </ScrollView>
+        </FormScrollView>
         <View
           className="flex-row justify-end gap-2 border-t border-line px-4 pt-3"
           style={{ paddingBottom: Math.max(insets.bottom, 12) }}
@@ -372,15 +386,15 @@ function SubtitleForm({
           <Button variant="ghost" onPress={onCancel}>
             {t("actions.cancel")}
           </Button>
-          <Button
-            testID="subtitle-save"
-            disabled={!text.trim()}
-            loading={saving}
-            onPress={() => void save()}
-            labels={[t("actions.save"), t("studio.subtitles.add")]}
-          >
-            {track ? t("actions.save") : t("studio.subtitles.add")}
-          </Button>
+          <form.AppForm>
+            <form.SubmitButton
+              testID="subtitle-save"
+              disabled={!content.trim()}
+              labels={[t("actions.save"), t("studio.subtitles.add")]}
+            >
+              {track ? t("actions.save") : t("studio.subtitles.add")}
+            </form.SubmitButton>
+          </form.AppForm>
         </View>
       </KeyboardAvoidingView>
     </FullScreenModal>

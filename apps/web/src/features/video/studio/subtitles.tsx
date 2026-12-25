@@ -6,7 +6,12 @@ import {
   SUBTITLE_SAMPLE as SAMPLE,
   SUBTITLE_FILE_MAX_BYTES,
 } from "@tokuly/core/video";
-import { SUBTITLE_LABEL_MAX, subtitleFileRule, subtitleLabelRule } from "@tokuly/core/video/rules";
+import {
+  SUBTITLE_FIELD_OF_REASON,
+  SUBTITLE_LABEL_MAX,
+  subtitleFileRule,
+  subtitleLabelRule,
+} from "@tokuly/core/video/rules";
 import { FileUp, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -188,12 +193,6 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
 }
 
 /** Which field a refusal of the server belongs under. */
-const REFUSALS = {
-  SUBTITLE_LABEL_INVALID: "label",
-  SUBTITLE_INVALID: "content",
-  SUBTITLE_TOO_LARGE: "content",
-} as const;
-
 const nameOfLanguage = (tag: string) =>
   LANGUAGES.find((language) => language.tag === tag)?.name ?? tag;
 
@@ -264,7 +263,7 @@ function SubtitleForm({
         toast.success(track ? t("studio.subtitles.saved") : t("studio.subtitles.added"));
         onDone();
       } catch (error) {
-        showRefusal(formApi, error, REFUSALS, "video");
+        showRefusal(formApi, error, SUBTITLE_FIELD_OF_REASON, "video");
       }
     },
   });

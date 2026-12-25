@@ -224,7 +224,7 @@ describe("the chat moderation of a channel", () => {
     expect(screen.getByTestId("moderator-handle")).toBeOnTheScreen();
   });
 
-  it("says when nobody has the handle", async () => {
+  it("says under the field when nobody has the handle", async () => {
     server({
       getProfile: async () => {
         throw new ConnectError("", Code.NotFound, { "x-tokuly-error": "USER_NOT_FOUND" });
@@ -233,8 +233,10 @@ describe("the chat moderation of a channel", () => {
     await show(<ModerationScreen />);
     await fireEvent.changeText(await screen.findByTestId("moderator-handle"), "@nobody");
     await fireEvent.press(screen.getByTestId("moderator-handle-add"));
-    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("そのハンドルのユーザーは見つからないよ")).toBeOnTheScreen();
     expect(screen.getByTestId("moderator-handle").props.value).toBe("@nobody");
+    await fireEvent.changeText(screen.getByTestId("moderator-handle"), "@nobody2");
+    expect(screen.queryByText("そのハンドルのユーザーは見つからないよ")).toBeNull();
   });
 });
 

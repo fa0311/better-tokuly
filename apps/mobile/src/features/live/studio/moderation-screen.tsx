@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { identity, live, toMillis } from "@tokuly/api";
 import {
@@ -11,17 +12,19 @@ import {
   RAID_POLICIES,
   raidPolicyKey,
 } from "@tokuly/core/live";
+import { BANNED_WORD_FIELD_OF_REASON, bannedWordRule } from "@tokuly/core/live/rules";
 import { router } from "expo-router";
 import { Plus, X } from "lucide-react-native";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { refuseField, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { nameOf, UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { LoadFailed, Page, Section, Skeleton, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
@@ -157,58 +160,34 @@ function Waiting({
 
 /** A field with its button beside it: what is typed is added to the list under it. */
 function AddRow({
-  label,
   action,
-  value,
-  onChange,
-  onAdd,
-  adding,
   disabled,
-  placeholder,
-  maxLength,
   testID,
+  form,
+  children,
 }: {
-  label: string;
   action: string;
-  value: string;
-  onChange(value: string): void;
-  onAdd(): void;
-  adding: boolean;
-  disabled?: boolean;
-  placeholder?: string;
-  maxLength?: number;
+  disabled: boolean;
   testID: string;
+  form: Pick<ReturnType<typeof useAppForm>, "AppForm" | "SubmitButton">;
+  children: ReactNode;
 }) {
   const { colors } = useTheme();
-  const ready = value.trim() !== "" && !disabled && !adding;
   return (
-    <View className="flex-row items-end gap-2 border-b border-line p-4">
-      <View className="flex-1">
-        <TextField
-          testID={testID}
-          label={label}
-          placeholder={placeholder}
-          value={value}
-          maxLength={maxLength}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="done"
-          onChangeText={onChange}
-          onSubmitEditing={() => ready && onAdd()}
-        />
-      </View>
+    <FieldRow className="flex-row items-end gap-2 border-b border-line p-4">
+      <View className="flex-1">{children}</View>
       <View className="pb-1">
-        <Button
-          testID={`${testID}-add`}
-          icon={<Plus size={16} color={colors["on-brand"]} />}
-          loading={adding}
-          disabled={!ready}
-          onPress={onAdd}
-        >
-          {action}
-        </Button>
+        <form.AppForm>
+          <form.SubmitButton
+            testID={`${testID}-add`}
+            icon={<Plus size={16} color={colors["on-brand"]} />}
+            disabled={disabled}
+          >
+            {action}
+          </form.SubmitButton>
+        </form.AppForm>
       </View>
-    </View>
+    </FieldRow>
   );
 }
 
@@ -216,7 +195,6 @@ function AddRow({
 function Moderators({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
-  const [handle, setHandle] = useState("");
   const query = useModerators(channelId);
   const refresh = () =>
     void queryClient.invalidateQueries({ queryKey: liveKeys.moderators(channelId) });
@@ -229,17 +207,26 @@ function Moderators({ channelId }: { channelId: string }) {
         channelId,
         wanted,
       ),
-    (response, wanted) => {
-      if (!response) {
-        toast.error(t("moderation.noSuchUser"));
-        return;
-      }
-      // What was typed for the next one meanwhile stays.
-      setHandle((typed) => (typed === wanted ? "" : typed));
+    (response) => {
+      if (!response) return;
       toast.success(t("moderation.added", { name: nameOf({ user: response.moderator?.user }) }));
       refresh();
     },
   );
+  const form = useAppForm({
+    defaultValues: { handle: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const answer = await add.send(value.handle);
+        if (answer === null) refuseField(formApi, "handle", t("moderation.noSuchUser"));
+        // What was typed for the next one meanwhile stays.
+        else if (answer && formApi.state.values.handle === value.handle) formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, {}, "live");
+      }
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.handle.trim() !== "");
   const remove = useWrite(
     `moderators-${channelId}`,
     (account, userId: string) =>
@@ -251,16 +238,23 @@ function Moderators({ channelId }: { channelId: string }) {
   );
   return (
     <Section title={t("moderation.moderators")} lead={t("moderation.moderatorsLead")}>
-      <AddRow
-        testID="moderator-handle"
-        label={t("moderation.handle")}
-        placeholder="@handle"
-        action={t("moderation.add")}
-        value={handle}
-        onChange={setHandle}
-        onAdd={() => add.write(handle)}
-        adding={add.isPending}
-      />
+      <AddRow testID="moderator-handle" action={t("moderation.add")} form={form} disabled={!typed}>
+        {/* The rule is that there is one, which the button says; a refusal needs its line. */}
+        <form.AppField name="handle" validators={{ onChange: () => undefined }}>
+          {(field) => (
+            <field.TextField
+              namespace="live"
+              testID="moderator-handle"
+              label={t("moderation.handle")}
+              placeholder="@handle"
+              autoCapitalize="none"
+              autoCorrect={false}
+              sends
+              returnKeyType="done"
+            />
+          )}
+        </form.AppField>
+      </AddRow>
       {query.data?.length ? (
         query.data.map((moderator) => (
           <UserRow key={moderator.user?.id} user={moderator.user} size="sm">
@@ -358,33 +352,53 @@ function BannedWords({ channelId, canChange }: { channelId: string; canChange: b
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [word, setWord] = useState("");
   const query = useBannedWords(channelId);
   const words = query.data ?? [];
   const save = useWrite(
     `banned-words-${channelId}`,
     (account, change: { add: string } | { remove: string }) =>
       changeBannedWords(() => account.api.service(live.LiveChatService), channelId, change),
-    (stored, change) => {
+    (stored) => {
       queryClient.setQueryData(liveKeys.bannedWords(channelId), stored);
-      // What was typed for the next one meanwhile stays.
-      if ("add" in change) setWord((typed) => (typed.trim() === change.add ? "" : typed));
     },
   );
+  const form = useAppForm({
+    defaultValues: { word: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const stored = await save.send({ add: value.word.trim() });
+        // What was typed for the next one meanwhile stays.
+        if (stored && formApi.state.values.word === value.word) formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, BANNED_WORD_FIELD_OF_REASON, "live");
+      }
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.word.trim() !== "");
   return (
     <Section title={t("moderation.words")} lead={t("moderation.wordsLead")}>
       {canChange && (
         <AddRow
           testID="banned-word"
-          label={t("moderation.word")}
           action={t("moderation.addWord")}
-          value={word}
-          maxLength={BANNED_WORD_LENGTH}
-          onChange={setWord}
-          onAdd={() => save.write({ add: word.trim() })}
-          adding={save.isPending}
-          disabled={words.length >= BANNED_WORDS_MAX}
-        />
+          form={form}
+          disabled={!typed || save.isPending || words.length >= BANNED_WORDS_MAX}
+        >
+          <form.AppField name="word" validators={{ onChange: bannedWordRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="live"
+                testID="banned-word"
+                label={t("moderation.word")}
+                maxLength={BANNED_WORD_LENGTH}
+                autoCapitalize="none"
+                autoCorrect={false}
+                sends
+                returnKeyType="done"
+              />
+            )}
+          </form.AppField>
+        </AddRow>
       )}
       {words.length > 0 ? (
         <View testID="banned-words" className="flex-row flex-wrap gap-2 p-4">

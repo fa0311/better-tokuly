@@ -1,18 +1,20 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, live } from "@tokuly/api";
 import { RESTRICT_DURATIONS, RESTRICT_REASON_LENGTH, rereadRestricted } from "@tokuly/core/live";
+import { RESTRICT_FIELD_OF_REASON, restrictReasonRule } from "@tokuly/core/live/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
+import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf } from "#/components/identity";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field, FormError, TextField } from "#/components/text-field";
+import { Field, FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
-import { errorMessage } from "#/lib/errors";
 
 /**
  * Times a person out of a channel's chats, or bans them for good. For the streamer and the
@@ -29,10 +31,6 @@ export function RestrictSheet({
 }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
-  const [seconds, setSeconds] = useState<number>(600);
-  const [reason, setReason] = useState("");
-  const [deleteMessages, setDeleteMessages] = useState(false);
-  const ban = seconds === 0;
   const restrict = useMutation({
     mutationFn: (asked: { durationSeconds: number; reason: string; deleteMessages: boolean }) =>
       asAccount((account) =>
@@ -51,14 +49,27 @@ export function RestrictSheet({
       rereadRestricted(queryClient, channelId);
     },
   });
-  const send = () =>
-    restrict.mutate({ durationSeconds: seconds, reason: reason.trim(), deleteMessages });
+  const [refused, setRefused] = useState<string>();
+  const form = useAppForm({
+    defaultValues: { seconds: 600 as number, reason: "", deleteMessages: false },
+    onSubmit: async ({ value, formApi }) => {
+      setRefused(undefined);
+      try {
+        await restrict.mutateAsync({
+          durationSeconds: value.seconds,
+          reason: value.reason.trim(),
+          deleteMessages: value.deleteMessages,
+        });
+      } catch (error) {
+        setRefused(refuseFields(formApi, error, RESTRICT_FIELD_OF_REASON, "live"));
+      }
+    },
+  });
+  const ban = useStore(form.store, (state) => state.values.seconds === 0);
+  const { submitting } = useSubmitting(form);
   return (
-    <Sheet visible onClose={onClose} dismissible={!restrict.isPending} testID="restrict-sheet">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
-      >
+    <Sheet visible onClose={onClose} dismissible={!submitting} testID="restrict-sheet">
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <View className="gap-1">
           <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
             {t("moderation.restrictTitle", { name: nameOf({ user }) })}
@@ -66,52 +77,64 @@ export function RestrictSheet({
           <Text className="text-center text-sm text-ink-soft">{t("moderation.restrictLead")}</Text>
         </View>
         {/* What the sheet shows while the answer is on its way is what was sent: nothing changes then. */}
-        <View pointerEvents={restrict.isPending ? "none" : "auto"} className="gap-4">
+        <SentFields sending={submitting}>
           <Field label={t("moderation.durationLabel")}>
-            <ChoiceChips
-              testID="restrict-for"
-              label={t("moderation.durationLabel")}
-              value={seconds}
-              onChange={setSeconds}
-              options={RESTRICT_DURATIONS.map((option) => ({
-                value: option.seconds,
-                label: t(`moderation.duration.${option.key}`),
-              }))}
-            />
+            <form.AppField name="seconds">
+              {(field) => (
+                <field.Control>
+                  {(seconds: number, change) => (
+                    <ChoiceChips
+                      testID="restrict-for"
+                      label={t("moderation.durationLabel")}
+                      value={seconds}
+                      onChange={change}
+                      options={RESTRICT_DURATIONS.map((option) => ({
+                        value: option.seconds,
+                        label: t(`moderation.duration.${option.key}`),
+                      }))}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
           </Field>
-          <TextField
-            testID="restrict-reason"
-            editable={!restrict.isPending}
-            label={t("moderation.reason")}
-            hint={t("moderation.reasonHint")}
-            value={reason}
-            maxLength={RESTRICT_REASON_LENGTH}
-            onChangeText={setReason}
-          />
+          <form.AppField name="reason" validators={{ onChange: restrictReasonRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="live"
+                testID="restrict-reason"
+                editable={!submitting}
+                label={t("moderation.reason")}
+                hint={t("moderation.reasonHint")}
+                maxLength={RESTRICT_REASON_LENGTH}
+              />
+            )}
+          </form.AppField>
           <View className="overflow-hidden rounded-card bg-surface-2">
-            <SwitchRow
-              testID="restrict-delete"
-              label={t("moderation.deleteMessages")}
-              hint={t("moderation.deleteMessagesHint")}
-              value={deleteMessages}
-              onChange={setDeleteMessages}
-            />
+            <form.AppField name="deleteMessages">
+              {(field) => (
+                <field.Control>
+                  {(value: boolean, change) => (
+                    <SwitchRow
+                      testID="restrict-delete"
+                      label={t("moderation.deleteMessages")}
+                      hint={t("moderation.deleteMessagesHint")}
+                      value={value}
+                      onChange={change}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
           </View>
-        </View>
-        {/* Not a toast: one is drawn under an open sheet. */}
-        <FormError testID="restrict-error">
-          {restrict.error ? errorMessage(restrict.error, { namespace: "live" }) : undefined}
-        </FormError>
-        <Button
-          testID="restrict-send"
-          block
-          variant="danger"
-          loading={restrict.isPending}
-          onPress={send}
-        >
-          {t(ban ? "moderation.ban" : "moderation.timeout")}
-        </Button>
-      </ScrollView>
+        </SentFields>
+        <FormError testID="restrict-error">{refused}</FormError>
+        <form.AppForm>
+          <form.SubmitButton testID="restrict-send" block variant="danger">
+            {t(ban ? "moderation.ban" : "moderation.timeout")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
     </Sheet>
   );
 }

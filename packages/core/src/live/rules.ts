@@ -44,3 +44,13 @@ export const bannedWordRule = textRule({
   count: "graphemes",
   pattern: NO_CONTROLS,
 });
+
+/** Which field of the live forms a refusal is about. */
+export const CLIP_FIELD_OF_REASON = { CLIP_TITLE_INVALID: "title" } as const;
+export const RESTRICT_FIELD_OF_REASON = { RESTRICTION_INVALID: "reason" } as const;
+export const BANNED_WORD_FIELD_OF_REASON = { BANNED_WORDS_INVALID: "word" } as const;
+export const OVERLAY_FIELD_OF_REASON = {
+  OVERLAY_NAME_INVALID: "name",
+  OVERLAY_CSS_TOO_LONG: "customCss",
+} as const;
+export const NEW_OVERLAY_FIELD_OF_REASON = { OVERLAY_NAME_INVALID: "name" } as const;
