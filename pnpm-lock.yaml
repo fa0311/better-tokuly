@@ -1258,6 +1258,9 @@ importers:
       '@turf/length':
         specifier: 7.5.1
         version: 7.5.1
+      '@turf/nearest-point-on-line':
+        specifier: 7.5.1
+        version: 7.5.1
       '@zxcvbn-ts/core':
         specifier: 4.3.0
         version: 4.3.0
@@ -4320,9 +4323,6 @@ packages:
   '@turf/destination@7.5.1':
     resolution: {integrity: sha512-KtHB/0Xfu/5UdRrB04LAXqIxof1eaJmyVTEN4k54acJMDgGEQMooWqd21UhxjwU/7Esl8w7LQrmgj0EVgTU4Fw==}
 
-  '@turf/distance@7.4.0':
-    resolution: {integrity: sha512-ODkopQDG1m/U6Mx7OMmShncaCvneomwX3lZY1CDA7x40bhDdTTRYP/n/6LicZVyIO4/oK+aXkov4NOtWYthA2g==}
-
   '@turf/distance@7.5.1':
     resolution: {integrity: sha512-9iby1nNlycoDhQu48Gn5nEUP2KSdgo7evEKmcJPJ9ZM7aiVADMz4TwFDfrUbJJS7smj16VAzma0eAk+lsvG3Rw==}
 
@@ -4332,23 +4332,17 @@ packages:
   '@turf/helpers@7.5.1':
     resolution: {integrity: sha512-tPEbYTnpOqiu+jjjawSX5h36E4GDtXh+Ip2e/OeAf9PDnBt058nB2f2jl5hjEqNSQPU/GmL4asFXWZOx2FD9AA==}
 
-  '@turf/invariant@7.4.0':
-    resolution: {integrity: sha512-OAsc3qdNx+tRqzWmMNFMnVlWWACIqnYqIejZKvb2oKkKPYJJrURPXZ6OdrGD58ljJMolLoqwIZGSx3VndaEjxg==}
-
   '@turf/invariant@7.5.1':
     resolution: {integrity: sha512-hN4biSEKqBKLWBY8SvhfXRlP6SK5U8mqpP6L5OxyOaPKcVQPVBduguZTOCW+3w4XHtE3XZDNJJ6rNEEsz7ox+Q==}
 
   '@turf/length@7.5.1':
     resolution: {integrity: sha512-dHXRJUGTsqfQ8Cvrpuv2a3qrTs45ljv/yAS/+m5zsDkNZUNfxgiiTHJHrGrff14rpxhVFE4TcJloQWkNrvGfGA==}
 
-  '@turf/meta@7.4.0':
-    resolution: {integrity: sha512-3cLUvlEyDuSnMSzrjhaLAEiYR8xhbfWyTVQlrlEw40xL81d4KF4PqUWbjTXKpXZStdYbet2GCurl79KMypNw6g==}
-
   '@turf/meta@7.5.1':
     resolution: {integrity: sha512-yx99toFmfcnE8QR6hPHY5PD8h2dPjZnljbWSxqPqeH/lB3lyGPVDtMLCxAkVk2j0nhktPJkszQinti5T6A2fMg==}
 
-  '@turf/nearest-point-on-line@7.4.0':
-    resolution: {integrity: sha512-eKTKf/qODIsPankYMZrNfI3LjLaVtQvYV/1hcj9kH/Zr3GfLUszevjhTRDZtMgTFrv8+awW3+MyhmN+PJGuLdQ==}
+  '@turf/nearest-point-on-line@7.5.1':
+    resolution: {integrity: sha512-2pT3yZaX28EjiX2IA5dLHJwotPYOmtTJ+qUONQga90cBIAEU2iEk3AGd7GE8ej2sGHU/5QiaXqcdh1g7IvFovA==}
 
   '@types/babel__core@7.20.5':
     resolution: {integrity: sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA==}
@@ -12118,7 +12112,7 @@ snapshots:
       '@turf/distance': 7.5.1
       '@turf/helpers': 7.4.0
       '@turf/length': 7.5.1
-      '@turf/nearest-point-on-line': 7.4.0
+      '@turf/nearest-point-on-line': 7.5.1
       react: 19.3.0
       react-native: 0.88.2(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
     optionalDependencies:
@@ -13369,13 +13363,6 @@ snapshots:
       '@types/geojson': 7946.0.16
       tslib: 2.9.1
 
-  '@turf/distance@7.4.0':
-    dependencies:
-      '@turf/helpers': 7.4.0
-      '@turf/invariant': 7.4.0
-      '@types/geojson': 7946.0.16
-      tslib: 2.9.1
-
   '@turf/distance@7.5.1':
     dependencies:
       '@turf/helpers': 7.5.1
@@ -13393,12 +13380,6 @@ snapshots:
       '@types/geojson': 7946.0.16
       tslib: 2.9.1
 
-  '@turf/invariant@7.4.0':
-    dependencies:
-      '@turf/helpers': 7.4.0
-      '@types/geojson': 7946.0.16
-      tslib: 2.9.1
-
   '@turf/invariant@7.5.1':
     dependencies:
       '@turf/helpers': 7.5.1
@@ -13413,24 +13394,18 @@ snapshots:
       '@types/geojson': 7946.0.16
       tslib: 2.9.1
 
-  '@turf/meta@7.4.0':
-    dependencies:
-      '@turf/helpers': 7.4.0
-      '@types/geojson': 7946.0.16
-      tslib: 2.9.1
-
   '@turf/meta@7.5.1':
     dependencies:
       '@turf/helpers': 7.5.1
       '@types/geojson': 7946.0.16
       tslib: 2.9.1
 
-  '@turf/nearest-point-on-line@7.4.0':
+  '@turf/nearest-point-on-line@7.5.1':
     dependencies:
-      '@turf/distance': 7.4.0
-      '@turf/helpers': 7.4.0
-      '@turf/invariant': 7.4.0
-      '@turf/meta': 7.4.0
+      '@turf/distance': 7.5.1
+      '@turf/helpers': 7.5.1
+      '@turf/invariant': 7.5.1
+      '@turf/meta': 7.5.1
       '@types/geojson': 7946.0.16
       tslib: 2.9.1
 

@@ -1,7 +1,7 @@
 /**
  * The happenings layer of the live map, shared by the web and the app: what
  * friends do anywhere in the product, as things drawn at their pin or at the
- * place. `find` one post on it, `recap` one trip, `listing` holds what the server says happened, `sources` makes it and
+ * place. `find` one post on it, `recap` one trip, `replay` one day, `listing` holds what the server says happened, `sources` makes it and
  * what each feature knows into happenings, `model` says what is on the layer
  * and when it goes (the ghost rule, `docs/domains/geo.md`), `layout` what of it
  * a view shows. Drawing it, and asking the features, stay in each app.
@@ -33,8 +33,10 @@ export {
   type Area,
   applyFeedEvent,
   areaOf,
+  dayQuery,
   dropSubject,
   HAPPENING_KEYS,
+  type HappeningDay,
   happeningQueries,
   type Listing,
   pinnedReader,
@@ -66,6 +68,27 @@ export {
 export { stillThere } from "./posted";
 export { recapIn, recapListing, wayMeters } from "./recap";
 export { reelAt, reelQuery, reelTrayQuery } from "./reel";
+export {
+  firstReplayDay,
+  markIndex,
+  nextMark,
+  playedFor,
+  playsFrom,
+  popsBetween,
+  REPLAY_DAYS,
+  REPLAY_SPEEDS,
+  type Replay,
+  type ReplayMoment,
+  type ReplayRoute,
+  type ReplaySpan,
+  type ReplaySpeed,
+  replayAt,
+  replayOf,
+  replayPoints,
+  replaySpan,
+  STEP_MS,
+  type Traveller,
+} from "./replay";
 export {
   bumpFlight,
   callHappenings,
