@@ -14,7 +14,7 @@ use tokuly_core::{
     export::DataExporter,
     ids::{Ref, Refs},
     prelude::*,
-    subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Cards, Seen, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_proto::{
     common::SubjectType,
@@ -106,12 +106,12 @@ impl SubjectResolver for StreamSubjects {
         Ok(rows.iter().flat_map(|row| Refs::naming(ids, row.id, &row.short_id).map(|id| (id, card(row)))).collect())
     }
 
-    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
         let viewer = Viewer::load(&self.core, viewer).await?;
         let mut rows: Vec<StreamRow> = streams::find_many(&self.core, ids).await?.into_values().collect();
         rows.retain(|row| access::can_watch(&viewer, &row.facts()) && access::sees_listed(&viewer, &row.facts()));
         viewer.drop_locked(&self.core, &mut rows, StreamRow::lock_facts).await?;
-        Ok(rows.iter().map(|row| row.id).collect())
+        Ok(rows.iter().map(|row| (row.id, row.owner_id)).collect())
     }
 
     async fn state(&self, id: Uuid, _viewer: Option<Uuid>) -> AppResult<SubjectState> {
@@ -177,8 +177,8 @@ impl SubjectResolver for ClipSubjects {
         }))
     }
 
-    async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-        clips::open_among(&self.core, &Viewer::anonymous().of_age(), ids).await
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        clips::seen_among(&self.core, &Viewer::load(&self.core, viewer).await?, ids).await
     }
 
     fn follows_a_source(&self) -> bool {

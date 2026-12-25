@@ -2,10 +2,7 @@
 //! resolvers (so notes and stories can be reported, bookmarked, shared and
 //! reacted to through the generic domains), the personal data export, and
 //! the note count on profiles.
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -13,7 +10,7 @@ use tokuly_core::{
     export::DataExporter,
     outbound::Localized,
     prelude::*,
-    subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Cards, Seen, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_identity::ProfileExtension;
 use tokuly_media::assets::preview_url;
@@ -83,9 +80,19 @@ impl SubjectResolver for NoteSubjects {
     }
 
     /// Notes written here only: a post from another server has no owner here.
-    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
         let viewer = Viewer::load(&self.0.core, viewer).await?;
-        Ok(self.0.visible_notes(&viewer, ids).await?.into_keys().collect())
+        // As `Notes::visible_notes`, without reading the notes.
+        let sql =
+            format!("SELECT n.id, n.author_id, n.listed FROM notes n WHERE n.id = ANY($7) AND {}", sees_note("n"));
+        let rows: Vec<(Uuid, Uuid, bool)> = viewer.query_as(sql).bind(ids).fetch_all(&self.0.core.db).await?;
+        let locked =
+            viewer.newly_locked(&self.0.core, rows.iter().map(|(_, author_id, listed)| (*author_id, *listed))).await?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, author_id, listed)| !(*listed && locked.contains(author_id)))
+            .map(|(id, author_id, _)| (id, author_id))
+            .collect())
     }
 
     /// Notes written here only: what is stored of a post from another server
@@ -206,10 +213,10 @@ impl SubjectResolver for StorySubjects {
             .collect())
     }
 
-    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
         let viewer = Viewer::load(&self.0.core, viewer).await?;
-        let sql = format!("SELECT s.id FROM stories s WHERE s.id = ANY($7) AND {}", sees_story("s"));
-        Ok(viewer.query_scalar(sql).bind(ids).fetch_all(&self.0.core.db).await?.into_iter().collect())
+        let sql = format!("SELECT s.id, s.owner_id FROM stories s WHERE s.id = ANY($7) AND {}", sees_story("s"));
+        Ok(viewer.query_as::<(Uuid, Uuid)>(sql).bind(ids).fetch_all(&self.0.core.db).await?.into_iter().collect())
     }
 
     /// A story someone watched stays reportable by them after its day is

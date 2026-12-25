@@ -25,6 +25,8 @@ use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use uuid::Uuid;
 
+pub use crate::library::Library;
+
 pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "1500"];
 
 pub const SEARCH: &str = "tokuly.search.v1.SearchService";
@@ -148,6 +150,8 @@ async fn delete_stale_indexes(client: &Client) {
 pub struct Ctx {
     pub app: TestApp,
     pub search: Search,
+    /// What the domains answer for what is published.
+    pub library: std::sync::Arc<Library>,
     _indexes: Option<IndexLease>,
 }
 
@@ -173,7 +177,8 @@ pub async fn start_with(configure: impl FnOnce(&mut SearchConfig)) -> Ctx {
     .await;
     let search = holder.expect("register ran");
     let lease = if shared_prefix { Some(IndexLease::acquire(&search).await) } else { None };
-    Ctx { app, search, _indexes: lease }
+    let library = Library::open(&app.core);
+    Ctx { app, search, library, _indexes: lease }
 }
 
 // ───────────────────────────── documents and events ─────────────────────────────
@@ -259,6 +264,7 @@ pub fn count_of(response: &SearchResponse, kind: SearchKind) -> i64 {
 impl Ctx {
     /// Delivers a document to the consumer as a `search.changed` event.
     pub async fn publish(&self, doc: &SearchDoc) {
+        self.library.add(doc);
         self.search.handle_event(event(SEARCH_TOPIC, upsert_of(doc))).await.expect("search.changed is handled");
     }
 
@@ -269,6 +275,9 @@ impl Ctx {
 
     /// Delivers an event to the consumer.
     pub async fn deliver(&self, event: Event) {
+        if let Ok(SearchChange { doc: Some(doc), .. }) = serde_json::from_value(event.data.clone()) {
+            self.library.add(&doc);
+        }
         self.search.handle_event(event).await.expect("event is handled");
     }
 

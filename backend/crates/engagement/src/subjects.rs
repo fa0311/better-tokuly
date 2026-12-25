@@ -19,7 +19,7 @@ use futures::StreamExt as _;
 use tokuly_core::{
     prelude::*,
     realtime::TopicGuard,
-    subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Cards, Seen, SubjectInfo, SubjectResolver, SubjectState},
     text::excerpt,
 };
 use tokuly_identity::users;
@@ -28,7 +28,7 @@ use tokuly_proto::{
     common::{SubjectRef, SubjectType},
     engagement::SubjectPreview,
 };
-use tokuly_social::graph;
+use tokuly_social::{graph, reach};
 
 use crate::Engagement;
 
@@ -361,6 +361,12 @@ impl UserSubjects {
 impl SubjectResolver for UserSubjects {
     async fn resolve(&self, id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         Ok(users::find_by_references(&self.core, &[id.to_owned()]).await?.pop().as_ref().map(Self::info))
+    }
+
+    /// The accounts the viewer finds: the reach policy's answer, as for every list of people.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let found = reach::may_many(&self.core, viewer, ids, reach::Action::Find).await?;
+        Ok(found.into_iter().map(|id| (id, id)).collect())
     }
 
     async fn cards(&self, ids: &[String], _viewer: Option<Uuid>) -> AppResult<Cards> {

@@ -17,10 +17,7 @@
 //!
 //! Every vlog shown to someone other than its owner is recorded
 //! (`moment_vlog_deliveries`): they can still report it after it is gone.
-use std::{
-    collections::{HashMap, HashSet},
-    time::Duration,
-};
+use std::{collections::HashMap, time::Duration};
 
 use chrono::{Months, NaiveDate, Timelike};
 use serde::{Deserialize, Serialize};
@@ -29,6 +26,7 @@ use tokuly_core::{
     adults_only, adults_only_shown, calendar, events,
     jobs::{self, EnqueueOptions, JobKind, Kind},
     prelude::*,
+    subject::Seen,
     wheres::Where,
 };
 use tokuly_identity::users;
@@ -432,17 +430,15 @@ impl Moments {
 
     /// Of `ids`, the vlogs `viewer` may see now ([`Self::visible_vlog`] for
     /// many).
-    pub(crate) async fn visible_vlogs(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    pub(crate) async fn visible_vlogs(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<Seen> {
         let reader = Reader::load(&self.core, viewer).await?;
         let sql = format!(
-            "SELECT v.id FROM moment_vlogs v JOIN users u ON u.id = v.user_id
+            "SELECT v.id, v.user_id FROM moment_vlogs v JOIN users u ON u.id = v.user_id
              WHERE v.id = ANY($8) AND v.deleted_at IS NULL AND (v.user_id = $1 OR {sees})",
             sees = Reader::sees(),
         );
-        let seen: Vec<Uuid> = sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), reader.args()?)
-            .bind(ids)
-            .fetch_all(&self.core.db)
-            .await?;
+        let seen: Vec<(Uuid, Uuid)> =
+            sqlx::query_as_with(sqlx::AssertSqlSafe(sql), reader.args()?).bind(ids).fetch_all(&self.core.db).await?;
         Ok(seen.into_iter().collect())
     }
 

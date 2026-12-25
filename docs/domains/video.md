@@ -219,7 +219,11 @@ Consumed (durable consumer `video`, every handler idempotent):
   directions (lists and lookups hide the other's content without the event).
 - `social.follow.settings_changed` — re-reads whether the account is locked
   and applies it: search documents follow, one `visibility_changed` per
-  published open video, and the watch parties of those videos end.
+  published open video, and the watch parties of those videos end. Each batch
+  reads the lock again with the owner held (`tokuly_social::lock_copies`), so of
+  a lock and an unlock in quick succession the last one holds and nothing is said
+  twice. The order in which transactions of this domain lock is in
+  `crates/video/src/locks.rs`.
 - `admin.content.removed` — `SUBJECT_TYPE_VIDEO`, `_CHANNEL` and `_PLAYLIST`
   are deleted (an upload by force); other types are ignored. A video's files are withheld until the takedown is final.
 - `admin.content.restored` — a video is back in its channel and playlists, with its counts. `admin.content.expunged`
@@ -309,6 +313,8 @@ players that show only what a playlist names. It is empty for a video without su
   event was missed, and deletes files replaced more than ten minutes ago.
 - Timer `video.trending` — recomputes `trending_score` from the last week's views and
   likes with a half-life, and prunes old hourly stats.
+- Timer `video.owner_locks`, hourly — finds accounts whose videos or playlists say something else of their lock than
+  the account (a missed event, a pass that broke off) and applies it.
 - Timer `video.parties`, every 10 seconds — drops members without a heartbeat (hosting is handed over),
   ends parties past their lifetime, deletes ended parties after a day.
 

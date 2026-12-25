@@ -8,10 +8,7 @@
 //! and for everyone it was shown to unlocked — and a reaction also after it
 //! was replaced or taken back, for the moment's owner, the reactor and
 //! everyone the moment was shown to. Until the purge.
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -19,7 +16,7 @@ use tokuly_core::{
     export::DataExporter,
     outbound::Localized,
     prelude::*,
-    subject::{MapEntry, SubjectInfo, SubjectResolver},
+    subject::{MapEntry, Seen, SubjectInfo, SubjectResolver},
 };
 use tokuly_proto::common::SubjectType;
 
@@ -109,16 +106,16 @@ impl SubjectResolver for MomentSubjects {
     }
 
     /// Of someone else's locked moment nothing but the lock is to be seen.
-    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
         match viewer {
             Some(viewer) => self.0.open_moments(viewer, ids).await,
-            None => Ok(HashSet::new()),
+            None => Ok(Seen::new()),
         }
     }
 
     /// Those whose content the viewer gets now, and no word of a locked one.
     async fn map_entries(&self, ids: &[Uuid], viewer: Uuid) -> AppResult<HashMap<Uuid, MapEntry>> {
-        let open = Vec::from_iter(self.0.open_moments(viewer, ids).await?);
+        let open = Vec::from_iter(self.0.open_moments(viewer, ids).await?.into_keys());
         let moments = self.0.find_moments(&open).await?;
         self.0.delivered(viewer, moments.iter().filter(|m| m.user_id != viewer).map(|m| m.id).collect()).await?;
         Ok(moments.into_iter().map(|moment| (moment.id, moment_on_map(&moment))).collect())
@@ -228,15 +225,15 @@ impl SubjectResolver for VlogSubjects {
         Ok(self.0.visible_vlog(viewer, id).await?.as_ref().map(vlog_info))
     }
 
-    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
         match viewer {
             Some(viewer) => self.0.visible_vlogs(viewer, ids).await,
-            None => Ok(HashSet::new()),
+            None => Ok(Seen::new()),
         }
     }
 
     async fn map_entries(&self, ids: &[Uuid], viewer: Uuid) -> AppResult<HashMap<Uuid, MapEntry>> {
-        let seen = Vec::from_iter(self.0.visible_vlogs(viewer, ids).await?);
+        let seen = Vec::from_iter(self.0.visible_vlogs(viewer, ids).await?.into_keys());
         let vlogs = self.0.find_vlogs(&seen).await?;
         self.0.vlogs_delivered(viewer, &vlogs).await?;
         Ok(vlogs.into_iter().map(|vlog| (vlog.id, vlog_on_map(&vlog))).collect())

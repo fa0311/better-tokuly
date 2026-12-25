@@ -35,7 +35,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use tokuly_core::{
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{Seen, SubjectInfo, SubjectResolver},
     text::excerpt,
 };
 use tokuly_media::assets::image_from_json;
@@ -208,6 +208,7 @@ pub(crate) fn decide_response(viewer: Viewer, facts: ResponseFacts) -> Option<De
 
 #[derive(sqlx::FromRow)]
 struct QuestionSubject {
+    id: Uuid,
     owner_id: Uuid,
     text: String,
     answer_image: Option<serde_json::Value>,
@@ -217,6 +218,18 @@ struct QuestionSubject {
     answered: bool,
     audience: i16,
     sent_by_viewer: bool,
+}
+
+impl QuestionSubject {
+    fn facts(&self) -> QuestionFacts {
+        QuestionFacts {
+            received: self.received,
+            in_box: self.in_box,
+            taken_down: self.taken_down,
+            answered: self.answered,
+            audience: self.audience,
+        }
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -292,33 +305,31 @@ impl AskSubjects {
         }
     }
 
-    async fn resolve_question(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+    async fn questions(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Vec<QuestionSubject>> {
         // "In the box" is the same condition the inbox itself uses.
-        let row: Option<QuestionSubject> = sqlx::query_as(concat!(
-            "SELECT q.owner_id, q.text, q.answer_image,
+        Ok(sqlx::query_as(concat!(
+            "SELECT q.id, q.owner_id, q.text, q.answer_image,
                     (q.delivered_at IS NOT NULL) AS received, (",
             in_box!(),
             ") AS in_box,
                     (q.removed_by IS NOT DISTINCT FROM $3) AS taken_down,
                     (q.folder = $4) AS answered, q.answer_audience AS audience,
                     COALESCE(q.sender_id = $2, false) AS sent_by_viewer
-             FROM ask_questions q WHERE q.id = $1"
+             FROM ask_questions q WHERE q.id = ANY($1)"
         ))
-        .bind(id)
+        .bind(ids)
         .bind(viewer)
         .bind(REMOVED_BY_MODERATION)
         .bind(ANSWERED)
-        .fetch_optional(&self.core.db)
-        .await?;
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
+    async fn resolve_question(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        let row = self.questions(&[id], viewer).await?.pop();
         let Some(row) = row else { return Ok(None) };
         let who = self.viewer_of(viewer, row.owner_id, row.sent_by_viewer).await?;
-        let facts = QuestionFacts {
-            received: row.received,
-            in_box: row.in_box,
-            taken_down: row.taken_down,
-            answered: row.answered,
-            audience: row.audience,
-        };
+        let facts = row.facts();
         let Some(decision) = decide_question(who, facts) else { return Ok(None) };
         let staff = viewer.filter(|_| who == Viewer::Staff);
         Ok(Some(SubjectInfo {
@@ -411,6 +422,27 @@ impl SubjectResolver for AskSubjects {
             return Ok(Some(prompt));
         }
         self.resolve_response(id, viewer).await
+    }
+
+    /// The questions and answers [`Self::resolve`] has something to say of:
+    /// an answer made private stays with who asked. A prompt and its responses
+    /// are for the people of the box and found by nobody. Never the sender's
+    /// name, so unlike [`Self::resolve`] there is nothing to leave a trace of.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let mut answers = self.questions(ids, viewer).await?;
+        let (mut friends, mut staff) = (Vec::new(), false);
+        if let Some(viewer) = viewer.filter(|_| answers.iter().any(|answer| answer.audience != PUBLIC)) {
+            (friends, staff) = tokio::try_join!(graph::friend_ids(&self.core, viewer), self.is_staff(viewer))?;
+        }
+        let who = |answer: &QuestionSubject| match viewer {
+            Some(viewer) if viewer == answer.owner_id => Viewer::Recipient,
+            Some(_) if answer.sent_by_viewer => Viewer::Sender,
+            Some(_) if staff => Viewer::Staff,
+            Some(_) if friends.contains(&answer.owner_id) => Viewer::Friend,
+            _ => Viewer::Other,
+        };
+        answers.retain(|answer| decide_question(who(answer), answer.facts()).is_some());
+        Ok(answers.into_iter().map(|answer| (answer.id, answer.owner_id)).collect())
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {

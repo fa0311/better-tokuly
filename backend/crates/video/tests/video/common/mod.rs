@@ -456,3 +456,28 @@ impl Ctx {
         self.report(viewer, &started.session_id, position, true, false).await
     }
 }
+
+/// Copies the only video of `owner` until they have `count`, each on an upload of its own.
+pub async fn multiply(ctx: &Ctx, owner: &TestUser, count: i32) {
+    sqlx::query(
+        "INSERT INTO videos (id, short_id, channel_id, owner_id, asset_id, title, visibility, status, processing,
+                             published_at, owner_locked)
+         SELECT uuidv7(interval '-1 year'), v.short_id || n, v.channel_id, v.owner_id, gen_random_uuid(), v.title,
+                v.visibility, v.status, v.processing, v.published_at, v.owner_locked
+         FROM videos v, generate_series(2, $2) AS n WHERE v.owner_id = $1",
+    )
+    .bind(owner.id)
+    .bind(count)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+}
+
+/// How many videos of `owner` say that they are locked.
+pub async fn marked_locked(ctx: &Ctx, owner: &TestUser) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM videos WHERE owner_id = $1 AND owner_locked")
+        .bind(owner.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap()
+}

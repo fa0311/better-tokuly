@@ -55,6 +55,9 @@ Listed notes:
   same condition as the notes themselves (`visibility::sees_note`), and counts only the direct notes that name them.
   A lock not heard of yet takes the listed ones out at once, as from the lists.
   Transactions lock notes first, then these counts, then hashtags.
+- The number of a hashtag, on its page, in completion and in search, is of the listed notes that are there for the
+  reader: without those of who is in a block with them or was locked or suspended a moment ago, and without those for
+  adults only where they may not see them.
 - Other servers get listed notes only (`tokuly_notes::listed`, through a server bridge to the federation domain,
   as an anonymous viewer sees them); federation follows the events below to withdraw what stops being listed
   ([federation-security.md](federation-security.md)).

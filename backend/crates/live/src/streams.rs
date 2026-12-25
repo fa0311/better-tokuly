@@ -19,7 +19,10 @@ use tokuly_proto::{
     live::{ArchiveStatus, ChatAudience, ChatSettings, LinkPolicy, StreamSummary},
     media::AssetPurpose,
 };
-use tokuly_social::graph::{self, ContentAudience};
+use tokuly_social::{
+    graph::{self, ContentAudience},
+    lock_copies::{self, Hold},
+};
 use tokuly_video::{
     channels::{self, ChannelRow},
     validate as video_validate,
@@ -578,6 +581,13 @@ async fn resolve_thumbnail(core: &Core, owner_id: Uuid, asset_id: Option<Uuid>) 
     }
 }
 
+/// Holds `owner_id` for the rest of `tx` and says whether their account is
+/// locked ([`lock_copies::hold`]): the first lock of a transaction that writes
+/// `owner_locked`.
+pub(crate) async fn hold_owner(tx: &mut Tx<'_>, owner_id: Uuid, how: Hold) -> AppResult<bool> {
+    lock_copies::hold(tx, "live", owner_id, how).await
+}
+
 /// Creates an UPCOMING stream on `channel` (which must be the caller's).
 pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: StreamEdit) -> AppResult<StreamRow> {
     let title = video_validate::title(edit.title.as_deref().unwrap_or_default())?;
@@ -592,13 +602,13 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     let thumbnail = resolve_thumbnail(core, channel.owner_id, edit.thumbnail_asset_id.flatten()).await?;
     let visibility = edit.visibility.unwrap_or(access::PUBLIC);
     let circle_id = tokuly_video::access::chosen_circle(core, channel.owner_id, visibility, edit.circle_id).await?;
-    let owner_locked = tokuly_video::access::is_locked_now(core, channel.owner_id).await?;
     let (_, sealed, hash) = new_stream_key(core);
 
     let stream_id = new_id();
     let art = thumbnail.as_ref().map(|t| t.asset_id);
     let shown = assets::admit(core, art.as_slice(), assets::Audience::with_visibility(visibility)).await?;
     let mut tx = core.db.begin().await?;
+    let owner_locked = hold_owner(&mut tx, channel.owner_id, Hold::Row).await?;
     // Serializes creations on one channel, so the limit holds.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("live:streams:{}", channel.id.simple()))

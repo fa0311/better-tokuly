@@ -27,7 +27,7 @@ use connectrpc::ErrorCode;
 use tokuly_core::{
     prelude::*,
     realtime::TopicGuard,
-    subject::{SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Seen, SubjectInfo, SubjectResolver, SubjectState, seen_one_by_one},
     text::excerpt,
 };
 use tokuly_proto::common::SubjectType;
@@ -305,6 +305,23 @@ impl SubjectResolver for Resolver {
             // unless it was removed and is still retained.
             Err(error) if is_out_of_sight(&error) => community.removed_subject(self.kind, &caller, id).await,
             Err(error) => Err(error),
+        }
+    }
+
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let community = &self.community;
+        match self.kind {
+            SubjectType::SUBJECT_TYPE_COMMUNITY => {
+                let caller = Caller::load(&community.core, viewer).await?;
+                let known = community.readable(&caller, ids).await?;
+                Ok(known.into_iter().map(|(id, access)| (id, access.community.owner_id)).collect())
+            }
+            SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => {
+                let caller = Caller::load(&community.core, viewer).await?;
+                let threads = community.visible_threads(&caller, ids).await?;
+                Ok(threads.iter().map(|thread| (thread.id, owner_of(thread.author_id, thread.anonymous))).collect())
+            }
+            _ => seen_one_by_one(self, ids, viewer).await,
         }
     }
 

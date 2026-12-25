@@ -14,7 +14,7 @@ use crate::{
     history::RecentRow,
     indexes::MAX_TOTAL_HITS,
     kinds::{self, Kind},
-    query::{EngineQuery, Scope, owner_filter, without},
+    query::{Counts, EngineQuery, Scope, owner_filter},
     text::{MAX_QUERY_CHARS, normalize_query, query_key},
 };
 
@@ -35,8 +35,11 @@ const SORT_POPULAR: &[&str] = &["score:desc"];
 /// Where the next page starts, bound to the query it belongs to.
 #[derive(Serialize, Deserialize)]
 struct Cursor {
-    /// Offset of the next page.
+    /// Where in the engine's list the next page starts.
     o: usize,
+    /// The total of the first page: it belongs to the query, not to a page.
+    #[serde(default)]
+    t: i64,
     /// Fingerprint of the query, tab, order and owner filter.
     f: String,
 }
@@ -184,7 +187,7 @@ impl SearchService for Search {
                 .as_bytes(),
             )[..16]
                 .to_owned();
-            let offset = match page.decode::<Cursor>()? {
+            let (offset, counted) = match page.decode::<Cursor>()? {
                 Some(cursor) => {
                     ensure!(
                         cursor.f == fingerprint && cursor.o <= MAX_TOTAL_HITS,
@@ -192,17 +195,16 @@ impl SearchService for Search {
                         "INVALID_CURSOR",
                         "invalid page cursor"
                     );
-                    cursor.o
+                    (cursor.o, Some(cursor.t))
                 }
-                None => 0,
+                None => (0, None),
             };
-            let first_page = offset == 0;
             let limit = page.limit as usize;
 
             let hidden = self.hidden_from(caller).await?;
             // Nobody lists the channels of someone else's account.
             let owner_kinds_only = owner.is_some_and(|owner| caller != Some(owner));
-            let mut query = EngineQuery {
+            let query = EngineQuery {
                 text: parsed.text.clone(),
                 scope: parsed.scope,
                 kind,
@@ -211,26 +213,28 @@ impl SearchService for Search {
                 offset,
                 limit,
                 snippets: true,
-                counts: first_page,
                 typeahead: false,
                 owner_kinds_only,
             };
-            let kept = self.kept_from(caller, &query).await?;
-            query.filter = without(query.filter, &kept);
-            let answer = self.ask_engine(&query).await?;
-            let next_offset = offset + limit;
-            let has_more = answer.has_more && next_offset < MAX_TOTAL_HITS;
-            let hits = self.present_hits(caller, &ctx.reading_language(), &hidden, answer.hits).await?;
+            let counting = async {
+                match counted {
+                    None => self.count(caller, &query).await,
+                    Some(total) => Ok(Counts { total, by_kind: Vec::new() }),
+                }
+            };
+            let (found, counts) = tokio::try_join!(self.page(caller, &query), counting)?;
+            let next = found.next;
+            let hits = self.present(caller, &ctx.reading_language(), found).await?;
 
-            if first_page {
+            if counted.is_none() {
                 if let Some(user_id) = caller
                     && !request.skip_history
                 {
-                    self.note_search(user_id, &parsed, kind, answer.total > 0).await;
+                    self.note_search(user_id, &parsed, kind, !hits.is_empty()).await;
                 }
                 self.core
                     .analytics
-                    .track(AnalyticsEvent::new("search.query").user(caller).value(answer.total as f64).props(
+                    .track(AnalyticsEvent::new("search.query").user(caller).value(counts.total as f64).props(
                         serde_json::json!({ "kind": kind_name(kind), "tags_only": parsed.scope == Scope::Tags }),
                     ))
                     .await;
@@ -239,17 +243,15 @@ impl SearchService for Search {
             ok(SearchResponse {
                 hits,
                 page: PageInfo {
-                    next_cursor: if has_more {
-                        encode_cursor(&Cursor { o: next_offset, f: fingerprint })
-                    } else {
-                        String::new()
-                    },
-                    has_more,
+                    has_more: next.is_some(),
+                    next_cursor: next
+                        .map(|next| encode_cursor(&Cursor { o: next, t: counts.total, f: fingerprint }))
+                        .unwrap_or_default(),
                     ..Default::default()
                 }
                 .into(),
-                counts: answer.counts,
-                total: answer.total,
+                counts: counts.by_kind,
+                total: counts.total,
                 query: parsed.display,
                 ..Default::default()
             })
@@ -311,22 +313,24 @@ impl SearchService for Search {
                     return AppResult::Ok(Vec::new());
                 }
                 let hidden = self.hidden_from(caller).await?;
-                let answer = self
-                    .ask_engine(&EngineQuery {
-                        text: parsed.text.clone(),
-                        scope: if parsed.scope == Scope::Tags { Scope::Tags } else { Scope::Names },
-                        kind,
-                        filter: owner_filter(&hidden, None, false),
-                        sort: None,
-                        offset: 0,
-                        limit: hit_limit as usize,
-                        snippets: false,
-                        counts: false,
-                        typeahead: true,
-                        owner_kinds_only: false,
-                    })
+                let found = self
+                    .page(
+                        caller,
+                        &EngineQuery {
+                            text: parsed.text.clone(),
+                            scope: if parsed.scope == Scope::Tags { Scope::Tags } else { Scope::Names },
+                            kind,
+                            filter: owner_filter(&hidden, None, false),
+                            sort: None,
+                            offset: 0,
+                            limit: hit_limit as usize,
+                            snippets: false,
+                            typeahead: true,
+                            owner_kinds_only: false,
+                        },
+                    )
                     .await?;
-                self.present_hits(caller, &ctx.reading_language(), &hidden, answer.hits).await
+                self.present(caller, &ctx.reading_language(), found).await
             };
             let (completions, hits) = tokio::join!(completions, hits);
             ok(SuggestResponse { completions: completions?, hits: hits?, ..Default::default() })

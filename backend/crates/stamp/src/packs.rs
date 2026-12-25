@@ -41,6 +41,13 @@ pub async fn find_by_id<'e>(executor: impl PgExecutor<'e>, pack_id: Uuid) -> App
         .await?)
 }
 
+pub(crate) async fn find_many(core: &Core, pack_ids: &[Uuid]) -> AppResult<Vec<PackRow>> {
+    Ok(sqlx::query_as(concat!("SELECT ", pack_columns!(), " FROM stamp_packs p WHERE p.id = ANY($1)"))
+        .bind(pack_ids)
+        .fetch_all(&core.db)
+        .await?)
+}
+
 /// Looks a pack up by UUID or short ID.
 pub async fn find(core: &Core, pack_ref: &str) -> AppResult<Option<PackRow>> {
     match Ref::parse(pack_ref)? {

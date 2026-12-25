@@ -4,10 +4,11 @@ use std::time::Duration;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::video::*;
+use tokuly_social::lock_copies::Hold;
 
 use crate::{
     Video,
-    access::{self, Viewer, watchable},
+    access::{Viewer, watchable},
     channels, locks,
     playlists::{self, KIND_CUSTOM, KIND_LIKED, KIND_WATCH_LATER, PlaylistRow, playlist_columns},
     validate,
@@ -67,9 +68,8 @@ impl PlaylistService for Video {
                 reference => Some(videos::find_watchable(core, &viewer, reference).await?.id),
             };
             core.cache.rate_limit(&format!("video-playlist-create:{user_id}"), 30, Duration::from_secs(3600)).await?;
-            let owner_locked = access::is_locked_now(core, user_id).await?;
-
             let mut tx = core.db.begin().await?;
+            let owner_locked = locks::hold_owner(&mut tx, user_id, Hold::Row).await?;
             // One at a time per account, so the limit holds.
             sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
                 .bind(format!("video:playlists:{}", user_id.simple()))
@@ -101,10 +101,6 @@ impl PlaylistService for Video {
             }
             playlists::sync_search_in(&mut tx, false, playlist_id).await?;
             tx.commit().await?;
-            // Locked or unlocked meanwhile: see `videos::create_from_asset`.
-            if access::is_locked_now(core, user_id).await? != owner_locked {
-                locks::sync_owner(core, user_id).await?;
-            }
             ok(CreatePlaylistResponse {
                 playlist: self.playlist_response(&viewer, playlist_id).await?.into(),
                 ..Default::default()
@@ -347,6 +343,8 @@ impl PlaylistService for Video {
             }
             let video = videos::find_watchable(core, &viewer, request.video_id).await?;
             let mut tx = core.db.begin().await?;
+            // The item will hold on to the video, and a video goes before a playlist (`crate::locks`).
+            sqlx::query("SELECT 1 FROM videos WHERE id = $1 FOR KEY SHARE").bind(video.id).execute(&mut *tx).await?;
             let locked = playlists::find_in(&mut tx, playlist.id)
                 .await?
                 .or_not_found("PLAYLIST_NOT_FOUND", "playlist not found")?;

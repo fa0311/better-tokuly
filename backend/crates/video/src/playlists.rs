@@ -87,6 +87,12 @@ impl PlaylistRow {
         self.kind == KIND_CUSTOM && matches!(self.visibility, access::PUBLIC | access::UNLISTED)
     }
 
+    /// Listed for whoever is in its audience ([`listed_playlist!`]): an
+    /// unlisted one is only opened by its link.
+    pub fn is_listed(&self) -> bool {
+        self.kind == KIND_CUSTOM && matches!(self.visibility, access::PUBLIC | access::FOLLOWERS)
+    }
+
     /// Path of the playlist page in the web app.
     pub fn path(&self) -> String {
         format!("/playlist/{}", self.short_id)
@@ -119,6 +125,14 @@ pub async fn find_by_id(core: &Core, playlist_id: Uuid) -> AppResult<Option<Play
     Ok(sqlx::query_as(concat!("SELECT ", playlist_columns!(), " FROM playlists p WHERE p.id = $1"))
         .bind(playlist_id)
         .fetch_optional(&core.db)
+        .await?)
+}
+
+/// The playlists with these IDs, whoever may see them.
+pub(crate) async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<Vec<PlaylistRow>> {
+    Ok(sqlx::query_as(concat!("SELECT ", playlist_columns!(), " FROM playlists p WHERE p.id = ANY($1)"))
+        .bind(ids)
+        .fetch_all(&core.db)
         .await?)
 }
 

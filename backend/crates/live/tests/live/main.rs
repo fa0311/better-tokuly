@@ -7,6 +7,7 @@ mod features;
 mod gifts;
 mod lifecycle;
 mod mediamtx;
+mod owner_locks;
 mod reconciler;
 mod revocation;
 mod streams;

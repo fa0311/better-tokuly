@@ -7,14 +7,19 @@
 //! locked owner is not `listed`: it leaves hashtag pages, sound pages,
 //! remix lists, the for-you feed and search, and their counts.
 //!
-//! [`Shorts::sync_owner_lock`] (on `social.follow.settings_changed`, and
-//! after a short was created with a value that was out of date by the time
-//! it was stored) reads the social domain and brings the rows in line, one
+//! [`Shorts::sync_owner_lock`] (on `social.follow.settings_changed`) brings
+//! the rows in line as [`tokuly_social::lock_copies`] describes, one
 //! short at a time through [`listing::after_change_in`], with one
-//! `shorts.short.visibility_changed` per published open short. Reads do not
-//! wait for it: `Viewer::drop_locked` covers the time until then.
+//! `shorts.short.visibility_changed` per published open short. The hourly job
+//! `shorts.owner_locks` ([`Shorts::sync_owner_locks`]) runs it for whoever was
+//! missed. Reads do not wait for either: `Viewer::drop_locked` covers the time
+//! until then.
+use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
-use tokuly_social::graph::ContentAudience;
+use tokuly_social::{
+    graph::ContentAudience,
+    lock_copies::{self, Hold},
+};
 
 use crate::{
     Shorts, listing,
@@ -24,7 +29,24 @@ use crate::{
 /// Shorts re-checked per transaction.
 const BATCH: i64 = 100;
 
+/// Holds `owner_id` for the rest of `tx` and says whether their account is
+/// locked ([`lock_copies::hold`]): the first lock of a transaction that writes
+/// the copy.
+pub(crate) async fn hold_owner(tx: &mut Transaction<'_, Postgres>, owner_id: Uuid, how: Hold) -> AppResult<bool> {
+    lock_copies::hold(tx, "shorts", owner_id, how).await
+}
+
 impl Shorts {
+    /// Runs [`Self::sync_owner_lock`] for every account whose shorts say
+    /// something else than the account. Returns how many there were.
+    pub async fn sync_owner_locks(&self) -> AppResult<usize> {
+        let behind = lock_copies::owners_behind(&self.core, "shorts").await?;
+        for owner_id in &behind {
+            self.sync_owner_lock(*owner_id).await?;
+        }
+        Ok(behind.len())
+    }
+
     /// Re-reads whether `owner_id` is locked and applies it to their
     /// shorts. Idempotent; returns how many published open shorts changed
     /// reach.
@@ -32,8 +54,8 @@ impl Shorts {
         let core = &self.core;
         let mut changed = 0;
         loop {
-            // Everything from elsewhere is read before a transaction opens;
-            // the context carries the lock and the owner's audiences.
+            // Everything from elsewhere is read before a transaction opens, but
+            // the lock again within it.
             let pending: Vec<ShortRow> = sqlx::query_as(concat!(
                 "SELECT ",
                 short_columns!(),
@@ -49,11 +71,12 @@ impl Shorts {
             }
             for short in pending {
                 let short_id = short.id;
-                let context = listing::Context::load(self, &short).await?;
+                let mut context = listing::Context::load(self, &short).await?;
                 let mut tx = core.db.begin().await?;
+                context.locked = hold_owner(&mut tx, owner_id, Hold::Pass).await?;
                 let Some(before) = shorts::find_in(&mut tx, short_id).await? else { continue };
                 if before.owner_locked == context.locked {
-                    continue; // another pass got here first
+                    continue; // another pass got here first, or the account changed again
                 }
                 sqlx::query("UPDATE shorts SET owner_locked = $2 WHERE id = $1")
                     .bind(short_id)

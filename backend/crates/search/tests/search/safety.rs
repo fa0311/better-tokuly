@@ -1,18 +1,9 @@
 //! What must never reach a caller: content hidden by a block, and markup or
 //! forged highlights smuggled in through indexed text.
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::sync::atomic::Ordering;
 
-use tokuly_core::{
-    prelude::*,
-    subject::{ShownNow, SubjectInfo, SubjectResolver},
-};
-use tokuly_proto::{
-    common::{PageRequest, SubjectType},
-    search::*,
-};
+use tokuly_core::{prelude::*, subject::ShownNow};
+use tokuly_proto::{common::PageRequest, search::*};
 use tokuly_search::text::{HIGHLIGHT_END, HIGHLIGHT_START};
 
 use crate::common::*;
@@ -273,37 +264,6 @@ async fn a_channel_clip_is_left_out_of_someone_elses_search_of_the_account() {
     assert!(hit_ids(&mine.hits).contains(&own.id.to_string()));
 }
 
-/// Stands in for the live domain: only `open` can be opened by a visitor.
-struct OpenClips {
-    open: Uuid,
-    /// The account it is kept from all the same.
-    kept_from: Option<Uuid>,
-}
-
-#[async_trait::async_trait]
-impl SubjectResolver for OpenClips {
-    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        assert!(viewer.is_none(), "asked as a visitor");
-        Ok((id == self.open.to_string()).then(|| SubjectInfo {
-            id: self.open,
-            owner_id: Uuid::nil(),
-            title: String::new(),
-            path: String::new(),
-            image_url: None,
-            interactions_enabled: true,
-            own_replies: false,
-        }))
-    }
-
-    fn follows_a_source(&self) -> bool {
-        true
-    }
-
-    async fn withheld_by_source(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
-        Ok(ids.iter().filter(|_| viewer.is_some() && viewer == self.kept_from).copied().collect())
-    }
-}
-
 /// A clip's document belongs to whoever cut it: whether what it was cut from
 /// is open to everyone today only the clip's domain knows.
 #[tokio::test]
@@ -315,10 +275,7 @@ async fn a_clip_whose_source_is_closed_today_is_not_found() {
     let closed = doc("clip", Some(fan.id), &format!("{word} closed"));
     ctx.index(&[open.clone(), closed.clone()]).await;
     assert_eq!(ctx.find(Some(&stranger), &word).await.hits.len(), 2);
-    ctx.app
-        .core
-        .subjects
-        .register(SubjectType::SUBJECT_TYPE_CLIP, Arc::new(OpenClips { open: open.id, kept_from: None }));
+    ctx.library.close(closed.id);
     assert_eq!(hit_ids(&ctx.find(Some(&stranger), &word).await.hits), vec![open.id.to_string()]);
 }
 
@@ -331,8 +288,7 @@ async fn a_short_kept_from_the_caller_is_not_found_by_them() {
     let word = unique("restrictedshort");
     let short = doc("short", Some(fan.id), &format!("{word} short"));
     ctx.index(std::slice::from_ref(&short)).await;
-    let shorts = OpenClips { open: short.id, kept_from: Some(minor.id) };
-    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, Arc::new(shorts));
+    ctx.library.keep_from(short.id, minor.id);
     let found = ctx.find(Some(&adult), &word).await;
     assert_eq!(hit_ids(&found.hits), vec![short.id.to_string()]);
     assert_eq!((found.total, count_of(&found, SearchKind::SEARCH_KIND_SHORT)), (1, 1));
@@ -353,23 +309,7 @@ async fn what_is_left_out_shows_in_no_count_and_on_no_page() {
     let (open, kept) = (doc("short", Some(fan.id), &word), doc("short", Some(fan.id), &word));
     let note = doc("note", Some(fan.id), &word);
     ctx.index(&[open.clone(), kept.clone(), note.clone()]).await;
-    struct Shorts(Uuid);
-    #[async_trait::async_trait]
-    impl SubjectResolver for Shorts {
-        async fn resolve(&self, _id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-            Ok(None)
-        }
-        async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-            Ok(ids.iter().copied().collect())
-        }
-        fn follows_a_source(&self) -> bool {
-            true
-        }
-        async fn withheld_by_source(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
-            Ok(ids.iter().filter(|id| **id == self.0).copied().collect())
-        }
-    }
-    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_SHORT, Arc::new(Shorts(kept.id)));
+    ctx.library.close(kept.id);
     for kind in [SearchKind::SEARCH_KIND_UNSPECIFIED, SearchKind::SEARCH_KIND_SHORT, SearchKind::SEARCH_KIND_NOTE] {
         let request = SearchRequest { query: word.clone(), kind: kind.into(), ..Default::default() };
         let found = ctx.search(Some(&reader), &request).await;
@@ -405,21 +345,6 @@ async fn what_is_left_out_shows_in_no_count_and_on_no_page() {
     assert_eq!((found.hits.len(), found.total, found.counts.len()), (0, 0, 0));
 }
 
-/// Stands in for the video domain: the playlists it knows, as everyone gets
-/// them now.
-struct Playlists(HashMap<Uuid, ShownNow>);
-
-#[async_trait::async_trait]
-impl SubjectResolver for Playlists {
-    async fn resolve(&self, _id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        Ok(None)
-    }
-
-    async fn shown_now(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
-        Ok(ids.iter().filter_map(|id| Some((*id, self.0.get(id)?.clone()))).collect())
-    }
-}
-
 /// A playlist shows a video of anyone's: whatever a document from before says,
 /// its picture and count are what the video domain answers now.
 #[tokio::test]
@@ -441,7 +366,7 @@ async fn a_playlist_never_shows_the_picture_stored_with_it() {
         let of = |id: Uuid| hits.iter().find(|hit| hit.id == id.to_string()).unwrap().clone();
         (of(pictured.id), of(bare.id))
     };
-    // Nobody to ask: no picture.
+    // The domain names none: no picture.
     let (first, second) = shown().await;
     assert!(first.image_url.is_empty() && second.image_url.is_empty());
 
@@ -449,11 +374,116 @@ async fn a_playlist_never_shows_the_picture_stored_with_it() {
         image_url: image_url.map(str::to_owned),
         extra: [("item_count".to_owned(), count.into())].into_iter().collect(),
     };
-    let answers =
-        HashMap::from([(pictured.id, now(Some("https://cdn.example/open.webp"), 2)), (bare.id, now(None, 1))]);
-    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_PLAYLIST, Arc::new(Playlists(answers)));
+    ctx.library.show(pictured.id, now(Some("https://cdn.example/open.webp"), 2));
+    ctx.library.show(bare.id, now(None, 1));
     let (first, second) = shown().await;
     assert_eq!((first.image_url.as_str(), second.image_url.as_str()), ("https://cdn.example/open.webp", ""));
     let extra: serde_json::Value = serde_json::from_str(&first.extra_json).unwrap();
     assert_eq!((extra["item_count"].as_i64(), extra["short_id"].as_str()), (Some(2), Some("abc")));
+}
+
+/// Reads `word` to the end, page by page, and gives the pages' sizes and IDs.
+async fn read_all(
+    ctx: &Ctx,
+    user: Option<&tokuly_testkit::TestUser>,
+    word: &str,
+    limit: i32,
+) -> (Vec<usize>, Vec<String>) {
+    let (mut sizes, mut ids, mut cursor) = (Vec::new(), Vec::new(), String::new());
+    loop {
+        let page = PageRequest { limit, cursor, ..Default::default() };
+        let found =
+            ctx.search(user, &SearchRequest { query: word.to_owned(), page: page.into(), ..Default::default() }).await;
+        sizes.push(found.hits.len());
+        ids.extend(hit_ids(&found.hits));
+        assert!(sizes.len() < 50, "paging ends");
+        if !found.page.has_more {
+            assert!(found.page.next_cursor.is_empty());
+            return (sizes, ids);
+        }
+        cursor = found.page.next_cursor.clone();
+    }
+}
+
+/// Most of the matches are not there for the caller: the pages are full all the
+/// same, none is empty, the last one says it is the last, and the counts are of
+/// what the pages list.
+#[tokio::test]
+async fn pages_are_full_and_end_though_most_candidates_are_left_out() {
+    let ctx = start().await;
+    let (author, reader) = (ctx.app.user("author").await, ctx.app.user("reader").await);
+    let word = unique("mostlyclosed");
+    // 7 of 400 are open, the last ones far behind the closed ones.
+    let mut docs: Vec<_> = (0..400).map(|_| doc("note", Some(author.id), &word)).collect();
+    docs.extend((0..3).map(|_| doc("video", Some(author.id), &word)));
+    for (position, doc) in docs.iter_mut().enumerate() {
+        doc.score = (1000 - position) as f64;
+    }
+    ctx.index(&docs).await;
+    let open: Vec<Uuid> = [0, 1, 150, 397, 398, 399, 400].into_iter().map(|position| docs[position].id).collect();
+    for doc in docs.iter().filter(|doc| !open.contains(&doc.id)) {
+        ctx.library.close(doc.id);
+    }
+
+    let (sizes, mut ids) = read_all(&ctx, Some(&reader), &word, 3).await;
+    assert_eq!(sizes, [3, 3, 1]);
+    ids.sort();
+    let mut expected: Vec<String> = open.iter().map(Uuid::to_string).collect();
+    expected.sort();
+    assert_eq!(ids, expected);
+    // A page that ends with the last thing there is says so, whatever is behind it.
+    assert_eq!(read_all(&ctx, None, &word, 7).await.0, [7]);
+
+    let found = ctx.find(Some(&reader), &word).await;
+    assert_eq!(
+        (found.total, count_of(&found, SearchKind::SEARCH_KIND_NOTE), count_of(&found, SearchKind::SEARCH_KIND_VIDEO)),
+        (7, 6, 1)
+    );
+    // The author has all of them.
+    let mine = ctx.find(Some(&author), &word).await;
+    assert_eq!((mine.total, count_of(&mine, SearchKind::SEARCH_KIND_NOTE)), (403, 400));
+    assert_eq!(read_all(&ctx, Some(&author), &word, 50).await.1.len(), 403);
+}
+
+/// Nothing of what matches is there: the answer is that of a word nothing
+/// matches, in every tab and in what is suggested while typing.
+#[tokio::test]
+async fn matches_that_are_all_left_out_read_as_no_match() {
+    let ctx = start().await;
+    let (author, reader) = (ctx.app.user("author").await, ctx.app.user("reader").await);
+    let word = unique("allclosed");
+    let docs: Vec<_> = (0..30).map(|_| doc("note", Some(author.id), &word)).collect();
+    ctx.index(&docs).await;
+    docs.iter().for_each(|doc| ctx.library.close(doc.id));
+    for reader in [Some(&reader), None] {
+        for kind in [SearchKind::SEARCH_KIND_UNSPECIFIED, SearchKind::SEARCH_KIND_NOTE] {
+            let request = |query: &str| SearchRequest {
+                query: query.to_owned(),
+                kind: kind.into(),
+                skip_history: true,
+                ..Default::default()
+            };
+            let nothing = unique("nothing");
+            let unmatched = ctx.search(reader, &request(&nothing)).await;
+            let found = ctx.search(reader, &request(&word)).await;
+            assert_eq!(found, SearchResponse { query: word.clone(), ..unmatched });
+        }
+        let suggested = ctx.suggest(reader, &word[..word.len() - 3]).await;
+        assert!(suggested.hits.is_empty() && suggested.completions.is_empty(), "{suggested:?}");
+    }
+    assert_eq!(ctx.suggest(Some(&author), &word[..word.len() - 3]).await.hits.len(), 6);
+}
+
+/// A domain is asked about a page and about the counts, not about each hit.
+#[tokio::test]
+async fn a_domain_is_asked_once_for_a_page() {
+    let ctx = start().await;
+    let author = ctx.app.user("author").await;
+    let word = unique("askedonce");
+    let docs: Vec<_> = (0..40).map(|_| doc("note", Some(author.id), &word)).collect();
+    ctx.index(&docs).await;
+    let before = ctx.library.asked.load(Ordering::Relaxed);
+    assert_eq!(ctx.find(None, &word).await.total, 40);
+    // Notes and hashtags, for the page and for the counts.
+    assert!(ctx.library.asked.load(Ordering::Relaxed) - before <= 4);
 }

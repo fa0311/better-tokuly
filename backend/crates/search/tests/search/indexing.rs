@@ -286,6 +286,7 @@ async fn an_engine_outage_fails_the_pass_and_loses_nothing() {
         .execute(&mut *healthy_indexers)
         .await
         .unwrap();
+    ctx.library.add(&video);
     offline.handle_event(event(SEARCH_TOPIC, upsert_of(&video))).await.expect("the registry does not need the engine");
     let failed = offline.flush_once().await.unwrap_err();
     assert_eq!(failed.reason, "SEARCH_UNAVAILABLE");

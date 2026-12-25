@@ -7,8 +7,10 @@
 //! decide when a room is over (`host_absent_since`, `empty_since`) are
 //! recomputed in that transaction ([`recount`]). What follows a change —
 //! realtime pushes, LiveKit — happens after the commit.
+use std::collections::HashMap;
+
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events, outbound, prelude::*};
+use tokuly_core::{events, outbound, prelude::*, subject::Seen};
 use tokuly_proto::spaces as pb;
 use tokuly_social::graph;
 
@@ -273,19 +275,66 @@ impl Spaces {
         if access.blocked {
             return Ok(access);
         }
-        (access.inside, access.invited, access.banned) = sqlx::query_as(
-            "SELECT EXISTS (SELECT 1 FROM space_participants WHERE space_id = $1 AND user_id = $2 AND left_at IS NULL),
-                    EXISTS (SELECT 1 FROM space_invites WHERE space_id = $1 AND user_id = $2 AND revoked_at IS NULL),
-                    EXISTS (SELECT 1 FROM space_bans WHERE space_id = $1 AND user_id = $2)",
-        )
-        .bind(space.id)
-        .bind(viewer)
-        .fetch_one(&core.db)
-        .await?;
+        (access.inside, access.invited, access.banned) =
+            self.part_in(viewer, &[space.id]).await?.remove(&space.id).unwrap_or_default();
         if space.audience == audience::FRIENDS && !access.inside && !access.invited {
             access.friend_of_host = graph::are_friends(core, space.host_id, viewer).await?;
         }
         Ok(access)
+    }
+
+    /// Whether `viewer` is inside each of these rooms, invited to it, banned from it.
+    async fn part_in(&self, viewer: Uuid, spaces: &[Uuid]) -> AppResult<HashMap<Uuid, (bool, bool, bool)>> {
+        let rows: Vec<(Uuid, bool, bool, bool)> = sqlx::query_as(
+            "SELECT s.id,
+                    EXISTS (SELECT 1 FROM space_participants WHERE space_id = s.id AND user_id = $2 AND left_at IS NULL),
+                    EXISTS (SELECT 1 FROM space_invites WHERE space_id = s.id AND user_id = $2 AND revoked_at IS NULL),
+                    EXISTS (SELECT 1 FROM space_bans WHERE space_id = s.id AND user_id = $2)
+             FROM unnest($1::uuid[]) AS s(id)",
+        )
+        .bind(spaces)
+        .bind(viewer)
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(rows.into_iter().map(|(id, inside, invited, banned)| (id, (inside, invited, banned))).collect())
+    }
+
+    /// Of the rooms `ids`, those `viewer` may see ([`Self::access`] for many)
+    /// that their host has not deleted, each with its host.
+    pub(crate) async fn seen_rooms(&self, viewer: Option<Uuid>, ids: &[Uuid]) -> AppResult<Seen> {
+        let core = &self.core;
+        let rooms: Vec<(Uuid, Uuid, i16)> =
+            sqlx::query_as("SELECT id, host_id, audience FROM spaces WHERE id = ANY($1) AND deleted_at IS NULL")
+                .bind(ids)
+                .fetch_all(&core.db)
+                .await?;
+        let elsewhere = viewer.filter(|viewer| rooms.iter().any(|(_, host, _)| host != viewer));
+        let (blocked, friends, part) = match elsewhere {
+            Some(viewer) => tokio::try_join!(
+                graph::blocked_ids_either(core, viewer),
+                graph::friend_ids(core, viewer),
+                self.part_in(viewer, ids),
+            )?,
+            None => Default::default(),
+        };
+        let sees = |id: &Uuid, host: &Uuid, audience: i16| {
+            let (inside, invited, banned) = part.get(id).copied().unwrap_or_default();
+            Access {
+                audience,
+                host: viewer == Some(*host),
+                inside,
+                invited,
+                friend_of_host: friends.contains(host),
+                blocked: blocked.contains(host),
+                banned,
+            }
+            .may_see()
+        };
+        Ok(rooms
+            .iter()
+            .filter(|(id, host, audience)| sees(id, host, *audience))
+            .map(|(id, host, _)| (*id, *host))
+            .collect())
     }
 
     /// A room `viewer` may see, or `SPACE_NOT_FOUND`.

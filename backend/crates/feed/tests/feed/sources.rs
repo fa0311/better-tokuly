@@ -10,7 +10,7 @@ use chrono::{Duration, Utc};
 use tokuly_core::{
     AppResult,
     outbound::{ActivityAudience, ActivityEntry},
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{Seen, SubjectInfo, SubjectResolver},
 };
 use tokuly_proto::{common::SubjectType, feed::*};
 use tokuly_testkit::TestUser;
@@ -43,9 +43,9 @@ impl SubjectResolver for Shorts {
         true
     }
 
-    async fn seen_among(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+    async fn seen_among(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<Seen> {
         // All of them: what the source withholds is asked for on its own.
-        Ok(ids.iter().copied().collect())
+        Ok(ids.iter().map(|id| (*id, Uuid::nil())).collect())
     }
 
     async fn withheld_by_source(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {

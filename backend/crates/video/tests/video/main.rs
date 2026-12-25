@@ -7,6 +7,7 @@ mod channels;
 mod common;
 mod drafts;
 mod feeds;
+mod owner_locks;
 mod parties;
 mod pipeline;
 mod playback;
