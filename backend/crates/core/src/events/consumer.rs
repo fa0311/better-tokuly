@@ -10,7 +10,7 @@ use futures::{FutureExt as _, StreamExt as _};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
-use super::{Event, PARTITIONS, drain};
+use super::{Event, PARTITIONS};
 use crate::{
     bus::{Bus, STREAM_EVENTS, StartAt},
     dead_letters,
@@ -110,11 +110,9 @@ pub async fn consume<F, Fut>(
         // subject instead of the domain.
         assert!(topic.starts_with(|c: char| c.is_ascii_lowercase()), "{durable} names no domain in {topic}");
     }
-    // Every partition exists before the old consumer is drained and goes:
-    // while it is there, they start with the first event of theirs.
-    let start = loop {
+    loop {
         match create_all(&bus, durable, topics, &options).await {
-            Ok(start) => break start,
+            Ok(()) => break,
             Err(e) => {
                 tracing::error!(durable, error = %e, "event consumer setup failed; retrying");
                 tokio::select! {
@@ -123,15 +121,14 @@ pub async fn consume<F, Fut>(
                 }
             }
         }
-    };
+    }
     tracing::info!(durable, ?topics, "event consumer started");
     let mut tasks = JoinSet::new();
     for partition in 0..PARTITIONS {
         let topics = topics.iter().map(|topic| (*topic).to_owned()).collect();
-        let place = Place { bus: bus.clone(), durable: durable.to_owned(), topics, partition, start };
+        let place = Place { bus: bus.clone(), durable: durable.to_owned(), topics, partition };
         tasks.spawn(run_partition(place, options.clone(), cancel.clone(), handler.clone()));
     }
-    tasks.spawn(drain::drain_unpartitioned(bus, durable.to_owned(), options, cancel, handler));
     while let Some(ended) = tasks.join_next().await {
         if let Err(e) = ended {
             tracing::error!(durable, error = %e, "part of an event consumer ended unexpectedly");
@@ -139,13 +136,12 @@ pub async fn consume<F, Fut>(
     }
 }
 
-/// Creates the consumer of every partition, and says where they start.
-async fn create_all(bus: &Bus, durable: &str, topics: &[&str], options: &ConsumeOptions) -> AppResult<StartAt> {
-    let start = if drain::exists(bus, durable).await? { StartAt::All } else { options.start };
+/// Creates the consumer of every partition.
+async fn create_all(bus: &Bus, durable: &str, topics: &[&str], options: &ConsumeOptions) -> AppResult<()> {
     for partition in 0..PARTITIONS {
-        open(bus, durable, topics, partition, options.lease, start).await?;
+        open(bus, durable, topics, partition, options.lease, options.start).await?;
     }
-    Ok(start)
+    Ok(())
 }
 
 async fn open<T: AsRef<str>>(
@@ -165,7 +161,6 @@ struct Place {
     durable: String,
     topics: Vec<String>,
     partition: u8,
-    start: StartAt,
 }
 
 /// Handles the events of one partition, one after the other.
@@ -174,10 +169,10 @@ where
     F: Fn(Event) -> Fut,
     Fut: Future<Output = AppResult<()>>,
 {
-    let Place { bus, durable, topics, partition, start } = place;
+    let Place { bus, durable, topics, partition } = place;
     while !cancel.is_cancelled() {
         let opened = async {
-            let consumer = open(&bus, &durable, &topics, partition, options.lease, start).await?;
+            let consumer = open(&bus, &durable, &topics, partition, options.lease, options.start).await?;
             consumer
                 .messages()
                 .await
@@ -234,7 +229,7 @@ fn retry_delay(delivered: i64) -> Duration {
 /// one that is in flight meanwhile, and as a partition has only one, nothing
 /// later is handed out; the count of tries is the server's, so neither is
 /// lost with this process.
-pub(super) async fn handle_message<F, Fut>(
+async fn handle_message<F, Fut>(
     bus: &Bus,
     message: jetstream::Message,
     durable: &str,

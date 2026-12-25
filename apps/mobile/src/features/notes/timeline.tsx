@@ -202,15 +202,18 @@ export function Timeline({
     setRefreshing(true);
     const beside = alsoRefresh?.();
     try {
-      await lookForNewEntries(
-        queryClient,
-        source,
-        () => freshPage(source),
-        () => {
-          pill.current?.(false);
-          return true;
-        },
-      );
+      // Nothing was read yet: there is no page to put new notes on top of.
+      if (!loaded) await timeline.refetch();
+      else
+        await lookForNewEntries(
+          queryClient,
+          source,
+          () => freshPage(source),
+          () => {
+            pill.current?.(false);
+            return true;
+          },
+        );
       await beside;
       toTop(true);
     } catch (error) {
@@ -222,10 +225,9 @@ export function Timeline({
 
   const pages = timeline.data?.pages ?? [];
   const above = leading.filter((note) => !deleted.has(note.id));
-  const rows: Row[] = [
-    ...above.map((note): Row => ({ kind: "leading", note })),
-    ...timelineRows(pages, deleted),
-  ];
+  const rows: Row[] = loaded
+    ? [...above.map((note): Row => ({ kind: "leading", note })), ...timelineRows(pages, deleted)]
+    : [];
   const entries = rows.flatMap((row) => (row.kind === "entry" ? [row.entry] : []));
 
   // The viewer's own new note goes on top, which may be far above where they are reading: show it.
@@ -240,21 +242,15 @@ export function Timeline({
     drawn.current = entries.map(entryKey);
   });
 
-  if (timeline.isPending || timeline.isLoadingError)
-    return (
-      <View className="flex-1" testID={testID}>
-        {header}
-        {timeline.isPending ? (
-          <ListSkeleton testID="timeline-loading" />
-        ) : (
-          <LoadFailed
-            error={timeline.error}
-            namespace="notes"
-            retry={() => void timeline.refetch()}
-          />
-        )}
-      </View>
-    );
+  // The list is there from the first draw, and what the read came to takes its empty place: the
+  // header stays the one a person is pressing, or has a sheet open from, when the notes arrive.
+  const nothing = timeline.isPending ? (
+    <ListSkeleton testID="timeline-loading" />
+  ) : timeline.isLoadingError ? (
+    <LoadFailed error={timeline.error} namespace="notes" retry={() => void timeline.refetch()} />
+  ) : (
+    empty
+  );
   return (
     <View className="flex-1" testID={testID}>
       <FlashList
@@ -265,10 +261,10 @@ export function Timeline({
         keyExtractor={rowKey}
         renderItem={({ item }) => <TimelineRowView row={item} />}
         ListHeaderComponent={header}
-        ListEmptyComponent={empty}
+        ListEmptyComponent={nothing}
         ListFooterComponent={
           <>
-            {above.length > 0 && entries.length === 0 && empty}
+            {loaded && above.length > 0 && entries.length === 0 && empty}
             <LoadMore query={timeline} />
           </>
         }

@@ -37,6 +37,7 @@ use crate::{
     Ask,
     answers::{SEARCH_KIND, answer_holder, question_holder, search_doc},
     events::ContentRemoved,
+    moderated,
     prompts::response_holder,
     questions::{QuestionRow, REMOVED_BY_MODERATION, REMOVED_BY_OWNER, in_box, question_columns},
     unnamed_uploads,
@@ -82,6 +83,7 @@ impl Ask {
     pub(crate) async fn on_user_deleted(&self, user_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         unnamed_uploads::erase(&mut tx, user_id).await?;
+        moderated::erase(&mut tx, user_id).await?;
 
         // Their box, with its answers.
         let received: Vec<(Uuid, bool, bool, bool)> = sqlx::query_as(concat!(

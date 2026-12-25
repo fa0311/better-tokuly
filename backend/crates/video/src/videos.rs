@@ -304,10 +304,15 @@ pub async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Vid
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
+    find_many_in(&mut *core.db.acquire().await?, ids).await
+}
+
+/// [`find_many`] on the caller's transaction, locking nothing.
+pub async fn find_many_in(conn: &mut sqlx::PgConnection, ids: &[Uuid]) -> AppResult<HashMap<Uuid, VideoRow>> {
     let rows: Vec<VideoRow> =
         sqlx::query_as(concat!("SELECT ", video_columns!(), " FROM videos v WHERE v.id = ANY($1)"))
             .bind(ids)
-            .fetch_all(&core.db)
+            .fetch_all(conn)
             .await?;
     Ok(rows.into_iter().map(|row| (row.id, row)).collect())
 }

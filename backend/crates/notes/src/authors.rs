@@ -80,7 +80,7 @@ impl State {
 }
 
 /// Takes the author's lock and reads how their account is now (`None`: erased).
-async fn state_now(tx: &mut Transaction<'_, Postgres>, author: Uuid, how: Hold) -> AppResult<Option<State>> {
+pub(crate) async fn state_now(tx: &mut Transaction<'_, Postgres>, author: Uuid, how: Hold) -> AppResult<Option<State>> {
     let locked = lock_author(tx, author, how).await?;
     let suspended: Option<bool> =
         sqlx::query_scalar("SELECT banned_at IS NOT NULL FROM users WHERE id = $1 AND deleted_at IS NULL")
@@ -145,6 +145,32 @@ pub(crate) async fn relist(
 }
 
 impl Notes {
+    /// Opens the transaction that tells `people` about `note`, and says which of
+    /// them it reaches: read before it opens, for the author's account as it
+    /// seems to be, and again under the author's lock, which the transaction
+    /// holds. A lock or suspension at this moment is either seen here, or its
+    /// pass comes after what is told and takes it back.
+    pub(crate) async fn begin_telling(
+        &self,
+        note: &NoteRow,
+        people: &[Uuid],
+    ) -> AppResult<(Transaction<'static, Postgres>, Vec<Uuid>)> {
+        let mut listed = note.is_listed() && !self.is_locked_now(note.author_id).await?;
+        loop {
+            let reached = self.still_reaching(&NoteRow { listed, ..note.clone() }, people).await?;
+            let mut tx = self.core.db.begin().await?;
+            match state_now(&mut tx, note.author_id, Hold::Row).await? {
+                Some(state) if !state.suspended => {
+                    if !(listed && state.locked) {
+                        return Ok((tx, reached));
+                    }
+                }
+                _ => return Ok((tx, Vec::new())), // suspended or erased: it reaches nobody
+            }
+            listed = false; // only its followers and friends now
+        }
+    }
+
     /// Whether the social domain says `author` is locked, right now.
     pub(crate) async fn is_locked_now(&self, author: Uuid) -> AppResult<bool> {
         Ok(graph::locked_among(&self.core, &[author]).await?.contains(&author))

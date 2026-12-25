@@ -99,11 +99,16 @@ completion does not wake them.
   ([`rules.md`](rules.md#talking-to-the-owner)). Data of a requirement that was removed is dropped with it.
 - **Everything else the author merges** as soon as the checks they chose pass:
   `tools/agent/merge-pr.sh <pr> --sha <head>`, after `gh pr diff <pr> --name-only` shows only their change (the
-  tool refuses a pull request that puts files back to an older content of `main` or has a check that failed or
-  was cancelled, and waits for the quick checks still running: a merge would cancel them, and what they would
+  tool refuses a pull request that puts files back to an older content of `main`, has a check that failed or
+  was cancelled, or has a title under 15 characters or of one word, since the squash commit on `main` is named
+  after it; and it waits for the quick checks still running: a merge would cancel them, and what they would
   have found lands on `main` for everybody). No review, no label and no other CI run is waited for. The quick
   checks ran against `main` as it was when they started: two pull requests that each pass can still break
   `main` together, which the nightly run and the next author find.
+- **A dependency pull request's lockfile diff is read before it merges.** Dependabot resolves the whole pnpm
+  lockfile under the cooldown of `.github/dependabot.yml`, so it takes packages that `main` holds in a younger
+  version back to an older one. When anything but the named packages moves, merge `main` into the branch, take
+  `main`'s `pnpm-lock.yaml`, and resolve again (`pnpm install --lockfile-only`).
 - **Which checks to run is the author's judgment**: the ones the change can break (the type check and lint of
   the area, the tests of what was touched), not every suite, every Maestro flow or a walk of the whole product.
   They are the only gate before merging: CI does not run per pull request or per push (in a repository this

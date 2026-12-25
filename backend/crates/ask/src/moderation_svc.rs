@@ -10,7 +10,9 @@
 //!   anonymous to them as anyone's, and a colleague handles the report;
 //! - the look is in the audit log before anything is returned
 //!   (`tokuly_core::staff_looks`). If it cannot be written, nothing is
-//!   revealed.
+//!   revealed. Between whom the item was sent is written down first
+//!   (`moderated.rs`), so that the entry tells neither of them its day, also
+//!   when the item is gone.
 //!
 //! The row types below carry the raw sender ID and are private to this
 //! module, so no other code can come by them.
@@ -21,9 +23,12 @@ use tokuly_core::{
     staff_looks::{Look, LookKind},
 };
 use tokuly_media::assets::image_from_json;
-use tokuly_proto::{ask::*, common::UserSummary};
+use tokuly_proto::{
+    ask::*,
+    common::{SubjectType, UserSummary},
+};
 
-use crate::{Ask, polls::bank::poll_question, questions::MAX_PAGE};
+use crate::{Ask, moderated, polls::bank::poll_question, questions::MAX_PAGE};
 
 const MODERATOR: &str = "moderator";
 const ADMIN: &str = "admin";
@@ -100,9 +105,11 @@ fn refuse_own(staff: Uuid, sender: Option<Uuid>, recipient: Uuid, kind: &str, ta
 }
 
 /// Staff learning who sent something: about its sender, whom the audit log
-/// keeps and names to nobody.
-pub(crate) fn sender_revealed(item: &'static str, id: Uuid, sender: Option<Uuid>) -> Look {
-    Look::at(LookKind::AskSender, item, id, sender).hiding(None)
+/// keeps and names to nobody. The entry stands on a day the sender and the
+/// recipient are not told (every item of this domain is asked about as a
+/// question: `moderated.rs`).
+fn sender_revealed(item: &'static str, id: Uuid, sender: Option<Uuid>) -> Look {
+    Look::at(LookKind::AskSender, item, id, sender).hiding(Some((SubjectType::SUBJECT_TYPE_QUESTION as i32, id)))
 }
 
 /// `EXISTS` clause telling whether the sender's account is banned; `x` is
@@ -157,6 +164,7 @@ impl AskModerationService for Ask {
             .await?;
             let row = row.or_not_found("QUESTION_NOT_FOUND", "question not found")?;
             refuse_own(staff, row.sender_id, row.owner_id, "question", question_id)?;
+            moderated::looked_at(&self.core, question_id).await?;
             self.core.staff_looks.record(&ctx, sender_revealed("question", question_id, row.sender_id)).await?;
 
             let answer = match row.answered_at {
@@ -216,6 +224,7 @@ impl AskModerationService for Ask {
             .await?;
             let row = row.or_not_found("RESPONSE_NOT_FOUND", "response not found")?;
             refuse_own(staff, row.sender_id, row.owner_id, "prompt_response", response_id)?;
+            moderated::looked_at(&self.core, response_id).await?;
             self.core.staff_looks.record(&ctx, sender_revealed("prompt_response", response_id, row.sender_id)).await?;
 
             let parties = Parties {
@@ -260,6 +269,7 @@ impl AskModerationService for Ask {
             .await?;
             let row = row.or_not_found("FLAME_NOT_FOUND", "flame not found")?;
             refuse_own(staff, row.sender_id, row.receiver_id, "flame", flame_id)?;
+            moderated::looked_at(&self.core, flame_id).await?;
             self.core.staff_looks.record(&ctx, sender_revealed("flame", flame_id, row.sender_id)).await?;
 
             let parties = Parties {

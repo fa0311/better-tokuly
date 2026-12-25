@@ -790,7 +790,7 @@ services:
   observability:
     logging: *logging
     profiles: ["observability"]
-    image: grafana/otel-lgtm:0.43.0
+    image: grafana/otel-lgtm:0.44.0
     restart: unless-stopped
     # Outside the budget of a small machine: turn it on with 8 GB or more.
     mem_limit: ${OBSERVABILITY_MEM_LIMIT:-2g}

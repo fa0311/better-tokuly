@@ -31,7 +31,6 @@
 //! `social.friend.accepted`. The payload is JSON; the producing crate exposes
 //! the payload struct in its `events` module. See `docs/develop/backend/cross-domain.md`.
 mod consumer;
-mod drain;
 mod relay;
 mod signal;
 
@@ -227,7 +226,7 @@ pub fn parse_subject(subject: &str) -> Option<(Option<u8>, &str)> {
 
 /// Where a buried event goes back to: the subject it was published on. One
 /// published before there were partitions goes to the partition of its ID,
-/// as nothing reads the old subjects once they are drained.
+/// as nothing reads the old subjects.
 pub(crate) fn redrive_subject(subject: &str, payload: &serde_json::Value) -> String {
     match parse_subject(subject) {
         Some((None, topic)) => {

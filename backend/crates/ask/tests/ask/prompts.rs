@@ -536,9 +536,9 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
         .await
         .unwrap_err();
     assert_eq!(refused.reason, "FORBIDDEN");
-    let look =
-        Look::at(LookKind::AskSender, "prompt_response", Uuid::parse_str(&response.id).unwrap(), Some(responder.id));
-    assert_eq!(ctx.app.looks_of(&moderator), [look.hiding(None)]);
+    let id = Uuid::parse_str(&response.id).unwrap();
+    let look = Look::at(LookKind::AskSender, "prompt_response", id, Some(responder.id));
+    assert_eq!(ctx.app.looks_of(&moderator), [look.hiding(crate::anonymity::hidden_by(id))]);
     assert!(ctx.app.looks_of(&owner).is_empty());
     // Staff who are a party to it are refused: here, a moderator who wrote
     // the response themselves.
@@ -574,7 +574,12 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
     assert!(for_owner.owner_id.is_nil() && !for_owner.interactions_enabled);
     let role = ctx.app.site_role(&moderator);
     let for_staff = subjects.resolve_asked_for(kind, &response.id, Some(moderator.id), &role).await.unwrap();
-    assert_eq!(for_staff.owner_id, responder.id);
+    assert!(for_staff.owner_id.is_nil(), "nobody's to staff as well");
+    assert_eq!(tokuly_ask::sender_for_moderation(&ctx.app.core, id).await.unwrap(), Some(responder.id));
+    for (user, party) in [(&owner, true), (&responder, true), (&moderator, false), (&friend, false)] {
+        let involved = tokuly_ask::is_party_for_moderation(&ctx.app.core, id, user.id).await.unwrap();
+        assert_eq!(involved, party, "{}", user.handle);
+    }
     assert_eq!(
         subjects.resolve(kind, &response.id, Some(friend.id)).await.unwrap_err().reason,
         "SUBJECT_NOT_FOUND",
