@@ -49,6 +49,18 @@ export function AdultsOnly() {
   );
 }
 
+/** The mark of a scope over location, private messages, money or the account itself. */
+export function Sensitive() {
+  const { t } = useTranslation("mobile");
+  return (
+    <View className="h-6 justify-center self-start rounded-full bg-sun px-2.5">
+      <Text className="text-xs font-bold" style={{ color: INK_ON_BRIGHT }}>
+        {t("miniApps.consent.sensitive")}
+      </Text>
+    </View>
+  );
+}
+
 /** What a row of the store says of a mini app: its icon, its name, and what it is for or who made it. */
 export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
   const newest = useNewest();

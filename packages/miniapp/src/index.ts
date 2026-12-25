@@ -7,14 +7,12 @@
  *   const friends = await tokuly.pickFriends({ max: 5 });
  *   await tokuly.shareCard({ title: "割り勘", text: "1人 ¥1,200", path: "/?total=3600" });
  *
- * Signing the person in to the mini app's own server (`account` scope): the
- * server makes a PKCE verifier for this browser session and hands the page
- * its challenge; the page asks Tokuly for a code and gives it back; the
- * server redeems it at Tokuly's token endpoint with the verifier and its
- * client secret, and learns the person's ID for this mini app.
+ * Everything else Tokuly can do goes through its API, with an OAuth token the
+ * person allowed (`./session.ts`):
  *
- *   const code = await tokuly.requestSignIn(challengeFromMyServer);
- *   await fetch("/session", { method: "POST", body: code });
+ *   import { ChatService } from "@tokuly/miniapp/api/chat";
+ *   const session = await tokuly.authorize(["chat:read"]);   // asks only for what is new
+ *   const { conversations } = await session.client(ChatService).listConversations({});
  *
  * It talks only to the Tokuly that framed it: on the web, the parent window,
  * addressed by its origin, which must be one of `hostOrigins`; only messages
@@ -24,10 +22,9 @@
  * The messages are JSON-RPC 2.0 (`./protocol.ts`): this SDK is the easy way to
  * send them, not the only one.
  */
-import { base64urlnopad } from "@scure/base";
+import { BridgeError } from "./errors.ts";
 import {
   type Call,
-  type ErrorCode,
   type Launch,
   type Method,
   type Person,
@@ -36,19 +33,11 @@ import {
   readResponse,
   requestOf,
 } from "./protocol.ts";
+import { openSession, type Session } from "./session.ts";
 
-export type { Card, ErrorCode, Launch, Person, Scope } from "./protocol.ts";
-
-/** A call Tokuly refused, or one that could not be made. */
-export class BridgeError extends Error {
-  readonly code: ErrorCode | "NOT_IN_TOKULY" | "TIMEOUT";
-
-  constructor(code: BridgeError["code"], message: string) {
-    super(message);
-    this.code = code;
-    this.name = "BridgeError";
-  }
-}
+export { BridgeError, reasonOf } from "./errors.ts";
+export type { Card, ErrorCode, Launch, Person } from "./protocol.ts";
+export type { Session } from "./session.ts";
 
 export interface ConnectOptions {
   /** The Tokuly origins this mini app accepts as its host, e.g. `["https://tokuly.app"]`. */
@@ -66,20 +55,19 @@ export interface MiniApp {
   /** Shares a card to the conversation the mini app was opened from; the person confirms it. */
   shareCard(card: { title: string; text?: string; path?: string }): Promise<void>;
   /**
-   * A one-time code that signs the person in to the mini app's server.
-   * Needs the `account` scope. `codeChallenge` is RFC 7636 `S256`, made by
-   * the server for this session (`s256Challenge`); only the server redeems
-   * the code, within 60 seconds, once.
+   * A session of the API with `scopes` (of the manifest's), for the page itself: an application
+   * without a secret. Tokuly asks the person only for what they have not allowed yet; when the
+   * token runs out the session gets another by itself.
    */
-  requestSignIn(codeChallenge: string): Promise<string>;
+  authorize(scopes: string[]): Promise<Session>;
+  /**
+   * The same for the mini app's own server, which keeps the tokens: an authorization code for the
+   * RFC 7636 `S256` challenge of a verifier only the server knows. The server redeems it once,
+   * within 60 seconds, at `launch.api.baseUrl` + `/oauth/token`, with the verifier and its client secret.
+   */
+  authorizeCode(scopes: string[], codeChallenge: string): Promise<string>;
   /** Asks Tokuly to close the mini app. */
   close(): void;
-}
-
-/** The RFC 7636 `S256` challenge of a PKCE verifier: `BASE64URL(SHA256(verifier))`, unpadded. */
-export async function s256Challenge(verifier: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  return base64urlnopad.encode(new Uint8Array(digest));
 }
 
 /** What the SDK needs of the page it runs in; the browser's by default. */
@@ -172,6 +160,8 @@ export async function connect(
     });
 
   const launch = await call({ method: "hello" }, true);
+  const authorizeCode = async (scopes: string[], codeChallenge: string) =>
+    (await call({ method: "authorize", scopes, codeChallenge }, false)).code;
   return {
     launch,
     getProfile: () => call({ method: "getProfile" }, false),
@@ -179,8 +169,8 @@ export async function connect(
     shareCard: async ({ title, text = "", path = "/" }) => {
       await call({ method: "shareCard", card: { title, text, path } }, false);
     },
-    requestSignIn: async (codeChallenge) =>
-      (await call({ method: "requestSignIn", codeChallenge }, false)).code,
+    authorize: (scopes) => openSession(launch, scopes, authorizeCode),
+    authorizeCode,
     close: () => void call({ method: "close" }, true).catch(() => undefined),
   };
 }

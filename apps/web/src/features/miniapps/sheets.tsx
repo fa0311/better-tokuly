@@ -1,5 +1,6 @@
 import type { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
+import { reachesApi } from "@tokuly/core/miniapps";
 import type { Card } from "@tokuly/miniapp/protocol";
 import { Check, Send } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -9,13 +10,15 @@ import { Dialog } from "#/components/ui/dialog";
 import { FriendPicker } from "#/features/chat";
 import { EmojiText } from "#/features/emoji";
 import { useArmed } from "#/lib/armed";
+import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, NS } from "./api";
-import { AppIcon } from "./parts";
+import { AppIcon, Sensitive } from "./parts";
 
 /**
- * The once-per-mini-app question: who is asking (name, icon, developer) and
- * every scope the approved manifest asks for, in the catalogue's words.
+ * Who is asking (name, icon, developer) and what for: the scopes this call
+ * needs and the person has not allowed yet, in the catalogue's words, those
+ * over location, private messages, money and the account itself set apart.
  * "Allow" works only once the sheet has been in front for a moment
  * (`useArmed`): the mini app chooses when the sheet appears, and must not be
  * able to time it under a tap meant for itself. Closing it is "not now",
@@ -24,12 +27,14 @@ import { AppIcon } from "./parts";
 export function ConsentSheet({
   open,
   miniApp,
+  scopes,
   busy,
   onAllow,
   onDeny,
 }: {
   open: boolean;
   miniApp: dev.MiniApp;
+  scopes: dev.ScopeInfo[];
   /** The grant is on its way. */
   busy: boolean;
   onAllow(): void;
@@ -59,15 +64,25 @@ export function ConsentSheet({
           </div>
         </div>
         <ul className="flex flex-col gap-2" data-testid="mini-app-scopes">
-          {miniApp.scopes.map((scope) => (
-            <li key={scope.scope} className="flex gap-2.5 rounded-2xl bg-surface-2 px-3.5 py-3">
+          {scopes.map((scope) => (
+            <li
+              key={scope.scope}
+              className={cn(
+                "flex gap-2.5 rounded-2xl px-3.5 py-3",
+                scope.sensitive ? "border-2 border-ink bg-sun/25" : "bg-surface-2",
+              )}
+            >
               <Check className="mt-0.5 size-4 shrink-0 text-brand" strokeWidth={3} />
-              <span className="text-sm font-bold leading-relaxed">
+              <span className="min-w-0 flex-1 text-sm font-bold leading-relaxed">
                 {localized(scope.description)}
               </span>
+              {scope.sensitive && <Sensitive />}
             </li>
           ))}
         </ul>
+        {scopes.some(reachesApi) && (
+          <p className="text-sm leading-relaxed text-ink-soft">{t("consent.knowsIds")}</p>
+        )}
         <p className="text-xs leading-relaxed text-ink-faint">{t("consent.revokeHint")}</p>
       </div>
     </Dialog>

@@ -4,24 +4,18 @@ import { common, forAdults } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
   admit,
+  authorizeMiniApp,
   cardMessage,
   HAND_OVER_TIMEOUT_MS,
+  mayAsk,
   miniAppHref,
   miniAppKeys,
   miniAppPageHref,
   opening,
   personOf,
   QUIET_AFTER_NO_MS,
-  requestSignIn,
 } from "@tokuly/core/miniapps";
-import {
-  answer,
-  type Call,
-  type Card,
-  type Id,
-  refuse,
-  type Scope,
-} from "@tokuly/miniapp/protocol";
+import { answer, type Call, type Card, type Id, refuse } from "@tokuly/miniapp/protocol";
 import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -32,6 +26,7 @@ import { OfflineInstead } from "#/components/ui/offline-line";
 import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
+import { API_PATH } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
@@ -63,7 +58,7 @@ export interface MiniAppSearch {
 
 /** A call that waits for the person. */
 type Waiting =
-  | { id: Id; kind: "consent"; scope: Scope; call: Call }
+  | { id: Id; kind: "consent"; scopes: dev.ScopeInfo[]; call: Call }
   | { id: Id; kind: "friends"; max: number }
   /** `clientId` is the message's, made once: a retry after a lost answer posts it once. */
   | { id: Id; kind: "share"; card: Card; clientId: string };
@@ -141,6 +136,8 @@ function Frame({
   const me = useMe();
   const frame = useRef<HTMLIFrameElement>(null);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
+  /** What the consent sheet lists: still there while it closes. */
+  const [asked, setAsked] = useState<dev.ScopeInfo[]>([]);
   /** The call waiting now, for work that finishes later: it answers only that one. */
   const pending = useRef<Id | null>(null);
   /** A sheet's hand-over is on its way: the sheet cannot be closed under it. */
@@ -177,11 +174,12 @@ function Frame({
 
   const requested = miniApp.scopes.map((scope) => scope.scope);
   const { src, launch } = opening({
+    appId: miniApp.appId,
+    apiUrl: `${window.location.origin}${API_PATH}`,
     launchUrl: miniApp.launchUrl,
     cardPath: search.p,
     language: i18n.language,
     inConversation: Boolean(conversationId) && !readFailed(conversation),
-    requested,
     granted,
   });
 
@@ -208,22 +206,35 @@ function Frame({
     }
   };
 
-  /** A one-time code for the mini app's server, posted to its approved origin only (`reply`). */
-  const signIn = async (id: Id, codeChallenge: string) => {
-    const result = await requestSignIn(
-      (request) => miniAppClient().startMiniAppSignIn({ ...request, draft }),
-      miniApp.appId,
-      codeChallenge,
+  /**
+   * An authorization code, handed to the approved origin only (`reply`), or the
+   * question what the call still needs. `answered`: the person just did.
+   */
+  const authorize = async (
+    id: Id,
+    call: Extract<Call, { method: "authorize" }>,
+    answered: boolean,
+  ) => {
+    const { scopes, codeChallenge } = call;
+    const next = await authorizeMiniApp(
+      () =>
+        miniAppClient().authorizeMiniApp({ appId: miniApp.appId, scopes, codeChallenge, draft }),
+      answered,
     );
-    send(
-      "code" in result
-        ? answer(id, { code: result.code })
-        : refuse(id, result.error, result.message),
-    );
+    if (next.kind === "code") return send(answer(id, { code: next.code }));
+    if (next.kind === "refuse") return send(refuse(id, next.code, next.message));
+    // The server took a moment: another call may be before the person by now.
+    const refusal = mayAsk({
+      waiting: pending.current !== null,
+      quietUntil: quietUntil.current,
+      now: Date.now(),
+    });
+    if (refusal) return send(refuse(id, refusal.code, refusal.message));
+    wait({ id, kind: "consent", scopes: next.scopes, call });
   };
 
   /** Runs a call whose scope (if any) is granted. */
-  const run = (id: Id, call: Call) => {
+  const run = (id: Id, call: Call, answered = false) => {
     switch (call.method) {
       case "hello":
         return send(answer(id, launch));
@@ -235,8 +246,8 @@ function Frame({
         return wait({ id, kind: "friends", max: call.max });
       case "shareCard":
         return wait({ id, kind: "share", card: call.card, clientId: crypto.randomUUID() });
-      case "requestSignIn":
-        return void signIn(id, call.codeChallenge);
+      case "authorize":
+        return void authorize(id, call, answered);
       case "close":
         send(answer(id, { closed: true }));
         window.location.assign(back);
@@ -253,7 +264,13 @@ function Frame({
       now: Date.now(),
     });
     if (step.kind === "refuse") return send(refuse(id, step.code, step.message));
-    if (step.kind === "ask") return wait({ id, kind: "consent", scope: step.scope, call });
+    if (step.kind === "ask")
+      return wait({
+        id,
+        kind: "consent",
+        scopes: miniApp.scopes.filter(({ scope }) => scope === step.scope),
+        call,
+      });
     run(id, call);
   };
   const latest = useRef(onCall);
@@ -268,6 +285,7 @@ function Frame({
   }, [misnamed, reloads]);
 
   function wait(next: Waiting) {
+    if (next.kind === "consent") setAsked(next.scopes);
     pending.current = next.id;
     setWaiting(next);
   }
@@ -290,10 +308,10 @@ function Frame({
   const grant = async () => {
     if (waiting?.kind !== "consent") return;
     const { id, call } = waiting;
+    const scopes = waiting.scopes.map((scope) => scope.scope);
     try {
-      // OAuth-style: everything the approved manifest asks for, agreed to once.
       const response = await miniAppClient().grantMiniApp(
-        { appId: miniApp.appId, scopes: requested, draft },
+        { appId: miniApp.appId, scopes, draft },
         { timeoutMs: HAND_OVER_TIMEOUT_MS },
       );
       queryClient.setQueryData(miniAppKeys.app(miniApp.appId, draft), {
@@ -303,7 +321,7 @@ function Frame({
       });
       if (pending.current !== id) return;
       settle();
-      run(id, call);
+      run(id, call, true);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));
     }
@@ -454,6 +472,7 @@ function Frame({
       <ConsentSheet
         open={waiting?.kind === "consent"}
         miniApp={miniApp}
+        scopes={asked}
         busy={busy}
         onAllow={() => void handing(grant)}
         onDeny={() => cancel("CONSENT_DENIED")}

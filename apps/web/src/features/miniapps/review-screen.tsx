@@ -27,7 +27,7 @@ import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { dev, localized, miniAppClient, NS, reviewClient } from "./api";
-import { AppIcon, SearchBox } from "./parts";
+import { AppIcon, SearchBox, Sensitive } from "./parts";
 import { REVIEW_LISTS, type ReviewList } from "./review-lists";
 
 const LIST: Record<ReviewList, dev.MiniAppReviewList> = {
@@ -197,9 +197,12 @@ function Permissions({ scopes, before }: { scopes: string[]; before?: string[] }
               {localized(words.data?.find((known) => known.scope === scope)?.description)}
             </span>
           </span>
-          {before && !before.includes(scope) && (
-            <Chip className="shrink-0 bg-sun text-[#17122b]">{t("review.newScope")}</Chip>
-          )}
+          <span className="flex shrink-0 flex-col items-end gap-1">
+            {before && !before.includes(scope) && (
+              <Chip className="bg-lime text-[#17122b]">{t("review.newScope")}</Chip>
+            )}
+            {words.data?.find((known) => known.scope === scope)?.sensitive && <Sensitive />}
+          </span>
         </li>
       ))}
     </ul>

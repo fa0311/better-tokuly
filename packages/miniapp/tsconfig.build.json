@@ -1,15 +1,11 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "noEmit": false,
-    "declaration": true,
-    "rewriteRelativeImportExtensions": true,
     // Nothing of Node: the SDK runs in a page.
-    "types": [],
-    "rootDir": "src",
-    "outDir": "dist"
+    "types": []
   },
-  "include": ["src"],
+  // The parts of `@tokuly/api` that go into the package: only of its own files does TypeScript
+  // write the types, not of what it finds through `node_modules`.
+  "include": ["src", "../api/src/gen", "../api/src/errors.ts", "../api/src/version.ts"],
   "exclude": ["src/**/*.test.ts"]
 }

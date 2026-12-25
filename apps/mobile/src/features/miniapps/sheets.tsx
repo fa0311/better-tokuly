@@ -1,5 +1,6 @@
 import type { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
+import { reachesApi } from "@tokuly/core/miniapps";
 import type { Card } from "@tokuly/miniapp/protocol";
 import { Check } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
@@ -14,7 +15,7 @@ import { useFriends } from "#/features/friends/data";
 import { useTheme } from "#/lib/theme";
 import { type dev, localized } from "./api";
 import { useArmed } from "./armed";
-import { AppIcon } from "./parts";
+import { AppIcon, Sensitive } from "./parts";
 
 /**
  * A sheet rising from the bottom over the mini app. A tap outside it or the
@@ -77,19 +78,22 @@ function Asker({ miniApp }: { miniApp: dev.MiniApp }) {
 }
 
 /**
- * The once-per-mini-app question: who is asking and every scope the approved
- * manifest asks for, in the catalogue's words. "Allow" is armed
+ * Who is asking and what for: the scopes this call needs and the person has
+ * not allowed yet, in the catalogue's words, those over location, private
+ * messages, money and the account itself set apart. "Allow" is armed
  * (`useArmed`); closing the sheet is "not now", until "Allow" was pressed.
  */
 export function ConsentSheet({
   visible,
   miniApp,
+  scopes,
   busy,
   onAllow,
   onDeny,
 }: {
   visible: boolean;
   miniApp: dev.MiniApp;
+  scopes: dev.ScopeInfo[];
   /** The grant is on its way. */
   busy: boolean;
   onAllow(): void;
@@ -117,16 +121,30 @@ export function ConsentSheet({
       }
     >
       <Asker miniApp={miniApp} />
-      <View className="gap-2" testID="mini-app-scopes">
-        {miniApp.scopes.map((scope) => (
-          <View key={scope.scope} className="flex-row gap-2.5 rounded-2xl bg-surface-2 px-3.5 py-3">
+      {/* As tall as what it lists, and no taller than leaves the buttons on the screen. */}
+      <ScrollView
+        className="shrink grow-0"
+        contentContainerClassName="gap-2"
+        testID="mini-app-scopes"
+      >
+        {scopes.map((scope) => (
+          <View
+            key={scope.scope}
+            className={`flex-row gap-2.5 rounded-2xl px-3.5 py-3 ${
+              scope.sensitive ? "border-2 border-ink bg-sun/25" : "bg-surface-2"
+            }`}
+          >
             <Check size={16} strokeWidth={3} color={colors.brand} />
             <Text className="flex-1 text-sm font-bold leading-5 text-ink">
               {localized(scope.description)}
             </Text>
+            {scope.sensitive && <Sensitive />}
           </View>
         ))}
-      </View>
+      </ScrollView>
+      {scopes.some(reachesApi) && (
+        <Text className="text-sm leading-5 text-ink-soft">{t("miniApps.consent.knowsIds")}</Text>
+      )}
       <Text className="text-xs leading-4 text-ink-faint">{t("miniApps.consent.revokeHint")}</Text>
     </MiniAppSheet>
   );

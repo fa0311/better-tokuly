@@ -17,7 +17,7 @@ const request = (call: unknown, id: unknown = "1") => {
     jsonrpc: "2.0",
     id,
     method: typeof method === "string" ? `tokuly/${method}` : method,
-    params: method === "hello" ? { protocol: 1 } : params,
+    params: method === "hello" ? { protocol: 2 } : params,
   };
 };
 
@@ -32,7 +32,7 @@ describe("readRequest", () => {
       { jsonrpc: "2.0", id: "1", method: "ui/initialize" },
       { jsonrpc: "2.0", id: "1", method: "hello" },
       // A notification (no id) and a batch: neither is read.
-      { jsonrpc: "2.0", method: "tokuly/hello", params: { protocol: 1 } },
+      { jsonrpc: "2.0", method: "tokuly/hello", params: { protocol: 2 } },
       [request({ method: "hello" })],
       request({ method: "hello" }, ""),
       request({ method: "hello" }, null),
@@ -80,11 +80,17 @@ describe("readRequest", () => {
   });
 
   it("refuses a hello for another version of the protocol", () => {
-    for (const params of [undefined, {}, { protocol: 2 }, { protocol: "1" }])
+    for (const params of [undefined, {}, { protocol: 1 }, { protocol: 3 }, { protocol: "2" }])
       expect(
         readRequest({ jsonrpc: "2.0", id: "1", method: "tokuly/hello", params }),
         JSON.stringify(params),
-      ).toMatchObject({ id: "1", error: { code: "PROTOCOL_MISMATCH" } });
+      ).toMatchObject({
+        id: "1",
+        error: {
+          code: "PROTOCOL_MISMATCH",
+          message: "this Tokuly speaks version 2 of the mini app protocol",
+        },
+      });
   });
 
   it("reads the calls", () => {
@@ -190,20 +196,17 @@ describe("hostile requests", () => {
 /** RFC 7636 appendix B. */
 const CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
-describe("requestSignIn", () => {
-  it("takes an S256 challenge only", () => {
-    const ask = (codeChallenge: unknown) =>
-      readRequest({
-        jsonrpc: "2.0",
-        id: "1",
-        method: "tokuly/requestSignIn",
-        params: { codeChallenge },
-      });
-    expect(ask(CHALLENGE)).toEqual({
-      id: "1",
-      call: { method: "requestSignIn", codeChallenge: CHALLENGE },
-    });
-    for (const bad of [
+describe("authorize", () => {
+  const ask = (params: unknown) =>
+    readRequest({ jsonrpc: "2.0", id: "1", method: "tokuly/authorize", params });
+
+  it("takes scopes and an S256 challenge", () => {
+    const params = { scopes: ["chat:write", "account"], codeChallenge: CHALLENGE };
+    expect(ask(params)).toEqual({ id: "1", call: { method: "authorize", ...params } });
+  });
+
+  it("refuses anything but an S256 challenge", () => {
+    for (const codeChallenge of [
       undefined,
       "",
       "plain",
@@ -211,7 +214,22 @@ describe("requestSignIn", () => {
       CHALLENGE.replace("-", "+"),
       CHALLENGE.slice(1),
     ])
-      expect(ask(bad), String(bad)).toMatchObject({ error: { code: "INVALID_REQUEST" } });
+      expect(ask({ scopes: ["chat:read"], codeChallenge }), String(codeChallenge)).toMatchObject({
+        error: { code: "INVALID_REQUEST" },
+      });
+  });
+
+  it("refuses a list of scopes that is none", () => {
+    for (const scopes of [undefined, [], "chat:read", [""], [7], Array(101).fill("chat:read")])
+      expect(ask({ scopes, codeChallenge: CHALLENGE }), String(scopes)).toMatchObject({
+        error: { code: "INVALID_REQUEST" },
+      });
+  });
+
+  it("is gone under its name of version 1", () => {
+    expect(
+      readRequest({ jsonrpc: "2.0", id: "1", method: "tokuly/requestSignIn", params: {} }),
+    ).toMatchObject({ error: { code: "UNKNOWN_METHOD" } });
   });
 });
 
@@ -219,7 +237,10 @@ describe("scopes and cards", () => {
   it("names the scope a call needs", () => {
     expect(scopeOf({ method: "getProfile" })).toBe("profile");
     expect(scopeOf({ method: "pickFriends", max: 3 })).toBe("friends");
-    expect(scopeOf({ method: "requestSignIn", codeChallenge: CHALLENGE })).toBe("account");
+    // What `authorize` needs is for the server to say.
+    expect(
+      scopeOf({ method: "authorize", scopes: ["chat:read"], codeChallenge: CHALLENGE }),
+    ).toBeUndefined();
     expect(
       scopeOf({ method: "shareCard", card: { title: "t", text: "", path: "/" } }),
     ).toBeUndefined();

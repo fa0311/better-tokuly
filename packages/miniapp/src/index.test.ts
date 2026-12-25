@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BridgeError, connect, type Environment, s256Challenge } from "./index.ts";
+import { BridgeError, connect, type Environment } from "./index.ts";
 import { answer, type Request, readRequest, refuse } from "./protocol.ts";
 
 /** A host that answers every request with `reply`. */
@@ -20,7 +20,14 @@ function host(reply: (request: Request) => unknown): Environment & { sent: Reque
   };
 }
 
-const launch = { path: "/", language: "ja", inConversation: true, grantedScopes: [] };
+const launch = {
+  path: "/",
+  language: "ja",
+  inConversation: true,
+  grantedScopes: [],
+  clientId: "app",
+  api: { baseUrl: "https://tokuly.example/api", version: "14.0" },
+};
 
 describe("connect", () => {
   it("says hello, then makes calls and reads their answers", async () => {
@@ -46,24 +53,24 @@ describe("connect", () => {
       jsonrpc: "2.0",
       id: environment.sent[0]?.id,
       method: "tokuly/hello",
-      params: { protocol: 1 },
+      params: { protocol: 2 },
     });
     expect(environment.sent[2]?.params).toEqual({ max: 3 });
   });
 
-  it("asks for a sign-in code with the server's challenge, and hands the code back", async () => {
-    const environment = host((request) => {
-      if (request.method === "tokuly/hello") return answer(request.id, launch);
-      return answer(request.id, { code: "one-time" });
-    });
+  it("asks for a code with the server's own challenge, and hands the code back", async () => {
+    const environment = host((request) =>
+      request.method === "tokuly/hello"
+        ? answer(request.id, launch)
+        : answer(request.id, { code: "one-time" }),
+    );
     const tokuly = await connect({ hostOrigins: [] }, environment);
-    const challenge = await s256Challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
     // RFC 7636 appendix B.
-    expect(challenge).toBe("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
-    expect(await tokuly.requestSignIn(challenge)).toBe("one-time");
+    const codeChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+    expect(await tokuly.authorizeCode(["account"], codeChallenge)).toBe("one-time");
     expect(environment.sent[1]).toMatchObject({
-      method: "tokuly/requestSignIn",
-      params: { codeChallenge: challenge },
+      method: "tokuly/authorize",
+      params: { scopes: ["account"], codeChallenge },
     });
   });
 
