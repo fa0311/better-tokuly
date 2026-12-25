@@ -63,8 +63,8 @@ Copy this section into each delegate's brief.
 - Told to build on the second machine: every `cargo` command goes through
   `tools/agent/machine/build-box.sh <name> <command>` and none runs here; `build-box.sh <name> --drop` when done.
   When the machine is not reachable (exit code 255), say so and build here.
-- Type checks wait their turn: `pnpm typecheck` (and any `pnpm` script that runs `tsc`) goes through `tsc-gate`,
-  pnpm's script shell on this box, which lets two run at once machine-wide and starts one when 5.5 GB are free
+- Type checks and unit tests wait their turn: `pnpm typecheck` (and any `pnpm` script that runs `tsc`, `jest` or `vitest`) goes through `tsc-gate`,
+  pnpm's script shell on this box, which lets two of each run at once machine-wide and starts one when 5.5 GB are free
   (`tsc-gate: waits for …` names what it waits for). One `tsc` takes about 2.6 GB. `pnpm exec tsc` and `npx tsc` skip the
   gate: use the script.
 - The shell agents type into is zsh, where `"$VAR:refs/…"` is a modifier of `$VAR` (`:r` cuts an extension),
@@ -213,10 +213,14 @@ worktree runs the `pnpm install … generate` line once of its own: without the 
 
 ## What keeps parallel agents from breaking the machine
 
+The numbers are this box's; a Mac's are in [`mac.md`](mac.md#limits-on-a-mac). What the scripts read of a machine, and the
+numbers that depend on it, are in `machine/machine.sh`; `machine/test.sh` tests the guards and the gates, and `--dry-run`
+makes a guard say what it would do. `setup-build.sh` again after a change to a gate or to `machine.sh`: they are copied.
+
 | Limit | Guard |
 |---|---|
 | Memory: the container's 36 GiB (the kernel's OOM killer takes the largest process, shared services included; every process starts at `oom_score_adj` 800 and cannot lower it, so the order is made by raising: compilations 900, test browsers and the browser scripts 1000) | `memguard.sh` counts the headroom as limit minus anonymous, shared and unreclaimable kernel memory (page cache is not used memory) and below 2.5 GB stops a test browser, then a worktree's extra web server, then a compiler, never a shared service; compilations wait for 3.5 GB of headroom before they start (`rustc-gate`), the big ones (test programs and the server, 4 GB counted for each) one after another with 5 GB left after their peak, at most 8 compilations at once; the kernel's counters `oom` and `oom_kill` are in `run/memory.prom` and `logs/oom-counters.tsv`, `env-check.sh` fails when `oom_kill` rose in the last hour |
-| Type checks (`tsc`, 2.6 GB each) piling up beside the emulator | `tsc-gate` (pnpm's `scriptShell`, set by `setup-build.sh`): two at a time, each waits for 5.5 GB of headroom, and runs at `oom_score_adj` 900 |
+| Type checks (`tsc`, 2.6 GB each) and test runs (the app's jest, the web's vitest) piling up beside the emulator | `tsc-gate` (pnpm's `scriptShell`, set by `setup-build.sh`): two at a time, each waits for 5.5 GB of headroom, and runs at `oom_score_adj` 900 |
 | The same crates rebuilt per agent | sccache behind the gate, shared across worktrees; what is not used for some hours is pushed out at 30 GiB: a machine with the disk for it gets more with `TOKULY_SCCACHE_GB=<n> setup-build.sh` |
 | Disk: build directories grow fast | one `CARGO_TARGET_DIR` per checkout (`scratch.sh env`; `rustc-gate` refuses another checkout's), deleted when its PR merges (`scratch.sh drop`); `diskguard.sh` removes stale outputs; the watchdog names oversized directories |
 | Disk on a virtual machine (WSL2): `df /` shows the virtual disk's limit, not what the host's drive has left, and a deleted file's space does not go back to the host until the virtual disk is compacted with the machine stopped; a full host drive stops the whole machine | `~/tokuly-dev/diskguard.env` names the host's drive (`DISKGUARD_HOST_PATH=/mnt/<letter>`), the free space to keep (`DISKGUARD_THRESHOLD_GB`) and a limit for all build directories together (`DISKGUARD_TARGETS_MAX_GB`); before a large build look at `df -h` of the host's drive, not of `/`; write nothing large that is only deleted again |

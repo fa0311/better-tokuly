@@ -1,0 +1,15 @@
+# What a Mac needs as a development machine, installed by provision.sh (Homebrew Bundle). PostgreSQL, PostGIS
+# and Valkey: tools/dev/infra.sh runs them, the other services it downloads itself.
+brew "node"
+brew "flock"
+brew "coreutils"
+brew "buf"
+brew "gh"
+brew "rsync"
+brew "ffmpeg-full" # the plain one has no WebP encoder
+brew "postgresql@18"
+brew "postgis"
+brew "valkey"
+# Each only where the machine does not have it from elsewhere.
+brew "rustup" unless File.exist?("#{Dir.home}/.cargo/bin/rustup")
+cask "google-chrome" unless File.exist?("/Applications/Google Chrome.app")

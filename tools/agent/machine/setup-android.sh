@@ -75,14 +75,10 @@ new_avd() { # name [device options]
 # has one); a number that is there stays (write another one into the file and run this again).
 # shellcheck source=tools/agent/machine/emulators.sh
 . "$(dirname "$(readlink -f "$0")")/emulators.sh"
+# shellcheck source=tools/agent/machine/machine.sh
+. "$(dirname "$(readlink -f "$0")")/machine.sh"
 if [ ! -s "$D/emulators" ]; then
-  if [ "$(uname -s)" = Darwin ]; then cores=$(sysctl -n hw.ncpu) bytes=$(sysctl -n hw.memsize)
-  else
-    cores=$(nproc) bytes=$(awk '/^MemTotal/ {printf "%d", $2 * 1024}' /proc/meminfo)
-    limit=$(cat /sys/fs/cgroup/memory.max 2>/dev/null) || limit=max
-    [ "$limit" = max ] || [ "$limit" -ge "$bytes" ] || bytes=$limit
-  fi
-  emulators_that_fit "$cores" $((bytes / 1073741824)) "$(uname -s)" >"$D/emulators"
+  emulators_that_fit "$(cores)" "$(machine_gb)" "$(uname -s)" >"$D/emulators"
 fi
 unset TOKULY_EMULATORS
 echo "at most $(emulator_count) Android emulator(s) at once ($D/emulators)"
@@ -114,19 +110,19 @@ done
 echo "ready: $(dirname "$0")/../android.sh use <command…>"
 
 # Local Android builds share the cores with every agent's Rust build: one ABI (the emulator's) and
-# four Gradle workers. Unbounded, one release build ran 36 clang++ at once and the machine hung.
+# a few Gradle workers (machine.sh). Unbounded, one release build ran 36 clang++ at once and the machine hung.
 mkdir -p "$G/init.d"
-for kv in "reactNativeArchitectures=$abi" "org.gradle.workers.max=4" "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m"; do
+for kv in "reactNativeArchitectures=$abi" "org.gradle.workers.max=$(gate_number gradle)" "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m"; do
   grep -q "^${kv%%=*}=" "$G/gradle.properties" 2>/dev/null || echo "$kv" >> "$G/gradle.properties"
 done
 # Two Android builds at once (36 clang++ through ninja, whatever Gradle's worker cap) took the load
 # past 170 with swap full: every Gradle build takes a machine-wide lock first.
 cp "$(dirname "$0")/one-android-build.gradle" "$G/init.d/"
 # Gradle's worker cap does not reach native code: ninja starts cores + 2 compilers per build. The
-# SDK's ninja (one per CMake version Gradle installed) is wrapped to run at most 6 (rerun after a
+# SDK's ninja (one per CMake version Gradle installed) is wrapped to run at most 6, fewer where there are fewer cores (rerun after a
 # new CMake version appears).
 for n in "$ANDROID_HOME"/cmake/*/bin/ninja; do
   [ -f "$n" ] || continue
   grep -q NINJA_JOBS "$n" || mv "$n" "$n.real"
-  printf '#!/bin/sh\nexec "$0.real" -j "${NINJA_JOBS:-6}" "$@"\n' >"$n" && chmod +x "$n"
+  printf '#!/bin/sh\nexec "$0.real" -j "${NINJA_JOBS:-%d}" "$@"\n' "$(gate_number ninja)" >"$n" && chmod +x "$n"
 done
