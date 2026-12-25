@@ -197,7 +197,8 @@ writing assistant and Tokuly Bot.
     rest, the part is kept with it (`Thing::granted`): an answer from an exact position ends when the friend shows a rough
     area ([as what Tokuly recorded does](geo.md#where-things-happened)), one from a term of a timetable when that term is
     no longer shared. A plan others are in ends for the bot when the asker is no longer in it. A lookup that fails, one of more than 16 behind
-    the messages of one question, and an answer from before this was kept count as gone. That is the asker's own
+    the messages of one question, and an answer from before this was kept count as gone. The lookups go with the question
+    when it is unsent (`Chat::tombstone`), and with the account; the answer stays in the chat and is not read again. That is the asker's own
     doing or nothing to tell: no message is said to be left out, and nobody is asked.
   - Whose answer counts today is identity's to say (`Identity::answers_of`, read by `message_use_answers`, the one
     reader of the stored answer): one given while the person was too young is void for good, and the person is asked

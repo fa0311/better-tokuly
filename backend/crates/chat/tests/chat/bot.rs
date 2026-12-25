@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::{Json, Router, extract::State, routing::post};
 use common::*;
+use futures::future::BoxFuture;
 use tokuly_chat::{BotLookup, ChatConfig, Fits, Found, Thing};
 use tokuly_core::prelude::{AppError, AppResult};
 use tokuly_proto::chat::*;
@@ -738,11 +739,22 @@ struct FakeLookup {
     things: Mutex<Option<Vec<Thing>>>,
     fits: Option<Fits>,
     asked_with: Mutex<Vec<Days>>,
+    /// What happens while it looks, once.
+    meanwhile: Mutex<Option<BoxFuture<'static, ()>>>,
 }
 
 impl FakeLookup {
     fn new(leave: BotTool, name: &'static str, list: &'static str, things: Vec<Thing>) -> Arc<Self> {
-        Arc::new(Self { leave, name, list, things: Mutex::new(Some(things)), fits: None, asked_with: Mutex::default() })
+        let things = Mutex::new(Some(things));
+        Arc::new(Self {
+            leave,
+            name,
+            list,
+            things,
+            fits: None,
+            asked_with: Mutex::default(),
+            meanwhile: Mutex::default(),
+        })
     }
 
     /// What it gives from now on.
@@ -769,6 +781,10 @@ impl BotLookup for FakeLookup {
 
     async fn look_up(&self, _: Uuid, arguments: Days) -> AppResult<Found> {
         self.asked_with.lock().unwrap().push(arguments);
+        let meanwhile = self.meanwhile.lock().unwrap().take();
+        if let Some(meanwhile) = meanwhile {
+            meanwhile.await;
+        }
         let things = self.things.lock().unwrap().clone();
         let things = things.ok_or_else(|| AppError::unavailable("AWAY", "the database is away"))?;
         Ok(Found { list: self.list, things, fits: self.fits, ..Found::default() })
@@ -1026,6 +1042,59 @@ async fn an_earlier_answer_goes_along_only_while_its_lookup_still_gives_it() {
     .await
     .unwrap();
     assert_eq!(left, 0);
+}
+
+/// An unsent question takes along what was looked up for it: what the asker had the bot search for.
+#[tokio::test]
+async fn an_unsent_question_leaves_nothing_of_what_was_looked_up_for_it() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let taro = ctx.app.user("taro").await;
+    let things = vec![Thing::own().with("first_class", "数学")];
+    let own = FakeLookup::new(BotTool::BOT_TOOL_TIMETABLE, "own_timetable", "lessons", things);
+    ctx.chat.add_bot_lookup(own.clone());
+    let bot = bot_id(&ctx, &taro).await;
+    let direct = open_bot(&ctx, &taro).await;
+    set_tool(&ctx, &taro, BotTool::BOT_TOOL_TIMETABLE, true).await;
+    let kept = async |message: &Message| -> Option<serde_json::Value> {
+        sqlx::query_scalar("SELECT looked_up FROM chat_bot_replies WHERE message_id = $1")
+            .bind(Uuid::parse_str(&message.id).unwrap())
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap()
+    };
+    let unsend = async |message: &Message| {
+        let request = DeleteMessageRequest { message_id: message.id.clone(), ..Default::default() };
+        let _: DeleteMessageResponse = ctx.call("Message", "DeleteMessage", &taro, &request).await.unwrap();
+    };
+
+    let question = ask(&ctx, &taro, &direct.id, "LOOK own_timetable 1限なに？").await;
+    let other = ask(&ctx, &taro, &direct.id, "LOOK own_timetable 2限は？").await;
+    assert!(kept(&question).await.unwrap().to_string().contains("days"), "the arguments are kept with the question");
+    unsend(&question).await;
+    assert_eq!(kept(&question).await, None);
+    assert!(kept(&other).await.unwrap().to_string().contains("days"), "another question keeps its own");
+    // The bot's answers are messages of their own and stay.
+    assert_eq!(answers(&ctx, &taro, &direct.id, bot).await.len(), 2);
+    unsend(&other).await;
+    ask(&ctx, &taro, &direct.id, "ありがとう").await;
+    assert!(!stub.last_prompt().contains("数学"), "an answer nobody knows the source of is not read again");
+
+    // One that nothing was looked up for says so still.
+    let plain = ask(&ctx, &taro, &direct.id, "こんにちは").await;
+    unsend(&plain).await;
+    assert_eq!(kept(&plain).await, Some(serde_json::json!([])));
+
+    // Unsent while the bot is still looking.
+    let hasty = ctx.text(&taro, &direct.id, "LOOK own_timetable やっぱりいい").await;
+    let (id, db) = (Uuid::parse_str(&hasty.id).unwrap(), ctx.app.core.db.clone());
+    let unsent = async move {
+        let sql = "UPDATE chat_messages SET deleted_at = now(), text = '' WHERE id = $1";
+        sqlx::query(sql).bind(id).execute(&db).await.unwrap();
+    };
+    *own.meanwhile.lock().unwrap() = Some(Box::pin(unsent));
+    ctx.chat.answer_as_bot(id).await.unwrap();
+    assert!(own.meanwhile.lock().unwrap().is_none(), "it was looked up");
+    assert_eq!(kept(&hasty).await, None);
 }
 
 /// Who takes back a part of what they show ends the answers made from it, and no others.

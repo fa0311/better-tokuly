@@ -466,6 +466,12 @@ impl Chat {
         release_uploads(&mut tx, &[message_id]).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM chat_pins WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
+        // What Tokuly Bot looked up for it, with what it was asked to search for. The answer stays, and
+        // goes along with no later question: nothing says any more what it was made from.
+        sqlx::query("UPDATE chat_bot_replies SET looked_up = NULL WHERE message_id = $1 AND looked_up <> '[]'")
+            .bind(message_id)
+            .execute(&mut *tx)
+            .await?;
         // A deleted POV answer is gone like an expired one.
         let pov_request_message: Option<Uuid> = if row.is_pov_reply() {
             sqlx::query_scalar(
