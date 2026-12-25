@@ -57,7 +57,8 @@ impl Chat {
     }
 
     /// The members who may see the message at `seq`, each with the `seq` their history begins after.
-    async fn members_seeing(&self, conversation_id: Uuid, seq: i64) -> AppResult<Vec<(Uuid, i64)>> {
+    /// Whatever is pushed about a message goes to them alone.
+    pub(crate) async fn members_seeing(&self, conversation_id: Uuid, seq: i64) -> AppResult<Vec<(Uuid, i64)>> {
         Ok(sqlx::query_as(
             "SELECT user_id, history_from_seq FROM chat_members
              WHERE conversation_id = $1 AND request_state <> $2 AND history_from_seq < $3",

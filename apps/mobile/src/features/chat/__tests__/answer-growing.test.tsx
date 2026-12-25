@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { chat, create } from "@tokuly/api";
 import { chatKeys, readTimeline, timelineOf } from "@tokuly/core/chat";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { MessageBubble } from "../message-bubble";
 
@@ -28,8 +29,8 @@ const answer = (answerState: chat.AnswerState, text = "https://example.com/a は
     text,
     answerState,
     answerRevision: 1,
-    sender: { id: "bot", handle: "tokuly_bot", bot: true },
-    replyTo: { messageId: "q", sender: { id: "me", handle: "me" }, text: "なに？" },
+    sender: person({ id: "bot", handle: "tokuly_bot", bot: true }),
+    replyTo: { messageId: "q", sender: person({ id: "me", handle: "me" }), text: "なに？" },
     createdAt: { seconds: 1_798_156_800n, nanos: 0 },
   });
 

@@ -808,8 +808,8 @@ async fn looks_are_answered_to_who_may_know_them() {
     assert_eq!(refused(&owner, ask(&group.id, vec![nobody.clone(); 201])).await, "TOO_MANY_IDS");
 }
 
-/// Typing and reactions name a persona without a message that shows it: who may not know the persona gets the ID as
-/// before, and not how it looks.
+/// Typing and reactions name a persona without a message that shows it: who may not know the persona is told that
+/// somebody types, and not how they look; a reaction to what was said before they came is not theirs to hear of.
 #[tokio::test]
 async fn an_event_says_a_look_only_to_who_may_know_it() {
     let ctx = start().await;
@@ -827,18 +827,19 @@ async fn an_event_says_a_look_only_to_who_may_know_it() {
     let mut told = Vec::new();
     for ear in &mut ears {
         let events = heard(ear).await;
-        let looks: Vec<Persona> = events
-            .iter()
-            .flat_map(|event| match event {
-                Push::Typing(typing) => typing.personas.clone(),
-                Push::ReactionChanged(reaction) => reaction.personas.clone(),
-                other => panic!("nothing else happened: {other:?}"),
-            })
-            .collect();
-        told.push((!events.is_empty(), looks));
+        told.push(
+            events
+                .into_iter()
+                .map(|event| match event {
+                    Push::Typing(typing) => ("typing", typing.personas.clone()),
+                    Push::ReactionChanged(reaction) => ("reaction", reaction.personas.clone()),
+                    other => panic!("nothing else happened: {other:?}"),
+                })
+                .collect::<Vec<_>>(),
+        );
     }
-    assert_eq!(told[0], (true, vec![look.clone(), look]), "a manager");
-    assert!(told[1].1.is_empty(), "who came after what they reacted to: {:?}", told[1].1);
+    assert_eq!(told[0], [("typing", vec![look.clone()]), ("reaction", vec![look])], "a manager");
+    assert_eq!(told[1], [("typing", vec![])], "who came after what they reacted to");
 }
 
 /// The limit on new looks: past it the persona stays as it is, and nobody hears of the attempt.

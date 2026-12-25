@@ -3011,6 +3011,8 @@ message MessageUpdated {
   repeated Persona personas = 3;
 }
 
+// Somebody reacted to a message or took a reaction back. Sent to who can read
+// the message.
 message ReactionChanged {
   string conversation_id = 1;
   string message_id = 2;

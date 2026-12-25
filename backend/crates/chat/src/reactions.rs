@@ -7,7 +7,7 @@ use tokuly_social::graph;
 
 use crate::{
     Chat,
-    access::{self, Access, Audience},
+    access::{self, Access},
     model::{MSG, MessageRow, SystemPayload, msg},
     notices,
     send::Draft,
@@ -58,8 +58,9 @@ impl Chat {
             .fetch_one(&self.core.db)
             .await?;
         let shown_id = self.shown_in(row.conversation_id, &[user_id]).await?.id(row.conversation_id, user_id);
-        let members = access::member_ids(&self.core, row.conversation_id, Audience::Reachable).await?;
-        self.push_naming(row.conversation_id, user_id, members, |personas| pb::ReactionChanged {
+        let readers =
+            self.members_seeing(row.conversation_id, row.seq).await?.into_iter().map(|(reader, _)| reader).collect();
+        self.push_naming(row.conversation_id, user_id, readers, |personas| pb::ReactionChanged {
             conversation_id: row.conversation_id.to_string(),
             message_id: row.id.to_string(),
             emoji: emoji.to_owned(),
