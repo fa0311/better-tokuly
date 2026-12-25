@@ -142,6 +142,7 @@ impl World {
     /// Ren — by an override, or by a default with an exception for Kai.
     async fn start(ctx: &Ctx, spots: &Spots, roams: bool, by_default: bool, t0: DateTime<Utc>) -> World {
         let (aoi, ren, kai) = (ctx.app.user("aoi").await, ctx.app.user("ren").await, ctx.app.user("kai").await);
+        ctx.app.start_versions_alike(&[&aoi, &ren, &kai]).await;
         for (a, b) in [(&aoi, &ren), (&aoi, &kai), (&ren, &kai)] {
             ctx.befriend(a, b).await;
         }
@@ -369,12 +370,7 @@ impl World {
                         .iter()
                         .filter(|(key, _)| !SERVER_CLOCK.contains(&key.as_str()))
                         .filter(|(key, _)| !(trip && matches!(key.as_str(), "startedAt" | "endedAt")))
-                        .map(|(key, value)| match value {
-                            Value::String(version) if key == "version" => {
-                                (key.clone(), version_token(fields, version, ids))
-                            }
-                            _ => (key.clone(), self.normalize(value, ids)),
-                        })
+                        .map(|(key, value)| (key.clone(), self.normalize(value, ids)))
                         .collect(),
                 )
             }
@@ -496,12 +492,4 @@ async fn frozen_by_default_random_walks() {
     for seed in [4, 5, 6] {
         frozen_out_viewer_learns_nothing(seed, true).await;
     }
-}
-
-/// A summary's version starts at a random number in each world: numbered per
-/// account by first appearance, so the worlds agree and a change still shows.
-fn version_token(fields: &serde_json::Map<String, Value>, version: &str, ids: &mut HashMap<String, String>) -> Value {
-    let owner = format!("version of {} ", fields.get("id").and_then(Value::as_str).unwrap_or_default());
-    let next = format!("<version {}>", ids.keys().filter(|key| key.starts_with(&owner)).count() + 1);
-    Value::String(ids.entry(format!("{owner}{version}")).or_insert(next).clone())
 }
