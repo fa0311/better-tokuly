@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, media, toMillis } from "@tokuly/api";
-import { chatKeys, groupAsSender, isPassing, viewerIdIn } from "@tokuly/core/chat";
+import { chatKeys, groupAsSender, isPassing, viewerIdIn, whoById } from "@tokuly/core/chat";
 import { Image } from "expo-image";
 import { FileText, Mic, PinOff, Play } from "lucide-react-native";
 import { useState } from "react";
@@ -22,7 +22,7 @@ import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
-import { messageClient, pinMessage, useConversation } from "./data";
+import { messageClient, pinMessage, useConversation, useWho } from "./data";
 import { useOpenInChat } from "./jump";
 import { MessageResult } from "./message-result";
 import { dateTime } from "./text";
@@ -210,6 +210,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const conversation = useConversation(conversationId);
+  const who = useWho(conversationId);
   const open = useOpenInChat(conversationId);
   const accountId = useMe()?.user?.id ?? "";
   const myId = viewerIdIn(conversation.data, accountId);
@@ -239,12 +240,11 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
   const items = (shared.data?.pages.flatMap((page) => page.items) ?? []).filter(
     (item): item is SharedVisual => item.attachment !== undefined,
   );
-  const members = conversation.data?.members ?? [];
   // Nobody's is what was posted as the group.
-  const senderOf = (id: string) =>
-    id
-      ? members.find((member) => member.id === id)
-      : conversation.data && groupAsSender(conversation.data);
+  const senderOf = (id: string) => {
+    if (!conversation.data) return undefined;
+    return id ? whoById(conversation.data, id, who) : groupAsSender(conversation.data);
+  };
 
   if (shared.isPending) return <Spinner />;
   if (shared.isLoadingError)

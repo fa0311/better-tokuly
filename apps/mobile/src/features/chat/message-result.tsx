@@ -3,6 +3,7 @@ import { shownSender } from "@tokuly/core/chat";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { UserFace, UserName } from "#/components/identity";
+import { useWho } from "./data";
 import { useNamedLink } from "./named-link";
 import { contentText, dateTime } from "./text";
 
@@ -22,7 +23,8 @@ export function MessageResult({
   trailing?: ReactNode;
 }) {
   const link = useNamedLink(message.text);
-  const sender = conversation ? shownSender(message, conversation) : message.sender;
+  const who = useWho(message.conversationId);
+  const sender = who(conversation ? shownSender(message, conversation) : message.sender);
   return (
     <View testID="message-result" className="flex-row items-center border-b border-line bg-surface">
       <Pressable
@@ -42,7 +44,7 @@ export function MessageResult({
             </Text>
           </View>
           <Text numberOfLines={2} className="text-sm text-ink-soft">
-            {contentText(message, myId, link)}
+            {contentText(message, { myId, who }, link)}
           </Text>
         </View>
       </Pressable>

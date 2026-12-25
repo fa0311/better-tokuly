@@ -11,9 +11,11 @@ import {
   isSecret,
   mayShowOnce,
   peerOf,
+  personId,
   type Row,
   storeCreated,
-  viewerIn,
+  viewerShown,
+  whoById,
   whyNotWrite,
 } from "@tokuly/core/chat";
 import { router } from "expo-router";
@@ -93,6 +95,7 @@ import {
   useFeature,
   useOpened,
   useUnreadOf,
+  useWho,
 } from "./data";
 import { DisappearingMark } from "./disappearing";
 import { useGroupActions } from "./group-actions";
@@ -151,7 +154,7 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
         <NotRead query={conversation} namespace="chat" />
       </Screen>
     );
-  return <Open conversation={conversation.data} me={viewerIn(conversation.data, me)} />;
+  return <Open conversation={conversation.data} account={me} />;
 }
 
 function Header({
@@ -167,11 +170,12 @@ function Header({
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const online = useOnline();
+  const who = useWho(conversation.id);
   const typing = useTyping(conversation.id, myId);
   const present = usePresent(conversation.id, myId);
   const namesOf = (ids: string[]) =>
     ids
-      .flatMap((id) => conversation.members.find((member) => member.id === id) ?? [])
+      .flatMap((id) => whoById(conversation, id, who) ?? [])
       .map((user) => nameOf({ user }))
       .join(t("people.separator")) || t("people.someone");
   const peer = peerOf(conversation, myId);
@@ -517,7 +521,16 @@ function GoneRoom({ height }: { height: number }) {
   );
 }
 
-function Open({ conversation, me }: { conversation: chat.Conversation; me: common.UserSummary }) {
+function Open({
+  conversation,
+  account,
+}: {
+  conversation: chat.Conversation;
+  /** The viewer's account; the others here may see a persona. */
+  account: common.UserSummary;
+}) {
+  const who = useWho(conversation.id);
+  const me = viewerShown(conversation, account, who);
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
@@ -526,7 +539,12 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const { editWindowSeconds } = useCapabilities();
   const { has: assists } = useFeature("assistEnabled");
   const secret = isSecret(conversation);
-  const window = useMessageWindow(conversation.id, conversation, me, useShown(conversation, me));
+  const window = useMessageWindow(
+    conversation.id,
+    conversation,
+    account,
+    useShown(conversation, me),
+  );
   const outgoing = useOutgoing(conversation.id);
   const cursors = useLive((state) => state.cursors[conversation.id]);
   const list = useRef<FlashListRef<Row>>(null);
@@ -813,7 +831,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             }),
           ),
       });
-    const own = message.sender?.id === me.id;
+    const own = personId(message.sender) === me.id;
     if (own && group && !anonymous && !message.deleted)
       actions.push({
         key: "read-by",
@@ -846,7 +864,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
           void confirm({
             title: t("message.deleteTitle"),
             description:
-              message.sender?.id === me.id
+              personId(message.sender) === me.id
                 ? t("message.deleteLead")
                 : t("message.deleteOthersLead"),
             confirmLabel: t("message.delete"),
@@ -883,7 +901,9 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
               first={item.first}
               last={item.last}
               group={group}
-              readLabel={item.message.sender?.id === me.id ? readLabel(item.message) : undefined}
+              readLabel={
+                personId(item.message.sender) === me.id ? readLabel(item.message) : undefined
+              }
               pending={item.pending}
               canCall={canCall}
               once={once}
@@ -1133,7 +1153,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
           subject={reporting && { type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
           attached={
             reporting?.encrypted
-              ? `${nameOf({ user: reporting.sender })}: ${reporting.stamp ? `[${reporting.stamp.name}]` : reporting.text}`
+              ? `${nameOf({ user: who(reporting.sender) })}: ${reporting.stamp ? `[${reporting.stamp.name}]` : reporting.text}`
               : undefined
           }
           onClose={() => setReporting(null)}

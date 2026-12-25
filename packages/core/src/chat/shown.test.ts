@@ -1,25 +1,26 @@
 import { QueryClient } from "@tanstack/query-core";
-import { chat, create, type MessageInitShape } from "@tokuly/api";
+import { chat, common, create, type MessageInitShape } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { identityOf } from "../identity";
+import { account, look } from "../testing/person";
 import { readConversation } from "./conversation-cache";
 import { applyChatEvent, type ChatSync } from "./events";
 import { chatKeys } from "./keys";
 import { abilitiesOf, canWrite, isGroup, isOpen } from "./model";
 import { MessagePager } from "./pager";
+import { personaPerson, whoIs } from "./person";
 import { isAnonymous, mentionNameOf, seesMembers, viewerIdIn, viewerIn } from "./shown";
 import { mentionAt, tokenize, tokenizeMessage } from "./text";
 import type { Timeline } from "./timeline";
 import { mayShowOnce } from "./view-once";
 
 const ACCOUNT = "account";
-const persona = (id: string, name: string) => ({
-  id,
-  displayName: name,
-  persona: { emoji: "🦊", color: 3 },
+const ME = personaPerson("p-me");
+const OTHER = personaPerson("p-other");
+const who = whoIs({
+  "p-me": look("c", "p-me", "のんびりギツネ"),
+  "p-other": look("c", "p-other", "きらきらペンギン"),
 });
-const ME = persona("p-me", "のんびりギツネ");
-const OTHER = persona("p-other", "きらきらペンギン");
 
 function group(extra: MessageInitShape<typeof chat.ConversationSchema> = {}): chat.Conversation {
   return create(chat.ConversationSchema, {
@@ -32,7 +33,7 @@ function group(extra: MessageInitShape<typeof chat.ConversationSchema> = {}): ch
       requestState: chat.RequestState.ACCEPTED,
       role: chat.MemberRole.MEMBER,
       readSeq: 2n,
-      shownAs: ME,
+      personaId: "p-me",
     },
     ...extra,
   } as MessageInitShape<typeof chat.ConversationSchema>);
@@ -71,19 +72,19 @@ function holding(conversation: chat.Conversation, messages: chat.Message[]) {
 
 describe("who the viewer is", () => {
   it("is their persona in an anonymous group and their account elsewhere", () => {
-    const account = create(chat.MessageSchema, { sender: { id: ACCOUNT, handle: "me" } }).sender!;
+    const mine = create(common.UserSummarySchema, { id: ACCOUNT, handle: "me" });
     const ordinary = group({ kind: chat.ConversationKind.GROUP, viewer: {} });
     expect(viewerIdIn(group(), ACCOUNT)).toBe("p-me");
-    expect(viewerIn(group(), account).displayName).toBe("のんびりギツネ");
+    expect(who(viewerIn(group(), mine))?.displayName).toBe("のんびりギツネ");
     expect(viewerIdIn(ordinary, ACCOUNT)).toBe(ACCOUNT);
-    expect(viewerIn(ordinary, account)).toBe(account);
+    expect(who(viewerIn(ordinary, mine))).toBe(mine);
     expect(viewerIdIn(undefined, ACCOUNT)).toBe(ACCOUNT);
     expect(isAnonymous(ordinary)).toBe(false);
     expect(isGroup(group())).toBe(true);
   });
 
   it("a persona has an emoji and no page", () => {
-    const identity = identityOf({ user: group().members[1] });
+    const identity = identityOf({ user: who(group().members[1]) });
     expect(identity).toMatchObject({ name: "きらきらペンギン", handle: "" });
     expect(identity?.persona).toEqual({ emoji: "🦊", color: 3 });
   });
@@ -199,13 +200,16 @@ describe("mentions of personas", () => {
   });
 
   it("come as personas or accounts from the message", () => {
-    const read = (user: object) =>
+    const read = (user: chat.Person) =>
       tokenizeMessage(
         create(chat.MessageSchema, { text: "@Bob", mentions: [{ handle: "Bob", user }] }),
+        whoIs({ p: look("c", "p", "Bob"), gone: { ...look("c", "gone", ""), deleted: true } }),
       )[0]?.type;
-    expect(read({ id: "p", persona: { emoji: "🦊" } })).toBe("persona");
-    expect(read({ id: "u", handle: "Bob" })).toBe("mention");
-    expect(read({ id: "p", deleted: true })).toBe("text");
+    expect(read(personaPerson("p"))).toBe("persona");
+    expect(read(account("u", "Bob"))).toBe("mention");
+    expect(read(account("u", "", { deleted: true }))).toBe("text");
+    // Another may go by the name by now.
+    expect(read(personaPerson("gone"))).toBe("text");
   });
 
   it("are typed by name", () => {
@@ -213,6 +217,6 @@ describe("mentions of personas", () => {
     expect(mentionAt("@きら ね", 5, true)).toBeNull();
     expect(mentionAt("a@b", 3, true)).toBeNull();
     expect(mentionAt("ねえ", 2, true)).toBeNull();
-    expect(mentionNameOf(group().members[1]!)).toBe("きらきらペンギン");
+    expect(mentionNameOf(who(OTHER)!)).toBe("きらきらペンギン");
   });
 });

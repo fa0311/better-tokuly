@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { showMessage } from "../data";
 import { useJump } from "../jump";
@@ -21,7 +22,7 @@ jest.mock("../data", () => ({
   showMessage: jest.fn(async () => {}),
 }));
 
-const aoi = { id: "aoi", handle: "aoi", displayName: "あおい" };
+const aoi = person({ id: "aoi", handle: "aoi", displayName: "あおい" });
 const message = (id: string, text: string) =>
   create(chat.MessageSchema, {
     id,

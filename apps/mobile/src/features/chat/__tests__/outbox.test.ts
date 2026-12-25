@@ -1,6 +1,7 @@
 import { onlineManager } from "@tanstack/react-query";
-import { Code, ConnectError, common, create, media } from "@tokuly/api";
+import { Code, ConnectError, media } from "@tokuly/api";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { clearOutbox, discard, previewMessage, resendWaiting, send, useOutbox } from "../outbox";
 
@@ -158,7 +159,7 @@ describe("a message that got no answer", () => {
     await settled();
     const [item] = useOutbox.getState().items.c1 ?? [];
     if (!item) throw new Error("not in the outbox");
-    expect(previewMessage(item, create(common.UserSummarySchema, {})).state).toEqual({
+    expect(previewMessage(item, person({})).state).toEqual({
       status: "waiting",
     });
     discard(item);

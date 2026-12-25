@@ -35,7 +35,8 @@ function groupOf(owner, member, name) {
   const conversationId = group.conversation.id;
   const { invite } = call(`${INVITES}/CreateGroupInvite`, { conversationId }, owner.token);
   const joined = call(`${INVITES}/JoinGroupByInvite`, { code: invite.code }, member.token);
-  return { conversationId, persona: joined.conversation.viewer.shownAs.displayName };
+  const mine = joined.personas.filter((each) => each.id === joined.conversation.viewer.personaId);
+  return { conversationId, persona: mine[0].name };
 }
 const own = groupOf(me, other, "Quiet room");
 const slow = groupOf(other, me, "Slow room");

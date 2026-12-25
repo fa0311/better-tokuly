@@ -6,6 +6,7 @@ import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import type { ReactElement } from "react";
 import { api } from "#/lib/api";
 import { WEB_URL } from "#/lib/config";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { ConversationRow } from "../conversation-row";
 import { MessageBubble } from "../message-bubble";
@@ -42,7 +43,7 @@ function messageOf(text: string) {
     conversationId: "c1",
     kind: chat.MessageKind.TEXT,
     text,
-    sender: { id: "yui", handle: "yui", displayName: "ゆい" },
+    sender: person({ id: "yui", handle: "yui", displayName: "ゆい" }),
   });
 }
 
@@ -77,7 +78,7 @@ async function listRow(text: string) {
   const conversation = create(chat.ConversationSchema, {
     id: "c1",
     kind: chat.ConversationKind.DIRECT,
-    members: [{ id: "yui", handle: "yui", displayName: "ゆい" }],
+    members: [person({ id: "yui", handle: "yui", displayName: "ゆい" })],
     lastMessage: messageOf(text),
   });
   await renderWithQueries(

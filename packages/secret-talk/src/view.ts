@@ -7,7 +7,7 @@
  */
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { chat, common, create, toMillis } from "@tokuly/api";
-import { bigEmojiCount } from "@tokuly/core/chat";
+import { bigEmojiCount, personId } from "@tokuly/core/chat";
 import type { Plain, TalkDevices } from "./engine";
 import type { TalkStatus } from "./state";
 
@@ -16,7 +16,7 @@ export interface SecretWords {
   before: string;
   decrypting: string;
   /** A device of this person joined or left the talk. */
-  device(change: "joined" | "left", person: common.UserSummary | undefined): string;
+  device(change: "joined" | "left", person: chat.Person | undefined): string;
 }
 
 /** Stamp pictures are shown only from where this app's own pictures come from. */
@@ -68,7 +68,7 @@ export interface ShowOptions {
   status: TalkStatus | undefined;
   myId: string;
   /** Who is who, for replies. */
-  people: readonly common.UserSummary[];
+  people: readonly chat.Person[];
   words: SecretWords;
   /** Origins stamp pictures may come from. */
   origins: readonly string[];
@@ -86,7 +86,7 @@ export function showSecret(
   const { plain, myId } = options;
   const { edits, reactions } = fold(plain);
   const byId = new Map(messages.map((message) => [message.id, message]));
-  const person = (id: string) => options.people.find((p) => p.id === id);
+  const person = (id: string) => options.people.find((p) => personId(p) === id);
 
   const replyTo = (target: string | undefined): chat.ReplyReference | undefined => {
     if (!target) return undefined;

@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { answerNextConfirm, said } from "#/testing/overlays";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { ConversationInfoScreen } from "../info-screen";
 
@@ -20,6 +21,7 @@ jest.mock("expo-router", () => ({
 }));
 
 const user = (id: string, name: string) => ({ id, handle: id, displayName: name });
+const member = (id: string, name: string) => person(user(id, name));
 
 function group(role: chat.MemberRole) {
   return create(chat.ConversationSchema, {
@@ -27,7 +29,7 @@ function group(role: chat.MemberRole) {
     kind: chat.ConversationKind.GROUP,
     name: "放課後メンバー",
     memberCount: 3,
-    members: [user("me", "わたし"), user("aoi", "あおい"), user("ren", "れん")],
+    members: [member("me", "わたし"), member("aoi", "あおい"), member("ren", "れん")],
     viewer: { requestState: chat.RequestState.ACCEPTED, role },
   });
 }
@@ -36,14 +38,14 @@ const direct = create(chat.ConversationSchema, {
   id: "d1",
   kind: chat.ConversationKind.DIRECT,
   memberCount: 2,
-  members: [user("me", "わたし"), user("aoi", "あおい")],
+  members: [member("me", "わたし"), member("aoi", "あおい")],
   viewer: { requestState: chat.RequestState.ACCEPTED, role: chat.MemberRole.MEMBER },
 });
 
 const MEMBERS = [
-  { user: user("me", "わたし"), role: chat.MemberRole.OWNER },
-  { user: user("aoi", "あおい"), role: chat.MemberRole.ADMIN },
-  { user: user("ren", "れん"), role: chat.MemberRole.MEMBER },
+  { user: member("me", "わたし"), role: chat.MemberRole.OWNER },
+  { user: member("aoi", "あおい"), role: chat.MemberRole.ADMIN },
+  { user: member("ren", "れん"), role: chat.MemberRole.MEMBER },
 ];
 
 /**

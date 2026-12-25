@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type groupInvites, toMillis } from "@tokuly/api";
-import { chatKeys, groupInviteQueries, mentionNameOf } from "@tokuly/core/chat";
+import { chatKeys, groupInviteQueries, mentionNameOf, personId } from "@tokuly/core/chat";
 import { Check, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -10,7 +10,7 @@ import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { inviteClient } from "./data";
+import { inviteClient, useWho } from "./data";
 import { dateTime } from "./text";
 
 /** Who asked to join by an invite and waits: let them in, or turn them away without a word. */
@@ -18,6 +18,7 @@ export function JoinRequestsScreen({ conversationId }: { conversationId: string 
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const who = useWho(conversationId);
   const requests = useQuery(groupInviteQueries.requests(inviteClient, conversationId));
   const respond = useMutation({
     mutationFn: ({
@@ -29,13 +30,13 @@ export function JoinRequestsScreen({ conversationId }: { conversationId: string 
     }) =>
       inviteClient().respondToGroupJoinRequest({
         conversationId,
-        userId: request.user?.id ?? "",
+        userId: personId(request.user) ?? "",
         approve,
       }),
     onSuccess: (_answer, { request, approve }) =>
       toast.success(
         approve
-          ? t("invite.approved", { name: nameOf({ user: request.user }) })
+          ? t("invite.approved", { name: nameOf({ user: who(request.user) }) })
           : t("invite.declined"),
       ),
     onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
@@ -52,13 +53,14 @@ export function JoinRequestsScreen({ conversationId }: { conversationId: string 
       {requests.data?.length ? (
         <View className="overflow-hidden rounded-card bg-surface">
           {requests.data.map((request) => {
-            const name = nameOf({ user: request.user });
-            const id = request.user && mentionNameOf(request.user);
+            const user = who(request.user);
+            const name = nameOf({ user });
+            const id = user && mentionNameOf(user);
             return (
               <UserRow
-                key={request.user?.id}
+                key={personId(request.user)}
                 testID={`request-${id}`}
-                user={request.user}
+                user={user}
                 detail={request.message ? dateTime(toMillis(request.createdAt)) : undefined}
                 note={
                   request.message ? (

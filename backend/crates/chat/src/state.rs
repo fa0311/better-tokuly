@@ -2,6 +2,7 @@
 //! archive), hiding, message requests, and the read state: the read cursor,
 //! what is unread, and the member's own unread mark.
 use tokuly_core::prelude::*;
+use tokuly_identity::users;
 use tokuly_proto::chat as pb;
 
 use crate::{
@@ -459,11 +460,12 @@ impl Chat {
         if conv.is_anonymous() {
             return Ok((Vec::new(), others.len() as i32));
         }
-        let shown = self.shown_in(conv.id, &readers.iter().map(|member| member.user_id).collect::<Vec<_>>()).await?;
+        let ids: Vec<Uuid> = readers.iter().map(|member| member.user_id).collect();
+        let accounts = tokuly_identity::summaries(&self.core, &ids).await?;
         let receipts = readers
             .into_iter()
             .map(|member| pb::ReadReceipt {
-                user: shown.person(conv.id, member.user_id).into(),
+                user: users::pick(&accounts, member.user_id).into(),
                 read_at: opt_ts(member.read_at),
                 ..Default::default()
             })

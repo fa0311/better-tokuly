@@ -315,14 +315,15 @@ impl Chat {
         let hidden =
             if access.conv.is_anonymous() { Vec::new() } else { graph::blocked_ids_either(core, user_id).await? };
         recipients.retain(|recipient| *recipient != user_id && !hidden.contains(recipient));
-        let event = pb::TypingChanged {
+        let shown_id = self.shown_in(conversation_id, &[user_id]).await?.id(conversation_id, user_id);
+        self.push_naming(conversation_id, user_id, recipients, |personas| pb::TypingChanged {
             conversation_id: conversation_id.to_string(),
-            user_id: self.shown_in(conversation_id, &[user_id]).await?.id(conversation_id, user_id),
+            user_id: shown_id.clone(),
             typing,
+            personas,
             ..Default::default()
-        };
-        self.push_to(recipients, event).await;
-        Ok(())
+        })
+        .await
     }
 
     /// Consumes typing signals until shutdown.

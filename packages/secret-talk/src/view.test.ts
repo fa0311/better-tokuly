@@ -1,5 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { chat, common, create, toMillis } from "@tokuly/api";
+import { accountOf, accountPerson, personId } from "@tokuly/core/chat";
 import { describe, expect, it } from "vitest";
 import type { Plain, TalkDevices } from "./state";
 import { showSecret } from "./view";
@@ -11,7 +12,7 @@ const message = (id: string, seq: number, sender: string, control = false) =>
   create(chat.MessageSchema, {
     id,
     seq: BigInt(seq),
-    sender: create(common.UserSummarySchema, { id: sender }),
+    sender: accountPerson(create(common.UserSummarySchema, { id: sender })),
     kind: chat.MessageKind.ENCRYPTED,
     createdAt: timestampFromMs(seq * 1000),
     encrypted: create(chat.EncryptedContentSchema, { epoch: 1n, deviceId: "d", control }),
@@ -21,7 +22,7 @@ const words = {
   unreadable: "unreadable",
   before: "before",
   decrypting: "decrypting",
-  device: (change: string, person?: common.UserSummary) => `${person?.displayName} ${change}`,
+  device: (change: string, person?: chat.Person) => `${accountOf(person)?.displayName} ${change}`,
 };
 const show = (
   messages: chat.Message[],
@@ -33,7 +34,7 @@ const show = (
     plain,
     status,
     myId: ME,
-    people: [create(common.UserSummarySchema, { id: AOI, displayName: "Aoi" })],
+    people: [accountPerson(create(common.UserSummarySchema, { id: AOI, displayName: "Aoi" }))],
     words,
     origins: ["https://tokuly.test"],
     devices: undefined,
@@ -73,7 +74,8 @@ describe("a secret talk's messages on screen", () => {
     expect(shown[0]?.editedAt).toBeDefined();
     expect(shown[1]?.editedAt).toBeUndefined();
     expect(shown[0]?.reactions).toMatchObject([{ emoji: "👍", count: 1, reactedByMe: true }]);
-    expect(shown[1]?.replyTo).toMatchObject({ messageId: "a", text: "hi!", sender: { id: AOI } });
+    expect(shown[1]?.replyTo).toMatchObject({ messageId: "a", text: "hi!" });
+    expect(personId(shown[1]?.replyTo?.sender)).toBe(AOI);
   });
 
   it("ignores an edit by someone else than the sender", () => {

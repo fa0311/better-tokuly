@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type chat, toMillis } from "@tokuly/api";
+import { personId } from "@tokuly/core/chat";
 import { useState } from "react";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -10,6 +11,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, messageClient } from "./api";
 
+import { useConversationContext } from "./conversation-context";
 import { dateTime } from "./text";
 
 function RowsSkeleton() {
@@ -31,6 +33,7 @@ export function ReactionsSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation("chat");
+  const { who } = useConversationContext();
   // The last message stays while the sheet animates out.
   const [shown, setShown] = useState(message);
   if (message && message !== shown) setShown(message);
@@ -73,9 +76,9 @@ export function ReactionsSheet({
         <div className="-mx-3" data-testid="reaction-list">
           {rows.map((reaction) => (
             <ListRow
-              key={`${reaction.user?.id}:${reaction.emoji}`}
-              leading={<Avatar user={reaction.user} size="sm" />}
-              title={nameOf({ user: reaction.user })}
+              key={`${personId(reaction.user)}:${reaction.emoji}`}
+              leading={<Avatar user={who(reaction.user)} size="sm" />}
+              title={nameOf({ user: who(reaction.user) })}
               trailing={<span className="text-2xl">{reaction.emoji}</span>}
             />
           ))}

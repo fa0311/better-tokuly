@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
+import { personId } from "@tokuly/core/chat";
 import { groupMembersRule } from "@tokuly/core/chat/rules";
 import { toast } from "sonner";
 import { Dialog } from "#/components/ui/dialog";
@@ -28,7 +29,9 @@ export function AddMembersDialog({
   const { conversation, capabilities } = useConversationContext();
   const members = useMembers(conversation.id, open);
   const memberIds =
-    members.data?.pages.flatMap((page) => page.members.flatMap(({ user }) => user?.id ?? [])) ?? [];
+    members.data?.pages.flatMap((page) =>
+      page.members.flatMap(({ user }) => personId(user) ?? []),
+    ) ?? [];
   const room = capabilities.maxGroupMembers - conversation.memberCount;
   const form = useAppForm({
     defaultValues: { users: [] as common.UserSummary[] },

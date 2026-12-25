@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { chat, create, fromDate } from "@tokuly/api";
 import { chatKeys, type Timeline, timelineOf } from "@tokuly/core/chat";
 import type { ReactNode } from "react";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { useLive } from "../live";
 import { useMessageWindow } from "../message-window";
@@ -18,7 +19,7 @@ const ALL = Array.from({ length: 60 }, (_, index) =>
     seq: BigInt(index + 1),
     kind: chat.MessageKind.TEXT,
     text: `message ${index + 1}`,
-    sender: { id: index % 2 ? "me" : "aoi", handle: index % 2 ? "me" : "aoi" },
+    sender: person({ id: index % 2 ? "me" : "aoi", handle: index % 2 ? "me" : "aoi" }),
   }),
 );
 const asked: string[] = [];

@@ -73,7 +73,9 @@ impl ConversationService for Chat {
             let req = request.to_owned_message();
             let members = parse_ids(&req.member_ids)?;
             let access = self.create_group(user_id, &req.name, &members, &req.icon_asset_id, req.anonymous).await?;
-            ok(CreateGroupResponse { conversation: self.conversation_for(&access).await?.into(), ..Default::default() })
+            let conversation = self.conversation_for(&access).await?;
+            let personas = self.personas_in(access.me.user_id, &conversation).await?;
+            ok(CreateGroupResponse { conversation: conversation.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -91,8 +93,10 @@ impl ConversationService for Chat {
                 Some(call) => Some(self.call_to_proto(&call).await?),
                 None => None,
             };
+            let conversation = self.conversation_for(&access).await?;
             ok(GetConversationResponse {
-                conversation: self.conversation_for(&access).await?.into(),
+                personas: self.personas_in(access.me.user_id, &conversation).await?,
+                conversation: conversation.into(),
                 read_cursors: self.read_cursors(&access).await?,
                 present_user_ids: self.present_users_for(&access).await?.iter().map(Uuid::to_string).collect(),
                 open_pov_request: open_pov_request.into(),
@@ -113,7 +117,8 @@ impl ConversationService for Chat {
             let filter = request.filter.as_known().unwrap_or(ConversationFilter::CONVERSATION_FILTER_INBOX);
             let page = page_of(request.page.as_option(), 30, 100);
             let (conversations, page) = self.list_conversations(user_id, filter, &page).await?;
-            ok(ListConversationsResponse { conversations, page: page.into(), ..Default::default() })
+            let personas = self.personas_in(user_id, &conversations).await?;
+            ok(ListConversationsResponse { conversations, page: page.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -141,7 +146,9 @@ impl ConversationService for Chat {
                     },
                 )
                 .await?;
-            ok(UpdateGroupResponse { conversation: self.conversation_for(&access).await?.into(), ..Default::default() })
+            let conversation = self.conversation_for(&access).await?;
+            let personas = self.personas_in(access.me.user_id, &conversation).await?;
+            ok(UpdateGroupResponse { conversation: conversation.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -155,10 +162,9 @@ impl ConversationService for Chat {
             let access = self
                 .set_disappearing(ctx.user_id()?, parse_id(request.conversation_id)?, request.after_seconds)
                 .await?;
-            ok(SetDisappearingResponse {
-                conversation: self.conversation_for(&access).await?.into(),
-                ..Default::default()
-            })
+            let conversation = self.conversation_for(&access).await?;
+            let personas = self.personas_in(access.me.user_id, &conversation).await?;
+            ok(SetDisappearingResponse { conversation: conversation.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -170,8 +176,10 @@ impl ConversationService for Chat {
     ) -> ServiceResult<ListMembersResponse> {
         handle(async {
             let page = page_of(request.page.as_option(), 50, 100);
-            let (members, page) = self.list_members(ctx.user_id()?, parse_id(request.conversation_id)?, &page).await?;
-            ok(ListMembersResponse { members, page: page.into(), ..Default::default() })
+            let user_id = ctx.user_id()?;
+            let (members, page) = self.list_members(user_id, parse_id(request.conversation_id)?, &page).await?;
+            let personas = self.personas_in(user_id, &members).await?;
+            ok(ListMembersResponse { members, page: page.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -204,10 +212,9 @@ impl ConversationService for Chat {
             let access = self
                 .remove_member(ctx.user_id()?, parse_id(request.conversation_id)?, parse_id(request.user_id)?)
                 .await?;
-            ok(RemoveMemberResponse {
-                conversation: self.conversation_for(&access).await?.into(),
-                ..Default::default()
-            })
+            let conversation = self.conversation_for(&access).await?;
+            let personas = self.personas_in(access.me.user_id, &conversation).await?;
+            ok(RemoveMemberResponse { conversation: conversation.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -219,10 +226,12 @@ impl ConversationService for Chat {
     ) -> ServiceResult<SetMemberRoleResponse> {
         handle(async {
             let role = request.role.as_known().unwrap_or(MemberRole::MEMBER_ROLE_UNSPECIFIED);
+            let user_id = ctx.user_id()?;
             let member = self
-                .set_member_role(ctx.user_id()?, parse_id(request.conversation_id)?, parse_id(request.user_id)?, role)
+                .set_member_role(user_id, parse_id(request.conversation_id)?, parse_id(request.user_id)?, role)
                 .await?;
-            ok(SetMemberRoleResponse { member: member.into(), ..Default::default() })
+            let personas = self.personas_in(user_id, &member).await?;
+            ok(SetMemberRoleResponse { member: member.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -234,16 +243,18 @@ impl ConversationService for Chat {
     ) -> ServiceResult<SilenceMemberResponse> {
         handle(async {
             let req = request.to_owned_message();
+            let user_id = ctx.user_id()?;
             let member = Chat::silence_member(
                 self,
-                ctx.user_id()?,
+                user_id,
                 parse_id(&req.conversation_id)?,
                 parse_id(&req.user_id)?,
                 req.silenced,
                 req.silenced_until.as_option().map(from_ts),
             )
             .await?;
-            ok(SilenceMemberResponse { member: member.into(), ..Default::default() })
+            let personas = self.personas_in(user_id, &member).await?;
+            ok(SilenceMemberResponse { member: member.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -277,10 +288,24 @@ impl ConversationService for Chat {
                 req.color,
             )
             .await?;
-            ok(UpdatePersonaResponse {
-                conversation: self.conversation_for(&access).await?.into(),
-                ..Default::default()
-            })
+            let conversation = self.conversation_for(&access).await?;
+            let personas = self.personas_in(access.me.user_id, &conversation).await?;
+            ok(UpdatePersonaResponse { conversation: conversation.into(), personas, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn get_personas(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetPersonasRequest>,
+    ) -> ServiceResult<GetPersonasResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let req = request.to_owned_message();
+            let ids = parse_ids(&req.persona_ids)?;
+            let personas = Chat::get_personas(self, user_id, parse_id(&req.conversation_id)?, &ids).await?;
+            ok(GetPersonasResponse { personas, ..Default::default() })
         })
         .await
     }
@@ -300,10 +325,9 @@ impl ConversationService for Chat {
                 archived: req.archived,
             };
             let access = Chat::update_preferences(self, user_id, parse_id(&req.conversation_id)?, change).await?;
-            ok(UpdatePreferencesResponse {
-                conversation: self.conversation_for(&access).await?.into(),
-                ..Default::default()
-            })
+            let conversation = self.conversation_for(&access).await?;
+            let personas = self.personas_in(access.me.user_id, &conversation).await?;
+            ok(UpdatePreferencesResponse { conversation: conversation.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -327,14 +351,15 @@ impl ConversationService for Chat {
         request: ServiceRequest<'_, RespondToRequestRequest>,
     ) -> ServiceResult<RespondToRequestResponse> {
         handle(async {
+            let user_id = ctx.user_id()?;
             let accepted =
-                Chat::respond_to_request(self, ctx.user_id()?, parse_id(request.conversation_id)?, request.accept)
-                    .await?;
+                Chat::respond_to_request(self, user_id, parse_id(request.conversation_id)?, request.accept).await?;
             let conversation = match accepted {
                 Some(access) => Some(self.conversation_for(&access).await?),
                 None => None,
             };
-            ok(RespondToRequestResponse { conversation: conversation.into(), ..Default::default() })
+            let personas = self.personas_in(user_id, &conversation).await?;
+            ok(RespondToRequestResponse { conversation: conversation.into(), personas, ..Default::default() })
         })
         .await
     }

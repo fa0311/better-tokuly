@@ -21,7 +21,7 @@ use tokuly_proto::{
     chat::{
         Conversation, ConversationFilter, ConversationKind, CreateGroupRequest, CreateGroupResponse,
         ListConversationsRequest, ListConversationsResponse, MarkReadRequest, MarkReadResponse, OpenDirectRequest,
-        OpenDirectResponse, SendMessageRequest, SendMessageResponse,
+        OpenDirectResponse, SendMessageRequest, SendMessageResponse, person,
     },
     common::{LatLng as Coordinate, PageRequest, SubjectRef, SubjectType, Visibility},
     engagement::{Reaction, ReactionKind, SetReactionRequest, SetReactionResponse},
@@ -607,7 +607,8 @@ impl Stage {
             let unread = conversation.viewer.as_option().is_some_and(|viewer| viewer.unread_count > 0);
             let direct = conversation.kind.as_known() == Some(ConversationKind::CONVERSATION_KIND_DIRECT);
             let Some(message) = conversation.last_message.as_option().filter(|_| unread && direct) else { continue };
-            let from_a_person = message.sender.as_option().is_some_and(|sender| !self.is_bot(&sender.id));
+            let from_a_person =
+                matches!(&message.sender.who, Some(person::Who::Account(sender)) if !self.is_bot(&sender.id));
             let read = MarkReadRequest { conversation_id: conversation.id.clone(), ..Default::default() };
             self.api
                 .call::<_, MarkReadResponse>(self.token(bot), "tokuly.chat.v1.ConversationService/MarkRead", &read)

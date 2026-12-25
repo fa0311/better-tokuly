@@ -1,5 +1,6 @@
 import { Code, ConnectError, chat, create, media } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { account } from "../testing/person";
 import {
   bigEmojiCount,
   type OutgoingMessage,
@@ -8,18 +9,10 @@ import {
   sendRetryDelay,
 } from "./outgoing";
 import { previewMessage } from "./pending";
+import { personId } from "./person";
 import { rowKey } from "./timeline";
 
-const me = {
-  $typeName: "tokuly.common.v1.UserSummary" as const,
-  id: "me",
-  handle: "me",
-  displayName: "me",
-  avatarVideoUrl: "",
-  verified: false,
-  deleted: false,
-  bot: false,
-};
+const me = account("me");
 const outgoing = (extra: Partial<OutgoingMessage>): OutgoingMessage => ({
   clientId: "client-1",
   conversationId: "c1",
@@ -68,7 +61,7 @@ describe("messages on their way", () => {
       bigEmojiCount: 1,
       clientId: "client-1",
     });
-    expect(message.sender?.id).toBe("me");
+    expect(personId(message.sender)).toBe("me");
     expect(state).toEqual({ status: "sending", progress: undefined, error: undefined });
   });
 

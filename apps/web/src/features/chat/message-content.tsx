@@ -1,4 +1,5 @@
 import { type chat, media } from "@tokuly/api";
+import { personId } from "@tokuly/core/chat";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
@@ -35,7 +36,8 @@ const withModifier = (event: MouseEvent) =>
 /** Message text with links and mentions made tappable. */
 export function MessageText({ message, tone }: { message: chat.Message; tone: Tone }) {
   const open = useOpenTargetPath();
-  const tokens = tokenizeMessage(message);
+  const { who } = useConversationContext();
+  const tokens = tokenizeMessage(message, who);
   const mark =
     tone === "own"
       ? "rounded bg-on-brand/20 px-0.5 font-bold"
@@ -92,7 +94,7 @@ export function MessageText({ message, tone }: { message: chat.Message; tone: To
 
 /** The quoted message above a reply; tapping it goes there. */
 export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: Tone }) {
-  const { me, conversation, jumpTo } = useConversationContext();
+  const { who, reader, conversation, jumpTo } = useConversationContext();
   const { t } = useTranslation("chat");
   const link = useNamedLink(reply.text, conversation);
   return (
@@ -109,12 +111,12 @@ export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: 
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate font-black">
-          {reply.unavailable ? t("reply.unavailableTitle") : nameOf({ user: reply.sender })}
+          {reply.unavailable ? t("reply.unavailableTitle") : nameOf({ user: who(reply.sender) })}
         </span>
         <span
           className={cn("block truncate", tone === "own" ? "text-on-brand/80" : "text-ink-soft")}
         >
-          {replyText(reply, me.id, link)}
+          {replyText(reply, reader, link)}
         </span>
       </span>
       {reply.thumbnailUrl && !reply.unavailable && (
@@ -168,7 +170,7 @@ export function VisualGrid({
 }) {
   const { openMedia, me } = useConversationContext();
   const { t } = useTranslation("chat");
-  const mine = message.sender?.id === me.id;
+  const mine = personId(message.sender) === me.id;
   const count = attachments.length;
   const label = (attachment: media.Attachment) =>
     attachment.kind === media.AssetKind.VIDEO ? t("media.openVideo") : t("media.openPhoto");

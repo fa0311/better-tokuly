@@ -11,6 +11,8 @@ import { chatKeys } from "./keys";
 import { storeCreated, storeGrown, storeReaction, storeRead, storeUpdated } from "./message-cache";
 import { countsAsUnread, laterSeq, mentionsUser } from "./model";
 import type { MessagePager } from "./pager";
+import { personId } from "./person";
+import { keepPersonas, personasOf } from "./personas";
 import { viewerIdIn } from "./shown";
 import type { Timeline } from "./timeline";
 import { pushArrival, pushReadState, pushUnsent } from "./unread";
@@ -49,7 +51,7 @@ function onCreated(
 ): void {
   const before = readConversation(queryClient, message.conversationId);
   const myId = viewerIdIn(before, context.myId);
-  const mine = message.sender?.id === myId;
+  const mine = personId(message.sender) === myId;
   if (!before) {
     learn(queryClient, sync, message.conversationId);
     return;
@@ -133,6 +135,8 @@ export function applyChatEvent(
   context: EventContext,
   sync: ChatSync,
 ): void {
+  // Before the rows that name them, so that no row is drawn without its look.
+  keepPersonas(queryClient, personasOf(event));
   switch (event.case) {
     case "messageCreated":
       if (event.value.message) onCreated(queryClient, event.value.message, context, sync);
@@ -183,7 +187,7 @@ export function applyChatEvent(
 
 /**
  * On every Welcome of the realtime connection, the first one too: events may
- * have been missed, so the lists and counts are read again (a first load in
+ * have been missed, so the lists, the counts and how the personas held look are read again (a first load in
  * flight is replaced), the timelines on screen read their newest messages
  * again (`MessagePager.refresh`) and the others are read again when opened
  * (`MessagePager.first`): until then they are what was last seen, which the
@@ -191,7 +195,12 @@ export function applyChatEvent(
  * forgotten.
  */
 export function resynchronize(queryClient: QueryClient, sync: ChatSync): void {
-  void reread(queryClient, [chatKeys.lists, chatKeys.unread, chatKeys.conversations]);
+  void reread(queryClient, [
+    chatKeys.lists,
+    chatKeys.unread,
+    chatKeys.conversations,
+    chatKeys.personaStores,
+  ]);
   for (const query of queryClient.getQueryCache().findAll({ queryKey: chatKeys.timelines })) {
     const conversationId = query.queryKey[2] as string;
     const timeline = query.state.data as Timeline | undefined;

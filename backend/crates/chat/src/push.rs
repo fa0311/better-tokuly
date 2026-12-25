@@ -85,7 +85,11 @@ impl Chat {
     /// Tokuly Bot alone is told that its answer was made with messages left
     /// out, and whoever posted as the group alone is told that it is theirs.
     /// Those get their own variant.
-    pub(crate) async fn fan_out_message(&self, row: &MessageRow, wrap: impl Fn(pb::Message) -> Push) -> AppResult<()> {
+    pub(crate) async fn fan_out_message(
+        &self,
+        row: &MessageRow,
+        wrap: impl Fn(pb::Message, Vec<pb::Persona>) -> Push,
+    ) -> AppResult<()> {
         let members = self.members_seeing(row.conversation_id, row.seq).await?;
         let answered_seq: Option<i64> = match row.reply_to_id.filter(|_| !row.is_deleted()) {
             Some(answered) => {
@@ -104,7 +108,8 @@ impl Chat {
             let view = View::event_for(confidant);
             let view = if hidden(floor) { view.with_floor(row.conversation_id, i64::MAX) } else { view };
             let message = self.render_message(row, &view).await?;
-            self.push_to([confidant], wrap(message)).await;
+            let personas = self.personas_read_in(&message).await?;
+            self.push_to([confidant], wrap(message, personas)).await;
         }
         let (blind, sighted): (Vec<_>, Vec<_>) = members
             .into_iter()
@@ -113,13 +118,15 @@ impl Chat {
         if !sighted.is_empty() {
             let told: Vec<Uuid> = sighted.into_iter().map(|(user_id, _)| user_id).collect();
             let message = self.render_message(row, &View::event(told.clone())).await?;
-            self.push_to(told, wrap(message)).await;
+            let personas = self.personas_read_in(&message).await?;
+            self.push_to(told, wrap(message, personas)).await;
         }
         if !blind.is_empty() {
             let told: Vec<Uuid> = blind.into_iter().map(|(user_id, _)| user_id).collect();
             let view = View::event(told.clone()).with_floor(row.conversation_id, i64::MAX);
             let message = self.render_message(row, &view).await?;
-            self.push_to(told, wrap(message)).await;
+            let personas = self.personas_read_in(&message).await?;
+            self.push_to(told, wrap(message, personas)).await;
         }
         Ok(())
     }
@@ -127,7 +134,9 @@ impl Chat {
     /// Announces a new message.
     pub(crate) async fn push_message_created(&self, row: &MessageRow) {
         let pushed = self
-            .fan_out_message(row, |message| pb::MessageCreated { message: message.into(), ..Default::default() }.into())
+            .fan_out_message(row, |message, personas| {
+                pb::MessageCreated { message: message.into(), personas, ..Default::default() }.into()
+            })
             .await;
         if let Err(e) = pushed {
             tracing::warn!(message_id = %row.id, error = %e, "chat message push failed");
@@ -137,8 +146,9 @@ impl Chat {
     /// Announces a changed message.
     pub(crate) async fn push_message_updated(&self, row: &MessageRow, reason: pb::MessageUpdateReason) {
         let pushed = self
-            .fan_out_message(row, |message| {
-                pb::MessageUpdated { message: message.into(), reason: reason.into(), ..Default::default() }.into()
+            .fan_out_message(row, |message, personas| {
+                pb::MessageUpdated { message: message.into(), reason: reason.into(), personas, ..Default::default() }
+                    .into()
             })
             .await;
         if let Err(e) = pushed {
@@ -162,7 +172,9 @@ impl Chat {
         let pushed: AppResult<()> = async {
             let Some(conv) = access::find_conversation(&self.core, conversation_id).await? else { return Ok(()) };
             let conversation = self.shared_conversation(&conv).await?;
-            let event = pb::ConversationUpdated { conversation: conversation.into(), ..Default::default() };
+            // It names only members who are shown to every member.
+            let personas = self.personas_read_in(&conversation).await?;
+            let event = pb::ConversationUpdated { conversation: conversation.into(), personas, ..Default::default() };
             self.push_members(conversation_id, Audience::Reachable, event).await;
             Ok(())
         }
@@ -178,9 +190,10 @@ impl Chat {
         let pushed: AppResult<()> = async {
             let Ok(access) = self.access(user_id, conversation_id).await else { return Ok(()) };
             let conversation = self.conversation_for(&access).await?;
+            let personas = self.personas_in(user_id, &conversation).await?;
             self.push_to(
                 [user_id],
-                pb::ConversationUpdated { conversation: conversation.into(), ..Default::default() },
+                pb::ConversationUpdated { conversation: conversation.into(), personas, ..Default::default() },
             )
             .await;
             Ok(())

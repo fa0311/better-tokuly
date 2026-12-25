@@ -1,5 +1,5 @@
-import type { chat, common } from "@tokuly/api";
-import { groupAsSender, playTime } from "@tokuly/core/chat";
+import type { chat } from "@tokuly/api";
+import { groupAsSender, playTime, type Shown } from "@tokuly/core/chat";
 import { ChevronDown, Hourglass } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,7 +18,7 @@ export function PostAsChoice({
   onChange,
 }: {
   conversation: chat.Conversation;
-  me: common.UserSummary;
+  me: Shown;
   asGroup: boolean;
   onChange(asGroup: boolean): void;
 }) {
@@ -27,7 +27,7 @@ export function PostAsChoice({
   const [open, setOpen] = useState(false);
   const group = groupAsSender(conversation);
   const shown = asGroup ? group : me;
-  const entry = (user: common.UserSummary, forGroup: boolean) => ({
+  const entry = (user: Shown, forGroup: boolean) => ({
     key: forGroup ? "post-as-group" : "post-as-persona",
     label: t("anonymous.postAs", { name: nameOf({ user }) }),
     icon: <UserFace user={user} size="xs" link={false} />,

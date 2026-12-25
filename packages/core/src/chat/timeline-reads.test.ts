@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { chat, create, fromDate } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { journal } from "../query";
+import { account } from "../testing/person";
 import { applyChatEvent, type ChatSync } from "./events";
 import { chatKeys } from "./keys";
 import { readTimeline, storeAnswer, toggleReaction } from "./message-cache";
@@ -19,7 +20,7 @@ const message = (seq: number, text = `text ${seq}`, extra: { deleted?: boolean }
     conversationId: "c1",
     seq: BigInt(seq),
     kind: chat.MessageKind.TEXT,
-    sender: { id: "aoi", handle: "aoi" },
+    sender: account("aoi"),
     text,
     createdAt: fromDate(new Date(2026, 10, 3, 10, seq)),
     ...extra,

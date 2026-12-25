@@ -57,17 +57,19 @@ impl Chat {
             .bind(emoji)
             .fetch_one(&self.core.db)
             .await?;
-        let event = pb::ReactionChanged {
+        let shown_id = self.shown_in(row.conversation_id, &[user_id]).await?.id(row.conversation_id, user_id);
+        let members = access::member_ids(&self.core, row.conversation_id, Audience::Reachable).await?;
+        self.push_naming(row.conversation_id, user_id, members, |personas| pb::ReactionChanged {
             conversation_id: row.conversation_id.to_string(),
             message_id: row.id.to_string(),
             emoji: emoji.to_owned(),
-            user_id: self.shown_in(row.conversation_id, &[user_id]).await?.id(row.conversation_id, user_id),
+            user_id: shown_id.clone(),
             added,
             count: count as i32,
+            personas,
             ..Default::default()
-        };
-        self.push_members(row.conversation_id, Audience::Reachable, event).await;
-        Ok(())
+        })
+        .await
     }
 
     pub(crate) async fn add_reaction(
@@ -149,15 +151,16 @@ impl Chat {
         if core.cache.exists(&told).await? {
             return Ok(());
         }
-        let summary = self.shown_person(row.conversation_id, reactor).await?;
+        let shown = self.shown_in(row.conversation_id, &[reactor]).await?;
         // By who they are there: an anonymous reaction that stays unnoticed
         // because a friend's came a minute ago would be that friend's.
-        let recently = format!("chat:reaction-pair:{}:{}", author.simple(), summary.id);
+        let recently = format!("chat:reaction-pair:{}:{}", author.simple(), shown.id(row.conversation_id, reactor));
         if !core.cache.set_nx(&recently, "1", REACTION_PAIR_WINDOW).await? {
             return Ok(());
         }
         core.cache.set_nx(&told, "1", REACTION_NOTICE_WINDOW).await?;
-        outbound::notify(&core.db, &notices::reaction(author, &summary, reactor, &access.conv, row, emoji)).await
+        let name = shown.name(row.conversation_id, reactor);
+        outbound::notify(&core.db, &notices::reaction(author, &name, reactor, &access.conv, row, emoji)).await
     }
 
     pub(crate) async fn remove_reaction(
@@ -217,7 +220,7 @@ impl Chat {
         .await?;
         let info = page.finish(&mut rows, |(_, emoji, at, shown_id)| (*at, *shown_id, emoji.clone()));
         let shown = self.shown_in(access.conv.id, &rows.iter().map(|(user, ..)| *user).collect::<Vec<_>>()).await?;
-        let reactions = rows
+        let reactions: Vec<_> = rows
             .into_iter()
             .map(|(user, emoji, at, _)| pb::Reaction {
                 user: shown.person(access.conv.id, user).into(),

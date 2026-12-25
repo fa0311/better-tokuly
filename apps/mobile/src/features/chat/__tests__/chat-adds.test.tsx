@@ -2,6 +2,7 @@ import { renderHook } from "@testing-library/react-native";
 import { chat, create, social } from "@tokuly/api";
 import { router } from "expo-router";
 import { useFriendsById } from "#/features/map/data";
+import { person } from "#/testing/person";
 import { useChatAdds } from "../chat-adds";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -13,7 +14,7 @@ const conversation = (kind: chat.ConversationKind) =>
   create(chat.ConversationSchema, {
     id: "c1",
     kind,
-    members: [{ id: "me" }, { id: "aoi", handle: "aoi" }],
+    members: [person({ id: "me" }), person({ id: "aoi", handle: "aoi" })],
   });
 const adds = async (kind: chat.ConversationKind, open = true) =>
   (await renderHook(() => useChatAdds(conversation(kind), "me", open))).result.current;

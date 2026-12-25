@@ -76,7 +76,8 @@ export {
   groupInviteQueries,
   groupInviteSubject,
 } from "./invites";
-export { chatKeys, LIST_FILTERS, type ListFilter } from "./keys";
+export { chatKeys, type ListFilter } from "./keys";
+export { LIST_FILTERS } from "./list-filters";
 export {
   readTimeline,
   type Stored,
@@ -129,6 +130,16 @@ export { type FetchPage, MessagePager, type Position } from "./pager";
 export { isPassing } from "./passing";
 export { previewMessage } from "./pending";
 export {
+  accountOf,
+  accountPerson,
+  personaPerson,
+  personId,
+  type Shown,
+  type Who,
+  whoIs,
+} from "./person";
+export { keepAnswered, keepPersonas, type Personas, personasQuery } from "./personas";
+export {
   afterPosting,
   groupAsSender,
   isSlowed,
@@ -139,7 +150,7 @@ export {
   shownSender,
   signed,
 } from "./posting";
-export { chatSentences } from "./preview";
+export { chatSentences, type Reader } from "./preview";
 export {
   canSearchAll,
   conversationHits,
@@ -147,7 +158,16 @@ export {
   hitCount,
   searchAllQuery,
 } from "./search";
-export { isAnonymous, mentionNameOf, seesMembers, viewerIdIn, viewerIn } from "./shown";
+export {
+  isAnonymous,
+  mentionNameOf,
+  seesMembers,
+  viewerIdIn,
+  viewerIn,
+  viewerShown,
+  whoById,
+  whoIn,
+} from "./shown";
 export { chatTimes, mentionAt, playTime, type Token, tokenize, tokenizeMessage } from "./text";
 export {
   buildRows,

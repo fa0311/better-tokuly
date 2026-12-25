@@ -43,9 +43,12 @@ const startsWith = (key: QueryKey, ...prefix: unknown[]) =>
 
 const isTimeline = (key: QueryKey) => startsWith(key, "chat", "timeline");
 
+/** What the rows kept name by an ID (`./held-once`). */
+export const isHeldOnce = (key: QueryKey) => startsWith(key, "chat", "personas");
+
 /**
  * Whether a query is kept: the chat list and its conversations, their message
- * windows, the unread counts, the friends (not what they listen to: that is about now) and their last pins, the home timeline, the
+ * windows and how the personas in them look, the unread counts, the friends (not what they listen to: that is about now) and their last pins, the home timeline, the
  * notification inbox, the viewer's own profile (`handle`), their settings (the
  * app starts in the look they chose), and what a new note asks for: the note rules with the
  * viewer's agreement, and their usual audience.
@@ -55,6 +58,7 @@ export function isKept(key: QueryKey, viewer: { handle: string }): boolean {
     startsWith(key, "chat", "list", "inbox") ||
     startsWith(key, "chat", "conversation") ||
     isTimeline(key) ||
+    isHeldOnce(key) ||
     startsWith(key, "chat", "unread") ||
     (startsWith(key, "social", "friends") && !startsWith(key, ...friendKeys.playing)) ||
     startsWith(key, "geo", "lastPins") ||
@@ -77,6 +81,7 @@ export function keptPrefixes(viewer: { handle: string }): QueryKey[] {
     ["chat", "list", "inbox"],
     ["chat", "conversation"],
     ["chat", "timeline"],
+    ["chat", "personas"],
     ["chat", "unread"],
     ["social", "friends"],
     ["geo", "lastPins"],

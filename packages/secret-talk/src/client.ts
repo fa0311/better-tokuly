@@ -4,7 +4,7 @@
  * it other than as types.
  */
 import type { chat } from "@tokuly/api";
-import type { OutgoingMessage } from "@tokuly/core/chat";
+import { type OutgoingMessage, personId } from "@tokuly/core/chat";
 import type { Payload } from "./payload";
 import type { SecretState } from "./state";
 import type { SecretTalks } from "./talks";
@@ -86,7 +86,7 @@ export class SecretClient {
 
 /** The two people of a talk. */
 export function membersOf(conversation: chat.Conversation): string[] {
-  return conversation.members.map((member) => member.id);
+  return conversation.members.map((member) => personId(member) ?? "");
 }
 
 /** What a message of a secret talk carries: text or a stamp (its first phase), maybe as a reply. */

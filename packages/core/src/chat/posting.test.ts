@@ -2,6 +2,7 @@ import { chat, create, fromDate, type MessageInitShape } from "@tokuly/api";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import { abilitiesOf, countsAsUnread, isSilenced, whyNotWrite } from "./model";
+import { accountOf, personaPerson, personId } from "./person";
 import { afterPosting, mayPostAsGroup, nextPostAt, shownSender, signed } from "./posting";
 import { personaNameRule } from "./rules";
 import { buildRows } from "./timeline";
@@ -9,7 +10,6 @@ import { buildRows } from "./timeline";
 const NOW = Date.UTC(2026, 11, 25, 9);
 const at = (ms: number) => fromDate(new Date(ms));
 const { MEMBER, ADMIN } = chat.MemberRole;
-const persona = (id: string) => ({ id, displayName: id, persona: { emoji: "🦊", color: 3 } });
 
 type Init = MessageInitShape<typeof chat.ConversationSchema>;
 const group = (role: chat.MemberRole, extra: object = {}, viewer: object = {}) =>
@@ -77,28 +77,31 @@ describe("posting as the group", () => {
   });
 
   it("is drawn from the group, and so is an answer's quote", () => {
-    const answer = said("a", { sender: persona("p"), replyTo: { messageId: "m", asGroup: true } });
+    const answer = said("a", {
+      sender: personaPerson("p"),
+      replyTo: { messageId: "m", asGroup: true },
+    });
     const [first, second] = signed([theirs, answer], conversation);
-    expect(first?.sender).toMatchObject({ id: "g", displayName: "そうだん室" });
-    expect(second?.sender?.id).toBe("p");
-    expect(second?.replyTo?.sender?.id).toBe("g");
+    expect(accountOf(first?.sender)).toMatchObject({ id: "g", displayName: "そうだん室" });
+    expect(personId(second?.sender)).toBe("p");
+    expect(personId(second?.replyTo?.sender)).toBe("g");
   });
 
   it("stays its author's own in the conversation, and is the group's in a list", () => {
-    const own = said("m", { asGroup: true, sender: persona("p") });
-    expect(signed([own], conversation)[0]?.sender?.id).toBe("p");
-    expect(shownSender(own, conversation)?.id).toBe("g");
+    const own = said("m", { asGroup: true, sender: personaPerson("p") });
+    expect(personId(signed([own], conversation)[0]?.sender)).toBe("p");
+    expect(personId(shownSender(own, conversation))).toBe("g");
   });
 
   it("leaves other messages as they are", () => {
-    const messages = [said("m", { sender: persona("p") })];
+    const messages = [said("m", { sender: personaPerson("p") })];
     expect(signed(messages, conversation)).toBe(messages);
   });
 
   it("counts as unread, starts a run of its own, and is not the AI's to read", () => {
     expect(countsAsUnread(theirs)).toBe(true);
-    const own = said("1", { sender: persona("p"), seq: 1n });
-    const asGroup = said("2", { sender: persona("p"), seq: 2n, asGroup: true });
+    const own = said("1", { sender: personaPerson("p"), seq: 1n });
+    const asGroup = said("2", { sender: personaPerson("p"), seq: 2n, asGroup: true });
     const rows = buildRows([own, asGroup], { myId: "p", pending: [], unreadAfterSeq: undefined });
     expect(rows.flatMap((row) => (row.type === "message" ? [row.first] : []))).toEqual([
       true,

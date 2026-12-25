@@ -21,6 +21,7 @@ import {
   noting,
   type OptionalFeature,
   opened,
+  personasQuery,
   putAnswer,
   readConversation,
   readTimeline,
@@ -34,6 +35,8 @@ import {
   unreadOf,
   unreadQuery,
   unreadTotals,
+  type Who,
+  whoIs,
 } from "@tokuly/core/chat";
 import { messagesExpired } from "@tokuly/core/chat/disappeared";
 import { journal, startingFrom } from "@tokuly/core/query";
@@ -46,6 +49,11 @@ import { useLive } from "./live";
 import { secretTalks } from "./secret/talk";
 
 export const conversationClient = () => api().service(chat.ConversationService);
+
+/** Who the people of a conversation are now, for whatever draws or names one (`@tokuly/core/chat`). */
+export function useWho(conversationId: string): Who {
+  return whoIs(useQuery(personasQuery(conversationClient, conversationId)).data);
+}
 export const inviteClient = () => api().service(groupInvites.GroupInviteService);
 export const messageClient = () => api().service(chat.MessageService);
 export const callClient = () => api().service(chat.CallService);

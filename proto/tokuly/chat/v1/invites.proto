@@ -245,6 +245,8 @@ message JoinGroupByInviteResponse {
   GroupInviteStanding standing = 1;
   // Set for a member.
   Conversation conversation = 2;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 3;
 }
 
 message CancelGroupJoinRequestRequest {
@@ -261,7 +263,7 @@ message CancelGroupJoinRequestResponse {}
 
 // Someone waiting for a manager to let them into a group.
 message GroupJoinRequest {
-  tokuly.common.v1.UserSummary user = 1;
+  Person user = 1;
   google.protobuf.Timestamp created_at = 2;
   // What they wrote when they asked (JoinGroupByInviteRequest.message).
   string message = 3;
@@ -276,6 +278,8 @@ message ListGroupJoinRequestsRequest {
 
 message ListGroupJoinRequestsResponse {
   repeated GroupJoinRequest requests = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message RespondToGroupJoinRequestRequest {
@@ -293,11 +297,13 @@ message RespondToGroupJoinRequestRequest {
 message RespondToGroupJoinRequestResponse {
   // Set when the person was let in.
   Member member = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 // Someone a manager removed from a group.
 message RemovedMember {
-  tokuly.common.v1.UserSummary user = 1;
+  Person user = 1;
   google.protobuf.Timestamp removed_at = 2;
 }
 
@@ -313,6 +319,8 @@ message ListRemovedMembersRequest {
 message ListRemovedMembersResponse {
   repeated RemovedMember members = 1;
   tokuly.common.v1.PageInfo page = 2;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 3;
 }
 
 message AllowRemovedMemberRequest {

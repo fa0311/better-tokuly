@@ -890,7 +890,7 @@ impl Chat {
                 .bind(if conv.is_anonymous() { message } else { "" })
                 .execute(&mut *tx)
                 .await?;
-                let requester = shown::person_in_tx(&mut tx, &conv, user_id).await?;
+                let requester = shown::name_in_tx(&mut tx, &conv, user_id).await?;
                 let managers: Vec<Uuid> =
                     sqlx::query_scalar("SELECT user_id FROM chat_members WHERE conversation_id = $1 AND role >= $2")
                         .bind(conversation_id)
@@ -1003,7 +1003,7 @@ impl Chat {
                 Err(request_not_found())
             };
         }
-        let approver = self.shown_person(conversation_id, user_id).await?;
+        let approver = self.shown_name(conversation_id, user_id).await?;
         let mut decided: HashSet<Uuid> = HashSet::new();
         for _ in 0..JOIN_ATTEMPTS {
             let invite: Option<InviteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
