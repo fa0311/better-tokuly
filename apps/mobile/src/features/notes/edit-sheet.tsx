@@ -1,26 +1,22 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type notes, toMillis } from "@tokuly/api";
+import { editChanges, editRequest, noteEditsQuery, notesKeys, patchNote } from "@tokuly/core/notes";
 import {
-  charCount,
-  editChanges,
-  editRequest,
-  NOTE_MAX_CHARS,
-  noteEditsQuery,
-  notesKeys,
-  patchNote,
-} from "@tokuly/core/notes";
+  NOTE_EDIT_FIELD_OF_REASON,
+  noteTextRule,
+  WARNING_MAX,
+  warningTextRule,
+} from "@tokuly/core/notes/rules";
 import { formatterLocale } from "@tokuly/i18n/language";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
-import { Button } from "#/components/button";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { NotRead, notRead } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { TextInput } from "#/components/sheet-text";
 import { toast } from "#/components/toast";
-import { errorMessage } from "#/lib/errors";
-import { useTheme } from "#/lib/theme";
 import { asAccount, noteClient } from "./data";
 import { NoteRichText } from "./rich-text";
 
@@ -31,64 +27,82 @@ import { NoteRichText } from "./rich-text";
  */
 export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): void }) {
   const { t } = useTranslation("notes");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [text, setText] = useState(note.text);
-  const [warning, setWarning] = useState(note.contentWarningText);
-  const [adultsOnly, setAdultsOnly] = useState(note.adultsOnly);
-  const edit = { text, warning, adultsOnly };
-  const save = useMutation({
-    mutationFn: () => asAccount(() => noteClient().editNote(editRequest(note, edit))),
-    onSuccess: (answer) => {
-      if (!answer) return;
-      const updated = answer.note;
-      if (updated)
-        patchNote(queryClient, note.id, (current) => ({ ...updated, counters: current.counters }));
-      void queryClient.invalidateQueries({ queryKey: notesKeys.edits(note.id) });
-      toast.success(t("edit.saved"));
-      onClose();
+  const form = useAppForm({
+    defaultValues: {
+      text: note.text,
+      warning: note.contentWarningText,
+      adultsOnly: note.adultsOnly,
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
+    onSubmit: async ({ value, formApi }) => {
+      const client = noteClient();
+      try {
+        const answer = await asAccount(() => client.editNote(editRequest(note, value)));
+        if (!answer) return;
+        const updated = answer.note;
+        if (updated)
+          patchNote(queryClient, note.id, (current) => ({
+            ...updated,
+            counters: current.counters,
+          }));
+        void queryClient.invalidateQueries({ queryKey: notesKeys.edits(note.id) });
+        toast.success(t("edit.saved"));
+        onClose();
+      } catch (error) {
+        showRefusal(formApi, error, NOTE_EDIT_FIELD_OF_REASON, "notes");
+      }
+    },
   });
-  const over = charCount(text.trim()) > NOTE_MAX_CHARS;
-  const input = "rounded-control border-2 border-line bg-surface px-3 text-base text-ink";
+  const { submitting } = useSubmitting(form);
+  const changed = useStore(form.store, ({ values }) => editChanges(note, values));
   return (
-    <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="note-edit">
-      <View className="gap-3 px-2 pt-1">
+    <Sheet visible onClose={onClose} dismissible={!submitting} testID="note-edit">
+      <FormScrollView contentContainerClassName="gap-3 px-2 pt-1">
         <Text className="text-center text-base font-black text-ink">{t("edit.title")}</Text>
         <Text className="text-xs text-ink-soft">{t("edit.hint")}</Text>
-        {note.contentWarning && (
-          <TextInput
-            testID="note-edit-warning"
-            accessibilityLabel={t("compose.warningText")}
-            placeholder={t("compose.warningPlaceholder")}
-            placeholderTextColor={colors["ink-faint"]}
-            value={warning}
-            maxLength={100}
-            onChangeText={setWarning}
-            className={`h-11 ${input}`}
-          />
-        )}
-        <TextInput
-          testID="note-edit-text"
-          accessibilityLabel={t("edit.title")}
-          value={text}
-          onChangeText={setText}
-          multiline
-          textAlignVertical="top"
-          className={`min-h-32 py-3 ${input}`}
-        />
-        <AdultsOnlySwitch value={adultsOnly} onChange={setAdultsOnly} disabled={save.isPending} />
-        <Button
-          testID="note-edit-save"
-          block
-          loading={save.isPending}
-          disabled={over || !editChanges(note, edit)}
-          onPress={() => save.mutate()}
-        >
-          {t("edit.save")}
-        </Button>
-      </View>
+        <SentFields sending={submitting} className="gap-3">
+          {note.contentWarning && (
+            <form.AppField name="warning" validators={{ onChange: warningTextRule }}>
+              {(field) => (
+                <field.TextField
+                  labelHidden
+                  namespace="notes"
+                  testID="note-edit-warning"
+                  label={t("compose.warningText")}
+                  placeholder={t("compose.warningPlaceholder")}
+                  maxLength={WARNING_MAX}
+                />
+              )}
+            </form.AppField>
+          )}
+          <form.AppField name="text" validators={{ onChange: noteTextRule }}>
+            {(field) => (
+              <field.TextField
+                live
+                labelHidden
+                namespace="notes"
+                testID="note-edit-text"
+                label={t("edit.title")}
+                multiline
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="adultsOnly">
+            {(field) => (
+              <field.Control>
+                {(adultsOnly: boolean, change) => (
+                  <AdultsOnlySwitch value={adultsOnly} onChange={change} disabled={submitting} />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+        </SentFields>
+        <form.AppForm>
+          <form.SubmitButton testID="note-edit-save" block disabled={!changed}>
+            {t("edit.save")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
     </Sheet>
   );
 }

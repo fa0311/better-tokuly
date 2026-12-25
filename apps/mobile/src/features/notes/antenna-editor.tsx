@@ -1,50 +1,55 @@
+import { useStore } from "@tanstack/react-form";
 import { type common, notes } from "@tokuly/api";
 import { ANTENNA_SOURCES, charCount } from "@tokuly/core/notes";
 import {
   ANTENNA_FIELD_OF_REASON,
   ANTENNA_NAME_MAX,
   ANTENNA_USERS_MAX,
-  type AntennaDraft,
   antennaDraft,
   antennaNameRule,
   antennaNeedsKeyword,
+  antennaUsersRule,
   EXCLUDE_WORDS_MAX,
   excludeWordsRule,
+  KEYWORD_GROUP_FIELDS,
   KEYWORD_GROUPS_MAX,
   keywordGroupRule,
 } from "@tokuly/core/notes/rules";
 import { Plus, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
+import {
+  FormField,
+  reasonOf,
+  SentFields,
+  showRefusal,
+  useAppForm,
+  useFieldContext,
+  useSubmitting,
+} from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace, UserName, UserRow } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field, FieldRow, TextField } from "#/components/text-field";
-import { toast } from "#/components/toast";
-import { reasonText } from "#/lib/errors";
-import { refusal, ruleProblem } from "#/lib/field-error";
+import { FieldRow, TextField } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { useSaveAntenna } from "./antenna-actions";
 import { useLists, useUserSearch } from "./lists/data";
 
 const NS = "notelists";
 
-/** The fields a refusal of the server can belong under. */
-type RefusedField = (typeof ANTENNA_FIELD_OF_REASON)[keyof typeof ANTENNA_FIELD_OF_REASON];
-
 /** What can be switched on, in the web's order. */
 const SWITCHES = ["withReplies", "mediaOnly", "notify"] as const;
 
 /**
  * Making an antenna (`antenna` absent) or changing one, with the web's form: its name, whose notes
- * it reads, the words it looks for and those it leaves out. A field says what is wrong with it once
- * it was changed, or once a save was tried.
+ * it reads, the words it looks for and those it leaves out.
  */
 export function AntennaEditor({
   antenna,
@@ -57,178 +62,207 @@ export function AntennaEditor({
 }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const [before] = useState(() => antennaDraft(antenna));
-  const [draft, setDraft] = useState(before);
-  const [tried, setTried] = useState(false);
-  const [refused, setRefused] = useState<{ field: RefusedField; message: string }>();
   const save = useSaveAntenna(antenna, (saved) => {
     onClose();
     onSaved?.(saved);
   });
   const lists = useLists();
-
-  const change = (patch: Partial<AntennaDraft>) => {
-    setDraft((now) => ({ ...now, ...patch }));
-    setRefused((now) => (now && now.field in patch ? undefined : now));
-  };
-  const setGroup = (index: number, words: string) =>
-    change({ groups: draft.groups.map((group, at) => (at === index ? words : group)) });
-
+  const form = useAppForm({
+    defaultValues: antennaDraft(antenna),
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, ANTENNA_FIELD_OF_REASON, NS);
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
+  const [length, source] = useStore(form.store, ({ values }) => [
+    charCount(values.name.trim()),
+    values.source,
+  ]);
   const { LIST, USERS } = notes.AntennaSource;
-  const usersReason =
-    draft.source === USERS &&
-    (draft.users.length === 0 || draft.users.length > ANTENNA_USERS_MAX) &&
-    reasonText("INVALID_USERS", { namespace: NS });
-  const problems = {
-    name: ruleProblem(antennaNameRule, draft.name, NS),
-    listId: draft.source === LIST && !draft.listId ? t("antennaEditor.needList") : undefined,
-    users: usersReason || undefined,
-    needKeyword: antennaNeedsKeyword(draft) ? t("antennaEditor.needKeyword") : undefined,
-    groups: draft.groups.map((group) => ruleProblem(keywordGroupRule, group, NS)),
-    exclude: ruleProblem(excludeWordsRule, draft.exclude, NS),
-  };
-  const wrong = Object.values(problems).flat().some(Boolean);
-  const said = (field: RefusedField) =>
-    (tried || draft[field] !== before[field] ? problems[field] : undefined) ??
-    (refused?.field === field ? refused.message : undefined);
-
-  const submit = () => {
-    setTried(true);
-    if (wrong) return;
-    save.mutate(draft, {
-      onError: (error) => {
-        const { field, message } = refusal<RefusedField>(error, ANTENNA_FIELD_OF_REASON, NS);
-        if (field) setRefused({ field, message });
-        else toast.error(message);
-      },
-    });
-  };
 
   return (
-    <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="antenna-editor">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
-      >
+    <Sheet visible onClose={onClose} dismissible={!submitting} testID="antenna-editor">
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
           {antenna ? t("antennaEditor.editTitle") : t("antennaEditor.createTitle")}
         </Text>
-        <TextField
-          testID="antenna-name"
-          label={t("antennaEditor.name")}
-          placeholder={t("antennaEditor.namePlaceholder")}
-          value={draft.name}
-          onChangeText={(name) => change({ name })}
-          hint={`${charCount(draft.name.trim())}/${ANTENNA_NAME_MAX}`}
-          error={said("name")}
-        />
-        <Field label={t("antennaEditor.source")}>
-          <ChoiceChips
-            testID="antenna-source"
-            label={t("antennaEditor.source")}
-            value={draft.source}
-            onChange={(source) => change({ source })}
-            options={ANTENNA_SOURCES.map(({ value, key }) => ({
-              value,
-              label: t(`antennas.source.${key}`),
-            }))}
-          />
-        </Field>
-        {draft.source === LIST && (
-          <Field label={t("antennaEditor.chooseList")} error={said("listId")}>
-            {notRead(lists) ? (
-              <NotRead query={lists} compact namespace={NS} />
-            ) : lists.data?.length ? (
-              <ChoiceChips
-                testID="antenna-list"
-                label={t("antennaEditor.chooseList")}
-                value={draft.listId}
-                onChange={(listId) => change({ listId })}
-                options={lists.data.map((list) => ({ value: list.id, label: list.name }))}
+        <SentFields sending={submitting}>
+          <form.AppField name="name" validators={{ onChange: antennaNameRule }}>
+            {(field) => (
+              <field.TextField
+                live
+                namespace={NS}
+                testID="antenna-name"
+                label={t("antennaEditor.name")}
+                placeholder={t("antennaEditor.namePlaceholder")}
+                hint={`${length}/${ANTENNA_NAME_MAX}`}
               />
-            ) : (
-              <Text className="px-1 text-sm text-ink-soft">{t("profile.noLists")}</Text>
             )}
-          </Field>
-        )}
-        {draft.source === USERS && (
-          <UsersPicker
-            users={draft.users}
-            onChange={(users) => change({ users })}
-            error={said("users")}
-          />
-        )}
-        <Field
-          label={t("antennaEditor.keywords")}
-          hint={t("antennaEditor.keywordsHint")}
-          error={tried ? problems.needKeyword : undefined}
-        >
-          <View className="gap-3">
-            {draft.groups.map((group, index) => (
-              <FieldRow key={index}>
-                <View className="flex-1">
-                  <TextField
-                    testID={`antenna-group-${index}`}
-                    label={t("antennaEditor.group", { index: index + 1 })}
-                    placeholder={t("antennaEditor.groupPlaceholder")}
-                    value={group}
-                    onChangeText={(words) => setGroup(index, words)}
-                    autoCapitalize="none"
-                    error={problems.groups[index]}
+          </form.AppField>
+          <form.AppField name="source">
+            {(field) => (
+              <field.Field label={t("antennaEditor.source")}>
+                {(value: notes.AntennaSource, change) => (
+                  <ChoiceChips
+                    testID="antenna-source"
+                    label={t("antennaEditor.source")}
+                    value={value}
+                    onChange={change}
+                    options={ANTENNA_SOURCES.map(({ value, key }) => ({
+                      value,
+                      label: t(`antennas.source.${key}`),
+                    }))}
                   />
-                </View>
-                {draft.groups.length > 1 && (
-                  <View className="pb-1">
-                    <IconButton
-                      testID={`antenna-group-${index}-remove`}
-                      label={t("antennaEditor.removeGroup", { index: index + 1 })}
-                      icon={<X size={18} color={colors["ink-soft"]} />}
-                      onPress={() =>
-                        change({ groups: draft.groups.filter((_, at) => at !== index) })
-                      }
-                    />
+                )}
+              </field.Field>
+            )}
+          </form.AppField>
+          {source === LIST && (
+            <form.AppField
+              name="listId"
+              validators={{
+                onChange: ({ value }) => (value ? undefined : t("antennaEditor.needList")),
+              }}
+            >
+              {(field) => (
+                <field.Field namespace={NS} label={t("antennaEditor.chooseList")}>
+                  {(listId: string, change) =>
+                    notRead(lists) ? (
+                      <NotRead query={lists} compact namespace={NS} />
+                    ) : lists.data?.length ? (
+                      <ChoiceChips
+                        testID="antenna-list"
+                        label={t("antennaEditor.chooseList")}
+                        value={listId}
+                        onChange={change}
+                        options={lists.data.map((list) => ({ value: list.id, label: list.name }))}
+                      />
+                    ) : (
+                      <Text className="px-1 text-sm text-ink-soft">{t("profile.noLists")}</Text>
+                    )
+                  }
+                </field.Field>
+              )}
+            </form.AppField>
+          )}
+          {source === USERS && (
+            <form.AppField
+              name="users"
+              validators={{ onChange: ({ value }) => reasonOf(antennaUsersRule, value) }}
+            >
+              {() => <UsersPicker />}
+            </form.AppField>
+          )}
+          <form.AppField
+            name="groups"
+            mode="array"
+            validators={{
+              onChangeListenTo: ["source", ...KEYWORD_GROUP_FIELDS],
+              onChange: ({ value, fieldApi }) =>
+                antennaNeedsKeyword({
+                  source: fieldApi.form.getFieldValue("source"),
+                  groups: value,
+                })
+                  ? t("antennaEditor.needKeyword")
+                  : undefined,
+            }}
+          >
+            {(list) => (
+              <list.Field
+                label={t("antennaEditor.keywords")}
+                hint={t("antennaEditor.keywordsHint")}
+              >
+                {(groups: string[]) => (
+                  <View className="gap-3">
+                    {groups.map((_, index) => (
+                      <FieldRow key={index}>
+                        <View className="flex-1">
+                          <form.AppField
+                            name={`groups[${index}]`}
+                            validators={{ onChange: keywordGroupRule }}
+                          >
+                            {(field) => (
+                              <field.TextField
+                                live
+                                namespace={NS}
+                                testID={`antenna-group-${index}`}
+                                label={t("antennaEditor.group", { index: index + 1 })}
+                                placeholder={t("antennaEditor.groupPlaceholder")}
+                                autoCapitalize="none"
+                              />
+                            )}
+                          </form.AppField>
+                        </View>
+                        {groups.length > 1 && (
+                          <View className="pb-1">
+                            <IconButton
+                              testID={`antenna-group-${index}-remove`}
+                              label={t("antennaEditor.removeGroup", { index: index + 1 })}
+                              icon={<X size={18} color={colors["ink-soft"]} />}
+                              onPress={() => list.removeValue(index)}
+                            />
+                          </View>
+                        )}
+                      </FieldRow>
+                    ))}
+                    {groups.length < KEYWORD_GROUPS_MAX && (
+                      <Button
+                        testID="antenna-group-add"
+                        variant="secondary"
+                        size="sm"
+                        icon={<Plus size={16} color={colors.ink} />}
+                        onPress={() => list.pushValue("")}
+                      >
+                        {t("antennaEditor.addGroup")}
+                      </Button>
+                    )}
                   </View>
                 )}
-              </FieldRow>
-            ))}
-            {draft.groups.length < KEYWORD_GROUPS_MAX && (
-              <Button
-                testID="antenna-group-add"
-                variant="secondary"
-                size="sm"
-                icon={<Plus size={16} color={colors.ink} />}
-                onPress={() => change({ groups: [...draft.groups, ""] })}
-              >
-                {t("antennaEditor.addGroup")}
-              </Button>
+              </list.Field>
             )}
+          </form.AppField>
+          <form.AppField name="exclude" validators={{ onChange: excludeWordsRule }}>
+            {(field) => (
+              <field.TextField
+                live
+                namespace={NS}
+                testID="antenna-exclude"
+                label={t("antennaEditor.exclude")}
+                placeholder={t("antennaEditor.excludePlaceholder")}
+                autoCapitalize="none"
+                hint={t("antennaEditor.excludeHint", { max: EXCLUDE_WORDS_MAX })}
+              />
+            )}
+          </form.AppField>
+          <View className="overflow-hidden rounded-card bg-surface-2">
+            {SWITCHES.map((name) => (
+              <form.AppField key={name} name={name}>
+                {(field) => (
+                  <field.Control>
+                    {(on: boolean, change) => (
+                      <SwitchRow
+                        testID={`antenna-${name}`}
+                        label={t(`antennaEditor.${name}`)}
+                        value={on}
+                        onChange={change}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+            ))}
           </View>
-        </Field>
-        <TextField
-          testID="antenna-exclude"
-          label={t("antennaEditor.exclude")}
-          placeholder={t("antennaEditor.excludePlaceholder")}
-          value={draft.exclude}
-          onChangeText={(exclude) => change({ exclude })}
-          autoCapitalize="none"
-          hint={t("antennaEditor.excludeHint", { max: EXCLUDE_WORDS_MAX })}
-          error={problems.exclude}
-        />
-        <View className="overflow-hidden rounded-card bg-surface-2">
-          {SWITCHES.map((name) => (
-            <SwitchRow
-              key={name}
-              testID={`antenna-${name}`}
-              label={t(`antennaEditor.${name}`)}
-              value={draft[name]}
-              onChange={(on) => change({ [name]: on })}
-            />
-          ))}
-        </View>
-        <Button testID="antenna-save" block loading={save.isPending} onPress={submit}>
-          {antenna ? t("antennaEditor.save") : t("antennaEditor.create")}
-        </Button>
-      </ScrollView>
+        </SentFields>
+        <form.AppForm>
+          <form.SubmitButton testID="antenna-save" block>
+            {antenna ? t("antennaEditor.save") : t("antennaEditor.create")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
     </Sheet>
   );
 }
@@ -236,18 +270,12 @@ export function AntennaEditor({
 /** How many of the people found are offered, as on the web. */
 const FOUND_MAX = 5;
 
-/** The accounts of an antenna of accounts: the chosen ones, and a search to add more. */
-function UsersPicker({
-  users,
-  onChange,
-  error,
-}: {
-  users: common.UserSummary[];
-  onChange(users: common.UserSummary[]): void;
-  error?: string;
-}) {
+/** The accounts of an antenna of accounts, for its form's `users`: the chosen ones, and a search to add more. */
+function UsersPicker() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
+  const field = useFieldContext<common.UserSummary[]>();
+  const users = useStore(field.store, (state) => state.value);
   const [text, setText] = useState("");
   const [query] = useDebounce(text.trim(), 300);
   const results = useUserSearch(query);
@@ -257,32 +285,34 @@ function UsersPicker({
     .slice(0, FOUND_MAX);
   return (
     <View className="gap-3">
-      <Field
+      <FormField<common.UserSummary[]>
+        namespace={NS}
         label={t("antennaEditor.users")}
         hint={t("antennaEditor.usersHint", { count: users.length, max: ANTENNA_USERS_MAX })}
-        error={error}
       >
-        <View className="flex-row flex-wrap gap-1.5">
-          {users.map((user) => (
-            <View
-              key={user.id}
-              testID={`antenna-user-${user.handle}`}
-              className="h-11 max-w-full flex-row items-center gap-1.5 rounded-full bg-surface-2 pl-2"
-            >
-              <UserFace user={user} size="xs" link={false} />
-              <View className="shrink">
-                <UserName user={user} link={false} size="sm" />
+        {(chosen, change) => (
+          <View className="flex-row flex-wrap gap-1.5">
+            {chosen.map((user) => (
+              <View
+                key={user.id}
+                testID={`antenna-user-${user.handle}`}
+                className="h-11 max-w-full flex-row items-center gap-1.5 rounded-full bg-surface-2 pl-2"
+              >
+                <UserFace user={user} size="xs" link={false} />
+                <View className="shrink">
+                  <UserName user={user} link={false} size="sm" />
+                </View>
+                <IconButton
+                  look="bar"
+                  label={t("list.removeMember", { name: nameOf({ user }) })}
+                  icon={<X size={16} color={colors["ink-soft"]} />}
+                  onPress={() => change(chosen.filter((item) => item.id !== user.id))}
+                />
               </View>
-              <IconButton
-                look="bar"
-                label={t("list.removeMember", { name: nameOf({ user }) })}
-                icon={<X size={16} color={colors["ink-soft"]} />}
-                onPress={() => onChange(users.filter((item) => item.id !== user.id))}
-              />
-            </View>
-          ))}
-        </View>
-      </Field>
+            ))}
+          </View>
+        )}
+      </FormField>
       <TextField
         passing
         testID="antenna-users-search"
@@ -306,7 +336,7 @@ function UsersPicker({
                   size="sm"
                   disabled={users.length >= ANTENNA_USERS_MAX}
                   onPress={() => {
-                    onChange([...users, user]);
+                    field.handleChange([...users, user]);
                     setText("");
                   }}
                 >

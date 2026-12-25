@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { askKeys, PROMPT_DURATIONS, PROMPT_MAX, type PromptDuration } from "@tokuly/core/ask";
-import { promptRule } from "@tokuly/core/ask/rules";
+import { PROMPT_FIELD_OF_REASON, promptRule } from "@tokuly/core/ask/rules";
 import { Plus, SmilePlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -101,7 +101,7 @@ function CreatePromptDialog({ onClose }: { onClose(): void }) {
         onClose();
         void navigate({ to: "/ask/prompts/$promptId", params: { promptId: prompt!.id } });
       } catch (error) {
-        showRefusal(formApi, error, { PROMPT_TEXT_INVALID: "text" }, "ask");
+        showRefusal(formApi, error, PROMPT_FIELD_OF_REASON, "ask");
       }
     },
   });

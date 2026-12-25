@@ -19,7 +19,7 @@ export interface ListInput {
   public: boolean;
 }
 
-/** Makes a list (`list` absent) or changes one; `onSaved` gets it as the server keeps it. */
+/** Makes a list (`list` absent) or changes one; `onSaved` gets it as the server keeps it. The form says a refusal. */
 export function useSaveList(
   list: notes.NoteList | undefined,
   onSaved: (saved: notes.NoteList) => void,
@@ -42,7 +42,6 @@ export function useSaveList(
       if (list && list.public !== saved.public) await resetListTimeline(queryClient, list.id);
       onSaved(saved);
     },
-    onError: fail,
   });
 }
 

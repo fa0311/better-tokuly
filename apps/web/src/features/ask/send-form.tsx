@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ask } from "@tokuly/api";
 import { askKeys, charCount, QUESTION_MAX } from "@tokuly/core/ask";
-import { questionRule } from "@tokuly/core/ask/rules";
+import { QUESTION_FIELD_OF_REASON, questionRule } from "@tokuly/core/ask/rules";
 import { Send } from "lucide-react";
 import { useState } from "react";
 import { nameOf } from "#/components/identity";
@@ -26,12 +26,6 @@ export interface SendFormProps {
   /** Sends it; the form clears itself once this resolves. */
   onSend(input: { text: string; signed: boolean; imageAssetId: string }): Promise<unknown>;
 }
-
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = {
-  QUESTION_TEXT_INVALID: "text",
-  RESPONSE_TEXT_INVALID: "text",
-} as const;
 
 /**
  * The form for sending something to a person — a question to their box, a
@@ -64,7 +58,7 @@ export function SendForm({
         formApi.reset({ text: "", signed: value.signed }, { keepDefaultValues: true });
         image.clear();
       } catch (error) {
-        showRefusal(formApi, error, FIELD_OF_REASON, "ask");
+        showRefusal(formApi, error, QUESTION_FIELD_OF_REASON, "ask");
       }
     },
   });

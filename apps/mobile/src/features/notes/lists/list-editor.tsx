@@ -1,13 +1,16 @@
+import { useStore } from "@tanstack/react-form";
 import type { notes } from "@tokuly/api";
 import { charCount, LIST_LIMITS } from "@tokuly/core/notes";
-import { useState } from "react";
+import { listDescriptionRule, listNameRule, NAMED_FIELD_OF_REASON } from "@tokuly/core/notes/rules";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { Text, View } from "react-native";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { useSaveList } from "./actions";
+
+const NS = "notelists";
 
 /**
  * Making a list (`list` absent) or changing one: its name, description and
@@ -22,67 +25,82 @@ export function ListEditor({
   onSaved(list: notes.NoteList): void;
   onClose(): void;
 }) {
-  const { t } = useTranslation("notelists");
-  const [name, setName] = useState(list?.name ?? "");
-  const [description, setDescription] = useState(list?.description ?? "");
-  const [isPublic, setPublic] = useState(list?.public ?? false);
+  const { t } = useTranslation(NS);
   const save = useSaveList(list, (saved) => {
     onSaved(saved);
     onClose();
   });
-
-  const nameLength = charCount(name.trim());
-  const descriptionLength = charCount(description.trim());
-  const valid =
-    nameLength > 0 &&
-    nameLength <= LIST_LIMITS.name &&
-    descriptionLength <= LIST_LIMITS.description;
+  const form = useAppForm({
+    defaultValues: {
+      name: list?.name ?? "",
+      description: list?.description ?? "",
+      public: list?.public ?? false,
+    },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, NAMED_FIELD_OF_REASON, NS);
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
+  const { name, description } = useStore(form.store, (state) => state.values);
   return (
-    <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="list-editor">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
-      >
+    <Sheet visible onClose={onClose} dismissible={!submitting} testID="list-editor">
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <Text className="text-center text-base font-black text-ink">
           {list ? t("editor.editTitle") : t("editor.createTitle")}
         </Text>
-        <TextField
-          testID="list-name"
-          label={t("editor.name")}
-          placeholder={t("editor.namePlaceholder")}
-          value={name}
-          onChangeText={setName}
-          maxLength={LIST_LIMITS.name * 2}
-          hint={`${nameLength}/${LIST_LIMITS.name}`}
-        />
-        <TextField
-          testID="list-description"
-          label={t("editor.description")}
-          placeholder={t("editor.descriptionPlaceholder")}
-          value={description}
-          onChangeText={setDescription}
-          multiline
-          hint={`${descriptionLength}/${LIST_LIMITS.description}`}
-        />
-        <View className="overflow-hidden rounded-card bg-surface-2">
-          <SwitchRow
-            testID="list-public"
-            label={t("editor.public")}
-            hint={t("editor.publicHint")}
-            value={isPublic}
-            onChange={setPublic}
-          />
-        </View>
-        <Button
-          testID="list-save"
-          block
-          disabled={!valid}
-          loading={save.isPending}
-          onPress={() => save.mutate({ name, description, public: isPublic })}
-        >
-          {list ? t("editor.save") : t("editor.create")}
-        </Button>
-      </ScrollView>
+        <SentFields sending={submitting}>
+          <form.AppField name="name" validators={{ onChange: listNameRule }}>
+            {(field) => (
+              <field.TextField
+                namespace={NS}
+                testID="list-name"
+                label={t("editor.name")}
+                placeholder={t("editor.namePlaceholder")}
+                maxLength={LIST_LIMITS.name * 2}
+                hint={`${charCount(name.trim())}/${LIST_LIMITS.name}`}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="description" validators={{ onChange: listDescriptionRule }}>
+            {(field) => (
+              <field.TextField
+                namespace={NS}
+                testID="list-description"
+                label={t("editor.description")}
+                placeholder={t("editor.descriptionPlaceholder")}
+                multiline
+                hint={`${charCount(description.trim())}/${LIST_LIMITS.description}`}
+              />
+            )}
+          </form.AppField>
+          <View className="overflow-hidden rounded-card bg-surface-2">
+            <form.AppField name="public">
+              {(field) => (
+                <field.Control>
+                  {(on: boolean, change) => (
+                    <SwitchRow
+                      testID="list-public"
+                      label={t("editor.public")}
+                      hint={t("editor.publicHint")}
+                      value={on}
+                      onChange={change}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
+          </View>
+        </SentFields>
+        <form.AppForm>
+          <form.SubmitButton testID="list-save" block>
+            {list ? t("editor.save") : t("editor.create")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
     </Sheet>
   );
 }

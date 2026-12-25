@@ -18,6 +18,14 @@ import { NOTE_MAX_CHARS } from "./text";
 export const ANTENNA_NAME_MAX = 30;
 /** Keyword groups an antenna may have (`AntennaInput.keywords`). */
 export const KEYWORD_GROUPS_MAX = protoMaxItems(notes.AntennaInputSchema, "keywords");
+/**
+ * The form's fields of the keyword groups. The rule over all of them listens to these: a change
+ * inside a group is the group's own field's, not the list's.
+ */
+export const KEYWORD_GROUP_FIELDS = Array.from(
+  { length: KEYWORD_GROUPS_MAX },
+  (_, index) => `groups[${index}]` as const,
+);
 export const WORDS_PER_GROUP_MAX = 5;
 export const EXCLUDE_WORDS_MAX = 10;
 export const WORD_MAX = 50;
@@ -184,6 +192,11 @@ export const warningTextRule = textRule({
   count: "fits",
 });
 
+export const NOTE_EDIT_FIELD_OF_REASON = {
+  NOTE_TOO_LONG: "text",
+  CW_TOO_LONG: "warning",
+} as const;
+
 // ── Muted words (`mutes.rs`) ──
 
 export const MUTED_WORD_MAX = 100;
@@ -196,6 +209,8 @@ export const mutedWordRule = textRule({
   stored: cleanText,
   count: "fits",
 });
+
+export const MUTED_WORD_FIELD_OF_REASON = { INVALID_MUTED_WORD: "word" } as const;
 
 // ── Highlights of stories (`highlights.rs`) ──
 

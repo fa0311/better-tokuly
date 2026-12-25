@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ask } from "@tokuly/api";
 import {
@@ -10,16 +11,18 @@ import {
   refreshPrompt,
   responseTabs,
 } from "@tokuly/core/ask";
+import { QUESTION_FIELD_OF_REASON, questionRule } from "@tokuly/core/ask/rules";
 import { router, useLocalSearchParams } from "expo-router";
 import { MoreHorizontal } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
@@ -31,7 +34,7 @@ import { notThere } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, boxClient, promptClient } from "./data";
-import { Age, Counter, Picture, ReportSheet, Sender, showAskError } from "./parts";
+import { Age, Picture, ReportSheet, Sender, showAskError } from "./parts";
 import { PromptState } from "./prompt-card";
 
 /**
@@ -471,61 +474,69 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [text, setText] = useState("");
-  const [signed, setSigned] = useState(false);
-  const length = charCount(text.trim());
   const name = nameOf({ user: prompt.owner });
-  const send = useMutation({
-    mutationFn: () =>
-      asAccount(() =>
-        promptClient().respondToPrompt({
-          promptId: prompt.id,
-          text: text.trim(),
-          signed,
-          imageAssetId: "",
-        }),
-      ),
-    onSuccess: (answer) => {
-      if (!answer) return;
-      toast.success(t("prompts.page.responded"));
-      refreshPrompt(queryClient, prompt.id);
+  const form = useAppForm({
+    defaultValues: { text: "", signed: false },
+    onSubmit: async ({ value, formApi }) => {
+      const client = promptClient();
+      try {
+        const answer = await asAccount(() =>
+          client.respondToPrompt({
+            promptId: prompt.id,
+            text: value.text.trim(),
+            signed: value.signed,
+            imageAssetId: "",
+          }),
+        );
+        if (!answer) return;
+        toast.success(t("prompts.page.responded"));
+        refreshPrompt(queryClient, prompt.id);
+      } catch (error) {
+        showRefusal(formApi, error, QUESTION_FIELD_OF_REASON, "ask");
+      }
     },
-    onError: showAskError,
   });
+  const { submitting } = useSubmitting(form);
+  const { text, signed } = useStore(form.store, (state) => state.values);
   return (
     <View className="gap-3 rounded-card bg-surface p-4" style={sticker(colors, "sm")}>
-      <TextInput
-        testID="prompt-response"
-        accessibilityLabel={t("prompts.page.respondPlaceholder")}
-        placeholder={t("prompts.page.respondPlaceholder")}
-        placeholderTextColor={colors["ink-faint"]}
-        value={text}
-        onChangeText={setText}
-        multiline
-        textAlignVertical="top"
-        className="min-h-24 rounded-control border-2 border-line bg-bg px-4 py-3 text-base text-ink"
-      />
-      <View className="items-end">
-        <Counter text={text.trim()} max={QUESTION_MAX} />
-      </View>
-      <SwitchRow
-        testID="prompt-response-signed"
-        label={t("askForm.signed")}
-        value={signed}
-        onChange={setSigned}
-      />
+      <SentFields sending={submitting} className="gap-3">
+        <form.AppField name="text" validators={{ onChange: questionRule }}>
+          {(field) => (
+            <field.TextField
+              labelHidden
+              namespace="ask"
+              testID="prompt-response"
+              label={t("prompts.page.respondPlaceholder")}
+              placeholder={t("prompts.page.respondPlaceholder")}
+              hint={`${charCount(text.trim())} / ${QUESTION_MAX}`}
+              multiline
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="signed">
+          {(field) => (
+            <field.Control>
+              {(on: boolean, change) => (
+                <SwitchRow
+                  testID="prompt-response-signed"
+                  label={t("askForm.signed")}
+                  value={on}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+      </SentFields>
       <Text className="text-xs text-ink-soft">
         {signed ? t("askForm.signedNote", { name }) : t("askForm.anonymousNote")}
       </Text>
-      <Button
-        testID="prompt-response-send"
-        block
-        loading={send.isPending}
-        disabled={length === 0 || length > QUESTION_MAX}
-        onPress={() => send.mutate()}
-      >
-        {t("prompts.page.respondSubmit")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton testID="prompt-response-send" block>
+          {t("prompts.page.respondSubmit")}
+        </form.SubmitButton>
+      </form.AppForm>
     </View>
   );
 }

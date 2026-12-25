@@ -34,6 +34,7 @@ beforeEach(() => {
   mockFocused = true;
 });
 jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
   useMe: () => ({ user: { id: "me", handle: "me" } }),
 }));
 

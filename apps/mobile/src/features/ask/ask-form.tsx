@@ -1,16 +1,18 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ask } from "@tokuly/api";
 import { askKeys, charCount, QUESTION_MAX } from "@tokuly/core/ask";
+import { QUESTION_FIELD_OF_REASON, questionRule } from "@tokuly/core/ask/rules";
 import { router } from "expo-router";
 import { Send } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { nameOf } from "#/components/identity";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive } from "./data";
-import { Counter, showAskError } from "./parts";
 
 /**
  * Asking a question on someone's box: 300 characters, anonymous unless the
@@ -22,31 +24,32 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [text, setText] = useState("");
-  const [wantSigned, setWantSigned] = useState(false);
-  const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const owner = box.owner!;
   const name = nameOf({ user: owner });
-
+  const form = useAppForm({
+    defaultValues: { text: "", signed: false },
+    onSubmit: async ({ value, formApi }) => {
+      const { account, client } = boxAs();
+      try {
+        await client.askQuestion({
+          user: owner.id,
+          text: value.text.trim(),
+          signed: box.allowSigned && value.signed,
+          imageAssetId: "",
+        });
+        if (!stillActive(account)) return;
+        void queryClient.invalidateQueries({ queryKey: askKeys.asked });
+        formApi.reset({ text: "", signed: value.signed }, { keepDefaultValues: true });
+        setSent(true);
+      } catch (error) {
+        if (stillActive(account)) showRefusal(formApi, error, QUESTION_FIELD_OF_REASON, "ask");
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
+  const { text, signed: wantSigned } = useStore(form.store, (state) => state.values);
   const signed = box.allowSigned && wantSigned;
-  const length = charCount(text.trim());
-
-  const send = async () => {
-    const { account, client } = boxAs();
-    setSending(true);
-    try {
-      await client.askQuestion({ user: owner.id, text: text.trim(), signed, imageAssetId: "" });
-      if (!stillActive(account)) return;
-      void queryClient.invalidateQueries({ queryKey: askKeys.asked });
-      setText("");
-      setSent(true);
-    } catch (error) {
-      if (stillActive(account)) showAskError(error);
-    } finally {
-      setSending(false);
-    }
-  };
 
   if (sent)
     return (
@@ -72,59 +75,67 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
 
   return (
     <View className="gap-3">
-      <View className="rounded-control border-2 border-line bg-surface px-4 pt-3 pb-2">
-        <TextInput
-          testID="ask-input"
-          value={text}
-          onChangeText={setText}
-          placeholder={t("askForm.placeholder")}
-          accessibilityLabel={t("askForm.placeholder")}
-          placeholderTextColor={colors["ink-faint"]}
-          multiline
-          textAlignVertical="top"
-          className="min-h-24 text-base leading-6 text-ink"
-        />
-        <View className="items-end">
-          <Counter text={text.trim()} max={QUESTION_MAX} />
-        </View>
-      </View>
-
-      {box.allowSigned && (
-        <View
-          accessibilityRole="radiogroup"
-          className="flex-row gap-1 rounded-full bg-surface-3 p-1"
-        >
-          {(
-            [
-              ["anonymous", false, "🙈"],
-              ["signed", true, "🙋"],
-            ] as const
-          ).map(([key, value, emoji]) => {
-            const active = wantSigned === value;
-            return (
-              <Pressable
-                key={key}
-                testID={`ask-${key}`}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: active }}
-                onPress={() => setWantSigned(value)}
-                className={`h-9 flex-1 flex-row items-center justify-center gap-1 rounded-full ${active ? "bg-surface" : ""}`}
-                style={
-                  active ? sticker(colors, "sm") : { borderWidth: 2, borderColor: "transparent" }
-                }
-              >
-                <Text className="text-sm">{emoji}</Text>
-                <Text
-                  numberOfLines={1}
-                  className={`text-sm font-black ${active ? "text-ink" : "text-ink-soft"}`}
-                >
-                  {t(`askForm.${key}`)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+      <SentFields sending={submitting} className="gap-3">
+        <form.AppField name="text" validators={{ onChange: questionRule }}>
+          {(field) => (
+            <field.TextField
+              labelHidden
+              namespace="ask"
+              testID="ask-input"
+              label={t("askForm.placeholder")}
+              placeholder={t("askForm.placeholder")}
+              hint={`${charCount(text.trim())} / ${QUESTION_MAX}`}
+              multiline
+            />
+          )}
+        </form.AppField>
+        {box.allowSigned && (
+          <form.AppField name="signed">
+            {(field) => (
+              <field.Control>
+                {(chosen: boolean, change) => (
+                  <View
+                    accessibilityRole="radiogroup"
+                    className="flex-row gap-1 rounded-full bg-surface-3 p-1"
+                  >
+                    {(
+                      [
+                        ["anonymous", false, "🙈"],
+                        ["signed", true, "🙋"],
+                      ] as const
+                    ).map(([key, value, emoji]) => {
+                      const active = chosen === value;
+                      return (
+                        <Pressable
+                          key={key}
+                          testID={`ask-${key}`}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: active }}
+                          onPress={() => change(value)}
+                          className={`h-9 flex-1 flex-row items-center justify-center gap-1 rounded-full ${active ? "bg-surface" : ""}`}
+                          style={
+                            active
+                              ? sticker(colors, "sm")
+                              : { borderWidth: 2, borderColor: "transparent" }
+                          }
+                        >
+                          <Text className="text-sm">{emoji}</Text>
+                          <Text
+                            numberOfLines={1}
+                            className={`text-sm font-black ${active ? "text-ink" : "text-ink-soft"}`}
+                          >
+                            {t(`askForm.${key}`)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+        )}
+      </SentFields>
 
       <View testID="ask-privacy-note" className="gap-1 rounded-2xl bg-surface-2 px-4 py-3">
         {signed ? (
@@ -137,17 +148,16 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
         )}
       </View>
 
-      <Button
-        testID="ask-send"
-        block
-        size="lg"
-        icon={<Send size={20} color={colors["on-brand"]} />}
-        loading={sending}
-        disabled={length === 0 || length > QUESTION_MAX}
-        onPress={() => void send()}
-      >
-        {t("askForm.send")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton
+          testID="ask-send"
+          block
+          size="lg"
+          icon={<Send size={20} color={colors["on-brand"]} />}
+        >
+          {t("askForm.send")}
+        </form.SubmitButton>
+      </form.AppForm>
     </View>
   );
 }

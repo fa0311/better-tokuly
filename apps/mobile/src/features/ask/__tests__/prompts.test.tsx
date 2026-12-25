@@ -19,7 +19,10 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => mockParams,
 }));
-jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" } }) }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ user: { id: "me" } }),
+}));
 jest.mock("#/features/emoji/picker", () => ({ EmojiPicker: () => null }));
 
 const aoi = { id: "aoi", handle: "aoi", displayName: "あおい" };

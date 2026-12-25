@@ -2,7 +2,13 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ask, type MessageInitShape, toMillis } from "@tokuly/api";
 import { askKeys } from "@tokuly/core/ask";
-import { boxPromptRule, mutedWordsFit, mutedWordsRule } from "@tokuly/core/ask/rules";
+import {
+  BOX_PROMPT_FIELD_OF_REASON,
+  boxPromptRule,
+  MUTED_WORDS_FIELD_OF_REASON,
+  mutedWordsFit,
+  mutedWordsRule,
+} from "@tokuly/core/ask/rules";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -168,7 +174,7 @@ function PromptField({
         await onSave(value.prompt.trim());
         toast.success(t("settings.promptSaved"));
       } catch (error) {
-        showRefusal(formApi, error, { BOX_PROMPT_INVALID: "prompt" }, "ask");
+        showRefusal(formApi, error, BOX_PROMPT_FIELD_OF_REASON, "ask");
       }
     },
   });
@@ -218,7 +224,7 @@ function MutedWords({
         if (added.length > 0) await onChange([...words, ...added]);
         formApi.reset();
       } catch (error) {
-        showRefusal(formApi, error, { MUTED_WORDS_INVALID: "words" }, "ask");
+        showRefusal(formApi, error, MUTED_WORDS_FIELD_OF_REASON, "ask");
       }
     },
   });

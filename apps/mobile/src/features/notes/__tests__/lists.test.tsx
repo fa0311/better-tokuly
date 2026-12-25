@@ -23,7 +23,10 @@ jest.mock("expo-router", () => ({
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({ subscribe: () => ({ release: () => {} }), start: () => {} }),
 }));
-jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" } }) }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ user: { id: "me" } }),
+}));
 let mockActive = () => true;
 jest.mock("#/features/session/account", () => ({
   currentAccount: () => ({ userId: "me" }),
