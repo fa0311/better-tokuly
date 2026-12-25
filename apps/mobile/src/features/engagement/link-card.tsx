@@ -29,6 +29,7 @@ import { useTheme } from "#/lib/theme";
 import { LINK_ACTIONS } from "#/seams/link-actions";
 import { engagementClient } from "./data";
 import { useShowOnMap } from "./show-on-map";
+import { OwnPageCard } from "./site-card";
 
 /** The links of one moment (a conversation opening, a timeline page) are asked for together. */
 const loadLinkTarget = linkTargetLoader(engagementClient);
@@ -43,7 +44,7 @@ export function useLinkCard(url: string | undefined): Card | undefined {
     staleTime: 60_000,
   });
   if (query.isLoadingError) return { status: "plain" };
-  return query.data ? toLinkCard(query.data) : undefined;
+  return query.isSuccess ? toLinkCard(query.data) : undefined;
 }
 
 /**
@@ -81,10 +82,8 @@ export function useLinkCardLive(url: string, card: Card | undefined): void {
 export interface LinkCardProps {
   /** An address of this server, as written in a text. */
   url: string;
-  /** Shown when the link names no thing, and while that is not known yet (the preview of any link). */
-  fallback?: ReactNode;
-  /** Shown while the link is being read, instead of `fallback` (`LinkCardPending`: the card's room). */
-  pending?: ReactNode;
+  /** What it is called where it names no thing (a mini app in the share screen). */
+  title?: string;
   /** Opens the page (default: the app's screen for it, else the web one). */
   onOpen?(url: string): void;
   /** Where the text around it has a menu under a long press (a message): the card has it too. */
@@ -121,14 +120,16 @@ export function LinkCardPending({ actionsOf }: { actionsOf?: string }) {
  * `LinkCard`, under the same name. Who it is by where the thing has a byline,
  * its picture, what it is, its title and what is going on with it. It follows
  * the viewer's access, not the sender's: a thing the viewer may not see, or
- * that is gone, says only that.
+ * that is gone, says only that. An address that names none (a page of the app)
+ * has its own card, in the same room.
  *
- *   <LinkCard url="https://…/notes/…" fallback={<Preview />} />
+ *   <LinkCard url="https://…/notes/…" />
  */
 export function LinkCard({ actions, ...props }: LinkCardProps) {
   const card = useLinkCard(props.url);
-  const acted = actions && card?.status !== "plain" ? actedLink(props.url) : undefined;
-  if (!acted || !card) return <NamedCard {...props} />;
+  const acted = actions ? actedLink(props.url) : undefined;
+  if (!card) return <LinkCardPending actionsOf={actions ? props.url : undefined} />;
+  if (!acted) return <NamedCard {...props} />;
   const Actions = card.status === "available" ? LINK_ACTIONS[acted] : undefined;
   return (
     <View className="w-80 max-w-full gap-2">
@@ -140,21 +141,25 @@ export function LinkCard({ actions, ...props }: LinkCardProps) {
   );
 }
 
-function NamedCard({
-  url,
-  fallback = null,
-  pending = fallback,
-  onOpen,
-  onLongPress,
-}: Omit<LinkCardProps, "actions">) {
+function NamedCard({ url, title: called, onOpen, onLongPress }: Omit<LinkCardProps, "actions">) {
   const { t } = useTranslation("engagement");
   const { colors } = useTheme();
   const height = useCardHeight();
   const card = useLinkCard(url);
   useLinkCardLive(url, card);
   const [failed, setFailed] = useState<string>();
-  if (!card) return pending;
-  if (card.status === "plain") return fallback;
+  if (!card) return null;
+  const open = () => (onOpen ? onOpen(url) : openPath(ownLinkPath(url)));
+  if (card.status === "plain")
+    return (
+      <OwnPageCard
+        url={url}
+        title={called}
+        height={height}
+        onPress={open}
+        onLongPress={onLongPress}
+      />
+    );
 
   if (card.status === "unavailable") {
     return (
@@ -188,7 +193,7 @@ function NamedCard({
         accessibilityLabel={t("link.open", { title: person ? kind : `${kind} ${title}` })}
         onLongPress={onLongPress}
         delayLongPress={300}
-        onPress={() => (onOpen ? onOpen(url) : openPath(ownLinkPath(url)))}
+        onPress={open}
         className={`${FRAME} border-line active:bg-surface-2`}
       >
         {person ? (
@@ -283,10 +288,11 @@ function OnMapButton({ subject }: { subject: Subject }) {
  */
 export function TextLinkCard({
   text,
+  fallback = null,
   ...card
-}: { text: string } & Omit<LinkCardProps, "url">): ReactNode {
+}: { text: string; fallback?: ReactNode } & Omit<LinkCardProps, "url">): ReactNode {
   const url = ownLinkIn(text);
-  return url ? <LinkCard url={url} {...card} /> : (card.fallback ?? null);
+  return url ? <LinkCard url={url} {...card} /> : fallback;
 }
 
 /** The first link in `text` to one of this server's own addresses. */

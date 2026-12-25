@@ -29,7 +29,13 @@ export interface World {
   /** An account that cannot sign in; it only sees why. */
   suspended: Person;
   questBadge: string;
-  chat: { direct: string; group: string; groupInvite: { id: string; code: string } };
+  chat: {
+    direct: string;
+    group: string;
+    /** A group whose messages have a link each, in every state of its card. */
+    links: string;
+    groupInvite: { id: string; code: string };
+  };
   notes: {
     withPictures: string;
     list: string;
@@ -37,6 +43,8 @@ export interface World {
     channel: string;
     clip: string;
     tag: string;
+    /** The tag of the notes with a link each, in every state of its card. */
+    linksTag: string;
   };
   /** A friend's story, and the main person's own with the highlight it is in. */
   stories: { friend: string; mine: string; highlight: string };

@@ -1248,8 +1248,7 @@ impl Notes {
     ///
     /// A page that was not read for a reason that may pass gets its plain link
     /// now and is looked at again later ([`tokuly_media::Looked::again`]).
-    /// What a later look finds, if anything, is stored without telling the clients: the
-    /// timeline would move under whoever reads it.
+    /// The clients are told of each change: the card has its room from the start, so nothing moves.
     pub async fn resolve_link_preview(&self, job: LinkPreviewJob) -> AppResult<()> {
         let LinkPreviewJob { note_id, before } = job;
         let pending: Option<(Uuid, String, bool)> =
@@ -1280,13 +1279,14 @@ impl Notes {
             jobs::enqueue(&mut tx, LinkPreview, &next, EnqueueOptions { run_at: Some(now() + after) }).await?;
         }
         tx.commit().await?;
-        if !before.is_first() || stored.rows_affected() == 0 {
+        if stored.rows_affected() == 0 {
             return Ok(()); // nothing to tell, deleted meanwhile, or another worker was faster
         }
+        let shown = tokuly_media::link_preview::shown(&self.core, Some(&url), Some(preview), true);
         let event = || {
             Push::LinkPreviewResolved(Box::new(tokuly_proto::notes::NoteLinkPreview {
                 note_id: note_id.to_string(),
-                link_preview: preview.clone().into(),
+                link_preview: shown.clone().into(),
                 ..Default::default()
             }))
         };

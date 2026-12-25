@@ -50,6 +50,7 @@ pub(crate) struct EntryRow {
 
 /// Everything the notes of one response refer to.
 struct Context<'a> {
+    core: &'a Core,
     viewer: &'a Viewer,
     users: HashMap<Uuid, UserSummary>,
     stamps: HashMap<Uuid, StampRef>,
@@ -144,7 +145,13 @@ impl Context<'_> {
             quote: quote.into(),
             hashtags: row.hashtags.clone(),
             mentions: row.mentions(),
-            link_preview: row.link_preview().into(),
+            link_preview: tokuly_media::link_preview::shown(
+                self.core,
+                row.link_url.as_deref(),
+                row.link_preview(),
+                false,
+            )
+            .into(),
             counters: row.counters().into(),
             viewer: self
                 .viewer
@@ -201,7 +208,12 @@ impl Notes {
         }
     }
 
-    async fn context<'a>(&self, viewer: &'a Viewer, rows: &[&NoteRow], extra_users: &[Uuid]) -> AppResult<Context<'a>> {
+    async fn context<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        rows: &[&NoteRow],
+        extra_users: &[Uuid],
+    ) -> AppResult<Context<'a>> {
         let core = &self.core;
         // Notes shown inside the rows (quotes) and notes the rows answer.
         let mut wanted: Vec<Uuid> = rows.iter().flat_map(|row| [row.quote_of_id, row.reply_to_id]).flatten().collect();
@@ -281,6 +293,7 @@ impl Notes {
             shown.iter().map(|row| (row.id, row.attachments())).collect();
         tokuly_media::assets::refresh_attachments(core, attachments.values_mut().flatten()).await?;
         Ok(Context {
+            core,
             viewer,
             users,
             stamps,

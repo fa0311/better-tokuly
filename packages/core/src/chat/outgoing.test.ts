@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   bigEmojiCount,
   type OutgoingMessage,
-  previewMessage,
   SendQueue,
   sendMayPass,
   sendRetryDelay,
 } from "./outgoing";
+import { previewMessage } from "./pending";
 import { rowKey } from "./timeline";
 
 const me = {

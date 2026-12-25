@@ -1,19 +1,8 @@
-import { common, type media, type notes, toMillis } from "@tokuly/api";
+import { common, type notes, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { plainLink } from "@tokuly/core/media";
 import { visibilityOption } from "@tokuly/core/notes";
-import { Image } from "expo-image";
 import { router } from "expo-router";
-import {
-  AtSign,
-  Link2,
-  Lock,
-  Pin,
-  Repeat2,
-  Star,
-  UserRoundCheck,
-  UsersRound,
-} from "lucide-react-native";
+import { AtSign, Lock, Pin, Repeat2, Star, UserRoundCheck, UsersRound } from "lucide-react-native";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -21,8 +10,8 @@ import { nameOf, UserByline, UserFace, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReactionChips } from "#/features/engagement/reactions";
+import { SiteCard } from "#/features/engagement/site-card";
 import { SentStamp } from "#/features/stamps/sent-stamp";
-import { SERVER_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { noteSubject } from "./actions";
@@ -187,7 +176,16 @@ export function NoteBody({ note }: { note: notes.Note }) {
       {!note.quote && (
         <TextLinkCard
           text={note.text}
-          fallback={note.linkPreview?.url ? <LinkPreview preview={note.linkPreview} /> : null}
+          fallback={
+            note.linkPreview ? (
+              <SiteCard
+                key={note.id}
+                preview={note.linkPreview}
+                onOpen={openLink}
+                className="w-full max-w-md"
+              />
+            ) : null
+          }
         />
       )}
       {note.place?.name && (
@@ -232,51 +230,6 @@ function QuoteEmbed({ quote }: { quote: notes.QuotedNote }) {
       ) : (
         <NoteRichText note={note} numberOfLines={4} />
       )}
-    </Pressable>
-  );
-}
-
-const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
-
-function LinkPreview({ preview }: { preview: media.LinkPreview }) {
-  const image = preview.imageUrl ? absolute(preview.imageUrl) : undefined;
-  const plain = plainLink(preview);
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="link"
-      onPress={() => openLink(preview.url)}
-      className="flex-row overflow-hidden rounded-2xl border border-line active:bg-surface-2"
-    >
-      {image && <Image source={image} contentFit="cover" style={{ width: 84, height: 84 }} />}
-      {plain && (
-        <View className="justify-center pl-3">
-          <Link2 size={20} color={colors["ink-faint"]} />
-        </View>
-      )}
-      <View className="flex-1 justify-center gap-0.5 px-3 py-2">
-        {plain ? (
-          <>
-            <Text className="font-bold text-ink" numberOfLines={1}>
-              {plain.host}
-            </Text>
-            <Text className="text-xs text-ink-faint" numberOfLines={1}>
-              {plain.address}
-            </Text>
-          </>
-        ) : (
-          <>
-            <Text className="text-xs text-ink-faint" numberOfLines={1}>
-              {preview.siteName}
-            </Text>
-            {preview.title ? (
-              <Text className="font-bold text-ink" numberOfLines={2}>
-                {preview.title}
-              </Text>
-            ) : null}
-          </>
-        )}
-      </View>
     </Pressable>
   );
 }

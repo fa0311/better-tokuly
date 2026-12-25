@@ -595,16 +595,22 @@ function Meta({
   const { showReceipts } = useConversationContext();
   if (pending) {
     return (
-      <span className="shrink-0 pb-0.5 text-ink-faint">
-        {pending.status === "failed" ? (
-          <CircleAlert className="size-4 text-danger" aria-label={t("message.failed")} />
-        ) : pending.progress !== undefined && pending.progress < 1 ? (
-          <span className="text-[10px] font-bold tabular-nums" role="status">
-            {Math.round(pending.progress * 100)}%
-          </span>
-        ) : (
-          <Spinner className="size-3.5" />
-        )}
+      <span className="relative shrink-0 pb-0.5 text-[10px] leading-tight font-bold text-ink-faint">
+        {/* The room of the time it will have: the bubble keeps its width, and its lines, once sent. */}
+        <span className="invisible" aria-hidden>
+          {clock(toMillis(message.createdAt))}
+        </span>
+        <span className="absolute inset-x-0 bottom-0.5 grid place-items-center">
+          {pending.status === "failed" ? (
+            <CircleAlert className="size-4 text-danger" aria-label={t("message.failed")} />
+          ) : pending.progress !== undefined && pending.progress < 1 ? (
+            <span className="tabular-nums" role="status">
+              {Math.round(pending.progress * 100)}%
+            </span>
+          ) : (
+            <Spinner className="size-3.5" />
+          )}
+        </span>
       </span>
     );
   }

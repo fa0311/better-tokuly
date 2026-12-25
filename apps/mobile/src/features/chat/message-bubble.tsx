@@ -26,7 +26,8 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { useEmojiText } from "#/features/emoji/emoji-text";
-import { LinkCard, LinkCardPending, TextLinkCard } from "#/features/engagement/link-card";
+import { LinkCard, TextLinkCard } from "#/features/engagement/link-card";
+import { SiteCard } from "#/features/engagement/site-card";
 import { openPath } from "#/features/history/open";
 import {
   MessageMiniAppCard,
@@ -466,13 +467,7 @@ export function MessageBubble({
             />
           ) : ownAlone ? (
             // Nothing but a link to one of this server's things (shared from the app): its card.
-            <LinkCard
-              url={ownAlone}
-              actions
-              onLongPress={menu}
-              pending={<LinkCardPending actionsOf={ownAlone} />}
-              fallback={<MessageText message={message} mine={mine} />}
-            />
+            <LinkCard url={ownAlone} actions onLongPress={menu} />
           ) : hasText ? (
             <>
               <MessageText message={message} mine={mine} />
@@ -484,8 +479,17 @@ export function MessageBubble({
                   <TextLinkCard
                     text={message.text}
                     actions
-                    pending={<LinkCardPending actionsOf={message.text} />}
                     onLongPress={menu}
+                    // The server looks up the link of a text; one said about a picture has no card, as on the web.
+                    fallback={
+                      message.kind === chat.MessageKind.TEXT && message.linkPreview ? (
+                        <SiteCard
+                          key={message.id}
+                          preview={message.linkPreview}
+                          onLongPress={menu}
+                        />
+                      ) : null
+                    }
                   />
                 }
               />

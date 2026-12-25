@@ -251,9 +251,15 @@ async fn preview(h: &Harness, user: &tokuly_testkit::TestUser, url: &str) -> Opt
     response.preview.into_option()
 }
 
-/// What a link shows when no preview could be made: its host and nothing else.
-fn plain(url: &str, host: &str) -> Option<LinkPreview> {
+/// What is kept of a link when no preview could be made: its host and nothing else.
+fn kept_plain(url: &str, host: &str) -> Option<LinkPreview> {
     Some(LinkPreview { url: url.to_owned(), site_name: host.to_owned(), ..Default::default() })
+}
+
+/// The same as clients are given it.
+fn plain(url: &str, host: &str) -> Option<LinkPreview> {
+    let state = LinkPreviewState::LINK_PREVIEW_STATE_NONE.into();
+    kept_plain(url, host).map(|preview| LinkPreview { state, ..preview })
 }
 
 #[tokio::test]
@@ -349,7 +355,7 @@ async fn a_failure_that_may_pass_is_not_the_answer() {
     let url = site.url("/recovers");
     for _ in 0..2 {
         let failed = previews.look(core, &url).await.unwrap();
-        assert_eq!(failed.preview, plain(&url, "127.0.0.1"));
+        assert_eq!(failed.preview, kept_plain(&url, "127.0.0.1"));
         assert_eq!(again_in(&failed), Some(120));
         assert!(!remembered(core, &url).await);
         assert_eq!(site.hits(), 2, "the site is left alone for a minute");
@@ -371,7 +377,7 @@ async fn a_failure_that_may_pass_is_not_the_answer() {
     let slow = site.url("/oembed/slow-page");
     for url in [format!("http://{}/", tokuly_testkit::nobody_listens()), slow] {
         let failed = previews.look(core, &url).await.unwrap();
-        assert_eq!((failed.preview.clone(), again_in(&failed)), (plain(&url, "127.0.0.1"), Some(120)), "{url}");
+        assert_eq!((failed.preview.clone(), again_in(&failed)), (kept_plain(&url, "127.0.0.1"), Some(120)), "{url}");
         assert!(!remembered(core, &url).await, "{url}");
     }
 }
@@ -408,7 +414,7 @@ async fn links_over_a_servers_allowance_wait_for_their_turn() {
     }
     let url = site.url("/article?31");
     let waits = previews.look(core, &url).await.unwrap();
-    assert_eq!((waits.preview.clone(), site.hits()), (plain(&url, "127.0.0.1"), 30));
+    assert_eq!((waits.preview.clone(), site.hits()), (kept_plain(&url, "127.0.0.1"), 30));
     let (next, after) = waits.again(Looks::default()).expect("a turn");
     assert_eq!(next, Looks { looks: 0, waits: 1 });
     assert!((1..=61).contains(&after.as_secs()), "{after:?}");

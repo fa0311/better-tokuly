@@ -492,7 +492,6 @@ export default {
       files: "ファイルはまだないよ",
     },
   },
-  link: { playHere: "タップで再生", play: "{{title}}を再生" },
   location: {
     why: "ピンを、いまいるところに置くのに使うよ。",
     shareTitle: "位置情報を送る",

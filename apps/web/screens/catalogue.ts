@@ -177,9 +177,9 @@ export const WEB_SCREENS: Record<string, Entry> = {
   ...area("chat", {
     "_app/chat.index.tsx": member(),
     "_app/chat.$conversationId.tsx": member({
-      variants: ["direct", "group"],
+      variants: ["direct", "group", "links"],
       params: (w, variant) => ({
-        conversationId: variant === "group" ? w.chat.group : w.chat.direct,
+        conversationId: w.chat[variant as "direct" | "group" | "links"],
       }),
     }),
     "_app/chat.calls.tsx": member(),
@@ -205,7 +205,10 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/notes.clips.index.tsx": owner(),
     "_app/notes.clips.$clipId.tsx": owner({ params: (w) => ({ clipId: w.notes.clip }) }),
     "_app/notes.tags.$tag.tsx": redirect("/tag/<tag>"),
-    "_app/tag.$tag.tsx": member({ params: (w) => ({ tag: w.notes.tag }) }),
+    "_app/tag.$tag.tsx": member({
+      variants: ["texts", "links"],
+      params: (w, variant) => ({ tag: variant === "links" ? w.notes.linksTag : w.notes.tag }),
+    }),
     "_app/fediverse.$address.tsx": member({
       variants: ["known", "suspended", "unknown"],
       params: (w, variant) => ({

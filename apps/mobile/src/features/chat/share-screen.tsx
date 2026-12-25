@@ -5,12 +5,12 @@ import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { toast } from "#/components/toast";
-import { LinkCard, LinkCardPending } from "#/features/engagement/link-card";
+import { LinkCard } from "#/features/engagement/link-card";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -70,16 +70,7 @@ export function ShareToChatScreen({ url, title }: { url: string; title?: string 
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="share-chat-screen">
       <KeyboardAvoidingView className="flex-1">
         <View testID="share-what" className="items-center px-4 pt-3 pb-3">
-          <LinkCard
-            url={url}
-            pending={<LinkCardPending />}
-            // It names no thing of its own: the words it was shared with.
-            fallback={
-              <Text numberOfLines={2} className="w-full px-1 text-sm font-bold text-ink-soft">
-                {title || url}
-              </Text>
-            }
-          />
+          <LinkCard url={url} title={title} />
         </View>
         <TargetPicker testID="share" selected={picked} onChange={setPicked} limit={MAX_TARGETS} />
         <View className="gap-2 border-t border-line bg-surface px-4 py-3">
