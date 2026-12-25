@@ -39,8 +39,7 @@ async fn story_of(app: &TestApp, author: &TestUser, address: &str) -> String {
 
 /// What the card of `address` says to `viewer`; `None` when it is not available.
 async fn card(app: &TestApp, viewer: &TestUser, address: &str) -> Option<String> {
-    let answer =
-        done(app, viewer, "engagement.v1.EngagementService/ResolveLinks", json!({ "urls": [address] })).await;
+    let answer = done(app, viewer, "engagement.v1.EngagementService/ResolveLinks", json!({ "urls": [address] })).await;
     let subject = &answer["targets"][0]["subject"];
     assert!(subject.is_object(), "a thing: {answer}");
     let title = subject["title"].as_str().map(str::to_owned);

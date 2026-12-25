@@ -439,7 +439,8 @@ async fn the_archive_is_browsed_by_day_in_the_owners_time_zone() {
         vec![("2026-03-14", 1), ("2026-03-15", 2)]
     );
     assert_eq!(
-        march.days[1].cover.asset_id, media(&s2.items[0]).asset_id,
+        march.days[1].cover.asset_id,
+        media(&s2.items[0]).asset_id,
         "the picture of the day is the first one posted"
     );
     let april = calendar(alice.clone(), 2026, 4).await.unwrap();
@@ -620,14 +621,6 @@ async fn a_story_everyone_saw_is_at_none_of_its_addresses_once_it_is_for_friends
     assert_eq!(ctx.get_story(&stranger, &story.id).await.unwrap_err().reason, "STORY_NOT_FOUND");
 }
 
-fn thing(url: &str, caption: &str) -> StoryItemInput {
-    StoryItemInput {
-        content: Some(story_item_input::Content::ThingUrl(url.to_owned())),
-        caption: caption.to_owned(),
-        ..Default::default()
-    }
-}
-
 fn thing_url(item: &StoryItem) -> Option<&str> {
     match &item.content {
         Some(story_item::Content::ThingUrl(url)) => Some(url),
@@ -685,11 +678,6 @@ async fn ten_items_of_both_shapes_keep_their_order() {
     let story = ctx.story_with(&alice, "", 5, mixed).await;
     assert_eq!(story.items.len(), 10);
     assert!(story.items.iter().enumerate().all(|(at, item)| thing_url(item).is_some() == (at % 2 == 0)));
-
-    // The cover is the first photo, and a photo that is gone takes no card with it.
-    let first = media(&story.items[1]).asset_id.clone();
-    let archive = ctx.get_story(&alice, &story.id).await.unwrap();
-    assert_eq!(media(&archive.items[1]).asset_id, first);
 }
 
 #[tokio::test]

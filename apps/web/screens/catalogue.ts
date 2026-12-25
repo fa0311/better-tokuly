@@ -231,7 +231,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
       ready: '[data-testid="story-stage"] img, [data-testid="story-thing"]',
       act: async (page, variant) => {
         if (variant === "loading") {
-          await page.route("**/EngagementService/ResolveLinks", () => {});
+          await page.route("**/*EngagementService/ResolveLinks", () => {});
           await page.reload();
         } else if (variant) await page.getByTestId("link-card").waitFor({ timeout: 15_000 });
       },

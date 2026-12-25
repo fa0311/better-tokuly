@@ -262,8 +262,7 @@ impl Notes {
     }
 
     async fn story_media(&self, owner: Uuid, asset_id: Uuid) -> AppResult<Content> {
-        let asset =
-            assets::require_playable(&self.core, asset_id, owner, &[AssetPurpose::ASSET_PURPOSE_STORY]).await?;
+        let asset = assets::require_playable(&self.core, asset_id, owner, &[AssetPurpose::ASSET_PURPOSE_STORY]).await?;
         ensure!(
             matches!(
                 asset.asset_kind(),

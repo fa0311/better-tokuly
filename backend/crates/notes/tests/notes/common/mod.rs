@@ -455,6 +455,15 @@ pub async fn trends_lock() -> tokio::sync::MutexGuard<'static, ()> {
     LOCK.lock().await
 }
 
+/// An item that is a thing of this instance, as a client sends it.
+pub fn thing(url: &str, caption: &str) -> StoryItemInput {
+    StoryItemInput {
+        content: Some(story_item_input::Content::ThingUrl(url.to_owned())),
+        caption: caption.to_owned(),
+        ..Default::default()
+    }
+}
+
 /// The photo or video of a story's item.
 pub fn media(item: &StoryItem) -> &tokuly_proto::media::Attachment {
     match &item.content {
