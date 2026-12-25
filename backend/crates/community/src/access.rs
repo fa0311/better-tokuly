@@ -414,6 +414,46 @@ impl Community {
         self.access_to(caller, community).await
     }
 
+    /// What `caller` is to each of the communities `ids` that they may know
+    /// about ([`Self::access_by_id`] for many), as far as reading goes: a ban
+    /// or a pending request is left out, neither decides who reads.
+    pub(crate) async fn readable(&self, caller: &Caller, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Access>> {
+        let communities: Vec<CommunityRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            community_columns!(),
+            " FROM communities c WHERE c.id = ANY($1) AND c.deleted_at IS NULL"
+        ))
+        .bind(ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        let members: Vec<MemberRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            member_columns!(),
+            " FROM community_members m WHERE m.community_id = ANY($1) AND m.user_id = $2"
+        ))
+        .bind(ids)
+        .bind(caller.user_id)
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut members: HashMap<Uuid, MemberRow> =
+            members.into_iter().map(|member| (member.community_id, member)).collect();
+        let mut readable = HashMap::new();
+        for community in communities {
+            let access = Access {
+                member: members.remove(&community.id),
+                community,
+                user_id: caller.user_id,
+                role: caller.role.clone(),
+                ban: None,
+                requested: false,
+            };
+            if access.knows_of_it().await? {
+                readable.insert(access.community.id, access);
+            }
+        }
+        Ok(readable)
+    }
+
     /// Everyone hidden from `user_id` by a block, in either direction.
     pub(crate) async fn blocked(&self, user_id: Option<Uuid>) -> AppResult<Vec<Uuid>> {
         match user_id {

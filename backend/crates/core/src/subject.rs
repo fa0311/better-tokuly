@@ -107,6 +107,10 @@ pub struct MapEntry {
 /// ID, a handle), the thing and what is going on with it.
 pub type Cards = HashMap<String, (SubjectInfo, SubjectState)>;
 
+/// The subjects that are there for a viewer ([`SubjectResolver::seen_among`]),
+/// each with its owner; the nil UUID: it belongs to nobody.
+pub type Seen = HashMap<Uuid, Uuid>;
+
 /// How many subjects a domain without an answer for many is asked for at once.
 const CARDS_AT_ONCE: usize = 8;
 
@@ -152,21 +156,6 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// files the report. Never told to the reporter.
     async fn chat_instructions(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<Option<ChatInstructions>> {
         Ok(None)
-    }
-
-    /// Of `ids`, the subjects that are open to everyone right now, for a page
-    /// of a list shown to everyone: what a visitor without an account may open
-    /// ([`Self::resolve`] with no viewer), an age limit left aside (that one is
-    /// the reader's: [`Subjects::withheld`]). Asks one by one unless the
-    /// domain can answer for all at once.
-    async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-        let mut open = HashSet::new();
-        for id in ids {
-            if self.resolve(&id.to_string(), None).await?.is_some() {
-                open.insert(*id);
-            }
-        }
-        Ok(open)
     }
 
     /// Whether subjects of this type are made from something else (a clip from
@@ -223,19 +212,16 @@ pub trait SubjectResolver: Send + Sync + 'static {
 
     /// Of `ids`, the subjects that are there for `viewer` (`None`: a visitor)
     /// right now: they may see it, find it without having been given its link
-    /// (an unlisted one is not there), and it was not removed. For things that
-    /// must vanish together with a subject. Asks one by one unless the domain can
-    /// answer for all at once.
-    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
-        let mut seen = HashSet::new();
-        for id in ids {
-            if self.resolve(&id.to_string(), viewer).await?.is_some()
-                && self.state(*id, viewer).await? != SubjectState::Removed
-            {
-                seen.insert(*id);
-            }
-        }
-        Ok(seen)
+    /// (an unlisted one is not there), and it was not removed. Each with its
+    /// owner as [`SubjectInfo::owner_id`] names them. A moderator of the site
+    /// gets no more than anybody. What shows copies of
+    /// subjects (search) or must vanish together with one (a pin) asks this
+    /// each time it shows them, through `tokuly_social::sight`, which adds
+    /// what holds for every domain: nothing across a block, nothing of a
+    /// suspended account. Asks one by one unless the domain can answer for all
+    /// at once; one whose subjects are searched must.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        seen_one_by_one(self, ids, viewer).await
     }
 
     /// Of `ids`, what `viewer` (`None`: a visitor) gets right now of the parts
@@ -299,6 +285,21 @@ pub trait SubjectResolver: Send + Sync + 'static {
     async fn counter_changed(&self, _id: Uuid, _counter: &str, _delta: i64) -> AppResult<()> {
         Ok(())
     }
+}
+
+/// [`SubjectResolver::seen_among`] for a domain, or one type of a domain, that
+/// has no answer for many at once.
+pub async fn seen_one_by_one<R: SubjectResolver + ?Sized>(
+    resolver: &R,
+    ids: &[Uuid],
+    viewer: Option<Uuid>,
+) -> AppResult<Seen> {
+    let asked = futures::stream::iter(ids.to_vec()).map(|id| async move {
+        let Some(info) = resolver.resolve(&id.to_string(), viewer).await? else { return Ok::<_, AppError>(None) };
+        Ok((resolver.state(id, viewer).await? != SubjectState::Removed).then_some((id, info.owner_id)))
+    });
+    let seen: Vec<Option<_>> = asked.buffer_unordered(CARDS_AT_ONCE).try_collect().await?;
+    Ok(seen.into_iter().flatten().collect())
 }
 
 /// [`SubjectResolver::words`].
@@ -413,12 +414,6 @@ impl Subjects {
         self.resolver(subject_type)?.words(subject.1, viewer).await
     }
 
-    /// Of `ids`, those everyone may open right now (see
-    /// [`SubjectResolver::open_among`]).
-    pub async fn open_among(&self, subject_type: SubjectType, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-        self.resolver(subject_type)?.open_among(ids).await
-    }
-
     /// The subject types whose copies have to be asked about when they are
     /// shown ([`Self::withheld`]): those that follow a source, and those that
     /// can be for adults only.
@@ -435,7 +430,7 @@ impl Subjects {
 
     /// The subject types made from something else (see
     /// [`SubjectResolver::follows_a_source`]).
-    pub fn following_a_source(&self) -> Vec<SubjectType> {
+    fn following_a_source(&self) -> Vec<SubjectType> {
         let resolvers = self.resolvers.read();
         let following = resolvers.iter().filter(|(_, resolver)| resolver.follows_a_source());
         following.filter_map(|(kind, _)| SubjectType::from_i32(*kind)).collect()
@@ -535,14 +530,10 @@ impl Subjects {
         Ok(made)
     }
 
-    /// Of `ids`, those that are there for `viewer` right now (see
-    /// [`SubjectResolver::seen_among`]).
-    pub async fn seen_among(
-        &self,
-        subject_type: SubjectType,
-        ids: &[Uuid],
-        viewer: Option<Uuid>,
-    ) -> AppResult<HashSet<Uuid>> {
+    /// Of `ids`, those that are there for `viewer` right now, as their domain
+    /// answers (see [`SubjectResolver::seen_among`]). Whoever shows them asks
+    /// `tokuly_social::sight::seen` instead.
+    pub async fn seen_among(&self, subject_type: SubjectType, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
         self.resolver(subject_type)?.seen_among(ids, viewer).await
     }
 

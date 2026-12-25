@@ -1,0 +1,229 @@
+# Tokuly beside a real Mastodon and a real Misskey, in a network of their own, over HTTPS with a CA of
+# their own. `tools/dev/fediverse.sh` starts it (docs/develop/testing.md, "Against a real Mastodon and Misskey").
+#
+# `gate` has every public name: it ends the TLS and hands each name to its server.
+#
+# Tokuly runs with its egress guard as in production, no exception made: the guard refuses private addresses,
+# so the network also has IPv6 addresses out of 4000::/3, which IANA has given to nobody and which lead nowhere
+# but here. The names have both, and Tokuly takes the only one it may. Mastodon and Misskey have settings that allow the
+# private ones.
+#
+# The backing services of Tokuly are compose.dev.yaml's; nothing keeps its data past `down`.
+
+name: tokuly-fediverse
+
+x-backing: &backing
+  ports: !reset []
+  restart: "no"
+
+x-mastodon: &mastodon
+  image: ghcr.io/mastodon/mastodon:v5.0.4
+  env_file: [{ path: "${FEDIVERSE_STATE:?run tools/dev/fediverse.sh}/mastodon.env" }]
+  environment: &mastodon-environment
+    LOCAL_DOMAIN: mastodon.test
+    RAILS_ENV: production
+    DB_HOST: mastodon-postgres
+    DB_USER: postgres
+    DB_NAME: mastodon
+    DB_PASS: mastodon
+    REDIS_HOST: mastodon-redis
+    ES_ENABLED: "false"
+    # Secure mode: whoever reads anything must sign the request.
+    AUTHORIZED_FETCH: ${MASTODON_AUTHORIZED_FETCH:-false}
+    ALLOWED_PRIVATE_ADDRESSES: 0.0.0.0/0
+    SSL_CERT_FILE: /ca/root.crt
+    UPDATE_CHECK_URL: ""
+    SMTP_SERVER: 127.0.0.1
+    SMTP_DELIVERY_METHOD: test
+  volumes:
+    - ca:/ca:ro
+    - mastodon-files:/opt/mastodon/public/system
+
+services:
+  gate:
+    image: caddy:2.11.9-alpine
+    volumes:
+      - ./gate.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ca:/ca
+      - mastodon-files:/mastodon-files:ro
+    ports:
+      - "${FEDIVERSE_PORT:-443}:443"
+    networks:
+      default:
+        aliases: [xn--w8j2f.test, mastodon.test, misskey.test]
+    # Healthy once the others can read the CA's certificate (Caddy keeps its own copy to itself).
+    healthcheck:
+      test: ["CMD", "install", "-m", "644", "/data/caddy/pki/authorities/local/root.crt", "/ca/root.crt"]
+      interval: 2s
+      retries: 30
+
+  # ── Tokuly: https://ゆき.test ────────────────────────────────────────────────
+  tokuly:
+    build:
+      dockerfile_inline: |
+        FROM ubuntu:26.04
+        RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates ffmpeg && rm -rf /var/lib/apt/lists/*
+    image: tokuly-fediverse/runtime
+    command: ["/tokuly", "all"]
+    working_dir: /tmp
+    environment:
+      TOKULY_ENV: development
+      TOKULY_PUBLIC_URL: https://xn--w8j2f.test
+      TOKULY_SECRET: fediverse-fediverse-fediverse-fediverse
+      TOKULY_DATABASE_URL: postgres://tokuly@postgres:5432/tokuly
+      TOKULY_VALKEY_URL: redis://valkey:6379
+      TOKULY_NATS_URL: nats://nats:4222
+      TOKULY_S3_ENDPOINT: http://storage:9000
+      TOKULY_S3_PUBLIC_ENDPOINT: http://storage:9000
+      TOKULY_S3_ACCESS_KEY: tokuly
+      TOKULY_S3_SECRET_KEY: tokuly-secret
+      TOKULY_CLICKHOUSE_URL: http://clickhouse:8123
+      TOKULY_CLICKHOUSE_USER: default
+      TOKULY_CLICKHOUSE_PASSWORD: ""
+      TOKULY_MEILI_URL: http://search:7700
+      TOKULY_MEILI_KEY: tokuly-meili-key
+      TOKULY_SMTP_URL: smtp://mailpit:1025
+      TOKULY_LIVEKIT_URL: http://livekit:7880
+      TOKULY_LIVEKIT_PUBLIC_URL: ws://livekit:7880
+      TOKULY_LIVEKIT_API_KEY: tokulydev
+      TOKULY_LIVEKIT_API_SECRET: tokuly-livekit-dev-secret-0123456789
+      TOKULY_ADMIN_USER: admin@tokuly.test
+      TOKULY_RATE_LIMITS: "false"
+      TOKULY_FEDERATION_ENABLED: "true"
+      # A server that was away is asked again soon.
+      TOKULY_FEDERATION_RETRY_SECONDS: "5"
+      # No model screens pictures here; without one they would wait for it.
+      TOKULY_MEDIA_SCREENING_DEVICE: "off"
+      SSL_CERT_FILE: /ca/root.crt
+    volumes:
+      - ${TOKULY_BIN:?the tokuly binary of your build}:/tokuly:ro
+      - ca:/ca:ro
+    healthcheck:
+      test: ["CMD", "/tokuly", "healthcheck", "http://127.0.0.1:8081/readyz"]
+      interval: 3s
+      retries: 60
+    depends_on:
+      gate: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+      nats: { condition: service_healthy }
+      storage: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+      search: { condition: service_healthy }
+
+  # The edge of the real stack, behind gate's TLS: what other servers reach is what it lets through.
+  edge:
+    image: caddy:2.11.9-alpine
+    environment:
+      TOKULY_SITE_ADDRESS: ":8088"
+      TOKULY_EDGE_API: tokuly:8081
+      TOKULY_EDGE_REALTIME: tokuly:8082
+      TOKULY_EDGE_WEB: ${FEDIVERSE_WEB:-web:3000}
+    volumes:
+      - ../../../infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      gate: { condition: service_healthy }
+
+  postgres:
+    extends: { file: ../../../compose.dev.yaml, service: postgres }
+    <<: *backing
+  valkey:
+    extends: { file: ../../../compose.dev.yaml, service: valkey }
+    <<: *backing
+  nats:
+    extends: { file: ../../../compose.dev.yaml, service: nats }
+    <<: *backing
+  storage:
+    extends: { file: ../../../compose.dev.yaml, service: storage }
+    <<: *backing
+  clickhouse:
+    extends: { file: ../../../compose.dev.yaml, service: clickhouse }
+    <<: *backing
+  search:
+    extends: { file: ../../../compose.dev.yaml, service: search }
+    <<: *backing
+  mailpit:
+    extends: { file: ../../../compose.dev.yaml, service: mailpit }
+    <<: *backing
+
+  # ── Mastodon: https://mastodon.test ─────────────────────────────────────────
+  mastodon:
+    <<: *mastodon
+    command: ["bash", "-c", "bundle exec rails db:prepare && exec bundle exec puma -C config/puma.rb"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s localhost:3000/health | grep -q OK"]
+      interval: 5s
+      retries: 60
+    depends_on:
+      gate: { condition: service_healthy }
+      mastodon-postgres: { condition: service_healthy }
+      mastodon-redis: { condition: service_healthy }
+
+  mastodon-sidekiq:
+    <<: *mastodon
+    command: ["bundle", "exec", "sidekiq"]
+    environment:
+      <<: *mastodon-environment
+      DB_POOL: "10"
+      SIDEKIQ_CONCURRENCY: "10"
+    depends_on:
+      mastodon: { condition: service_healthy }
+
+  mastodon-postgres:
+    image: postgres:18-alpine
+    environment: { POSTGRES_PASSWORD: mastodon }
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  mastodon-redis:
+    image: valkey/valkey:9.2-alpine
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  # ── Misskey: https://misskey.test ───────────────────────────────────────────
+  misskey:
+    image: misskey/misskey:2026.12.0
+    environment:
+      NODE_EXTRA_CA_CERTS: /ca/root.crt
+    volumes:
+      - ./misskey.yml:/misskey/.config/default.yml:ro
+      - ca:/ca:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "-X", "POST", "-H", "content-type: application/json", "-d", "{}", "http://127.0.0.1:3000/api/ping"]
+      interval: 5s
+      retries: 60
+    depends_on:
+      gate: { condition: service_healthy }
+      misskey-postgres: { condition: service_healthy }
+      misskey-redis: { condition: service_healthy }
+
+  misskey-postgres:
+    image: postgres:18-alpine
+    environment: { POSTGRES_PASSWORD: misskey, POSTGRES_USER: misskey }
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "misskey"]
+      interval: 2s
+      retries: 30
+
+  misskey-redis:
+    image: valkey/valkey:9.2-alpine
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+networks:
+  default:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+        - subnet: 4000:16::/64
+
+volumes:
+  ca:
+  mastodon-files:

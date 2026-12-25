@@ -35,6 +35,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions},
     outbound,
     prelude::*,
+    subject::Seen,
     text::excerpt,
 };
 use tokuly_media::assets::{self, AssetRow, image_from_json};
@@ -43,7 +44,7 @@ use tokuly_proto::{
     media::{AssetKind, AssetPurpose, AssetStatus, VideoInfo},
     shorts::{CoverKind, RemixKind},
 };
-use tokuly_social::graph::ContentAudience;
+use tokuly_social::{graph::ContentAudience, lock_copies::Hold};
 use tokuly_video::channels::{ChannelRow, NotifyLevel};
 
 use crate::{
@@ -51,7 +52,7 @@ use crate::{
     access::{self, PROCESSING, PUBLISHED, ShortFacts, Viewer, WITHDRAWN},
     config::ShortsConfig,
     events::{ClipDeleted, Cover, CoverJob, SHORT_CREATED, SHORT_DELETED, ShortEvent},
-    hydrate, listing,
+    hydrate, listing, locks,
     sounds::{self, SoundChoice},
     subjects::MARKS,
     text,
@@ -415,31 +416,18 @@ pub async fn of_clips(core: &Core, clip_ids: &[Uuid]) -> AppResult<Vec<Uuid>> {
         .await?)
 }
 
-/// Of `short_ids`, those open to everyone right now: [`can_watch_now`] of a
-/// visitor without an account for a page of a list, asked once. What is for
-/// adults only counts as open to them (the reader's age is asked apart,
-/// `Subjects::withheld`).
-pub async fn open_among(
-    core: &Core,
-    clips: Option<&dyn ClipDirectory>,
-    short_ids: &[Uuid],
-) -> AppResult<HashSet<Uuid>> {
-    let rows = find_many(core, short_ids).await?;
-    let open = watchable_of(core, clips, &Viewer::anonymous().of_age(), rows).await?;
-    Ok(open.iter().map(|row| row.id).collect())
-}
-
 /// Of `short_ids`, those a list may show `viewer` (an unlisted one is only
-/// opened by its link) and they may watch right now, asked once for a page.
+/// opened by its link) and they may watch right now, asked once for a page,
+/// each with its owner.
 pub(crate) async fn listed_among(
     core: &Core,
     clips: Option<&dyn ClipDirectory>,
     viewer: &Viewer,
     short_ids: &[Uuid],
-) -> AppResult<HashSet<Uuid>> {
+) -> AppResult<Seen> {
     let mut rows: Vec<ShortRow> = find_many(core, short_ids).await?;
     rows.retain(|row| access::sees_listed(viewer, &row.facts()));
-    Ok(watchable_of(core, clips, viewer, rows).await?.iter().map(|row| row.id).collect())
+    Ok(watchable_of(core, clips, viewer, rows).await?.iter().map(|row| (row.id, row.owner_id)).collect())
 }
 
 /// Of `rows`, those `viewer` may watch right now ([`can_watch_now`] for many).
@@ -635,7 +623,6 @@ impl Shorts {
         };
         let sound = sounds::plan(self, &owner, &new.sound).await?;
         let circle_id = tokuly_video::access::chosen_circle(core, owner_id, new.visibility, new.circle_id).await?;
-        let owner_locked = tokuly_video::access::is_locked_now(core, owner_id).await?;
         self.charge_mentions(owner_id, &mentions, &[]).await?;
 
         let short_id = new_id();
@@ -649,6 +636,7 @@ impl Shorts {
         let shown = assets::admit(core, &uploads, viewers).await?;
         let spot = core.wheres.here(owner_id, now(), new.on_map).await?;
         let mut tx = core.db.begin().await?;
+        let owner_locked = locks::hold_owner(&mut tx, owner_id, Hold::Row).await?;
         sqlx::query(
             "INSERT INTO shorts (id, short_id, channel_id, owner_id, asset_id, owns_asset, caption, hashtags, mentions,
                                  cover, cover_kind, cover_asset_id, cover_offset_ms, visibility, comments_enabled,
@@ -712,11 +700,6 @@ impl Shorts {
 
         if first_on_channel {
             self.adopt_subscribers(new.channel.id).await?;
-        }
-        // Locked or unlocked since it was read, and the pass that applies
-        // that may have run before this short existed: apply it now.
-        if tokuly_video::access::is_locked_now(core, owner_id).await? != owner_locked {
-            self.sync_owner_lock(owner_id).await?;
         }
         // A READY asset publishes the short right away; one that finished
         // between our read and the insert is caught up here too (its `ready`

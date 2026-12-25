@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Shared Rust build set-up for many agents on one machine (Linux or macOS): sccache (30 GiB cache, or
 # what TOKULY_SCCACHE_GB says once) behind rustc-gate, which limits concurrent compilations machine-wide, wired into every cargo build via
-# ~/.cargo/config.toml. On Linux also tsc-gate, the same for type checks.
+# ~/.cargo/config.toml, and tsc-gate, the same for type checks. How many of each at once: machine.sh.
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -euo pipefail
 D=$TOKULY_DEV_HOME
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/agent/machine/machine.sh
+. "$HERE/machine.sh"
 mkdir -p "$D/libexec" "$D/libexec-build" "$D/run/rustc-slots/heavy" "$D/run/rustc-slots/normal" "$HOME/.cargo/bin"
 
 # The real binary: sccache with sccache-rust-basedirs.patch, which lets the gate leave each
@@ -33,33 +35,38 @@ size=$(sed -n 's/^size = //p' "$D/libexec/sccache.toml" 2>/dev/null || true) # a
 [ -n "${TOKULY_SCCACHE_GB:-}" ] && size=$((TOKULY_SCCACHE_GB * 1073741824))
 printf '[cache.disk]\ndir = "%s"\nsize = %d\n' "$cache" "${size:-32212254720}" > "$D/libexec/sccache.toml.new"
 mv "$D/libexec/sccache.toml.new" "$D/libexec/sccache.toml"
+# What both gates read of the machine, before them: they do not run without it.
+install -m 644 "$HERE/machine.sh" "$D/libexec/machine.sh.new"
+mv "$D/libexec/machine.sh.new" "$D/libexec/machine.sh"
 # Renamed into place: bash reads a running script as it goes, and running gates keep the old file.
 install -m 755 "$HERE/rustc-gate" "$HOME/.cargo/bin/sccache.new"
 mv "$HOME/.cargo/bin/sccache.new" "$HOME/.cargo/bin/sccache"
 # A wrapper set before (plain sccache) gives way to the gate; the file's other settings stay.
 if grep -q '^rustc-wrapper' "$HOME/.cargo/config.toml" 2>/dev/null; then
-  sed "s|^rustc-wrapper.*|rustc-wrapper = \"$HOME/.cargo/bin/sccache\"|" "$HOME/.cargo/config.toml" > "$HOME/.cargo/config.toml.new"
+  sed -e "s|^rustc-wrapper.*|rustc-wrapper = \"$HOME/.cargo/bin/sccache\"|" -e "s|^jobs = .*|jobs = $(gate_number jobs)|" "$HOME/.cargo/config.toml" > "$HOME/.cargo/config.toml.new"
   mv "$HOME/.cargo/config.toml.new" "$HOME/.cargo/config.toml"
 else
   cat >> "$HOME/.cargo/config.toml" <<CFG
 
 [build]
 # A share per build; the machine-wide limit is the gate.
-jobs = 6
+jobs = $(gate_number jobs)
 rustc-wrapper = "$HOME/.cargo/bin/sccache"
 CFG
 fi
 echo "done: builds need CARGO_INCREMENTAL=0 for the cache to work"
 
-# Type checks: pnpm runs every package script through tsc-gate (its `scriptShell`), which lets at most
-# two `tsc` run at once and waits for memory before one starts. Renamed into place like rustc-gate.
-# Linux only: it reads the container's memory, and the setting holds for every pnpm project of the
-# user, which on a Mac is someone's own computer.
-[ "$(uname -s)" = Linux ] || exit 0
-mkdir -p "$D/run/tsc-slots" "${XDG_CONFIG_HOME:-$HOME/.config}/pnpm"
+# Type checks: pnpm runs every package script through tsc-gate (its `scriptShell`), which lets a few
+# `tsc` run at once and waits for memory before one starts. Renamed into place like rustc-gate.
+pnpm_config=$(pnpm_config)
+mkdir -p "$D/run/tsc-slots" "$(dirname "$pnpm_config")"
 install -m 755 "$HERE/tsc-gate" "$D/libexec/tsc-gate.new"
 mv "$D/libexec/tsc-gate.new" "$D/libexec/tsc-gate"
-pnpm_config="${XDG_CONFIG_HOME:-$HOME/.config}/pnpm/config.yaml"
 touch "$pnpm_config"
 { sed '/^scriptShell:/d' "$pnpm_config"; echo "scriptShell: $D/libexec/tsc-gate"; } > "$pnpm_config.new"
 mv "$pnpm_config.new" "$pnpm_config"
+
+# Browser tests: the workers of a run, where they are not the 3 apps/web/e2e/machine-gate.ts takes by itself.
+if [ ! -e "$D/e2e-gate.json" ] && [ "$(gate_number e2e-workers)" != 3 ]; then
+  printf '{ "workers": %d }\n' "$(gate_number e2e-workers)" > "$D/e2e-gate.json"
+fi

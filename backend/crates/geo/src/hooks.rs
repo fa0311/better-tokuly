@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use tokuly_core::{
     export::DataExporter,
     prelude::*,
-    subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Cards, Seen, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_identity::ProfileExtension;
 use tokuly_media::assets::{image_from_json, preview_url};
@@ -80,6 +80,11 @@ impl SubjectResolver for PlaceSubjects {
             None => place.visibility == PUBLIC,
         };
         Ok(visible.then(|| place_info(&place)))
+    }
+
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let places = self.0.places_seen_by(viewer, ids).await?;
+        Ok(places.into_iter().map(|place| (place.id, place.owner_id)).collect())
     }
 
     async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {

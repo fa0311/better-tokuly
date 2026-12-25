@@ -13,13 +13,15 @@
 # frees its slot by itself; nothing can leak.
 #
 # Runs on Linux and macOS (bash 3.2 there: no `exec {fd}>`), with what both have: `ps`, `pgrep` and
-# flock (Homebrew's on macOS).
+# flock (Homebrew's on macOS); what differs is in machine.sh, whose copy lies in libexec/.
 set -u
+# shellcheck source=tools/agent/machine/machine.sh
+. "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/libexec/machine.sh"
 # The real binary keeps the name `sccache`: under any other name it believes it is
 # masquerading as a compiler of that name and waits on itself forever.
 REAL="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/libexec/sccache"
 SLOTS_DIR="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/rustc-slots"
-SLOTS=${RUSTC_GATE_SLOTS:-8}
+SLOTS=${RUSTC_GATE_SLOTS:-$(gate_number rustc)}
 HEAVY_SLOTS=${RUSTC_GATE_HEAVY_SLOTS:-1}
 BUSY=222 # flock's exit code when a slot is taken; no compiler exits with it
 BIG_MB=${RUSTC_GATE_BIG_MB:-4000}          # what a big compilation takes at its peak
@@ -174,35 +176,12 @@ count_big() {
   done < <(ps -ww -o rss=,args= -p "$pids" 2>/dev/null) # one call for all of them
 }
 
-# Memory left, in MB, as memguard counts it: under the container's own limit (cgroup v2) the limit
-# minus anonymous and shared memory and the kernel's unreclaimable memory. The file cache is not
-# used memory (the kernel frees it when needed): counting it made every build wait or be killed
-# while 15 GB were free. Past the limit the kernel kills whatever is largest, the shared services
-# included, long before the host's MemAvailable drops.
-# On macOS: free pages, the file cache and what programs marked as purgeable. The system compresses and
-# pages out the rest by itself, so a small number there is not yet a shortage: while the kernel says
-# the pressure is normal (1), an ordinary compilation may start.
-mem_available_mb() {
-  local max
-  if [ ! -r /proc/meminfo ]; then
-    vm_stat | awk -v pressure="$(sysctl -n kern.memorystatus_vm_pressure_level)" -v start="$START_MB" '
-      /page size of/ {p=$8} /^Pages (free|purgeable):/ {n+=$3} /^File-backed pages:/ {n+=$3}
-      END {mb=int(n * p / 1048576); if (pressure == 1 && mb < start) mb=start; print mb}'
-    return
-  fi
-  max=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
-  if [ "$max" = max ]; then awk '/^MemAvailable/ {print int($2/1024)}' /proc/meminfo; return; fi
-  awk -v max="$max" '
-    $1 == "anon" {a=$2} $1 == "shmem" {s=$2} $1 == "kernel" {k=$2} $1 == "slab_reclaimable" {r=$2}
-    END {printf "%d\n", (max - a - s - k + r) / 1048576}' /sys/fs/cgroup/memory.stat
-}
-
 # An ordinary compilation (0.2-0.7 GB) waits until there is memory for it before it starts: a
 # compilation killed in the middle by memguard or the kernel is work lost and rerun, which is
 # worse for everyone than a short wait.
 wait_for_start() {
   local said='' avail
-  while avail=$(mem_available_mb); [ "$avail" -lt "$START_MB" ]; do
+  while avail=$(mem_available_mb "$START_MB"); [ "$avail" -lt "$START_MB" ]; do
     [ -n "$said" ] || echo "rustc-gate: waits for memory (${avail} MB free, ${START_MB} MB needed to start)" >&2
     said=1; sleep 5
   done
@@ -224,7 +203,7 @@ admit() {
   flock -w 5 99 || { say "another big compilation waits before it"; flock 99; }
   while :; do
     count_big
-    avail=$(mem_available_mb)
+    avail=$(mem_available_mb "$START_MB")
     { [ $((avail - pending - BIG_MB)) -ge "$RESERVE_MB" ] || [ "$running" -eq 0 ]; } && break
     say "$((avail / 1000)) GB free; $running big compilation(s) running will take $((pending / 1000)) GB more"
     sleep 5

@@ -172,8 +172,10 @@ reactions, the feed's entries, search results, one's own reports.
   listed for the owner only; bookmarks, shares and reports do not depend on it), and `own_replies` (the content is
   answered with replies or a chat of its own: no comments, see [What takes comments](#behaviour)). `id` may be a UUID or a short ID;
   engagement stores the UUID you return.
-- `open_among(ids)` (optional, defaults to `resolve` for each) answers for a page of a list which of the subjects a
-  visitor may open right now; search asks it for clips and shorts. Override it when one question can answer for all.
+- `seen_among(ids, viewer)` (optional, defaults to `resolve` for each) answers which of many subjects are there for
+  the viewer right now: they may see it and find it without its link, and it was not removed. Search asks it for every
+  page it shows and the map for every pin, through `tokuly_social::sight`, which adds blocks and suspended accounts.
+  Override it when one question can answer for all.
 - `shown_now(ids, viewer)` (optional) answers for the parts of a subject that are content of third people (a playlist's picture is
   a video of anyone's): search asks it for playlists instead of storing them, because whether they are open changes
   without an event.

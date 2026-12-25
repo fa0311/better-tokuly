@@ -11,7 +11,8 @@
  *   <ReportDialog subject={subject} open={reporting} onOpenChange={setReporting} label={video.title} />
  *
  *   <TextLinkCard text={comment.text} />              // the card of the first link to one of this app's things
- *   <LinkCard url={url} fallback={preview} />         // the same for one link; `fallback` when it names no thing
+ *   <LinkCard url={url} />                            // the same for one link
+ *   <SiteCard preview={note.linkPreview} />           // the card of a link to another site
  *
  *   const { data } = useEngagement(subject);          // counts and the viewer's own state; `null` = not visible
  *   useSubjectLive(subject);                          // keep them live while this component is on screen
@@ -99,5 +100,5 @@ export {
 export { useOnMap, useShowOnMap } from "./show-on-map";
 export { GenericSubjectCard, registerSubjectCard, type SubjectCardProps } from "./subject-card";
 export { type SubjectMenuOptions, useSubjectMenu } from "./subject-menu";
-export { LinkCard, LinkCardPending, TextLinkCard } from "./text-link-card";
+export { LinkCard, LinkCardPending, SiteCard, TextLinkCard } from "./text-link-card";
 export { useWayThere } from "./way-there";

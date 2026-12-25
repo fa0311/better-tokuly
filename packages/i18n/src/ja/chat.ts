@@ -492,7 +492,6 @@ export default {
       files: "ファイルはまだないよ",
     },
   },
-  link: { playHere: "タップで再生", play: "{{title}}を再生" },
   location: {
     why: "ピンを、いまいるところに置くのに使うよ。",
     shareTitle: "位置情報を送る",
@@ -779,6 +778,11 @@ export default {
       "オンにすると、Tokuly Bot とのDMで「れんって今どこ？」「近くのカフェは？」みたいに聞いたとき、あなたの地図に出てるともだちのいまのようす（AIに使ってもいいって言ってる子のぶんだけ、なまえつき）と、あなたがつくった・保存した場所や検索の結果、そこまでの距離を見て答えてくれるよ。座標は送らないし、グループでは使わないよ。",
     leftOut:
       "AIに見せるのをOKしてない人のメッセージは、見ないで答えてるよ（あなたにだけ見えてるよ）",
+    writing: "書いてるよ",
+    stop: "とめる",
+    // Beside the bubble, in the room its time has: four characters at most.
+    stopped: "とめた",
+    interrupted: "途中まで",
     invite: "Tokuly Bot を招待",
     invited: "Tokuly Bot がグループに入ったよ！ @tokuly_bot で話しかけてね",
     offTitle: "Tokuly Bot はオフになってるよ",

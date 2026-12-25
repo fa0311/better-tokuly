@@ -41,6 +41,7 @@ mod links;
 mod looks;
 mod machine;
 pub mod mail;
+pub mod messages_api;
 mod models_process;
 mod nats;
 mod nobody;

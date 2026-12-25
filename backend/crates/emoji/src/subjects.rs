@@ -5,11 +5,11 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use tokuly_core::{
-    adults_only::Marks,
+    adults_only::{self, Marks},
     adults_only_shown,
     export::DataExporter,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{Seen, SubjectInfo, SubjectResolver},
 };
 use tokuly_identity::{Identity, ProfileExtension};
 use tokuly_proto::{
@@ -19,7 +19,7 @@ use tokuly_proto::{
 
 use crate::{
     emojis,
-    model::{Viewer, shortcode},
+    model::{EmojiRow, Viewer, shortcode},
 };
 
 /// Position of the emoji card among a profile's cards.
@@ -47,6 +47,18 @@ struct EmojiSubjects {
 impl SubjectResolver for EmojiSubjects {
     fn marks(&self) -> Option<Marks> {
         Some(Marks { table: "emojis", owner: "author_id", from_cases: false, follow: None })
+    }
+
+    /// The emoji of the catalogue; one that is not approved is not in it.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let mut found = emojis::find_many(&self.core.db, ids).await?;
+        found.retain(EmojiRow::is_approved);
+        if found.iter().any(|emoji| emoji.adults_only) {
+            let adult = adults_only::may_see(&self.core, viewer).await?;
+            let viewer = viewer.map(Viewer::user).unwrap_or_default();
+            found.retain(|emoji| !emoji.adults_only || adult || viewer.is_author_of(emoji));
+        }
+        Ok(found.into_iter().map(|emoji| (emoji.id, emoji.author_id.unwrap_or(NO_OWNER))).collect())
     }
 
     /// `id` is an emoji ID or a name. Approved emoji resolve for everyone;

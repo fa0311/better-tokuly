@@ -7,7 +7,8 @@
 //! in its direct conversation; in a group, a mention of it or a reply to one
 //! of its messages. The job ([`Chat::answer_as_bot`]) asks the AI provider
 //! of whoever wrote the message — their choice, their own key, their off
-//! switch ([`super::settings::route`]) — and posts the answer as a reply.
+//! switch ([`super::settings::route`]) — and posts the answer as a reply
+//! that grows while it is written ([`super::writing`]).
 //!
 //! What the AI service receives: the latest text messages up to the
 //! question, labelled `asker`, `tokuly_bot` or `member1`, `member2`…, never
@@ -34,7 +35,8 @@
 //! Each message is answered at most once: a row in `chat_bot_replies` is
 //! claimed before the AI service is asked, and the answer is posted under a
 //! `client_id` derived from the question. A job that runs twice does nothing
-//! the second time; one lost half-way leaves the message unanswered.
+//! the second time; one lost before the first words leaves the message unanswered,
+//! one lost later the answer as far as it got.
 use std::{collections::HashMap, time::Duration};
 
 use serde::{Deserialize, Serialize};
@@ -46,7 +48,6 @@ use tokuly_core::{
     text::excerpt,
 };
 use tokuly_identity::bots;
-use tokuly_proto::chat as pb;
 use tokuly_social::graph;
 
 use super::{
@@ -56,13 +57,12 @@ use super::{
     instructions::Instructions,
     settings::{self, Instance, NoRoute},
     tools::{BotTools, LookedUp},
+    writing::{Asked, answer_draft},
 };
 use crate::{
     Chat,
-    access::{self, Audience},
-    content,
+    access::{self, Access},
     model::{ConversationRow, MSG, MessageRow, msg},
-    send::Draft,
 };
 
 /// Answers a message as Tokuly Bot.
@@ -96,7 +96,7 @@ const CONTEXT_MESSAGES: i64 = 20;
 /// Characters of each of those messages that are sent.
 const CONTEXT_CHARS: usize = 1000;
 /// Longest answer, in characters: a chat message, not an essay.
-const MAX_ANSWER_CHARS: usize = 1500;
+pub(crate) const MAX_ANSWER_CHARS: usize = 1500;
 const HOUR: Duration = Duration::from_secs(3600);
 
 const BOT_SYSTEM: &str = "You are Tokuly Bot, the AI account of Tokuly, a social app for sharing your location with \
@@ -137,7 +137,7 @@ such things up in your own conversation with the person who asks.";
 
 /// The fixed answers, for when the AI service gives none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Fixed {
+pub(crate) enum Fixed {
     Limited,
     AssistOff,
     NotAgreed,
@@ -160,10 +160,17 @@ impl Fixed {
     }
 }
 
-/// What the bot posts for one question.
+/// What the bot does about one question.
 enum Answer {
-    Text(String),
+    /// The AI service writes the answer.
+    Asked(Box<Asked>),
     Fixed(Fixed),
+}
+
+impl From<Fixed> for Answer {
+    fn from(fixed: Fixed) -> Self {
+        Self::Fixed(fixed)
+    }
 }
 
 /// The prompt sent to the model, and everyone whose words formed it.
@@ -174,22 +181,6 @@ struct BotPrompt {
     left_out: bool,
     /// It holds the chat's instructions.
     instructed: bool,
-}
-
-/// What the bot posts, and what is kept about how it came about.
-struct Reply {
-    answer: Answer,
-    /// What the answer may repeat.
-    origin: Origin,
-    /// See [`BotPrompt::left_out`]; told to the asker only.
-    left_out: bool,
-}
-
-impl From<Fixed> for Reply {
-    /// A fixed text repeats nobody.
-    fn from(fixed: Fixed) -> Self {
-        Self { answer: Answer::Fixed(fixed), origin: Origin::default(), left_out: false }
-    }
 }
 
 impl Chat {
@@ -306,56 +297,74 @@ impl Chat {
         if !claimed {
             return Ok(());
         }
-        let Reply { answer, origin, left_out } = match self.bot_answer(bot, asker, &question).await {
-            Ok(Some(reply)) => reply,
-            Ok(None) => return Ok(()),
-            Err(e) => {
-                tracing::warn!(%message_id, error = %e, "Tokuly Bot could not answer a message");
-                return Ok(());
-            }
+        let answered = match self.bot_answer(bot, asker, &question).await {
+            Ok(Some(Answer::Asked(asked))) => self.write_answer(bot, asker, &question, &asked).await,
+            Ok(Some(Answer::Fixed(fixed))) => self.post_fixed_answer(bot, asker, &question, fixed).await,
+            Ok(None) => Ok(()),
+            Err(e) => Err(e),
         };
-        // Provenance is stored before the answer can be read as context by a
-        // later question, or rendered for the asker; a failed post leaves it on an
-        // unanswered row, harmlessly. The lookups of a question unsent while it
-        // was being answered are not kept: the lock on it has an unsending come
-        // before, and be seen here, or after, and find them.
+        if let Err(e) = answered {
+            tracing::warn!(%message_id, error = %e, "Tokuly Bot could not answer a message");
+        }
+        Ok(())
+    }
+
+    /// Stores where an answer comes from and that messages were `left_out`.
+    ///
+    /// Before the answer can be read as context by a later question, or
+    /// rendered for the asker; a failed post leaves it on an unanswered row,
+    /// harmlessly. The lookups of a question unsent while it was being
+    /// answered are not kept: the lock on it has an unsending come before, and
+    /// be seen here, or after, and find them.
+    pub(crate) async fn keep_answer_origin(&self, question_id: Uuid, origin: &Origin, left_out: bool) -> AppResult<()> {
         sqlx::query(
             "WITH question AS (SELECT id, deleted_at FROM chat_messages WHERE id = $1 FOR SHARE)
              UPDATE chat_bot_replies r SET source_user_ids = $2, left_out = $4,
                     looked_up = CASE WHEN q.deleted_at IS NULL OR $3::jsonb = '[]' THEN $3::jsonb END
              FROM question q WHERE r.message_id = q.id",
         )
-        .bind(message_id)
+        .bind(question_id)
         .bind(&origin.people)
         .bind(Json(&origin.looked_up))
         .bind(left_out)
         .execute(&self.core.db)
         .await?;
-        let text = match answer {
-            Answer::Text(text) => text,
-            Answer::Fixed(fixed) => fixed.text(&self.locale_of(asker).await?).to_owned(),
-        };
-        match self.post_as_bot(bot, &question, &text).await {
-            Ok(reply_id) => {
-                sqlx::query("UPDATE chat_bot_replies SET reply_message_id = $2 WHERE message_id = $1")
-                    .bind(message_id)
-                    .bind(reply_id)
-                    .execute(&self.core.db)
-                    .await?;
-            }
-            Err(e) => tracing::warn!(%message_id, error = %e, "Tokuly Bot's answer could not be posted"),
-        }
         Ok(())
     }
 
-    /// What the bot says to `question`, or `None` to stay silent.
-    async fn bot_answer(&self, bot: Uuid, asker: Uuid, question: &MessageRow) -> AppResult<Option<Reply>> {
+    pub(crate) async fn fixed_text(&self, fixed: Fixed, asker: Uuid) -> AppResult<String> {
+        Ok(fixed.text(&self.locale_of(asker).await?).to_owned())
+    }
+
+    /// Answers with one of the server's own texts, which repeats nobody.
+    pub(crate) async fn post_fixed_answer(
+        &self,
+        bot: Uuid,
+        asker: Uuid,
+        question: &MessageRow,
+        fixed: Fixed,
+    ) -> AppResult<()> {
+        self.keep_answer_origin(question.id, &Origin::default(), false).await?;
+        let text = self.fixed_text(fixed, asker).await?;
+        self.post_as_bot(bot, question, &text).await
+    }
+
+    /// The bot's and the asker's view of the conversation, when the bot may
+    /// answer them there at all.
+    ///
+    /// Bots are never answered: two of them would talk forever. Nor is somebody
+    /// shut out since they asked (too young, suspended, erased): none of their
+    /// words are sent any more.
+    async fn may_answer(
+        &self,
+        instance: &Instance,
+        user: &settings::UserSettings,
+        bot: Uuid,
+        asker: Uuid,
+        conversation_id: Uuid,
+    ) -> AppResult<Option<(Access, Access)>> {
         let core = &self.core;
-        let conversation_id = question.conversation_id;
-        let instance = self.ai_instance().await?;
-        // Bots are never answered: two of them would talk forever. Nor is somebody shut out since
-        // they asked (too young, suspended, erased): none of their words are sent any more.
-        if !self.bot_available(&instance) || !self.identity.answers_by(asker).await?.may_act() {
+        if !self.bot_available(instance) || !user.bot_enabled || !self.identity.answers_by(asker).await?.may_act() {
             return Ok(None);
         }
         let (Ok(bot_access), Ok(asker_access)) =
@@ -369,10 +378,36 @@ impl Chat {
         {
             return Ok(None);
         }
+        Ok(Some((bot_access, asker_access)))
+    }
+
+    /// Whether an answer that is on its way may still be given: the question
+    /// was not taken back, and everything that let it go to the AI service
+    /// still holds.
+    pub(crate) async fn may_still_answer(&self, bot: Uuid, asker: Uuid, question_id: Uuid) -> AppResult<bool> {
+        let question = access::find_message(&self.core, question_id).await?;
+        let Some(question) = question.filter(|question| !question.is_deleted()) else { return Ok(false) };
+        let instance = self.ai_instance().await?;
         let user = self.ai_user_settings(asker).await?;
-        if !user.bot_enabled {
-            return Ok(None);
+        if self.may_answer(&instance, &user, bot, asker, question.conversation_id).await?.is_none() {
+            return Ok(false);
         }
+        let own_keys = self.ai_own_keys(asker).await?;
+        let agreed = self.bot_agreements(asker).await?;
+        Ok(settings::route(&instance, &user, &own_keys)
+            .is_ok_and(|route| settings::ensure_agreed(&route, &agreed).is_ok()))
+    }
+
+    /// What the bot does about `question`, or `None` to stay silent.
+    async fn bot_answer(&self, bot: Uuid, asker: Uuid, question: &MessageRow) -> AppResult<Option<Answer>> {
+        let core = &self.core;
+        let conversation_id = question.conversation_id;
+        let instance = self.ai_instance().await?;
+        let user = self.ai_user_settings(asker).await?;
+        let Some((bot_access, asker_access)) = self.may_answer(&instance, &user, bot, asker, conversation_id).await?
+        else {
+            return Ok(None);
+        };
         let own_keys = self.ai_own_keys(asker).await?;
         let route = match settings::route(&instance, &user, &own_keys) {
             Ok(route) => route,
@@ -419,37 +454,12 @@ impl Chat {
         }
         let BotPrompt { text: prompt, origin: read, left_out, instructed } =
             self.bot_prompt(bot, asker, question, from_seq).await?;
-        let typing = |typing| pb::TypingChanged {
-            conversation_id: conversation_id.to_string(),
-            user_id: bot.to_string(),
-            typing,
-            ..Default::default()
-        };
-        self.push_members(conversation_id, Audience::Accepted, typing(true)).await;
         // What the asker lets the bot look at, only in their own conversation with it: in a group
         // the answer would show the group what they hold or may see.
         let direct = bot_access.conv.is_direct();
         let tools = if direct { self.bot_tools_for(asker).await? } else { BotTools::default() };
         let system = system_for(direct, &tools.names(), instructed);
-        let answered = run.answer(&system, &prompt, &tools).await;
-        self.push_members(conversation_id, Audience::Accepted, typing(false)).await;
-        let reply = match answered {
-            Ok(answered) => match answered.trim() {
-                "" => Fixed::Unavailable.into(),
-                text => {
-                    // The answer may repeat what a tool showed as well. The latest lookups come first
-                    // (`Chat::ai_message_use_allowed`).
-                    let mut origin = tools.origin();
-                    origin.add(read);
-                    let answer = Answer::Text(text.chars().take(MAX_ANSWER_CHARS).collect());
-                    Reply { answer, origin, left_out }
-                }
-            },
-            Err(e) if e.reason == "AI_REFUSED" => Fixed::Refused.into(),
-            Err(e) if e.reason == "AI_UNAVAILABLE" => Fixed::Unavailable.into(),
-            Err(e) => return Err(e),
-        };
-        Ok(Some(reply))
+        Ok(Some(Answer::Asked(Box::new(Asked { run, system, prompt, tools, read, left_out }))))
     }
 
     /// The conversation as the model sees it: the messages before the
@@ -533,25 +543,18 @@ impl Chat {
         }
     }
 
-    /// Posts the bot's answer as a reply to `question`. Mentions the model
-    /// writes notify nobody.
-    async fn post_as_bot(&self, bot: Uuid, question: &MessageRow, text: &str) -> AppResult<Uuid> {
+    /// Posts the bot's whole answer as a reply to `question`.
+    pub(crate) async fn post_as_bot(&self, bot: Uuid, question: &MessageRow, text: &str) -> AppResult<()> {
         let access = self.access(bot, question.conversation_id).await?;
         self.ensure_writable(&access).await?;
-        let text = content::normalize_text(text)?;
-        ensure!(!text.is_empty(), invalid, "MESSAGE_EMPTY", "the answer is empty");
-        let draft = Draft {
-            client_id: Some(format!("bot-reply:{}", question.id)),
-            // No link preview: the server would fetch whatever address the answer holds, and an
-            // answer can be steered by text the asker did not write (a plan's title). A URL built
-            // from the asker's plans would reach its host without anyone opening it.
-            link_url: None,
-            text,
-            reply_to: Some((question.id, question.sender_id)),
-            ..Draft::from_user(msg::TEXT, bot)
-        };
-        let draft = self.with_notifications(&access.conv, draft).await?;
-        Ok(self.post_and_announce(question.conversation_id, draft).await?.row.id)
+        let draft = self.with_notifications(&access.conv, answer_draft(bot, question, text.to_owned())).await?;
+        let answer = self.post_and_announce(question.conversation_id, draft).await?.row.id;
+        sqlx::query("UPDATE chat_bot_replies SET reply_message_id = $2 WHERE message_id = $1")
+            .bind(question.id)
+            .bind(answer)
+            .execute(&self.core.db)
+            .await?;
+        Ok(())
     }
 
     async fn locale_of(&self, user_id: Uuid) -> AppResult<String> {
@@ -641,6 +644,8 @@ mod tests {
             mls_control: false,
             expires_at: None,
             as_group: false,
+            answer_state: None,
+            answer_revision: 0,
         }
     }
 

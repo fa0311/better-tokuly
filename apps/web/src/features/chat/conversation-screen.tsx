@@ -87,8 +87,9 @@ import {
 } from "./messages";
 import { useNamedLink } from "./named-link";
 import type { Opening } from "./opening";
-import { previewMessage, send, useOutgoing } from "./outbox";
+import { send, useOutgoing } from "./outbox";
 import { MediaPanel, PinnedPanel, SearchPanel, SidePanel } from "./panels";
+import { previewMessage } from "./pending-message";
 import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";

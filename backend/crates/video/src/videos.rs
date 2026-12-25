@@ -40,7 +40,7 @@ use tokuly_proto::{
         VideoStudioInfo, VideoSummary, VideoViewerState, video_event,
     },
 };
-use tokuly_social::graph::ContentAudience;
+use tokuly_social::{graph::ContentAudience, lock_copies::Hold};
 
 use crate::{
     access::{self, PUBLIC, PUBLISHED, VideoFacts, Viewer},
@@ -150,13 +150,13 @@ impl VideoRow {
 
     /// Whether anyone with the link may watch it, were the owner not locked.
     pub fn is_open(&self) -> bool {
-        access::is_open(self.visibility) || (self.visibility == access::FRIENDS && self.allow_link)
+        self.facts().is_open()
     }
 
     /// The owner, whether the video is open to everyone, and the copy of the
     /// owner's lock: what [`Viewer::drop_locked`] needs.
     pub fn lock_facts(&self) -> (Uuid, bool, bool) {
-        (self.owner_id, self.is_open(), self.owner_locked)
+        self.facts().lock_facts()
     }
 
     /// The audience the video is shared with, as the social graph names it:
@@ -310,6 +310,25 @@ pub async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Vid
             .fetch_all(&core.db)
             .await?;
     Ok(rows.into_iter().map(|row| (row.id, row)).collect())
+}
+
+/// What access decisions need to know about each of `ids` that exists: for
+/// many at once, without everything else a video is.
+pub(crate) async fn facts_of(core: &Core, ids: &[Uuid]) -> AppResult<Vec<(Uuid, VideoFacts)>> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        id: Uuid,
+        #[sqlx(flatten)]
+        facts: VideoFacts,
+    }
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT id, owner_id, status, visibility, circle_id, allow_link, suspended, owner_locked, adults_only
+         FROM videos WHERE id = ANY($1)",
+    )
+    .bind(ids)
+    .fetch_all(&core.db)
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.id, row.facts)).collect())
 }
 
 /// A video by what clients send as `video_id`. A malformed reference names
@@ -596,7 +615,6 @@ pub struct CheckedVideo {
     visibility: i32,
     chapters: Vec<Chapter>,
     thumbnail: Option<serde_json::Value>,
-    owner_locked: bool,
     shown: assets::Shown,
 }
 
@@ -632,7 +650,6 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
     let visibility = validate::visibility(new.visibility.into(), Visibility::VISIBILITY_PRIVATE)?;
     let allow_link = visibility == access::FRIENDS && new.allow_link;
     let circle_id = access::chosen_circle(core, channel.owner_id, visibility, new.circle_id).await?;
-    let owner_locked = access::is_locked_now(core, channel.owner_id).await?;
     let ready = asset.is_ready();
     let duration = asset.video().map(|info| info.duration_seconds).unwrap_or(0.0);
     let chapters = validate::chapters(&new.chapters, ready.then_some(duration))?;
@@ -659,7 +676,6 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
         visibility,
         chapters,
         thumbnail,
-        owner_locked,
         shown,
     })
 }
@@ -667,18 +683,19 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
 impl CheckedVideo {
     /// Writes the video and everything that goes with it; returns its ID.
     pub async fn insert_in(self, core: &Core, tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> AppResult<Uuid> {
-        let Self { new, channel, asset, category, visibility, chapters, thumbnail, owner_locked, shown } = self;
+        let Self { new, channel, asset, category, visibility, chapters, thumbnail, shown } = self;
         let ready = asset.is_ready();
         let duration = asset.video().map(|info| info.duration_seconds).unwrap_or(0.0);
         let video_id = new_id();
+        let owner_locked = locks::hold_owner(tx, channel.owner_id, Hold::Row).await?;
         crate::replace::ensure_unused_in(tx, asset.id).await?;
         sqlx::query(
             "INSERT INTO videos (id, short_id, channel_id, owner_id, asset_id, origin, origin_id, title, description, tags, category,
                                  game, chapters, thumbnail, thumbnail_asset_id, visibility, allow_link, adults_only,
                                  comments_enabled, notify_subscribers, processing, poster, duration_seconds, suspended,
                                  circle_id, owner_locked)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
-                     $25, $26)",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+                     (SELECT suspended FROM channels WHERE id = $3), $24, $25)",
         )
         .bind(video_id)
         .bind(tokuly_core::ids::new_short_id())
@@ -703,7 +720,6 @@ impl CheckedVideo {
         .bind(if ready { READY } else { PROCESSING })
         .bind(if ready { asset.image.clone() } else { None })
         .bind(if ready { duration } else { 0.0 })
-        .bind(channel.suspended)
         .bind(new.circle_id)
         .bind(owner_locked)
         .execute(&mut **tx)
@@ -736,12 +752,6 @@ impl CheckedVideo {
 /// Safe to run again: a caller that was interrupted before this repeats it.
 pub async fn catch_up_created(core: &Core, video_id: Uuid) -> AppResult<()> {
     let Some(video) = find_by_id(core, video_id).await? else { return Ok(()) };
-    // The account may have been locked or unlocked since it was read, and
-    // the pass that applies that to every video may have run before this
-    // one existed: apply it now (see `Video::sync_owner_lock`).
-    if access::is_locked_now(core, video.owner_id).await? != video.owner_locked {
-        locks::sync_owner(core, video.owner_id).await?;
-    }
     // The asset may have finished between our read and the insert, in which
     // case its `ready` event found no video to update: catch up now.
     sync_processing(core, &video).await
@@ -1303,6 +1313,12 @@ pub async fn delete_in(
             .bind(video.id)
             .fetch_optional(&mut **tx)
             .await?;
+    // Its channel's count changes last in the deletion, after the playlists it was in (`crate::locks`).
+    sqlx::query("SELECT 1 FROM channels WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(video.channel_id)
+        .execute(&mut **tx)
+        .await?;
+    playlists::lock_holding_in(tx, &[video.id]).await?;
     assets::detach_holder(tx, &holder(video.id)).await?;
     assets::detach_holder(tx, &crate::replace::retired_holder(video.id)).await?;
     sqlx::query("DELETE FROM videos WHERE id = $1").bind(video.id).execute(&mut **tx).await?;

@@ -1002,6 +1002,29 @@ async fn a_party_ends_when_its_video_goes_away() {
     }
 }
 
+/// A lock ends the parties strangers may have joined, in the same step as the
+/// video narrows. One a follower starts afterwards goes on, however often the
+/// account's settings are looked at again.
+#[tokio::test]
+async fn a_lock_ends_the_parties_there_were_and_none_after() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    ctx.follow(&bob, &alice).await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let video = ctx.public_video(&alice, &channel, "鍵がかかる").await;
+    let before = create(&ctx, &bob, &video).await;
+    let mut topic = ctx.app.listen_topic(&before.realtime_topic).await;
+    ctx.set_locked(&alice, true).await;
+    assert_eq!(ctx.video.sync_owner_lock(alice.id).await.unwrap(), 1);
+    let Push::PartyEnded(ended) = next_push(&mut topic).await else { panic!("it ended") };
+    assert_eq!(ended.reason, PartyEndReason::PARTY_END_REASON_VIDEO_UNAVAILABLE);
+    assert_eq!(try_join(&ctx, Some(&bob), &before.party.code, "", "").await.unwrap_err().reason, "PARTY_NOT_FOUND");
+
+    let after = create(&ctx, &bob, &video).await;
+    assert_eq!(ctx.video.sync_owner_lock(alice.id).await.unwrap(), 0);
+    try_join(&ctx, Some(&bob), &after.party.code, "", "").await.expect("it goes on");
+}
+
 #[tokio::test]
 async fn the_worker_drops_silent_members_and_ends_old_parties() {
     let ctx = start().await;

@@ -2,12 +2,14 @@
 # Checks that the machine-wide build and safety set-up is actually in effect, not just
 # configured somewhere. Prints one line per check; exits non-zero if any check fails.
 # Run by the lead's hourly watchdog and after every restart. On macOS the checks of what exists only on
-# Linux (tsc-gate, the guards, keepalive, the OOM killer, Tauri's packages) are left out.
+# Linux (the OOM killer, Tauri's packages, ONNX Runtime) are left out.
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -u
 # The shared web's port: 53000 unless $TOKULY_DEV_HOME/ports.env sets P_WEB (tools/dev/infra.sh reads it too).
 [ -f "$TOKULY_DEV_HOME/ports.env" ] && . "$TOKULY_DEV_HOME/ports.env"
 : "${P_WEB:=53000}"
+# shellcheck source=tools/agent/machine/machine.sh
+. "$(dirname "$(readlink -f "$0")")/machine.sh"
 fail=0
 ok()   { printf 'ok    %s\n' "$1"; }
 bad()  { printf 'FAIL  %s\n' "$1"; fail=1; }
@@ -25,21 +27,23 @@ grep -q 'REAL=' "$HOME/.cargo/bin/sccache" 2>/dev/null && ok "~/.cargo/bin/sccac
 max=$("$HOME/.cargo/bin/sccache" --show-stats 2>/dev/null | awk '/Max cache size/{print $4,$5}')
 case "$max" in "30 GiB") ok "sccache cache limit $max";; *) bad "sccache cache limit '${max:-unknown}', expected 30 GiB";; esac
 
+# The gates are copies: they and what they read of the machine are the repository's.
+cmp -s "$HOME/.cargo/bin/sccache" "$(dirname "$(readlink -f "$0")")/rustc-gate" && cmp -s "$TOKULY_DEV_HOME/libexec/machine.sh" "$(dirname "$(readlink -f "$0")")/machine.sh" \
+  && ok "at most $(gate_number rustc) compilations at once, and the gate is this checkout's" || bad "the installed gate or libexec/machine.sh is not this checkout's: run setup-build.sh"
+
 # Type checks: pnpm's script shell is the gate (tsc-gate), and the installed copy is the repository's.
-# (Linux only: setup-build.sh.)
 tsc_gate="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/libexec/tsc-gate"
-if ! linux; then note "type checks are not limited here (tsc-gate is for Linux)"
-elif grep -qx "scriptShell: $tsc_gate" "${XDG_CONFIG_HOME:-$HOME/.config}/pnpm/config.yaml" 2>/dev/null && cmp -s "$tsc_gate" "$(dirname "$(readlink -f "$0")")/tsc-gate"; then
-  ok "type checks take a machine slot and wait for memory (pnpm scriptShell: tsc-gate)"
+if grep -qx "scriptShell: $tsc_gate" "$(pnpm_config)" 2>/dev/null && cmp -s "$tsc_gate" "$(dirname "$(readlink -f "$0")")/tsc-gate"; then
+  ok "type checks and test runs take one of $(gate_number tsc) machine slots each and wait for memory (pnpm scriptShell: tsc-gate)"
 else bad "pnpm's scriptShell is not the repository's tsc-gate: run setup-build.sh"; fi
 
-# Android builds: one at a time (a Gradle lock) and at most 6 native compilers each (ninja wrapped).
+# Android builds: one at a time (a Gradle lock) and a few native compilers each (ninja wrapped).
 # A CMake version Gradle or sdkmanager installs later comes with an unwrapped ninja.
 gradle_home="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/gradle"; [ -d "$gradle_home" ] || gradle_home=$HOME/.gradle
 cmp -s "$gradle_home/init.d/one-android-build.gradle" "$(dirname "$(readlink -f "$0")")/one-android-build.gradle" && ok "Gradle builds take the machine-wide lock" || bad "$gradle_home/init.d/one-android-build.gradle missing or not the repository's: run setup-android.sh"
 for n in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"/android/cmake/*/bin/ninja; do
   [ -f "$n" ] || continue
-  grep -q NINJA_JOBS "$n" 2>/dev/null && [ -x "$n.real" ] && ok "ninja capped: $n" || bad "ninja not capped: $n (run setup-android.sh)"
+  grep -q "NINJA_JOBS:-$(gate_number ninja)}" "$n" 2>/dev/null && [ -x "$n.real" ] && ok "ninja capped: $n" || bad "ninja not capped: $n (run setup-android.sh)"
 done
 
 # Is it used? Every real compilation (`rustc --crate-name ...`) must run under sccache: its
@@ -68,12 +72,16 @@ encoders=$(ffmpeg -hide_banner -encoders 2>/dev/null)
 if linux; then
   # Tauri's Linux build deps (apps/studio).
   pkg-config --exists webkit2gtk-4.1 libsoup-3.0 dbus-1 && ok "Tauri build deps installed" || bad "Tauri build deps missing (provision.sh)"
+fi
 
-  # Guards.
-  pgrep -f 'memguard.sh' >/dev/null && ok "memguard running" || bad "memguard not running (see docs/agents/environments/linux.md)"
-  pgrep -f 'diskguard.sh' >/dev/null && ok "diskguard running" || bad "diskguard not running"
-  pgrep -f 'machine/keepalive.sh' >/dev/null && ok "keepalive running (shared services, guards)" || bad "keepalive not running (see docs/agents/environments/linux.md)"
-else note "no guards and no keepalive here: the shared servers are started by hand (docs/agents/environments/mac.md)"; fi
+# Guards.
+guards="see docs/agents/environments"
+guard_running memguard && ok "memguard running" || bad "memguard not running ($guards)"
+guard_running diskguard && ok "diskguard running" || bad "diskguard not running ($guards)"
+guard_running keepalive && ok "keepalive running (shared services, guards)" || bad "keepalive not running: machine/keepalive.sh --start ($guards)"
+if command -v launchctl >/dev/null; then
+  [ -e "$HOME/Library/LaunchAgents/app.tokuly.keepalive.plist" ] && note "keepalive starts at login (keepalive.sh --no-login undoes it)" || note "keepalive does not start at login (keepalive.sh --at-login)"
+fi
 
 # Browser tests wait for a machine-wide slot and run with bounded workers (a worktree older than the
 # gate has none: rebase it).
@@ -81,6 +89,9 @@ repo=$(cd "$(dirname "$0")/../../.." && pwd)
 grep -q machine-gate "$repo/apps/web/playwright.config.ts" 2>/dev/null \
   && ok "browser tests take a machine slot and bounded workers (apps/web/e2e/machine-gate.ts)" \
   || bad "playwright.config.ts has no machine gate (apps/web/e2e/machine-gate.ts)"
+workers=$(sed -n 's/.*"workers": *\([0-9]*\).*/\1/p' "$TOKULY_DEV_HOME/e2e-gate.json" 2>/dev/null)
+[ "${workers:-3}" -le "$(gate_number e2e-workers)" ] && ok "a browser test run takes at most ${workers:-3} workers" \
+  || bad "a browser test run takes ${workers:-3} workers, $(gate_number e2e-workers) fit this machine ($TOKULY_DEV_HOME/e2e-gate.json): run setup-build.sh"
 
 # Media work: the models and the video encoder use the NVIDIA card where one answers (under WSL nvidia-smi
 # is in a directory that not every shell has on its PATH).
@@ -108,18 +119,18 @@ else note "no GPU for browsers: browser tests render WebGL in software"; fi
 # The kernel's OOM killer (memguard writes the counters; a rise means the memory budget in linux.md is exceeded).
 prom="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/memory.prom"
 if [ -f "$prom" ]; then
-  note "memory: $(awk '/headroom_mb/ {h=$2} /oom_kill_total/ {k=$2} END {printf "%s MB headroom under the limit, oom_kill %s", h, k}' "$prom")"
+  if linux; then note "memory: $(awk '/headroom_mb/ {h=$2} /oom_kill_total/ {k=$2} END {printf "%s MB headroom under the limit, oom_kill %s", h, k}' "$prom")"
+  else memory_state; note "memory: $MEMORY_SAYS"; fi
   recent=$(awk -F'\t' -v since="$(( $(date +%s) - 3600 ))" '$1 >= since' "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs/oom-counters.tsv" 2>/dev/null | wc -l)
-  [ "$recent" -eq 0 ] && ok "the kernel's OOM killer did not run in the last hour" || bad "the kernel's OOM killer ran $recent time(s) in the last hour (logs/oom-counters.tsv, memguard.log)"
-elif linux; then bad "memguard does not write run/memory.prom: restart it (docs/agents/environments/linux.md)"; fi
+  ! linux || { [ "$recent" -eq 0 ] && ok "the kernel's OOM killer did not run in the last hour" || bad "the kernel's OOM killer ran $recent time(s) in the last hour (logs/oom-counters.tsv, memguard.log)"; }
+else bad "memguard does not write run/memory.prom: restart it ($guards)"; fi
 # One Metro for everybody (:58085), and at most one extra server of each kind besides the shared ones.
 metros=$(pgrep -f 'expo/bin/cli start' 2>/dev/null | wc -l | tr -d ' ')
 [ "${metros:-0}" -le 2 ] && note "Metro servers running: ${metros:-0} (the shared one, and at most one extra)" || bad "${metros} Metro processes: more than one extra server (dev.sh metro-here)"
 
 # The map: the shared web's /tiles reaches the tile server infra.sh starts (TOKULY_DEV_TILES=1).
-if ! linux && ! curl -s -m 10 -o /dev/null http://127.0.0.1:$P_WEB/; then note "the shared web (:$P_WEB) is not running: dev.sh web"
-else curl -fsS -m 10 -o /dev/null http://127.0.0.1:$P_WEB/tiles/world.json 2>/dev/null && ok "the map's tiles answer through the shared web (/tiles/world.json on :$P_WEB)" \
-  || bad "no map tiles through the shared web: /tiles/world.json on :$P_WEB (tiles service of tools/dev/infra.sh, started by keepalive.sh)"; fi
+curl -fsS -m 10 -o /dev/null http://127.0.0.1:$P_WEB/tiles/world.json 2>/dev/null && ok "the map's tiles answer through the shared web (/tiles/world.json on :$P_WEB)" \
+  || bad "no map tiles through the shared web: /tiles/world.json on :$P_WEB (tiles service of tools/dev/infra.sh, started by keepalive.sh)"
 
 # The prepaid API key file: not used any more, but while it is on disk it stays
 # private and out of the repo.
@@ -136,7 +147,7 @@ if gh pr comment --help 2>/dev/null | grep -q -- '--attach'; then ok "gh attache
 else note "gh is $(gh --version 2>/dev/null | awk 'NR == 1 {print $3}'): images in a pull request need 2.99.0 (tools/agent/pr-images.sh)"; fi
 
 # Facts about the machine that briefs and replies rely on.
-free_gb=$(df -Pk "$HOME" | awk 'END {printf "%d", $4 / 1048576}')
+free_gb=$(disk_free_gb "$(data_volume)")
 [ "$free_gb" -ge 40 ] && ok "disk free ${free_gb} GB" || bad "disk free ${free_gb} GB (< 40)"
 # KVM: the Android emulator and the Docker VM depend on it.
 if ! linux; then

@@ -7,10 +7,13 @@
  * (the chat list, a reply's quote) the link is its kind and title: `namedLink`
  * makes the words, `textInLine` puts them in place of the address. A card on
  * screen keeps up with its thing through `linkCardTopic` and `changedLinkTarget`.
+ * A link to another site is the card of `./site`.
  */
 export { type ActedKind, actedLink } from "./actions";
+export { embedOf, SITE_CARD, type SiteEmbed, type SitePlayer } from "./frame";
 export { type NamedLink, namedLink, ownLinkAlone, textInLine } from "./line";
 export { changedLinkTarget, linkCardTopic, linkStateKey } from "./live";
+export { addressPreview, firstPreview, type SiteCard, siteCard } from "./site";
 export {
   type LinkCard,
   type LinkCardState,

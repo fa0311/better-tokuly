@@ -45,7 +45,7 @@ use tokuly_proto::{
     feed::feed_event::Event as Push,
     geo::{PostedPlace, RemoveWhereRequest, RemoveWhereResponse, WhereService, remove_where_request::Target},
 };
-use tokuly_social::graph;
+use tokuly_social::{graph, sight};
 
 use crate::{
     Geo,
@@ -422,24 +422,18 @@ impl Geo {
     /// domain that has the thing answers. (The owner has their own; a kind
     /// nobody answers for has nothing to be asked about.)
     async fn with_their_things(&self, viewer: Option<Uuid>, mut rows: Vec<WhereRow>) -> AppResult<Vec<WhereRow>> {
-        let mut asked: HashMap<i32, Vec<Uuid>> = HashMap::new();
-        for row in rows.iter().filter(|row| viewer != Some(row.owner_id)) {
-            if let Some((subject_type, id)) = row.subject_type.zip(row.subject_id) {
-                asked.entry(subject_type).or_default().push(id);
-            }
-        }
-        for (number, ids) in asked {
-            let Some(subject_type) = buffa::EnumValue::<SubjectType>::from(number).as_known() else { continue };
-            if !self.core.subjects.is_registered(subject_type) {
-                continue;
-            }
-            let seen = self.core.subjects.seen_among(subject_type, &ids, viewer).await?;
-            rows.retain(|row| {
-                viewer == Some(row.owner_id)
-                    || row.subject_type != Some(number)
-                    || row.subject_id.is_none_or(|id| seen.contains(&id))
-            });
-        }
+        let answered = |kind: i32| {
+            let known = buffa::EnumValue::<SubjectType>::from(kind).as_known();
+            known.is_some_and(|kind| self.core.subjects.is_registered(kind))
+        };
+        let things = rows.iter().filter(|row| viewer != Some(row.owner_id));
+        let asked: HashSet<sight::Key> =
+            things.filter_map(|row| row.subject_type.zip(row.subject_id)).filter(|(kind, _)| answered(*kind)).collect();
+        let seen = sight::seen(&self.core, viewer, asked.iter().copied()).await?;
+        rows.retain(|row| {
+            let thing = row.subject_type.zip(row.subject_id);
+            viewer == Some(row.owner_id) || thing.is_none_or(|key| !asked.contains(&key) || seen.contains(&key))
+        });
         Ok(rows)
     }
 

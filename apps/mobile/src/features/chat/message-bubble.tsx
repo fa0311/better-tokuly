@@ -1,17 +1,33 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
-import { isBubble, isPassing, type PendingState, tokenizeMessage } from "@tokuly/core/chat";
+import {
+  isAnswer,
+  isBeingWritten,
+  isBubble,
+  isPassing,
+  type PendingState,
+  tokenizeMessage,
+} from "@tokuly/core/chat";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
 import * as WebBrowser from "expo-web-browser";
-import { CornerUpRight, Megaphone, Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
-import type { ReactNode } from "react";
+import {
+  CornerUpRight,
+  Megaphone,
+  Phone,
+  PhoneMissed,
+  PhoneOff,
+  Square,
+  Video,
+} from "lucide-react-native";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { useEmojiText } from "#/features/emoji/emoji-text";
-import { LinkCard, LinkCardPending, TextLinkCard } from "#/features/engagement/link-card";
+import { LinkCard, TextLinkCard } from "#/features/engagement/link-card";
+import { SiteCard } from "#/features/engagement/site-card";
 import { openPath } from "#/features/history/open";
 import {
   MessageMiniAppCard,
@@ -25,6 +41,7 @@ import { SERVER_URL } from "#/lib/config";
 import { useLayout } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import { Attachments, isVisual } from "./attachments";
+import { useStopAnswer } from "./bot";
 import { useCallAgain } from "./calls/call-again";
 import { joinCall, useCallSession } from "./calls/session";
 import { useFeature } from "./data";
@@ -166,6 +183,40 @@ function CallCard({
   );
 }
 
+/**
+ * Under an answer of Tokuly Bot while it is written, in the line its time comes to: whoever asked
+ * stops it here.
+ */
+function AnswerGrowing({ message, mayStop }: { message: chat.Message; mayStop: boolean }) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const stopAnswer = useStopAnswer();
+  const [stopping, setStopping] = useState(false);
+  if (!mayStop)
+    return (
+      <Text testID="answer-writing" className="px-1 text-xs font-bold text-ink-faint">
+        {t("bot.writing")}
+      </Text>
+    );
+  return (
+    <Pressable
+      testID="stop-answer"
+      accessibilityRole="button"
+      accessibilityState={{ disabled: stopping }}
+      hitSlop={{ top: 6, bottom: 22, left: 12, right: 24 }}
+      onPress={() => {
+        if (stopping) return;
+        setStopping(true);
+        void stopAnswer(message).then((stopped) => stopped || setStopping(false));
+      }}
+      className={`flex-row items-center gap-1 px-1 ${stopping ? "opacity-50" : ""}`}
+    >
+      <Square size={10} color={colors["ink-soft"]} fill={colors["ink-soft"]} />
+      <Text className="text-xs font-black text-ink-soft">{t("bot.stop")}</Text>
+    </Pressable>
+  );
+}
+
 /** The message a reply answers, above it. */
 function ReplyQuote({
   reply,
@@ -277,8 +328,10 @@ export function MessageBubble({
   // The cards in it take the press themselves, so they open its menu too.
   const menu = pending ? undefined : onLongPress;
   const hasText = message.text.length > 0 && !message.deleted;
-  const alone = hasText ? miniAppAlone(message.text) : undefined;
-  const ownAlone = hasText && !alone ? ownLinkAlone(message.text, SERVER_URL) : undefined;
+  // The cards of an answer of Tokuly Bot come with the whole of it.
+  const plain = message.encrypted !== undefined || isBeingWritten(message);
+  const alone = hasText && !plain ? miniAppAlone(message.text) : undefined;
+  const ownAlone = hasText && !plain && !alone ? ownLinkAlone(message.text, SERVER_URL) : undefined;
   // A stamp stands on its own, without a bubble around it.
   const stamp =
     message.kind === chat.MessageKind.STAMP && !message.deleted ? message.stamp : undefined;
@@ -399,7 +452,7 @@ export function MessageBubble({
             >
               {message.text}
             </Text>
-          ) : hasText && message.encrypted ? (
+          ) : hasText && plain ? (
             // No link cards in a secret talk: fetching one would tell the server what was said.
             <MessageText message={message} mine={mine} />
           ) : hasText && alone ? (
@@ -414,13 +467,7 @@ export function MessageBubble({
             />
           ) : ownAlone ? (
             // Nothing but a link to one of this server's things (shared from the app): its card.
-            <LinkCard
-              url={ownAlone}
-              actions
-              onLongPress={menu}
-              pending={<LinkCardPending actionsOf={ownAlone} />}
-              fallback={<MessageText message={message} mine={mine} />}
-            />
+            <LinkCard url={ownAlone} actions onLongPress={menu} />
           ) : hasText ? (
             <>
               <MessageText message={message} mine={mine} />
@@ -432,8 +479,17 @@ export function MessageBubble({
                   <TextLinkCard
                     text={message.text}
                     actions
-                    pending={<LinkCardPending actionsOf={message.text} />}
                     onLongPress={menu}
+                    // The server looks up the link of a text; one said about a picture has no card, as on the web.
+                    fallback={
+                      message.kind === chat.MessageKind.TEXT && message.linkPreview ? (
+                        <SiteCard
+                          key={message.id}
+                          preview={message.linkPreview}
+                          onLongPress={menu}
+                        />
+                      ) : null
+                    }
                   />
                 }
               />
@@ -500,13 +556,21 @@ export function MessageBubble({
               : tm("chat.sending")}
           </Text>
         ) : (
-          last && (
+          (last || isAnswer(message)) &&
+          (isBeingWritten(message) ? (
+            <AnswerGrowing message={message} mayStop={message.replyTo?.sender?.id === myId} />
+          ) : (
             <Text className="px-1 text-xs font-bold text-ink-faint">
               {mine && readLabel ? `${readLabel} · ` : ""}
+              {message.answerState === chat.AnswerState.STOPPED
+                ? `${t("bot.stopped")} · `
+                : message.answerState === chat.AnswerState.INTERRUPTED
+                  ? `${t("bot.interrupted")} · `
+                  : ""}
               {clock(toMillis(message.createdAt))}
               {message.editedAt && !message.deleted ? ` · ${t("message.edited")}` : ""}
             </Text>
-          )
+          ))
         )}
       </View>
     </View>

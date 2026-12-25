@@ -80,3 +80,11 @@ updates:
     groups:
       stack-images: { patterns: ["*"] }
     cooldown: { default-days: 7 }
+
+  # The other servers Tokuly is tried against by hand (docs/develop/testing.md): a new version is worth a walk.
+  - package-ecosystem: docker-compose
+    directory: /tools/dev/fediverse
+    schedule: { interval: monthly }
+    groups:
+      fediverse-images: { patterns: ["*"] }
+    cooldown: { default-days: 7 }

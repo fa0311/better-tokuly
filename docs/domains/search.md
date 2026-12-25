@@ -38,32 +38,34 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   `stamp_pack`, `place`, `hashtag`, `emoji`, `community`) per decade. In the
   "all" tab `user` and `channel` (and slightly `community`, `place`,
   `hashtag`) win near-ties through federation weights.
-- **Never returned**, whatever the index holds: documents owned by users the
-  caller blocked or was blocked by (`tokuly_social::graph::blocked_ids_either`,
-  applied as an engine filter so counts and pages are right, and again on the
-  hits), and documents of suspended or deleted owners (kept out of the index
-  by the indexer, filtered on the hits for the moments before it catches up).
-- **Made from somebody else's.** A `clip` or `short` belongs to whoever cut or posted it but may show
-  somebody else's stream or video, so their domains are asked which of a
-  page's hits a visitor may open right now (`SubjectResolver::open_among`,
-  once per kind) and which are kept from the caller
-  (`Subjects::withheld`: a short whose clip's source is closed to them), and
-  those are left out.
-- **For adults only.** A hit whose content is marked so
-  ([the rule](../develop/backend/cross-domain.md#content-for-adults-only)) is
-  left out for everybody else in the same way.
+- **The index finds, the domains decide.** A document only makes its thing a
+  candidate. Whether it is there for the caller is asked when a hit is shown,
+  about everything alike (`tokuly_social::sight::seen`): each domain says once
+  per page which of its things the caller may see and find right now
+  (`SubjectResolver::seen_among`: the audience, the owner's lock, a clip's or
+  short's source, [the mark for adults
+  only](../develop/backend/cross-domain.md#content-for-adults-only), deletion),
+  and nothing passes across a block or from a suspended or deleted account. So a
+  document that is behind shows nobody anything, and a kind whose domain
+  this process does not serve is not shown at all. A `user` goes by the reach policy
+  (`Action::Find`) in the same place. A moderator of the site finds what anybody finds.
 - **A hashtag** has one document, of notes or of shorts, with the count of a visitor's page. What it is to the caller
-  is asked of its domain for each page (`tokuly_core::hashtags`): adults get the count with what is for them, and
-  one with nothing for the caller is left out.
-- **No number tells of what is left out.** What no engine filter can express
-  (the clips, shorts, marked content and hashtags above, accounts the reach policy does not let the
-  caller find) is asked about before the search (`Search::kept_from`): the
-  first 200 matches of each such kind, and those kept from the caller join the
-  filter by ID. So totals, tabs and pages are those of an index without them,
-  and a query that matches only them answers as one that matches nothing.
-  Beyond 200 matches the numbers are estimates that single out nothing, and the
-  hits of each page are asked about again. What the indexer is still to remove
-  (a suspended owner) is dropped from the hits alone, for those moments.
+  is asked of its domain in the same step (`tokuly_core::hashtags`): the count of the page they would open, and one
+  with nothing for the caller is left out.
+- **No number tells of what is left out.** A page is filled from further
+  candidates (up to the 1,000 a query reaches) until it is full, and its cursor
+  points at the next thing there is, so a page is short only at the end.
+  Totals and the numbers on the tabs count what the domains let through among
+  the first 1,000 matches of each kind, exactly; beyond, the engine's estimate
+  is taken in that proportion. They are worked out with the first page. A query
+  whose matches are all kept from the caller answers as one that matches nothing.
+  The cursor is sealed (`tokuly_core::keys`) and always as long: the place it holds in the
+  engine's list counts what was passed over.
+- **Between two pages** documents come and go. The cursor names the next hit and the last
+  one shown, and the next page starts at them, looked for up to 200 candidates to either
+  side of where they were.
+- Blocked owners and, for others, the channel content of a named owner are also
+  left out by an engine filter: it saves candidates, and decides nothing.
 - A `playlist` shows a video of anyone's: its `image_url` and
   `extra.item_count` are never taken from the document but asked of its domain
   for each page (`SubjectResolver::shown_now`, as the caller gets them).

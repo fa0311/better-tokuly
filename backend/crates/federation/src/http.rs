@@ -115,7 +115,12 @@ async fn webfinger(
         if !federation.urls.is_host(host) {
             return not_found();
         }
+        if federation.urls.is_host(handle) {
+            return documents::instance_webfinger(&federation.urls, &request.rels).into_response();
+        }
         federation.presented_by_handle(handle).await
+    } else if resource == federation.urls.instance_actor() {
+        return documents::instance_webfinger(&federation.urls, &request.rels).into_response();
     } else {
         match federation.urls.actor_id(resource) {
             Some(id) => federation.presented_actor(id).await,

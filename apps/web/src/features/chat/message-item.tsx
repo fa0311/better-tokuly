@@ -4,6 +4,8 @@ import type { PendingState, Row } from "@tokuly/core/chat";
 import {
   abilitiesOf,
   isAnonymous,
+  isAnswer,
+  isBeingWritten,
   isGroup,
   isOpen,
   type MessageAbilities,
@@ -22,9 +24,10 @@ import {
   PinOff,
   RotateCw,
   SmilePlus,
+  Square,
   Trash2,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { ContextActions, Menu, type MenuAction } from "#/components/ui/menu";
@@ -301,7 +304,7 @@ function BubbleRow({
           )}
         >
           <ContextActions {...about} actions={menu} quick={quick}>
-            <div className="min-w-0 max-w-full">
+            <div className="min-w-0 max-w-full" aria-busy={isBeingWritten(message) || undefined}>
               <Bubble
                 message={message}
                 tone={tone}
@@ -387,7 +390,7 @@ function BubbleRow({
             {t("bot.leftOut")}
           </p>
         )}
-        <TranslationBlock message={message} tone={tone} />
+        {!isBeingWritten(message) && <TranslationBlock message={message} tone={tone} />}
         {pending?.status === "failed" && <FailedLine message={message} error={pending.error} />}
       </div>
     </div>
@@ -560,7 +563,8 @@ function Bubble({
           {label}
           {quote}
           {/* No link cards in a secret talk: fetching one would tell the server what was said. */}
-          {message.encrypted ? (
+          {/* Nor under an answer that is still being written: they come with the whole of it. */}
+          {message.encrypted || isBeingWritten(message) ? (
             <MessageText message={message} tone={tone} />
           ) : (
             <TextMessage message={message} tone={tone} />
@@ -591,19 +595,26 @@ function Meta({
   const { showReceipts } = useConversationContext();
   if (pending) {
     return (
-      <span className="shrink-0 pb-0.5 text-ink-faint">
-        {pending.status === "failed" ? (
-          <CircleAlert className="size-4 text-danger" aria-label={t("message.failed")} />
-        ) : pending.progress !== undefined && pending.progress < 1 ? (
-          <span className="text-[10px] font-bold tabular-nums" role="status">
-            {Math.round(pending.progress * 100)}%
-          </span>
-        ) : (
-          <Spinner className="size-3.5" />
-        )}
+      <span className="relative shrink-0 pb-0.5 text-[10px] leading-tight font-bold text-ink-faint">
+        {/* The room of the time it will have: the bubble keeps its width, and its lines, once sent. */}
+        <span className="invisible" aria-hidden>
+          {clock(toMillis(message.createdAt))}
+        </span>
+        <span className="absolute inset-x-0 bottom-0.5 grid place-items-center">
+          {pending.status === "failed" ? (
+            <CircleAlert className="size-4 text-danger" aria-label={t("message.failed")} />
+          ) : pending.progress !== undefined && pending.progress < 1 ? (
+            <span className="tabular-nums" role="status">
+              {Math.round(pending.progress * 100)}%
+            </span>
+          ) : (
+            <Spinner className="size-3.5" />
+          )}
+        </span>
       </span>
     );
   }
+  if (isAnswer(message)) return <AnswerMeta message={message} />;
   const read = own && readers > 0 && !message.deleted;
   if (!show && !read && !message.editedAt && !message.pinned) return null;
   return (
@@ -636,6 +647,80 @@ function Meta({
         </time>
       )}
     </span>
+  );
+}
+
+/**
+ * Beside an answer of Tokuly Bot: whoever asked stops it here while it is written, and then its
+ * time stands here, with a word when it is not whole. As wide in every state as the widest, so
+ * that the words of the bubble do not break anew.
+ */
+function AnswerMeta({ message }: { message: chat.Message }) {
+  const { t } = useTranslation("chat");
+  const { me } = useConversationContext();
+  const cutShort =
+    message.answerState === chat.AnswerState.STOPPED
+      ? t("bot.stopped")
+      : message.answerState === chat.AnswerState.INTERRUPTED
+        ? t("bot.interrupted")
+        : undefined;
+  return (
+    <span
+      className="flex w-11 shrink-0 flex-col items-start pb-0.5 text-[10px] leading-tight font-bold whitespace-nowrap text-ink-faint"
+      data-testid="answer-meta"
+    >
+      {message.pinned && <Pin className="size-3" aria-label={t("message.pinned")} />}
+      {!isBeingWritten(message) ? (
+        <>
+          {cutShort && <span data-testid="answer-cut-short">{cutShort}</span>}
+          <time dateTime={new Date(toMillis(message.createdAt)).toISOString()}>
+            {clock(toMillis(message.createdAt))}
+          </time>
+        </>
+      ) : message.replyTo?.sender?.id === me.id ? (
+        <StopAnswer message={message} />
+      ) : (
+        <span className="flex items-center gap-0.5 py-1">
+          {[0, 1, 2].map((dot) => (
+            <span
+              key={dot}
+              aria-hidden
+              className="size-1 animate-pulse rounded-full bg-ink-faint"
+              style={{ animationDelay: `${dot * 200}ms` }}
+            />
+          ))}
+          <span className="sr-only">{t("bot.writing")}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+function StopAnswer({ message }: { message: chat.Message }) {
+  const { t } = useTranslation("chat");
+  const actions = useMessageActions();
+  const [stopping, setStopping] = useState(false);
+  const stop = () => {
+    if (stopping) return;
+    setStopping(true);
+    actions.stopAnswer(message).catch((error) => {
+      setStopping(false);
+      toast.error(errorMessage(error));
+    });
+  };
+  return (
+    <button
+      type="button"
+      aria-label={t("bot.stop")}
+      title={t("bot.stop")}
+      aria-disabled={stopping}
+      onClick={stop}
+      // Pressed on more than is seen of it: 44 px.
+      className="relative grid size-7 place-items-center rounded-full border-2 border-line bg-surface text-ink-soft after:absolute after:-inset-2 hover:bg-surface-2 aria-disabled:opacity-50"
+      data-testid="stop-answer"
+    >
+      <Square className="size-2.5 fill-current" />
+    </button>
   );
 }
 

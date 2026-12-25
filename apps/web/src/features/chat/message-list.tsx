@@ -1,7 +1,8 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { chat } from "@tokuly/api";
 import type { Row } from "@tokuly/core/chat";
-import { plainLink } from "@tokuly/core/media";
+import { embedOf, SITE_CARD } from "@tokuly/core/link-cards";
+import { mayHaveOwnLink } from "@tokuly/core/links/names";
 import { Timer } from "lucide-react";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Scroller } from "#/components/ui/scroller";
@@ -18,6 +19,16 @@ export interface MessageListHandle {
 
 /** How close to the end (px) still counts as "at the bottom". */
 const END_THRESHOLD = 96;
+
+/** The height of the card under a message, with the gap above it: known by the link alone. */
+function cardHeight({ text, linkPreview, encrypted }: chat.Message): number {
+  if (encrypted) return 0;
+  if (mayHaveOwnLink(text, window.location.origin)) return 120;
+  if (!linkPreview) return 0;
+  const embed = embedOf(linkPreview.url);
+  if (!embed) return SITE_CARD.row + 8;
+  return embed.provider === "spotify" ? SITE_CARD.audio + 8 : 320 / SITE_CARD.video + 8;
+}
 
 /** A first guess at a row's height, so the scrollbar is roughly right before rows are measured. */
 function estimate(row: Row | undefined): number {
@@ -46,7 +57,7 @@ function estimate(row: Row | undefined): number {
         46 +
         Math.floor(message.text.length / 28) * 22 +
         (message.replyTo ? 48 : 0) +
-        (message.linkPreview ? (plainLink(message.linkPreview) ? 64 : 150) : 0)
+        cardHeight(message)
       );
   }
 }

@@ -18,7 +18,7 @@ use tokuly_core::{
     export::DataExporter,
     ids::Refs,
     prelude::*,
-    subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Cards, Seen, SubjectInfo, SubjectResolver, SubjectState},
     takedown,
 };
 use tokuly_proto::common::SubjectType;
@@ -108,12 +108,7 @@ impl SubjectResolver for ShortSubjects {
         Ok(reportable.then(|| Self::info(&short, false)))
     }
 
-    async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-        let clips = self.clips.read().clone();
-        shorts::open_among(&self.core, clips.as_deref(), ids).await
-    }
-
-    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
         let viewer = Viewer::load(&self.core, viewer).await?;
         let clips = self.clips.read().clone();
         shorts::listed_among(&self.core, clips.as_deref(), &viewer, ids).await

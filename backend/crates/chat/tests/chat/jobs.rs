@@ -29,16 +29,16 @@ async fn the_jobs_of_a_message_are_there_with_it_and_a_reply_is_posted_once() {
     // A stand-in for the AI service, which counts how often it is asked.
     let asked = Arc::new(AtomicUsize::new(0));
     let count = asked.clone();
-    let answer = move || {
+    let answer = move |Json(body): Json<serde_json::Value>| {
         count.fetch_add(1, SeqCst);
-        async {
+        async move {
             // Long enough for a second job to come upon the first.
             tokio::time::sleep(Duration::from_millis(500)).await;
-            Json(serde_json::json!({
-                "id": "msg_stub", "type": "message", "role": "assistant", "model": "stub",
-                "content": [{ "type": "text", "text": "やっほー" }],
-                "stop_reason": "end_turn", "usage": { "input_tokens": 1, "output_tokens": 1 },
-            }))
+            tokuly_testkit::messages_api::answer(
+                &body,
+                serde_json::json!([{ "type": "text", "text": "やっほー" }]),
+                "end_turn",
+            )
         }
     };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -103,7 +103,11 @@ async fn the_jobs_of_a_message_are_there_with_it_and_a_reply_is_posted_once() {
         let latest = ctx.latest(&taro, &direct.id).await;
         latest.iter().any(|message| message.text == "やっほー")
             && latest.iter().any(|message| message.system.notice.is_set())
-            && latest.iter().any(|message| message.id == question.id && message.link_preview.is_set())
+            && sqlx::query_scalar::<_, bool>("SELECT link_checked_at IS NOT NULL FROM chat_messages WHERE id = $1")
+                .bind(message_id)
+                .fetch_one(db)
+                .await
+                .unwrap()
     })
     .await;
     tokio::time::sleep(Duration::from_secs(2)).await;

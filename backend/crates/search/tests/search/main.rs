@@ -5,6 +5,7 @@ mod common;
 mod every_age_migration;
 mod history;
 mod indexing;
+mod library;
 mod pipeline;
 mod queries;
 mod safety;

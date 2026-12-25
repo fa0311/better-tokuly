@@ -474,9 +474,11 @@ message GetLinkPreviewResponse {
 }
 
 // Open Graph style preview of a web page. Also embedded in chat messages and notes.
-// A page no preview could be made of (unreachable, refused, nothing to show)
-// has `url` and `site_name`, its host, and nothing else: clients show the link
-// with its host.
+// It is there from the first moment of a message or note with a link to another
+// site, before the page was looked at: `state` says how far that is. `url`,
+// `site_name` and, for a known player, `embed_provider` and `embed_id` follow
+// from the address alone and are always set, so a client can draw the card's
+// frame at once and fill it later. The rest is there when `state` is `CARD`.
 message LinkPreview {
   string url = 1;
   string title = 2;
@@ -498,6 +500,21 @@ message LinkPreview {
   // Pixel size of `image_url` when the page declares it; 0 when unknown.
   int32 image_width = 9;
   int32 image_height = 10;
+  LinkPreviewState state = 11;
+}
+
+// How far the lookup of a link is.
+enum LinkPreviewState {
+  LINK_PREVIEW_STATE_UNSPECIFIED = 0;
+  // The page was not looked at yet; what is found is pushed.
+  LINK_PREVIEW_STATE_PENDING = 1;
+  // There is nothing to show of the page but its address (unreachable, refused,
+  // no metadata). A site that could not be asked is looked at again later, so
+  // a `CARD` may still be pushed.
+  LINK_PREVIEW_STATE_NONE = 2;
+  // The page has a title, a description or a picture, or is one of this
+  // instance's own things.
+  LINK_PREVIEW_STATE_CARD = 3;
 }
 
 // Attachment as embedded in messages, notes and stories.

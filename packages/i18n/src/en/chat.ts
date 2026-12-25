@@ -495,7 +495,6 @@ export default {
       files: "No files yet",
     },
   },
-  link: { playHere: "Tap to play", play: "Play {{title}}" },
   location: {
     why: "To put the pin where you are now.",
     shareTitle: "Share a location",
@@ -783,6 +782,11 @@ export default {
       'When on, ask in your DM with Tokuly Bot things like "where is Ren now?" or "any cafés nearby?" and it looks at what your map shows of your friends now (only those who allow AI use, with their names), the places you made or saved, what the search finds, and how far away they are. It never sends coordinates, and never uses this in groups.',
     leftOut:
       "It answered without the messages of people who didn't allow AI use (only you see this)",
+    writing: "Writing",
+    stop: "Stop",
+    // Beside the bubble, in the room its time has: seven letters at most.
+    stopped: "Stopped",
+    interrupted: "Cut off",
     invite: "Invite Tokuly Bot",
     invited: "Tokuly Bot joined the group! Mention @tokuly_bot to talk to it",
     offTitle: "Tokuly Bot is off",

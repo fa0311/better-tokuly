@@ -5,6 +5,7 @@ mod common;
 mod concurrency;
 mod discovery;
 mod feeds;
+mod owner_locks;
 mod pipeline;
 mod ranking;
 mod restores;

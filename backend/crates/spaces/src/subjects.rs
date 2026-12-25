@@ -9,7 +9,7 @@ use tokuly_core::{
     export::DataExporter,
     prelude::*,
     realtime::TopicGuard,
-    subject::{SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Seen, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_identity::{ProfileExtension, settings};
 use tokuly_proto::{
@@ -130,6 +130,26 @@ impl SubjectResolver for SpaceSubjects {
             interactions_enabled: false,
             own_replies: false,
         }))
+    }
+
+    /// Rooms the viewer may see and hangouts they are in or asked into.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let mut seen = self.0.seen_rooms(viewer, ids).await?;
+        let others: Vec<Uuid> = ids.iter().filter(|id| !seen.contains_key(id)).copied().collect();
+        if let Some(viewer) = viewer.filter(|_| !others.is_empty()) {
+            let hangouts: Vec<(Uuid, Uuid)> = sqlx::query_as(
+                "SELECT h.id, h.owner_id FROM hangouts h
+                 JOIN hangout_members m ON m.hangout_id = h.id AND m.user_id = $2 AND m.state = ANY($3)
+                 WHERE h.id = ANY($1) AND h.deleted_at IS NULL",
+            )
+            .bind(&others)
+            .bind(viewer)
+            .bind([member::MEMBER, member::INVITED].as_slice())
+            .fetch_all(&self.0.core.db)
+            .await?;
+            seen.extend(hangouts);
+        }
+        Ok(seen)
     }
 
     /// A room is announced, open or over for whoever may see it. A hangout has

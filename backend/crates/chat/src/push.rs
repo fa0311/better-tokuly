@@ -56,6 +56,27 @@ impl Chat {
         }
     }
 
+    /// The members who may see the message at `seq`, each with the `seq` their history begins after.
+    async fn members_seeing(&self, conversation_id: Uuid, seq: i64) -> AppResult<Vec<(Uuid, i64)>> {
+        Ok(sqlx::query_as(
+            "SELECT user_id, history_from_seq FROM chat_members
+             WHERE conversation_id = $1 AND request_state <> $2 AND history_from_seq < $3",
+        )
+        .bind(conversation_id)
+        .bind(request::DECLINED)
+        .bind(seq)
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
+    /// Sends the text so far of an answer being written to the members who may see it.
+    pub(crate) async fn push_answer_grew(&self, conversation_id: Uuid, seq: i64, grew: pb::AnswerGrew) {
+        match self.members_seeing(conversation_id, seq).await {
+            Ok(members) => self.push_to(members.into_iter().map(|(user_id, _)| user_id), grew).await,
+            Err(e) => tracing::warn!(%conversation_id, error = %e, "chat push skipped: members could not be loaded"),
+        }
+    }
+
     /// Sends a message (new or changed) to the members who may see it.
     ///
     /// The payload is the same for everyone with three exceptions: the quote
@@ -65,15 +86,7 @@ impl Chat {
     /// out, and whoever posted as the group alone is told that it is theirs.
     /// Those get their own variant.
     pub(crate) async fn fan_out_message(&self, row: &MessageRow, wrap: impl Fn(pb::Message) -> Push) -> AppResult<()> {
-        let members: Vec<(Uuid, i64)> = sqlx::query_as(
-            "SELECT user_id, history_from_seq FROM chat_members
-             WHERE conversation_id = $1 AND request_state <> $2 AND history_from_seq < $3",
-        )
-        .bind(row.conversation_id)
-        .bind(request::DECLINED)
-        .bind(row.seq)
-        .fetch_all(&self.core.db)
-        .await?;
+        let members = self.members_seeing(row.conversation_id, row.seq).await?;
         let answered_seq: Option<i64> = match row.reply_to_id.filter(|_| !row.is_deleted()) {
             Some(answered) => {
                 sqlx::query_scalar("SELECT seq FROM chat_live_messages WHERE id = $1")

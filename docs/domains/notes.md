@@ -55,6 +55,9 @@ Listed notes:
   same condition as the notes themselves (`visibility::sees_note`), and counts only the direct notes that name them.
   A lock not heard of yet takes the listed ones out at once, as from the lists.
   Transactions lock notes first, then these counts, then hashtags.
+- The number of a hashtag, on its page, in completion and in search, is of the listed notes that are there for the
+  reader: without those of who is in a block with them or was locked or suspended a moment ago, and without those for
+  adults only where they may not see them.
 - Other servers get listed notes only (`tokuly_notes::listed`, through a server bridge to the federation domain,
   as an anonymous viewer sees them); federation follows the events below to withdraw what stops being listed
   ([federation-security.md](federation-security.md)).
@@ -223,7 +226,8 @@ Paths: `/notes/<note_id>`, `/notes/tags/<tag>`, `/stories/<story_id>`, `/notes/l
 
 The event consumer and:
 
-- job `notes.link_preview` — fetches the preview of a note's first link and pushes `link_preview_resolved`;
+- job `notes.link_preview` — fetches the preview of a note's first link and pushes `link_preview_resolved` at every
+  look that changes it;
 - job `notes.post_notify` — `notes.post` notifications, 100 followers per transaction; who was told is in
   `note_recipients`, written with the notification, so nobody is told twice;
 - job `notes.antenna_match` — queued once per new note, idempotent; cost does not grow with the number of antennas

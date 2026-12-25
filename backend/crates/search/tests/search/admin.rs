@@ -209,6 +209,7 @@ async fn deleting_reaches_the_engine_even_when_the_registry_never_held_the_docum
     let word = unique("stray");
     // A document that is in the index although the registry knows nothing of it.
     let stray = doc("clip", None, &word);
+    ctx.library.add(&stray);
     let kind = KINDS.iter().find(|k| k.name == "clip").unwrap();
     let engine = &ctx.app.core.search;
     let body = tokuly_search::document::IndexDoc::from_search_doc(stray.clone()).to_index_json(kind);

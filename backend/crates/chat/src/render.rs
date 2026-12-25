@@ -310,8 +310,10 @@ impl Chat {
             message.view_once = view_once.remove(&row.id).into();
             message.location =
                 row.location.clone().and_then(|value| serde_json::from_value::<pb::LocationShare>(value).ok()).into();
+            let stored = row.link_preview.clone().and_then(|value| serde_json::from_value::<LinkPreview>(value).ok());
             message.link_preview =
-                row.link_preview.clone().and_then(|value| serde_json::from_value::<LinkPreview>(value).ok()).into();
+                tokuly_media::link_preview::shown(core, row.link_url.as_deref(), stored, row.link_checked_at.is_some())
+                    .into();
             message.reply_to =
                 row.reply_to_id.map(|id| reply_reference(core, id, replied.get(&id), view, &shown, &stamps)).into();
             message.forwarded = row.forwarded;
@@ -355,6 +357,8 @@ impl Chat {
                 .unwrap_or(0);
             message.edited_at = opt_ts(row.edited_at);
             message.ai_messages_left_out = left_out.contains(&row.id);
+            message.answer_state = i32::from(row.answer_state.unwrap_or_default()).into();
+            message.answer_revision = row.answer_revision;
             messages.push(message);
         }
         // Videos as they are now, files through short-lived URLs, and what

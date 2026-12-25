@@ -39,7 +39,7 @@ use tokuly_stamp::SendContext;
 
 use crate::{
     Chat, access,
-    model::{ConversationRow, MSG, MentionRef, MessageRow, SystemPayload, msg, muted_now, request},
+    model::{ConversationRow, MSG, MentionRef, MessageRow, SystemPayload, answer, msg, muted_now, request},
     moderated, notices, posting, render, view_once,
 };
 
@@ -152,6 +152,8 @@ pub(crate) struct Draft {
     pub is_request: bool,
     /// ENCRYPTED messages of a secret talk.
     pub mls: Option<MlsContent>,
+    /// An answer of Tokuly Bot whose text is still coming ([`crate::assist::writing`]).
+    pub being_written: bool,
 }
 
 /// What the server knows of an encrypted message.
@@ -190,6 +192,7 @@ impl Draft {
             notify: Notify::Silent,
             is_request: false,
             mls: None,
+            being_written: false,
         }
     }
 
@@ -216,8 +219,8 @@ pub(crate) struct Posted {
 }
 
 #[derive(sqlx::FromRow)]
-struct Recipient {
-    user_id: Uuid,
+pub(crate) struct Recipient {
+    pub user_id: Uuid,
     request_state: i16,
     muted: bool,
     muted_until: Option<Time>,
@@ -236,17 +239,28 @@ impl Chat {
     /// sender, who has the conversation open and (for groups) who is in a
     /// block with the sender.
     pub(crate) async fn with_notifications(&self, conv: &ConversationRow, mut draft: Draft) -> AppResult<Draft> {
-        let Some(sender_id) = draft.sender_id else { return Ok(draft) };
+        if let Some(sender_id) = draft.sender_id {
+            draft.notify = Notify::Standard(Box::new(self.notify_context(conv, sender_id, draft.as_group).await?));
+        }
+        Ok(draft)
+    }
+
+    /// What [`request_message_notifications`] goes by, gathered before the transaction.
+    pub(crate) async fn notify_context(
+        &self,
+        conv: &ConversationRow,
+        sender_id: Uuid,
+        as_group: bool,
+    ) -> AppResult<NotifyContext> {
         let core = &self.core;
-        let sender = if draft.as_group { None } else { Some(self.shown_person(conv.id, sender_id).await?) };
+        let sender = if as_group { None } else { Some(self.shown_person(conv.id, sender_id).await?) };
         let present = self.present_users(conv.id).await.unwrap_or_default().into_iter().collect();
         let hidden = if conv.is_group() && !conv.is_anonymous() {
             graph::blocked_ids_either(core, sender_id).await?.into_iter().collect()
         } else {
             HashSet::new()
         };
-        draft.notify = Notify::Standard(Box::new(NotifyContext { sender, present, hidden }));
-        Ok(draft)
+        Ok(NotifyContext { sender, present, hidden })
     }
 
     /// Stores a message in `conv`, which the caller locked in `tx` (see
@@ -318,9 +332,9 @@ impl Chat {
             "INSERT INTO chat_messages AS x
                  (id, conversation_id, seq, sender_id, kind, client_id, text, mentions, mention_all, stamp_id, attachments,
                   location, link_url, link_preview, link_checked_at, reply_to_id, forwarded, forwarded_sender_id, system, call_id, pov_request_id,
-                  mls_epoch, mls_device_id, mls_ciphertext, mls_control, expires_at, as_group)
+                  mls_epoch, mls_device_id, mls_ciphertext, mls_control, expires_at, as_group, answer_state)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CASE WHEN $14::jsonb IS NULL THEN NULL ELSE now() END,
-                     $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, now() + make_interval(secs => $25), $26)
+                     $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, now() + make_interval(secs => $25), $26, $27)
              RETURNING {MSG}"
         )))
         .bind(message_id)
@@ -349,6 +363,7 @@ impl Chat {
         .bind(draft.mls.as_ref().is_some_and(|mls| mls.control))
         .bind(self.life_of(conv, &draft))
         .bind(draft.as_group)
+        .bind(draft.being_written.then_some(answer::WRITING))
         .fetch_one(&mut **tx)
         .await?;
 
@@ -569,7 +584,7 @@ impl Chat {
 
 /// Decides, member by member, who is told about a new message, and requests
 /// those notifications in the message's transaction.
-async fn request_message_notifications(
+pub(crate) async fn request_message_notifications(
     core: &Core,
     tx: &mut Transaction<'_, Postgres>,
     context: &NotifyContext,

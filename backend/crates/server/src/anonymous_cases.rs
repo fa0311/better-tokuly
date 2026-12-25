@@ -12,10 +12,6 @@ use crate::{app::Domains, testing::every_domain};
 
 const MODERATION: &str = "admin.v1.ModerationService";
 
-/// Held by a test that stores cases as they were before a migration and applies it: it carries over the cases of every
-/// test in the database.
-static CARRYING_OVER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 async fn ask(app: &TestApp, user: &TestUser, procedure: &str, request: Value) -> Result<Value, String> {
     app.call::<_, Value>(&format!("tokuly.{procedure}"), Some(user), &request).await.map_err(|error| error.reason)
 }
@@ -40,6 +36,10 @@ struct Scene {
     /// A member, somebody who left, somebody who asked to come in.
     inside: [TestUser; 3],
 }
+
+/// The migration changes the cases of every scene in the database: whoever puts
+/// one back to how it was before, and runs it, does so alone.
+static CARRYING_OVER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn scene() -> Scene {
     let (app, domains) = every_domain().await;
@@ -287,7 +287,7 @@ async fn a_stamp_made_by_who_sent_it_there_names_nobody_to_them_either() {
     let case = scene.case_about(&stamp).await;
     scene.assert_shown_outside_only(&case).await;
 
-    let carrying_over = CARRYING_OVER.lock().await;
+    let _alone = CARRYING_OVER.lock().await;
     // As a case about it was stored before.
     let as_before = format!(
         "UPDATE moderation_cases SET owner_hidden = false WHERE id = '{case}';
@@ -298,7 +298,6 @@ async fn a_stamp_made_by_who_sent_it_there_names_nobody_to_them_either() {
     for _ in 0..2 {
         sqlx::raw_sql(carry_over).execute(&scene.app.core.db).await.unwrap();
     }
-    drop(carrying_over);
     scene.assert_shown_outside_only(&case).await;
 
     let unsend = json!({ "messageId": sent["message"]["id"] });
@@ -354,6 +353,7 @@ async fn an_erased_account_leaves_the_records_of_cases() {
 /// deciding can be refused).
 #[tokio::test]
 async fn cases_from_before_are_carried_over() {
+    let _alone = CARRYING_OVER.lock().await;
     let scene = scene().await;
     scene.report().await;
     let case = scene.case().await;
@@ -372,7 +372,6 @@ async fn cases_from_before_are_carried_over() {
         include_str!("../../../migrations/0635_chat_anonymous_uploads_unnamed.sql"),
         include_str!("../../../migrations/1612_admin_anonymous_group_cases.sql"),
     );
-    let _carrying_over = CARRYING_OVER.lock().await;
     // With the message there; then without it, found by the path of its case.
     for gone in [
         String::new(),
@@ -386,7 +385,7 @@ async fn cases_from_before_are_carried_over() {
         }
         let opened = json!({ "caseId": case });
         let opened = done(&scene.app, &scene.inside[0], &format!("{MODERATION}/GetCase"), opened).await;
-        assert!(scene.names_author(&opened), "a case of before names the author: {opened}");
+        assert!(scene.names_author(&opened), "a case of before names the author");
         sqlx::raw_sql(carry_over).execute(&scene.app.core.db).await.unwrap();
         scene.assert_shown_outside_only(&case).await;
         let named: i64 = sqlx::query_scalar(

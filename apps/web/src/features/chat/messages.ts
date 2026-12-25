@@ -13,7 +13,7 @@ import {
 import { journal } from "@tokuly/core/query";
 import type { Payload } from "@tokuly/secret-talk/payload";
 import { loadNow } from "#/lib/load-module";
-import { chatKeys, conversationClient, messageClient } from "./api";
+import { assistClient, chatKeys, conversationClient, messageClient } from "./api";
 import { readConversation } from "./conversations";
 import { useLive } from "./live";
 
@@ -145,6 +145,11 @@ export function useMessageActions() {
       );
       void queryClient.invalidateQueries({ queryKey: chatKeys.pinned(message.conversationId) });
     },
+    /** Ends an answer of Tokuly Bot the viewer asked for; what was written stays. */
+    stopAnswer: (message: chat.Message) =>
+      storeAnswer(queryClient, message.conversationId, () =>
+        assistClient().stopBotAnswer({ messageId: message.id }),
+      ),
     react: (message: chat.Message, emoji: string) =>
       message.encrypted
         ? changeSecret(queryClient, message, {

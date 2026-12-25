@@ -978,7 +978,7 @@ export default {
         adjustments_viewed: "残高の調整の履歴を表示",
       },
       badge: { actions_viewed: "バッジの付与と取り消しの履歴を表示" },
-      ask: { sender_revealed: "匿名の送り主を表示", viewed: "友だち向けの回答やお題を表示" },
+      ask: { sender_revealed: "匿名の送り主を表示", viewed: "ともだち向けの回答やお題を表示" },
       community: {
         viewed: "参加していないコミュニティを表示",
         hidden_viewed: "非表示や削除済みの投稿、編集前の内容を表示",

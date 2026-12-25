@@ -8,6 +8,7 @@
 //! | job `video.publish` | `publish_interval_seconds` | publishes scheduled videos that are due |
 //! | job `video.catch_up` | 5 min | catches up videos and replacements whose processing result was missed, and deletes files replaced more than [`replace::RETIRED_GRACE`] ago |
 //! | job `video.trending` | `trending_interval_seconds` | recomputes trending scores |
+//! | job `video.owner_locks` | hourly | applies locks and unlocks that videos and playlists missed ([`locks::sync_owners`]) |
 //! | job `video.moved_subtitles` | — | deletes the subtitle files a narrowed video left at their old addresses |
 //! | job `video.parties` | 10 s | drops silent members, ends over-long parties, purges old ones |
 use std::time::Duration;
@@ -21,7 +22,7 @@ use tokuly_core::{
 };
 use tokuly_media::events::{AssetEvent, AssetRef};
 use tokuly_proto::common::SubjectType;
-use tokuly_social::graph;
+use tokuly_social::{graph, lock_copies::Hold};
 
 use crate::{
     Video, access,
@@ -31,7 +32,7 @@ use crate::{
         ContentRemoved, FOLLOW_SETTINGS_CHANGED, FollowSettingsChanged, OWNER_SUSPENDED, OwnerSuspended, USER_BANNED,
         USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_PUBLISHED, VideoEvent,
     },
-    feeds, party, playlists, replace, search, subtitles,
+    feeds, locks, party, playlists, replace, search, subtitles,
     videos::{self, VideoRow, video_columns},
 };
 
@@ -62,6 +63,14 @@ struct Trending;
 impl Kind for Trending {
     type Payload = Tick;
     const KIND: JobKind = JobKind::worker("video.trending");
+}
+
+/// Finds the accounts whose lock did not reach all of their videos and playlists ([`locks::sync_owners`]), every hour.
+struct OwnerLocks;
+
+impl Kind for OwnerLocks {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("video.owner_locks");
 }
 
 /// Looks after watch parties ([`party::sweep`]), every ten seconds.
@@ -115,6 +124,19 @@ impl Video {
         self.core.jobs.every(Trending, Schedule::about(self.cfg.trending_interval_seconds.max(10), 49), move || {
             let video = video.clone();
             async move { feeds::refresh_trending(&video.core, video.cfg.trending_half_life_hours).await.map(drop) }
+        });
+
+        let video = self.clone();
+        // Run again: they are in line.
+        self.core.jobs.every(OwnerLocks, Schedule::HourlyAt(46), move || {
+            let video = video.clone();
+            async move {
+                match locks::sync_owners(&video.core).await? {
+                    0 => {}
+                    accounts => tracing::info!(accounts, "videos brought in line with their owners' lock"),
+                }
+                Ok(())
+            }
         });
 
         let video = self.clone();
@@ -323,29 +345,38 @@ impl Video {
         }
 
         let mut tx = core.db.begin().await?;
-        let playlist_ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM playlists WHERE owner_id = $1")
+        // Counters on other people's videos and channels lose this user's share, then the
+        // user's playlists go: the order of every path (`crate::locks`).
+        sqlx::query(
+            "WITH rated AS (
+                 SELECT v.id, r.rating FROM videos v JOIN video_reactions r ON r.video_id = v.id
+                 WHERE r.user_id = $1 ORDER BY v.id FOR UPDATE OF v
+             )
+             UPDATE videos v SET like_count = GREATEST(v.like_count - (r.rating = 2)::int, 0),
+                                 dislike_count = GREATEST(v.dislike_count - (r.rating = 3)::int, 0)
+             FROM rated r WHERE r.id = v.id",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "WITH subscribed AS (
+                 SELECT c.id FROM channels c JOIN channel_subscriptions s ON s.channel_id = c.id
+                 WHERE s.user_id = $1 ORDER BY c.id FOR UPDATE OF c
+             )
+             UPDATE channels c SET subscriber_count = GREATEST(c.subscriber_count - 1, 0)
+             FROM subscribed s WHERE s.id = c.id",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+        let playlist_ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM playlists WHERE owner_id = $1 ORDER BY id")
             .bind(user_id)
             .fetch_all(&mut *tx)
             .await?;
         for playlist_id in playlist_ids {
             playlists::delete_in(&mut tx, playlist_id, user_id, None).await?;
         }
-        // Counters on other people's channels and videos lose this user's share.
-        sqlx::query(
-            "UPDATE channels c SET subscriber_count = GREATEST(c.subscriber_count - 1, 0)
-             FROM channel_subscriptions s WHERE s.channel_id = c.id AND s.user_id = $1",
-        )
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query(
-            "UPDATE videos v SET like_count = GREATEST(v.like_count - (r.rating = 2)::int, 0),
-                                 dislike_count = GREATEST(v.dislike_count - (r.rating = 3)::int, 0)
-             FROM video_reactions r WHERE r.video_id = v.id AND r.user_id = $1",
-        )
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
         for table in [
             "channel_subscriptions",
             "video_reactions",
@@ -369,17 +400,29 @@ impl Video {
     /// on them disappear from (or return to) everyone else's view and search.
     async fn on_user_suspended(&self, user_id: Uuid, suspended: bool) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
-        sqlx::query("UPDATE channels SET suspended = $2 WHERE owner_id = $1")
-            .bind(user_id)
-            .bind(suspended)
-            .execute(&mut *tx)
-            .await?;
+        // Alone, and in the order of every path (`crate::locks`).
+        locks::hold_owner(&mut tx, user_id, Hold::Pass).await?;
+        for rows in ["videos", "channels"] {
+            let sql = format!("SELECT 1 FROM {rows} WHERE owner_id = $1 ORDER BY id FOR NO KEY UPDATE");
+            sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user_id).execute(&mut *tx).await?;
+        }
         let videos = sqlx::query("UPDATE videos SET suspended = $2 WHERE owner_id = $1")
             .bind(user_id)
             .bind(suspended)
             .execute(&mut *tx)
             .await?
             .rows_affected();
+        sqlx::query("UPDATE channels SET suspended = $2 WHERE owner_id = $1")
+            .bind(user_id)
+            .bind(suspended)
+            .execute(&mut *tx)
+            .await?;
+        let listed: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM playlists WHERE owner_id = $1 AND kind = 1 AND visibility = 1 ORDER BY id FOR UPDATE",
+        )
+        .bind(user_id)
+        .fetch_all(&mut *tx)
+        .await?;
         // Said from here, not left to `identity.user.banned`: a reader of that
         // event may come before this transaction and find the videos open.
         if suspended && videos > 0 {
@@ -406,11 +449,6 @@ impl Video {
                 search::sync_video(&mut tx, true, video, channel).await?;
             }
         }
-        let listed: Vec<Uuid> =
-            sqlx::query_scalar("SELECT id FROM playlists WHERE owner_id = $1 AND kind = 1 AND visibility = 1")
-                .bind(user_id)
-                .fetch_all(&mut *tx)
-                .await?;
         for playlist_id in listed {
             playlists::sync_search_in(&mut tx, true, playlist_id).await?;
         }
@@ -423,7 +461,8 @@ impl Video {
         let mut tx = self.core.db.begin().await?;
         let subscriptions: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
             "SELECT s.user_id, s.channel_id, c.owner_id FROM channel_subscriptions s JOIN channels c ON c.id = s.channel_id
-             WHERE (s.user_id = $1 AND c.owner_id = $2) OR (s.user_id = $2 AND c.owner_id = $1)",
+             WHERE (s.user_id = $1 AND c.owner_id = $2) OR (s.user_id = $2 AND c.owner_id = $1)
+             ORDER BY s.channel_id",
         )
         .bind(user_id)
         .bind(blocked_id)
@@ -462,31 +501,38 @@ impl Video {
     /// from it and watch parties that ended with it do not come back.
     async fn on_content_restored(&self, restored: Restored) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
+        let owners = takedown::values(&mut tx, restored.action_id, "videos", "owner_id").await?;
+        let Some(owner_id) = owners.first() else { return Ok(()) };
+        let locked = locks::hold_owner(&mut tx, *owner_id, Hold::Row).await?;
+        // The channel and the playlists it comes back to count it again, in no order of their own.
+        for (table, column, rows) in
+            [("videos", "channel_id", "channels"), ("playlist_items", "playlist_id", "playlists")]
+        {
+            let ids = takedown::values(&mut tx, restored.action_id, table, column).await?;
+            let sql = format!("SELECT 1 FROM {rows} WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE");
+            sqlx::query(sqlx::AssertSqlSafe(sql)).bind(ids).execute(&mut *tx).await?;
+        }
         if takedown::put_back(&mut tx, restored.action_id, "video", &[]).await? == 0 {
             return Ok(());
         }
-        // The owner may have been suspended, or let back in, meanwhile, and
-        // whoever rated it may have erased their account.
+        // The owner may have been suspended or locked, or the end of either,
+        // meanwhile, and whoever rated it may have erased their account.
         sqlx::query(
-            "UPDATE videos v SET suspended = c.suspended,
+            "UPDATE videos v SET suspended = c.suspended, owner_locked = $2,
                  like_count = (SELECT count(*) FROM video_reactions WHERE video_id = v.id AND rating = 2),
                  dislike_count = (SELECT count(*) FROM video_reactions WHERE video_id = v.id AND rating = 3)
              FROM channels c WHERE v.id = $1 AND c.id = v.channel_id",
         )
         .bind(restored.subject_id)
+        .bind(locked)
         .execute(&mut *tx)
         .await?;
-        let mut owner = None;
-        if let Some(video) = videos::find_in(&mut tx, restored.subject_id).await? {
-            if let Some(channel) = channels::find_in(&mut tx, video.channel_id).await? {
-                search::sync_video(&mut tx, true, &video, &channel).await?;
-            }
-            owner = Some(video.owner_id);
+        if let Some(video) = videos::find_in(&mut tx, restored.subject_id).await?
+            && let Some(channel) = channels::find_in(&mut tx, video.channel_id).await?
+        {
+            search::sync_video(&mut tx, true, &video, &channel).await?;
         }
         tx.commit().await?;
-        if let Some(owner) = owner {
-            self.sync_owner_lock(owner).await?;
-        }
         Ok(())
     }
 

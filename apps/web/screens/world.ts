@@ -10,6 +10,7 @@ import {
   join,
 } from "../e2e/communities";
 import { activity, startFediverse } from "../e2e/fediverse";
+import { linkedSite } from "../e2e/links";
 import { promptReached } from "../e2e/moment-prompt";
 import { postMoment, postVlog } from "../e2e/moments";
 import { discPicture, type Rgb, uploadPicture } from "../e2e/pictures";
@@ -261,8 +262,36 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
     return share.token ?? share.url?.split("/").pop() ?? "";
   });
 
+  /** Texts with a link, one in each state of its card: not looked at yet, nothing found, found; and a player. */
+  const linked = async (
+    table: "chat_messages" | "notes",
+    send: (text: string) => Promise<string>,
+  ) => {
+    const nothing = linkedSite("www.nothing-here");
+    await send(`ここ見て ${nothing.url}`);
+    await send("おすすめの動画 https://youtu.be/jNQXAC9IVRw");
+    const found = linkedSite("news");
+    const id = await send(`これ気になる ${found.url}`);
+    await found.notAsked(table, id);
+    const { profile } = await rpc<{ profile: { user: { avatar: { url: string } } } }>(
+      request,
+      "tokuly.identity.v1.ProfileService/GetProfile",
+      { userId: aoi.userId },
+      me,
+    );
+    found.answers({
+      title: "駅前に新しいカフェがオープン",
+      description: "ラテアートの体験もできるお店を取材しました。",
+      // One of this server's own: the only picture that is there without the internet.
+      imageUrl: profile.user.avatar.url,
+    });
+    found.look(table, id);
+    const waiting = linkedSite("slow");
+    await waiting.notAsked(table, await send(`あとで読む ${waiting.url}`));
+  };
+
   // ── Chat ───────────────────────────────────────────────────────────────
-  const noChat = { direct: "", group: "", groupInvite: { id: "", code: "" } };
+  const noChat = { direct: "", group: "", links: "", groupInvite: { id: "", code: "" } };
   const chat = await step("chat", noChat, async () => {
     const send = (conversationId: string, from: Account, text: string) =>
       rpc(
@@ -323,7 +352,25 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       { conversationId: group.id },
       me,
     );
-    return { direct, group: group.id, groupInvite };
+    const { conversation: links } = await rpc<{ conversation: { id: string } }>(
+      request,
+      "tokuly.chat.v1.ConversationService/CreateGroup",
+      { name: "リンク置き場", memberIds: [aoi.userId, ren.userId] },
+      me,
+    );
+    await linked(
+      "chat_messages",
+      async (text) =>
+        (
+          await rpc<{ message: { id: string } }>(
+            request,
+            "tokuly.chat.v1.MessageService/SendMessage",
+            { conversationId: links.id, clientId: crypto.randomUUID(), text },
+            aoi,
+          )
+        ).message.id,
+    );
+    return { direct, group: group.id, links: links.id, groupInvite };
   });
   const circle = await step("circle", "", async () => {
     const { circle } = await rpc<{ circle: { id: string } }>(
@@ -344,9 +391,10 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   // ── Notes ──────────────────────────────────────────────────────────────
   const NOTES = "tokuly.notes.v1";
   const tag = `放課後${Date.now().toString(36).slice(-4)}`;
+  const linksTag = `リンク${Date.now().toString(36).slice(-4)}`;
   const notes = await step(
     "notes",
-    { withPictures: "", list: "", antenna: "", channel: "", clip: "", tag },
+    { withPictures: "", list: "", antenna: "", channel: "", clip: "", tag, linksTag },
     async () => {
       for (const who of [me, ...friends]) {
         const rules = await rpc<{ version: number }>(
@@ -463,6 +511,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
           { subject: { type: "SUBJECT_TYPE_NOTE", id: noteId } },
           me,
         );
+      await linked("notes", (text) => post(aoi, { text: `${text} #${linksTag}` }));
       return {
         withPictures,
         list: list.id,
@@ -470,6 +519,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         channel: channel.id,
         clip: clip.id,
         tag,
+        linksTag,
       };
     },
   );

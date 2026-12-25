@@ -28,7 +28,7 @@ use tokuly_core::{
     prelude::*,
     realtime::TopicGuard,
     staff_looks::SiteRole,
-    subject::{SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Seen, SubjectInfo, SubjectResolver, SubjectState, seen_one_by_one},
     text::excerpt,
 };
 use tokuly_proto::common::SubjectType;
@@ -319,6 +319,24 @@ impl SubjectResolver for Resolver {
         role: &SiteRole,
     ) -> AppResult<Option<SubjectInfo>> {
         self.resolve_as(&Caller::viewer(viewer).reading_with(role.clone()), id).await
+    }
+
+    /// A site moderator is anybody here: what they may look into for a report
+    /// they do not come across.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let community = &self.community;
+        let caller = Caller::viewer(viewer);
+        match self.kind {
+            SubjectType::SUBJECT_TYPE_COMMUNITY => {
+                let known = community.readable(&caller, ids).await?;
+                Ok(known.into_iter().map(|(id, access)| (id, access.community.owner_id)).collect())
+            }
+            SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => {
+                let threads = community.visible_threads(&caller, ids).await?;
+                Ok(threads.iter().map(|thread| (thread.id, owner_of(thread.author_id, thread.anonymous))).collect())
+            }
+            _ => seen_one_by_one(self, ids, viewer).await,
+        }
     }
 
     /// An event is announced, on or over; the rest is there or removed.

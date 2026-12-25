@@ -606,6 +606,24 @@ pub async fn end(core: &Core, party_id: Uuid, reason: PartyEndReason) -> AppResu
     Ok(ended)
 }
 
+/// Ends the open parties on `video_ids` with the change that takes the videos
+/// from some of their members, in its transaction; the caller holds the videos.
+/// Tell the audiences ([`push_ended`]) after the commit.
+pub(crate) async fn end_for_videos_in(tx: &mut Tx<'_>, video_ids: &[Uuid]) -> AppResult<Vec<Audience>> {
+    let party_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM watch_parties WHERE video_id = ANY($1) AND ended_at IS NULL ORDER BY id FOR UPDATE",
+    )
+    .bind(video_ids)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut audiences = Vec::with_capacity(party_ids.len());
+    for party_id in party_ids {
+        audiences.push(audience_in(tx, party_id).await?);
+        end_in(tx, party_id, PartyEndReason::PARTY_END_REASON_VIDEO_UNAVAILABLE).await?;
+    }
+    Ok(audiences)
+}
+
 /// Ends every open party on a video (it was unpublished or became private).
 pub async fn end_for_video(core: &Core, video_id: Uuid) -> AppResult<()> {
     let party_ids: Vec<Uuid> =

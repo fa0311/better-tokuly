@@ -444,8 +444,15 @@ sent anywhere.
   per try, every hop through the egress guard. A link without a preview is logged with its reason and
   its host (`no link preview`), never its path. That a page has none is
   remembered for half an hour, a card for a week. The preview is then the plain link: the address and its host
-  (`site_name`), nothing else, for clients to show as such. It is the same
+  (`site_name`), and the player of a YouTube or Spotify address, nothing else. It is the same
   whatever the reason, a refused address included.
+- A preview says how far it is (`LinkPreview.state`), so that a client draws the link's card from the first
+  frame, in the size it keeps: `PENDING` (nobody has looked yet), `NONE` (looked, and nothing to show; a
+  later look may still find something) or `CARD`. The state is worked out when a message or a note goes out
+  (`link_preview::shown`) and is not stored. The size comes from the address alone: a card, or the frame of a player.
+  Which address has a player is `embed::recognise` here and `siteCard` in
+  `@tokuly/core/link-cards`; the cases of `packages/core/src/link-cards/embeds.json` hold the two
+  to the same answers ([how it looks](../develop/ui.md#links-to-other-sites)).
 - What a page has may be not known yet (`Looked::later`). That is no answer
   about the page and is not remembered as one; `Looked::again` tells whoever
   keeps the preview when to look again, and the jobs `chat.link_preview` and
@@ -461,9 +468,8 @@ sent anywhere.
     place, which costs it no look; after 60 such waits each counts as a look.
 - One caller at a time asks for an address, whichever process it is in; the
   others wait and take what it found.
-- The first look is pushed to the clients; what a later one finds is only stored,
-  and seen when the chat or the note is opened next, because a card that grows
-  minutes later would move what is being read.
+- What each look finds is pushed to the clients, a later one's too: it fills the
+  card that is already there, and moves nothing.
 - What is read of a page, in this order: its Open Graph tags, its Twitter card
   tags, then `<title>`, `<meta name="description">` and `application-name`.
   Only when that leaves no title or no picture, the page's own

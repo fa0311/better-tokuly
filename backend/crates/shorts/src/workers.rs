@@ -10,6 +10,7 @@
 //! | job `shorts.flush` | `flush_interval_seconds` | buffered playback counters to PostgreSQL ([`Shorts::flush_all_signals`]) |
 //! | job `shorts.ranking` | `ranking_interval_seconds` | [`Shorts::run_ranking`] |
 //! | job `shorts.catch_up` | 5 min | [`Shorts::reconcile`]: missed processing results |
+//! | job `shorts.owner_locks` | 1 h | [`Shorts::sync_owner_locks`]: applies locks and unlocks that shorts missed |
 //! | job `shorts.housekeeping` | 1 h | [`Shorts::housekeeping`] |
 //!
 //! # Events arrive at least once, and in order only per key
@@ -40,7 +41,7 @@ use tokuly_core::{
 };
 use tokuly_media::events::AssetEvent;
 use tokuly_proto::common::SubjectType;
-use tokuly_social::graph;
+use tokuly_social::{graph, lock_copies::Hold};
 use tokuly_video::channels::{self, ChannelRow, NotifyLevel};
 
 use crate::{
@@ -56,7 +57,7 @@ use crate::{
     },
     hashtags, listing,
     listing::Context,
-    ranking,
+    locks, ranking,
     shorts::{self, Removal, ShortRow, short_columns},
     signals::{self, Engagement},
 };
@@ -114,6 +115,14 @@ impl Kind for Housekeeping {
     const KIND: JobKind = JobKind::worker("shorts.housekeeping");
 }
 
+/// Finds the accounts whose lock did not reach all of their shorts ([`Shorts::sync_owner_locks`]), every hour.
+struct OwnerLocks;
+
+impl Kind for OwnerLocks {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("shorts.owner_locks");
+}
+
 impl Shorts {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
@@ -166,6 +175,19 @@ impl Shorts {
                 match shorts.reconcile().await? {
                     0 => {}
                     count => tracing::info!(count, "caught up shorts with their processed media"),
+                }
+                Ok(())
+            }
+        });
+
+        let shorts = self.clone();
+        // Again after success: they are in line.
+        self.core.jobs.every(OwnerLocks, Schedule::HourlyAt(48), move || {
+            let shorts = shorts.clone();
+            async move {
+                match shorts.sync_owner_locks().await? {
+                    0 => {}
+                    accounts => tracing::info!(accounts, "shorts brought in line with their owners' lock"),
                 }
                 Ok(())
             }
@@ -508,6 +530,11 @@ impl Shorts {
         // Counted by `after_change_in`, like any short that becomes public.
         let uncounted = [("shorts", serde_json::json!({ "listed": false }))];
         let mut tx = self.core.db.begin().await?;
+        let owners = takedown::values(&mut tx, restored.action_id, "shorts", "owner_id").await?;
+        let locked = match owners.first() {
+            Some(owner_id) => locks::hold_owner(&mut tx, *owner_id, Hold::Row).await?,
+            None => false, // handled before: nothing comes back
+        };
         if takedown::put_back(&mut tx, restored.action_id, "shorts", &uncounted).await? > 0 {
             // Without the saves and remixes that ended meanwhile (a block, an erased account). The likes and
             // comments are the engagement domain's to count again (`counter_changed`).
@@ -515,10 +542,12 @@ impl Shorts {
                 "UPDATE shorts SET save_count = (SELECT count(*) FROM short_saves WHERE short_id = $1),
                         (remix_count, adults_only_remix_count) =
                             (SELECT count(*), count(*) FILTER (WHERE r.adults_only) FROM shorts r
-                             WHERE r.remix_of_id = $1 AND r.listed)
+                             WHERE r.remix_of_id = $1 AND r.listed),
+                        owner_locked = $2
                  WHERE id = $1",
             )
             .bind(restored.subject_id)
+            .bind(locked)
             .execute(&mut *tx)
             .await?;
             // Its hashtags are counted again with it.
