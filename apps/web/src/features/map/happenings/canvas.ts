@@ -516,10 +516,8 @@ export class HappeningsCanvas {
   private ropesBetween(hosts: Map<string, PinHost>): [PinHost, PinHost][] {
     const { viewerId, shown, sosIds } = this.scene;
     const hostOf = (id: string) => [...hosts.values()].find((host) => host.memberIds.includes(id));
-    return joinedPairs(shown, viewerId).flatMap((pair) => {
-      const [from, to] = pair.map((id) =>
-        id !== viewerId && sosIds.has(id) ? undefined : hostOf(id),
-      );
+    return joinedPairs(shown, viewerId, sosIds).flatMap((pair) => {
+      const [from, to] = pair.map(hostOf);
       return from && to && from !== to ? [[from, to] as [PinHost, PinHost]] : [];
     });
   }

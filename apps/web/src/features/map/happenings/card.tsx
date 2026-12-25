@@ -48,7 +48,8 @@ export function PostCard({ thing: handed, post }: { thing: Happening; post: Post
   useEffect(() => {
     if (gone) close();
   }, [gone, close]);
-  const title = thing.title || t(`happenings.kinds.${thing.kind}`);
+  // Its own words are in the line below.
+  const kind = t(`happenings.kinds.${thing.kind}`);
   const { offers, runs, dialogs } = usePostActions(
     {
       post,
@@ -61,7 +62,7 @@ export function PostCard({ thing: handed, post }: { thing: Happening; post: Post
   );
   return (
     <MapSheet
-      title={title}
+      title={kind}
       address={postOnMapPath(post)}
       onBack={stack.length > 1 ? back : undefined}
       onClose={close}
@@ -74,7 +75,7 @@ export function PostCard({ thing: handed, post }: { thing: Happening; post: Post
         </div>
       )}
       <div className="mt-2">
-        <ActionTiles offers={offers} about={title} runs={runs} />
+        <ActionTiles offers={offers} about={thing.title || kind} runs={runs} />
       </div>
       {dialogs}
     </MapSheet>

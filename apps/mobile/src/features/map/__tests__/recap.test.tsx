@@ -3,9 +3,10 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { common, create, feed } from "@tokuly/api";
 import { applyFeedEvent, listedHappenings } from "@tokuly/core/happenings";
 import type { ReactNode } from "react";
+import { Text } from "react-native";
 import { useSessionStore } from "#/features/session/store";
 import { testQueryClient } from "#/testing/query";
-import { RecapLayer, RecapPanel } from "../happenings";
+import { RecapFigures, RecapLayer, RecapPanel } from "../happenings";
 
 jest.mock("@maplibre/maplibre-react-native", () => {
   const { View } = require("react-native");
@@ -75,6 +76,9 @@ test("a trip's recap says how far it was, lists what was posted, and goes when i
   await render(
     <QueryClientProvider client={queryClient}>
       <RecapLayer thing={thing} />
+      <Text>
+        <RecapFigures thing={thing} />
+      </Text>
       <RecapPanel
         thing={thing}
         onGone={onGone}

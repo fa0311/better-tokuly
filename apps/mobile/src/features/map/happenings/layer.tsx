@@ -151,12 +151,13 @@ function useDrawn({ pins, crowds, own, view, size, covered, pinHeight }: Ground)
   const { layer, calm, popping, unseen } = useHappenings();
   const { data: sos } = useActiveSos();
   if (size.width === 0) return { things: [], lines: [] };
+  const sosIds = sosUserIds(sos);
   const project = projector(view, size.width, size.height);
   const hosts = hostsOf({ pins, crowds, own, viewerId, pinHeight, project });
   const drawn = layOut({
     shown: layer.shown,
     hosts,
-    sosIds: sosUserIds(sos),
+    sosIds,
     project,
     zoom: view.zoom,
     width: size.width,
@@ -168,7 +169,7 @@ function useDrawn({ pins, crowds, own, view, size, covered, pinHeight }: Ground)
   });
   return {
     things: placed(drawn, hosts, project),
-    lines: gatheredLines(layer.shown, hosts, viewerId),
+    lines: gatheredLines(layer.shown, hosts, viewerId, sosIds),
   };
 }
 

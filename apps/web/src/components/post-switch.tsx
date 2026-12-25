@@ -1,12 +1,14 @@
 import { Switch } from "@base-ui/react/switch";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "#/lib/cn";
+import { SteadyText } from "./ui/steady-text";
 
 /** A line above the button that posts, with a switch: the same in every composer. */
 export function PostSwitch({
   icon: Icon,
   label,
   hint,
+  otherHints = [],
   checked,
   onChange,
   disabled = false,
@@ -17,6 +19,8 @@ export function PostSwitch({
   icon: LucideIcon;
   label: string;
   hint: string;
+  /** What the hint may become while the composer is open: nothing around it moves then. */
+  otherHints?: readonly string[];
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
@@ -39,9 +43,12 @@ export function PostSwitch({
       <Icon className={cn("size-5 shrink-0", dark ? "text-white" : "text-coral")} />
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block text-sm font-black">{label}</span>
-        <span className={cn("block text-xs", dark ? "text-white/80" : "text-ink-soft")}>
+        <SteadyText
+          others={otherHints}
+          className={cn("text-xs", dark ? "text-white/80" : "text-ink-soft")}
+        >
           {hint}
-        </span>
+        </SteadyText>
       </span>
       <Switch.Root
         checked={checked}

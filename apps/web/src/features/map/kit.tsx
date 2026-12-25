@@ -1,4 +1,10 @@
-import type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "@tokuly/core/map";
+import {
+  circleRing,
+  type GeoFeature,
+  type GeoFeatures,
+  type GeoGeometry,
+  type GeoRing,
+} from "@tokuly/core/map";
 import type { LayerSpecification, LngLatBoundsLike, MapMouseEvent } from "maplibre-gl";
 import { Marker } from "maplibre-gl";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -187,22 +193,15 @@ export function FitTo({
   return null;
 }
 
-/** A circle of `radiusMeters` around a point as a polygon ring (the map has no metric circles). */
-export function circlePolygon(
+/** A circle of `radiusMeters` around a point as a polygon (the map has no metric circles). */
+export const circlePolygon = (
   center: LatLng,
   radiusMeters: number,
-  steps = 64,
-): GeoFeature<{ type: "Polygon"; coordinates: GeoRing[] }> {
-  const latRadius = radiusMeters / 111_320;
-  const lngRadius =
-    radiusMeters / (111_320 * Math.max(0.01, Math.cos((center.lat * Math.PI) / 180)));
-  const ring: [number, number][] = [];
-  for (let step = 0; step <= steps; step++) {
-    const angle = (step / steps) * Math.PI * 2;
-    ring.push([center.lng + Math.cos(angle) * lngRadius, center.lat + Math.sin(angle) * latRadius]);
-  }
-  return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring] } };
-}
+): GeoFeature<{ type: "Polygon"; coordinates: GeoRing[] }> => ({
+  type: "Feature",
+  properties: {},
+  geometry: { type: "Polygon", coordinates: [circleRing(center, radiusMeters)] },
+});
 
 /** The zoom at which a circle of `radiusMeters` comfortably fills a small map. */
 export { zoomForRadius } from "@tokuly/core/places";

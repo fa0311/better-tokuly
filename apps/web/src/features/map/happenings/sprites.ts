@@ -152,7 +152,7 @@ export class Sprites {
             context.fill();
           }
           context.font = `27px ${look.font}`;
-          context.fillText(top.emoji, size / 2, size / 2 + 2);
+          context.fillText(badgeLook(top).glyph, size / 2, size / 2 + 2);
         }
         if (picture && !live && top.kind !== "story") {
           // What it is: a picture alone could be anything.

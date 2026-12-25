@@ -99,6 +99,7 @@ export {
 } from "./news";
 export { type PlaceWords, placeText, placeWords } from "./place-text";
 export {
+  ON_THE_MAP_HINTS,
   type OnTheMapChoice,
   onTheMapChoice,
   postedPlaceQuery,

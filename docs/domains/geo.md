@@ -292,7 +292,9 @@ visit. Their own things, plans, songs, and what they opened are not marked. The 
 a list was opened with stays marked while it is read.
 
 **A badge tells what it is by shape and colour together** (`badgeLook`, for both clients): round for what goes on by
-itself and for news, a card for what somebody made, which its picture fills. **A place where much is happening glows**
+itself and for news, a card for what somebody made, which its picture fills, with the kind's emoji on it. No two kinds
+share both shape and emoji, so they are told apart without colour; a bubble without a picture shows the same emoji.
+**A line joins those who are in one room or call** (`joinedPairs`), never a friend with a running SOS. **A place where much is happening glows**
 (`hotSpots`): three things or more by two people or more within 150 m or at one named place, out of what this layer
 shows its viewer and nothing else, so the glow tells nothing the things themselves do not. A flag is ahead and does not
 count; the calm map has no glow. The map engine draws it on the ground, below every pin,
@@ -324,8 +326,9 @@ shares does so; it never prompts.
 **A trip's recap opens as its way** (`RecapSheet` and `RecapLayer` on the web, `RecapPanel` and `RecapLayer` in the
 app): the map goes to it and draws the route the activity carries (`Happening.way`; the server has already cut it where
 it must not be shown), with a stop at each end and at each thing in `along`; the panel says who, when and how far, and
-lists those things. `along` is read by its author's activity, so what the server takes back leaves the way too. A thing
-of the list opens its card over the recap, and back leads to it again.
+lists those things, and leaves the whole way in view beside or above it. `along` is read by its author's activity, so what the server takes back leaves the way too. A thing
+of the list opens its card over the recap. **From whatever sheet something was opened, back leads to that sheet, at the
+line it was read to**; what is tapped on the map itself takes the place of what is open.
 
 **A plan's or an event's flag is nobody's position.** It stands at the place its own domain gave the viewer (their
 plans, the community events they answered to), from 72 hours before it starts until it ends, names no person and so
