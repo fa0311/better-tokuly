@@ -15,6 +15,7 @@ import {
   saveProfileExtras,
 } from "@tokuly/core/profile";
 import {
+  ABOUT_FIELD_OF_REASON,
   CARD_ANSWER_MAX,
   CARD_QUESTION_MAX,
   cardAnswerRule,
@@ -213,12 +214,6 @@ export function ProfileBookGroups() {
 }
 
 // ───────────────────────────── About ─────────────────────────────
-
-const ABOUT_FIELD_OF_REASON = {
-  MBTI_INVALID: "mbti",
-  PRONOUNS_INVALID: "pronouns",
-  LONG_BIO_TOO_LONG: "longBio",
-} as const;
 
 /** The audiences this part saves; the lists save their own. */
 const aboutAudiences = (extras: identity.ProfileExtras) => {

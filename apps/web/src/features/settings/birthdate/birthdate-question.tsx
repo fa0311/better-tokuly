@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { birthdateRule } from "@tokuly/core/session/rules";
+import { BIRTHDATE_FIELD_OF_REASON, birthdateRule } from "@tokuly/core/session/rules";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { accountToday } from "#/lib/account-time";
@@ -23,7 +23,7 @@ export function BirthdateQuestion({ onLater }: { onLater?: () => void }) {
         // Under 13: the next token is one that reaches only what such an account may.
         if (response.me?.tooYoung) await api().session.refresh();
       } catch (error) {
-        showRefusal(formApi, error, { BIRTHDATE_INVALID: "birthdate" });
+        showRefusal(formApi, error, BIRTHDATE_FIELD_OF_REASON);
       }
     },
   });

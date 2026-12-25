@@ -34,15 +34,11 @@ export function useSwitchAccount(next?: string): {
     question: (
       <CodePrompt
         handle={asking?.user?.handle ?? null}
-        busy={change.isPending}
-        error={
-          change.error && asking ? errorMessage(change.error, { namespace: "accounts" }) : null
-        }
         onCancel={() => {
           setAsking(null);
           change.reset();
         }}
-        onSubmit={(code) => asking && change.mutate({ account: asking, code })}
+        onCode={async (code) => asking && change.mutateAsync({ account: asking, code })}
       />
     ),
   };

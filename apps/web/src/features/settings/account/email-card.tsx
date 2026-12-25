@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { emailSpelling, ownAccount } from "@tokuly/core/hosts";
-import { currentPasswordRule, emailRule } from "@tokuly/core/session/rules";
+import { currentPasswordRule, EMAIL_FIELD_OF_REASON, emailRule } from "@tokuly/core/session/rules";
 import { BadgeCheck, MailWarning } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -89,15 +89,6 @@ export function EmailCard({ me }: { me: identity.Me }) {
     </Group>
   );
 }
-
-/** Which field a refusal of the server belongs under. */
-const EMAIL_FIELD_OF_REASON = {
-  INVALID_CREDENTIALS: "password",
-  EMAIL_INVALID: "email",
-  EMAIL_TAKEN: "email",
-  EMAIL_UNCHANGED: "email",
-  EMAIL_DOMAIN_BLOCKED: "email",
-} as const;
 
 function ChangeEmailDialog({
   me,

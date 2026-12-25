@@ -5,7 +5,7 @@ import {
   type RefObject,
   useRef,
 } from "react";
-import { ScrollView, type View } from "react-native";
+import { ScrollView, TextInput, type View } from "react-native";
 
 /** A part of a scrolling form: a field with its label and what is said under it. */
 export type Part = ComponentRef<typeof View>;
@@ -38,13 +38,32 @@ export function useReveal(scroller: RefObject<ComponentRef<typeof ScrollView> | 
   return reveal;
 }
 
-/** The scrolling part of a form in a sheet (which itself makes room for the keyboard). */
+/**
+ * The scrolling part of a form in a sheet (which itself makes room for the keyboard). The keyboard
+ * comes after the field it is for was brought into view, and the sheet is lower then: the field,
+ * with what is said under it, is brought into view again.
+ */
 export function FormScrollView(props: ComponentProps<typeof ScrollView>) {
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const reveal = useReveal(scroller);
+  const last = useRef<Part>(null);
   return (
-    <Reveal value={reveal}>
-      <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" {...props} />
+    <Reveal
+      value={(part) => {
+        last.current = part;
+        reveal(part);
+      }}
+    >
+      <ScrollView
+        ref={scroller}
+        keyboardShouldPersistTaps="handled"
+        {...props}
+        onLayout={(event) => {
+          props.onLayout?.(event);
+          const typedIn = TextInput.State.currentlyFocusedInput();
+          if (typedIn && last.current?.contains(typedIn)) reveal(last.current);
+        }}
+      />
     </Reveal>
   );
 }

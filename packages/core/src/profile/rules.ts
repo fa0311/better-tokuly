@@ -100,6 +100,13 @@ export const PROFILE_FIELD_OF_REASON = {
   SCHOOL_NAME_INVALID: "schoolName",
 } as const;
 
+/** And of the part of the プロフ帳 about oneself. */
+export const ABOUT_FIELD_OF_REASON = {
+  MBTI_INVALID: "mbti",
+  PRONOUNS_INVALID: "pronouns",
+  LONG_BIO_TOO_LONG: "longBio",
+} as const;
+
 export const STATUS_TEXT_MAX = 60;
 
 /** The few words of a status (`set_status`); with neither words nor an emoji it is cleared. */

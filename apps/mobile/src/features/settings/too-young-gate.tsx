@@ -1,16 +1,17 @@
-import { errorReason, identity } from "@tokuly/api";
+import { identity } from "@tokuly/api";
 import { isTooYoung, tooYoungUntil, watchTooYoung } from "@tokuly/core/session";
+import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { Page } from "#/components/page";
-import { FormError, TextField } from "#/components/text-field";
+import { FormError } from "#/components/text-field";
 import { signOut } from "#/features/session/session";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
 import { BirthdateChange } from "./birthdate-screen";
 import { DeletionScheduled } from "./deletion";
 
@@ -105,28 +106,23 @@ function TooYoung({ me }: { me: identity.Me }) {
 function Deletion({ me }: { me: identity.Me }) {
   const { t } = useTranslation("settings");
   const [asking, setAsking] = useState(false);
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function request() {
-    const account = api();
-    setBusy(true);
-    setError(null);
-    try {
-      const response = await account
-        .service(identity.AccountService)
-        .requestAccountDeletion({ currentPassword: password });
-      account.session.updateMe({ ...me, deletionScheduledAt: response.deletionScheduledAt });
-    } catch (e) {
-      setError(
-        errorReason(e) === "INVALID_CREDENTIALS"
-          ? t("account.password.wrongCurrent")
-          : errorMessage(e, { namespace: "settings" }),
-      );
-      setBusy(false);
-    }
-  }
+  const [refused, setRefused] = useState<string>();
+  const form = useAppForm({
+    defaultValues: { password: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const account = api();
+      setRefused(undefined);
+      try {
+        const response = await account
+          .service(identity.AccountService)
+          .requestAccountDeletion({ currentPassword: value.password });
+        account.session.updateMe({ ...me, deletionScheduledAt: response.deletionScheduledAt });
+      } catch (error) {
+        setRefused(refuseFields(formApi, error, DELETION_FIELD_OF_REASON, "settings"));
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
 
   if (!asking) {
     return (
@@ -147,27 +143,25 @@ function Deletion({ me }: { me: identity.Me }) {
         </Text>
       ))}
       {me.hasPassword && (
-        <TextField
-          testID="too-young-password"
-          label={t("account.password.current")}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoComplete="current-password"
-        />
+        <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="settings"
+              testID="too-young-password"
+              label={t("account.password.current")}
+              secureTextEntry
+              autoComplete="current-password"
+            />
+          )}
+        </form.AppField>
       )}
-      <FormError>{error}</FormError>
-      <Button
-        testID="too-young-confirm"
-        variant="danger"
-        block
-        loading={busy}
-        disabled={me.hasPassword && !password}
-        onPress={request}
-      >
-        {t("data.deletion.confirm")}
-      </Button>
-      <Button variant="ghost" block disabled={busy} onPress={() => setAsking(false)}>
+      <FormError>{refused}</FormError>
+      <form.AppForm>
+        <form.SubmitButton testID="too-young-confirm" variant="danger" block>
+          {t("data.deletion.confirm")}
+        </form.SubmitButton>
+      </form.AppForm>
+      <Button variant="ghost" block disabled={submitting} onPress={() => setAsking(false)}>
         {t("data.deletion.keep")}
       </Button>
     </View>

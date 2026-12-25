@@ -373,9 +373,18 @@ function FormControl<Value>({
  * Android draws only while it holds touches off would move the fields into another parent, and a
  * field that is moved loses the focus and its keyboard.
  */
-export function SentFields({ sending, children }: { sending: boolean; children: ReactNode }) {
+export function SentFields({
+  sending,
+  className = "gap-4",
+  children,
+}: {
+  sending: boolean;
+  /** How they stand under each other. */
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <View collapsable={false} pointerEvents={sending ? "none" : "auto"} className="gap-4">
+    <View collapsable={false} pointerEvents={sending ? "none" : "auto"} className={className}>
       {children}
     </View>
   );

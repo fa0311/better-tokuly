@@ -1,18 +1,18 @@
+import { useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
-import { identity, maxItems } from "@tokuly/api";
+import { type common, identity, maxItems } from "@tokuly/api";
 import { audiencesOf } from "@tokuly/core/profile";
 import { TAG_NAME_MAX, tagNameRule } from "@tokuly/core/profile/rules";
 import { X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import * as v from "valibot";
-import { Button } from "#/components/button";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
-import { AudienceRow, NS, type PartProps, RuleField, SaveBar, useSavePart } from "./shared";
+import { AudienceRow, NS, type PartProps, SaveBar, usePart } from "./shared";
 
 const MAX_TAGS = maxItems(identity.ProfileTagListSchema, "items") ?? Infinity;
 const CATEGORIES = [
@@ -28,7 +28,7 @@ const CATEGORIES = [
 ] as const;
 type Category = (typeof CATEGORIES)[number];
 
-const draftOf = (extras: identity.ProfileExtras) => ({
+const valuesOf = (extras: identity.ProfileExtras) => ({
   audience: audiencesOf(extras).tags,
   tags: extras.tags.map(({ category, name }) => ({ category, name })),
 });
@@ -37,11 +37,37 @@ const draftOf = (extras: identity.ProfileExtras) => ({
 export function TagsPart({ extras }: PartProps) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const [draft, setDraft] = useState(() => draftOf(extras));
+  const { base, save } = usePart({ extras });
+  const form = useAppForm({
+    defaultValues: valuesOf(base),
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const stored = await save({ tags: value.tags }, { tags: value.audience });
+        if (stored) formApi.reset(valuesOf(stored));
+      } catch (error) {
+        showRefusal(formApi, error, {}, NS);
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
+  const tags = useStore(form.store, (state) => state.values.tags);
+  const full = tags.length >= MAX_TAGS;
   const [category, setCategory] = useState<Category>("MUSIC");
-  const [name, setName] = useState("");
-  const [tried, setTried] = useState(false);
-  const save = useSavePart({ extras }, (saved) => setDraft(draftOf(saved)));
+  const add = (typed: string) => {
+    const tag = { category: identity.ProfileTagCategory[category], name: typed.trim() };
+    if (tags.some((other) => other.category === tag.category && other.name === tag.name)) return;
+    form.pushFieldValue("tags", tag);
+  };
+  // Adding one is a form of its own: a name, by its rule.
+  const adder = useAppForm({
+    defaultValues: { name: "" },
+    onSubmit: ({ value, formApi }) => {
+      if (full) return;
+      add(value.name);
+      formApi.reset();
+    },
+  });
+  const name = useStore(adder.store, (state) => state.values.name);
   const suggestions = useQuery({
     queryKey: ["identity", "tag-suggestions", category, name.trim()],
     queryFn: async () =>
@@ -53,106 +79,95 @@ export function TagsPart({ extras }: PartProps) {
       ).suggestions,
     staleTime: 60_000,
   });
-  const full = draft.tags.length >= MAX_TAGS;
-  const add = (typed: string) => {
-    const tag = { category: identity.ProfileTagCategory[category], name: typed.trim() };
-    setDraft((now) =>
-      now.tags.some((other) => other.category === tag.category && other.name === tag.name)
-        ? now
-        : { ...now, tags: [...now.tags, tag] },
-    );
-  };
-  const addTyped = () => {
-    setTried(true);
-    if (full || !v.is(tagNameRule, name)) return;
-    add(name);
-    setName("");
-    setTried(false);
-  };
   return (
     <Section title={t("tags.title")} lead={t("tags.lead")}>
-      {draft.tags.length > 0 && (
-        <View className="flex-row flex-wrap gap-2 p-4">
-          {draft.tags.map((tag) => (
-            <Pressable
-              key={`${tag.category}-${tag.name}`}
-              testID={`book-tag-${tag.name}`}
-              accessibilityRole="button"
-              accessibilityLabel={t("tags.remove", { name: tag.name })}
-              onPress={() =>
-                setDraft((now) => ({ ...now, tags: now.tags.filter((other) => other !== tag) }))
-              }
-              className="h-10 flex-row items-center gap-1.5 rounded-full bg-surface-2 px-3 active:opacity-70"
-            >
-              <Text className="text-xs text-ink-soft">
-                {t(`category.${identity.ProfileTagCategory[tag.category]}`)}
-              </Text>
-              <Text className="text-sm font-bold text-ink">{tag.name}</Text>
-              <X size={14} color={colors["ink-soft"]} />
-            </Pressable>
-          ))}
-        </View>
-      )}
-      <SelectField<Category>
-        testID="book-tag-category"
-        label={t("tags.category")}
-        value={category}
-        options={CATEGORIES.map((value) => ({ value, label: t(`category.${value}`) }))}
-        onChange={setCategory}
-      />
-      <View className="gap-3 border-b border-line p-4">
-        <RuleField
-          testID="book-tag-name"
-          rule={tagNameRule}
-          tried={tried}
-          label={t("tags.name")}
-          value={name}
-          onChangeText={setName}
-          maxLength={TAG_NAME_MAX}
-          returnKeyType="done"
-          submitBehavior="submit"
-          onSubmitEditing={addTyped}
-        />
-        <Button testID="book-tag-add" variant="secondary" disabled={full} onPress={addTyped}>
-          {t("tags.add")}
-        </Button>
-        {(suggestions.data?.length ?? 0) > 0 && (
-          <View className="gap-2">
-            <Text className="px-1 text-xs font-bold text-ink-soft">{t("tags.suggestions")}</Text>
-            <View className="flex-row flex-wrap gap-2">
-              {suggestions.data?.slice(0, 10).map((suggestion) => (
-                <Pressable
-                  key={suggestion.name}
-                  testID={`book-tag-suggestion-${suggestion.name}`}
-                  accessibilityRole="button"
-                  disabled={full}
-                  onPress={() => add(suggestion.name)}
-                  className="h-10 flex-row items-center gap-1 rounded-full border-2 border-line px-3 active:bg-surface-2"
-                >
-                  <Text className="text-sm font-bold text-ink">{suggestion.name}</Text>
-                  <Text className="text-xs text-ink-soft">{suggestion.count}</Text>
-                </Pressable>
-              ))}
-            </View>
+      <SentFields sending={submitting} className="">
+        {tags.length > 0 && (
+          <View className="flex-row flex-wrap gap-2 p-4">
+            {tags.map((tag, index) => (
+              <Pressable
+                key={`${tag.category}-${tag.name}`}
+                testID={`book-tag-${tag.name}`}
+                accessibilityRole="button"
+                accessibilityLabel={t("tags.remove", { name: tag.name })}
+                onPress={() => form.removeFieldValue("tags", index)}
+                className="h-10 flex-row items-center gap-1.5 rounded-full bg-surface-2 px-3 active:opacity-70"
+              >
+                <Text className="text-xs text-ink-soft">
+                  {t(`category.${identity.ProfileTagCategory[tag.category]}`)}
+                </Text>
+                <Text className="text-sm font-bold text-ink">{tag.name}</Text>
+                <X size={14} color={colors["ink-soft"]} />
+              </Pressable>
+            ))}
           </View>
         )}
-      </View>
-      <AudienceRow
-        testID="book-audience-tags"
-        what={t("tags.title")}
-        value={draft.audience}
-        onChange={(audience) => setDraft((now) => ({ ...now, audience }))}
-      />
-      <SaveBar
-        testID="book-tags-save"
-        saving={save.isPending}
-        onPress={() =>
-          save.mutate({
-            patch: { tags: draft.tags },
-            audiences: { tags: draft.audience },
-          })
-        }
-      />
+        <SelectField<Category>
+          testID="book-tag-category"
+          label={t("tags.category")}
+          value={category}
+          options={CATEGORIES.map((value) => ({ value, label: t(`category.${value}`) }))}
+          onChange={setCategory}
+        />
+        <View className="gap-3 border-b border-line p-4">
+          <adder.AppField name="name" validators={{ onChange: tagNameRule }}>
+            {(field) => (
+              <field.TextField
+                sends
+                namespace={NS}
+                testID="book-tag-name"
+                label={t("tags.name")}
+                maxLength={TAG_NAME_MAX}
+                returnKeyType="done"
+              />
+            )}
+          </adder.AppField>
+          <adder.AppForm>
+            <adder.SubmitButton testID="book-tag-add" variant="secondary" disabled={full}>
+              {t("tags.add")}
+            </adder.SubmitButton>
+          </adder.AppForm>
+          {(suggestions.data?.length ?? 0) > 0 && (
+            <View className="gap-2">
+              <Text className="px-1 text-xs font-bold text-ink-soft">{t("tags.suggestions")}</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {suggestions.data?.slice(0, 10).map((suggestion) => (
+                  <Pressable
+                    key={suggestion.name}
+                    testID={`book-tag-suggestion-${suggestion.name}`}
+                    accessibilityRole="button"
+                    disabled={full}
+                    onPress={() => add(suggestion.name)}
+                    className="h-10 flex-row items-center gap-1 rounded-full border-2 border-line px-3 active:bg-surface-2"
+                  >
+                    <Text className="text-sm font-bold text-ink">{suggestion.name}</Text>
+                    <Text className="text-xs text-ink-soft">{suggestion.count}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
+        </View>
+        <form.AppField name="audience">
+          {(field) => (
+            <field.Control>
+              {(audience: common.Visibility, change) => (
+                <AudienceRow
+                  testID="book-audience-tags"
+                  what={t("tags.title")}
+                  value={audience}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+      </SentFields>
+      <form.AppForm>
+        <SaveBar>
+          <form.SubmitButton testID="book-tags-save">{t("save")}</form.SubmitButton>
+        </SaveBar>
+      </form.AppForm>
     </Section>
   );
 }

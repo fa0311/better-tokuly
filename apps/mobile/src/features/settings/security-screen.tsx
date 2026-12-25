@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, identity, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
+import { TOTP_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { router } from "expo-router";
 import { Fingerprint, Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { useState } from "react";
@@ -8,10 +9,12 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { NotRead, notRead, Page, Row, Section } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
+import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { webScreenHref } from "#/features/web/handoff";
 import { api } from "#/lib/api";
@@ -61,22 +64,6 @@ function TotpSection() {
   const { t } = useTranslation(["settings", "common"]);
   const me = useMe();
   const [disabling, setDisabling] = useState(false);
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const disable = useMutation({
-    mutationFn: async () => {
-      const account = currentAccount();
-      if (!account) return;
-      await account.api.service(identity.AccountService).disableTotp({ code: code.trim() });
-      await adoptTotp(account, false);
-    },
-    onSuccess: () => {
-      setDisabling(false);
-      setCode("");
-      toast(t("settings:security.totp.disabled"));
-    },
-    onError: (failure) => setError(errorMessage(failure, { namespace: "settings" })),
-  });
   if (!me) return null;
   const on = me.totpEnabled;
   return (
@@ -112,52 +99,66 @@ function TotpSection() {
             {t("settings:security.totp.disable")}
           </Button>
         )}
-        {on && disabling && (
-          <View className="gap-3">
-            <Text className="text-sm text-ink-soft">{t("settings:security.totp.disableLead")}</Text>
-            <TextField
-              testID="totp-disable-code"
-              label={t("settings:security.totp.disableCode")}
-              value={code}
-              onChangeText={setCode}
-              autoCapitalize="none"
-              autoComplete="one-time-code"
-              autoCorrect={false}
-              autoFocus
-              hint={t("settings:security.totp.disableCodeHint")}
-              error={error ?? undefined}
-            />
-            <View className="flex-row justify-end gap-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={disable.isPending}
-                onPress={() => {
-                  setDisabling(false);
-                  setCode("");
-                  setError(null);
-                }}
-              >
-                {t("common:actions.cancel")}
-              </Button>
-              <Button
-                testID="totp-disable-confirm"
-                size="sm"
-                variant="danger"
-                loading={disable.isPending}
-                disabled={!code.trim()}
-                onPress={() => {
-                  setError(null);
-                  disable.mutate();
-                }}
-              >
-                {t("settings:security.totp.disableConfirm")}
-              </Button>
-            </View>
-          </View>
-        )}
+        {on && disabling && <DisableTotp onClose={() => setDisabling(false)} />}
       </View>
     </Section>
+  );
+}
+
+/** Off again takes a code, of the app or one of the recovery codes. */
+function DisableTotp({ onClose }: { onClose(): void }) {
+  const { t } = useTranslation(["settings", "common"]);
+  const [refused, setRefused] = useState<string>();
+  const form = useAppForm({
+    defaultValues: { code: "" },
+    onSubmit: async ({ value, formApi }) => {
+      setRefused(undefined);
+      try {
+        const done = await asAccount(async (account) => {
+          await account.api
+            .service(identity.AccountService)
+            .disableTotp({ code: value.code.trim() });
+          await adoptTotp(account, false);
+          return true;
+        });
+        if (!done) return;
+        onClose();
+        toast(t("settings:security.totp.disabled"));
+      } catch (error) {
+        setRefused(refuseFields(formApi, error, TOTP_FIELD_OF_REASON, "settings"));
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
+  return (
+    <View className="gap-3">
+      <Text className="text-sm text-ink-soft">{t("settings:security.totp.disableLead")}</Text>
+      <form.AppField name="code" validators={{ onChange: totpOrRecoveryCodeRule }}>
+        {(field) => (
+          <field.TextField
+            namespace="settings"
+            testID="totp-disable-code"
+            label={t("settings:security.totp.disableCode")}
+            autoCapitalize="none"
+            autoComplete="one-time-code"
+            autoCorrect={false}
+            autoFocus
+            hint={t("settings:security.totp.disableCodeHint")}
+          />
+        )}
+      </form.AppField>
+      <FormError>{refused}</FormError>
+      <View className="flex-row justify-end gap-2">
+        <Button size="sm" variant="ghost" disabled={submitting} onPress={onClose}>
+          {t("common:actions.cancel")}
+        </Button>
+        <form.AppForm>
+          <form.SubmitButton testID="totp-disable-confirm" size="sm" variant="danger">
+            {t("settings:security.totp.disableConfirm")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </View>
+    </View>
   );
 }
 

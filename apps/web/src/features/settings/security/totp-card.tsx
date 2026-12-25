@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import {
   currentPasswordRule,
+  TOTP_FIELD_OF_REASON,
   totpCodeRule,
   totpOrRecoveryCodeRule,
 } from "@tokuly/core/session/rules";
@@ -69,9 +70,6 @@ export function TotpCard({ me }: { me: identity.Me }) {
   );
 }
 
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = { INVALID_TOTP: "code", INVALID_CREDENTIALS: "password" } as const;
-
 /** Keeps a code field to what a code can be: digits, optionally spaced. */
 const digitsOnly = (value: string) => value.replace(/[^\d\s]/g, "").slice(0, 7);
 
@@ -114,7 +112,7 @@ function TotpSetupDialog({ me, onClose }: { me: identity.Me; onClose(): void }) 
         void queryClient.invalidateQueries({ queryKey: keys.securityEvents });
         await refreshMe().catch(() => {});
       } catch (refusal) {
-        setError(refuseFields(formApi, refusal, FIELD_OF_REASON, "settings"));
+        setError(refuseFields(formApi, refusal, TOTP_FIELD_OF_REASON, "settings"));
       }
     },
   });
@@ -294,7 +292,7 @@ function TotpDisableDialog({ onClose }: { onClose(): void }) {
         await refreshMe().catch(() => {});
         onClose();
       } catch (refusal) {
-        setError(refuseFields(formApi, refusal, FIELD_OF_REASON, "settings"));
+        setError(refuseFields(formApi, refusal, TOTP_FIELD_OF_REASON, "settings"));
       }
     },
   });

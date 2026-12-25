@@ -1,16 +1,21 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { errorReason, identity } from "@tokuly/api";
+import {
+  currentPasswordRule,
+  TOTP_FIELD_OF_REASON,
+  totpCodeRule,
+} from "@tokuly/core/session/rules";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Share, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { refuseFields, useAppForm } from "#/components/form";
 import { LoadFailed, Page, Spinner } from "#/components/page";
 import { SteadyText } from "#/components/steady-text";
-import { FormError, TextField } from "#/components/text-field";
+import { FormError } from "#/components/text-field";
 import { type Account, currentAccount } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
-import { errorMessage } from "#/lib/errors";
 import { useHiddenFromCapture } from "#/platform/capture";
 import { adoptTotp } from "./data";
 
@@ -29,9 +34,7 @@ export function TotpSetupScreen() {
   useHiddenFromCapture();
   // The whole setup belongs to the account that began it.
   const [account] = useState<Account | null>(currentAccount);
-  const [code, setCode] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string>();
   const [noApp, setNoApp] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
 
@@ -50,31 +53,26 @@ export function TotpSetupScreen() {
     refetchOnReconnect: (query) => query.state.data === undefined,
   });
 
-  const enable = useMutation({
-    mutationFn: async () => {
-      if (!account) throw new Error("signed out");
-      const service = account.api.service(identity.AccountService);
-      const response = await service.enableTotp({ code, currentPassword: password });
-      await adoptTotp(account, true);
-      return response.recoveryCodes;
-    },
-    onSuccess: (codes) => {
-      // Nothing typed here is needed any more.
-      setCode("");
-      setPassword("");
-      setRecoveryCodes(codes);
-    },
-    onError: (failure) => {
-      const reason = errorReason(failure);
-      setError(
-        reason === "INVALID_CREDENTIALS"
-          ? t("settings:account.password.wrongCurrent")
-          : errorMessage(failure, { namespace: "settings" }),
-      );
-      // The key ran out (ten minutes): no code for it will ever do, so the setup starts over with a new one.
-      if (reason === "TOTP_SETUP_EXPIRED") {
-        setCode("");
-        void setup.refetch();
+  const form = useAppForm({
+    defaultValues: { code: "", password: "" },
+    onSubmit: async ({ value, formApi }) => {
+      if (!account) return;
+      setRefused(undefined);
+      try {
+        const { recoveryCodes: codes } = await account.api
+          .service(identity.AccountService)
+          .enableTotp({ code: value.code, currentPassword: value.password });
+        await adoptTotp(account, true);
+        // Nothing typed here is needed any more.
+        formApi.reset();
+        setRecoveryCodes(codes);
+      } catch (error) {
+        setRefused(refuseFields(formApi, error, TOTP_FIELD_OF_REASON, "settings"));
+        // The key ran out (ten minutes): no code for it will ever do, so the setup starts over with a new one.
+        if (errorReason(error) === "TOTP_SETUP_EXPIRED") {
+          formApi.resetField("code");
+          void setup.refetch();
+        }
       }
     },
   });
@@ -151,41 +149,40 @@ export function TotpSetupScreen() {
             </Text>
           </View>
           <View className="gap-3 rounded-card bg-surface p-4">
-            <TextField
-              testID="totp-code"
-              label={t("settings:security.totp.step2")}
-              value={code}
-              onChangeText={(value) => setCode(digitsOnly(value))}
-              keyboardType="number-pad"
-              autoComplete="one-time-code"
-              placeholder="123456"
-              hint={t("settings:security.totp.codeHint")}
-            />
+            <form.AppField name="code" validators={{ onChange: totpCodeRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="settings"
+                  input={digitsOnly}
+                  testID="totp-code"
+                  label={t("settings:security.totp.step2")}
+                  keyboardType="number-pad"
+                  autoComplete="one-time-code"
+                  placeholder="123456"
+                  hint={t("settings:security.totp.codeHint")}
+                />
+              )}
+            </form.AppField>
             {/* Turning this on takes the password, so a session alone cannot lock the account. */}
             {me?.hasPassword && (
-              <TextField
-                testID="totp-password"
-                label={t("settings:account.password.current")}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                autoComplete="current-password"
-              />
+              <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="settings"
+                    testID="totp-password"
+                    label={t("settings:account.password.current")}
+                    secureTextEntry
+                    autoComplete="current-password"
+                  />
+                )}
+              </form.AppField>
             )}
-            <FormError>{error}</FormError>
-            <Button
-              testID="totp-confirm"
-              loading={enable.isPending}
-              disabled={
-                code.replace(/\s/g, "").length !== 6 || (Boolean(me?.hasPassword) && !password)
-              }
-              onPress={() => {
-                setError(null);
-                enable.mutate();
-              }}
-            >
-              {t("settings:security.totp.confirm")}
-            </Button>
+            <FormError>{refused}</FormError>
+            <form.AppForm>
+              <form.SubmitButton testID="totp-confirm">
+                {t("settings:security.totp.confirm")}
+              </form.SubmitButton>
+            </form.AppForm>
           </View>
         </>
       )}

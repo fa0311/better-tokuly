@@ -1,28 +1,38 @@
+import { SWITCH_CODE_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { refuseFields, useAppForm } from "#/components/form";
 import { Sheet } from "#/components/sheet";
-import { FormError, TextField } from "#/components/text-field";
+import { FormError } from "#/components/text-field";
 
 /** Asks for the second factor of the account a switch goes to. */
 export function CodePrompt({
   handle,
-  busy,
-  error,
-  onSubmit,
+  onCode,
   onCancel,
 }: {
   handle: string | null;
-  busy: boolean;
-  error: string | null;
-  onSubmit(code: string): void;
+  /** Switches with the code; rejects with what the server says. */
+  onCode(code: string): Promise<unknown>;
   onCancel(): void;
 }) {
   const { t } = useTranslation("accounts");
-  const [code, setCode] = useState("");
+  const [refused, setRefused] = useState<string>();
+  const form = useAppForm({
+    defaultValues: { code: "" },
+    onSubmit: async ({ value, formApi }) => {
+      setRefused(undefined);
+      try {
+        await onCode(value.code.trim());
+      } catch (error) {
+        setRefused(refuseFields(formApi, error, SWITCH_CODE_FIELD_OF_REASON, "accounts"));
+      }
+    },
+  });
   const close = () => {
-    setCode("");
+    form.reset();
+    setRefused(undefined);
     onCancel();
   };
   return (
@@ -32,26 +42,25 @@ export function CodePrompt({
           {t("codeTitle", { handle: handle ?? "" })}
         </Text>
         <Text className="text-sm text-ink-soft">{t("codeLead")}</Text>
-        <TextField
-          passing
-          testID="switch-code"
-          label={t("code")}
-          value={code}
-          onChangeText={setCode}
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoFocus
-        />
-        <FormError testID="switch-code-problem">{error}</FormError>
-        <Button
-          testID="switch-code-submit"
-          block
-          loading={busy}
-          disabled={!code.trim()}
-          onPress={() => onSubmit(code.trim())}
-        >
-          {t("codeSubmit")}
-        </Button>
+        <form.AppField name="code" validators={{ onChange: totpOrRecoveryCodeRule }}>
+          {(field) => (
+            <field.TextField
+              passing
+              namespace="accounts"
+              testID="switch-code"
+              label={t("code")}
+              keyboardType="number-pad"
+              textContentType="oneTimeCode"
+              autoFocus
+            />
+          )}
+        </form.AppField>
+        <FormError testID="switch-code-problem">{refused}</FormError>
+        <form.AppForm>
+          <form.SubmitButton testID="switch-code-submit" block>
+            {t("codeSubmit")}
+          </form.SubmitButton>
+        </form.AppForm>
       </View>
     </Sheet>
   );

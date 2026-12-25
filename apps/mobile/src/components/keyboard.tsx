@@ -51,6 +51,9 @@ type AwareProps = ComponentProps<typeof AwareScrollView> & {
   contentContainerClassName?: string;
 };
 
+/** Between the field typed in and the keyboard: two lines of what is wrong with it. */
+const ROOM_UNDER = 48;
+
 /**
  * A scrolling form: the field being typed in is scrolled above the keyboard, with room under it,
  * and the first field that is wrong into view (`Reveal`).
@@ -62,7 +65,7 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
     <Reveal value={reveal}>
       <AwareScrollView
         ref={scroller}
-        bottomOffset={24}
+        bottomOffset={ROOM_UNDER}
         keyboardShouldPersistTaps="handled"
         {...props}
       />

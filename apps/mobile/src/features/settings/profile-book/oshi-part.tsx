@@ -1,4 +1,5 @@
-import { identity, maxItems, media } from "@tokuly/api";
+import { useStore } from "@tanstack/react-form";
+import { type common, identity, maxItems, media } from "@tokuly/api";
 import { audiencesOf } from "@tokuly/core/profile";
 import {
   OSHI_NAME_MAX,
@@ -12,6 +13,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 import { Button } from "#/components/button";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { Section } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
@@ -20,17 +22,7 @@ import { usePictureUpload } from "#/features/media/picture-upload";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { AVATAR_FRAME } from "../profile-image";
-import {
-  AudienceRow,
-  allValid,
-  changeRow,
-  NS,
-  type PartProps,
-  RuleField,
-  SaveBar,
-  useRowKeys,
-  useSavePart,
-} from "./shared";
+import { AudienceRow, NS, type PartProps, SaveBar, usePart, useRowKeys } from "./shared";
 
 const MAX_OSHI = maxItems(identity.OshiListSchema, "items") ?? Infinity;
 
@@ -45,7 +37,7 @@ interface OshiDraft {
   imageAssetId?: string;
 }
 
-const draftOf = (extras: identity.ProfileExtras) => ({
+const valuesOf = (extras: identity.ProfileExtras) => ({
   audience: audiencesOf(extras).oshi,
   oshi: extras.oshi.map(
     ({ id, name, url, emoji, image }): OshiDraft => ({
@@ -64,126 +56,146 @@ export function OshiPart({ extras }: PartProps) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const newKey = useRowKeys();
-  const [draft, setDraft] = useState(() => draftOf(extras));
-  const [tried, setTried] = useState(false);
   /** The rows whose picture is on its way: saving waits for them. */
   const [uploading, setUploading] = useState<readonly string[]>([]);
-  const save = useSavePart({ extras }, (saved) => {
-    setDraft(draftOf(saved));
-    setTried(false);
+  const { base, save } = usePart({ extras });
+  const form = useAppForm({
+    defaultValues: valuesOf(base),
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const stored = await save(
+          {
+            oshi: value.oshi.map(({ id, name, url, emoji, imageAssetId }) => ({
+              id,
+              name: name.trim(),
+              url: url.trim(),
+              emoji: emoji.trim(),
+              imageAssetId,
+            })),
+          },
+          { oshi: value.audience },
+        );
+        if (stored) formApi.reset(valuesOf(stored));
+      } catch (error) {
+        showRefusal(formApi, error, {}, NS);
+      }
+    },
   });
-  const setOshi = (next: (now: OshiDraft[]) => OshiDraft[]) =>
-    setDraft((now) => ({ ...now, oshi: next(now.oshi) }));
-  const submit = () => {
-    setTried(true);
-    const valid = allValid(
-      draft.oshi.flatMap((each) => [
-        [oshiNameRule, each.name] as const,
-        [oshiEmojiRule, each.emoji] as const,
-        [oshiUrlRule, each.url] as const,
-      ]),
-    );
-    if (!valid) return;
-    save.mutate({
-      patch: {
-        oshi: draft.oshi.map(({ id, name, url, emoji, imageAssetId }) => ({
-          id,
-          name: name.trim(),
-          url: url.trim(),
-          emoji: emoji.trim(),
-          imageAssetId,
-        })),
-      },
-      audiences: { oshi: draft.audience },
-    });
+  const { submitting } = useSubmitting(form);
+  const oshi = useStore(form.store, (state) => state.values.oshi);
+  /** The row may stand elsewhere, or be gone, by the time its picture has arrived. */
+  const setImage = (key: string, asset: media.Asset) => {
+    const index = form.state.values.oshi.findIndex((each) => each.key === key);
+    if (index < 0) return;
+    form.setFieldValue(`oshi[${index}].imageAssetId`, asset.id);
+    form.setFieldValue(`oshi[${index}].imageUrl`, asset.url);
   };
   return (
     <Section title={t("oshi.title")} lead={t("oshi.lead")}>
-      {draft.oshi.map((each, index) => {
-        const change = (patch: Partial<OshiDraft>) =>
-          setOshi((now) => changeRow(now, each.key, patch));
-        return (
-          <View key={each.key} testID="book-oshi" className="gap-3 border-b-4 border-bg p-4">
-            <FieldRow className="flex-row items-end gap-3">
-              <OshiImage
-                testID={`book-oshi-image-${index}`}
-                imageUrl={each.imageUrl}
-                onUploading={(on) =>
-                  setUploading((now) =>
-                    on ? [...now, each.key] : now.filter((key) => key !== each.key),
-                  )
-                }
-                onUploaded={(asset) => change({ imageAssetId: asset.id, imageUrl: asset.url })}
-              />
-              <View className="w-20">
-                <RuleField
-                  testID={`book-oshi-emoji-${index}`}
-                  rule={oshiEmojiRule}
-                  tried={tried}
-                  label={t("oshi.emoji")}
-                  value={each.emoji}
-                  onChangeText={(emoji) => change({ emoji })}
-                  maxLength={16}
-                />
+      <SentFields sending={submitting} className="">
+        <form.AppField name="oshi" mode="array">
+          {(list) =>
+            oshi.map((each, index) => (
+              <View key={each.key} testID="book-oshi" className="gap-3 border-b-4 border-bg p-4">
+                <FieldRow className="flex-row items-end gap-3">
+                  <OshiImage
+                    testID={`book-oshi-image-${index}`}
+                    imageUrl={each.imageUrl}
+                    onUploading={(on) =>
+                      setUploading((now) =>
+                        on ? [...now, each.key] : now.filter((key) => key !== each.key),
+                      )
+                    }
+                    onUploaded={(asset) => setImage(each.key, asset)}
+                  />
+                  <View className="w-20">
+                    <form.AppField
+                      name={`oshi[${index}].emoji`}
+                      validators={{ onChange: oshiEmojiRule }}
+                    >
+                      {(field) => (
+                        <field.TextField
+                          namespace={NS}
+                          testID={`book-oshi-emoji-${index}`}
+                          label={t("oshi.emoji")}
+                          live
+                          maxLength={16}
+                        />
+                      )}
+                    </form.AppField>
+                  </View>
+                  <View className="flex-1 items-end pb-1">
+                    <IconButton
+                      testID={`book-oshi-delete-${index}`}
+                      icon={<Trash2 size={18} color={colors.ink} />}
+                      label={t("oshi.delete")}
+                      onPress={() => list.removeValue(index)}
+                    />
+                  </View>
+                </FieldRow>
+                <form.AppField name={`oshi[${index}].name`} validators={{ onChange: oshiNameRule }}>
+                  {(field) => (
+                    <field.TextField
+                      namespace={NS}
+                      testID={`book-oshi-name-${index}`}
+                      label={t("oshi.name")}
+                      maxLength={OSHI_NAME_MAX}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name={`oshi[${index}].url`} validators={{ onChange: oshiUrlRule }}>
+                  {(field) => (
+                    <field.TextField
+                      namespace={NS}
+                      testID={`book-oshi-url-${index}`}
+                      label={t("oshi.url")}
+                      placeholder="https://"
+                      keyboardType="url"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                  )}
+                </form.AppField>
               </View>
-              <View className="flex-1 items-end pb-1">
-                <IconButton
-                  testID={`book-oshi-delete-${index}`}
-                  icon={<Trash2 size={18} color={colors.ink} />}
-                  label={t("oshi.delete")}
-                  onPress={() => setOshi((now) => now.filter(({ key }) => key !== each.key))}
+            ))
+          }
+        </form.AppField>
+        <form.AppField name="audience">
+          {(field) => (
+            <field.Control>
+              {(audience: common.Visibility, change) => (
+                <AudienceRow
+                  testID="book-audience-oshi"
+                  what={t("oshi.title")}
+                  value={audience}
+                  onChange={change}
                 />
-              </View>
-            </FieldRow>
-            <RuleField
-              testID={`book-oshi-name-${index}`}
-              rule={oshiNameRule}
-              tried={tried}
-              label={t("oshi.name")}
-              value={each.name}
-              onChangeText={(name) => change({ name })}
-              maxLength={OSHI_NAME_MAX}
-            />
-            <RuleField
-              testID={`book-oshi-url-${index}`}
-              rule={oshiUrlRule}
-              tried={tried}
-              label={t("oshi.url")}
-              value={each.url}
-              onChangeText={(url) => change({ url })}
-              placeholder="https://"
-              keyboardType="url"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
-        );
-      })}
-      <AudienceRow
-        testID="book-audience-oshi"
-        what={t("oshi.title")}
-        value={draft.audience}
-        onChange={(audience) => setDraft((now) => ({ ...now, audience }))}
-      />
-      <SaveBar
-        testID="book-oshi-save"
-        saving={save.isPending}
-        disabled={uploading.length > 0}
-        onPress={submit}
-      >
-        <Button
-          testID="book-oshi-add"
-          variant="secondary"
-          icon={<Plus size={16} color={colors.ink} />}
-          disabled={draft.oshi.length >= MAX_OSHI}
-          onPress={() => {
-            const added = { key: newKey(), id: "", name: "", url: "", emoji: "" };
-            setOshi((now) => [...now, added]);
-          }}
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+      </SentFields>
+      <form.AppForm>
+        <SaveBar
+          beside={
+            <Button
+              testID="book-oshi-add"
+              variant="secondary"
+              icon={<Plus size={16} color={colors.ink} />}
+              disabled={submitting || oshi.length >= MAX_OSHI}
+              onPress={() =>
+                form.pushFieldValue("oshi", { key: newKey(), id: "", name: "", url: "", emoji: "" })
+              }
+            >
+              {t("oshi.add")}
+            </Button>
+          }
         >
-          {t("oshi.add")}
-        </Button>
-      </SaveBar>
+          <form.SubmitButton testID="book-oshi-save" disabled={uploading.length > 0}>
+            {t("save")}
+          </form.SubmitButton>
+        </SaveBar>
+      </form.AppForm>
     </Section>
   );
 }

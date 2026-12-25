@@ -5,13 +5,14 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
-import { Button } from "#/components/button";
+import { submitForm, useAppForm } from "#/components/form";
 import { Page } from "#/components/page";
-import { FormError, TextField } from "#/components/text-field";
+import { FormError } from "#/components/text-field";
 import { ALLOW_LOCAL_HTTP, OFFERED_SERVER, SERVER_URL } from "#/lib/config";
 import { switchServer } from "./session";
 
-type Problem = "invalid" | "insecure" | "unreachable" | "notTokuly" | "failed" | VersionMismatch;
+/** What asking the server said. */
+type Problem = "unreachable" | "notTokuly" | "failed" | VersionMismatch;
 
 /**
  * Which Tokuly server this phone talks to, asked on first launch and from
@@ -21,43 +22,51 @@ type Problem = "invalid" | "insecure" | "unreachable" | "notTokuly" | "failed" |
  */
 export function ServerScreen({ onBack = () => router.back() }: { onBack?: () => void }) {
   const { t } = useTranslation("mobile");
-  const [input, setInput] = useState(ownAddress(SERVER_URL || OFFERED_SERVER));
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-
-  async function submit() {
-    const address = serverAddress(input, { allowLocalHttp: ALLOW_LOCAL_HTTP });
-    if ("problem" in address) return setProblem(address.problem);
-    if (address.origin === SERVER_URL) return onBack();
-    setBusy(true);
-    setProblem(null);
-    try {
-      const check = await checkServer(address.origin);
-      if (check !== "ok") return setProblem(check);
-      await switchServer(address.origin);
-    } catch {
-      setProblem("failed");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const addressOf = (typed: string) => serverAddress(typed, { allowLocalHttp: ALLOW_LOCAL_HTTP });
+  const form = useAppForm({
+    defaultValues: { address: ownAddress(SERVER_URL || OFFERED_SERVER) },
+    onSubmit: async ({ value }) => {
+      const address = addressOf(value.address);
+      if ("problem" in address) return;
+      if (address.origin === SERVER_URL) return onBack();
+      setProblem(null);
+      try {
+        const check = await checkServer(address.origin);
+        if (check !== "ok") return setProblem(check);
+        await switchServer(address.origin);
+      } catch {
+        setProblem("failed");
+      }
+    },
+  });
 
   return (
     <Page testID="server-screen">
       <Text className="text-2xl font-black text-ink">{t("server.title")}</Text>
       <Text className="text-sm text-ink-soft">{t("server.lead")}</Text>
-      <TextField
-        testID="server-input"
-        label={t("server.label")}
-        placeholder="tokuly.example"
-        value={input}
-        onChangeText={setInput}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-        textContentType="URL"
-        onSubmitEditing={submit}
-      />
+      <form.AppField
+        name="address"
+        validators={{
+          onChange: ({ value }) => {
+            const address = addressOf(value);
+            return "problem" in address ? t(`server.${address.problem}`) : undefined;
+          },
+        }}
+      >
+        {(field) => (
+          <field.TextField
+            testID="server-input"
+            label={t("server.label")}
+            placeholder="tokuly.example"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            textContentType="URL"
+            onSubmitEditing={() => void submitForm(form)}
+          />
+        )}
+      </form.AppField>
       {SERVER_URL ? <Text className="text-xs text-ink-soft">{t("server.switchNote")}</Text> : null}
       <FormError testID="server-problem">
         {problem &&
@@ -65,16 +74,11 @@ export function ServerScreen({ onBack = () => router.back() }: { onBack?: () => 
             ? t(`errors:${problem}`)
             : t(`server.${problem}`))}
       </FormError>
-      <Button
-        testID="server-submit"
-        size="lg"
-        block
-        loading={busy}
-        disabled={!input.trim()}
-        onPress={submit}
-      >
-        {t("server.submit")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton testID="server-submit" size="lg" block>
+          {t("server.submit")}
+        </form.SubmitButton>
+      </form.AppForm>
     </Page>
   );
 }
