@@ -11,6 +11,7 @@ import {
   type Claimed,
   type MessagePage,
   type Plain,
+  type SafetyComparison,
   type SecretApi,
   SecretApiError,
   SecretEngine,
@@ -18,6 +19,7 @@ import {
   type WireMessage,
 } from "./engine";
 import type { Payload } from "./payload";
+import type { SafetyNumber } from "./safety";
 import type { SecretState, TalkStatus } from "./state";
 import type { DeviceStore } from "./store";
 
@@ -271,6 +273,16 @@ export class SecretTalks {
   /** Messages were unsent: what they said leaves this device, whether the talk was opened or not. */
   async forget(conversationId: string, messageIds: string[]): Promise<void> {
     await (await this.engine()).forget(conversationId, messageIds);
+  }
+
+  /** The talk's safety number on this device; `undefined` while there is none. */
+  async safety(conversationId: string): Promise<SafetyNumber | undefined> {
+    return (await this.engine()).safety(conversationId);
+  }
+
+  /** Compares the other phone's code with this one's; the same is noted in the talk's devices. */
+  async compare(conversationId: string, scanned: string): Promise<SafetyComparison> {
+    return (await this.engine()).compare(conversationId, scanned);
   }
 
   /** Encrypts and sends; resolves with the message as the server stored it. */

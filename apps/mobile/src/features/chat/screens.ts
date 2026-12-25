@@ -16,6 +16,11 @@ export default [
   { name: "chat/[id]/pins", options: () => ({ title: i18n.t("chat:panel.pinned") }) },
   { name: "chat/[id]/removed", options: () => ({ title: i18n.t("chat:invite.removed") }) },
   { name: "chat/[id]/requests", options: () => ({ title: i18n.t("chat:invite.requests") }) },
+  {
+    name: "chat/[id]/safety",
+    covers: true,
+    options: () => ({ title: i18n.t("mobile:safety.scan") }),
+  },
   { name: "chat/[id]/search", options: () => ({ title: i18n.t("chat:panel.search") }) },
   { name: "chat/calls", options: () => ({ title: i18n.t("chat:calls.history") }) },
   { name: "chat/join/[code]", options: () => ({ title: i18n.t("chat:invite.title") }) },

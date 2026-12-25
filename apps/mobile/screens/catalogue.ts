@@ -160,6 +160,11 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/chat/[id]/pins.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),
     }),
+    "(app)/chat/[id]/safety.tsx": member(undefined, {
+      params: (w) => ({ id: w.chat.direct }),
+      moving: true,
+      note: "The scanner of a secret talk's safety number; the world has no secret talk.",
+    }),
     "(app)/(pages)/chat/[id]/search.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),
     }),

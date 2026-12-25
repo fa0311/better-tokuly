@@ -124,7 +124,7 @@ channel and a community.
 - **The primary items stay on screen** on every page a person scrolls or reads, and stay still while pages
   come and go; the keyboard covers them. Only a screen that needs the bottom edge for itself takes their place on
   a phone: a conversation (its composer; beside its list too), a call, a room and a hangout, a live stream and its control room, a
-  watch party, a camera (ログ's, the day's vlog, scanning a friend's code), a short opened from elsewhere, a
+  watch party, a camera (ログ's, the day's vlog, scanning a friend's code or a safety number), a short opened from elsewhere, a
   mini app, a viewer (a story, a photo, a video full screen), and a form that opens over the page (a modal in the
   app). The shorts feed is a page of みる and keeps them. In the app a screen that covers them says so in its
   `ScreenEntry` (`covers`, or a modal presentation), and a test holds the list.
