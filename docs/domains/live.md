@@ -127,8 +127,9 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
 - **Making**: a connected encoder queues the job `live.ladder`. It reads the stream over RTMP and publishes one path
   per quality to the same MediaMTX, picture only: the sound is the source's in every quality. Timestamps and key
   frames are the source's, so a player changes between qualities at any key frame. One run has a stream at a time
-  (`live_streams.ladder_run`, renewed every ten seconds); the ID is also its credential at the hook. It starts over when
-  the picture grows (a browser starts small) and ends with the encoder's connection. A stream beyond
+  (`live_streams.ladder_run`, renewed every ten seconds); the ID is also its credential at the hook. When the picture
+  grows (a browser starts small), the qualities it now has room for are made by an ffmpeg of their own beside those that
+  are there, which whoever watches them keeps. The run ends with the encoder's connection. A stream beyond
   `TOKULY_LIVE_LADDER_STREAMS` per media worker waits in the queue and has its own quality alone until its turn.
 - **Encoder**: the GPU one of the media domain while live streams have a session free, otherwise libx264
   (`Ffmpeg::encode_live`). Live streams never take the last share of sessions, which is an upload's.
@@ -145,7 +146,8 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
   `has_lower_qualities` is false.
 - **Not touched by it**: the path of the stream itself. WebRTC, rewinding, clips and the archive have the quality the encoder
   sent; the archive gets its renditions as any video does.
-- **The web player** chooses by the connection and by its own size, and has the choice in the menu of the gear. A
+- **The web player** chooses by the connection and by its own size, and has the choice in the menu of the gear. When the
+  quality the viewer chose fails, the picture goes on in another and the player asks for the chosen one again. A
   WebRTC viewer whose picture keeps standing still is moved to HLS; one who saves data or is on mobile data starts
   there. The apps hand the playlist to the player of the system, which chooses by itself.
 

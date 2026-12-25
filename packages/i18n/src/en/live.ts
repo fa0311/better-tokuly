@@ -104,7 +104,7 @@ export default {
     rewindSlider: "Rewind",
     behind: "{{clock}} behind",
     latencyRealtime: "Almost no delay",
-    latencySeconds: "About {{count}}s delay",
+    latencySeconds: "~{{count}}s delay",
     latencyUnknown: "Measuring delay…",
     lowLatency: "Low latency",
     lowLatencyToggle: "Toggle low-latency mode (WebRTC)",
