@@ -128,9 +128,24 @@ const { withWidgetWords } = require("./scripts/widget-words.js") as {
   withWidgetWords: ConfigPlugin;
 };
 
+/**
+ * GWP-ASan off. Android 14 turns it on for about one start in a hundred of every app that says
+ * nothing about it, and there it can end the app: it notes who frees memory by following frame pointers, and
+ * on the separate stack Hermes compiles on it follows them out of mapped memory (x86_64;
+ * https://github.com/meta/hermes/issues/2225). Hermes has no release without this yet; once it has,
+ * this goes.
+ */
+const withoutGwpAsan: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (config) => {
+    const application = AndroidConfig.Manifest.getMainApplicationOrThrow(config.modResults);
+    // Expo's manifest types do not know the attribute.
+    Object.assign(application.$, { "android:gwpAsanMode": "never" });
+    return config;
+  });
+
 /** What the build needs beyond the plugins' own work. */
 const withBuildFixes: ConfigPlugin = (config) =>
-  withWidgetWords(withOpenSsl(withDensityKept(withLegacyBluetooth(config))));
+  withWidgetWords(withOpenSsl(withoutGwpAsan(withDensityKept(withLegacyBluetooth(config)))));
 
 /**
  * The native projects are generated (`expo prebuild`, Continuous Native
