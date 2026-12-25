@@ -1,15 +1,18 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { nextSubjectColor, refreshSchool, SUBJECT_COLORS } from "@tokuly/core/school";
+import {
+  SCHOOL_NAME_MAX,
+  SUBJECT_FIELD_OF_REASON,
+  SUBJECT_SHORT_NAME_MAX,
+  subjectNameRule,
+  subjectShortNameRule,
+} from "@tokuly/core/school/rules";
 import { router } from "expo-router";
 import { Check } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
-import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { Page, Spinner } from "#/components/page";
-import { Field, TextField } from "#/components/text-field";
-import { toast } from "#/components/toast";
-import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import { asAccount, NS, timetableClient, useSubjects } from "./data";
 
@@ -28,71 +31,82 @@ export function SubjectScreen() {
 function SubjectForm({ color: offered }: { color: string }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  const [shortName, setShortName] = useState("");
-  const [color, setColor] = useState(offered);
-  const save = useMutation({
-    mutationFn: () =>
-      asAccount(() =>
-        timetableClient().createSubject({ name: name.trim(), shortName: shortName.trim(), color }),
-      ),
-    onSuccess: (answer) => {
-      if (!answer) return;
-      refreshSchool(queryClient, "subjects");
-      router.back();
+  const form = useAppForm({
+    defaultValues: { name: "", shortName: "", color: offered },
+    onSubmit: async ({ value: { name, shortName, color }, formApi }) => {
+      try {
+        const answer = await asAccount(() =>
+          timetableClient().createSubject({
+            name: name.trim(),
+            shortName: shortName.trim(),
+            color,
+          }),
+        );
+        if (!answer) return;
+        refreshSchool(queryClient, "subjects");
+        router.back();
+      } catch (error) {
+        showRefusal(formApi, error, SUBJECT_FIELD_OF_REASON, NS);
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   return (
     <Page testID="subject-form">
-      <TextField
-        testID="subject-name"
-        label={t("subjects.name")}
-        placeholder={t("subjects.namePlaceholder")}
-        value={name}
-        maxLength={40}
-        onChangeText={setName}
-        autoFocus
-      />
-      <TextField
-        testID="subject-short-name"
-        label={t("subjects.shortName")}
-        placeholder={t("subjects.shortNamePlaceholder")}
-        value={shortName}
-        maxLength={6}
-        onChangeText={setShortName}
-      />
-      <Field label={t("subjects.color")}>
-        <View className="flex-row flex-wrap gap-2">
-          {SUBJECT_COLORS.map((option) => {
-            const on = option === color;
-            return (
-              <Pressable
-                key={option}
-                testID={`subject-color-${option.slice(1)}`}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={option}
-                onPress={() => setColor(option)}
-                className={`size-11 items-center justify-center rounded-full border-2 ${on ? "border-ink" : "border-transparent"}`}
-                style={{ backgroundColor: option }}
-              >
-                {on && <Check size={20} color={INK_ON_BRIGHT} />}
-              </Pressable>
-            );
-          })}
-        </View>
-      </Field>
-      <Button
-        testID="subject-save"
-        block
-        size="lg"
-        loading={save.isPending}
-        disabled={name.trim() === ""}
-        onPress={() => save.mutate()}
-      >
-        {t("subjects.add")}
-      </Button>
+      <form.AppField name="name" validators={{ onChange: subjectNameRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="subject-name"
+            label={t("subjects.name")}
+            placeholder={t("subjects.namePlaceholder")}
+            maxLength={SCHOOL_NAME_MAX}
+            autoFocus
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="shortName" validators={{ onChange: subjectShortNameRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="subject-short-name"
+            label={t("subjects.shortName")}
+            placeholder={t("subjects.shortNamePlaceholder")}
+            maxLength={SUBJECT_SHORT_NAME_MAX}
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="color">
+        {(field) => (
+          <field.Field label={t("subjects.color")} namespace={NS}>
+            {(color: string, change) => (
+              <View className="flex-row flex-wrap gap-2">
+                {SUBJECT_COLORS.map((option) => {
+                  const on = option === color;
+                  return (
+                    <Pressable
+                      key={option}
+                      testID={`subject-color-${option.slice(1)}`}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={option}
+                      onPress={() => change(option)}
+                      className={`size-11 items-center justify-center rounded-full border-2 ${on ? "border-ink" : "border-transparent"}`}
+                      style={{ backgroundColor: option }}
+                    >
+                      {on && <Check size={20} color={INK_ON_BRIGHT} />}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </field.Field>
+        )}
+      </form.AppField>
+      <form.AppForm>
+        <form.SubmitButton testID="subject-save" block size="lg">
+          {t("subjects.add")}
+        </form.SubmitButton>
+      </form.AppForm>
     </Page>
   );
 }

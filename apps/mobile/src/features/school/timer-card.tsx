@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import {
@@ -9,6 +10,7 @@ import {
   type TimerView,
   timerText,
 } from "@tokuly/core/school";
+import { SCHOOL_MEMO_MAX, schoolMemoRule } from "@tokuly/core/school/rules";
 import { router } from "expo-router";
 import { Pause, Play, SkipForward, Square } from "lucide-react-native";
 import { useState } from "react";
@@ -17,10 +19,10 @@ import { Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { showRefusal, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { useNow } from "#/lib/clock";
@@ -94,39 +96,39 @@ export function TimerCard() {
 
 function Idle() {
   const { t } = useTranslation(NS);
-  const [mode, setMode] = useState<Mode>("stopwatch");
-  const [subjectId, setSubjectId] = useState("");
-  const [memo, setMemo] = useState("");
   const settings = useQuery({
     queryKey: schoolKeys.settings,
     queryFn: async () => (await settingsClient().getSchoolSettings({})).settings,
   });
-  const start = useMutation({
-    mutationFn: async () => {
+  const form = useAppForm({
+    defaultValues: { mode: "stopwatch" as Mode, subjectId: "", memo: "" },
+    onSubmit: async ({ value, formApi }) => {
       const owner = currentAccount();
-      await askForReminders(useStudyTimer.getState().idleSeconds);
-      return asAccount(
-        () => studyClient().startStudySession({ mode: MODES[mode], subjectId, memo }),
-        owner,
-      );
+      try {
+        await askForReminders(useStudyTimer.getState().idleSeconds);
+        const response = await asAccount(
+          () => studyClient().startStudySession({ ...value, mode: MODES[value.mode] }),
+          owner,
+        );
+        if (!response) return;
+        takeSession(response.session, {
+          heartbeatSeconds: response.heartbeatIntervalSeconds,
+          idleSeconds: response.idleTimeoutSeconds,
+        });
+        formApi.setFieldValue("memo", "");
+      } catch (error) {
+        showRefusal(formApi, error, {}, NS);
+      }
     },
-    onSuccess: (response) => {
-      if (!response) return;
-      takeSession(response.session, {
-        heartbeatSeconds: response.heartbeatIntervalSeconds,
-        idleSeconds: response.idleTimeoutSeconds,
-      });
-      setMemo("");
-    },
-    onError: fail,
   });
+  const mode = useStore(form.store, (state) => state.values.mode);
   const pomodoro = settings.data?.pomodoro;
   return (
     <>
       <Tabs
         testID="timer-mode"
         value={mode}
-        onChange={setMode}
+        onChange={(next) => form.setFieldValue("mode", next)}
         items={[
           { value: "stopwatch", label: t("timer.stopwatch") },
           { value: "pomodoro", label: t("timer.pomodoro") },
@@ -141,24 +143,31 @@ function Idle() {
             })
           : t("timer.stopwatchHint")}
       </Text>
-      <SubjectChoice testID="timer-subject" value={subjectId} onChange={setSubjectId} />
-      <TextField
-        testID="timer-memo"
-        label={t("timer.memo")}
-        value={memo}
-        maxLength={200}
-        placeholder={t("timer.memoPlaceholder")}
-        onChangeText={setMemo}
-      />
-      <Button
-        testID="timer-start"
-        size="lg"
-        block
-        loading={start.isPending}
-        onPress={() => start.mutate()}
-      >
-        {t("timer.start")}
-      </Button>
+      <form.AppField name="subjectId">
+        {(field) => (
+          <field.Control>
+            {(value: string, change) => (
+              <SubjectChoice testID="timer-subject" value={value} onChange={change} />
+            )}
+          </field.Control>
+        )}
+      </form.AppField>
+      <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="timer-memo"
+            label={t("timer.memo")}
+            maxLength={SCHOOL_MEMO_MAX}
+            placeholder={t("timer.memoPlaceholder")}
+          />
+        )}
+      </form.AppField>
+      <form.AppForm>
+        <form.SubmitButton testID="timer-start" block size="lg">
+          {t("timer.start")}
+        </form.SubmitButton>
+      </form.AppForm>
     </>
   );
 }

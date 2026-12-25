@@ -7,21 +7,27 @@ import {
   refreshSchool,
   type SessionTimes,
   schoolQueries,
-  sessionTimesCheck,
   sourceKey,
   studyTime,
   toLocalInput,
 } from "@tokuly/core/school";
+import {
+  SCHOOL_MEMO_MAX,
+  SESSION_FIELD_OF_REASON,
+  schoolMemoRule,
+  sessionTimesProblem,
+} from "@tokuly/core/school/rules";
 import { PenLine } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { LoadFailed, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field, FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -29,8 +35,6 @@ import { useTheme } from "#/lib/theme";
 import { asAccount, NS, studyClient, useAccountTimeZone } from "./data";
 import { Block, SubjectPill } from "./parts";
 import { SubjectChoice } from "./subject-choice";
-
-const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
 /** The study log, newest first: a tap edits a session, 「あとから記録」 logs time the timer missed. */
 export function StudyLog() {
@@ -133,61 +137,106 @@ function LogForm({ onDone }: { onDone(): void }) {
   const queryClient = useQueryClient();
   // Times are entered on the account's clock, like every time of the school area.
   const zone = useAccountTimeZone();
-  const [times, setTimes] = useState<SessionTimes>(() => ({
+  const [opened] = useState(() => ({
     start: toLocalInput(new Date(Date.now() - 60 * 60_000), zone),
     end: toLocalInput(new Date(), zone),
+    subjectId: "",
+    memo: "",
   }));
-  const [subjectId, setSubjectId] = useState("");
-  const [memo, setMemo] = useState("");
-  const startedAt = fromLocalInput(times.start, zone);
-  const endedAt = fromLocalInput(times.end, zone);
-  const { valid } = sessionTimesCheck({ ...times, startedAt, endedAt });
-  const log = useMutation({
-    mutationFn: () =>
-      asAccount(() =>
-        studyClient().logStudySession({
-          startedAt: startedAt && fromDate(startedAt),
-          endedAt: endedAt && fromDate(endedAt),
-          subjectId,
-          memo,
-        }),
-      ),
-    onSuccess: (answer) => {
-      if (!answer) return;
-      refreshSchool(queryClient, "study");
-      toast.success(t("log.added"));
-      onDone();
+  const form = useAppForm({
+    defaultValues: opened,
+    onSubmit: async ({ value: { start, end, subjectId, memo }, formApi }) => {
+      const startedAt = fromLocalInput(start, zone);
+      const endedAt = fromLocalInput(end, zone);
+      try {
+        const answer = await asAccount(() =>
+          studyClient().logStudySession({
+            startedAt: startedAt && fromDate(startedAt),
+            endedAt: endedAt && fromDate(endedAt),
+            subjectId,
+            memo,
+          }),
+        );
+        if (!answer) return;
+        refreshSchool(queryClient, "study");
+        toast.success(t("log.added"));
+        onDone();
+      } catch (error) {
+        showRefusal(formApi, error, SESSION_FIELD_OF_REASON, NS);
+      }
     },
-    onError: fail,
   });
 
   return (
-    <ScrollView contentContainerClassName="gap-4 pb-4" keyboardShouldPersistTaps="handled">
+    <FormScrollView contentContainerClassName="gap-4 pb-4">
       <View className="gap-0.5">
         <Text className="text-xl font-black text-ink">{t("log.addTitle")}</Text>
         <Text className="text-sm text-ink-soft">{t("log.addLead")}</Text>
       </View>
-      <TimesFields times={times} onChange={setTimes} />
-      <SubjectChoice testID="log-subject" value={subjectId} onChange={setSubjectId} />
-      <TextField
-        testID="log-memo"
-        label={t("timer.memo")}
-        value={memo}
-        maxLength={200}
-        placeholder={t("timer.memoPlaceholder")}
-        onChangeText={setMemo}
-      />
+      <View className="gap-3">
+        <form.AppField name="start">
+          {(field) => (
+            <field.Field label={t("log.start")} namespace={NS}>
+              {(value: string, change) => (
+                <MomentInput
+                  testID="log-start"
+                  label={t("log.start")}
+                  value={value}
+                  onChange={change}
+                />
+              )}
+            </field.Field>
+          )}
+        </form.AppField>
+        <form.AppField
+          name="end"
+          validators={{
+            onChangeListenTo: ["start"],
+            onChange: ({ value, fieldApi }) =>
+              sessionTimesProblem({ start: fieldApi.form.state.values.start, end: value }, zone),
+          }}
+        >
+          {(field) => (
+            <field.Field label={t("log.end")} namespace={NS} live>
+              {(value: string, change) => (
+                <MomentInput
+                  testID="log-end"
+                  label={t("log.end")}
+                  value={value}
+                  onChange={change}
+                />
+              )}
+            </field.Field>
+          )}
+        </form.AppField>
+      </View>
+      <form.AppField name="subjectId">
+        {(field) => (
+          <field.Control>
+            {(value: string, change) => (
+              <SubjectChoice testID="log-subject" value={value} onChange={change} />
+            )}
+          </field.Control>
+        )}
+      </form.AppField>
+      <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="log-memo"
+            label={t("timer.memo")}
+            maxLength={SCHOOL_MEMO_MAX}
+            placeholder={t("timer.memoPlaceholder")}
+          />
+        )}
+      </form.AppField>
       <Note>{t("log.manualNote")}</Note>
-      <Button
-        testID="log-save"
-        block
-        loading={log.isPending}
-        disabled={!valid}
-        onPress={() => log.mutate()}
-      >
-        {t("log.addAction")}
-      </Button>
-    </ScrollView>
+      <form.AppForm>
+        <form.SubmitButton testID="log-save" block>
+          {t("log.addAction")}
+        </form.SubmitButton>
+      </form.AppForm>
+    </FormScrollView>
   );
 }
 
@@ -204,50 +253,47 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
     start: toLocalInput(toDate(session.startedAt) ?? new Date(), zone),
     end: toLocalInput(toDate(session.endedAt) ?? new Date(), zone),
   }));
-  const [times, setTimes] = useState(original);
-  const [subjectId, setSubjectId] = useState(session.subject?.id ?? "");
-  const [memo, setMemo] = useState(session.memo);
   const timed = session.source !== school.SessionSource.MANUAL;
-  const startedAt = fromLocalInput(times.start, zone);
-  const endedAt = fromLocalInput(times.end, zone);
-  const { outside, valid } = sessionTimesCheck(
-    { ...times, startedAt, endedAt },
-    timed ? original : undefined,
-  );
-  const timesChanged = times.start !== original.start || times.end !== original.end;
-
   const done = (answer: unknown) => {
     if (!answer) return;
     refreshSchool(queryClient, "study");
     onDone();
   };
-  const save = useMutation({
-    mutationFn: () =>
-      asAccount(() =>
-        studyClient().updateStudySession({
-          sessionId: session.id,
-          ...(subjectId !== (session.subject?.id ?? "") ? { subjectId } : {}),
-          ...(memo !== session.memo ? { memo } : {}),
-          // An untouched time keeps its seconds: only what was changed is sent as picked.
-          ...(timesChanged
-            ? {
-                startedAt:
-                  times.start === original.start
-                    ? session.startedAt
-                    : startedAt && fromDate(startedAt),
-                endedAt:
-                  times.end === original.end ? session.endedAt : endedAt && fromDate(endedAt),
-              }
-            : {}),
-        }),
-      ),
-    onSuccess: done,
-    onError: fail,
+  const form = useAppForm({
+    defaultValues: { ...original, subjectId: session.subject?.id ?? "", memo: session.memo },
+    onSubmit: async ({ value: { start, end, subjectId, memo }, formApi }) => {
+      const startedAt = fromLocalInput(start, zone);
+      const endedAt = fromLocalInput(end, zone);
+      try {
+        done(
+          await asAccount(() =>
+            studyClient().updateStudySession({
+              sessionId: session.id,
+              ...(subjectId !== (session.subject?.id ?? "") ? { subjectId } : {}),
+              ...(memo !== session.memo ? { memo } : {}),
+              // An untouched time keeps its seconds: only what was changed is sent as picked.
+              ...(start !== original.start || end !== original.end
+                ? {
+                    startedAt:
+                      start === original.start
+                        ? session.startedAt
+                        : startedAt && fromDate(startedAt),
+                    endedAt: end === original.end ? session.endedAt : endedAt && fromDate(endedAt),
+                  }
+                : {}),
+            }),
+          ),
+        );
+      } catch (error) {
+        showRefusal(formApi, error, SESSION_FIELD_OF_REASON, NS);
+      }
+    },
   });
+  const { submitting } = useSubmitting(form);
   const remove = useMutation({
     mutationFn: () => asAccount(() => studyClient().deleteStudySession({ sessionId: session.id })),
     onSuccess: done,
-    onError: fail,
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const confirmRemove = () =>
     void confirm({
@@ -259,7 +305,7 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
     });
 
   return (
-    <ScrollView contentContainerClassName="gap-4 pb-4" keyboardShouldPersistTaps="handled">
+    <FormScrollView contentContainerClassName="gap-4 pb-4">
       <View className="gap-0.5">
         <Text className="text-xl font-black text-ink">{t("log.editTitle")}</Text>
         <Text className="text-sm text-ink-soft">
@@ -270,69 +316,90 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
             : ""}
         </Text>
       </View>
-      <SubjectChoice testID="session-subject" value={subjectId} onChange={setSubjectId} />
-      <TextField
-        testID="session-memo"
-        label={t("timer.memo")}
-        value={memo}
-        maxLength={200}
-        onChangeText={setMemo}
-      />
-      <TimesFields times={times} onChange={setTimes} />
-      <FormError>{outside ? t("log.onlyShorter") : undefined}</FormError>
+      <form.AppField name="subjectId">
+        {(field) => (
+          <field.Control>
+            {(value: string, change) => (
+              <SubjectChoice testID="session-subject" value={value} onChange={change} />
+            )}
+          </field.Control>
+        )}
+      </form.AppField>
+      <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="session-memo"
+            label={t("timer.memo")}
+            maxLength={SCHOOL_MEMO_MAX}
+          />
+        )}
+      </form.AppField>
+      <View className="gap-3">
+        <form.AppField name="start">
+          {(field) => (
+            <field.Field label={t("log.start")} namespace={NS}>
+              {(value: string, change) => (
+                <MomentInput
+                  testID="log-start"
+                  label={t("log.start")}
+                  value={value}
+                  onChange={change}
+                />
+              )}
+            </field.Field>
+          )}
+        </form.AppField>
+        <form.AppField
+          name="end"
+          validators={{
+            onChangeListenTo: ["start"],
+            onChange: ({ value, fieldApi }) => {
+              const wrong = sessionTimesProblem(
+                { start: fieldApi.form.state.values.start, end: value },
+                zone,
+                timed ? original : undefined,
+              );
+              return wrong === "outside" ? t("log.onlyShorter") : wrong;
+            },
+          }}
+        >
+          {(field) => (
+            <field.Field label={t("log.end")} namespace={NS} live>
+              {(value: string, change) => (
+                <MomentInput
+                  testID="log-end"
+                  label={t("log.end")}
+                  value={value}
+                  onChange={change}
+                />
+              )}
+            </field.Field>
+          )}
+        </form.AppField>
+      </View>
       <Note>{timed ? t("log.timedNote") : t("log.manualNote")}</Note>
-      <Button
-        testID="session-save"
-        block
-        loading={save.isPending}
-        disabled={!valid || remove.isPending}
-        onPress={() => save.mutate()}
-      >
-        {t("common:actions.save")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton testID="session-save" block disabled={remove.isPending}>
+          {t("common:actions.save")}
+        </form.SubmitButton>
+      </form.AppForm>
       <Button
         testID="session-delete"
         variant="ghost"
         block
         loading={remove.isPending}
-        disabled={save.isPending}
+        disabled={submitting}
         onPress={confirmRemove}
       >
         {t("common:actions.delete")}
       </Button>
-    </ScrollView>
-  );
-}
-
-/** When a session started and ended, each as a date and a time on the platform's pickers. */
-function TimesFields({
-  times,
-  onChange,
-}: {
-  times: SessionTimes;
-  onChange(times: SessionTimes): void;
-}) {
-  const { t } = useTranslation(NS);
-  return (
-    <View className="gap-3">
-      <MomentField
-        testID="log-start"
-        label={t("log.start")}
-        value={times.start}
-        onChange={(start) => onChange({ ...times, start })}
-      />
-      <MomentField
-        testID="log-end"
-        label={t("log.end")}
-        value={times.end}
-        onChange={(end) => onChange({ ...times, end })}
-      />
-    </View>
+    </FormScrollView>
   );
 }
 
 /** A moment as `YYYY-MM-DDTHH:MM` on the account's clock: its date and its time, each a tap to change. */
-function MomentField({
+function MomentInput({
   testID,
   label,
   value,
@@ -352,7 +419,7 @@ function MomentField({
     onChange(picking === "date" ? `${pickedDate}T${time}` : `${date}T${pickedTime}`);
   };
   return (
-    <Field label={label}>
+    <>
       <View className="flex-row gap-2">
         <Chip
           testID={`${testID}-date`}
@@ -373,7 +440,7 @@ function MomentField({
         onSelect={picked}
         onClose={() => setPicking(undefined)}
       />
-    </Field>
+    </>
   );
 }
 

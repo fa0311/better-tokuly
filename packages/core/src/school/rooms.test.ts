@@ -7,7 +7,6 @@ import {
   newRoomForm,
   otherRooms,
   roomFormOf,
-  roomFormValid,
   updateRoomRequest,
 } from "./rooms";
 import type { TimerView } from "./timer";
@@ -63,15 +62,6 @@ describe("hostControls", () => {
 });
 
 describe("the room form", () => {
-  it("wants a title and a size of 2 to 50, or none", () => {
-    const form = { ...newRoomForm(), title: "もくもく" };
-    expect(roomFormValid(form)).toBe(true);
-    expect(roomFormValid({ ...form, title: "  " })).toBe(false);
-    expect(roomFormValid({ ...form, memberCap: "1" })).toBe(false);
-    expect(roomFormValid({ ...form, memberCap: "50" })).toBe(true);
-    expect(roomFormValid({ ...form, memberCap: "2.5" })).toBe(false);
-  });
-
   it("asks for the server's size when none is typed", () => {
     expect(createRoomRequest({ ...newRoomForm(), title: " 数学 " }, "s1", ["u2"])).toMatchObject({
       title: "数学",

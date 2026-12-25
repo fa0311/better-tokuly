@@ -6,6 +6,8 @@ import { addDays, dayLabel, refreshSchool, schoolKeys } from "@tokuly/core/schoo
 import {
   averageRule,
   DEFAULT_MAX_SCORE,
+  EXAM_FIELD_OF_REASON,
+  EXAM_SUBJECT_FIELD_OF_REASON,
   endDateRule,
   examDayRule,
   examNameRule,
@@ -171,16 +173,7 @@ function ExamDialog({ exam, onClose }: { exam?: school.Exam; onClose(): void }) 
         if (!exam && saved)
           void navigate({ to: "/school/exams/$examId", params: { examId: saved.id } });
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          {
-            EXAM_NAME_INVALID: "name",
-            DATE_RANGE_INVALID: "endDate",
-            DATE_OUTSIDE_EXAM: "endDate",
-          },
-          "school",
-        );
+        showRefusal(formApi, error, EXAM_FIELD_OF_REASON, "school");
       }
     },
   });
@@ -492,12 +485,7 @@ function ExamSubjectDialog({
         });
         done();
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          { DATE_OUTSIDE_EXAM: "date", PERIOD_INVALID: "period" },
-          "school",
-        );
+        showRefusal(formApi, error, EXAM_SUBJECT_FIELD_OF_REASON, "school");
       }
     },
   });

@@ -2,16 +2,23 @@ import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-
 import { fromDate, school, toDate } from "@tokuly/api";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import { type AssignmentPage, dayLabel, refreshSchool } from "@tokuly/core/school";
+import {
+  ASSIGNMENT_FIELD_OF_REASON,
+  ASSIGNMENT_TITLE_MAX,
+  assignmentTitleRule,
+  SCHOOL_MEMO_MAX,
+  schoolMemoRule,
+} from "@tokuly/core/school/rules";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { EmptyState, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
-import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, assignmentClient, NS, useAccountTimeZone, useAssignments } from "./data";
@@ -70,35 +77,43 @@ function AssignmentForm({ assignment }: { assignment: school.Assignment }) {
   const queryClient = useQueryClient();
   const zone = useAccountTimeZone();
   const dueAt = toDate(assignment.dueAt) ?? new Date();
-  const [title, setTitle] = useState(assignment.title);
-  const [subjectId, setSubjectId] = useState(assignment.subject?.id ?? "");
-  const [day, setDay] = useState(() => ymd(dueAt, zone));
-  const [time, setTime] = useState(() => timeOf(dueAt, zone));
-  const [memo, setMemo] = useState(assignment.memo);
-  const [remind, setRemind] = useState(assignment.remind);
+  const [opened] = useState(() => ({ day: ymd(dueAt, zone), time: timeOf(dueAt, zone) }));
   const [picking, setPicking] = useState<"date" | "time" | null>(null);
-  const due = combine(day, time, zone);
 
   const finish = (answer: unknown) => {
     if (!answer) return;
     refreshSchool(queryClient, "assignments");
     router.back();
   };
-  const save = useMutation({
-    mutationFn: () =>
-      asAccount(() =>
-        assignmentClient().updateAssignment({
-          assignmentId: assignment.id,
-          title: title.trim(),
-          subjectId,
-          dueAt: due ? fromDate(due) : undefined,
-          memo,
-          remind,
-        }),
-      ),
-    onSuccess: finish,
-    onError: complain,
+  const form = useAppForm({
+    defaultValues: {
+      title: assignment.title,
+      subjectId: assignment.subject?.id ?? "",
+      due: opened,
+      memo: assignment.memo,
+      remind: assignment.remind,
+    },
+    onSubmit: async ({ value, formApi }) => {
+      const due = combine(value.due.day, value.due.time, zone);
+      try {
+        finish(
+          await asAccount(() =>
+            assignmentClient().updateAssignment({
+              assignmentId: assignment.id,
+              title: value.title.trim(),
+              subjectId: value.subjectId,
+              dueAt: due ? fromDate(due) : undefined,
+              memo: value.memo,
+              remind: value.remind,
+            }),
+          ),
+        );
+      } catch (error) {
+        showRefusal(formApi, error, ASSIGNMENT_FIELD_OF_REASON, NS);
+      }
+    },
   });
+  const { submitting } = useSubmitting(form);
   const remove = useMutation({
     mutationFn: () =>
       asAccount(() => assignmentClient().deleteAssignment({ assignmentId: assignment.id })),
@@ -108,69 +123,120 @@ function AssignmentForm({ assignment }: { assignment: school.Assignment }) {
 
   return (
     <Page testID="edit-assignment">
-      <TextField
-        testID="assignment-title"
-        label={t("assignments.titleField")}
-        placeholder={t("assignments.titlePlaceholder")}
-        value={title}
-        maxLength={80}
-        onChangeText={setTitle}
-      />
-      <SubjectChoice testID="assignment-subject" value={subjectId} onChange={setSubjectId} />
-      <Field label={t("assignments.due")}>
-        <View className="flex-row gap-2">
-          <Pressable
-            testID="assignment-due-day"
-            accessibilityRole="button"
-            onPress={() => setPicking("date")}
-            className="min-h-12 flex-1 justify-center rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
-          >
-            <Text className="text-base font-bold text-ink">{dayLabel(day, i18n.language)}</Text>
-          </Pressable>
-          <Pressable
-            testID="assignment-due-time"
-            accessibilityRole="button"
-            onPress={() => setPicking("time")}
-            className="min-h-12 justify-center rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
-          >
-            <Text className="text-base font-bold text-ink">{time}</Text>
-          </Pressable>
-        </View>
-      </Field>
-      <TextField
-        testID="assignment-memo"
-        label={t("assignments.memo")}
-        value={memo}
-        maxLength={500}
-        multiline
-        onChangeText={setMemo}
-      />
-      <Section>
-        <SwitchRow
-          testID="assignment-remind"
-          label={t("assignments.remind")}
-          hint={t("assignments.remindHint")}
-          value={remind}
-          onChange={setRemind}
-        />
-      </Section>
-      <Button
-        testID="assignment-save"
-        block
-        size="lg"
-        loading={save.isPending}
-        disabled={title.trim() === "" || !due || remove.isPending}
-        onPress={() => save.mutate()}
+      <form.AppField name="title" validators={{ onChange: assignmentTitleRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="assignment-title"
+            label={t("assignments.titleField")}
+            placeholder={t("assignments.titlePlaceholder")}
+            maxLength={ASSIGNMENT_TITLE_MAX}
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="subjectId">
+        {(field) => (
+          <field.Control>
+            {(value: string, change) => (
+              <SubjectChoice testID="assignment-subject" value={value} onChange={change} />
+            )}
+          </field.Control>
+        )}
+      </form.AppField>
+      <form.AppField
+        name="due"
+        validators={{
+          onChange: ({ value }) =>
+            combine(value.day, value.time, zone) ? undefined : "DUE_REQUIRED",
+        }}
       >
-        {t("common:actions.save")}
-      </Button>
+        {(field) => (
+          <field.Field label={t("assignments.due")} namespace={NS}>
+            {({ day, time }: typeof opened, change) => (
+              <>
+                <View className="flex-row gap-2">
+                  <Pressable
+                    testID="assignment-due-day"
+                    accessibilityRole="button"
+                    onPress={() => setPicking("date")}
+                    className="min-h-12 flex-1 justify-center rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
+                  >
+                    <Text className="text-base font-bold text-ink">
+                      {dayLabel(day, i18n.language)}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    testID="assignment-due-time"
+                    accessibilityRole="button"
+                    onPress={() => setPicking("time")}
+                    className="min-h-12 justify-center rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
+                  >
+                    <Text className="text-base font-bold text-ink">{time}</Text>
+                  </Pressable>
+                </View>
+                <PickerSheet
+                  testID="assignment"
+                  visible={picking !== null}
+                  title={t("assignments.due")}
+                  value={combine(day, time, zone) ?? dueAt}
+                  zone={zone}
+                  mode={picking ?? "date"}
+                  minuteInterval={1}
+                  confirmLabel={t("common:actions.done")}
+                  onSelect={(picked) =>
+                    change(
+                      picking === "time"
+                        ? { day, time: timeOf(picked, zone) }
+                        : { day: ymd(picked, zone), time },
+                    )
+                  }
+                  onClose={() => setPicking(null)}
+                />
+              </>
+            )}
+          </field.Field>
+        )}
+      </form.AppField>
+      <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="assignment-memo"
+            label={t("assignments.memo")}
+            maxLength={SCHOOL_MEMO_MAX}
+            multiline
+          />
+        )}
+      </form.AppField>
+      <Section>
+        <form.AppField name="remind">
+          {(field) => (
+            <field.Control>
+              {(value: boolean, change) => (
+                <SwitchRow
+                  testID="assignment-remind"
+                  label={t("assignments.remind")}
+                  hint={t("assignments.remindHint")}
+                  value={value}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+      </Section>
+      <form.AppForm>
+        <form.SubmitButton testID="assignment-save" block size="lg" disabled={remove.isPending}>
+          {t("common:actions.save")}
+        </form.SubmitButton>
+      </form.AppForm>
       <Button
         testID="assignment-delete"
         block
         variant="ghost"
         tint="danger"
         loading={remove.isPending}
-        disabled={save.isPending}
+        disabled={submitting}
         onPress={() =>
           void confirm({
             title: t("assignments.deleteTitle"),
@@ -183,20 +249,6 @@ function AssignmentForm({ assignment }: { assignment: school.Assignment }) {
       >
         {t("common:actions.delete")}
       </Button>
-      <PickerSheet
-        testID="assignment"
-        visible={picking !== null}
-        title={t("assignments.due")}
-        value={due ?? dueAt}
-        zone={zone}
-        mode={picking ?? "date"}
-        minuteInterval={1}
-        confirmLabel={t("common:actions.done")}
-        onSelect={(picked) =>
-          picking === "time" ? setTime(timeOf(picked, zone)) : setDay(ymd(picked, zone))
-        }
-        onClose={() => setPicking(null)}
-      />
     </Page>
   );
 }

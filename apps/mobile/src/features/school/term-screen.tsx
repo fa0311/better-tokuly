@@ -1,20 +1,30 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import {
   clockInput,
   draftPeriods,
+  isYmd,
   newTermDraft,
   type PeriodDraft,
   parseClock,
   refreshSchool,
   type TermDraft,
   termDraftOf,
-  termDraftValid,
   termFields,
   termSeason,
   toPeriodDrafts,
   WEEKDAYS,
 } from "@tokuly/core/school";
+import {
+  endDateRule,
+  MAX_PERIODS,
+  periodsProblem,
+  SCHOOL_NAME_MAX,
+  schoolDateRule,
+  TERM_FIELD_OF_REASON,
+  termNameRule,
+} from "@tokuly/core/school/rules";
 import { router, useLocalSearchParams } from "expo-router";
 import { Minus, Plus } from "lucide-react-native";
 import { useState } from "react";
@@ -22,10 +32,11 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { reasonOf, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { NotRead, notRead, Page, Section } from "#/components/page";
-import { Field, TextField } from "#/components/text-field";
+import { Field, FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -59,38 +70,43 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const presets = usePresets();
-  const [draft, setDraft] = useState(start);
-  const update = (patch: Partial<TermDraft>) => setDraft({ ...draft, ...patch });
-  const periods = draftPeriods(draft, presets.data);
-  const setPeriods = (next: PeriodDraft[]) =>
-    update({ periods: next, preset: school.LayoutPreset.CUSTOM });
-  const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
-
-  const save = useMutation({
-    mutationFn: () => {
-      const fields = termFields(draft, periods);
-      return asAccount(async () => {
-        if (!term)
-          return {
-            ...(await timetableClient().createTerm({ ...fields, current: draft.current })),
-            removedEntryCount: 0,
-          };
-        return timetableClient().updateTerm({
-          termId: term.id,
-          ...fields,
-          ...(draft.current && !term.current ? { current: true } : {}),
+  // What was opened stays under the hand: a term read again does not change the form.
+  const [opened] = useState(start);
+  const form = useAppForm({
+    defaultValues: opened,
+    onSubmit: async ({ value, formApi }) => {
+      const fields = termFields(value, draftPeriods(value, presets.data));
+      try {
+        const answer = await asAccount(async () => {
+          if (!term)
+            return {
+              ...(await timetableClient().createTerm({ ...fields, current: value.current })),
+              removedEntryCount: 0,
+            };
+          return timetableClient().updateTerm({
+            termId: term.id,
+            ...fields,
+            ...(value.current && !term.current ? { current: true } : {}),
+          });
         });
-      });
+        if (!answer) return;
+        if (answer.removedEntryCount > 0)
+          toast.success(t("terms.removedEntries", { count: answer.removedEntryCount }));
+        refreshSchool(queryClient, "timetable");
+        router.back();
+      } catch (error) {
+        showRefusal(formApi, error, TERM_FIELD_OF_REASON, NS);
+      }
     },
-    onSuccess: (answer) => {
-      if (!answer) return;
-      if (answer.removedEntryCount > 0)
-        toast.success(t("terms.removedEntries", { count: answer.removedEntryCount }));
-      refreshSchool(queryClient, "timetable");
-      router.back();
-    },
-    onError: failed,
   });
+  const { submitting } = useSubmitting(form);
+  const draft = useStore(form.store, (state) => state.values);
+  const periods = draftPeriods(draft, presets.data);
+  const setPeriods = (next: PeriodDraft[]) => {
+    form.setFieldValue("preset", school.LayoutPreset.CUSTOM);
+    form.setFieldValue("periods", next);
+  };
+
   const remove = useMutation({
     mutationFn: () => asAccount(() => timetableClient().deleteTerm({ termId: term?.id ?? "" })),
     onSuccess: (answer) => {
@@ -98,7 +114,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
       refreshSchool(queryClient, "timetable");
       router.back();
     },
-    onError: failed,
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const confirmRemove = () =>
     void confirm({
@@ -124,37 +140,53 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
 
   return (
     <Page testID="term-form">
-      <TextField
-        testID="term-name"
-        label={t("terms.name")}
-        value={draft.name}
-        maxLength={40}
-        onChangeText={(name) => update({ name })}
-      />
-      <View className="flex-row gap-3">
-        <View className="flex-1">
-          <TextField
-            testID="term-start"
-            label={t("terms.start")}
-            value={draft.startDate}
-            placeholder="2026-04-06"
-            keyboardType="numbers-and-punctuation"
-            maxLength={10}
-            onChangeText={(startDate) => update({ startDate })}
+      <form.AppField name="name" validators={{ onChange: termNameRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="term-name"
+            label={t("terms.name")}
+            maxLength={SCHOOL_NAME_MAX}
           />
+        )}
+      </form.AppField>
+      <FieldRow className="flex-row gap-3">
+        <View className="flex-1">
+          <form.AppField name="startDate" validators={{ onChange: schoolDateRule() }}>
+            {(field) => (
+              <field.TextField
+                namespace={NS}
+                testID="term-start"
+                label={t("terms.start")}
+                placeholder="2026-04-06"
+                keyboardType="numbers-and-punctuation"
+                maxLength={10}
+              />
+            )}
+          </form.AppField>
         </View>
         <View className="flex-1">
-          <TextField
-            testID="term-end"
-            label={t("terms.end")}
-            value={draft.endDate}
-            placeholder="2026-09-30"
-            keyboardType="numbers-and-punctuation"
-            maxLength={10}
-            onChangeText={(endDate) => update({ endDate })}
-          />
+          <form.AppField
+            name="endDate"
+            validators={{
+              onChangeListenTo: ["startDate"],
+              onChange: ({ value, fieldApi }) =>
+                reasonOf(endDateRule(fieldApi.form.state.values.startDate), value),
+            }}
+          >
+            {(field) => (
+              <field.TextField
+                namespace={NS}
+                testID="term-end"
+                label={t("terms.end")}
+                placeholder="2026-09-30"
+                keyboardType="numbers-and-punctuation"
+                maxLength={10}
+              />
+            )}
+          </form.AppField>
         </View>
-      </View>
+      </FieldRow>
       <Section>
         <SelectField
           testID="term-preset"
@@ -164,13 +196,13 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
           onChange={(value) => {
             const preset = Number(value) as school.LayoutPreset;
             const chosen = presets.data?.find((info) => info.preset === preset);
-            update({
-              preset,
-              periods:
-                preset === school.LayoutPreset.CUSTOM
-                  ? periods
-                  : toPeriodDrafts(chosen?.layout?.periods ?? []),
-            });
+            form.setFieldValue("preset", preset);
+            form.setFieldValue(
+              "periods",
+              preset === school.LayoutPreset.CUSTOM
+                ? periods
+                : toPeriodDrafts(chosen?.layout?.periods ?? []),
+            );
           }}
         />
       </Section>
@@ -200,30 +232,44 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
             <IconButton
               label={t("terms.removePeriod", { period: index + 1 })}
               icon={<Minus size={18} color={colors.ink} />}
+              disabled={periods.length <= 1}
               onPress={() => setPeriods(periods.filter((_, at) => at !== index))}
             />
           </View>
         ))}
-        <Button
-          testID="term-add-period"
-          variant="ghost"
-          size="sm"
-          icon={<Plus size={16} color={colors.ink} />}
-          onPress={() => {
-            // The next period starts ten minutes after the last one ends, as long as it.
-            const last = parseClock(periods.at(-1)?.end ?? "08:40") ?? 520;
-            const begins = periods.length > 0 ? last + 10 : last;
-            setPeriods([
-              ...periods,
-              {
-                start: clockInput(begins),
-                end: clockInput(Math.min(begins + (lastLength > 0 ? lastLength : 50), 24 * 60 - 1)),
-              },
-            ]);
+        {periods.length < MAX_PERIODS && (
+          <Button
+            testID="term-add-period"
+            variant="ghost"
+            size="sm"
+            icon={<Plus size={16} color={colors.ink} />}
+            onPress={() => {
+              // The next period starts ten minutes after the last one ends, as long as it.
+              const last = parseClock(periods.at(-1)?.end ?? "08:40") ?? 520;
+              const begins = periods.length > 0 ? last + 10 : last;
+              setPeriods([
+                ...periods,
+                {
+                  start: clockInput(begins),
+                  end: clockInput(
+                    Math.min(begins + (lastLength > 0 ? lastLength : 50), 24 * 60 - 1),
+                  ),
+                },
+              ]);
+            }}
+          >
+            {t("terms.addPeriod")}
+          </Button>
+        )}
+        <form.AppField
+          name="periods"
+          validators={{
+            onChange: ({ value, fieldApi }) =>
+              periodsProblem({ ...fieldApi.form.state.values, periods: value }, presets.data),
           }}
         >
-          {t("terms.addPeriod")}
-        </Button>
+          {(field) => <field.Errors namespace={NS} live />}
+        </form.AppField>
       </Field>
       <Field label={t("terms.weekdays")}>
         <View className="flex-row gap-1.5">
@@ -237,11 +283,12 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={t(`weekdays.long.${weekday}`)}
                 onPress={() =>
-                  update({
-                    weekdays: on
+                  form.setFieldValue(
+                    "weekdays",
+                    on
                       ? draft.weekdays.filter((day) => day !== weekday)
                       : WEEKDAYS.filter((day) => day === weekday || draft.weekdays.includes(day)),
-                  })
+                  )
                 }
                 className={`h-10 flex-1 items-center justify-center rounded-full ${on ? "bg-ink" : "bg-surface"}`}
                 style={on ? sticker(colors, "sm") : undefined}
@@ -260,14 +307,14 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
           label={t("terms.holidays")}
           hint={t("terms.holidaysHint")}
           value={draft.holidays}
-          onChange={(holidays) => update({ holidays })}
+          onChange={(next) => form.setFieldValue("holidays", next)}
         />
         <SwitchRow
           testID="term-alternating"
           label={t("terms.alternating")}
           hint={t("terms.alternatingHint")}
           value={draft.alternating}
-          onChange={(alternating) => update({ alternating })}
+          onChange={(next) => form.setFieldValue("alternating", next)}
         />
         {!term?.current && (
           <SwitchRow
@@ -275,38 +322,46 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
             label={t("terms.current")}
             hint={t("terms.currentHint")}
             value={draft.current}
-            onChange={(current) => update({ current })}
+            onChange={(next) => form.setFieldValue("current", next)}
           />
         )}
       </Section>
       {draft.alternating && (
-        <TextField
-          testID="term-week-a"
-          label={t("terms.weekADate")}
-          hint={t("terms.weekADateHint")}
-          value={draft.weekADate}
-          keyboardType="numbers-and-punctuation"
-          maxLength={10}
-          onChangeText={(weekADate) => update({ weekADate })}
-        />
+        <form.AppField
+          name="weekADate"
+          validators={{
+            onChange: ({ value }) => (isYmd(value) ? undefined : "WEEK_A_DATE_REQUIRED"),
+          }}
+        >
+          {(field) => (
+            <field.TextField
+              namespace={NS}
+              testID="term-week-a"
+              label={t("terms.weekADate")}
+              hint={t("terms.weekADateHint")}
+              keyboardType="numbers-and-punctuation"
+              maxLength={10}
+            />
+          )}
+        </form.AppField>
       )}
-      <Button
-        testID="term-save"
-        block
-        size="lg"
-        loading={save.isPending}
-        disabled={!termDraftValid(draft, periods) || remove.isPending}
-        onPress={() => save.mutate()}
-      >
-        {term ? t("mobile:school.saveTerm") : t("terms.createAction")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton
+          testID="term-save"
+          block
+          size="lg"
+          disabled={draft.weekdays.length === 0 || periods.length === 0 || remove.isPending}
+        >
+          {term ? t("mobile:school.saveTerm") : t("terms.createAction")}
+        </form.SubmitButton>
+      </form.AppForm>
       {term && (
         <Button
           testID="term-delete"
           block
           variant="ghost"
           loading={remove.isPending}
-          disabled={save.isPending}
+          disabled={submitting}
           onPress={confirmRemove}
         >
           {t("mobile:school.deleteTerm")}

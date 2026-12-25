@@ -1,18 +1,16 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { school } from "@tokuly/api";
-import {
-  refreshSchool,
-  roomFormOf,
-  roomFormValid,
-  schoolKeys,
-  updateRoomRequest,
-} from "@tokuly/core/school";
+import { refreshSchool, roomFormOf, schoolKeys, updateRoomRequest } from "@tokuly/core/school";
+import { ROOM_FIELD_OF_REASON } from "@tokuly/core/school/rules";
 import { X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { nameOf, UserFace, UserName } from "#/components/identity";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -20,7 +18,7 @@ import { FriendPicker } from "#/features/friends/friend-picker";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { asAccount, NS, roomClient } from "./data";
-import { RoomFormFields } from "./room-form";
+import { type RoomDraft, RoomFormFields } from "./room-form";
 
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
@@ -44,35 +42,37 @@ export function RoomSettingsSheet({
 function SettingsForm({ room, onDone }: { room: school.StudyRoom; onDone(): void }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [form, setForm] = useState(() => roomFormOf(room));
-  const save = useMutation({
-    mutationFn: () => asAccount(() => roomClient().updateStudyRoom(updateRoomRequest(room, form))),
-    onSuccess: (response) => {
-      if (!response) return;
-      refreshSchool(queryClient, "rooms");
-      onDone();
+  const form = useAppForm({
+    defaultValues: { ...roomFormOf(room), subjectId: "", invitees: [] } as RoomDraft,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await asAccount(() =>
+          roomClient().updateStudyRoom(updateRoomRequest(room, value)),
+        );
+        if (!response) return;
+        refreshSchool(queryClient, "rooms");
+        onDone();
+      } catch (error) {
+        showRefusal(formApi, error, ROOM_FIELD_OF_REASON, NS);
+      }
     },
-    onError: fail,
   });
+  const mode = useStore(form.store, (state) => state.values.mode);
   return (
-    <ScrollView contentContainerClassName="gap-4 pb-4" keyboardShouldPersistTaps="handled">
+    <FormScrollView contentContainerClassName="gap-4 pb-4">
       <Text className="text-xl font-black text-ink">{t("rooms.settings")}</Text>
-      <RoomFormFields form={form} onChange={setForm} />
-      {form.mode !== roomFormOf(room).mode && (
+      <RoomFormFields form={form} />
+      {mode !== roomFormOf(room).mode && (
         <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
           {t("rooms.modeChangeNote")}
         </Text>
       )}
-      <Button
-        testID="room-settings-save"
-        block
-        loading={save.isPending}
-        disabled={!roomFormValid(form)}
-        onPress={() => save.mutate()}
-      >
-        {t("common:actions.save")}
-      </Button>
-    </ScrollView>
+      <form.AppForm>
+        <form.SubmitButton testID="room-settings-save" block>
+          {t("common:actions.save")}
+        </form.SubmitButton>
+      </form.AppForm>
+    </FormScrollView>
   );
 }
 
