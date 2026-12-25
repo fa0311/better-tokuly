@@ -26,7 +26,10 @@
 use std::{sync::OnceLock, time::Duration};
 
 use sha2::{Digest as _, Sha256};
-use tokuly_core::{host::site_name, prelude::*};
+use tokuly_core::{
+    host::{server, site_name},
+    prelude::*,
+};
 use tokuly_proto::media::LinkPreview;
 use url::Url;
 
@@ -42,7 +45,7 @@ use fetch::{FetchError, Page};
 use html::PageMeta;
 use oembed::OEmbed;
 use tokio::time::Instant;
-use tokuly_core::{egress::Policy, host::Host};
+use tokuly_core::egress::Policy;
 
 /// How long a found preview / a "nothing to show" result is reused.
 const POSITIVE_TTL_SECONDS: i64 = 7 * 24 * 3600;
@@ -208,13 +211,6 @@ pub fn normalize_url(input: &str) -> AppResult<Url> {
 
 fn cache_key(url: &Url) -> String {
     hex::encode(Sha256::digest(url.as_str().as_bytes()))
-}
-
-/// The server of `url`, as its allowances are counted: one, however its name
-/// is spelled.
-fn server(url: &Url) -> String {
-    let host = Host::of(url).map(|host| host.to_string()).unwrap_or_default();
-    format!("{host}:{}", url.port_or_known_default().unwrap_or(0))
 }
 
 /// An absolute http(s) URL for `reference` as found in `page`; empty when it
@@ -705,18 +701,6 @@ mod tests {
         // An address of a megabyte would travel with every copy of the message.
         assert_eq!(resolve_reference(&base, &format!("/{}", "x".repeat(MAX_REFERENCE_LENGTH))), "");
         assert_ne!(resolve_reference(&base, &format!("/{}", "x".repeat(4000))), "");
-    }
-
-    #[test]
-    fn a_server_has_one_allowance_however_it_is_spelled() {
-        for (address, counted) in [
-            ("https://とくりー.ゆき.com/oembed", "xn--y8j6b9ett.xn--w8j2f.com:443"),
-            ("https://XN--Y8J6B9ETT.xn--w8j2f.com./other", "xn--y8j6b9ett.xn--w8j2f.com:443"),
-            ("http://example.com./x", "example.com:80"),
-            ("http://127.0.0.1:8000/", "127.0.0.1:8000"),
-        ] {
-            assert_eq!(server(&Url::parse(address).unwrap()), counted, "{address}");
-        }
     }
 
     #[test]

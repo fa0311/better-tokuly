@@ -25,7 +25,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
-    host::same_origin,
+    host::{same_origin, server},
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries, Tick},
     prelude::*,
 };
@@ -220,16 +220,12 @@ impl Identity {
     /// Looks at the page of a link. `last`: the mark hangs on this look, so the
     /// page itself is asked, also when its host is being left alone.
     async fn look_at_page(&self, client: &reqwest::Client, url: Url, handle: &str, last: bool) -> AppResult<Look> {
-        let host = format!(
-            "{}:{}",
-            url.host_str().unwrap_or_default().to_ascii_lowercase(),
-            url.port_or_known_default().unwrap_or_default()
-        );
+        let server = server(&url);
         // Few requests at a time to any one site, whoever's links point there.
-        let _slot = self.link_host_slot(&host).await;
+        let _slot = self.link_host_slot(&server).await;
         // And few in all while it is down. Counted without a lock: a failure that is lost
         // to another at the same moment costs one more request.
-        let failures_key = format!("link-check-failing:{host}");
+        let failures_key = format!("link-check-failing:{server}");
         let failures = self.core.cache.get_json::<u32>(&failures_key).await?.unwrap_or_default();
         if failures >= HOST_FAILURES && !last {
             return Ok(Look::NoAnswer { retry_after: None });
@@ -308,9 +304,9 @@ impl Identity {
         Ok(checks.len())
     }
 
-    /// A slot for fetching from `host`: at most [`PER_HOST_FETCHES`] at once
+    /// A slot for fetching from `server` ([`server`]): at most [`PER_HOST_FETCHES`] at once
     /// in this process (each worker process keeps its own count).
-    async fn link_host_slot(&self, host: &str) -> Option<tokio::sync::OwnedSemaphorePermit> {
+    async fn link_host_slot(&self, server: &str) -> Option<tokio::sync::OwnedSemaphorePermit> {
         let semaphore = {
             let mut hosts = self.link_hosts.lock();
             // Idle hosts are dropped now and then, so the map stays small.
@@ -318,7 +314,7 @@ impl Identity {
                 hosts.retain(|_, s| s.available_permits() < PER_HOST_FETCHES);
             }
             hosts
-                .entry(host.to_ascii_lowercase())
+                .entry(server.to_owned())
                 .or_insert_with(|| std::sync::Arc::new(tokio::sync::Semaphore::new(PER_HOST_FETCHES)))
                 .clone()
         };
