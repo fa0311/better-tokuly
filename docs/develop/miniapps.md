@@ -29,6 +29,7 @@ Take it from the release your Tokuly runs: `<tag>` is that release, `<file>` the
 ```sh
 mkdir my-mini-app && cd my-mini-app && npm init -y
 npm install --save-dev vite
+npm pkg set scripts.dev="vite" scripts.build="vite build"
 npm install https://github.com/fa0311/better-tokuly/releases/download/<tag>/<file>
 # with pnpm: pnpm add https://github.com/fa0311/better-tokuly/releases/download/<tag>/<file>
 ```
@@ -77,7 +78,7 @@ const me = await tokuly.getProfile();
 hello.textContent = `Hello, ${me.name}!`;
 ```
 
-Start it with `npx vite`.
+Start it with `npm run dev`.
 
 ### Opening it in Tokuly
 
@@ -88,7 +89,7 @@ Start it with `npx vite`.
    `http://127.0.0.1:5173/`, tick `profile`, set `plans` to 「読む」 (Read), and save.
 3. Open the draft. Tokuly asks for your name and picture, then, when you press the button, for your plans.
 
-To publish it, put the built page (`npx vite build`) on an `https` address whose server sends
+To publish it, put the built page (`npm run build`, in `dist`) on an `https` address whose server sends
 `Access-Control-Allow-Origin: *`, make that the launch URL and submit it for [review](#review).
 
 Every service of the API has a client under `@tokuly/miniapp/api/<domain>`; the RPCs, their scopes and their errors are in the
