@@ -9,8 +9,9 @@
 #     --allow-revert  the PR means to put files back to an older content of main
 # Fails without touching anything when the PR conflicts, moved since it was read, has a check that
 # failed, or leaves a section of the description's template empty (what was checked, which libraries
-# and standards were looked at, how the rules were kept: docs/agents/rules.md#rules-are-kept); checks
-# still running are not waited for.
+# and standards were looked at, how the rules were kept: docs/agents/rules.md#rules-are-kept). The
+# quick checks of the head are waited for (MERGE_WAIT_SECONDS, 1500 by default): a merge while they
+# run cancels them, and what they would have found lands on main for everybody.
 set -euo pipefail
 pr=$1; shift; method=squash; reviewed=; allow_revert=
 while [ $# -gt 0 ]; do
@@ -50,9 +51,35 @@ for _ in 1 2 3 4 5; do   # GitHub computes mergeability lazily
   sleep 3; mergeable=$(gh pr view "$pr" --repo "$repo" --json mergeable --jq .mergeable)
 done
 [ "$mergeable" = MERGEABLE ] || { echo "#$pr is $mergeable: rebase it first; nothing was changed" >&2; exit 1; }
-failed=$(gh api --paginate "repos/$repo/commits/$head/check-runs?per_page=100" \
-  --jq '.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | "  \(.name): \(.html_url)"')
-[ -z "$failed" ] || { printf '#%s has checks that failed; nothing was changed\n%s\n' "$pr" "$failed" >&2; exit 1; }
+# The quick checks of this head: wait until none is queued or running, and stop at the first that
+# failed. One that was cancelled (a newer push, an earlier merge attempt) did not pass either: the
+# head has no result for it. A head pushed a moment ago has no checks listed yet, so the first look
+# is repeated for a minute before "none" is believed.
+checks() {
+  gh api --paginate "repos/$repo/commits/$head/check-runs?per_page=100" \
+    --jq '.check_runs[] | [.name, .status, (.conclusion // "-"), .html_url] | @tsv'
+}
+# Of several runs of one check on the same head (a re-run), the last one listed counts.
+latest() { awk -F'\t' '{ row[$1] = $0 } END { for (n in row) print row[n] }'; }
+waited=0; limit=${MERGE_WAIT_SECONDS:-1500}; told=
+while :; do
+  runs=$(checks | latest)
+  failed=$(awk -F'\t' '$3 == "failure" || $3 == "timed_out" { print "  " $1 ": " $4 }' <<<"$runs")
+  [ -z "$failed" ] || { printf '#%s has checks that failed; nothing was changed\n%s\n' "$pr" "$failed" >&2; exit 1; }
+  running=$(awk -F'\t' '$2 != "" && $2 != "completed" { print "  " $1 }' <<<"$runs")
+  if [ -z "$running" ] && { [ -n "$runs" ] || [ "$waited" -ge 60 ]; }; then break; fi
+  if [ "$waited" -ge "$limit" ]; then
+    printf '#%s: checks still running after %s s; nothing was changed. Run this again when they ended.\n%s\n' "$pr" "$waited" "$running" >&2
+    exit 1
+  fi
+  [ -n "$told" ] || { echo "#$pr: waiting for the quick checks of ${head:0:8}" >&2; told=1; }
+  sleep 20; waited=$((waited + 20))
+done
+cancelled=$(awk -F'\t' '$3 == "cancelled" { print "  " $1 ": " $4 }' <<<"$runs")
+[ -z "$cancelled" ] || { printf '#%s has checks that were cancelled and have no result; run them again (gh run rerun), then merge; nothing was changed\n%s\n' "$pr" "$cancelled" >&2; exit 1; }
+# The head may have moved while this waited.
+now=$(gh pr view "$pr" --repo "$repo" --json headRefOid,state --jq '"\(.state) \(.headRefOid)"')
+[ "$now" = "OPEN $head" ] || { echo "#$pr changed while its checks ran ($now); nothing was changed" >&2; exit 1; }
 # A branch rebased badly carries other people's files at an older content, and the squash undoes
 # their work on main (a backend change once took the app's navigation back this way). Files this PR
 # changes to exactly what main had before are counted; three or more refuse the merge.
