@@ -631,8 +631,8 @@ impl Video {
         // account, held, and the video, which its owner may have shown to fewer
         // or taken back since it was read above.
         let mut tx = core.db.begin().await?;
-        let locked = locks::hold_owner(&mut tx, video.owner_id, Hold::Row).await?;
-        if lock_copies::is_suspended_in(&mut tx, video.owner_id).await? {
+        let owner = locks::hold_account(&mut tx, video.owner_id, Hold::Row).await?;
+        if owner.suspended {
             return Ok(0);
         }
         let Some(video) = videos::find_in(&mut tx, video.id).await? else { return Ok(0) };
@@ -640,8 +640,8 @@ impl Video {
             return Ok(0);
         }
         let people: Vec<Uuid> = batch.iter().map(|(user_id, ..)| *user_id).collect();
-        let audience = VideoRow { owner_locked: locked, ..video.clone() }.effective_audience();
-        let reached = graph::reached_among_in(&mut tx, video.owner_id, audience, locked, &people).await?;
+        let (audience, copy) = (video.effective_audience(), video.owner_copy());
+        let reached = graph::reached_among_in(&mut tx, video.owner_id, audience, owner, copy, &people).await?;
         // Claim the batch: whoever moves the cursor past it tells it.
         let claimed = sqlx::query(
             "UPDATE videos SET announce_cursor = $2 WHERE id = $1 AND announce_cursor IS NOT DISTINCT FROM $3",

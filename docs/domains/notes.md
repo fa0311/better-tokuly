@@ -249,7 +249,9 @@ The event consumer and:
   look that changes it;
 - job `notes.post_notify` — `notes.post` notifications, 100 followers per transaction; who was told is in
   `note_recipients`, written with the notification, so nobody is told twice. Who may see the note is read in that
-  transaction, with the author held (`Notes::begin_telling`, as for a poll that ended and for antennas);
+  transaction, with the author held (`Notes::begin_telling`, as for a poll that ended and for antennas). Whoever cannot open the note yet,
+  because its author was unlocked a moment ago and the pass has not listed it, is not told, nor later; the same holds
+  for people an edit mentions;
 - job `notes.antenna_match` — queued once per new note, idempotent; cost does not grow with the number of antennas
   (all three are queued in the transaction that posts the note);
 - timer `notes.expire_stories` — marks stories past their day as archived and emits `notes.story.expired` once each; visibility never

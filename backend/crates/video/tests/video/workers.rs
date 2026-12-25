@@ -737,6 +737,45 @@ async fn a_lock_or_suspension_right_before_an_announcement_is_heeded() {
     }
 }
 
+/// The account is unlocked, or its suspension over, and the pass has not come to the video yet: whoever cannot open it at
+/// that moment is not told, nor later.
+#[tokio::test]
+async fn right_after_an_unlock_a_video_is_announced_to_nobody_who_cannot_open_it_yet() {
+    let ctx = start().await;
+    for (suspension, expected) in [(false, 1), (true, 0)] {
+        let owner = ctx.app.user("owner").await;
+        let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+        ctx.follow(&follower, &owner).await;
+        let channel = ctx.channel(&owner, "ch").await;
+        for user in [&follower, &stranger] {
+            ctx.subscribe(user, &channel.summary.id, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let video = ctx.public_video(&owner, &channel, "新作").await;
+        let video_id = id(&card(&video).id);
+        let pass = async || match suspension {
+            true => ctx.video.sync_owner_suspension(owner.id).await.unwrap(),
+            false => drop(ctx.video.sync_owner_lock(owner.id).await.unwrap()),
+        };
+        for closed in [true, false] {
+            match suspension {
+                true => ctx.app.set_suspended(&owner, closed).await,
+                false => ctx.set_locked(&owner, closed).await,
+            }
+            if closed {
+                pass().await;
+            }
+        }
+        ctx.video.announce(AnnounceJob { video_id, after: None }).await.unwrap();
+        for (user, told) in [(&follower, expected), (&stranger, 0)] {
+            assert_eq!(ctx.get_video(Some(user), &card(&video).id).await.is_ok(), told == 1, "{}", user.handle);
+            assert_eq!(announcements(&ctx, user).await.len(), told);
+        }
+        pass().await;
+        assert!(ctx.get_video(Some(&stranger), &card(&video).id).await.is_ok());
+        assert!(announcements(&ctx, &stranger).await.is_empty());
+    }
+}
+
 /// A channel is created while its account is suspended: before the pass, which waits for it and finds it, or after.
 #[tokio::test]
 async fn a_channel_created_at_the_moment_of_a_suspension_is_suspended() {

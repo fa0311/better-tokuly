@@ -328,3 +328,63 @@ async fn a_lock_or_suspension_right_before_an_announcement_is_heeded() {
         assert!(ctx.notified(stranger.id).await.is_empty());
     }
 }
+
+/// The account is open again and the pass has not come to its short yet: a stranger who is mentioned now cannot open it,
+/// and is told once by the pass that opens it.
+#[tokio::test]
+async fn a_mention_right_after_an_unlock_is_told_of_by_the_pass_that_opens_the_short() {
+    let ctx = start().await;
+    for suspension in [false, true] {
+        let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+        let short = ctx.short(&alice, &ctx.channel(&alice, "main").await, "まだ").await;
+        let pass = async || match suspension {
+            true => ctx.shorts.sync_owner_suspension(alice.id).await.unwrap(),
+            false => drop(ctx.shorts.sync_owner_lock(alice.id).await.unwrap()),
+        };
+        for closed in [true, false] {
+            match suspension {
+                true => ctx.app.set_suspended(&alice, closed).await,
+                false => ctx.set_locked(&alice, closed).await,
+            }
+            if closed {
+                pass().await;
+            }
+        }
+        let edit = UpdateShortRequest {
+            short_id: short.id.clone(),
+            caption: Some(format!("@{} 見てね", bob.handle)),
+            ..Default::default()
+        };
+        ctx.update(&alice, &edit).await.unwrap();
+        assert_eq!(ctx.get(Some(&bob), &short.id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
+        assert!(ctx.notified(bob.id).await.is_empty(), "suspension: {suspension}");
+        for _ in 0..2 {
+            pass().await;
+            assert_eq!(ctx.notified(bob.id).await, ["shorts.mention"], "suspension: {suspension}");
+        }
+        ctx.get(Some(&bob), &short.id).await.unwrap();
+    }
+}
+
+/// The same for the announcement, which tells nobody later whom it left out.
+#[tokio::test]
+async fn right_after_an_unlock_a_short_is_announced_to_nobody_who_cannot_open_it_yet() {
+    let ctx = start().await;
+    let owner = ctx.app.user("owner").await;
+    let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+    ctx.follow(&follower, &owner).await;
+    let channel = ctx.channel(&owner, "main").await;
+    for user in [&follower, &stranger] {
+        ctx.subscribe(user, &channel, tokuly_proto::video::NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+    }
+    let short = ctx.short(&owner, &channel, "新作").await;
+    ctx.set_locked(&owner, true).await;
+    ctx.deliver_lock_change(&owner).await;
+    ctx.set_locked(&owner, false).await;
+    let job = tokuly_shorts::events::AnnounceJob { short_id: id(&short.id), after: None };
+    assert_eq!(ctx.shorts.announce(job).await.unwrap(), 1);
+    ctx.deliver_lock_change(&owner).await;
+    ctx.get(Some(&stranger), &short.id).await.unwrap();
+    assert_eq!(ctx.notified(follower.id).await, ["shorts.published"]);
+    assert!(ctx.notified(stranger.id).await.is_empty());
+}

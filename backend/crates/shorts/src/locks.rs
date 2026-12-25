@@ -91,15 +91,15 @@ impl Held {
         row: &ShortRow,
         user_ids: &[Uuid],
     ) -> AppResult<HashSet<Uuid>> {
-        if !row.is_published() || self.owner.suspended || matches!(self.clip, Played::Gone) {
+        if !row.is_published() || matches!(self.clip, Played::Gone) {
             return Ok(HashSet::new());
         }
-        let locked = self.owner.locked;
-        let mut reached = graph::reached_among_in(tx, row.owner_id, row.audience(locked), locked, user_ids).await?;
+        let (audience, copy) = (row.audience(row.owner_locked), row.owner_copy());
+        let mut reached = graph::reached_among_in(tx, row.owner_id, audience, self.owner, copy, user_ids).await?;
         let mut adults_only = row.adults_only;
         if let Played::Clip(clip) = &self.clip {
             let mut by_clip =
-                graph::reached_among_in(tx, clip.owner_id, clip.audience, clip.owner_locked, user_ids).await?;
+                graph::reached_among_in(tx, clip.owner_id, clip.audience, clip.owner, clip.copy, user_ids).await?;
             by_clip.extend([clip.owner_id, clip.creator_id]);
             reached.retain(|user_id| by_clip.contains(user_id));
             adults_only |= clip.adults_only;

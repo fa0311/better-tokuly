@@ -40,7 +40,10 @@ use tokuly_proto::{
         VideoStudioInfo, VideoSummary, VideoViewerState, video_event,
     },
 };
-use tokuly_social::{graph::ContentAudience, lock_copies::Hold};
+use tokuly_social::{
+    graph::ContentAudience,
+    lock_copies::{Hold, Standing},
+};
 
 use crate::{
     access::{self, PUBLIC, PUBLISHED, VideoFacts, Viewer},
@@ -157,6 +160,11 @@ impl VideoRow {
     /// owner's lock: what [`Viewer::drop_locked`] needs.
     pub fn lock_facts(&self) -> (Uuid, bool, bool) {
         self.facts().lock_facts()
+    }
+
+    /// What the row says of the owner's account.
+    pub fn owner_copy(&self) -> Standing {
+        Standing { locked: self.owner_locked, suspended: self.suspended }
     }
 
     /// The audience the video is shared with, as the social graph names it:

@@ -425,3 +425,27 @@ async fn publishing_a_draft_while_the_scheduler_posts_it_posts_it_once() {
     }
     assert!(ctx.notifications_for(alice.id, "notes.schedule_failed").await.is_empty(), "no false failure notice");
 }
+
+/// Somebody is mentioned by an edit while the account and the notes do not say the same yet: right after a lock and
+/// right after an unlock, before the pass. A stranger cannot open the note at either moment, and is not told of it.
+#[tokio::test]
+async fn a_mention_added_right_after_a_lock_or_an_unlock_tells_nobody_who_cannot_open_the_note() {
+    let ctx = start().await;
+    for unlocked in [false, true] {
+        let (alice, follower, stranger) =
+            (ctx.member("alice").await, ctx.member("follower").await, ctx.member("stranger").await);
+        ctx.follow(&follower, &alice).await;
+        let note = ctx.post(&alice, "まだ").await;
+        ctx.set_locked(&alice, true).await;
+        if unlocked {
+            ctx.deliver_lock_change(&alice).await;
+            ctx.set_locked(&alice, false).await;
+        }
+        edit(&ctx, &alice, &note, &format!("@{} @{} みて", follower.handle, stranger.handle)).await.unwrap();
+        for (person, reached) in [(&follower, true), (&stranger, false)] {
+            assert_eq!(ctx.get_note(Some(person), &note.id).await.is_ok(), reached, "unlocked: {unlocked}");
+            let told = ctx.notifications_for(person.id, "notes.mention").await.len();
+            assert_eq!(told, usize::from(reached), "{}, unlocked: {unlocked}", person.handle);
+        }
+    }
+}

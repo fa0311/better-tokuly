@@ -43,7 +43,7 @@ use tokuly_core::{Core, copies::Copied, prelude::*, takedown::Kept};
 use tokuly_identity::Identity;
 use tokuly_media::Ffmpeg;
 use tokuly_proto::common::SubjectType;
-use tokuly_social::graph::ContentAudience;
+use tokuly_social::{graph::ContentAudience, lock_copies::Standing};
 
 pub mod access;
 pub mod analytics;
@@ -122,9 +122,11 @@ pub trait ClipDirectory: Send + Sync + 'static {
 /// Whom a clip reaches ([`ClipDirectory::reach_in`]).
 #[derive(Debug, Clone)]
 pub struct ClipReach {
-    /// The owner of its source, and whether their account is locked.
+    /// The owner of its source, how their account is, and what the source's
+    /// row says of it.
     pub owner_id: Uuid,
-    pub owner_locked: bool,
+    pub owner: Standing,
+    pub copy: Standing,
     /// The audience its source has.
     pub audience: ContentAudience,
     /// Whoever cut it: it reaches them whatever became of the source.
@@ -136,7 +138,7 @@ pub struct ClipReach {
 impl ClipReach {
     /// Whether it reaches everyone (blocks aside).
     pub fn is_open(&self) -> bool {
-        self.audience == ContentAudience::Public && !self.owner_locked && !self.adults_only
+        self.audience == ContentAudience::Public && self.owner.or(self.copy).is_open() && !self.adults_only
     }
 }
 

@@ -47,8 +47,9 @@ becomes a video.
   READY, for `CreateShort` (which checks through the clip), and empty for everyone else. A clip the owner cut from
   their own channel is the channel's: `Clip.creator` is empty for everyone else and search leaves the hit's owner out
   (`extra.channel_clip`). A source that becomes restricted, or whose owner is locked, hides the clip from everyone it
-  does not reach, and with it what others posted from the clip (`clips::closed_to`; `clips::reach_in` is the same
-  rule as a list of people, for telling them).
+  does not reach, and with it what others posted from the clip (`clips::closed_to`). `clips::reach_in`
+  says whom to tell of it: whoever both the owner's account as it is now and its copy on the source let in, which are
+  the people who can open it at that moment.
 - A stream and a clip can each be marked
   [for adults only](../develop/backend/cross-domain.md#content-for-adults-only). The recording of a marked
   stream is marked too, by staff when the stream was. A clip also goes by the mark of its source: a guest or an account
@@ -362,7 +363,8 @@ there waits for a stream.
 - Job `live.announce` — one page of reminders, subscribers or friends; how far it got is on the stream
   (`announce_phase`, `announce_cursor`) and moves in the transaction that tells the page and queues the next. That
   transaction holds the owner and reads the stream again, locked: a page goes to whom the stream reaches then, and none
-  is told once it is over, off the lists or its owner suspended.
+  is told once it is over, off the lists or its owner suspended. Whoever cannot open the stream yet, because its owner
+  was unlocked or came back a moment ago and the pass has not reached it, is not told, nor later.
 - Job `live.archive` (media role) — queued with the end of the stream; joins the recording segments from going on air to the end and creates the asset; then,
   in one transaction under the lock of the stream's row, writes the video (same title, description, tags, audience,
   circle included; `VIDEO_ORIGIN_LIVE_ARCHIVE`) and the links of the stream and its clips to it, so an archive never

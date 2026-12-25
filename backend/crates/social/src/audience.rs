@@ -52,6 +52,7 @@ use tokuly_proto::common::Visibility;
 use crate::{
     graph,
     idcache::{self, Record},
+    lock_copies::Standing,
 };
 
 /// The audience of a piece of content. See the module docs for who is in each.
@@ -378,20 +379,24 @@ pub async fn audience_member_ids(core: &Core, owner: Uuid, audience: ContentAudi
 /// Of `people`, those besides `owner` whom something of theirs shared with
 /// `audience` reaches: what whoever tells people about it asks, on the
 /// transaction that tells them, which holds the owner and the row it read
-/// `audience` from (see [`crate::lock_copies`]). `owner_locked` is what the hold
-/// answered. Active accounts only, nobody in a block with the owner. Reads
-/// PostgreSQL, like [`may_see`], and follows the same rules.
+/// `audience` from (see [`crate::lock_copies`]). `account` is what the hold
+/// answered, `copy` what the row says of the account: the stricter of both
+/// decides, so nobody is told of what they cannot open yet or any more. Active
+/// accounts only, nobody in a block with the owner. Reads PostgreSQL, like
+/// [`may_see`], and follows the same rules.
 pub async fn reached_among_in(
     conn: &mut PgConnection,
     owner: Uuid,
     audience: ContentAudience,
-    owner_locked: bool,
+    account: Standing,
+    copy: Standing,
     people: &[Uuid],
 ) -> AppResult<HashSet<Uuid>> {
-    if people.is_empty() || audience == ContentAudience::Private {
+    let owner_is = account.or(copy);
+    if people.is_empty() || owner_is.suspended || audience == ContentAudience::Private {
         return Ok(HashSet::new());
     }
-    let open = audience == ContentAudience::Public && !owner_locked;
+    let open = audience == ContentAudience::Public && !owner_is.locked;
     let (member, circle) = match audience {
         ContentAudience::CloseFriends => (true, None),
         ContentAudience::Circle(id) => (true, Some(id)),

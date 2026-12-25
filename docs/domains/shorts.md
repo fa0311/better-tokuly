@@ -128,6 +128,8 @@ audience, its owner locked, a block (`tokuly_live::clips::closed_to`). `ClipDire
 (`tokuly_live::clips::reach_in`), in the transaction that tells them, which holds the owner of the clip's source from then on
 (after the short's own owner and before any row, `Shorts::hold`): a mention and the announcement to subscribers go only to whom the clip reaches (adults
 when it or its source is for adults only), and while that is not everyone the short's activity entry is the owner's alone.
+The account of the source's owner and its copy on the source both have to let a reader in; whom only the copy still keeps
+out (the owner was unlocked a moment ago) is told when the short is next written, not when the source opens.
 
 ## Events
 
@@ -229,7 +231,8 @@ moved).
 
 - `shorts.announce` — subscriber notifications in batches. The transaction of a batch holds the short's owner and that of
   the clip it plays, and reads the short again, locked: it goes to whom the short reaches then, and to nobody once it is
-  off the lists or its owner suspended.
+  off the lists or its owner suspended. Whoever cannot open the short yet, because its owner was unlocked or came back a
+  moment ago and the pass has not reached it, is not told, nor later; of a mention that pass tells them.
 - `shorts.cover` (media role) — queued as the short goes out or its cover changes; cuts a cover frame from the original (through the media domain's ffmpeg).
 - `shorts.reindex` — republishes search documents.
 - `shorts.flush` (`TOKULY_SHORTS_FLUSH_INTERVAL_SECONDS`) — moves buffered

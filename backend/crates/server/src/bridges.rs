@@ -711,7 +711,8 @@ impl ClipDirectory for ClipsForShorts {
     async fn reach_in(&self, tx: &mut Transaction<'_, Postgres>, clip_id: Uuid) -> AppResult<Option<ClipReach>> {
         Ok(tokuly_live::clips::reach_in(tx, clip_id).await?.map(|clip| ClipReach {
             owner_id: clip.owner_id,
-            owner_locked: clip.owner_locked,
+            owner: clip.owner,
+            copy: clip.copy,
             audience: clip.audience,
             creator_id: clip.creator_id,
             adults_only: clip.adults_only,

@@ -4,7 +4,10 @@ use crate::common;
 
 use common::*;
 use tokuly_proto::social::*;
-use tokuly_social::graph::{self, AudienceViewer, ContentAudience};
+use tokuly_social::{
+    graph::{self, AudienceViewer, ContentAudience},
+    lock_copies::Standing,
+};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
@@ -354,10 +357,18 @@ async fn the_audience_api_covers_followers_friends_and_circles() {
                     // Whom one is told by: the same, without the owner.
                     if let Some(viewer) = viewer_id.filter(|viewer| *viewer != owner.id) {
                         let mut conn = core.db.acquire().await.unwrap();
-                        let told =
-                            graph::reached_among_in(&mut conn, owner.id, *audience, locked, &[viewer, owner.id]).await;
-                        let expected: Vec<Uuid> = wanted.then_some(viewer).into_iter().collect();
-                        assert_eq!(Vec::from_iter(told.unwrap()), expected, "reached_among_in {audience:?}");
+                        let open = Standing::default();
+                        let (closed, gone) = (Standing { locked, ..open }, Standing { suspended: true, ..open });
+                        // By the account and by the copy on the row: the stricter of the two decides.
+                        for (account, copy, wanted) in
+                            [(closed, open, wanted), (open, closed, wanted), (gone, open, false), (open, gone, false)]
+                        {
+                            let people = [viewer, owner.id];
+                            let told = graph::reached_among_in(&mut conn, owner.id, *audience, account, copy, &people);
+                            let expected: Vec<Uuid> = wanted.then_some(viewer).into_iter().collect();
+                            let told = Vec::from_iter(told.await.unwrap());
+                            assert_eq!(told, expected, "reached_among_in {audience:?}, {account:?}, {copy:?}");
+                        }
                     }
                 }
             }

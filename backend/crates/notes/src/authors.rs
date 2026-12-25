@@ -41,7 +41,7 @@ use tokuly_core::{adults_only, events, outbound, prelude::*};
 use tokuly_proto::common::UserSummary;
 use tokuly_social::{
     graph::{self, ContentAudience},
-    lock_copies::{self, Hold},
+    lock_copies::{self, Hold, Standing},
 };
 
 use crate::{
@@ -154,14 +154,16 @@ pub(crate) struct Telling {
 }
 
 /// Of `people`, those besides the author who may see `note`, by its audience
-/// and whether its author is `locked`: whom it is addressed to, whom it
-/// answers, and adults only when it is marked so.
-async fn reached_among_in(
+/// and by how their account is, both as `state` read it under the hold and as the
+/// note says: whom it is addressed to, whom it answers, and adults only when it is
+/// marked so.
+pub(crate) async fn reached_among_in(
     tx: &mut Transaction<'_, Postgres>,
     note: &NoteRow,
-    locked: bool,
+    state: Option<State>,
     people: &[Uuid],
 ) -> AppResult<Vec<Uuid>> {
+    let Some(State { locked, suspended }) = state else { return Ok(Vec::new()) }; // erased: it reaches nobody
     let among = |ids: &[Uuid]| -> Vec<Uuid> { ids.iter().copied().filter(|id| people.contains(id)).collect() };
     // Named by the note: it reaches them whatever ties they have.
     let named = match note.visibility {
@@ -169,11 +171,14 @@ async fn reached_among_in(
         visibility::PRIVATE => among(&note.direct_user_ids),
         _ => among(note.reply_to_author_id.as_slice()),
     };
-    // One kept off the lists is told to nobody but its author's followers and friends either: right after an
-    // unlock, until the pass has listed it, nobody else can open it.
-    let ties_only = locked || !note.is_listed();
-    let mut reached = graph::reached_among_in(tx, note.author_id, note.audience(), ties_only, people).await?;
-    reached.extend(graph::reached_among_in(tx, note.author_id, ContentAudience::Public, false, &named).await?);
+    let (author, audience, account) = (note.author_id, note.audience(), Standing { locked, suspended });
+    // A public note off the lists is for its author's followers and friends (`visibility::sees_note`), whether a lock
+    // or a suspension took it off; a suspension itself is asked of the account at every read, so no copy of it counts.
+    let copy = Standing { locked: !note.is_listed(), suspended: false };
+    let mut reached = graph::reached_among_in(tx, author, audience, account, copy, people).await?;
+    // A lock keeps nobody out whom the note names.
+    let account = Standing { suspended, ..Standing::default() };
+    reached.extend(graph::reached_among_in(tx, author, ContentAudience::Public, account, account, &named).await?);
     let mut reached: Vec<Uuid> = reached.into_iter().collect();
     if note.adults_only {
         reached = adults_only::who_may_see(&mut **tx, &reached).await?;
@@ -202,10 +207,7 @@ impl Notes {
         let note: Option<NoteRow> =
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note_id).fetch_optional(&mut *tx).await?;
         let Some(note) = note else { return Ok(None) };
-        let reached = match state {
-            Some(state) if !state.suspended => reached_among_in(&mut tx, &note, state.locked, people).await?,
-            _ => Vec::new(), // suspended or erased: it reaches nobody
-        };
+        let reached = reached_among_in(&mut tx, &note, state, people).await?;
         Ok(Some(Telling { tx, note, reached }))
     }
 

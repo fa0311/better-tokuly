@@ -2,7 +2,7 @@
 //! (the earlier versions stay readable by everyone who may see the note),
 //! and "delete and redraft" (削除して再編集), which turns a note back into a
 //! draft with its uploads.
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use tokuly_core::{
@@ -87,18 +87,14 @@ impl Notes {
             "NOTE_EMPTY",
             "a note needs text, media, a stamp or a poll"
         );
-        // Everything from elsewhere before the transaction: who is
-        // mentioned now, and as whom they would see the note.
+        // Everything from elsewhere before the transaction: who is mentioned now.
         let author = Viewer::load(core, Some(user_id)).await?;
         let mentioned = self.resolve_mentions(&author, &said.facts.handles).await?;
         let before: Vec<Uuid> = note.mentions().iter().filter_map(|m| Uuid::parse_str(&m.user_id).ok()).collect();
-        let mut newly: HashMap<Uuid, Viewer> = HashMap::new();
-        for person in mentioned.iter().map(|person| person.user_id) {
-            if person != user_id && !before.contains(&person) && !newly.contains_key(&person) {
-                newly.insert(person, Viewer::load(core, Some(person)).await?);
-            }
-        }
-        let muted = self.thread_muters(&note, &newly.keys().copied().collect::<Vec<_>>()).await?;
+        let mut newly: Vec<Uuid> = mentioned.iter().map(|person| person.user_id).collect();
+        newly.retain(|person| *person != user_id && !before.contains(person));
+        let muted = self.thread_muters(&note, &newly).await?;
+        newly.retain(|person| !muted.contains(person));
         let actor = tokuly_identity::summary(core, user_id).await?;
         let link_url = said
             .facts
@@ -108,7 +104,7 @@ impl Notes {
             .map(String::from);
 
         let mut tx = core.db.begin().await?;
-        authors::lock_author(&mut tx, user_id, Hold::Row).await?;
+        let state = authors::state_now(&mut tx, user_id, Hold::Row).await?;
         let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1 FOR UPDATE");
         let current: NoteRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(note.id)
@@ -176,12 +172,7 @@ impl Notes {
             outbound::index(&mut *tx, search_doc(&updated, &actor)).await?;
         }
         // People mentioned for the first time are told, like on a new note.
-        let mut told = Vec::new();
-        for (person, viewer) in &newly {
-            if !muted.contains(person) && viewer.can_see_note(&mut *tx, updated.id).await? {
-                told.push(*person);
-            }
-        }
+        let told = authors::reached_among_in(&mut tx, &updated, state, &newly).await?;
         if !told.is_empty() {
             sqlx::query("INSERT INTO note_recipients (note_id, user_id) SELECT $1, * FROM unnest($2::uuid[]) ON CONFLICT DO NOTHING")
                 .bind(updated.id)

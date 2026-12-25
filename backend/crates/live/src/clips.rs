@@ -639,9 +639,12 @@ pub async fn cut_from(core: &Core, source_type: SubjectType, source_id: Uuid) ->
 /// Whom something posted from a clip reaches ([`reach_in`]).
 #[derive(Debug, Clone)]
 pub struct ClipReach {
-    /// The source's owner, and whether their account is locked.
+    /// The source's owner, and how their account is.
     pub owner_id: Uuid,
-    pub owner_locked: bool,
+    pub owner: Standing,
+    /// What the source's row says of that account: until a pass has rewritten
+    /// it, [`closed_to`] goes by it.
+    pub copy: Standing,
     /// The audience the source has.
     pub audience: ContentAudience,
     /// Whoever cut the clip: it reaches them whatever became of the source.
@@ -651,13 +654,14 @@ pub struct ClipReach {
 }
 
 /// [`closed_to`] and [`withheld_media`] the other way round, for telling
-/// people about something posted from a clip: the audience of its source, by how
-/// that and its owner's account are in `tx`. `tx` holds the owner from here on
+/// people about something posted from a clip: the audience of its source and how
+/// its owner's account is, in `tx` and by the source's row (both decide,
+/// `graph::reached_among_in`). `tx` holds the owner from here on
 /// ([`streams::hold_owner`]), so call it before `tx` locks any row or upload; it
 /// may hold owners in other domains. `None` once the clip or its source is gone.
 ///
 /// What the channel's owner cut from their own channel has the audience they
-/// choose for it.
+/// choose for it, whatever the source's row says.
 pub async fn reach_in(tx: &mut Tx<'_>, clip_id: Uuid) -> AppResult<Option<ClipReach>> {
     // The owner of a clip's source never changes; everything else is read under the hold.
     let owner_id: Option<Uuid> = sqlx::query_scalar("SELECT owner_id FROM live_clips WHERE id = $1")
@@ -673,26 +677,22 @@ pub async fn reach_in(tx: &mut Tx<'_>, clip_id: Uuid) -> AppResult<Option<ClipRe
             .await?;
     let Some(clip) = clip else { return Ok(None) };
     // The video decides once there is one, the stream before that.
-    let (published, audience, adults_only) = if let Some(video_id) = clip.video_id {
+    let (audience, copy, adults_only) = if let Some(video_id) = clip.video_id {
         let Some(video) = videos::find_many_in(tx, &[video_id]).await?.remove(&video_id) else { return Ok(None) };
-        let audience = VideoRow { owner_locked: owner.locked, ..video.clone() }.effective_audience();
-        (video.is_published(), audience, video.adults_only)
+        let audience = if video.is_published() { video.effective_audience() } else { ContentAudience::Private };
+        (audience, video.owner_copy(), video.adults_only)
     } else if let Some(stream_id) = clip.stream_id {
         let Some(stream) = streams::find_many_in(tx, &[stream_id]).await?.remove(&stream_id) else { return Ok(None) };
-        (true, stream.audience(owner.locked), stream.adults_only)
+        (stream.audience(stream.owner_locked), stream.owner_copy(), stream.adults_only)
     } else {
         return Ok(None);
     };
-    let audience = if clip.is_channel_clip() {
-        ContentAudience::Public
-    } else if published && !owner.suspended {
-        audience
-    } else {
-        ContentAudience::Private
-    };
+    let (audience, copy) =
+        if clip.is_channel_clip() { (ContentAudience::Public, Standing::default()) } else { (audience, copy) };
     Ok(Some(ClipReach {
         owner_id,
-        owner_locked: owner.locked,
+        owner,
+        copy,
         audience,
         creator_id: clip.creator_id,
         adults_only: clip.adults_only || adults_only,

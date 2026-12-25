@@ -149,6 +149,11 @@ impl StreamRow {
         self.facts().lock_facts()
     }
 
+    /// What the row says of the owner's account.
+    pub fn owner_copy(&self) -> Standing {
+        Standing { locked: self.owner_locked, suspended: self.suspended }
+    }
+
     /// The audience the stream reaches, given whether the owner is `locked`.
     pub fn audience(&self, locked: bool) -> tokuly_social::graph::ContentAudience {
         access::audience(self.visibility, self.circle_id, locked)

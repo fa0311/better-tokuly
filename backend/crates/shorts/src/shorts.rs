@@ -44,7 +44,10 @@ use tokuly_proto::{
     media::{AssetKind, AssetPurpose, AssetStatus, VideoInfo},
     shorts::{CoverKind, RemixKind},
 };
-use tokuly_social::{graph::ContentAudience, lock_copies::Hold};
+use tokuly_social::{
+    graph::ContentAudience,
+    lock_copies::{Hold, Standing},
+};
 use tokuly_video::channels::{ChannelRow, NotifyLevel};
 
 use crate::{
@@ -205,6 +208,11 @@ impl ShortRow {
     /// See [`ShortFacts::lock_facts`].
     pub fn lock_facts(&self) -> (Uuid, bool, bool) {
         self.facts().lock_facts()
+    }
+
+    /// What the row says of the owner's account.
+    pub fn owner_copy(&self) -> Standing {
+        Standing { locked: self.owner_locked, suspended: self.suspended }
     }
 
     /// The audience the short is shared with, as the social graph names

@@ -18,7 +18,7 @@ use tokuly_proto::{
 use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach, access};
 use tokuly_social::{
     graph::ContentAudience,
-    lock_copies::{self, Hold},
+    lock_copies::{self, Hold, Standing},
 };
 use tokuly_testkit::TestUser;
 use tokuly_video::access::Viewer;
@@ -953,7 +953,8 @@ async fn remixes_and_duets_follow_the_originals_permissions() {
 fn open_to_everyone(creator: Uuid) -> ClipReach {
     ClipReach {
         owner_id: creator,
-        owner_locked: false,
+        owner: Standing::default(),
+        copy: Standing::default(),
         audience: ContentAudience::Public,
         creator_id: creator,
         adults_only: false,
@@ -1582,6 +1583,8 @@ struct ClosedClip {
     clip: Uuid,
     owner: Uuid,
     creator: Uuid,
+    /// What the source's row says of the owner.
+    copy: Standing,
     reached: Vec<Uuid>,
 }
 
@@ -1610,7 +1613,7 @@ impl ClipDirectory for ClosedClip {
 
     async fn reach_in(&self, tx: &mut Transaction<'_, Postgres>, _clip_id: Uuid) -> AppResult<Option<ClipReach>> {
         let owner = lock_copies::hold_account(tx, "live", self.owner, Hold::Row).await?;
-        Ok(Some(ClipReach { owner_id: self.owner, owner_locked: owner.locked, ..open_to_everyone(self.creator) }))
+        Ok(Some(ClipReach { owner_id: self.owner, owner, copy: self.copy, ..open_to_everyone(self.creator) }))
     }
 }
 
@@ -1643,6 +1646,7 @@ async fn a_short_from_a_clip_of_a_closed_owner_reaches_whom_the_source_does() {
         clip,
         owner: streamer.id,
         creator: alice.id,
+        copy: Standing::default(),
         reached: vec![follower.id],
     }));
 
@@ -1717,6 +1721,7 @@ async fn nobody_is_told_of_a_short_whose_clip_does_not_reach_them() {
         clip,
         owner: streamer.id,
         creator: alice.id,
+        copy: Standing::default(),
         reached: vec![follower.id],
     }));
 
@@ -1819,7 +1824,8 @@ async fn short_from_a_clip(
         ..Default::default()
     };
     let short = ctx.create(alice, &request).await.unwrap();
-    let live = ClosedClip { clip, owner: streamer.id, creator: alice.id, reached: Vec::new() };
+    let live =
+        ClosedClip { clip, owner: streamer.id, creator: alice.id, copy: Standing::default(), reached: Vec::new() };
     ctx.shorts.set_clip_directory(Arc::new(live));
     short
 }
@@ -1934,5 +1940,36 @@ async fn a_short_shown_to_fewer_right_before_a_batch_is_announced_to_no_more_tha
         assert_eq!(ctx.app.once_it_waits(held, ctx.shorts.announce(job), narrows).await.unwrap(), expected);
         assert_eq!(ctx.notified(follower.id).await.len() as u64, expected);
         assert!(ctx.notified(stranger.id).await.is_empty(), "{visibility:?}");
+    }
+}
+
+/// The owner of the clip's source is unlocked, or their suspension over, and the pass has not come to the source yet: a
+/// stranger cannot open the short, and hears of it neither from the announcement nor from a mention.
+#[tokio::test]
+async fn right_after_an_unlock_of_the_clips_source_nobody_is_told_who_cannot_open_the_short_yet() {
+    let ctx = start().await;
+    let gone = Standing { suspended: true, ..Default::default() };
+    for (copy, reached) in [(Standing { locked: true, ..Default::default() }, 1), (gone, 0)] {
+        let (streamer, alice) = (ctx.app.user("streamer").await, ctx.app.user("alice").await);
+        let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+        ctx.follow(&follower, &streamer).await;
+        let channel = ctx.channel(&alice, "a").await;
+        for user in [&follower, &stranger] {
+            ctx.subscribe(user, &channel, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let short = short_from_a_clip(&ctx, &streamer, &alice, &channel).await;
+        let (creator, clip) = (alice.id, ctx.row(&short.id).await.source_id.unwrap());
+        let live = ClosedClip { clip, owner: streamer.id, creator, copy, reached: Vec::new() };
+        ctx.shorts.set_clip_directory(Arc::new(live));
+        let job = tokuly_shorts::events::AnnounceJob { short_id: id(&short.id), after: None };
+        assert_eq!(ctx.shorts.announce(job).await.unwrap(), reached);
+        let edit = UpdateShortRequest {
+            short_id: short.id.clone(),
+            caption: Some(format!("@{} @{} みて", follower.handle, stranger.handle)),
+            ..Default::default()
+        };
+        ctx.update(&alice, &edit).await.unwrap();
+        assert_eq!(ctx.notified(follower.id).await.len() as u64, 2 * reached, "{copy:?}");
+        assert!(ctx.notified(stranger.id).await.is_empty(), "{copy:?}");
     }
 }
