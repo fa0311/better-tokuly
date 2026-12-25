@@ -7,11 +7,14 @@
 #              during the review is not merged unseen)
 #     --merge  a merge commit (for fix PRs into a feature branch)
 #     --allow-revert  the PR means to put files back to an older content of main
+# The squash commit is named after the pull request. GitHub names it after the commit when there is
+# only one, and "x" came to main that way.
 # Fails without touching anything when the PR conflicts, moved since it was read, has a check that
-# failed, or leaves a section of the description's template empty (what was checked, which libraries
-# and standards were looked at, how the rules were kept: docs/agents/rules.md#rules-are-kept). The
-# quick checks of the head are waited for (MERGE_WAIT_SECONDS, 1500 by default): a merge while they
-# run cancels them, and what they would have found lands on main for everybody.
+# failed, has a title that says nothing (under 15 characters, or one word), or leaves a section of the
+# description's template empty (what was checked, which libraries and standards were looked at, how the
+# rules were kept: docs/agents/rules.md#rules-are-kept). The quick checks of the head are waited for
+# (MERGE_WAIT_SECONDS, 1500 by default): a merge while they run cancels them, and what they would have
+# found lands on main for everybody.
 set -euo pipefail
 pr=$1; shift; method=squash; reviewed=; allow_revert=
 while [ $# -gt 0 ]; do
@@ -36,6 +39,11 @@ read -r state draft mergeable head branch fork < <(gh pr view "$pr" --repo "$rep
 [ "$state" = OPEN ] || { echo "#$pr is $state" >&2; exit 1; }
 if [ -n "$reviewed" ] && [ "${head#"$reviewed"}" = "$head" ]; then
   echo "#$pr moved to ${head:0:8} since the review of ${reviewed:0:8}: look at the new commits first; nothing was changed" >&2
+  exit 1
+fi
+title=$(gh pr view "$pr" --repo "$repo" --json title --jq .title)
+if [ "${#title}" -lt 15 ] || [[ $title != *" "* ]]; then
+  echo "#$pr is titled \"$title\", and main keeps that as the commit's title: give it one that says what changed (gh pr edit $pr --title …); nothing was changed" >&2
   exit 1
 fi
 # The description says how the rules were kept; one that does not is not merged. Outside people's and
@@ -109,7 +117,9 @@ if [ -n "$(git -C "$top" diff --name-only "origin/main...$head" -- proto)" ]; th
   merged=$(git -C "$top" merge-tree --write-tree origin/main "$head")
   (cd "$top" && tools/ci/api-version.py origin/main "$merged") || { echo "nothing was changed" >&2; exit 1; }
 fi
-gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method="$method" -f sha="$head" --jq .message
+named=()
+[ "$method" = squash ] && named=(-f commit_title="$title (#$pr)")
+gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method="$method" -f sha="$head" "${named[@]}" --jq .message
 # A fork's branch lives in the fork: a branch of the same name here is someone else's, with its own
 # stacked PRs. Nothing more to do for it.
 if [ "$fork" = true ]; then
