@@ -10,7 +10,7 @@
 //! | job `shorts.flush` | `flush_interval_seconds` | buffered playback counters to PostgreSQL ([`Shorts::flush_all_signals`]) |
 //! | job `shorts.ranking` | `ranking_interval_seconds` | [`Shorts::run_ranking`] |
 //! | job `shorts.catch_up` | 5 min | [`Shorts::reconcile`]: missed processing results |
-//! | job `shorts.owner_locks` | 1 h | [`Shorts::sync_owner_locks`]: applies locks and unlocks that shorts missed |
+//! | job `shorts.owner_locks` | 1 h | [`Shorts::sync_owner_locks`], [`Shorts::sync_owner_suspensions`]: applies locks, suspensions and their ends that shorts missed |
 //! | job `shorts.housekeeping` | 1 h | [`Shorts::housekeeping`] |
 //!
 //! # Events arrive at least once, and in order only per key
@@ -115,7 +115,8 @@ impl Kind for Housekeeping {
     const KIND: JobKind = JobKind::worker("shorts.housekeeping");
 }
 
-/// Finds the accounts whose lock did not reach all of their shorts ([`Shorts::sync_owner_locks`]), every hour.
+/// Finds the accounts whose lock or suspension did not reach all of their shorts ([`Shorts::sync_owner_locks`],
+/// [`Shorts::sync_owner_suspensions`]), every hour.
 struct OwnerLocks;
 
 impl Kind for OwnerLocks {
@@ -188,6 +189,10 @@ impl Shorts {
                 match shorts.sync_owner_locks().await? {
                     0 => {}
                     accounts => tracing::info!(accounts, "shorts brought in line with their owners' lock"),
+                }
+                match shorts.sync_owner_suspensions().await? {
+                    0 => {}
+                    accounts => tracing::info!(accounts, "shorts brought in line with their owners' suspension"),
                 }
                 Ok(())
             }
@@ -286,7 +291,7 @@ impl Shorts {
             }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetEvent>()?.asset_id).await,
             USER_DELETED => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,
-            USER_BANNED | USER_UNBANNED => self.on_user_standing_changed(event.data::<UserRef>()?.user_id).await,
+            USER_BANNED | USER_UNBANNED => self.sync_owner_suspension(event.data::<UserRef>()?.user_id).await,
             USER_BLOCKED => {
                 let blocked: UserBlocked = event.data()?;
                 self.on_user_blocked(blocked.user_id, blocked.blocked_id).await
@@ -425,42 +430,6 @@ impl Shorts {
         signals::forget_viewer(core, user_id).await
     }
 
-    /// An account was suspended or reinstated: its shorts disappear from
-    /// (or return to) everyone else's view, the hashtag and sound pages and
-    /// the search index. The event only says that something changed; what
-    /// the account's standing is now is read from the account, so a ban and
-    /// its lifting arriving in the wrong order still end right.
-    async fn on_user_standing_changed(&self, user_id: Uuid) -> AppResult<()> {
-        let core = &self.core;
-        let standing: Option<bool> = sqlx::query_scalar("SELECT banned_at IS NOT NULL FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_optional(&core.db)
-            .await?;
-        let Some(suspended) = standing else { return Ok(()) };
-        let affected: Vec<ShortRow> = sqlx::query_as(concat!(
-            "SELECT ",
-            short_columns!(),
-            " FROM shorts s WHERE s.owner_id = $1 AND s.suspended <> $2 ORDER BY s.id"
-        ))
-        .bind(user_id)
-        .bind(suspended)
-        .fetch_all(&core.db)
-        .await?;
-        for short in affected {
-            let context = listing::Context::load(self, &short).await?;
-            let mut tx = core.db.begin().await?;
-            sqlx::query("UPDATE shorts SET suspended = $2 WHERE id = $1")
-                .bind(short.id)
-                .bind(suspended)
-                .execute(&mut *tx)
-                .await?;
-            if after_change_if_present(core, &mut tx, short.id, &context).await? {
-                tx.commit().await?;
-            }
-        }
-        Ok(())
-    }
-
     /// Two users blocked each other: neither keeps the other's shorts in
     /// their saved or liked list. (Feeds, pages and lookups hide the other's
     /// shorts immediately, without waiting for the event; the video domain
@@ -531,11 +500,13 @@ impl Shorts {
         let uncounted = [("shorts", serde_json::json!({ "listed": false }))];
         let mut tx = self.core.db.begin().await?;
         let owners = takedown::values(&mut tx, restored.action_id, "shorts", "owner_id").await?;
-        let locked = match owners.first() {
-            Some(owner_id) => locks::hold_owner(&mut tx, *owner_id, Hold::Row).await?,
-            None => false, // handled before: nothing comes back
+        let owner = match owners.first() {
+            Some(owner_id) => Some(locks::hold_owner(&mut tx, *owner_id, Hold::Row).await?),
+            None => None, // handled before: nothing comes back
         };
-        if takedown::put_back(&mut tx, restored.action_id, "shorts", &uncounted).await? > 0 {
+        if let Some(owner) = owner
+            && takedown::put_back(&mut tx, restored.action_id, "shorts", &uncounted).await? > 0
+        {
             // Without the saves and remixes that ended meanwhile (a block, an erased account). The likes and
             // comments are the engagement domain's to count again (`counter_changed`).
             sqlx::query(
@@ -543,11 +514,12 @@ impl Shorts {
                         (remix_count, adults_only_remix_count) =
                             (SELECT count(*), count(*) FILTER (WHERE r.adults_only) FROM shorts r
                              WHERE r.remix_of_id = $1 AND r.listed),
-                        owner_locked = $2
+                        owner_locked = $2, suspended = $3
                  WHERE id = $1",
             )
             .bind(restored.subject_id)
-            .bind(locked)
+            .bind(owner.locked)
+            .bind(owner.suspended)
             .execute(&mut *tx)
             .await?;
             // Its hashtags are counted again with it.
@@ -800,7 +772,7 @@ impl Shorts {
                 // Another run of this job is ahead of us (or the short is gone).
                 return Ok(notified);
             }
-            let reached = context.reached_among(&mut tx, &short, batch).await?;
+            let reached = context.reached_among(&mut tx, &short, context.locked, batch).await?;
             for user_id in batch.iter().filter(|user_id| reached.contains(user_id)) {
                 let push = pushed.binary_search(user_id).is_ok() || engaged.contains(user_id);
                 outbound::notify(&mut *tx, &published_notification(*user_id, &short, &channel, push)).await?;

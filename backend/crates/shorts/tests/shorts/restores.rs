@@ -4,6 +4,7 @@ use crate::common;
 use common::*;
 use tokuly_media::assets;
 use tokuly_proto::{common::SubjectType, shorts::*};
+use tokuly_testkit::TestUser;
 
 /// When a row was written.
 const BUT: &[&str] = &["media_asset_holders.created_at"];
@@ -153,50 +154,163 @@ async fn a_short_of_an_account_locked_meanwhile_comes_back_unlisted() {
     assert!(!found(&ctx, &short).await.split_off(written).contains(&true));
 }
 
-/// The account is locked while its short comes back: the restore has read that it is not, and its row is not there
-/// yet for the pass over the account's shorts to find.
-#[tokio::test]
-async fn a_lock_while_a_short_is_being_restored_leaves_it_unlisted() {
-    let ctx = start().await;
-    let owner = ctx.app.user("owner").await;
-    let short = ctx.short(&owner, &ctx.channel(&owner, "main").await, "消されて戻る").await;
-    let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_SHORT, &short.id).await;
-    tokuly_media::testing::keep_taken_down(&ctx.app.core, takedown.action_id, &takedown.holders).await.unwrap();
-    ctx.deliver_event("admin.content.removed", None, takedown.removed.clone()).await;
-    ctx.app.reverse_takedown(&takedown).await;
-    tokuly_media::testing::put_back(&ctx.app.core, takedown.action_id).await.unwrap();
+/// Ends or begins the suspension of an account, as identity does it, without the event.
+async fn set_suspended(ctx: &Ctx, user: &TestUser, suspended: bool) {
+    sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+        .bind(user.id)
+        .bind(suspended)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
 
-    let db = &ctx.app.core.db;
-    let mut kept = db.begin().await.unwrap();
-    let pid: i32 =
-        sqlx::query_scalar("SELECT pg_backend_pid() FROM content_takedown_rows WHERE action_id = $1 FOR UPDATE")
-            .bind(takedown.action_id)
-            .fetch_one(&mut *kept)
+/// Waits until a statement waits for a lock that the backend `pid` holds.
+async fn somebody_waits_for(ctx: &Ctx, pid: i32) {
+    let waits = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))";
+    while !sqlx::query_scalar::<_, bool>(waits).bind(pid).fetch_one(&ctx.app.core.db).await.unwrap() {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
+const LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// A short goes by how the account is when it comes back, not by how it was when the short was taken down.
+#[tokio::test]
+async fn a_short_comes_back_as_suspended_as_its_account_is() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let channel = ctx.channel(&alice, "main").await;
+    for suspended in [true, false] {
+        // The second one is taken down while the account is suspended.
+        let short = ctx.short(&alice, &channel, "消されて戻る").await;
+        set_suspended(&ctx, &alice, !suspended).await;
+        ctx.shorts.sync_owner_suspension(alice.id).await.unwrap();
+        let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_SHORT, &short.id).await;
+        tokuly_media::testing::keep_taken_down(&ctx.app.core, takedown.action_id, &takedown.holders).await.unwrap();
+        ctx.deliver_event("admin.content.removed", None, takedown.removed.clone()).await;
+        set_suspended(&ctx, &alice, suspended).await;
+        ctx.shorts.sync_owner_suspension(alice.id).await.unwrap();
+        ctx.app.reverse_takedown(&takedown).await;
+        tokuly_media::testing::put_back(&ctx.app.core, takedown.action_id).await.unwrap();
+        let written = found(&ctx, &short).await.len();
+        ctx.deliver_event("admin.content.restored", None, takedown.restored.clone()).await;
+        let row = ctx.row(&short.id).await;
+        assert_eq!((row.suspended, row.listed), (suspended, !suspended));
+        assert_eq!(ctx.get(Some(&bob), &short.id).await.is_ok(), !suspended);
+        assert_eq!(found(&ctx, &short).await.split_off(written).contains(&true), !suspended);
+        set_suspended(&ctx, &alice, false).await;
+        ctx.shorts.sync_owner_suspension(alice.id).await.unwrap();
+    }
+}
+
+/// The account is locked or suspended while its short comes back: the restore has read that it is not, and its row is
+/// not there yet for the pass over the account's shorts to find.
+#[tokio::test]
+async fn a_lock_or_suspension_while_a_short_is_being_restored_leaves_it_unlisted() {
+    let ctx = start().await;
+    for suspension in [false, true] {
+        let owner = ctx.app.user("owner").await;
+        let short = ctx.short(&owner, &ctx.channel(&owner, "main").await, "消されて戻る").await;
+        let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_SHORT, &short.id).await;
+        tokuly_media::testing::keep_taken_down(&ctx.app.core, takedown.action_id, &takedown.holders).await.unwrap();
+        ctx.deliver_event("admin.content.removed", None, takedown.removed.clone()).await;
+        ctx.app.reverse_takedown(&takedown).await;
+        tokuly_media::testing::put_back(&ctx.app.core, takedown.action_id).await.unwrap();
+
+        let mut kept = ctx.app.core.db.begin().await.unwrap();
+        let pid: i32 =
+            sqlx::query_scalar("SELECT pg_backend_pid() FROM content_takedown_rows WHERE action_id = $1 FOR UPDATE")
+                .bind(takedown.action_id)
+                .fetch_one(&mut *kept)
+                .await
+                .unwrap();
+        let changes = async {
+            // The restore has come as far as what is held here.
+            somebody_waits_for(&ctx, pid).await;
+            let let_go = async {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                kept.rollback().await.unwrap();
+            };
+            if suspension {
+                set_suspended(&ctx, &owner, true).await;
+                let banned = serde_json::json!({ "user_id": owner.id });
+                tokio::join!(ctx.deliver_event("identity.user.banned", None, banned), let_go);
+            } else {
+                ctx.set_locked(&owner, true).await;
+                tokio::join!(ctx.deliver_lock_change(&owner), let_go);
+            }
+        };
+        let restores = ctx.deliver_event("admin.content.restored", None, takedown.restored.clone());
+        let both = async { tokio::join!(restores, changes) };
+        tokio::time::timeout(LIMIT, both).await.expect("the restore and the change");
+        let row = ctx.row(&short.id).await;
+        assert_eq!((row.owner_locked, row.suspended, row.listed), (!suspension, suspension, false));
+        assert_ne!(found(&ctx, &short).await.last(), Some(&true), "the last word to search");
+    }
+}
+
+/// The account is locked or suspended, and the pass over its shorts done, while a new one is on its way in: the
+/// request has looked at the account before.
+#[tokio::test]
+async fn a_short_added_right_after_a_lock_or_suspension_is_never_listed() {
+    let ctx = start().await;
+    for suspension in [false, true] {
+        let owner = ctx.app.user("owner").await;
+        let channel = ctx.channel(&owner, "main").await;
+        let mut kept = ctx.app.core.db.begin().await.unwrap();
+        let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *kept).await.unwrap();
+        tokuly_social::lock_copies::hold(&mut kept, "shorts", owner.id, tokuly_social::lock_copies::Hold::Pass)
             .await
             .unwrap();
-    let locks = async {
-        // The restore has come as far as what is held here.
-        while !sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
-        )
-        .bind(pid)
-        .fetch_one(db)
-        .await
-        .unwrap()
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-        ctx.set_locked(&owner, true).await;
-        let let_go = async {
-            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let changes = async {
+            somebody_waits_for(&ctx, pid).await;
+            if suspension {
+                set_suspended(&ctx, &owner, true).await;
+            } else {
+                ctx.set_locked(&owner, true).await;
+            }
             kept.rollback().await.unwrap();
         };
-        tokio::join!(ctx.deliver_lock_change(&owner), let_go);
+        let both = async { tokio::join!(ctx.short(&owner, &channel, "間に合わない"), changes) };
+        let (short, ()) = tokio::time::timeout(LIMIT, both).await.expect("the short and the change");
+        let row = ctx.row(&short.id).await;
+        assert_eq!((row.owner_locked, row.suspended, row.listed), (!suspension, suspension, false));
+        assert!(!found(&ctx, &short).await.contains(&true));
+    }
+}
+
+/// An edit has read that the account is open; until it holds the short, the account is locked and the pass was here.
+#[tokio::test]
+async fn a_mention_added_while_the_account_is_locked_tells_no_stranger() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let short = ctx.short(&alice, &ctx.channel(&alice, "main").await, "まだ").await;
+    let mut pass = ctx.app.core.db.begin().await.unwrap();
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM shorts WHERE id = $1 FOR UPDATE")
+        .bind(id(&short.id))
+        .fetch_one(&mut *pass)
+        .await
+        .unwrap();
+    let locks = async {
+        somebody_waits_for(&ctx, pid).await;
+        ctx.set_locked(&alice, true).await;
+        sqlx::query("UPDATE shorts SET owner_locked = true WHERE id = $1")
+            .bind(id(&short.id))
+            .execute(&mut *pass)
+            .await
+            .unwrap();
+        pass.commit().await.unwrap();
     };
-    let both =
-        async { tokio::join!(ctx.deliver_event("admin.content.restored", None, takedown.restored.clone()), locks) };
-    tokio::time::timeout(std::time::Duration::from_secs(60), both).await.expect("the restore and the lock");
-    let row = ctx.row(&short.id).await;
-    assert_eq!((row.owner_locked, row.listed), (true, false));
-    assert_ne!(found(&ctx, &short).await.last(), Some(&true), "the last word to search");
+    let edit = UpdateShortRequest {
+        short_id: short.id.clone(),
+        caption: Some(format!("@{} 見てね", bob.handle)),
+        ..Default::default()
+    };
+    let both = async { tokio::join!(ctx.update(&alice, &edit), locks) };
+    tokio::time::timeout(LIMIT, both).await.expect("the edit and the lock").0.unwrap();
+    assert!(ctx.notified(bob.id).await.is_empty());
+    // Once the account is open, he is told.
+    ctx.set_locked(&alice, false).await;
+    ctx.deliver_lock_change(&alice).await;
+    assert_eq!(ctx.notified(bob.id).await, ["shorts.mention"]);
 }

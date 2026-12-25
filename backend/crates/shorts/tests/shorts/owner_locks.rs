@@ -1,4 +1,4 @@
-//! The hourly job for locks whose event was missed. A module of its own: the
+//! The hourly job for locks and suspensions whose event was missed. A module of its own: the
 //! job looks at every account of the database.
 use crate::common;
 
@@ -31,4 +31,24 @@ async fn the_hourly_job_applies_a_lock_whose_event_was_missed() {
     }
     assert!(ctx.row(&other.id).await.listed);
     assert_eq!(ctx.app.events_by("shorts.short.visibility_changed", owner.id).await.len(), 2);
+}
+
+/// The same for a suspension and its end.
+#[tokio::test]
+async fn the_hourly_job_applies_a_suspension_whose_event_was_missed() {
+    let ctx = start().await;
+    let owner = ctx.app.user("owner").await;
+    let short = ctx.short(&owner, &ctx.channel(&owner, "ch").await, "公開").await;
+    for (suspended, listed) in [(true, false), (false, true)] {
+        sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+            .bind(owner.id)
+            .bind(suspended)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        ctx.shorts.sync_owner_suspensions().await.unwrap();
+        assert_eq!(ctx.row(&short.id).await.listed, listed);
+        assert_eq!(search_docs(&ctx, &short.id).await.last().unwrap().is_some(), listed);
+        assert_eq!(ctx.shorts.sync_owner_suspensions().await.unwrap(), 0, "everything is in line");
+    }
 }
