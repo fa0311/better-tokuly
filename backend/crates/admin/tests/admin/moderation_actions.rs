@@ -656,9 +656,7 @@ async fn the_author_of_an_anonymous_post_is_withheld_from_moderators_who_are_inv
 
     // No list names the author, whoever asks, and a list by owner does not find the case.
     for staff in [&reporting, &answered, &neutral] {
-        let listed: ListCasesResponse =
-            app.call(&format!("{MODERATION}/ListCases"), Some(staff), &ListCasesRequest::default()).await.unwrap();
-        let case = listed.cases.iter().find(|case| case.id == case_id).expect("the case is in the queue");
+        let case = case_in_list(&app, staff, CaseStatus::CASE_STATUS_OPEN, &case_id).await.expect("in the queue");
         assert!(case.owner_withheld && case.subject_owner.is_unset() && !case.conflict_of_interest, "{}", staff.handle);
         assert!(case_of_owner(&app, staff, author.id).await.is_empty(), "{}", staff.handle);
     }
@@ -728,6 +726,7 @@ async fn the_author_of_an_anonymous_post_is_withheld_from_moderators_who_are_inv
     };
     let of_case = ListModerationActionsRequest { case_id: case_id.clone(), ..Default::default() };
     let of_author = ListModerationActionsRequest { user_id: author.id.to_string(), ..Default::default() };
+    let by_neutral = ListModerationActionsRequest { moderator_id: neutral.id.to_string(), ..Default::default() };
     let staff_view = |staff: &tokuly_testkit::TestUser| {
         let (app, staff, user_id) = (&app, staff.clone(), author.id.to_string());
         async move {
@@ -756,7 +755,7 @@ async fn the_author_of_an_anonymous_post_is_withheld_from_moderators_who_are_inv
             staff.handle
         );
         assert!(
-            log(staff, ListModerationActionsRequest::default())
+            log(staff, by_neutral.clone())
                 .await
                 .iter()
                 .all(|action| action.target_user.is_unset() || action.case_id != case_id)
@@ -853,11 +852,11 @@ async fn lists_never_name_a_hidden_author_and_a_dismissal_does_not_record_one() 
         .unwrap();
     let case = get_case(&app, &neutral, &case_id.to_string()).await.moderation_case.into_option().unwrap();
     resolve(&app, &neutral, resolution(&case, WARN, "嫌がらせ")).await.unwrap();
+    // Every list is of what this test's moderators did: the logs have the entries of all tests.
+    let by_neutral = ListModerationActionsRequest { moderator_id: neutral.id.to_string(), ..Default::default() };
     for staff in [&neutral, &boss] {
-        let listed: ListModerationActionsResponse = app
-            .call(&format!("{MODERATION}/ListModerationActions"), Some(staff), &ListModerationActionsRequest::default())
-            .await
-            .unwrap();
+        let listed: ListModerationActionsResponse =
+            app.call(&format!("{MODERATION}/ListModerationActions"), Some(staff), &by_neutral).await.unwrap();
         let ours: Vec<&ModerationAction> =
             listed.actions.iter().filter(|a| a.target_withheld || a.target_user.id == author.id.to_string()).collect();
         assert!(!ours.is_empty() && ours.iter().all(|a| a.target_user.is_unset()), "{}", staff.handle);
@@ -873,11 +872,9 @@ async fn lists_never_name_a_hidden_author_and_a_dismissal_does_not_record_one() 
         let record = view.moderation.into_option().unwrap();
         assert_eq!((record.reports_received, record.warnings), (0, 0));
     }
-    let audit: ListAuditLogResponse =
-        app.call(&format!("{SYSTEM}/ListAuditLog"), Some(&boss), &ListAuditLogRequest::default()).await.unwrap();
+    let audit = [audit_by(&app, &boss, neutral.id).await, audit_by(&app, &boss, boss.id).await].concat();
     // Both opened the account, which is on record as what it was; nothing about the post names it.
     let naming: Vec<&str> = audit
-        .entries
         .iter()
         .filter(|entry| entry.target_user.id == author.id.to_string())
         .map(|entry| entry.action.as_str())
@@ -1201,10 +1198,7 @@ async fn an_appeal_does_not_give_a_hidden_author_away() {
 
     // The queue names nobody, whoever reads it, and quotes nobody.
     for staff in [&involved, &neutral] {
-        let request = ListAppealsRequest::default();
-        let listed: ListAppealsResponse =
-            app.call("tokuly.admin.v1.AppealService/ListAppeals", Some(staff), &request).await.unwrap();
-        let appeal = listed.appeals.iter().find(|appeal| appeal.id == id).unwrap();
+        let appeal = appeal_in_list(&app, staff, &id).await.expect("listed");
         assert!(appeal.appellant.is_unset() && appeal.action.target_user.is_unset(), "{appeal:?}");
         assert!(appeal.action.target_withheld && appeal.text.is_empty(), "{appeal:?}");
     }
@@ -1664,17 +1658,9 @@ async fn nothing_shown_about_an_anonymous_post_lines_up_with_its_authors_suspens
     // 2. The case: resolved on a day, for no reason it shows.
     let case = opened.moderation_case.into_option().unwrap();
     assert!(case.resolution_reason.is_empty());
-    let listed: ListCasesResponse = app
-        .call(
-            &format!("{MODERATION}/ListCases"),
-            Some(&neutral),
-            &ListCasesRequest { status: CaseStatus::CASE_STATUS_RESOLVED.into(), ..Default::default() },
-        )
-        .await
-        .unwrap();
-    let in_list = listed.cases.iter().find(|c| c.id == case_id).expect("listed");
+    let in_list = case_in_list(&app, &neutral, CaseStatus::CASE_STATUS_RESOLVED, &case_id).await.expect("listed");
     assert!(in_list.resolution_reason.is_empty());
-    for shown in [&case, in_list] {
+    for shown in [&case, &in_list] {
         for suspension in &suspensions {
             assert_ne!(shown.resolved_at.as_option(), suspension.started_at.as_option());
         }

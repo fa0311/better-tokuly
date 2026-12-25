@@ -927,13 +927,21 @@ impl Asked {
         case_of(&self.app, item.parse().unwrap()).await
     }
 
+    /// What the audit log and the moderation log tell who was asked of what the colleague did (all of it: the tests
+    /// share the logs, and a page of everybody's need not have it).
+    async fn logs_of_outside(&self) -> (Value, Value) {
+        let by = json!({ "actorId": self.outside.id });
+        let log = done(&self.app, &self.asked, "admin.v1.SystemService/ListAuditLog", by).await;
+        let by = json!({ "moderatorId": self.outside.id });
+        (log, done(&self.app, &self.asked, &format!("{MODERATION}/ListModerationActions"), by).await)
+    }
+
     /// What the two logs tell who was asked: nothing names the asker, and what was done about the question stands
     /// under its day alone, on which they are told about no one person: not whose account the same colleague opened.
     async fn assert_logs_tell_nothing(&self, question: &str, actions: &[&str]) {
         let other = json!({ "userId": self.bystander.id });
         done(&self.app, &self.outside, "admin.v1.UserAdminService/GetUser", other).await;
-        let log = done(&self.app, &self.asked, "admin.v1.SystemService/ListAuditLog", json!({})).await;
-        let decided = done(&self.app, &self.asked, &format!("{MODERATION}/ListModerationActions"), json!({})).await;
+        let (log, decided) = self.logs_of_outside().await;
         for answer in [&log, &decided] {
             assert!(!answer.to_string().contains(&self.asker.id.to_string()), "{answer}");
         }
@@ -951,10 +959,8 @@ impl Asked {
         for entry in &hidden {
             assert_eq!((entry.1, entry.2, entry.3), (true, Some(18), Some(question)), "{entry:?}");
         }
-        let entries = log["entries"].as_array().unwrap();
-        let of_outside: Vec<&Value> =
-            entries.iter().filter(|entry| entry["actor"]["id"] == json!(self.outside.id.to_string())).collect();
-        for entry in &of_outside {
+        let of_outside = log["entries"].as_array().unwrap();
+        for entry in of_outside {
             if entry["action"] == "user.viewed" {
                 assert_eq!((&entry["dayWithheld"], &entry["targetUser"]), (&json!(true), &Value::Null), "{entry}");
             } else {
@@ -999,8 +1005,7 @@ async fn a_case_about_a_question_names_its_sender_to_nobody_who_was_asked() {
         .await
         .unwrap();
     assert_author_shown(&scene.app, &case, &scene.asker, &scene.outside, &[&scene.asked]).await;
-    let log = done(&scene.app, &scene.asked, "admin.v1.SystemService/ListAuditLog", json!({})).await;
-    let decided = done(&scene.app, &scene.asked, &format!("{MODERATION}/ListModerationActions"), json!({})).await;
+    let (log, decided) = scene.logs_of_outside().await;
     for answer in [&log, &decided] {
         assert!(!answer.to_string().contains(&scene.asker.id.to_string()), "{answer}");
     }
