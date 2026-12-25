@@ -184,7 +184,11 @@ impl Federation {
             Publication::Edit { .. } => state.as_deref() == Some("published"),
         };
         if !due {
-            return Ok(());
+            // Published already: this may be the repeat of a publication that broke off before its second look (below).
+            return match state.as_deref() {
+                Some("published") => self.withdraw_unless_everyones(note_id, author_id).await.map(drop),
+                _ => Ok(()),
+            };
         }
         // The notes domain lets an account that moved post nothing new for everyone; what was on its way when it moved
         // stops here. A note from before still goes out, once its video is made, say.

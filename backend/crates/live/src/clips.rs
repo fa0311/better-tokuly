@@ -428,7 +428,8 @@ async fn lock_many_in(tx: &mut Tx<'_>, clip_ids: &[Uuid]) -> AppResult<Vec<ClipR
 
 /// Brings who `clips` are shown to, their search documents and what is kept of
 /// their owner's account in line with their sources and with `owner`. `tx`
-/// holds the owner and has locked the clips.
+/// holds the owner and has locked the clips. One that is not READY is closed
+/// here, never opened: its upload may still be waiting for its check.
 async fn settle_in(tx: &mut Tx<'_>, owner: Standing, mut clips: Vec<ClipRow>) -> AppResult<()> {
     let public = public_among_in(tx, owner, &clips).await?;
     let ids: Vec<Uuid> = clips.iter().map(|clip| clip.id).collect();
@@ -442,7 +443,9 @@ async fn settle_in(tx: &mut Tx<'_>, owner: Standing, mut clips: Vec<ClipRow>) ->
     clips.sort_unstable_by_key(|clip| clip.asset_id);
     for clip in &clips {
         let public = public.contains(&clip.id);
-        assets::set_shown(tx, &holder(clip.id), assets::Shown::as_admitted(viewers_of(public))).await?;
+        if clip.is_ready() || !public {
+            assets::set_shown(tx, &holder(clip.id), assets::Shown::as_admitted(viewers_of(public))).await?;
+        }
         if clip.is_ready() {
             search::sync_clip(tx, clip, public).await?;
         }
@@ -1104,6 +1107,9 @@ impl Live {
     /// asks again whether they are.
     async fn admit_opened(&self, clips: &[ClipRow]) -> AppResult<()> {
         let core = &self.core;
+        if clips.is_empty() {
+            return Ok(());
+        }
         let mut sources = Sources::of_all(core, &Viewer::anonymous(), clips).await?;
         for clip in clips {
             if sources.of(core, &Viewer::anonymous(), clip).await?.is_some_and(|source| source.public) {
@@ -1149,7 +1155,8 @@ impl Live {
     /// sources and that account. Returns how many are still there.
     async fn settle_clips(&self, owner_id: Uuid, clips: &[ClipRow]) -> AppResult<u64> {
         let core = &self.core;
-        self.admit_opened(clips).await?;
+        let ready: Vec<ClipRow> = clips.iter().filter(|clip| clip.is_ready()).cloned().collect();
+        self.admit_opened(&ready).await?;
         let ids: Vec<Uuid> = clips.iter().map(|clip| clip.id).collect();
         let mut tx = core.db.begin().await?;
         let owner = streams::hold_owner(&mut tx, owner_id, Hold::Pass).await?;

@@ -202,6 +202,59 @@ async fn a_clip_written_again_right_after_a_lock_or_suspension_is_not_found() {
     }
 }
 
+/// What is cut from a stream is still being checked when its source opens to everyone, or the account does: nobody is
+/// refused for that, the clips that are ready follow, and this one is shown once it is READY.
+#[tokio::test]
+async fn a_clip_whose_upload_is_being_checked_holds_up_no_other() {
+    let ctx = start().await;
+    let (owner, fan) = (ctx.app.user("owner").await, ctx.app.user("fan").await);
+    let channel = ctx.channel(&owner, "ch").await;
+    let source = video(&ctx, &owner, &channel).await;
+    let (ready, ready_media) = ready_clip(&ctx, &fan, &source).await;
+    let (waiting, waiting_media) = cut(&ctx, &fan, &source).await;
+    let checked = async |since: &str| {
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE media_assets SET screening_since = {since} WHERE id = $1")))
+            .bind(waiting_media)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    checked("now()").await;
+    ctx.set_locked(&owner, true).await;
+    pass(&ctx, &owner, false).await;
+    assert_eq!(open(&ctx, ready, ready_media).await, (false, false));
+    ctx.set_locked(&owner, false).await;
+    pass(&ctx, &owner, false).await;
+    assert_eq!(open(&ctx, ready, ready_media).await, (true, true));
+    ctx.live.reindex_clips_of_video(source.id).await.unwrap();
+    assert_eq!(open(&ctx, waiting, waiting_media).await, (false, false));
+    checked("NULL").await;
+    ctx.live.sync_clip_asset(waiting_media).await.unwrap();
+    assert_eq!(open(&ctx, waiting, waiting_media).await, (true, true));
+}
+
+/// A clip gets READY after a rename has read it: the document is written from the clip as it is then.
+#[tokio::test]
+async fn a_clip_renamed_while_it_gets_ready_is_found_by_its_new_title() {
+    let ctx = start().await;
+    let (owner, fan) = (ctx.app.user("owner").await, ctx.app.user("fan").await);
+    let source = video(&ctx, &owner, &ctx.channel(&owner, "ch").await).await;
+    let (clip_id, _) = cut(&ctx, &fan, &source).await;
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    lock_copies::hold(&mut held, "live", owner.id, Hold::Pass).await.unwrap();
+    let request =
+        UpdateClipRequest { clip_id: clip_id.to_string(), title: "新しい題".into(), ..Default::default() };
+    let gets_ready = async {
+        let ready = "UPDATE live_clips SET status = 2 WHERE id = $1";
+        sqlx::query(ready).bind(clip_id).execute(&ctx.app.core.db).await.unwrap();
+    };
+    let renames = ctx.call::<_, UpdateClipResponse>(CLIPS, "UpdateClip", Some(&fan), &request);
+    let renamed = ctx.app.once_it_waits(held, renames, gets_ready).await.unwrap();
+    assert_eq!(renamed.clip.status, ClipStatus::CLIP_STATUS_READY);
+    let document = ctx.search_docs(&clip_id.to_string()).await.pop().flatten().expect("it is found");
+    assert_eq!(document["title"], "新しい題");
+}
+
 /// Who is told that a stream is on air: its subscribers, of whom a lock leaves the followers.
 #[tokio::test]
 async fn a_lock_or_suspension_right_before_an_announcement_is_heeded() {
@@ -279,5 +332,59 @@ async fn passes_and_writes_at_once_take_their_locks_in_one_order() {
             let public = !locked && !suspended;
             assert_eq!(open(&ctx, *clip_id, *media).await, (public, public), "round {round}");
         }
+    }
+}
+
+/// Whoever locks several clips takes them by ID. A race seldom shows another order, so it is looked at: while the last
+/// clip is taken, each that waits for it has the first already. Deletions count most, for they hold no owner.
+#[tokio::test]
+async fn whoever_locks_several_clips_begins_with_the_first() {
+    let ctx = start().await;
+    let owner = ctx.app.user("owner").await;
+    let channel = ctx.channel(&owner, "ch").await;
+    for path in ["rewrite", "pass", "video deleted", "account erased"] {
+        let fan = ctx.app.user("fan").await;
+        let source = video(&ctx, &owner, &channel).await;
+        let mut made = Vec::new();
+        for _ in 0..3 {
+            made.push(ready_clip(&ctx, &fan, &source).await.0);
+        }
+        made.sort_unstable();
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM live_clips WHERE id = $1 FOR UPDATE")
+            .bind(made[2])
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let work = async {
+            match path {
+                "rewrite" => ctx.live.reindex_clips_of_video(source.id).await.unwrap(),
+                "pass" => {
+                    ctx.app.set_suspended(&owner, true).await;
+                    pass(&ctx, &owner, true).await;
+                }
+                "video deleted" => {
+                    let gone = serde_json::json!({ "video_id": source.id, "short_id": source.short_id,
+                        "channel_id": source.channel_id, "owner_id": owner.id, "visibility": 1, "origin": 1 });
+                    ctx.deliver_event("video.video.deleted", Some(owner.id), gone).await;
+                }
+                _ => {
+                    let erased = serde_json::json!({ "user_id": fan.id });
+                    ctx.deliver_event("identity.user.deleted", None, erased).await;
+                }
+            }
+        };
+        let first_is_taken = async {
+            let free: Option<uuid::Uuid> =
+                sqlx::query_scalar("SELECT id FROM live_clips WHERE id = $1 FOR UPDATE SKIP LOCKED")
+                    .bind(made[0])
+                    .fetch_optional(&ctx.app.core.db)
+                    .await
+                    .unwrap();
+            assert_eq!(free, None, "{path}");
+        };
+        ctx.app.once_it_waits(held, work, first_is_taken).await;
+        ctx.app.set_suspended(&owner, false).await;
+        pass(&ctx, &owner, true).await;
     }
 }

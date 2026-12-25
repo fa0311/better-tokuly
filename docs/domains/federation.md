@@ -244,7 +244,7 @@ are handled while the server's switch is off too, publications are not):
 - `notes.note.created` — published (`Create` to the followers' inboxes) if its
   author federates and everyone may see it. Once published it is looked at
   again: somebody who narrowed it or locked the account meanwhile found nothing
-  to withdraw.
+  to withdraw. An event that comes again makes up for a look that was missed.
 - `subject.restricted` — a published note that was marked for adults is
   withdrawn (`Delete`).
 - `subject.unrestricted` — a withdrawn note whose mark was taken off (by its
