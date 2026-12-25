@@ -18,19 +18,22 @@ use std::{
     time::Duration,
 };
 
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use bytes::Bytes;
 use futures::StreamExt as _;
 use rig_agent::{AgentBuilder, agent::MultiTurnStreamItem, completion::PromptError};
 use rig_core::{
     DynModel,
+    catalog::Catalog,
     http_client::{self, BoxedStream, HttpClientExt, LazyBody, MultipartForm, StreamingResponse, framing::Framing},
-    message::AssistantContent,
+    message::{AssistantContent, ImageMediaType, Message, UserContent},
     operation::Completion,
     providers::{anthropic::AnthropicConfig, openai::OpenAIConfig},
     streaming::{Item, StreamEvent},
 };
 use tokio::sync::watch;
 use tokuly_core::{
+    cache::Cache,
     egress::{self, HostAllowance, Policy},
     prelude::*,
 };
@@ -41,6 +44,7 @@ use super::{
     MAX_ATTEMPTS, ai_refused, ai_unavailable,
     bot::MAX_ANSWER_CHARS,
     settings::{Route, ensure_agreed},
+    sight::Prompt,
     tools::BotTools,
 };
 use crate::Chat;
@@ -192,8 +196,9 @@ impl HttpClientExt for GuardedHttp {
 /// Why a run gave no answer.
 #[derive(Debug)]
 pub(crate) enum Failure {
-    /// Worth another attempt: the service did not answer, or answered "busy".
-    Transient(String),
+    /// Worth another attempt: the service did not answer, or answered "busy"
+    /// (the status, when it answered with one).
+    Transient { status: Option<u16>, reason: String },
     /// Will not get better by retrying (a rejected request, a wrong key, a
     /// cut-off answer); the status, when the service answered with one.
     Permanent { status: Option<u16>, reason: String },
@@ -306,7 +311,7 @@ impl Connected {
     async fn write(
         &self,
         system: &str,
-        prompt: &str,
+        prompt: Message,
         tools: &BotTools,
         most: usize,
         said: &watch::Sender<String>,
@@ -335,7 +340,7 @@ impl Connected {
                 _ => {}
             }
         }
-        Err(Failure::Transient("the stream ended without an end".to_owned()))
+        Err(Failure::Transient { status: None, reason: "the stream ended without an end".to_owned() })
     }
 
     fn agent(
@@ -359,7 +364,7 @@ fn failed(error: &PromptError) -> Failure {
     if refusal(error) {
         Failure::Refused
     } else if retryable(error) {
-        Failure::Transient(failure_of(error))
+        Failure::Transient { status: status_of(error), reason: failure_of(error) }
     } else {
         Failure::Permanent { status: status_of(error), reason: failure_of(error) }
     }
@@ -383,9 +388,40 @@ fn merged(
     out
 }
 
+/// The question with its pictures before the words, as the services advise.
+fn shown(prompt: &Prompt) -> Message {
+    let pictures = prompt
+        .pictures
+        .iter()
+        .map(|jpeg| UserContent::image_base64(BASE64.encode(jpeg), Some(ImageMediaType::JPEG), None));
+    pictures.chain([UserContent::text(&prompt.text)]).collect::<Vec<_>>().into()
+}
+
+/// What the library's catalog says about a company's model looking at pictures; `None` for one it does
+/// not list, and for a compatible server, whose names for its models are its own.
+fn looks_at_pictures(provider: AiProvider, model: &str) -> Option<bool> {
+    let vendor = match provider {
+        AiProvider::AI_PROVIDER_ANTHROPIC => "anthropic",
+        AiProvider::AI_PROVIDER_OPENAI => "openai",
+        _ => return None,
+    };
+    Catalog::builtin().resolve(&format!("{vendor}/{model}")).ok().map(|found| found.spec.input.image)
+}
+
+/// Whether a service that answered a question with pictures like this may have done so because of them.
+/// There is no agreed way to say it: the APIs answer 400, a gateway 404 where no model takes them, a
+/// local server also 500.
+fn pictures_to_blame(status: u16) -> bool {
+    matches!(status, 400 | 404 | 413 | 415 | 422 | 500 | 501)
+}
+
+/// How long a model is taken for one that does not look at pictures, once it refused some.
+const BLIND_FOR: Duration = Duration::from_secs(3600);
+
 /// One answer of the bot, ready to run.
 pub(crate) struct BotRun {
     connected: Connected,
+    cache: Cache,
 }
 
 impl BotRun {
@@ -394,7 +430,20 @@ impl BotRun {
     /// route compared is the one everything of this answer is sent over.
     pub(crate) fn new(chat: &Chat, route: Route, agreed: &[pb::AssistRecipient]) -> AppResult<Self> {
         ensure_agreed(&route, agreed)?;
-        Ok(Self { connected: Connected::new(chat, route) })
+        Ok(Self { connected: Connected::new(chat, route), cache: chat.core.cache.clone() })
+    }
+
+    fn blind_key(&self) -> String {
+        format!("chat-ai-blind:{}:{}", self.connected.base_url, self.connected.model_name)
+    }
+
+    /// Whether the asker's AI service looks at pictures, as far as is known before it is asked.
+    pub(crate) async fn looks_at_pictures(&self) -> bool {
+        match looks_at_pictures(self.connected.kind, &self.connected.model_name) {
+            Some(known) => known,
+            // Without an answer it is asked, and says so itself.
+            None => !self.cache.exists(&self.blind_key()).await.unwrap_or(false),
+        }
     }
 
     /// Runs the model on `prompt` with `tools` (and nothing else) at hand,
@@ -402,26 +451,51 @@ impl BotRun {
     /// tried again until it said something: a second answer would not go on
     /// from the first. Retries included, a run never takes longer than the AI
     /// timeout.
+    ///
+    /// A service that refuses the pictures of `prompt` is asked once more without them, and told so: the
+    /// answer says that it cannot look at them, and answers the rest.
     pub(crate) async fn answer(
         &self,
         system: &str,
-        prompt: &str,
+        prompt: &Prompt,
         tools: &BotTools,
         said: &watch::Sender<String>,
     ) -> AppResult<()> {
         let run = &self.connected;
         let exchange = async {
             let mut attempt = 1;
+            // The service refused the pictures; `Some(true)` when it will again.
+            let mut refused: Option<bool> = None;
             loop {
-                match run.write(system, prompt, tools, MAX_ANSWER_CHARS, said).await {
-                    Ok(()) => break Ok(()),
+                let message = if refused.is_none() { shown(prompt) } else { prompt.without_pictures.as_str().into() };
+                match run.write(system, message, tools, MAX_ANSWER_CHARS, said).await {
+                    Ok(()) => {
+                        if refused == Some(true) {
+                            let _ = self.cache.set_string(&self.blind_key(), "1", Some(BLIND_FOR)).await;
+                        }
+                        break Ok(());
+                    }
                     Err(Failure::Refused) => break Err(ai_refused()),
-                    Err(Failure::Transient(failure)) if attempt < MAX_ATTEMPTS && said.borrow().is_empty() => {
+                    Err(Failure::Transient { reason: failure, .. })
+                        if attempt < MAX_ATTEMPTS && said.borrow().is_empty() =>
+                    {
                         tracing::warn!(attempt, %failure, provider = ?run.kind, "bot run failed; retrying");
                         tokio::time::sleep(Duration::from_millis(400 * u64::from(attempt) * u64::from(attempt))).await;
                         attempt += 1;
                     }
-                    Err(Failure::Transient(failure) | Failure::Permanent { reason: failure, .. }) => {
+                    Err(
+                        ref failure @ (Failure::Transient { status: Some(status), ref reason }
+                        | Failure::Permanent { status: Some(status), ref reason }),
+                    ) if refused.is_none()
+                        && !prompt.pictures.is_empty()
+                        && said.borrow().is_empty()
+                        && pictures_to_blame(status) =>
+                    {
+                        tracing::info!(%reason, provider = ?run.kind, model = %run.model_name, "the AI service did not take pictures; asking without them");
+                        // One that is only broken now is asked with pictures again next time.
+                        refused = Some(matches!(failure, Failure::Permanent { .. }));
+                    }
+                    Err(Failure::Transient { reason: failure, .. } | Failure::Permanent { reason: failure, .. }) => {
                         tracing::error!(%failure, provider = ?run.kind, model = %run.model_name, "bot run failed");
                         break Err(ai_unavailable());
                     }
@@ -482,7 +556,15 @@ fn failure_of(error: &PromptError) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{declined, event_declines, merged};
+    use super::{AiProvider, declined, event_declines, looks_at_pictures, merged};
+
+    #[test]
+    fn the_catalog_says_which_models_look_at_pictures() {
+        assert_eq!(looks_at_pictures(AiProvider::AI_PROVIDER_ANTHROPIC, "claude-opus-5-5"), Some(true));
+        assert_eq!(looks_at_pictures(AiProvider::AI_PROVIDER_OPENAI, "gpt-3.5-turbo"), Some(false));
+        assert_eq!(looks_at_pictures(AiProvider::AI_PROVIDER_OPENAI, "nobody-knows-it"), None);
+        assert_eq!(looks_at_pictures(AiProvider::AI_PROVIDER_OPENAI_COMPATIBLE, "claude-opus-5-5"), None);
+    }
 
     #[test]
     fn body_fields_merge_one_object_level_down() {

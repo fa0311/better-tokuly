@@ -161,6 +161,7 @@ impl Domains {
         let admin = Admin::new(core.clone(), identity.clone(), cfg.admin)?;
         let feed = Feed::new(core.clone(), identity.clone(), geo.clone(), cfg.feed)?;
         let chat = Chat::new(core.clone(), identity.clone(), &social, cfg.chat)?;
+        chat.show_bot_pictures(media.clone());
         let notes = Notes::new(core.clone(), identity.clone(), cfg.notes)?;
         let video = Video::new(core.clone(), identity.clone(), cfg.video)?;
         let search = Search::new(core.clone(), identity.clone(), cfg.search)?;

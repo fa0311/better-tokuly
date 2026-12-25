@@ -99,7 +99,7 @@ test("an operator offers a local model, a person picks it, and other people's me
       friend,
     );
     // Nobody's messages are used before they said yes.
-    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 4 }, friend);
+    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 5 }, friend);
     await page.goto("/settings/chat-ai");
     // The choice is saved first and shown once the server took it.
     const local = page.getByRole("radio", { name: "OpenAI互換（LM Studio など）" });

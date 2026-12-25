@@ -738,8 +738,8 @@ export default {
     label: "AI may use my messages and more",
     // What is asked. Naming something more that is sent: a new wording (`AI_MESSAGE_USE_WORDING`).
     question:
-      "When people you talk with use an AI (reply ideas, translations, Tokuly Bot), may it read your messages and bot instructions in those conversations, and what you wrote into plans you share? When a friend asks Tokuly Bot, the timetable you show them and what their map shows of you now (the area, the place, being at home or school, since when, being on the move or asleep, never coordinates) are sent too, with your name. The name and address of places you made on the map are sent when someone who can see them asks. All of it may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added to messages.",
-    hint: "When on, and people you talk with use an AI (reply ideas, translations, Tokuly Bot), your messages and bot instructions in those conversations, and what you wrote into plans you share, are sent to it. When a friend asks Tokuly Bot, the timetable you show them and what their map shows of you now (the area, the place, being at home or school, since when, being on the move or asleep, never coordinates) are sent too, with your name. The name and address of places you made on the map are sent when someone who can see them asks. All of it may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added to messages.",
+      "When people you talk with use an AI (reply ideas, translations, Tokuly Bot), may it read your messages and bot instructions in those conversations, and what you wrote into plans you share? When someone shows Tokuly Bot a picture you sent and asks about it, that picture is sent too, without where it was taken. When a friend asks Tokuly Bot, the timetable you show them and what their map shows of you now (the area, the place, being at home or school, since when, being on the move or asleep, never coordinates) are sent too, with your name. The name and address of places you made on the map are sent when someone who can see them asks. All of it may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added to messages.",
+    hint: "When on, and people you talk with use an AI (reply ideas, translations, Tokuly Bot), your messages and bot instructions in those conversations, and what you wrote into plans you share, are sent to it. When someone shows Tokuly Bot a picture you sent and asks about it, that picture is sent too, without where it was taken. When a friend asks Tokuly Bot, the timetable you show them and what their map shows of you now (the area, the place, being at home or school, since when, being on the move or asleep, never coordinates) are sent too, with your name. The name and address of places you made on the map are sent when someone who can see them asks. All of it may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added to messages.",
     unanswered: "Nothing of yours is sent until you answer",
     leftOutShort: "An AI wasn't shown your messages",
     leftOut: "An AI was used in this chat. It was not shown your messages",
@@ -751,7 +751,7 @@ export default {
     talk: "Talk to Tokuly Bot",
     talkLead: "Ask anything! An AI answers 🤖",
     title: "Tokuly Bot",
-    lead: "An AI that answers when you message it, or mention @tokuly_bot in a group. Your message and the conversation before it (only from people who allow it) go to your AI assistant's recipient.",
+    lead: "An AI that answers when you message it, or mention @tokuly_bot in a group. Your message and the conversation before it (only from people who allow it) go to your AI assistant's recipient. Ask with a picture, or reply to one, and it looks at it: pictures you show it go to the same recipient, without where they were taken.",
     enabled: "Talk with Tokuly Bot",
     enabledHint: "When off, it won't answer you",
     plansTool: "Let it see my plans",
@@ -807,6 +807,8 @@ export default {
       lead: "What you ask Tokuly Bot is sent to the AI service “{{recipient}}”, never with names or IDs.",
       conversation:
         "Your message, the conversation before it and the chat's instructions for the bot (from other people, only those who allow it)",
+      pictures:
+        "A picture, when you ask with one or reply to one, without where it was taken (other people's, only those who allow it)",
       plans: "Your plans, when you ask in your DM and “Let it see my plans” is on",
       timetable:
         "Timetables, when you ask in your DM and “Let it see timetables” is on: yours, and those of friends who allow it, with their names",

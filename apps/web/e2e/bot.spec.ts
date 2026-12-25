@@ -8,6 +8,8 @@ import {
   startBotStub,
   withdrawStub,
 } from "./local-ai";
+import { keepAsIs } from "./media";
+import { discPicture } from "./pictures";
 import { createSubject, createTerm } from "./school";
 import {
   type Account,
@@ -244,6 +246,51 @@ test("nothing moves above an answer that grows while somebody reads further up",
   );
 });
 
+test("Tokuly Bot looks at the picture it is shown, and says when its AI service cannot", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  let sees = true;
+  await withBot(
+    request,
+    async (stub) => {
+      await page.goto("/chat");
+      await page.getByRole("button", { name: "新しいチャット" }).click();
+      await page.getByTestId("talk-to-bot").click();
+      await expect(page.getByRole("dialog").getByText("写真をつけて聞いたり")).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("bot-consent.png") });
+      await agree(page);
+
+      const show = async (text: string) => {
+        await page.getByTestId("photo-input").setInputFiles(discPicture("flower.png"));
+        await keepAsIs(page);
+        await expect(page.getByTestId("attachment-chip")).toHaveCount(1);
+        await send(page, text);
+      };
+      const answers = page.getByTestId("message");
+      await show("この花の名前わかる？");
+      await expect(answers.filter({ hasText: "写真は1枚だね！" })).toBeVisible();
+      expect(JSON.stringify(stub.requests)).not.toContain(me.handle);
+      await page.screenshot({ path: testInfo.outputPath("bot-picture.png") });
+
+      sees = false;
+      await show("じゃあこれは？");
+      await expect(answers.filter({ hasText: "写真を見られないんだ" })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("bot-picture-unseen.png") });
+    },
+    {
+      says: ({ prompt, pictures }) => {
+        if (pictures > 0 && !sees) return { refuses: "this model does not support image input" };
+        if (pictures > 0) return `写真は${pictures}枚だね！`;
+        return prompt.includes("the AI service the asker chose cannot look at pictures")
+          ? "ごめん、いま選んでるAIは写真を見られないんだ"
+          : BOT_ANSWER;
+      },
+    },
+  );
+});
+
 test("in a group, Tokuly Bot answers when mentioned", async ({ page, request, me }, testInfo) => {
   await withBot(request, async () => {
     const aoi = await createAccount(request, "aoi");
@@ -313,7 +360,7 @@ test("who was left out of what the bot read is asked there, and the asker is tol
     await rpc(
       request,
       `${ASSIST}/SetBotEnabled`,
-      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 3 },
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 4 },
       me,
     );
     await rpc(
@@ -507,7 +554,7 @@ test("with the person's leave, Tokuly Bot says where friends are who let AI serv
         friend,
       );
     }
-    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 4 }, ren);
+    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 5 }, ren);
 
     await page.goto("/settings/chat-ai");
     const section = page.getByTestId("bot-settings");
@@ -557,7 +604,7 @@ test("a chat's members tell Tokuly Bot how to answer there, and see what the oth
     await rpc(
       request,
       `${ASSIST}/SetBotEnabled`,
-      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 3 },
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 4 },
       me,
     );
     const info = page.getByRole("button", { name: "軽音部のトーク情報" });
@@ -591,7 +638,7 @@ test("a chat's members tell Tokuly Bot how to answer there, and see what the oth
     await page.screenshot({ path: testInfo.outputPath("instructions-answered.png") });
 
     // Aoi saved first: theirs is shown, and what the person wrote stays.
-    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 4 }, aoi);
+    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 5 }, aoi);
     await rpc(
       request,
       `${ASSIST}/SetBotInstructions`,

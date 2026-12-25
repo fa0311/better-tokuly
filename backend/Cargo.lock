@@ -9091,6 +9091,7 @@ dependencies = [
  "futures",
  "hex",
  "http",
+ "image 0.25.10",
  "prost",
  "protovalidate-buffa",
  "rand 0.10.5",

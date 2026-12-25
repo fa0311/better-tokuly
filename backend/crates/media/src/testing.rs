@@ -137,6 +137,40 @@ pub async fn ready_image(core: &Core, owner_id: Uuid, purpose: AssetPurpose) -> 
     ready_asset(core, owner_id, purpose, AssetKind::ASSET_KIND_IMAGE).await
 }
 
+/// A READY picture that can be looked at: its renditions are stored, all of one `color`, and screening found `verdict` in it (0 for nothing), or did not look yet (`None`).
+pub async fn stored_picture(
+    core: &Core,
+    owner_id: Uuid,
+    purpose: AssetPurpose,
+    color: [u8; 3],
+    verdict: Option<i16>,
+) -> AppResult<AssetRow> {
+    let row = ready_image(core, owner_id, purpose).await?;
+    let picture = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(1024, 768, image::Rgb(color)));
+    let webp = crate::process::image::encode_webp(&picture, 90.0).map_err(crate::ProcessError::into_app_error)?;
+    for variant in row.image().into_iter().flat_map(|image| image.variants) {
+        if let Some(key) = core.storage.media_key(&variant.url) {
+            core.storage.put(Bucket::Media, key, webp.clone(), "image/webp").await?;
+        }
+    }
+    match verdict {
+        Some(verdict) => {
+            sqlx::query("INSERT INTO media_screenings (asset_id, model, verdict) VALUES ($1, 'fixture', $2)")
+                .bind(row.id)
+                .bind(verdict)
+                .execute(&core.db)
+                .await?;
+        }
+        None => {
+            sqlx::query("UPDATE media_assets SET screening_since = now() WHERE id = $1")
+                .bind(row.id)
+                .execute(&core.db)
+                .await?;
+        }
+    }
+    Ok(row)
+}
+
 /// Shorthand for a READY video.
 pub async fn ready_video(core: &Core, owner_id: Uuid, purpose: AssetPurpose) -> AppResult<AssetRow> {
     ready_asset(core, owner_id, purpose, AssetKind::ASSET_KIND_VIDEO).await

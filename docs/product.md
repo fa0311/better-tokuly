@@ -75,28 +75,31 @@ Every feature, in every app and every domain, follows these.
 - **Uploads are screened on this server**, and so are the pictures and videos that posts and accounts of other servers
   bring. Every picture and video is compared with the operator's list of known
   illegal pictures, private ones included, and scored by a model on the server itself; no picture goes to a third
-  party. What everyone may come across is not shown before that, and what is withheld cannot be used anywhere. What
+  party for it. What everyone may come across is not shown before that, and what is withheld cannot be used anywhere. What
   the model thinks counts only when its owner shows the picture to people they did not choose: in private content, and
-  for an upload that is not used, it opens no case, hides nothing and no moderator sees it. When something private is
+  for an upload that is not used, it opens no case, hides nothing and no moderator sees it; it only keeps the picture
+  from an AI service that Tokuly Bot would show it to. When something private is
   opened to everyone and that is refused, the people who saw it before still do. The owner may learn before
   posting that a picture can go to friends but not to everyone yet. Whoever uploaded something that is withheld is
   told so and hears the outcome, and only people decide ([`docs/domains/media.md`](domains/media.md#screening)).
 - **Third parties never get internal IDs.** Mini apps and bots get a per-app pseudonymous ID with at most a display
   name and avatar and no handle. Federation publishes only the `@handle@host` address
   the person opted in to publish, with a random actor ID.
-- **Bot consent.** Other people's words, and what they show their friends in the app (a timetable, where they are
-  and what they are doing on the map, places they made), reach an AI provider only with their consent, and a member's
+- **Bot consent.** Other people's words, the pictures they sent, and what they show their friends in the app (a
+  timetable, where they are and what they are doing on the map, places they made), reach an AI provider only with their consent, and a member's
   settings are never visible to the group (silence, with a hint shown only to that member). Consent is a yes the person gave to
   the question, at any age; a default, an age or silence is none. Translating a message someone else wrote sends
   their words too. The question says plainly what the yes covers: whoever they talk with can have an AI read their
-  messages in those conversations, and a friend can ask Tokuly Bot about what they show that friend, through a provider
+  messages in those conversations and show Tokuly Bot a picture they sent there, and a friend can ask Tokuly Bot about what they show that friend, through a provider
   that person chose. It is asked where it first matters (a
   conversation in which an AI was used and their messages were left out), once there, and in the AI settings;
   whoever used the AI learns that messages were left out, never whose or how many, and a block reads the same.
   A yes is used only while the person can take it back (not while the account is too young, suspended or waiting for
   its address to be confirmed) and means to stay (not once its deletion is scheduled); nobody is asked then either. The
   same holds for what they agreed to for their own talk with Tokuly Bot, which answers nobody who is shut out. What
-  an AI provider was already sent cannot be taken back.
+  an AI provider was already sent cannot be taken back. A picture goes only when somebody shows it to the bot, as a copy
+  without where and with what it was taken, and only once screening found nothing in it: one that may be for adults only
+  goes to no AI service, whoever asks.
 - **Coins in store builds.** Whether store builds sell coins (store billing, or no purchase entry) is decided before
   the first store release; no store build sells them without that decision.
 - **The app is the web made native.** Every user-facing feature the web has, the app has too, at the same level of

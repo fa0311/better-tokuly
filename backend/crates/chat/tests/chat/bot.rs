@@ -12,9 +12,11 @@ use axum::{
     Json, Router,
     body::Body,
     extract::State,
+    http::StatusCode,
     response::{IntoResponse as _, Response},
     routing::post,
 };
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use common::*;
 use futures::future::BoxFuture;
 use tokuly_chat::{BotLookup, ChatConfig, Fits, Found, Thing};
@@ -33,6 +35,8 @@ pub(crate) struct Stub {
     prompts: Arc<Mutex<Vec<serde_json::Value>>>,
     /// Writes the next answer piece by piece ([`Stub::pen`]).
     pen: Arc<Mutex<Option<Paper>>>,
+    /// Refuses a request with a picture in it with this status ([`Stub::blind`]).
+    blind: Arc<Mutex<Option<u16>>>,
 }
 
 impl Stub {
@@ -41,6 +45,16 @@ impl Stub {
         let (pen, paper) = Pen::new();
         *self.pen.lock().unwrap() = Some(paper);
         pen
+    }
+
+    /// Its model does not look at pictures: a request with one is refused with `status`.
+    pub(crate) fn blind(&self, status: u16) {
+        *self.blind.lock().unwrap() = Some(status);
+    }
+
+    /// The pictures of the last request, as the bytes that were sent.
+    pub(crate) fn last_pictures(&self) -> Vec<Vec<u8>> {
+        pictures_in(&self.last_body())
     }
 
     pub(crate) fn count(&self) -> usize {
@@ -62,11 +76,29 @@ impl Stub {
     }
 }
 
+fn pictures_in(body: &serde_json::Value) -> Vec<Vec<u8>> {
+    let blocks = body["messages"][0]["content"].as_array().cloned().unwrap_or_default();
+    let pictures = blocks.iter().filter(|block| block["type"] == "image");
+    pictures
+        .map(|block| {
+            assert_eq!(
+                (&block["source"]["type"], &block["source"]["media_type"]),
+                (&"base64".into(), &"image/jpeg".into())
+            );
+            BASE64.decode(block["source"]["data"].as_str().unwrap()).unwrap()
+        })
+        .collect()
+}
+
 /// Answers like the Messages API would, steered by marker words in the
 /// question. A question with LOOK asks for the first tool it is offered whose
 /// name it says, and answers with what the tool returned.
 async fn messages(State(stub): State<Stub>, Json(body): Json<serde_json::Value>) -> Response {
     stub.prompts.lock().unwrap().push(body.clone());
+    let blind = *stub.blind.lock().unwrap();
+    if let Some(status) = blind.filter(|_| !pictures_in(&body).is_empty()) {
+        return (StatusCode::from_u16(status).unwrap(), "no pictures").into_response();
+    }
     if let Some(pen) = stub.pen.lock().unwrap().take() {
         return pen.into_response();
     }
@@ -165,7 +197,7 @@ pub(crate) async fn agree(ctx: &Ctx, user: &TestUser) -> AssistSettings {
     let request = SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: settings_of(ctx, user).await.recipient,
-        agreed_wording: 3,
+        agreed_wording: 4,
         ..Default::default()
     };
     let response: SetBotEnabledResponse = ctx.call("Assist", "SetBotEnabled", user, &request).await.unwrap();
@@ -200,7 +232,7 @@ pub(crate) async fn consent(ctx: &Ctx, user: &TestUser, allow: bool) {
             "Assist",
             "SetAiMessageConsent",
             user,
-            &SetAiMessageConsentRequest { allow, wording: 4, ..Default::default() },
+            &SetAiMessageConsentRequest { allow, wording: 5, ..Default::default() },
         )
         .await
         .unwrap();
@@ -617,7 +649,7 @@ async fn nothing_goes_to_a_recipient_the_asker_did_not_agree_to() {
     let name = |agreed: AssistRecipient| SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: agreed.into(),
-        agreed_wording: 3,
+        agreed_wording: 4,
         ..Default::default()
     };
     for other in [

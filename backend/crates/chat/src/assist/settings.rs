@@ -258,8 +258,8 @@ impl Route {
 /// The wording of the question about Tokuly Bot that counts today (the clients'
 /// `BOT_AGREEMENT_WORDING`, `packages/core/src/chat/bot.ts`). Raised when the bot comes to
 /// send something the question did not name: whoever agreed to an older one is asked again. 3 came
-/// to name the distances from the person, which can tell about where they are.
-const BOT_AGREEMENT_WORDING: i16 = 3;
+/// to name the distances from the person, which can tell about where they are; 4 the pictures the person shows it.
+const BOT_AGREEMENT_WORDING: i16 = 4;
 
 fn not_agreed() -> AppError {
     AppError::precondition(

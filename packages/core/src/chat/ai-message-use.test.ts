@@ -19,5 +19,5 @@ it("asks where the server says, until there is an answer", () => {
 });
 
 it("names the wording that was shown", () => {
-  expect(aiMessageUseAnswer(true)).toEqual({ allow: true, wording: 4 });
+  expect(aiMessageUseAnswer(true)).toEqual({ allow: true, wording: 5 });
 });

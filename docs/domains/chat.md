@@ -180,12 +180,13 @@ writing assistant and Tokuly Bot.
     `MESSAGE_USE_COUNTS_FROM` are raised in the server and `AI_MESSAGE_USE_WORDING` in `packages/core`, and
     whoever said yes is asked again; a yes to any wording but today's is refused (`AI_QUESTION_OUTDATED`), a no never,
     and a no to an older wording goes on counting.
-    Wording 4 names all that others can ask Tokuly Bot about besides messages (the timetable and the pin on the map one
-    shows them, with what one is doing and one's name, and the places one made), so a yes to 1, 2 or 3 counts no more;
+    Wording 5 names the pictures one sent that somebody shows Tokuly Bot, besides messages and all else others can ask it
+    about (the timetable and the pin on the map one shows them, with what one is doing and one's name, and the places one
+    made), so a yes to an older one counts no more;
     the values once stored by age (`message_use_chosen` false) never did.
   - One check, `Chat::ai_message_use_allowed` (`assist/consent.rs`), stands before every prompt that can hold
     another person's words: a text goes only when everyone who wrote it (for a forward, its original author too)
-    said yes and is in no block with the asker. `RewriteDraft` sends only the caller's draft; `SuggestReplies`
+    said yes and is in no block with the asker. A picture is the words of who sent it. `RewriteDraft` sends only the caller's draft; `SuggestReplies`
     leaves such messages out, says so and makes no request when nothing else remains; `TranslateMessage`
     refuses another person's message with `SENDER_DISALLOWS_AI`; the bot leaves them out and tells the asker alone
     (`Message.ai_messages_left_out`). Neither says whose or how many (in a group a number tells whose), and a block
@@ -211,7 +212,7 @@ writing assistant and Tokuly Bot.
     (`PutOffAiMessageQuestion`), which is for good there. That tells them that somebody there used an AI, not who (in
     a direct conversation it can only be the other one). Nobody is asked because of someone they are in a block with,
     and whoever used the AI gets no event about any of it.
-  - Never sent: handles, IDs, attachments, deleted messages, POV answers, and names, with one exception: what a friend
+  - Never sent: handles, IDs, attachments (but for the pictures Tokuly Bot is shown, below), deleted messages, POV answers, and names, with one exception: what a friend
     shows the asker is looked up under the friend's display name, with the friend's yes, or the bot could not say whose
     it is.
   - A refusal by the provider is `AI_REFUSED`. Anthropic requests may use the API's server-side fallback after a
@@ -245,6 +246,27 @@ writing assistant and Tokuly Bot.
     gets none. Until then it cannot be forwarded or translated, and it goes along with no question.
   - Clients keep the later copy (`packages/core/src/chat/answer.ts`): the higher `answer_revision` of two that are being
     written, and never one that is being written over one that ended.
+
+- The pictures the bot is shown (`assist/sight.rs`): those of the question, those of the message it replies to, and in
+  the bot's direct conversation those the asker sent without a word right before it (ten minutes). At most four.
+  - Every other picture stays: an earlier message that had one is marked `[picture]` for the model, which says that
+    replying to it shows it.
+  - **Whose**: as for words (above), with the yes of whoever sent it and across no block; the answer keeps them among its
+    sources. Only what the asker and the bot can both open: not from before they joined, not unsent or expired, and never a
+    photo that opens once or the answer to a POV.
+  - **How**: `Media::picture_for_outside` ([rules](media.md#screening)), at most 1568 pixels long, as base64 before the
+    text of the question. Anthropic's standard models look at no more than that, OpenAI's at about the same. JPEG, since
+    not every local server reads WebP. The answer waits up to ten seconds for a picture that is still being screened;
+    the question and every rule are read after the wait.
+  - **What it is not shown it is told in one line**, the same for a missing yes, a block, a check that found something or is
+    not over and a file that is gone, since a group reads the answer: the bot says that it cannot look at that picture.
+    Videos are named and not watched, files are not mentioned.
+  - **A service that does not look at pictures**: the library's catalog of models says so for a company's model, and it is
+    not sent any. Another is asked, and when it refuses them asked again without; that is remembered for an hour per
+    address and model. In the asker's own conversation the bot says that it is their AI service, in a group only that it
+    cannot. A local server that drops pictures without a word is not noticed.
+  - **Limits**: a picture counts for two answers in both hourly limits, about what its tokens are beside those of a usual
+    question.
 
 - What the bot looks up (`assist/tools.rs`), in the person's direct conversation with it and with their leave switch by
   switch (`BotTool`, off until they turn it on in the AI settings):
