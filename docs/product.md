@@ -62,8 +62,8 @@ Every feature, in every app and every domain, follows these.
     earnings are kept and paid out from an age the operator sets, 18 by default
     ([why](domains/wallet.md#payouts-and-age)). Earning them, by gifts or by sales, has no age.
 
-  A birthdate can be corrected by the person; only a correction across the minimum age or 18 is decided by a
-  moderator. Nothing else happens on a correction.
+  A birthdate can be corrected by the person; only a correction across one of the ages above (the minimum age, 18, the
+  age for payouts as the operator set it) is decided by a moderator. Nothing else happens on a correction.
 - **A place on something belongs to that thing.** What a person puts on the map themselves (a post, a story, a
   moment, a check-in, a plan, a stream) is seen there by whoever may see the thing: its own audience, nothing else.
   Ghost mode is about the live position, not about what one chose to show; while a person hides their position from

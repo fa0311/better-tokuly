@@ -192,6 +192,8 @@ pub struct IdentityInner {
     /// (see [`webauthn_for`]), and the passkey RPCs answer PASSKEYS_UNAVAILABLE.
     pub(crate) webauthn: Option<Webauthn>,
     extensions: RwLock<Vec<Arc<dyn ProfileExtension>>>,
+    /// The ages other domains decide by ([`Identity::age_lines`]).
+    age_lines: age::AgeLines,
     /// Fetches in flight per host for the profile link check.
     pub(crate) link_hosts: parking_lot::Mutex<HashMap<String, Arc<tokio::sync::Semaphore>>>,
 }
@@ -227,6 +229,7 @@ impl Identity {
             cfg,
             webauthn,
             extensions: RwLock::new(Vec::new()),
+            age_lines: age::AgeLines::default(),
             link_hosts: parking_lot::Mutex::new(HashMap::new()),
         }));
         identity.register_jobs();

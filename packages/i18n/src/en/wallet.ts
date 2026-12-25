@@ -195,6 +195,7 @@ export default {
   earnings: {
     title: "Earnings",
     available: "Available to pay out",
+    kept: "Kept for you",
     pendingPayout: "In review",
     lifetimeEarned: "Earned so far",
     lifetimePaidOut: "Paid out",

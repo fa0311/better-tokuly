@@ -1,8 +1,8 @@
 //! Changing a birthdate: the one path, whoever asks.
 //!
 //! - The person gives one where there was none ([`Identity::give_birthdate`]).
-//! - The person corrects it themselves, except across the minimum age or 18
-//!   ([`age::crosses_a_line`]): that waits for a moderator
+//! - The person corrects it themselves, except across an age this
+//!   server decides something by ([`Identity::age_lines`]): that waits for a moderator
 //!   ([`Identity::change_birthdate`], [`Identity::decide_birthdate_on`]):
 //!   `identity.birthdate.asked` opens a case in the admin domain, which decides.
 //! - A moderator corrects it of their own accord ([`Identity::correct_birthdate_on`]).
@@ -23,7 +23,7 @@ use sqlx::PgConnection;
 use tokuly_core::{calendar::day_of, events, prelude::*};
 use tokuly_proto::identity::{BirthdateChangeRoute, BirthdateLimits, BirthdateState, WaitingBirthdate};
 
-use crate::{Identity, age, answers, maintenance::BirthdateGiven, session_source::AccountChanged};
+use crate::{Identity, age, age::DecidedByAge, answers, maintenance::BirthdateGiven, session_source::AccountChanged};
 
 /// A person asked for another birthdate, which a moderator has to decide
 /// ([`BirthdateAsked`]).
@@ -148,6 +148,11 @@ fn limits_begun(identity: &Identity, account: &Account, strict: NaiveDate) -> Bi
         BirthdateLimits::BIRTHDATE_LIMITS_TOO_YOUNG
     } else if age::minor_on(Some(strict), today) && !age::minor_on(account.birthdate, today) {
         BirthdateLimits::BIRTHDATE_LIMITS_UNDER_18
+    } else if identity.age_for(DecidedByAge::Payouts).is_some_and(|age| {
+        age::too_young_on(Some(strict), today, age)
+            && account.birthdate.is_some_and(|date| !age::too_young_on(Some(date), today, age))
+    }) {
+        BirthdateLimits::BIRTHDATE_LIMITS_NO_PAYOUTS
     } else {
         BirthdateLimits::BIRTHDATE_LIMITS_UNSPECIFIED
     }
@@ -200,6 +205,7 @@ impl Identity {
             birthdate: on_record.map(|date| date.to_string()).unwrap_or_default(),
             waiting: waiting.into(),
             next_request_at: opt_ts(history.next_request_at(Utc::now()).filter(|_| asked.is_none())),
+            moderated_ages: self.age_lines().into_iter().map(|age| age as i32).collect(),
             ..Default::default()
         })
     }
@@ -282,7 +288,7 @@ impl Identity {
         ensure!(on_record != birthdate, invalid, "BIRTHDATE_UNCHANGED", "that is the birthdate on record");
         let now = Utc::now();
         let days = [now.date_naive(), day_of(now, age::zone_of(&account.time_zone))];
-        if !age::crosses_a_line(on_record, birthdate, &days, self.cfg.min_age) {
+        if !age::crosses_a_line(on_record, birthdate, &days, &self.age_lines()) {
             return Ok((Route::Correction, Dates::Settled(birthdate)));
         }
         let history = History::of(conn, user_id).await?;

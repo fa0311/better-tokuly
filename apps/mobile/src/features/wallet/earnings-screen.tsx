@@ -136,7 +136,9 @@ function Available({
   return (
     <Card className="gap-4 p-5">
       <View>
-        <Text className="text-sm font-black text-ink-soft">{t("earnings.available")}</Text>
+        <Text className="text-sm font-black text-ink-soft">
+          {t(underAge ? "earnings.kept" : "earnings.available")}
+        </Text>
         <Text testID="earnings-available" className="text-4xl font-black text-ink">
           {coinText(summary.available)}
         </Text>

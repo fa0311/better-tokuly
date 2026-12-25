@@ -733,7 +733,7 @@ export default {
       current: "The date on your account",
       formTitle: "If it is wrong",
       formLead:
-        "You can correct it yourself. Only a change across the ages of 13 or 18 is decided by the Tokuly team, who read your reason.",
+        "You can correct it yourself. Only a change across one of the age limits ({{ages}}) is decided by the Tokuly team, who read your reason.",
       field: "The right date of birth",
       fieldHint: "You see what happens before you decide",
       check: "See what happens",
@@ -748,6 +748,8 @@ export default {
         unchanged: "Your settings and what you can use do not change by themselves",
         under18:
           "From now on, also while you wait, things for adults are hidden and what you can spend in a month is limited. Whether you are old enough to ask for a payout goes by this date too",
+        noPayouts:
+          "From now on, also while you wait, you cannot ask for a payout. What you earned is kept",
         tooYoung:
           "This makes you younger than 13: you can no longer use Tokuly, also while you wait",
         private: "Nobody else is told that you changed it",

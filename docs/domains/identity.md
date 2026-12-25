@@ -224,8 +224,8 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
 
 - **By the person** (`AccountService.GetBirthdate`, `PreviewBirthdateChange`, `ChangeBirthdate`; all three also while
   too young). `Route` says which way a change goes: a *correction* at once, as often as they like,
-  unless `age::crosses_a_line`: the minimum age or 18 lies between the two dates (judged by the date in UTC and in the
-  account's time zone); then a *request* with a reason. One request waits at a time
+  unless `age::crosses_a_line`: one of `Identity::age_lines` lies between the two dates (judged by the date in UTC and
+  in the account's time zone); then a *request* with a reason. One request waits at a time
   (`BIRTHDATE_REQUEST_WAITING`), and after a refusal the next may come 30 days later (`BIRTHDATE_REQUEST_TOO_SOON`).
   The preview tells what will begin, so the clients can say it before the person confirms.
 - **By a moderator**: a decision on the request (`Identity::decide_birthdate_on`, on the transaction that closes its
@@ -249,7 +249,9 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   reach toward whom is `tokuly_social::reach`'s),
   `settings::{findable_by_anyone, findable_by_friends_of_friends}`.
 - **Minors** (`age`): limits by the age today: `is_minor(core, id)`, `minor_on(birthdate, today)`.
-  `lines(min_age)` names the ages across which a moderator changes a birthdate. No birthdate counts as a minor, a
+  `Identity::age_lines()` is every age this server decides something by, across which a moderator changes a birthdate:
+  the minimum age, 18, and each age an operator sets elsewhere (the one for payouts). A domain with such a setting
+  names it once, when it is built (`Identity::decide_by_age`), and asks through the `AgeLine` it gets. No birthdate counts as a minor, a
   bot goes by its owner, `ADULT_AGE` is 18. Who reaches whom goes by none of these: ask
   `tokuly_social::reach`. `adult_if_born_by(today)` for a query: limits compare it with `users.birthdate`; what is
   shown as the birthday is `users.birthdate_shown`. Too young: `too_young_on`,

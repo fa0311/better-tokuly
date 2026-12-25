@@ -25,7 +25,6 @@ use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
-use tokuly_identity::age;
 use tokuly_proto::{
     common::PageInfo,
     wallet::{PayoutMethod, PayoutRequest, PayoutStatus, wallet_event::Event},
@@ -212,7 +211,7 @@ impl Wallet {
     /// Whether `user_id` may ask for a payout by their age today; no
     /// birthdate counts as too young.
     pub(crate) async fn old_enough_for_payouts(&self, user_id: Uuid) -> AppResult<bool> {
-        age::has_reached(&self.core, user_id, self.cfg.payout_min_age).await
+        self.payout_age.reached_by(&self.core, user_id).await
     }
 
     /// Opens a payout request for `user_id` and locks the coins.
@@ -227,7 +226,7 @@ impl Wallet {
             precondition,
             "PAYOUT_UNDER_AGE",
             "payouts are for accounts of {} and over; the earnings are kept",
-            self.cfg.payout_min_age
+            self.payout_age.years()
         );
         self.core
             .cache

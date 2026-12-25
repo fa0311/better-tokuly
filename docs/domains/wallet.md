@@ -56,7 +56,8 @@ unless the operator sets another, never under 13), by the age on that day (`Wall
 birthdate counts as under): before that `RequestPayout` answers `PAYOUT_UNDER_AGE` and moves nothing,
 `GetEarningsSummary` says so (`payout_age_restricted`) with the age (`PayoutTerms.min_age`), which the screens show, and
 the earnings stay until the birthday. The rule is about opening a request: one that is open is reviewed, paid or
-withdrawn whatever the age, and a retry of it is answered.
+withdrawn whatever the age, and a retry of it is answered. Nobody changes their own birthdate across this age
+([identity](identity.md#changing-a-birthdate)).
 
 Reason: no law and no store's rule we found forbids a minor to receive gifts, but being paid out is an agreement a minor
 needs a guardian's consent for (Civil Code, article 5; without it the agreement can be cancelled), and PayPal, one of the

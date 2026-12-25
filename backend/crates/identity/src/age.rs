@@ -12,6 +12,15 @@
 //! until that birthday, from midnight in the account's time zone: its
 //! sessions reach signing in and out, `GetMe` and the deletion of the
 //! account only (`tokuly_core::auth::reachable_while_too_young`).
+//!
+//! The ages this server decides something by are named here and nowhere else
+//! ([`crate::Identity::age_lines`]): the minimum age, [`ADULT_AGE`], and every
+//! age an operator sets in another domain's settings. That domain gets an
+//! [`AgeLine`] for it ([`crate::Identity::decide_by_age`]) and can ask only
+//! through the line whether somebody has reached the age. Nobody moves
+//! themselves across a line by changing their birthdate ([`crosses_a_line`]).
+use std::collections::{BTreeMap, BTreeSet};
+
 use chrono::{Datelike, Months, NaiveDate, Utc};
 use chrono_tz::Tz;
 use tokuly_core::{
@@ -33,19 +42,49 @@ pub fn too_young_on(birthdate: Option<NaiveDate>, today: NaiveDate, min_age: u32
     birthdate.is_some_and(|born| today.years_since(born).is_none_or(|age| age < min_age))
 }
 
-/// The ages nobody moves themselves across by changing their birthdate, by the
-/// minimum age of the deployment: a moderator decides
-/// ([`crosses_a_line`]). Every other change is the person's own to make.
-pub const fn lines(min_age: u32) -> [u32; 2] {
-    [min_age, ADULT_AGE]
+/// What another domain decides by an age its operator sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum DecidedByAge {
+    /// Asking for one's earnings to be paid out.
+    Payouts,
 }
 
-/// Whether born on `a` and born on `b` are on different sides of one of the
-/// [`lines`] on any of `days` (the limits turn by the date in UTC, the
-/// minimum age by the one of the account's time zone).
-pub fn crosses_a_line(a: NaiveDate, b: NaiveDate, days: &[NaiveDate], min_age: u32) -> bool {
+/// An age another domain decides by, which [`crate::Identity::decide_by_age`]
+/// hands out: whoever has one has named the age for the changes of a
+/// birthdate as well.
+#[derive(Debug, Clone, Copy)]
+pub struct AgeLine {
+    years: u32,
+}
+
+impl AgeLine {
+    pub fn years(self) -> u32 {
+        self.years
+    }
+
+    /// Whether `user_id` is that old today; no birthdate is not.
+    pub async fn reached_by(self, core: &Core, user_id: Uuid) -> AppResult<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM users
+                            WHERE id = $1 AND birthdate <= current_date - make_interval(years => $2))",
+        )
+        .bind(user_id)
+        .bind(self.years as i32)
+        .fetch_one(&core.db)
+        .await?)
+    }
+}
+
+/// The ages other domains decide by, as they named them when they were built.
+#[derive(Debug, Default)]
+pub(crate) struct AgeLines(parking_lot::RwLock<BTreeMap<DecidedByAge, u32>>);
+
+/// Whether born on `a` and born on `b` are on different sides of one of
+/// `lines` ([`crate::Identity::age_lines`]) on any of `days` (the limits turn
+/// by the date in UTC, the minimum age by the one of the account's time zone).
+pub fn crosses_a_line(a: NaiveDate, b: NaiveDate, days: &[NaiveDate], lines: &BTreeSet<u32>) -> bool {
     let reached = |born, day: &NaiveDate, line| !too_young_on(Some(born), *day, line);
-    days.iter().any(|day| lines(min_age).iter().any(|line| reached(a, day, *line) != reached(b, day, *line)))
+    days.iter().any(|day| lines.iter().any(|line| reached(a, day, *line) != reached(b, day, *line)))
 }
 
 /// The first day someone born on `born` is no longer [`too_young_on`]: the
@@ -62,6 +101,28 @@ pub fn zone_of(time_zone: &str) -> Tz {
 }
 
 impl crate::Identity {
+    /// Names an age another domain decides `what` by, once, when that domain
+    /// is built. It has to stay the same while the server runs: a setting that
+    /// takes a restart.
+    pub fn decide_by_age(&self, what: DecidedByAge, years: u32) -> anyhow::Result<AgeLine> {
+        let named = *self.age_lines.0.write().entry(what).or_insert(years);
+        anyhow::ensure!(named == years, "{what:?} is decided by the age of {named} already, not of {years}");
+        Ok(AgeLine { years })
+    }
+
+    /// Every age this server decides something by. Only a moderator moves
+    /// somebody across one of them ([`crosses_a_line`]); every other change of
+    /// a birthdate is the person's own to make.
+    pub fn age_lines(&self) -> BTreeSet<u32> {
+        let named = self.age_lines.0.read();
+        [self.cfg.min_age, ADULT_AGE].into_iter().chain(named.values().copied()).collect()
+    }
+
+    /// The age other domains decide `what` by, if one of them does.
+    pub(crate) fn age_for(&self, what: DecidedByAge) -> Option<u32> {
+        self.age_lines.0.read().get(&what).copied()
+    }
+
     /// [`too_young_on`] today in the account's time zone, by the minimum age
     /// of this deployment. Other domains ask it for what acts for an account
     /// without a session of its own (API tokens, bots, webhooks, the
@@ -90,18 +151,6 @@ pub async fn is_minor(core: &Core, user_id: Uuid) -> AppResult<bool> {
     Ok(!adult)
 }
 
-/// Whether `user_id` is `years` old today, for an age an operator sets; no
-/// birthdate is not. For 18 as such ask [`is_minor`].
-pub async fn has_reached(core: &Core, user_id: Uuid, years: u32) -> AppResult<bool> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND birthdate <= current_date - make_interval(years => $2))",
-    )
-    .bind(user_id)
-    .bind(years as i32)
-    .fetch_one(&core.db)
-    .await?)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,10 +167,11 @@ mod tests {
     }
 
     #[test]
-    fn the_lines_are_the_minimum_age_and_eighteen() {
+    fn each_line_is_crossed_both_ways_and_nothing_else_is() {
         let today = day(2026, 6, 1);
-        let crosses = |a, b| crosses_a_line(a, b, &[today], 13);
-        for line in lines(13) {
+        let lines = BTreeSet::from([13, 16, 18]);
+        let crosses = |a, b| crosses_a_line(a, b, &[today], &lines);
+        for line in [13, 16, 18] {
             let turns = today.checked_sub_months(Months::new(12 * line)).unwrap();
             assert!(crosses(turns, turns.succ_opt().unwrap()), "{line}");
             assert!(crosses(turns.succ_opt().unwrap(), turns), "{line}, the other way");
@@ -131,13 +181,15 @@ mod tests {
         for a in &ages {
             for b in &ages {
                 let differs = minor_on(Some(*a), today) != minor_on(Some(*b), today)
-                    || too_young_on(Some(*a), today, 13) != too_young_on(Some(*b), today, 13);
+                    || [13, 16]
+                        .iter()
+                        .any(|age| too_young_on(Some(*a), today, *age) != too_young_on(Some(*b), today, *age));
                 assert_eq!(crosses(*a, *b), differs, "{a} {b}");
             }
         }
         // Thirteen already where the account is, not yet by the date in UTC.
         let (born, older) = (day(2013, 6, 2), day(2013, 5, 1));
-        assert!(crosses_a_line(born, older, &[today, day(2026, 6, 2)], 13));
+        assert!(crosses_a_line(born, older, &[today, day(2026, 6, 2)], &lines));
     }
 
     #[test]

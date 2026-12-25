@@ -94,7 +94,7 @@ settings of `[wallet]` bear on it; none of them can be changed from the console:
 | Setting | What it is for |
 |---|---|
 | `dev_provider` | The built-in provider gives coins away without payment; it is off in production. No other is bundled, so without one of your own no coins are sold |
-| `payout_min_age` (18) | From which age a payout can be asked for; earnings before that are kept. Raise or lower it (not below 13) to what your law and your provider ask for |
+| `payout_min_age` (18) | From which age a payout can be asked for; earnings before that are kept. Raise or lower it (not below 13) to what your law and your provider ask for. Across this age a moderator decides a change of a birthdate, as across the minimum age and 18 |
 | `payout_min_coins`, `payout_currency`, `payout_minor_per_100_coins` | The smallest payout, its currency and its rate. Staff approve and send each payout by hand |
 | `minor_monthly_limit_yen` (5,000) | The most an account under 18 can spend in a month |
 

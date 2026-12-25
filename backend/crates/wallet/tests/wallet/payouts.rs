@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use common::*;
 use tokuly_core::staff_looks::{Look, LookKind};
-use tokuly_proto::wallet::*;
+use tokuly_proto::{identity::*, wallet::*};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use tokuly_wallet::{WalletConfig, ledger};
 
@@ -815,6 +815,89 @@ async fn the_age_for_payouts_is_a_setting() {
             assert_eq!(answer.err().map(|e| e.reason), (!allowed).then(|| "PAYOUT_UNDER_AGE".to_owned()), "{years}");
         }
         assert_eq!(balance(&app, &creator).await.earnings, 1100);
+    }
+}
+
+/// Nobody makes themselves old enough: across the age for payouts, whatever
+/// the operator set, a birthdate is a moderator's to change, as across the
+/// minimum age and 18, and while that waits nothing is paid out.
+#[tokio::test]
+async fn nobody_corrects_their_birthdate_across_the_age_for_payouts() {
+    use BirthdateChangeRoute::{BIRTHDATE_CHANGE_ROUTE_CORRECTION as OWN, BIRTHDATE_CHANGE_ROUTE_REQUEST as ASKED};
+    use BirthdateLimits::*;
+    const ACCOUNT: &str = "tokuly.identity.v1.AccountService";
+    let born = |years: u32| {
+        let today = chrono::Utc::now().date_naive();
+        today.checked_sub_months(chrono::Months::new(12 * years + 1)).unwrap().to_string()
+    };
+    for (age, lines, changes) in [
+        (
+            16,
+            vec![13, 16, 18],
+            vec![
+                (15, 16, ASKED, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (16, 15, ASKED, BIRTHDATE_LIMITS_NO_PAYOUTS),
+                (14, 15, OWN, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (17, 16, OWN, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (18, 17, ASKED, BIRTHDATE_LIMITS_UNDER_18),
+            ],
+        ),
+        (
+            20,
+            vec![13, 18, 20],
+            vec![
+                (19, 20, ASKED, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (30, 19, ASKED, BIRTHDATE_LIMITS_NO_PAYOUTS),
+                (18, 19, OWN, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (21, 20, OWN, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (13, 12, ASKED, BIRTHDATE_LIMITS_TOO_YOUNG),
+            ],
+        ),
+        (18, vec![13, 18], vec![(19, 20, OWN, BIRTHDATE_LIMITS_UNSPECIFIED)]),
+    ] {
+        let cfg = WalletConfig { payout_min_age: age, ..Default::default() };
+        let app = TestApp::start(MIGRATIONS, |core, identity, router| {
+            let wallet = tokuly_wallet::Wallet::new(core.clone(), identity.clone(), cfg).unwrap();
+            identity.register(wallet.register(router))
+        })
+        .await;
+        for (from, to, route, limits) in changes {
+            let creator = creator_with_earnings(&app, 2100).await;
+            app.aged(&creator, Some(from)).await;
+            let state: GetBirthdateResponse = app
+                .call(&format!("{ACCOUNT}/GetBirthdate"), Some(&creator), &GetBirthdateRequest::default())
+                .await
+                .unwrap();
+            assert_eq!(state.state.moderated_ages, lines);
+
+            let to_date = born(to as u32);
+            let ask = PreviewBirthdateChangeRequest { birthdate: to_date.clone(), ..Default::default() };
+            let seen: PreviewBirthdateChangeResponse =
+                app.call(&format!("{ACCOUNT}/PreviewBirthdateChange"), Some(&creator), &ask).await.unwrap();
+            assert_eq!((seen.route, seen.limits), (route.into(), limits.into()), "{from} -> {to}, payouts from {age}");
+
+            let change = |reason: &str| ChangeBirthdateRequest {
+                birthdate: to_date.clone(),
+                reason: reason.to_owned(),
+                ..Default::default()
+            };
+            let path = format!("{ACCOUNT}/ChangeBirthdate");
+            let alone = app.call::<_, ChangeBirthdateResponse>(&path, Some(&creator), &change("")).await;
+            if route == OWN {
+                alone.unwrap();
+                continue;
+            }
+            assert_eq!(alone.unwrap_err().reason, "BIRTHDATE_REASON_REQUIRED", "{from} -> {to}");
+            let _: ChangeBirthdateResponse = app.call(&path, Some(&creator), &change("まちがえた")).await.unwrap();
+            // Of the two ages the younger one counts until it is decided.
+            if (from.min(to) as u32) < age && to >= 13 {
+                assert_eq!(
+                    request(&app, &creator, 1000).await.unwrap_err().reason,
+                    "PAYOUT_UNDER_AGE",
+                    "{from} -> {to}"
+                );
+            }
+        }
     }
 }
 

@@ -19,7 +19,10 @@ use std::{ops::Deref, sync::Arc};
 use chrono_tz::Tz;
 use parking_lot::RwLock;
 use tokuly_core::prelude::*;
-use tokuly_identity::Identity;
+use tokuly_identity::{
+    Identity,
+    age::{AgeLine, DecidedByAge},
+};
 use tokuly_proto::wallet::{WalletEvent, wallet_event::Event};
 
 mod adjustments;
@@ -55,6 +58,8 @@ pub struct WalletInner {
     pub core: Core,
     pub identity: Identity,
     pub cfg: WalletConfig,
+    /// From which age a payout may be asked for (`payout_min_age`).
+    payout_age: AgeLine,
     /// The daily bonus ladder parsed from the configuration; empty = disabled.
     daily_cycle: Vec<i64>,
     /// Enabled payment providers. The first one is the default.
@@ -84,6 +89,7 @@ pub(crate) struct UserPrefs {
 impl Wallet {
     pub fn new(core: Core, identity: Identity, cfg: WalletConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
+        let payout_age = identity.decide_by_age(DecidedByAge::Payouts, cfg.payout_min_age)?;
         let daily_cycle = cfg.daily_bonus_cycle()?;
         let mut providers: Vec<Arc<dyn PaymentProvider>> = Vec::new();
         if cfg.dev_provider_enabled(core.cfg.is_production()) {
@@ -96,8 +102,14 @@ impl Wallet {
         // The exporter lives inside `core`, so it must not hold a `Core` (or
         // this domain) back: that would be a reference cycle.
         core.exporters.register(Arc::new(export::WalletExporter::new(&core)));
-        let wallet =
-            Self(Arc::new(WalletInner { core, identity, cfg, daily_cycle, providers: RwLock::new(providers) }));
+        let wallet = Self(Arc::new(WalletInner {
+            core,
+            identity,
+            cfg,
+            payout_age,
+            daily_cycle,
+            providers: RwLock::new(providers),
+        }));
         wallet.register_jobs();
         Ok(wallet)
     }

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { create, identity, maxLength, toDate } from "@tokuly/api";
-import { birthdateEffects } from "@tokuly/core/session";
+import { birthdateEffects, moderatedAges } from "@tokuly/core/session";
 import {
   BIRTHDATE_CHANGE_FIELD_OF_REASON,
   BIRTHDATE_FIELD_OF_REASON,
@@ -102,7 +102,10 @@ function ChangeForm({ me, state }: { me: identity.Me; state: identity.BirthdateS
   });
 
   return (
-    <Group title={t("birthdate.change.formTitle")} lead={t("birthdate.change.formLead")}>
+    <Group
+      title={t("birthdate.change.formTitle")}
+      lead={t("birthdate.change.formLead", { ages: moderatedAges(state, i18n.language) })}
+    >
       {state.nextRequestAt && (
         <p className="mb-4 text-sm leading-relaxed" data-testid="birthdate-later">
           {t("birthdate.change.laterBody", {

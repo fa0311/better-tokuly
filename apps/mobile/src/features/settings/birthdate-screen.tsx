@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
 import { todayYmd } from "@tokuly/core/plans";
-import { birthdateEffects } from "@tokuly/core/session";
+import { birthdateEffects, moderatedAges } from "@tokuly/core/session";
 import {
   BIRTHDATE_CHANGE_FIELD_OF_REASON,
   BIRTHDATE_FIELD_OF_REASON,
@@ -103,7 +103,7 @@ interface Seen {
 
 /** Nothing is changed before the sheet has said what follows from it (`PreviewBirthdateChange`). */
 function ChangeForm({ me, state }: { me: identity.Me; state: identity.BirthdateState }) {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
   const day = useDay();
   // The sheet keeps what it shows while it closes.
   const [seen, setSeen] = useState<Seen>();
@@ -130,7 +130,7 @@ function ChangeForm({ me, state }: { me: identity.Me; state: identity.BirthdateS
     <Section title={t("birthdate.change.formTitle")}>
       <View className="gap-4 p-4">
         <Text className="text-sm leading-relaxed text-ink-soft">
-          {t("birthdate.change.formLead")}
+          {t("birthdate.change.formLead", { ages: moderatedAges(state, i18n.language) })}
         </Text>
         {state.nextRequestAt && (
           <Text testID="birthdate-later-note" className="text-sm leading-relaxed text-ink">
