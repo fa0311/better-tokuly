@@ -299,7 +299,6 @@ export default {
       days3: "In 3 days",
       week: "In 1 week",
     },
-    needOptions: "Enter at least two different options",
     vote: "Vote",
     change: "Change my vote",
     retract: "Take my vote back",
@@ -341,7 +340,6 @@ export default {
   reason: {
     required: "Reason (required)",
     optional: "Reason (optional)",
-    missing: "Please give a reason",
   },
   reveal: {
     action: "Look up the author",
@@ -561,7 +559,6 @@ export default {
       removed: "Post removed",
       removeTitle: "Remove this post?",
       removeBody: "The reason is told to the author.",
-      ownPost: "You're involved in this one: ask another member of the staff",
     },
     invites: { title: "Invites", lead: "Bring people in by code, link or QR code" },
     channels: {

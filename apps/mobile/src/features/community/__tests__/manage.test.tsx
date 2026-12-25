@@ -15,7 +15,10 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({ subscribe: () => ({ release: () => {} }), start: () => {} }),
 }));
-jest.mock("#/features/session/store", () => ({ useMe: () => ({ roles: [] }) }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ roles: [] }),
+}));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), dismissTo: jest.fn() },
@@ -171,7 +174,9 @@ describe("the staff's pages of a community", () => {
     });
     await show("queue");
     await fireEvent.press(await screen.findByTestId("queue-reveal"));
-    expect(screen.getByTestId("reveal-confirm")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("reveal-confirm"));
+    expect(await screen.findByText("理由を書いてね")).toBeOnTheScreen();
+    expect(revealAuthor).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByTestId("reveal-reason"), "a report");
     await fireEvent.press(screen.getByTestId("reveal-confirm"));
     await screen.findByText("P secret");

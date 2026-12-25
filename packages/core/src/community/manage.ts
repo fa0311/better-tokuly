@@ -1,14 +1,5 @@
 import { community } from "@tokuly/api";
-import * as v from "valibot";
-import {
-  type CommunityDraft,
-  draftFields,
-  draftProblems,
-  draftQuestions,
-  draftRules,
-  draftTags,
-} from "./draft";
-import { joinQuestionRule, ruleBodyRule, ruleTitleRule } from "./rules";
+import { type CommunityDraft, draftFields, draftQuestions, draftRules, draftTags } from "./draft";
 
 /** What the staff's pages of a community offer, send and read, the same on every app. */
 
@@ -103,34 +94,6 @@ export function channelChanges(before: ChannelFields, after: ChannelFields) {
     posting: changed("posting"),
     anonymous: changed("anonymous"),
   };
-}
-
-/** The rules and join questions of a draft that cannot be saved, by their place in it. */
-export function draftRowProblems(
-  draft: Pick<CommunityDraft, "rules" | "questions" | "visibility">,
-) {
-  const wrong = <T>(rows: T[], ok: (row: T) => boolean) =>
-    new Set(rows.flatMap((row, index) => (ok(row) ? [] : [index])));
-  return {
-    rules: wrong(
-      draft.rules,
-      (rule) => v.is(ruleTitleRule, rule.title) && v.is(ruleBodyRule, rule.body),
-    ),
-    questions:
-      draft.visibility === community.CommunityVisibility.RESTRICTED
-        ? wrong(draft.questions, (question) => v.is(joinQuestionRule, question))
-        : new Set<number>(),
-  };
-}
-
-/** Whether a settings form can be saved, as far as the form can know. */
-export function draftSavable(draft: CommunityDraft): boolean {
-  const rows = draftRowProblems(draft);
-  return (
-    Object.keys(draftProblems(draft)).length === 0 &&
-    rows.rules.size === 0 &&
-    rows.questions.size === 0
-  );
 }
 
 /** The post a line of the review queue is about, as the staff's requests name it. */

@@ -1,10 +1,15 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import {
+  type CommunityDraft,
   can,
   communityKeys,
   draftChanges,
+  draftOf,
   dropClosedCommunity,
+  FIELD_OF_REASON,
+  keepTyped,
   storeCommunity,
 } from "@tokuly/core/community";
 import { router } from "expo-router";
@@ -13,11 +18,12 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ConfirmDialog, confirm } from "#/components/confirm";
+import { SentFields, showRefusal, useAppForm } from "#/components/form";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
-import { CommunityFields, useCommunityForm } from "../community-fields";
+import { CommunityFields, useCommunityArt } from "../community-fields";
 import { NS } from "../data";
 import { Notice } from "../parts";
 import { useStaffWrite } from "./write";
@@ -26,38 +32,51 @@ import { useStaffWrite } from "./write";
 export function SettingsSection({ community: c }: { community: community.Community }) {
   const { t } = useTranslation([NS, "video", "shorts"]);
   const queryClient = useQueryClient();
-  const form = useCommunityForm(c);
-  const { before, draft } = form;
+  // What the form was filled with: a save sends what differs from it. The form keeps to it too when
+  // the community is read again, or a field put back would pass for one left alone.
+  const [before, setBefore] = useState(() => draftOf(c));
+  const pictures = useCommunityArt(c);
   // Where to go once the guard below is off: the address this page was opened at is gone.
   const [leaving, setLeaving] = useState<string>();
-  const changes = draftChanges(before, draft);
-  const dirty = Object.values(changes).some((change) => change !== undefined);
-
   const save = useStaffWrite(
     `settings-${c.id}`,
-    (account, sent: typeof draft) =>
+    (account, sent: CommunityDraft) =>
       account.api
         .service(community.CommunityService)
         .updateCommunity({ communityId: c.id, ...draftChanges(before, sent) }),
     ({ community: next }, sent) => {
       if (!next) return;
-      form.fill(next, sent);
+      const saved = draftOf(next);
+      const typed = keepTyped(sent, form.state.values, saved);
+      setBefore(saved);
+      pictures.refill(next);
+      form.reset(saved);
+      for (const field of Object.keys(typed) as (keyof CommunityDraft)[])
+        if (typed[field] !== saved[field]) form.setFieldValue(field, typed[field]);
       storeCommunity(queryClient, next);
       void queryClient.invalidateQueries({ queryKey: communityKeys.my });
       toast.success(t("saved"));
       // A new handle is a new address.
       if (next.handle !== before.handle) setLeaving(`/g/${next.handle}`);
     },
-    {
-      once: true,
-      failed: (error) => {
-        if (!form.refuse(error)) toast.error(errorMessage(error, { namespace: NS }));
-      },
-    },
   );
+  const form = useAppForm({
+    defaultValues: before,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.send(value);
+      } catch (error) {
+        showRefusal(formApi, error, FIELD_OF_REASON, NS);
+      }
+    },
+  });
+  const [visibility, dirty] = useStore(form.store, ({ values }) => [
+    values.visibility,
+    Object.values(draftChanges(before, values)).some((change) => change !== undefined),
+  ]);
 
   useLeaveGuard(
-    (dirty || form.uploading) && !leaving,
+    (dirty || pictures.uploading) && !leaving,
     (leave) =>
       void confirm({
         title: t("common:unsaved.title"),
@@ -79,24 +98,22 @@ export function SettingsSection({ community: c }: { community: community.Communi
 
   return (
     <>
-      <View pointerEvents={save.isPending ? "none" : "auto"} className="gap-4">
-        <CommunityFields form={form} />
-      </View>
-      {draft.visibility !== before.visibility && (
+      <SentFields sending={save.isPending}>
+        <CommunityFields form={form} current={c} pictures={pictures} />
+      </SentFields>
+      {visibility !== before.visibility && (
         <Notice warn>{t("manage.settings.visibilityChange")}</Notice>
       )}
-      <Button
-        testID="community-save"
-        block
-        size="lg"
-        loading={save.isPending}
-        disabled={!dirty || !form.ready}
-        onPress={() => {
-          if (form.complete()) save.write(draft);
-        }}
-      >
-        {t("save")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton
+          testID="community-save"
+          block
+          size="lg"
+          disabled={!dirty || pictures.uploading}
+        >
+          {t("save")}
+        </form.SubmitButton>
+      </form.AppForm>
       {can(c, community.Permission.DELETE_COMMUNITY) && (
         <CloseCommunity community={c} onClosed={() => setLeaving("/communities")} />
       )}

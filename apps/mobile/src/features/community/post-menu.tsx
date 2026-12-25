@@ -16,6 +16,14 @@ import {
   threadEditOf,
   upsertReply,
 } from "@tokuly/core/community";
+import {
+  communityTitleRule,
+  REPLY_FIELD_OF_REASON,
+  replyBodyRule,
+  THREAD_FIELD_OF_REASON,
+  threadBodyRule,
+  threadTagsRule,
+} from "@tokuly/core/community/rules";
 import { router } from "expo-router";
 import { NavigationContext } from "expo-router/react-navigation";
 import {
@@ -35,17 +43,17 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text } from "react-native";
+import { Text } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { Button } from "#/components/button";
+import { refuseFields, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { FormError, TextField } from "#/components/text-field";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import type { Account } from "#/features/session/account";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 import { HistorySheet, ReasonDialog, RevealSheet } from "./manage/sheets";
@@ -133,11 +141,7 @@ export function ThreadMenu({
       // Their own goes while they may already be on another page: that one stays.
       if (navigation?.isFocused() ?? true) router.dismissTo(`/g/${c.handle}`);
     },
-    {
-      once: true,
-      // That of someone else's thread is said in its dialog.
-      failed: mine ? undefined : () => {},
-    },
+    { once: true },
   );
 
   const icon = (Icon: typeof Pin, danger = false) => (
@@ -253,9 +257,7 @@ export function ThreadMenu({
           description={t("thread.deleteOtherBody")}
           confirmLabel={t("delete")}
           required
-          loading={remove.isPending}
-          error={remove.error ? errorMessage(remove.error, { namespace: NS }) : undefined}
-          onConfirm={remove.write}
+          onConfirm={remove.send}
           onClose={close}
         />
       )}
@@ -311,7 +313,7 @@ export function ReplyMenu({
       dropReply(queryClient, reply);
       toast(t("reply.deleted"));
     },
-    { once: true, failed: mine ? undefined : () => {} },
+    { once: true },
   );
   const icon = (Icon: typeof Pin, danger = false) => (
     <Icon size={20} color={danger ? colors.danger : colors.ink} />
@@ -382,9 +384,7 @@ export function ReplyMenu({
           description={t("thread.deleteOtherBody")}
           confirmLabel={t("delete")}
           required
-          loading={remove.isPending}
-          error={remove.error ? errorMessage(remove.error, { namespace: NS }) : undefined}
-          onConfirm={remove.write}
+          onConfirm={remove.send}
           onClose={close}
         />
       )}
@@ -403,9 +403,6 @@ function EditSheet({
   title,
   hint,
   saving,
-  disabled,
-  error,
-  onSave,
   onClose,
   children,
   testID,
@@ -413,38 +410,19 @@ function EditSheet({
   title: string;
   hint?: string;
   saving: boolean;
-  disabled?: boolean;
-  error: unknown;
-  onSave(): void;
   onClose(): void;
   children: ReactNode;
   testID: string;
 }) {
-  const { t } = useTranslation(NS);
   return (
     <Sheet visible onClose={onClose} dismissible={!saving} testID={testID}>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
-      >
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
           {title}
         </Text>
         {hint && <Text className="text-center text-sm leading-5 text-ink-soft">{hint}</Text>}
         {children}
-        <FormError testID={`${testID}-error`}>
-          {error ? errorMessage(error, { namespace: NS }) : undefined}
-        </FormError>
-        <Button
-          testID={`${testID}-save`}
-          block
-          loading={saving}
-          disabled={disabled}
-          onPress={onSave}
-        >
-          {t("save")}
-        </Button>
-      </ScrollView>
+      </FormScrollView>
     </Sheet>
   );
 }
@@ -453,7 +431,7 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const [before] = useState(() => threadEditOf(thread));
-  const [typed, setTyped] = useState(before);
+  const [error, setError] = useState<string>();
   const save = useStaffWrite(
     `thread-${thread.id}`,
     (account, changes: NonNullable<ReturnType<typeof threadChanges>>) =>
@@ -463,13 +441,19 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
       toast.success(t("saved"));
       onClose();
     },
-    { once: true, failed: () => {} },
   );
-  const field = (name: keyof typeof typed) => ({
-    testID: `thread-edit-${name}`,
-    value: typed[name],
-    editable: !save.isPending,
-    onChangeText: (text: string) => setTyped((now) => ({ ...now, [name]: text })),
+  const form = useAppForm({
+    defaultValues: before,
+    onSubmit: async ({ value, formApi }) => {
+      const changes = threadChanges(before, value);
+      if (!changes) return onClose();
+      setError(undefined);
+      try {
+        await save.send(changes);
+      } catch (e) {
+        setError(refuseFields(formApi, e, THREAD_FIELD_OF_REASON, NS));
+      }
+    },
   });
   return (
     <EditSheet
@@ -477,28 +461,46 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
       title={t("thread.editTitle")}
       hint={t("thread.editHint")}
       saving={save.isPending}
-      disabled={!typed.title.trim()}
-      error={save.error}
-      onSave={() => {
-        const changes = threadChanges(before, typed);
-        if (changes) save.write(changes);
-        else onClose();
-      }}
       onClose={onClose}
     >
-      <TextField {...field("title")} label={t("compose.title")} maxLength={THREAD_TITLE_LENGTH} />
-      <TextField
-        {...field("body")}
-        label={t("compose.body")}
-        maxLength={THREAD_BODY_LENGTH}
-        multiline
-      />
-      <TextField
-        {...field("tags")}
-        label={t("compose.tags")}
-        hint={t("compose.tagsHint")}
-        autoCapitalize="none"
-      />
+      <form.AppField name="title" validators={{ onChange: communityTitleRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="thread-edit-title"
+            label={t("compose.title")}
+            maxLength={THREAD_TITLE_LENGTH}
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="body" validators={{ onChange: threadBodyRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="thread-edit-body"
+            label={t("compose.body")}
+            maxLength={THREAD_BODY_LENGTH}
+            multiline
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="tags" validators={{ onChange: threadTagsRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="thread-edit-tags"
+            label={t("compose.tags")}
+            hint={t("compose.tagsHint")}
+            autoCapitalize="none"
+          />
+        )}
+      </form.AppField>
+      <FormError testID="thread-edit-error">{error}</FormError>
+      <form.AppForm>
+        <form.SubmitButton testID="thread-edit-save" block>
+          {t("save")}
+        </form.SubmitButton>
+      </form.AppForm>
     </EditSheet>
   );
 }
@@ -506,7 +508,8 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
 function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose(): void }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [body, setBody] = useState(reply.body);
+  const [before] = useState(() => ({ body: reply.body }));
+  const [error, setError] = useState<string>();
   const save = useStaffWrite(
     `reply-${reply.id}`,
     (account, text: string) => boards(account).updateReply({ replyId: reply.id, body: text }),
@@ -515,29 +518,44 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
       toast.success(t("saved"));
       onClose();
     },
-    { once: true, failed: () => {} },
   );
+  const form = useAppForm({
+    defaultValues: before,
+    onSubmit: async ({ value, formApi }) => {
+      const body = value.body.trim();
+      if (body === before.body.trim()) return onClose();
+      setError(undefined);
+      try {
+        await save.send(body);
+      } catch (e) {
+        setError(refuseFields(formApi, e, REPLY_FIELD_OF_REASON, NS));
+      }
+    },
+  });
   return (
     <EditSheet
       testID="reply-edit"
       title={t("reply.editLabel")}
       saving={save.isPending}
-      error={save.error}
-      onSave={() => {
-        if (body.trim() === reply.body.trim()) onClose();
-        else save.write(body.trim());
-      }}
       onClose={onClose}
     >
-      <TextField
-        testID="reply-edit-body"
-        label={t("reply.editLabel")}
-        value={body}
-        maxLength={REPLY_BODY_LENGTH}
-        editable={!save.isPending}
-        multiline
-        onChangeText={setBody}
-      />
+      <form.AppField name="body" validators={{ onChange: replyBodyRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="reply-edit-body"
+            label={t("reply.editLabel")}
+            maxLength={REPLY_BODY_LENGTH}
+            multiline
+          />
+        )}
+      </form.AppField>
+      <FormError testID="reply-edit-error">{error}</FormError>
+      <form.AppForm>
+        <form.SubmitButton testID="reply-edit-save" block>
+          {t("save")}
+        </form.SubmitButton>
+      </form.AppForm>
     </EditSheet>
   );
 }

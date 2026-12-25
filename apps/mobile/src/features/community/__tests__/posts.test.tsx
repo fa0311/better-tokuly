@@ -127,6 +127,8 @@ describe("a new thread", () => {
     await fireEvent.press(screen.getByTestId("compose-add-poll"));
     await fireEvent.changeText(screen.getByTestId("compose-poll-option-0"), "カレー");
     await fireEvent.changeText(screen.getByTestId("compose-poll-option-1"), "カレー");
+    await fireEvent.press(screen.getByTestId("compose-post"));
+    expect(await screen.findByText(/^アンケートを確認してね/)).toBeOnTheScreen();
     expect(screen.getByTestId("compose-post")).toBeDisabled();
     await fireEvent.changeText(screen.getByTestId("compose-poll-option-1"), "ラーメン");
     await fireEvent(screen.getByTestId("compose-poll-multiple"), "valueChange", true);

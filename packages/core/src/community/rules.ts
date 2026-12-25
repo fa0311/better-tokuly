@@ -117,6 +117,20 @@ export const communityTitleRule = line(THREAD_TITLE_LENGTH, "TITLE_INVALID");
 export const threadBodyRule = text(THREAD_BODY_LENGTH, "BODY_TOO_LONG");
 export const replyBodyRule = text(REPLY_BODY_LENGTH, "BODY_TOO_LONG");
 
+/** Which field a refusal of a thread is about, new or edited. */
+export const THREAD_FIELD_OF_REASON = {
+  TITLE_INVALID: "title",
+  BODY_TOO_LONG: "body",
+  THREAD_EMPTY: "body",
+  TAG_INVALID: "tags",
+  TOO_MANY_TAGS: "tags",
+} as const;
+export const NEW_THREAD_FIELD_OF_REASON = {
+  ...THREAD_FIELD_OF_REASON,
+  POLL_INVALID: "poll",
+} as const;
+export const REPLY_FIELD_OF_REASON = { BODY_TOO_LONG: "body", REPLY_EMPTY: "body" } as const;
+
 /** The tags of a thread as typed. */
 export const threadTagsRule = v.pipe(
   v.string(),
@@ -150,6 +164,21 @@ export const staffReasonRule = (required: boolean) =>
     v.check((reason) => !required || reason !== "", "REASON_REQUIRED"),
     ...fits(STAFF_REASON_LENGTH, "REASON_TOO_LONG"),
   );
+
+/** Which field a refusal of the staff's forms is about. */
+export const REASON_FIELD_OF_REASON = {
+  REASON_REQUIRED: "reason",
+  REASON_TOO_LONG: "reason",
+} as const;
+export const CHANNEL_FIELD_OF_REASON = {
+  CHANNEL_NAME_INVALID: "name",
+  DESCRIPTION_TOO_LONG: "description",
+} as const;
+export const INVITE_FIELD_OF_REASON = { NOTE_TOO_LONG: "note" } as const;
+export const MUTED_WORD_FIELD_OF_REASON = {
+  MUTED_WORD_INVALID: "word",
+  TOO_MANY_MUTED_WORDS: "word",
+} as const;
 
 export const channelNameRule = line(CHANNEL_NAME_LENGTH, "CHANNEL_NAME_INVALID");
 export const channelDescriptionRule = text(CHANNEL_DESCRIPTION_LENGTH, "DESCRIPTION_TOO_LONG");
@@ -185,6 +214,16 @@ export const eventCapacityRule = wholeNumberRule({
   reason: "CAPACITY_INVALID",
   optional: true,
 });
+
+/** Which field a refusal of an event is about. */
+export const EVENT_FIELD_OF_REASON = {
+  TITLE_INVALID: "title",
+  TIME_INVALID: "date",
+  PLACE_INVALID: "placeName",
+  URL_INVALID: "onlineUrl",
+  CAPACITY_INVALID: "capacity",
+  DESCRIPTION_TOO_LONG: "description",
+} as const;
 
 /**
  * What is wrong with the times of a draft, by where it is typed: a start that cannot be read, or an

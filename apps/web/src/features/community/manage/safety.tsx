@@ -8,7 +8,7 @@ import {
   offeredWith,
   SLOW_MODES,
 } from "@tokuly/core/community";
-import { communityMutedWordRule } from "@tokuly/core/community/rules";
+import { communityMutedWordRule, MUTED_WORD_FIELD_OF_REASON } from "@tokuly/core/community/rules";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { FieldRow } from "#/components/ui/field";
@@ -154,12 +154,7 @@ function AddMutedWord({
         // A word typed meanwhile stays.
         if (formApi.state.values.word === value.word) formApi.reset();
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          { MUTED_WORD_INVALID: "word", TOO_MANY_MUTED_WORDS: "word" },
-          NS,
-        );
+        showRefusal(formApi, error, MUTED_WORD_FIELD_OF_REASON, NS);
       }
     },
   });

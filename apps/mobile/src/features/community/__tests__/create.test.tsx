@@ -85,14 +85,33 @@ describe("creating a community", () => {
     const sent = communitiesOf("HANDLE_TAKEN");
     await show(<CreateCommunityScreen />);
     await fireEvent.changeText(screen.getByTestId("community-handle"), "taken");
-    expect(screen.getByTestId("community-create-submit").props.accessibilityState?.disabled).toBe(
-      true,
-    );
+    await waitFor(() => expect(screen.getByTestId("community-create-submit")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("community-create-submit"));
+    expect(await screen.findByText("なまえは1〜50文字で入力してね")).toBeOnTheScreen();
+    expect(sent).toEqual([]);
     await fireEvent.changeText(screen.getByTestId("community-name"), "テニス部");
-    // The handle is asked about first; no answer does not keep it from being sent.
     await waitFor(() => expect(screen.getByTestId("community-create-submit")).toBeEnabled());
     await fireEvent.press(screen.getByTestId("community-create-submit"));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(await screen.findByText(/使われて/)).toBeTruthy();
+    expect(screen.getByTestId("community-name").props.value).toBe("テニス部");
+  });
+
+  it("points at an empty question, and is not held up by one that no longer shows", async () => {
+    const sent = communitiesOf();
+    await show(<CreateCommunityScreen />);
+    await fireEvent.changeText(screen.getByTestId("community-name"), "テニス部");
+    await fireEvent.changeText(screen.getByTestId("community-handle"), "tennis");
+    await fireEvent.press(screen.getByTestId("community-visibility"));
+    await fireEvent.press(await screen.findByText("承認制"));
+    await fireEvent.press(await screen.findByTestId("community-question-add"));
+    await fireEvent.press(screen.getByTestId("community-create-submit"));
+    expect(await screen.findByText(/質問は/)).toBeOnTheScreen();
+    expect(sent).toEqual([]);
+    await fireEvent.press(screen.getByTestId("community-visibility"));
+    await fireEvent.press(await screen.findByText("だれでもOK"));
+    await fireEvent.press(screen.getByTestId("community-create-submit"));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ joinQuestions: [] });
   });
 });

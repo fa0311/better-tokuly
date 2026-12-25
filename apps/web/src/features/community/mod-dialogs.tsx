@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import { communityQueries, currentText, STAFF_REASON_LENGTH } from "@tokuly/core/community";
-import { staffReasonRule } from "@tokuly/core/community/rules";
+import { REASON_FIELD_OF_REASON, staffReasonRule } from "@tokuly/core/community/rules";
 import { Eye } from "lucide-react";
 import { useId } from "react";
 import { UserRow } from "#/components/identity";
@@ -16,9 +16,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS } from "./api";
 import { Notice, RoleChip, useDurationLabel, useWhen } from "./parts";
-
-/** Where the server's word about a reason goes. */
-const REASON_FIELDS = { REASON_REQUIRED: "reason", REASON_TOO_LONG: "reason" } as const;
 
 /** A confirmation that takes a reason (deleting someone's post, banning, cancelling an event). */
 export function ReasonDialog({
@@ -53,7 +50,7 @@ export function ReasonDialog({
       try {
         await onConfirm(value.reason.trim(), Number(value.seconds));
       } catch (error) {
-        showRefusal(formApi, error, REASON_FIELDS, NS);
+        showRefusal(formApi, error, REASON_FIELD_OF_REASON, NS);
       }
     },
   });
@@ -128,7 +125,7 @@ export function RevealAuthorDialog({
       try {
         await reveal.mutateAsync(value.reason.trim());
       } catch (error) {
-        showRefusal(formApi, error, REASON_FIELDS, NS);
+        showRefusal(formApi, error, REASON_FIELD_OF_REASON, NS);
       }
     },
   });

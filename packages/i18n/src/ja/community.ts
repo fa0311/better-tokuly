@@ -299,7 +299,6 @@ export default {
       days3: "3日後",
       week: "1週間後",
     },
-    needOptions: "ちがう選択肢を2つ以上入れてね",
     vote: "投票する",
     change: "えらび直す",
     retract: "投票を取り消す",
@@ -338,7 +337,7 @@ export default {
     on: "フォローしたよ。返信があったら通知するね",
     off: "フォローをやめたよ",
   },
-  reason: { required: "理由（必須）", optional: "理由（なくてもOK）", missing: "理由を書いてね" },
+  reason: { required: "理由（必須）", optional: "理由（なくてもOK）" },
   reveal: {
     action: "投稿者を確認する",
     title: "匿名の投稿者を確認する",
@@ -560,7 +559,6 @@ export default {
       removed: "投稿を削除したよ",
       removeTitle: "この投稿を削除する？",
       removeBody: "理由は書いた人に伝わるよ。",
-      ownPost: "自分がかかわる投稿は、ほかのスタッフにおねがいしてね",
     },
     invites: { title: "招待", lead: "コード・リンク・QRコードで呼ぶ" },
     channels: {

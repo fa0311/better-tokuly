@@ -8,7 +8,7 @@ import {
   INVITE_USES,
   inviteHref,
 } from "@tokuly/core/community";
-import { inviteNoteRule } from "@tokuly/core/community/rules";
+import { INVITE_FIELD_OF_REASON, inviteNoteRule } from "@tokuly/core/community/rules";
 import { ownAddress } from "@tokuly/core/hosts";
 import { Copy, Plus, QrCode, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
@@ -173,7 +173,7 @@ function CreateInviteDialog({
         onClose();
         if (invite) onCreated(invite);
       } catch (error) {
-        showRefusal(formApi, error, { NOTE_TOO_LONG: "note" }, NS);
+        showRefusal(formApi, error, INVITE_FIELD_OF_REASON, NS);
       }
     },
   });

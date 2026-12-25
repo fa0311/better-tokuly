@@ -19,7 +19,10 @@ jest.mock("@maplibre/maplibre-react-native", () => {
 });
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("#/features/session/store", () => ({ useMe: () => ({ timeZone: "Asia/Tokyo" }) }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ timeZone: "Asia/Tokyo" }),
+}));
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
@@ -125,6 +128,23 @@ describe("community events", () => {
       online: false,
     });
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/g/tennis/e/e9"));
+  });
+
+  it("says at each field what is missing, and what is wrong with an end", async () => {
+    const written = eventsOf();
+    await show(<NewEventScreen handle="tennis" />);
+    await fireEvent.changeText(await screen.findByTestId("event-end-date"), "2020-01-01");
+    await fireEvent.press(screen.getByTestId("event-save"));
+    expect(await screen.findByText("タイトルは1〜100文字で入力してね")).toBeOnTheScreen();
+    expect(screen.getByText(/^日時を確認してね/)).toBeOnTheScreen();
+    expect(screen.getByText("場所のなまえを入れてね")).toBeOnTheScreen();
+    // Online there is no place to give; the address may come later.
+    await fireEvent.changeText(screen.getByTestId("event-title"), "勉強会");
+    await fireEvent.changeText(screen.getByTestId("event-end-date"), "");
+    await fireEvent(screen.getByTestId("event-online"), "valueChange", true);
+    await fireEvent.press(screen.getByTestId("event-save"));
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]?.request).toMatchObject({ online: true, place: undefined });
   });
 
   it("asks who is no member to join first, in the place of the answers", async () => {

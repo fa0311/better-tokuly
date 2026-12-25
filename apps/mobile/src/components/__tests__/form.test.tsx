@@ -5,8 +5,11 @@ import { AccessibilityInfo, Keyboard, TextInput } from "react-native";
 import * as v from "valibot";
 import { useSessionStore } from "#/features/session/store";
 import { said } from "#/testing/overlays";
-import { showRefusal, useAppForm } from "../form";
+import { SentFields, showRefusal, useAppForm } from "../form";
+import { focusAgain } from "../keyboard";
 import { type Part, Reveal } from "../reveal";
+
+jest.mock("../keyboard", () => ({ ...jest.requireActual("../keyboard"), focusAgain: jest.fn() }));
 
 const required = v.pipe(v.string(), v.nonEmpty("まだだよ"));
 const taken = new ConnectError("taken", Code.AlreadyExists, { "x-tokuly-error": "HANDLE_TAKEN" });
@@ -120,6 +123,22 @@ it("puts the keyboard away for a wrong field nobody types in, and says what is w
   expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith("まだだよ");
 });
 
+it("puts the keyboard back on the wrong field when it was the one typed in, and says what is wrong", async () => {
+  await show(<Names send={() => Promise.reject(taken)} />);
+  await type("first", "a");
+  await type("last", "b");
+  focus.mockClear();
+  // The input is the one React Native still holds as focused: its own `focus()` would do nothing.
+  await press();
+  const last = focus.mock.contexts[0];
+  onInput.mockReturnValue(last as never);
+  focus.mockClear();
+  await press();
+  expect(focus).not.toHaveBeenCalled();
+  expect(focusAgain).toHaveBeenCalledWith(last);
+  expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(TAKEN);
+});
+
 it("leaves whoever went on typing in another field where they are", async () => {
   let refuse = () => {};
   await show(<Names send={() => new Promise((_, reject) => (refuse = () => reject(taken)))} />);
@@ -230,4 +249,18 @@ it("is not sent as the next account when a check was still running at the tap", 
   await press();
   await act(async () => pass());
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+});
+
+it("holds touches off its fields while sent without moving them to another parent", async () => {
+  const fields = (sending: boolean) => (
+    <SentFields sending={sending}>
+      <TextInput testID="field" />
+    </SentFields>
+  );
+  await render(fields(false));
+  // Android draws no view of its own for one that only groups, unless told.
+  const parent = () => screen.getByTestId("field").parent?.props;
+  expect(parent()).toMatchObject({ collapsable: false, pointerEvents: "auto" });
+  await screen.rerender(fields(true));
+  expect(parent()).toMatchObject({ collapsable: false, pointerEvents: "none" });
 });

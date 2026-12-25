@@ -1,7 +1,5 @@
 import { community } from "@tokuly/api";
-import * as v from "valibot";
-import { schoolNameRule } from "../profile/rules";
-import { communityDescriptionRule, communityNameRule, communityTagsRule, tagsOf } from "./rules";
+import { tagsOf } from "./rules";
 
 /**
  * A community as its creation form and its settings page edit it, the same
@@ -110,26 +108,3 @@ export const FIELD_OF_REASON = {
 /** Whether a category names a school (a school's community, a club). */
 export const usesSchool = (category: community.CommunityCategory) =>
   category === C.SCHOOL || category === C.CLUB;
-
-/**
- * The first thing wrong with each field a creation form shows, by field
- * (the reason the server would give, for `errors:*`); empty when it can be
- * sent. The handle is checked by the server (`CheckHandle`).
- */
-export function draftProblems(
-  draft: Pick<CommunityDraft, "name" | "description" | "tags" | "schoolName" | "category">,
-): Partial<Record<"name" | "description" | "tags" | "schoolName", string>> {
-  const problem = (rule: v.GenericSchema, value: string) => {
-    const result = v.safeParse(rule, value);
-    return result.success ? undefined : result.issues[0]?.message;
-  };
-  const found = {
-    name: problem(communityNameRule, draft.name),
-    description: problem(communityDescriptionRule, draft.description),
-    tags: problem(communityTagsRule, draft.tags),
-    schoolName: usesSchool(draft.category) ? problem(schoolNameRule, draft.schoolName) : undefined,
-  };
-  return Object.fromEntries(Object.entries(found).filter(([, reason]) => reason)) as Partial<
-    Record<"name" | "description" | "tags" | "schoolName", string>
-  >;
-}

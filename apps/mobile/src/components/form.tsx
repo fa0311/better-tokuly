@@ -1,5 +1,6 @@
 import {
   type AnyFieldMeta,
+  type AnyFormApi,
   createFormHook,
   createFormHookContexts,
   useStore,
@@ -27,6 +28,7 @@ import { AccessibilityInfo, Keyboard, Switch, TextInput, View } from "react-nati
 import { BirthdateField } from "#/components/birthdate-field";
 import { Button, type ButtonProps } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
+import { focusAgain } from "#/components/keyboard";
 import { type Part, Reveal } from "#/components/reveal";
 import { Field, FieldMessage, TextField, type TextFieldProps } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -166,8 +168,12 @@ function goToFirstWrong(form: Fields, before: Focused): void {
   const input = place.input.current;
   if (!input) Keyboard.dismiss();
   place.reveal(place.frame.current);
-  if (input && input !== now) input.focus();
-  else if (place.said.current) AccessibilityInfo.announceForAccessibility(place.said.current);
+  if (input && input !== now) {
+    input.focus();
+    return;
+  }
+  if (input) focusAgain(input);
+  if (place.said.current) AccessibilityInfo.announceForAccessibility(place.said.current);
 }
 
 /** The account each form was sent as: the session's generation at the tap. */
@@ -363,6 +369,29 @@ function FormControl<Value>({
 }
 
 /**
+ * Fields that take no touch while the form is sent. It is a view of its own at all times: one that
+ * Android draws only while it holds touches off would move the fields into another parent, and a
+ * field that is moved loses the focus and its keyboard.
+ */
+export function SentFields({ sending, children }: { sending: boolean; children: ReactNode }) {
+  return (
+    <View collapsable={false} pointerEvents={sending ? "none" : "auto"} className="gap-4">
+      {children}
+    </View>
+  );
+}
+
+/** Of a form's button: whether it is being sent, and whether it cannot be now (`SubmitButton` says when). */
+export function useSubmitting(form: Pick<AnyFormApi, "store">) {
+  const submitting = useStore(form.store, (state) => state.isSubmitting);
+  const blocked = useStore(
+    form.store,
+    (state) => state.isValidating || (state.submissionAttempts > 0 && isBroken(state)),
+  );
+  return { submitting, blocked };
+}
+
+/**
  * The submit button: busy while submitting, off while a check runs and, after a submit was tried,
  * while a rule is still broken. Before that it stays on: pressing it shows what is wrong, where a
  * button turned off would not say why. A refusal of the server leaves it on: what answers it may be
@@ -378,11 +407,7 @@ function SubmitButton({
   ...props
 }: Omit<ButtonProps, "onPress" | "loading"> & (Pressed | { name?: undefined; value?: undefined })) {
   const form = useFormContext();
-  const submitting = useStore(form.store, (state) => state.isSubmitting);
-  const blocked = useStore(
-    form.store,
-    (state) => state.isValidating || (state.submissionAttempts > 0 && isBroken(state)),
-  );
+  const { submitting, blocked } = useSubmitting(form);
   const pressed = useStore(
     form.store,
     (state) => name === undefined || (state.values as Record<string, unknown>)[name] === value,

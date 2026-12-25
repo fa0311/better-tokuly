@@ -115,14 +115,17 @@ const RowErrors = createContext<((id: string, error: string | undefined) => void
 /**
  * Controls side by side of which one can be wrong: they share one line under all of them, as wide as
  * the row, for the first error among them. A button beside the field stays level with it. Controls
- * that have no label over them, so are no `Field`, give the row its `error`.
+ * that have no label over them, so are no `Field`, give the row its `error`. A `hint` about the whole
+ * row stands on that line.
  */
 export function FieldRow({
   className = "flex-row items-end gap-2",
+  hint,
   error,
   children,
 }: {
   className?: string;
+  hint?: string;
   error?: string;
   children: ReactNode;
 }) {
@@ -136,7 +139,7 @@ export function FieldRow({
     <RowErrors value={tell}>
       <View className="gap-1.5">
         <View className={className}>{children}</View>
-        <FieldMessage error={error ?? [...errors.values()].find(Boolean)} />
+        <FieldMessage hint={hint} error={error ?? [...errors.values()].find(Boolean)} />
       </View>
     </RowErrors>
   );

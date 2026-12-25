@@ -1,6 +1,6 @@
 import { community } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { draftFields, draftProblems, draftTags, emptyDraft } from "./draft";
+import { draftFields, draftTags, emptyDraft } from "./draft";
 
 describe("a community draft", () => {
   it("becomes the request's fields, the school only for a school or a club", () => {
@@ -21,18 +21,5 @@ describe("a community draft", () => {
     expect(draftFields({ ...draft, category: community.CommunityCategory.GAME }).schoolName).toBe(
       "",
     );
-  });
-
-  it("names what is wrong before it is sent", () => {
-    expect(draftProblems({ ...emptyDraft(), name: "ゲーム部" })).toEqual({});
-    expect(draftProblems(emptyDraft())).toEqual({ name: "NAME_INVALID" });
-    expect(draftProblems({ ...emptyDraft(), name: "x".repeat(51) }).name).toBe("NAME_INVALID");
-    expect(
-      draftProblems({
-        ...emptyDraft(),
-        name: "a",
-        tags: Array.from({ length: 11 }, (_, i) => `#t${i}`).join(" "),
-      }).tags,
-    ).toBe("TOO_MANY_TAGS");
   });
 });

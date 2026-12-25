@@ -1,16 +1,18 @@
 import { community, toMillis } from "@tokuly/api";
 import { currentText, STAFF_REASON_LENGTH } from "@tokuly/core/community";
+import { REASON_FIELD_OF_REASON, staffReasonRule } from "@tokuly/core/community/rules";
 import { Eye } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
+import { refuseFields, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow } from "#/components/identity";
 import { LoadFailed, Skeleton } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { FormError, TextField } from "#/components/text-field";
-import { errorMessage } from "#/lib/errors";
+import { FormError } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { NS, useContentHistory } from "../data";
 import { Notice, RoleChip, useWhen } from "../parts";
@@ -24,10 +26,8 @@ export function ReasonDialog({
   title,
   description,
   confirmLabel,
-  required,
+  required = false,
   danger = true,
-  loading,
-  error,
   onConfirm,
   onClose,
   children,
@@ -39,17 +39,27 @@ export function ReasonDialog({
   /** The reason must be given. */
   required?: boolean;
   danger?: boolean;
-  loading: boolean;
-  error?: string;
-  onConfirm(reason: string): void;
+  /** Rejects when the server refuses it: the dialog stays and says why. */
+  onConfirm(reason: string): Promise<unknown>;
   onClose(): void;
   /** More fields above the reason (a duration). */
   children?: ReactNode;
   testID: string;
 }) {
   const { t } = useTranslation(NS);
-  const [reason, setReason] = useState("");
-  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState<string>();
+  const form = useAppForm({
+    defaultValues: { reason: "" },
+    onSubmit: async ({ value, formApi }) => {
+      setError(undefined);
+      try {
+        await onConfirm(value.reason.trim());
+      } catch (e) {
+        setError(refuseFields(formApi, e, REASON_FIELD_OF_REASON, NS));
+      }
+    },
+  });
+  const { submitting, blocked } = useSubmitting(form);
   return (
     <ConfirmDialog
       open
@@ -59,26 +69,22 @@ export function ReasonDialog({
       description={description}
       confirmLabel={confirmLabel}
       danger={danger}
-      loading={loading}
-      onConfirm={() => {
-        if (required && !reason.trim()) setMissing(true);
-        else onConfirm(reason.trim());
-      }}
+      loading={submitting}
+      confirmDisabled={blocked}
+      onConfirm={() => void submitForm(form)}
     >
       {children}
-      <TextField
-        testID={`${testID}-reason`}
-        label={required ? t("reason.required") : t("reason.optional")}
-        value={reason}
-        maxLength={STAFF_REASON_LENGTH}
-        error={missing ? t("reason.missing") : undefined}
-        editable={!loading}
-        multiline
-        onChangeText={(text) => {
-          setReason(text);
-          setMissing(false);
-        }}
-      />
+      <form.AppField name="reason" validators={{ onChange: staffReasonRule(required) }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID={`${testID}-reason`}
+            label={required ? t("reason.required") : t("reason.optional")}
+            maxLength={STAFF_REASON_LENGTH}
+            multiline
+          />
+        )}
+      </form.AppField>
       <FormError testID={`${testID}-error`}>{error}</FormError>
     </ConfirmDialog>
   );
@@ -98,7 +104,7 @@ export function RevealSheet({
 }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string>();
   const [found, setFound] = useState<community.RevealAuthorResponse>();
   const reveal = useStaffWrite(
     `reveal-${post.value}`,
@@ -107,14 +113,22 @@ export function RevealSheet({
         .service(community.CommunityModerationService)
         .revealAuthor({ post: { post }, reason: why }),
     setFound,
-    { once: true, forget: true, failed: () => {} },
+    { forget: true },
   );
+  const form = useAppForm({
+    defaultValues: { reason: "" },
+    onSubmit: async ({ value, formApi }) => {
+      setError(undefined);
+      try {
+        await reveal.send(value.reason.trim());
+      } catch (e) {
+        setError(refuseFields(formApi, e, REASON_FIELD_OF_REASON, NS));
+      }
+    },
+  });
   return (
     <Sheet visible onClose={onClose} dismissible={!reveal.isPending} testID="reveal-sheet">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
-      >
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
           {t("reveal.title")}
         </Text>
@@ -134,31 +148,30 @@ export function RevealSheet({
         ) : (
           <>
             <Notice warn>{t("reveal.warning")}</Notice>
-            <TextField
-              testID="reveal-reason"
-              label={t("reveal.reason")}
-              value={reason}
-              maxLength={STAFF_REASON_LENGTH}
-              editable={!reveal.isPending}
-              multiline
-              onChangeText={setReason}
-            />
-            <FormError testID="reveal-error">
-              {reveal.error ? errorMessage(reveal.error, { namespace: NS }) : undefined}
-            </FormError>
-            <Button
-              testID="reveal-confirm"
-              block
-              icon={<Eye size={18} color={colors["on-brand"]} />}
-              loading={reveal.isPending}
-              disabled={!reason.trim()}
-              onPress={() => reveal.write(reason.trim())}
-            >
-              {t("reveal.confirm")}
-            </Button>
+            <form.AppField name="reason" validators={{ onChange: staffReasonRule(true) }}>
+              {(field) => (
+                <field.TextField
+                  namespace={NS}
+                  testID="reveal-reason"
+                  label={t("reveal.reason")}
+                  maxLength={STAFF_REASON_LENGTH}
+                  multiline
+                />
+              )}
+            </form.AppField>
+            <FormError testID="reveal-error">{error}</FormError>
+            <form.AppForm>
+              <form.SubmitButton
+                testID="reveal-confirm"
+                block
+                icon={<Eye size={18} color={colors["on-brand"]} />}
+              >
+                {t("reveal.confirm")}
+              </form.SubmitButton>
+            </form.AppForm>
           </>
         )}
-      </ScrollView>
+      </FormScrollView>
     </Sheet>
   );
 }

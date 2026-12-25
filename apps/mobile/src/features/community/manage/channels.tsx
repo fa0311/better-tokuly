@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import {
@@ -6,18 +7,25 @@ import {
   channelChanges,
   communityKeys,
 } from "@tokuly/core/community";
+import {
+  CHANNEL_FIELD_OF_REASON,
+  channelDescriptionRule,
+  channelNameRule,
+} from "@tokuly/core/community/rules";
 import { Pencil, Plus, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
+import { refuseFields, SentFields, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { LoadFailed, Skeleton } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Sortable, SortableGrip } from "#/components/sortable";
-import { FormError, TextField } from "#/components/text-field";
+import { FieldRow, FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { errorMessage } from "#/lib/errors";
@@ -161,18 +169,14 @@ function ChannelSheet({
 }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [name, setName] = useState(channel?.name ?? "");
-  const [description, setDescription] = useState(channel?.description ?? "");
-  const [emoji, setEmoji] = useState(channel?.emoji ?? "💬");
-  const [staffOnly, setStaffOnly] = useState(channel?.posting === MODERATORS);
-  const [anonymous, setAnonymous] = useState(channel?.anonymous ?? false);
+  const [error, setError] = useState<string>();
   const [picking, setPicking] = useState(false);
   // Anonymous mode is fixed once a channel has threads.
   const modeLocked = Boolean(channel && channel.threadCount > 0);
 
   const save = useStaffWrite(
     `channel-form-${communityId}`,
-    async (account, fields: ReturnType<typeof asked>): Promise<true> => {
+    async (account, fields: Parameters<typeof channelChanges>[1]): Promise<true> => {
       const boards = account.api.service(community.CommunityBoardService);
       if (channel)
         await boards.updateChannel({ channelId: channel.id, ...channelChanges(channel, fields) });
@@ -184,26 +188,39 @@ function ChannelSheet({
       toast.success(t(channel ? "saved" : "manage.channels.added"));
       onClose();
     },
-    { once: true, failed: () => {} },
   );
-  const asked = () => ({
-    name: name.trim(),
-    description: description.trim(),
-    emoji,
-    posting: staffOnly ? MODERATORS : EVERYONE,
-    anonymous,
+  const form = useAppForm({
+    defaultValues: {
+      name: channel?.name ?? "",
+      description: channel?.description ?? "",
+      emoji: channel?.emoji ?? "💬",
+      staffOnly: channel?.posting === MODERATORS,
+      anonymous: channel?.anonymous ?? false,
+    },
+    onSubmit: async ({ value, formApi }) => {
+      setError(undefined);
+      try {
+        await save.send({
+          name: value.name.trim(),
+          description: value.description.trim(),
+          emoji: value.emoji,
+          posting: value.staffOnly ? MODERATORS : EVERYONE,
+          anonymous: value.anonymous,
+        });
+      } catch (e) {
+        setError(refuseFields(formApi, e, CHANNEL_FIELD_OF_REASON, NS));
+      }
+    },
   });
+  const { emoji, staffOnly, anonymous } = useStore(form.store, (state) => state.values);
   return (
     <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="channel-sheet">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
-      >
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
           {t(channel ? "manage.channels.editTitle" : "manage.channels.add")}
         </Text>
-        <View pointerEvents={save.isPending ? "none" : "auto"} className="gap-4">
-          <View className="flex-row items-end gap-2">
+        <SentFields sending={save.isPending}>
+          <FieldRow>
             <Pressable
               testID="channel-emoji"
               accessibilityRole="button"
@@ -214,31 +231,35 @@ function ChannelSheet({
               <Text className="text-2xl">{emoji || "＋"}</Text>
             </Pressable>
             <View className="flex-1">
-              <TextField
-                testID="channel-form-name"
-                label={t("manage.channels.name")}
-                value={name}
-                maxLength={CHANNEL_NAME_LENGTH}
-                editable={!save.isPending}
-                onChangeText={setName}
-              />
+              <form.AppField name="name" validators={{ onChange: channelNameRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace={NS}
+                    testID="channel-form-name"
+                    label={t("manage.channels.name")}
+                    maxLength={CHANNEL_NAME_LENGTH}
+                  />
+                )}
+              </form.AppField>
             </View>
-          </View>
-          <TextField
-            testID="channel-form-description"
-            label={t("manage.channels.description")}
-            value={description}
-            maxLength={CHANNEL_DESCRIPTION_LENGTH}
-            editable={!save.isPending}
-            onChangeText={setDescription}
-          />
+          </FieldRow>
+          <form.AppField name="description" validators={{ onChange: channelDescriptionRule }}>
+            {(field) => (
+              <field.TextField
+                namespace={NS}
+                testID="channel-form-description"
+                label={t("manage.channels.description")}
+                maxLength={CHANNEL_DESCRIPTION_LENGTH}
+              />
+            )}
+          </form.AppField>
           <View className="overflow-hidden rounded-card bg-surface-2">
             <SwitchRow
               testID="channel-staff-only"
               label={t("manage.channels.staffOnly")}
               hint={t("manage.channels.staffOnlyHint")}
               value={staffOnly}
-              onChange={setStaffOnly}
+              onChange={(next) => form.setFieldValue("staffOnly", next)}
             />
             <SwitchRow
               testID="channel-anonymous"
@@ -248,30 +269,24 @@ function ChannelSheet({
               )}
               value={anonymous}
               disabled={modeLocked}
-              onChange={setAnonymous}
+              onChange={(next) => form.setFieldValue("anonymous", next)}
             />
           </View>
           {anonymous && <Notice>{t("anonymous.staffNote")}</Notice>}
-        </View>
-        <FormError testID="channel-form-error">
-          {save.error ? errorMessage(save.error, { namespace: NS }) : undefined}
-        </FormError>
-        <Button
-          testID="channel-form-save"
-          block
-          loading={save.isPending}
-          disabled={!name.trim()}
-          onPress={() => save.write(asked())}
-        >
-          {t(channel ? "save" : "manage.channels.addAction")}
-        </Button>
-      </ScrollView>
+        </SentFields>
+        <FormError testID="channel-form-error">{error}</FormError>
+        <form.AppForm>
+          <form.SubmitButton testID="channel-form-save" block>
+            {t(channel ? "save" : "manage.channels.addAction")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
       <EmojiPicker
         visible={picking}
         custom={false}
         onClose={() => setPicking(false)}
         onPick={(picked) => {
-          setEmoji(picked);
+          form.setFieldValue("emoji", picked);
           setPicking(false);
         }}
       />

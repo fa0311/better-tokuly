@@ -1,27 +1,36 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, community } from "@tokuly/api";
 import {
   communityKeys,
   emptyThreadPoll,
   parseTags,
   pollInput,
-  pollReady,
+  THREAD_BODY_LENGTH,
+  THREAD_TAGS_MAX,
+  THREAD_TITLE_LENGTH,
   type ThreadPollDraft,
 } from "@tokuly/core/community";
+import {
+  communityTitleRule,
+  NEW_THREAD_FIELD_OF_REASON,
+  threadBodyRule,
+  threadPollRule,
+  threadTagsRule,
+} from "@tokuly/core/community/rules";
 import { router } from "expo-router";
 import { BarChart3, ImagePlus, Sticker, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
-import { Field, TextField } from "#/components/text-field";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { asAccount, boardClient, MAX_IMAGES, NS, useChannels, useCommunity } from "./data";
 import { CommunityMissing } from "./parts";
@@ -48,16 +57,55 @@ export function ComposeThreadScreen({
   const c = found.data;
   const channels = useChannels(c?.id ?? "", Boolean(c));
   const open = (channels.data ?? []).filter((each) => each.canPost);
-  const [channelId, setChannelId] = useState(channel ?? "");
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState(share ?? "");
-  const [tags, setTags] = useState("");
-  const [stamp, setStamp] = useState<common.StampRef>();
   const [pickingStamp, setPickingStamp] = useState(false);
-  const [poll, setPoll] = useState<ThreadPollDraft>();
   const photos = usePhotoUploads(MAX_IMAGES);
-  const [sending, setSending] = useState(false);
   const { colors } = useTheme();
+  const create = useMutation({
+    mutationFn: (asked: Parameters<ReturnType<typeof boardClient>["createThread"]>[0]) =>
+      asAccount(() => boardClient().createThread(asked)),
+    onSuccess: (answer) => {
+      if (!answer || !c) return;
+      const { thread } = answer;
+      void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
+      void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
+      if (thread?.state === community.PostState.HIDDEN) toast(t("compose.held"));
+      router.back();
+      if (thread) router.push(`/g/${c.handle}/t/${thread.shortId}`);
+    },
+  });
+  const form = useAppForm({
+    defaultValues: {
+      channelId: channel ?? "",
+      title: "",
+      body: share ?? "",
+      tags: "",
+      stamp: undefined as common.StampRef | undefined,
+      poll: undefined as ThreadPollDraft | undefined,
+    },
+    onSubmit: async ({ value, formApi }) => {
+      if (!chosen) return;
+      try {
+        await create.mutateAsync({
+          channelId: chosen.id,
+          title: value.title.trim(),
+          body: value.body.trim(),
+          assetIds: photos.assetIds,
+          stampId: value.stamp?.id ?? "",
+          poll: value.poll && pollInput(value.poll),
+          tags: parseTags(value.tags, THREAD_TAGS_MAX),
+        });
+      } catch (error) {
+        showRefusal(formApi, error, NEW_THREAD_FIELD_OF_REASON, NS);
+      }
+    },
+  });
+  const [channelId, stamp, poll, written] = useStore(form.store, ({ values }) => [
+    values.channelId,
+    values.stamp,
+    values.poll,
+    Boolean(values.body.trim() || values.stamp || values.poll),
+  ]);
+  const chosen = open.find((each) => each.id === channelId) ?? open[0];
 
   if (!c) return <CommunityMissing query={found} />;
   if (notRead(channels)) return <NotRead query={channels} namespace={NS} />;
@@ -67,46 +115,6 @@ export function ComposeThreadScreen({
         <EmptyState emoji="🙊" title={t("compose.noChannel")} />
       </View>
     );
-  const chosen = open.find((each) => each.id === channelId) ?? open[0];
-
-  const hasContent =
-    Boolean(body.trim()) || photos.photos.length > 0 || Boolean(stamp) || Boolean(poll);
-  const ready =
-    Boolean(title.trim()) &&
-    hasContent &&
-    (!poll || pollReady(poll)) &&
-    !photos.busy &&
-    !photos.failed;
-
-  const post = async () => {
-    if (!chosen || !ready || sending) return;
-    setSending(true);
-    try {
-      const answer = await asAccount(() =>
-        boardClient().createThread({
-          channelId: chosen.id,
-          title: title.trim(),
-          body: body.trim(),
-          assetIds: photos.assetIds,
-          stampId: stamp?.id ?? "",
-          poll: poll ? pollInput(poll) : undefined,
-          tags: parseTags(tags, 5),
-        }),
-      );
-      if (!answer) return;
-      const { thread } = answer;
-      void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
-      if (thread?.state === community.PostState.HIDDEN) toast(t("compose.held"));
-      router.back();
-      if (thread) router.push(`/g/${c.handle}/t/${thread.shortId}`);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: NS }));
-    } finally {
-      setSending(false);
-    }
-  };
-
   return (
     <Page testID="thread-compose">
       <Field label={t("compose.channel")}>
@@ -119,7 +127,7 @@ export function ComposeThreadScreen({
                 testID={`compose-channel-${each.id}`}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: picked }}
-                onPress={() => setChannelId(each.id)}
+                onPress={() => form.setFieldValue("channelId", each.id)}
                 className={`rounded-full px-3 py-1.5 ${picked ? "bg-brand" : "bg-surface"}`}
               >
                 <Text className={`text-sm font-bold ${picked ? "text-on-brand" : "text-ink"}`}>
@@ -135,24 +143,30 @@ export function ComposeThreadScreen({
           </Text>
         )}
       </Field>
-      <TextField
-        testID="compose-title"
-        label={t("compose.title")}
-        placeholder={t("compose.titlePlaceholder")}
-        maxLength={100}
-        value={title}
-        onChangeText={setTitle}
-      />
-      <TextField
-        testID="compose-body"
-        label={t("compose.body")}
-        multiline
-        maxLength={5000}
-        placeholder={t("compose.bodyPlaceholder")}
-        value={body}
-        onChangeText={setBody}
-        style={{ minHeight: 160 }}
-      />
+      <form.AppField name="title" validators={{ onChange: communityTitleRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="compose-title"
+            label={t("compose.title")}
+            placeholder={t("compose.titlePlaceholder")}
+            maxLength={THREAD_TITLE_LENGTH}
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="body" validators={{ onChange: threadBodyRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="compose-body"
+            label={t("compose.body")}
+            multiline
+            maxLength={THREAD_BODY_LENGTH}
+            placeholder={t("compose.bodyPlaceholder")}
+            style={{ minHeight: 160 }}
+          />
+        )}
+      </form.AppField>
       <View className="flex-row items-center gap-1">
         <Pressable
           testID="compose-add-photo"
@@ -179,7 +193,7 @@ export function ComposeThreadScreen({
           accessibilityRole="button"
           accessibilityLabel={t("poll.add")}
           accessibilityState={{ selected: Boolean(poll) }}
-          onPress={() => setPoll(poll ? undefined : emptyThreadPoll())}
+          onPress={() => form.setFieldValue("poll", poll ? undefined : emptyThreadPoll())}
           className={`rounded-full p-2.5 ${poll ? "bg-brand-soft" : ""}`}
         >
           <BarChart3 color={colors.brand} size={22} />
@@ -193,39 +207,51 @@ export function ComposeThreadScreen({
             testID="compose-remove-stamp"
             accessibilityRole="button"
             accessibilityLabel={t("compose.removeStamp")}
-            onPress={() => setStamp(undefined)}
+            onPress={() => form.setFieldValue("stamp", undefined)}
             className="absolute -top-1 -right-2 rounded-full bg-ink p-1"
           >
             <X color={colors.surface} size={14} />
           </Pressable>
         </View>
       )}
-      {poll && (
-        <ThreadPollEditor poll={poll} onChange={setPoll} onRemove={() => setPoll(undefined)} />
-      )}
-      <TextField
-        testID="compose-tags"
-        label={t("compose.tags")}
-        hint={t("compose.tagsHint")}
-        autoCapitalize="none"
-        value={tags}
-        onChangeText={setTags}
-      />
-      <Button
-        testID="compose-post"
-        size="lg"
-        block
-        loading={sending}
-        // The server wants more than a title: text, pictures, a stamp or a poll.
-        disabled={!ready}
-        onPress={() => void post()}
-      >
-        {t("compose.post")}
-      </Button>
+      <form.AppField name="poll" validators={{ onChange: threadPollRule }}>
+        {(field) =>
+          poll && (
+            <ThreadPollEditor
+              poll={poll}
+              onChange={field.handleChange}
+              onRemove={() => field.handleChange(undefined)}
+              problem={<field.Errors namespace={NS} />}
+            />
+          )
+        }
+      </form.AppField>
+      <form.AppField name="tags" validators={{ onChange: threadTagsRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="compose-tags"
+            label={t("compose.tags")}
+            hint={t("compose.tagsHint")}
+            autoCapitalize="none"
+          />
+        )}
+      </form.AppField>
+      <form.AppForm>
+        <form.SubmitButton
+          testID="compose-post"
+          size="lg"
+          block
+          // The server wants more than a title: text, pictures, a stamp or a poll.
+          disabled={!(written || photos.photos.length > 0) || photos.busy || Boolean(photos.failed)}
+        >
+          {t("compose.post")}
+        </form.SubmitButton>
+      </form.AppForm>
       <StampPicker
         visible={pickingStamp}
         onPick={(picked) => {
-          setStamp(picked);
+          form.setFieldValue("stamp", picked);
           setPickingStamp(false);
         }}
         onClose={() => setPickingStamp(false)}

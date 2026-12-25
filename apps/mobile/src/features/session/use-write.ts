@@ -16,7 +16,7 @@ export interface WriteOptions<Asked, Answer> {
   done(answer: Exclude<Answer, undefined>, asked: Asked): void;
   /** A tap while one is on its way does nothing: for what must not happen twice. */
   once?: boolean;
-  /** What a refusal does; a toast unless given (one is drawn under an open sheet). */
+  /** What a refusal of `write` does; a toast unless given. */
   failed?(error: unknown, asked: Asked): void;
   /** The answer is not kept once the screen has let go of it. */
   forget?: boolean;
@@ -30,7 +30,7 @@ export interface WriteOptions<Asked, Answer> {
 export function useWrite<Asked, Answer>({
   scope,
   namespace,
-  send,
+  send: request,
   done,
   once = false,
   failed = (error) => {
@@ -42,25 +42,32 @@ export function useWrite<Asked, Answer>({
   const sending = useRef(false);
   // One question at a time: two taps before its sheet is up would ask, and then send, twice.
   const asking = useRef(false);
-  const { mutate, isPending, variables, error, reset } = useMutation({
+  const { mutateAsync, isPending, variables, error, reset } = useMutation({
     scope: { id: scope },
     gcTime: forget ? 0 : undefined,
-    mutationFn: (asked: Asked) => asAccount((account) => send(account, asked)),
+    mutationFn: (asked: Asked) => asAccount((account) => request(account, asked)),
     onSuccess: (answer, asked) => {
       if (answer !== undefined) done(answer as Exclude<Answer, undefined>, asked);
     },
-    onError: (refused, asked) => failed(refused, asked),
     onSettled: () => {
       sending.current = false;
     },
   });
+  const send = (asked: Asked) => {
+    sending.current = true;
+    return mutateAsync(asked);
+  };
   const write = (asked: Asked) => {
     if (once && sending.current) return;
-    sending.current = true;
-    mutate(asked);
+    send(asked).catch((refused: unknown) => failed(refused, asked));
   };
   return {
     write,
+    /**
+     * The same write for a form, which sends one at a time by itself and says a refusal at its
+     * fields: rejects with the refusal.
+     */
+    send,
     /** Writes once the person said yes, as the account that was asked: nothing once it has left. */
     ask: (question: Omit<ConfirmOptions, "onConfirm" | "onCancel">, asked: Asked) => {
       if (asking.current || (once && sending.current)) return;
