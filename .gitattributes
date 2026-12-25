@@ -1,2 +1,3 @@
-# sqlx checksums a migration's bytes: a checkout must not rewrite its line endings.
-backend/migrations/*.sql text eol=lf
+# Every checkout has the bytes of the repository, on Windows too: Git there writes CRLF by default, and what reads
+# a file by its lines or hashes it (proto/VERSION, a migration's checksum in sqlx) must find the same everywhere.
+* -text
