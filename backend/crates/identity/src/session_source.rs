@@ -152,6 +152,22 @@ mod tests {
         }
     }
 
+    /// The files of the modules `file` declares for tests only (`#[cfg(test)] mod name;`).
+    fn test_modules(file: &Path) -> Vec<PathBuf> {
+        let text = std::fs::read_to_string(file).unwrap();
+        let lines: Vec<&str> = text.lines().map(str::trim).collect();
+        let folder = match file.file_stem().and_then(|stem| stem.to_str()) {
+            Some("main" | "lib" | "mod") => file.parent().unwrap().to_owned(),
+            _ => file.with_extension(""),
+        };
+        lines
+            .windows(2)
+            .filter(|pair| pair[0] == "#[cfg(test)]")
+            .filter_map(|pair| pair[1].rsplit_once("mod ")?.1.strip_suffix(';'))
+            .flat_map(|name| [folder.join(name).with_extension("rs"), folder.join(name)])
+            .collect()
+    }
+
     fn begins_a_function(line: &str) -> bool {
         let line = line.trim_start();
         !line.starts_with("//") && line.split('(').next().is_some_and(|head| head.split(' ').any(|word| word == "fn"))
@@ -222,6 +238,8 @@ mod tests {
                 sources(&domain.join("src"), &mut files);
             }
         }
+        let for_tests: Vec<PathBuf> = files.iter().flat_map(|file| test_modules(file)).collect();
+        files.retain(|file| !for_tests.iter().any(|module| file.starts_with(module)));
         let (mut changes, mut silent) = (0, Vec::new());
         for file in files {
             let text = std::fs::read_to_string(&file).unwrap();

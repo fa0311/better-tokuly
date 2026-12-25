@@ -35,7 +35,7 @@ In this order; every step can be repeated. Xcode is not needed. Google Chrome, w
 installed as an app.
 
 ```sh
-brew install node rustup sccache flock coreutils buf gh rsync ffmpeg-full
+brew install node rustup sccache flock coreutils buf gh rsync ffmpeg-full python
 # In ~/.zshrc, after everything else that changes PATH:
 #   export PATH=$HOME/tokuly-dev/npm/bin:$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/opt/ffmpeg-full/bin:/opt/homebrew/bin:$PATH
 #   ulimit -n 65536
@@ -79,6 +79,8 @@ and without it a map is empty and pictures are missing. `dev.sh stop` stops the 
 - **bash** is version 3.2 (`/bin/bash`). A script for both systems does without `declare -A`, `mapfile`, `${x,,}` and
   `exec {fd}>`, guards an empty array under `set -u` (`${a[@]+"${a[@]}"}`), and uses no option only GNU's or only
   BSD's tools have.
+- **Python**: macOS's own `python3` (3.9) is too old for `tools/ci/domain-boundaries.py`, which reads TOML with the
+  standard library (3.11). Homebrew's comes first with the `PATH` above.
 - **Rust builds** go through `rustc-gate` as on Linux: big compilations wait for memory, and all agents share one
   cache. Free memory is the free pages and the file cache of `vm_stat`; while macOS reports normal memory pressure
   an ordinary compilation does not wait. The gate needs Homebrew's `flock` on `PATH`.

@@ -43,7 +43,16 @@ const textOf = (field: HTMLElement) =>
     : (field.textContent ?? "");
 
 export function pageHeld(): boolean {
-  if (holders.size > 0 || attentionHeld()) return true;
+  return holders.size > 0 || personBusy();
+}
+
+/**
+ * Whether the person is in the middle of something: there is text in a field, or something is open
+ * over the page. What would come up by itself waits (a badge's card, `features/quest`); an upload or
+ * a call that goes on beside them does not hold it back.
+ */
+export function personBusy(): boolean {
+  if (attentionHeld()) return true;
   for (const field of typedIn) if (field.isConnected && textOf(field).trim() !== "") return true;
   return false;
 }
