@@ -37,6 +37,8 @@ export const followKeys = {
   requests: ["social", "follow", "requests"] as const,
   requestList: (direction: social.FollowRequestDirection) =>
     ["social", "follow", "requests", direction] as const,
+  /** Those of accounts on other servers to the viewer (infinite). */
+  remoteRequests: ["social", "follow", "requests", "remote"] as const,
   incomingCount: ["social", "follow", "requests", "incoming-count"] as const,
   settings: ["social", "follow", "settings"] as const,
   // Not under `all`: following someone from the list keeps them in it (as フォロー中).

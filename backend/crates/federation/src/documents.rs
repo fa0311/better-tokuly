@@ -191,6 +191,8 @@ pub struct LocalActor {
     pub bot: bool,
     pub avatar_url: Option<String>,
     pub public_key_pem: String,
+    /// It approves its followers: a `Follow` may wait for its owner.
+    pub locked: bool,
     /// Suspended here: its actor says so, and shows nothing but its handle.
     pub suspended: bool,
     /// Where its owner moved to (`movedTo`).
@@ -264,7 +266,7 @@ pub fn actor(urls: &Urls, account: &LocalActor, face: Option<&Face>) -> Value {
         "followers": urls.followers(actor),
         "following": urls.following(actor),
         "endpoints": { "sharedInbox": urls.shared_inbox() },
-        "manuallyApprovesFollowers": false,
+        "manuallyApprovesFollowers": account.locked,
         // Not in other servers' directories and searches: following is by address.
         "discoverable": false,
         "indexable": false,
@@ -804,12 +806,16 @@ mod tests {
             bot: false,
             avatar_url: Some("https://cdn.example/a.webp".into()),
             public_key_pem: String::new(),
+            locked: false,
             suspended: false,
             moved: None,
             also_known_as: Vec::new(),
         };
         let bare = actor(&urls, &account, None);
         assert_eq!((&bare["summary"], bare.get("image"), bare.get("published")), (&json!(""), None, None));
+        assert_eq!(bare["manuallyApprovesFollowers"], false);
+        let locked = actor(&urls, &LocalActor { locked: true, ..account.clone() }, None);
+        assert_eq!(locked["manuallyApprovesFollowers"], true);
         let face = Face {
             bio: "写真<3\nhttps://y.example".into(),
             header_url: Some("https://cdn.example/h.webp".into()),

@@ -27,6 +27,7 @@ use tokuly_core::{
 use tokuly_identity::Identity;
 use tokuly_proto::social::{SocialEvent, social_event::Event as Push};
 
+pub mod admission;
 pub mod audience;
 mod best_friends;
 mod blocks;

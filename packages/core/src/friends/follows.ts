@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { create, type identity, social } from "@tokuly/api";
+import { federationKeys } from "../federation";
 import { profileKeys } from "../profile/keys";
 import { followKeys } from "./keys";
 
@@ -30,11 +31,16 @@ export function summaryFromProfile(profile: identity.Profile): social.FollowSumm
   });
 }
 
-/** After a follow, an unfollow or an answer: every count and list re-reads, profiles too. */
+/**
+ * After a follow, an unfollow or an answer: every count and list re-reads, profiles too, and the
+ * followers on other servers.
+ */
 export function refreshFollows(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: followKeys.all }),
     queryClient.invalidateQueries({ queryKey: profileKeys.profiles }),
+    queryClient.invalidateQueries({ queryKey: federationKeys.followers }),
+    queryClient.invalidateQueries({ queryKey: federationKeys.settings }),
   ]);
 }
 

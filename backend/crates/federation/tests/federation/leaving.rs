@@ -655,3 +655,58 @@ async fn a_new_account_here_is_shown_under_the_handle_it_has_now() {
     assert_eq!(settings["movedTo"]["handle"], renamed);
     assert_eq!(settings["movedTo"]["address"], format!("@{renamed}@localhost:8080"));
 }
+
+/// A locked account that moved is not asked any more, and nobody who asked before is let in, by its owner or an unlock.
+#[tokio::test]
+async fn a_locked_account_that_moved_takes_no_requests_from_elsewhere() {
+    let ctx = start().await;
+    let (there, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    ctx.follows("UpdateFollowSettings", &yui, json!({ "settings": { "locked": true } })).await.unwrap();
+    let actor = ctx.actor_url(&yui).await;
+    let ask = async |name: &str| ctx.send(there.signed(name, "/ap/inbox", &there.follow(name, &actor))).await;
+    let waiting = async || {
+        let list = ctx.rpc("ListRemoteFollowRequests", Some(&yui), json!({})).await.unwrap();
+        list["requests"].as_array().cloned().unwrap_or_default()
+    };
+    ask("alice").await;
+    let request = waiting().await.remove(0);
+    new.alias("yui", &actor);
+    ctx.moves(&yui, &new.actor("yui")).await.unwrap();
+    ctx.deliver_all(&yui).await;
+
+    ask("carol").await;
+    assert_eq!((waiting().await.len(), ctx.deliver_all(&yui).await), (1, vec!["reject".to_owned()]));
+    let answer = |approve: bool| json!({ "requestId": request["id"], "approve": approve });
+    let approved = ctx.rpc("RespondRemoteFollowRequest", Some(&yui), answer(true)).await;
+    assert_eq!(approved.unwrap_err(), "ACCOUNT_MOVED");
+    ctx.follows("UpdateFollowSettings", &yui, json!({ "settings": { "locked": false } })).await.unwrap();
+    ctx.fed.approve_waiting(yui.id).await.unwrap();
+    assert_eq!((waiting().await.len(), ctx.follower_count(&yui).await), (1, 0));
+    ctx.rpc("RespondRemoteFollowRequest", Some(&yui), answer(false)).await.unwrap();
+    assert_eq!((waiting().await.len(), ctx.deliver_all(&yui).await), (0, vec!["reject".to_owned()]));
+}
+
+/// An account elsewhere moves to a locked one here: its followers, here and on other servers, ask.
+#[tokio::test]
+async fn followers_who_go_along_to_a_locked_account_ask_it() {
+    let ctx = start().await;
+    let (old, third) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    let ren = ctx.federating("ren").await;
+    ctx.follows("UpdateFollowSettings", &yui, json!({ "settings": { "locked": true } })).await.unwrap();
+    ctx.follow_accepted(&ren, &old, "bob").await;
+    let new = ctx.actor_url(&yui).await;
+    old.succeed("bob", "movedTo", &new);
+    let address = format!("@bob@{}", old.host());
+    ctx.rpc("AddAccountAlias", Some(&yui), json!({ "account": address })).await.unwrap();
+    tell(&ctx, &old, "bob").await;
+    for _ in 0..2 {
+        ctx.fed.follow_move(&old.actor("bob"), &new).await.unwrap();
+    }
+    assert!(ctx.has_requested(&ren, &yui).await && !ctx.is_following(&ren, &yui).await);
+    // The server of a follower elsewhere sends a Follow for them.
+    ctx.send(third.signed("carol", "/ap/inbox", &third.follow("carol", &new))).await;
+    let list = ctx.rpc("ListRemoteFollowRequests", Some(&yui), json!({})).await.unwrap();
+    assert_eq!((list["total"].as_i64(), ctx.follower_count(&yui).await), (Some(1), 0));
+}

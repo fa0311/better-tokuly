@@ -604,6 +604,7 @@ impl Federation {
             "DELETE FROM federation_remote_actors a WHERE a.fetched_at < now() - interval '7 days'
              AND a.suspended_at IS NULL
              AND NOT EXISTS (SELECT 1 FROM federation_followers f WHERE f.actor_uri = a.uri)
+             AND NOT EXISTS (SELECT 1 FROM federation_follow_requests r WHERE r.actor_uri = a.uri)
              AND NOT EXISTS (SELECT 1 FROM federation_following f WHERE f.actor_uri = a.uri)
              AND NOT EXISTS (SELECT 1 FROM federation_interactions x WHERE x.actor_uri = a.uri)
              AND NOT EXISTS (SELECT 1 FROM federation_note_mentions m WHERE m.actor_uri = a.uri)

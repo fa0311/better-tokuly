@@ -224,6 +224,7 @@ impl Federation {
                 let mut tx = self.core.db.begin().await?;
                 self.block_in(&mut tx, user_id, &actor.uri).await?;
                 tx.commit().await?;
+                tokuly_social::admission::elsewhere_changed(&self.core, user_id).await;
                 Ok(())
             }
             Successor::Here(actor) => self.people().block(user_id, actor.id).await,

@@ -1,8 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { create, social } from "@tokuly/api";
-import { FOLLOW_PUSHES, followKeys, refreshFollows } from "@tokuly/core/friends";
+import {
+  FOLLOW_PUSHES,
+  followKeys,
+  followRequestCount,
+  refreshFollows,
+} from "@tokuly/core/friends";
 import { orHeld } from "@tokuly/core/query";
 import { useEffect } from "react";
+import { federationClient } from "#/features/federation/data";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
 import { useGuest } from "#/stores/session";
@@ -69,16 +75,8 @@ export function useFollowPushes(): void {
   );
 }
 
-/** Follow requests waiting for the viewer's answer (one cheap read, kept current by realtime). */
+/** Follow requests waiting for the viewer's answer, here and elsewhere (kept current by realtime). */
 export function useFollowRequestCount(): number {
   useFollowPushes();
-  const count = useQuery({
-    queryKey: followKeys.incomingCount,
-    queryFn: () =>
-      followClient().listFollowRequests({
-        direction: social.FollowRequestDirection.INCOMING,
-        page: { limit: 1 },
-      }),
-  });
-  return count.data?.incomingCount ?? 0;
+  return useQuery(followRequestCount(followClient, federationClient)).data ?? 0;
 }

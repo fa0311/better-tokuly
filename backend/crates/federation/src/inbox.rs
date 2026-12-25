@@ -12,9 +12,10 @@
 //!
 //! Understood:
 //!
-//! - `Follow` of an account that federates (accepted at once, unless that
-//!   account blocked the follower or has as many followers as allowed: then
-//!   rejected), and `Undo` of it;
+//! - `Follow` of an account that federates (accepted, or kept for the owner of
+//!   a locked account to answer, as [`tokuly_social::admission`] says; rejected
+//!   when that account blocked the follower or has as many followers as
+//!   allowed), and `Undo` of it;
 //! - `Accept` and `Reject` of a Follow sent from here (`following`);
 //! - `Create` and `Update` of a public post (a `Note` or a poll) by the
 //!   signer itself, taken only while someone here has an accepted follow of
@@ -35,13 +36,16 @@ use std::time::Duration;
 use axum::http::{HeaderMap, Method, StatusCode};
 use serde_json::Value;
 use tokuly_core::prelude::*;
+use tokuly_social::admission::{self, Outcome};
 
 use crate::{
     Federation, RemoteEmoji, RemoteImage, RemoteMedia, RemoteMediaKind, RemotePost,
     accounts::follow_counts,
     as2::{self, id_of, ids_of, is_public, time_of},
     delivery::{self, Outgoing},
-    documents, html,
+    documents,
+    follow_requests::{end, hold_followers},
+    html,
     instances::Policy,
     interactions::{Incoming, Kind, MAX_MENTIONS, MENTIONS_READ, Quoted},
     remote::{self, FetchError, RemoteActor, authority},
@@ -633,36 +637,57 @@ impl Federation {
                 Err(_) => true,
             };
         // A limited server's accounts follow nobody new here.
-        let limited = self.policy_of(&signer.host).await?.refuses_follows();
-        // Someone elsewhere is a stranger here: they follow when everyone may.
-        let open = tokuly_identity::settings::privacy_of(&self.core, user_id).await?.follows_from
-            == tokuly_proto::identity::Audience::AUDIENCE_EVERYONE;
+        let policy = self.policy_of(&signer.host).await?;
+        // What becomes of the follow is the same question as for one of this server.
+        let admitted = admission::admit_from_elsewhere(&self.core, user_id).await?;
         let mut tx = self.core.db.begin().await?;
         // Follows of one account are counted and stored one at a time.
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('federation-followers:' || $1::text, 0))")
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
+        hold_followers(&mut tx, user_id).await?;
         // Blocked either way: no follow.
-        let blocked: bool = sqlx::query_scalar(
+        let (blocked, already, waiting): (bool, bool, i64) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM federation_blocked_actors WHERE user_id = $1 AND actor_uri = $2)
-                 OR EXISTS (SELECT 1 FROM federation_blocked_by WHERE user_id = $1 AND actor_uri = $2)",
+                 OR EXISTS (SELECT 1 FROM federation_blocked_by WHERE user_id = $1 AND actor_uri = $2),
+                    EXISTS (SELECT 1 FROM federation_followers WHERE user_id = $1 AND actor_uri = $2),
+                    (SELECT count(*) FROM federation_follow_requests WHERE user_id = $1 AND actor_uri <> $2)",
         )
         .bind(user_id)
         .bind(&signer.uri)
         .fetch_one(&mut *tx)
         .await?;
-        let followers = follow_counts(&mut *tx, user_id).await?.followers;
-        let already: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM federation_followers WHERE user_id = $1 AND actor_uri = $2)",
-        )
-        .bind(user_id)
-        .bind(&signer.uri)
-        .fetch_one(&mut *tx)
-        .await?;
-        // Nobody newly follows an account here that moved (FEP-7628).
-        let open = open && account.moved.is_none();
-        let accepted = !blocked && !limited && !moved && (already || (open && followers < self.cfg.max_followers));
+        // Nobody newly follows an account here that moved (FEP-7628), or asks to.
+        // Who waits counts too, so that approving one can never go over.
+        let full = follow_counts(&mut *tx, user_id).await?.followers + waiting >= self.cfg.max_followers;
+        let outcome = if blocked || policy.refuses_follows() || moved {
+            None
+        } else if already {
+            Some(Outcome::Follows)
+        } else {
+            match admitted.filter(|_| !full && account.moved.is_none()) {
+                Some(admitted) => Some(admitted.settle(&mut tx).await?),
+                None => None,
+            }
+        };
+        let outcome = match outcome {
+            // Its server hears nothing until the owner answers: that is a request there too.
+            Some(Outcome::Asks)
+                if self.ask_owner(&mut tx, user_id, signer, follow_id, policy.reaches_followers_only()).await? =>
+            {
+                tx.commit().await?;
+                admission::elsewhere_changed(&self.core, user_id).await;
+                return Ok((StatusCode::ACCEPTED, "asked"));
+            }
+            Some(Outcome::Asks) => None,
+            outcome => outcome,
+        };
+        // A request from before is answered with this follow.
+        let asked = sqlx::query("DELETE FROM federation_follow_requests WHERE user_id = $1 AND actor_uri = $2")
+            .bind(user_id)
+            .bind(&signer.uri)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            > 0;
+        let accepted = outcome.is_some();
         if accepted {
             sqlx::query(
                 "INSERT INTO federation_followers (user_id, actor_uri, follow_id) VALUES ($1, $2, $3)
@@ -675,11 +700,7 @@ impl Federation {
             .await?;
         } else if moved {
             // Its server is told that it does not follow: nor does it here.
-            sqlx::query("DELETE FROM federation_followers WHERE user_id = $1 AND actor_uri = $2")
-                .bind(user_id)
-                .bind(&signer.uri)
-                .execute(&mut *tx)
-                .await?;
+            end(&mut tx, user_id, &signer.uri, None).await?;
         }
         let kind = if accepted { "Accept" } else { "Reject" };
         let answer = documents::answer(&self.urls, kind, actor_id, follow_id, &signer.uri, new_id());
@@ -690,44 +711,54 @@ impl Federation {
         )
         .await?;
         tx.commit().await?;
+        if asked {
+            admission::elsewhere_changed(&self.core, user_id).await;
+        }
         Ok((StatusCode::ACCEPTED, if accepted { "accepted" } else { "rejected" }))
     }
 
+    /// `Undo` of a `Follow`, one that stands or one that still waits.
     async fn unfollowed(&self, signer: &RemoteActor, activity: &Value) -> AppResult<Answer> {
         let object = &activity["object"];
-        let done = match object.as_str() {
-            // Only the Follow's ID: it must be one this actor sent.
+        // Only the Follow's ID: it must be one this actor sent.
+        let follow_id = object.as_str();
+        let user_id: Option<Uuid> = match follow_id {
             Some(follow_id) => {
-                sqlx::query("DELETE FROM federation_followers WHERE actor_uri = $1 AND follow_id = $2")
-                    .bind(&signer.uri)
-                    .bind(follow_id)
-                    .execute(&self.core.db)
-                    .await?
+                sqlx::query_scalar(
+                    "SELECT user_id FROM federation_followers WHERE actor_uri = $1 AND follow_id = $2
+                     UNION ALL SELECT user_id FROM federation_follow_requests WHERE actor_uri = $1 AND follow_id = $2
+                     LIMIT 1",
+                )
+                .bind(&signer.uri)
+                .bind(follow_id)
+                .fetch_optional(&self.core.db)
+                .await?
             }
             None => {
                 if object["actor"].as_str().is_some_and(|actor| actor != signer.uri) {
                     return Ok((StatusCode::BAD_REQUEST, "someone else's follow"));
                 }
-                let actor_id = id_of(&object["object"]).and_then(|target| self.urls.actor_id(target));
-                let Some(user_id) = (match actor_id {
+                match id_of(&object["object"]).and_then(|target| self.urls.actor_id(target)) {
                     Some(actor_id) => self.account_of_actor(actor_id).await?,
                     None => None,
-                }) else {
-                    return Ok((StatusCode::ACCEPTED, "ignored"));
-                };
-                sqlx::query("DELETE FROM federation_followers WHERE user_id = $1 AND actor_uri = $2")
-                    .bind(user_id)
-                    .bind(&signer.uri)
-                    .execute(&self.core.db)
-                    .await?
+                }
             }
         };
-        Ok((StatusCode::ACCEPTED, if done.rows_affected() > 0 { "unfollowed" } else { "ignored" }))
+        let Some(user_id) = user_id else { return Ok((StatusCode::ACCEPTED, "ignored")) };
+        let mut tx = self.core.db.begin().await?;
+        hold_followers(&mut tx, user_id).await?;
+        let ended = end(&mut tx, user_id, &signer.uri, follow_id).await?;
+        tx.commit().await?;
+        if ended.as_ref().is_some_and(|ended| ended.asked) {
+            admission::elsewhere_changed(&self.core, user_id).await;
+        }
+        Ok((StatusCode::ACCEPTED, if ended.is_some() { "unfollowed" } else { "ignored" }))
     }
 
     /// Removes a follower (`block`: for good) and tells their server.
     pub(crate) async fn remove_follower(&self, user_id: Uuid, follower_id: Uuid, block: bool) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
+        hold_followers(&mut tx, user_id).await?;
         let actor_id: Option<Uuid> = sqlx::query_scalar("SELECT actor_id FROM federation_accounts WHERE user_id = $1")
             .bind(user_id)
             .fetch_optional(&mut *tx)

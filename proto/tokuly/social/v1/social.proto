@@ -1281,6 +1281,10 @@ message SocialEvent {
     // unlocked their account (several in a row for many requests): read the
     // followers and the waiting requests again.
     int32 follow_requests_approved_count = 16;
+    // Accounts on other servers asked to follow the recipient, took that
+    // back, or were answered: read ListRemoteFollowRequests of the federation
+    // service, and the followers there, again. Always true.
+    bool remote_follow_requests_changed = 17;
   }
 }
 

@@ -72,6 +72,8 @@ export default {
     cancel: "Cancel",
     known: "Followed by {{count}} people you follow",
     silent: "Deleting a request doesn't tell them",
+    elsewhere: "From other servers",
+    told: "Deleting a request from another server tells that server",
     approved: "Approved!",
     declined: "Deleted",
   },
@@ -99,7 +101,7 @@ export default {
     requestsRow: "See follow requests",
     unlockTitle: "Make your account public?",
     unlockBody:
-      "The {{count}} waiting requests will be approved one after another! Requests you deleted are quietly dropped.",
+      "The {{count}} waiting requests will be approved one after another! Requests you deleted stay gone.",
     unlockConfirm: "Make public",
     lockedToast: "Your account is private now 🔒",
     unlockedToast: "Your account is public now!",
@@ -119,5 +121,7 @@ export default {
   },
   errors: {
     MISSING_TARGET: "Choose someone to follow",
+    // Only an approval meets it here.
+    REMOTE_SERVER_LIMITED: "Follows from this server can't be approved right now",
   },
 } as const;

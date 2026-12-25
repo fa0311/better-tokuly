@@ -1,5 +1,4 @@
-//! What this domain needs from the social domain, which it does not depend on (the server bridges it,
-//! `crates/server/src/bridges.rs`): who here follows or blocked an account here, and changing that as if the
+//! What this domain has the running social domain do (the server bridges it, `crates/server/src/bridges.rs`): who here follows or blocked an account here, and changing that as if the
 //! people had done it themselves, for an account that moved ([`crate::leaving`], [`crate::moving`]).
 use async_trait::async_trait;
 use tokuly_core::prelude::*;

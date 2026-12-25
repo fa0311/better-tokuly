@@ -10,8 +10,9 @@ syntax = "proto3";
 //   notes that everyone may see (public, and the account not locked) leave
 //   the server; friends', followers' and private notes, stories, chat,
 //   location and everything else never do (docs/domains/federation-security.md).
-// - People on other servers can follow it (accepted automatically). They
-//   are listed here and can be removed or blocked.
+// - People on other servers can follow it, by the same rules as people here
+//   (FollowSettings.locked of the social service: a locked account is asked
+//   first). They are listed here and can be removed or blocked.
 // - It can follow accounts on other servers, found by their address; their
 //   public posts then arrive in its following timeline (NoteService), marked as
 //   remote and read-only.
@@ -52,6 +53,17 @@ service FederationService {
   // cannot follow again.
   // Errors: FOLLOWER_NOT_FOUND, RATE_LIMITED.
   rpc RemoveRemoteFollower(RemoveRemoteFollowerRequest) returns (RemoveRemoteFollowerResponse);
+  // The accounts on other servers that wait for the caller, whose account is
+  // locked, to let them follow, newest first. Those of this server are
+  // FollowService.ListFollowRequests of the social service.
+  rpc ListRemoteFollowRequests(ListRemoteFollowRequestsRequest) returns (ListRemoteFollowRequestsResponse);
+  // Lets one of them follow, or declines. Its server is told either way; an
+  // account that was declined may ask again.
+  // Errors: REQUEST_NOT_FOUND (answered already, or taken back),
+  // REMOTE_SERVER_LIMITED (approving while staff limit its server),
+  // ACCOUNT_MOVED (approving once the caller's account moved),
+  // RATE_LIMITED.
+  rpc RespondRemoteFollowRequest(RespondRemoteFollowRequestRequest) returns (RespondRemoteFollowRequestResponse);
 
   // Finds an account on another server by its address (`@name@host`, the
   // first `@` optional) through WebFinger, or by its actor URL, and says
@@ -243,6 +255,32 @@ message RemoveRemoteFollowerRequest {
 }
 
 message RemoveRemoteFollowerResponse {}
+
+// An account on another server that asks to follow the caller.
+message RemoteFollowRequest {
+  string id = 1;
+  RemoteAccount account = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message ListRemoteFollowRequestsRequest {
+  tokuly.common.v1.PageRequest page = 1;
+}
+
+message ListRemoteFollowRequestsResponse {
+  repeated RemoteFollowRequest requests = 1;
+  tokuly.common.v1.PageInfo page = 2;
+  // How many wait in all.
+  int32 total = 3;
+}
+
+message RespondRemoteFollowRequestRequest {
+  string request_id = 1;
+  // Unset: declined.
+  bool approve = 2;
+}
+
+message RespondRemoteFollowRequestResponse {}
 
 // Where the caller stands with an account on another server.
 enum RemoteFollowState {

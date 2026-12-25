@@ -11,7 +11,7 @@
 //!
 //! # For other domains
 //!
-//! Nothing calls in. The notes it publishes come through [`PublicNotes`],
+//! Nothing calls in. It asks the social domain what becomes of a follow (`tokuly_social::admission`). The notes it publishes come through [`PublicNotes`],
 //! and the posts of accounts elsewhere that people here follow go out
 //! through [`RemoteTimeline`]; the server bridges both to the notes domain.
 //! It follows the `notes.note.*` events and `identity.user.deleted`.
@@ -31,6 +31,7 @@
 //! | `accounts` | who federates, their keys, the settings, turning it on and off |
 //! | [`remote`] | other servers: fetching their documents through the egress guard, their actors |
 //! | `inbox` | activities other servers post: follows, posts, blocks, deletions |
+//! | `follow_requests` | accounts elsewhere that ask to follow a locked account; how follows of accounts here end |
 //! | `following` | following accounts on other servers: lookup, Follow, Undo, blocks |
 //! | `moving` | an account elsewhere that moved: who follows or blocked it here goes along |
 //! | `leaving` | an account here that moves: the checks, the `Move`, its followers here |
@@ -61,6 +62,7 @@ pub mod config;
 pub mod delivery;
 pub mod documents;
 pub mod events;
+mod follow_requests;
 mod following;
 pub mod html;
 mod http;

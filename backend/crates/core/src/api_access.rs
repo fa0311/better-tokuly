@@ -576,6 +576,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("RotateFederationKey", Session, SignedIn),
         ("ListRemoteFollowers", Read, SignedIn),
         ("RemoveRemoteFollower", Write, SignedIn),
+        ("ListRemoteFollowRequests", Read, SignedIn),
+        ("RespondRemoteFollowRequest", Write, SignedIn),
         // Following elsewhere is as following here: an application may do it.
         ("LookUpRemoteAccount", Read, SignedIn),
         ("FollowRemoteAccount", Write, SignedIn),

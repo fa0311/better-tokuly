@@ -14,14 +14,17 @@ jest.mock("#/features/session/account", () => ({
   isActive: () => true,
 }));
 
-async function open(pendingRequestCount: number, update: jest.Mock) {
+/** `here` people and `elsewhere` accounts of other servers wait. */
+async function open(here: number, elsewhere: number, update: jest.Mock) {
   let locked = true;
   jest.mocked(api).mockReturnValue({
     service: () => ({
       getFollowSettings: async () => ({
         settings: { locked },
-        pendingRequestCount: locked ? pendingRequestCount : 0,
+        pendingRequestCount: locked ? here : 0,
       }),
+      listFollowRequests: async () => ({ requests: [], incomingCount: locked ? here : 0 }),
+      listRemoteFollowRequests: async () => ({ requests: [], total: locked ? elsewhere : 0 }),
       updateFollowSettings: async (request: { settings: { locked: boolean } }) => {
         const answer = await update(request);
         locked = request.settings.locked;
@@ -41,15 +44,18 @@ async function open(pendingRequestCount: number, update: jest.Mock) {
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
-  return screen.findByTestId("follow-settings-lock");
+  const lock = await screen.findByTestId("follow-settings-lock");
+  await waitFor(() => expect(lock).toBeEnabled());
+  return lock;
 }
 
 describe("the 鍵アカウント switch", () => {
   it("asks before letting in everyone who waits", async () => {
     const update = jest.fn(async () => ({}));
-    const lock = await open(2, update);
+    const lock = await open(2, 3, update);
     await fireEvent(lock, "valueChange", false);
     expect(update).not.toHaveBeenCalled();
+    expect(await screen.findByText(/待っている5件のリクエスト/)).toBeOnTheScreen();
     await fireEvent.press(await screen.findByTestId("confirm-ok"));
     await waitFor(() => expect(update).toHaveBeenCalledWith({ settings: { locked: false } }));
     await waitFor(() =>
@@ -62,7 +68,7 @@ describe("the 鍵アカウント switch", () => {
     const update = jest.fn(async () => {
       throw new Error("offline");
     });
-    const lock = await open(0, update);
+    const lock = await open(0, 0, update);
     await fireEvent(lock, "valueChange", false);
     await waitFor(() => expect(said).toHaveBeenCalled());
     expect(screen.getByTestId("follow-settings-lock")).toHaveProp("value", true);

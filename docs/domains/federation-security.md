@@ -55,6 +55,8 @@ keep other servers from using this one. Behaviour, events and endpoints are in
 - How many followers it has elsewhere and how many accounts it follows there
   (counts, never the lists).
 - Its Follow and Undo of an account elsewhere, to that account's server only.
+- Whether it approves its followers (`manuallyApprovesFollowers`), and its answer to who asks to follow it, to that
+  account's server only.
 
 **What never leaves it**: friends', followers', close friends', circle, direct
 and private notes; stories, chat, location, moments, the プロフ帳 but for its
@@ -298,8 +300,8 @@ Values are settings or constants in the crate; the rules:
   any 4xx but 408 and 429 ends them. A withdrawn note's text leaves the delivery
   log at once (its unsent deliveries are cancelled); the log keeps a week.
 
-Understood from other servers: `Follow` (accepted at once, but not from a limited
-server) and its `Undo`; `Accept` and `Reject` of a follow sent from here;
+Understood from other servers: `Follow` (accepted at once, or once the owner of a
+locked account approves; not from a limited server) and its `Undo`; `Accept` and `Reject` of a follow sent from here;
 `Create`, `Update` and `Delete` of posts, replies and mentions; `Like` and
 `Announce` of our notes and their `Undo`; `Block` and its `Undo`; `Update`,
 `Move` and `Delete` of the actor itself. Everything else is acknowledged and ignored.

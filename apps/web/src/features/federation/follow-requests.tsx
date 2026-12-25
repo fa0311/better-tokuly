@@ -1,0 +1,89 @@
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { federation } from "@tokuly/api";
+import { dropFollowRequest, federationQueries } from "@tokuly/core/federation";
+import { followKeys, refreshFollows } from "@tokuly/core/friends";
+import { Check } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "#/components/ui/button";
+import { LoadMore } from "#/components/ui/load-more";
+import { requestAnswered } from "#/lib/announced";
+import { errorMessage } from "#/lib/errors";
+import { useTranslation } from "#/lib/use-translation";
+import { federationClient } from "./data";
+import { RemoteInitial, RemoteRow } from "./remote-account";
+
+/** Accounts on other servers that ask to follow the viewer's locked account. */
+export const useRemoteFollowRequests = () =>
+  useInfiniteQuery(federationQueries.followRequests(federationClient));
+
+/** Their rows, to approve or decline; nothing when nobody there asks. */
+export function RemoteFollowRequests({
+  query,
+}: {
+  query: ReturnType<typeof useRemoteFollowRequests>;
+}) {
+  const { t } = useTranslation("follows");
+  const queryClient = useQueryClient();
+  const respond = useMutation({
+    mutationFn: ({
+      request,
+      approve,
+    }: {
+      request: federation.RemoteFollowRequest;
+      approve: boolean;
+    }) => federationClient().respondRemoteFollowRequest({ requestId: request.id, approve }),
+    onSuccess: (_, { request, approve }) => {
+      requestAnswered("follow", request.account?.id);
+      queryClient.setQueryData(
+        followKeys.remoteRequests,
+        (data: Parameters<typeof dropFollowRequest>[0]) => dropFollowRequest(data, request.id),
+      );
+      toast.success(approve ? t("requests.approved") : t("requests.declined"));
+    },
+    onError: (error) => toast.error(errorMessage(error, { namespace: "follows" })),
+    // One that is gone by now leaves the list too.
+    onSettled: () => refreshFollows(queryClient),
+  });
+  const rows = query.data?.pages.flatMap((page) => page.requests) ?? [];
+  if (!rows.length) return null;
+  return (
+    <div data-testid="remote-follow-requests">
+      <h3 className="px-3 pt-3 pb-1 text-xs font-black text-ink-soft">{t("requests.elsewhere")}</h3>
+      {rows.map(
+        (request) =>
+          request.account && (
+            <div
+              key={request.id}
+              data-testid="remote-follow-request"
+              className="flex items-center gap-3 rounded-2xl px-3 py-2.5"
+            >
+              <RemoteInitial account={request.account} />
+              <RemoteRow account={request.account} suspended={false} bot={request.account.bot} link>
+                <span className="flex gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="lime"
+                    icon={<Check className="size-4" />}
+                    disabled={respond.isPending}
+                    onClick={() => respond.mutate({ request, approve: true })}
+                  >
+                    {t("requests.approve")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={respond.isPending}
+                    onClick={() => respond.mutate({ request, approve: false })}
+                  >
+                    {t("requests.decline")}
+                  </Button>
+                </span>
+              </RemoteRow>
+            </div>
+          ),
+      )}
+      <LoadMore query={query} />
+      <p className="px-3 pt-1 text-xs text-ink-faint">{t("requests.told")}</p>
+    </div>
+  );
+}

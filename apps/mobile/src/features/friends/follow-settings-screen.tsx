@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { social } from "@tokuly/api";
-import { followKeys, refreshFollows } from "@tokuly/core/friends";
+import { followKeys, followRequestCount, refreshFollows } from "@tokuly/core/friends";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { LoadFailed, Page, Row, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
+import { federationClient } from "#/features/federation/follow-requests";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { followClient } from "./data";
@@ -20,6 +21,7 @@ export function FollowSettingsScreen() {
     queryKey: followKeys.settings,
     queryFn: () => followClient().getFollowSettings({}),
   });
+  const waiting = useQuery(followRequestCount(followClient, federationClient));
   const [asking, setAsking] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -41,7 +43,7 @@ export function FollowSettingsScreen() {
     );
 
   const locked = settings.data.settings?.locked ?? false;
-  const pending = settings.data.pendingRequestCount;
+  const pending = waiting.data ?? settings.data.pendingRequestCount;
   // The switch follows the server's answer: who may read the account is never shown ahead of it.
   const update = async (lock: boolean) => {
     setSaving(true);
@@ -78,7 +80,8 @@ export function FollowSettingsScreen() {
           label={t("settings.lock")}
           hint={locked ? t("settings.lockOnHint") : t("settings.lockOffHint")}
           value={locked}
-          disabled={saving}
+          // How many an unlock lets in is asked about below: known first.
+          disabled={saving || waiting.isPending}
           // Opening the account lets everyone waiting in: that is asked first.
           onChange={(next) => (!next && pending > 0 ? setAsking(true) : void update(next))}
         />

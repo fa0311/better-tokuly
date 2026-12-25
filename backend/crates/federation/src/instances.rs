@@ -391,10 +391,7 @@ impl Federation {
         for (user_id, actor_uri) in &readers {
             self.timeline().remove_reader(tx, *user_id, Some(actor_uri)).await?;
         }
-        sqlx::query("DELETE FROM federation_followers WHERE actor_uri = ANY($1)")
-            .bind(&actors)
-            .execute(&mut *tx)
-            .await?;
+        crate::follow_requests::end_all_of(tx, &actors).await?;
         for actor_uri in &actors {
             self.timeline().forget_author(tx, actor_uri).await?;
         }
