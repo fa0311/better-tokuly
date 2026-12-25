@@ -10648,7 +10648,7 @@ dependencies = [
  "aws-lc-rs",
  "axum",
  "axum-core",
- "base64 0.22.1",
+ "base64 0.23.1",
  "bitflags 2.13.2",
  "block-buffer 0.12.2",
  "buffa-descriptor",

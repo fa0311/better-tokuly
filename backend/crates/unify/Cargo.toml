@@ -20,7 +20,7 @@ asn1-rs = { version = "0.7", features = ["datetime"] }
 aws-lc-rs = { version = "1", features = ["prebuilt-nasm"] }
 axum = { version = "0.8", features = ["http2", "macros", "ws"] }
 axum-core = { version = "0.5", default-features = false, features = ["tracing"] }
-base64 = { version = "0.22" }
+base64 = { version = "0.23" }
 bitflags = { version = "2", default-features = false, features = ["std"] }
 block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
 buffa-descriptor = { version = "0.9", features = ["json"] }
@@ -145,7 +145,7 @@ asn1-rs = { version = "0.7", features = ["datetime"] }
 aws-lc-rs = { version = "1", features = ["prebuilt-nasm"] }
 axum = { version = "0.8", features = ["http2", "macros", "ws"] }
 axum-core = { version = "0.5", default-features = false, features = ["tracing"] }
-base64 = { version = "0.22" }
+base64 = { version = "0.23" }
 bitflags = { version = "2", default-features = false, features = ["std"] }
 block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
 buffa-descriptor = { version = "0.9", features = ["json"] }
