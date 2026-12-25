@@ -216,16 +216,16 @@ impl Federation {
         }
     }
 
-    /// `actor`, unless its own server suspended it: then there is nobody to show or follow. What is
-    /// kept may be a day old, so its server is asked whether it still does.
+    /// `actor`, unless its own server suspended it (`REMOTE_ACCOUNT_SUSPENDED`): then there is nothing to show and
+    /// nobody to follow. What is kept may be a day old, so its server is asked whether it still does.
     async fn shown_there(&self, actor: RemoteActor, requester: Option<&str>) -> AppResult<RemoteActor> {
         if actor.suspended_there_at.is_none() {
             return Ok(actor);
         }
         match self.actor_now(&actor.uri, requester).await {
             Ok((now, _)) if now.suspended_there_at.is_none() => Ok(now),
-            Err(error @ FetchError::Limited) => Err(not_found(error)),
-            _ => Err(not_found(FetchError::Gone)),
+            Err(error @ (FetchError::Limited | FetchError::Gone)) => Err(not_found(error)),
+            _ => Err(AppError::not_found("REMOTE_ACCOUNT_SUSPENDED", "its own server suspended the account")),
         }
     }
 

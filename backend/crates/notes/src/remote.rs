@@ -245,13 +245,13 @@ fn rich_text(paragraphs: &[Vec<RemoteInline>]) -> RichText {
     }
 }
 
-/// The author's row, made or brought up to date.
+/// The author's row, made or brought up to date. That their server suspended them, or no longer does, is
+/// [`author_changed`]'s alone: a post handled at the same time was read before and knows the older state.
 async fn author_id(tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<Uuid> {
     Ok(sqlx::query_scalar(
         "INSERT INTO note_remote_authors (actor_uri, address, display_name, profile_url, avatar_url, emojis, suspended)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (actor_uri) DO UPDATE SET address = $2, display_name = $3, profile_url = $4, avatar_url = $5, emojis = $6,
-             suspended = $7
+         ON CONFLICT (actor_uri) DO UPDATE SET address = $2, display_name = $3, profile_url = $4, avatar_url = $5, emojis = $6
          RETURNING id",
     )
     .bind(&author.actor_uri)

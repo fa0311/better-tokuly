@@ -17,7 +17,7 @@ async fn lift(ctx: &Ctx, user: &TestUser) {
 }
 
 /// What waited for the end of a suspension is due now, and goes out; the kinds sent.
-async fn a_minute_later(ctx: &Ctx, user: &TestUser) -> Vec<String> {
+async fn a_while_later(ctx: &Ctx, user: &TestUser) -> Vec<String> {
     let db = &ctx.app.core.db;
     sqlx::query("UPDATE federation_deliveries SET retry_at = NULL WHERE user_id = $1 AND status = 'pending'")
         .bind(user.id)
@@ -30,6 +30,14 @@ async fn a_minute_later(ctx: &Ctx, user: &TestUser) -> Vec<String> {
 /// How a note waits to go out: with its suspended author, or as a job.
 async fn held_notes(ctx: &Ctx, user: &TestUser) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM federation_held_notes WHERE author_id = $1")
+        .bind(user.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap()
+}
+
+async fn held_deliveries(ctx: &Ctx, user: &TestUser) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM federation_deliveries WHERE user_id = $1 AND status = 'held'")
         .bind(user.id)
         .fetch_one(&ctx.app.core.db)
         .await
@@ -208,7 +216,7 @@ async fn what_was_to_go_out_meanwhile_goes_out_after() {
     assert_eq!(publish_jobs(&ctx, gone).await, 0);
     ctx.fed.note_posted(unheard, yui.id).await.unwrap();
     ctx.fed.note_edited(edited, yui.id, Some(1)).await.unwrap();
-    let mut sent = a_minute_later(&ctx, &yui).await;
+    let mut sent = a_while_later(&ctx, &yui).await;
     sent.sort();
     assert_eq!(sent, ["create", "create", "update", "update_actor"]);
     assert_eq!(count(&remote, "Create"), 3);
@@ -284,7 +292,7 @@ async fn a_follow_meanwhile_is_answered_after() {
     let undo = remote.activity("carol", "Undo", &follows[1]);
     assert_eq!(ctx.send(remote.signed("carol", "/ap/inbox", &undo)).await.status, 202);
     lift(&ctx, &yui).await;
-    a_minute_later(&ctx, &yui).await;
+    a_while_later(&ctx, &yui).await;
     let accepts: Vec<Value> = remote.activities().into_iter().filter(|a| a["type"] == "Accept").collect();
     assert_eq!(accepts.len(), 1);
     assert_eq!(accepts[0]["object"]["id"], follows[0]["id"]);
@@ -360,7 +368,7 @@ async fn an_account_its_own_server_suspended_is_hidden_until_that_ends() {
     for method in ["LookUpRemoteAccount", "FollowRemoteAccount"] {
         let request =
             if method == "LookUpRemoteAccount" { look_up.clone() } else { json!({ "actorUrl": remote.actor("bob") }) };
-        assert_eq!(ctx.rpc(method, Some(&yui), request).await.unwrap_err(), "REMOTE_ACCOUNT_NOT_FOUND");
+        assert_eq!(ctx.rpc(method, Some(&yui), request).await.unwrap_err(), "REMOTE_ACCOUNT_SUSPENDED");
     }
     // Both follows stand; the one from here is listed, by name only.
     assert_eq!(ctx.follower_count(&yui).await, 1);
@@ -428,13 +436,157 @@ async fn the_end_of_a_suspension_and_an_attempt_at_once_leave_nothing_waiting() 
             tokio::join!(ctx.fed.deliver(create), ctx.fed.note_posted(unheard, yui.id), lift(&ctx, &yui));
         attempt.unwrap();
         published.unwrap();
-        let held: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM federation_deliveries WHERE user_id = $1 AND status = 'held'")
-                .bind(yui.id)
-                .fetch_one(&ctx.app.core.db)
-                .await
-                .unwrap();
-        assert_eq!((held, held_notes(&ctx, &yui).await), (0, 0));
-        a_minute_later(&ctx, &yui).await;
+        assert_eq!((held_deliveries(&ctx, &yui).await, held_notes(&ctx, &yui).await), (0, 0));
+        a_while_later(&ctx, &yui).await;
     }
+}
+
+#[tokio::test]
+async fn only_its_own_server_says_that_an_account_is_suspended() {
+    let ctx = start().await;
+    let (remote, elsewhere) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    ctx.follow_accepted(&yui, &remote, "bob").await;
+    assert_eq!(posts(&ctx, &yui, &remote).await, (202, 1));
+    remote.suspend("bob", true);
+    let suspended = remote.document("bob");
+    remote.suspend("bob", false);
+    // Another server's account, and another account of the same server, say it of bob.
+    for server in [&elsewhere, &remote] {
+        let forged = server.activity("mallory", "Update", &suspended);
+        ctx.send(server.signed("mallory", "/ap/inbox", &forged)).await;
+    }
+    // In bob's name, with a key that is not his.
+    let forged = remote.activity("bob", "Update", &suspended);
+    assert_eq!(ctx.send(elsewhere.signed("bob", "/ap/inbox", &forged)).await.status, 401);
+    // A document that says it is bob's, read somewhere else.
+    let mut own = elsewhere.document("mallory");
+    own["id"] = json!(remote.actor("bob"));
+    own["suspended"] = json!(true);
+    ctx.send(elsewhere.signed("mallory", "/ap/inbox", &elsewhere.activity("mallory", "Update", &own))).await;
+    assert_eq!(ctx.timeline(&yui).await.len(), 1);
+    assert_eq!(posts(&ctx, &yui, &remote).await, (202, 2));
+}
+
+/// Of the deliveries of `user`: kind and status, by kind.
+async fn statuses(ctx: &Ctx, user: &TestUser, kinds: &[&str]) -> Vec<(String, String)> {
+    sqlx::query_as("SELECT kind, status FROM federation_deliveries WHERE user_id = $1 AND kind = ANY($2) ORDER BY 1, 2")
+        .bind(user.id)
+        .bind(kinds)
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap()
+}
+
+/// `user` posts; the note's Create is held at every server.
+async fn held_create(ctx: &Ctx, user: &TestUser) -> Uuid {
+    let note = ctx.post(user, "おくる途中", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, user.id).await.unwrap();
+    suspend(ctx, user).await;
+    ctx.deliver_all(user).await;
+    note
+}
+
+#[tokio::test]
+async fn a_note_deleted_while_its_create_waited_is_never_sent() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let note = held_create(&ctx, &yui).await;
+    assert_eq!(statuses(&ctx, &yui, &["create"]).await, [("create".into(), "held".into())]);
+    ctx.fed.note_deleted(note, yui.id).await.unwrap();
+    lift(&ctx, &yui).await;
+    a_while_later(&ctx, &yui).await;
+    assert_eq!(count(&remote, "Create"), 0);
+}
+
+#[tokio::test]
+async fn a_note_that_waited_goes_only_where_it_is_still_sent_and_its_edit_after_it() {
+    let ctx = start().await;
+    let (stays, left, blocked) = (Remote::start().await, Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    for server in [&stays, &left, &blocked] {
+        follower(&ctx, &yui, server, "alice").await;
+    }
+    let note = ctx.post(&yui, "おくる途中", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    ctx.notes("EditNote", &yui, json!({ "noteId": note, "text": "直した" })).await;
+    ctx.fed.note_edited(note, yui.id, Some(1)).await.unwrap();
+    suspend(&ctx, &yui).await;
+    ctx.deliver_all(&yui).await;
+    let url = ctx.actor_url(&yui).await;
+    let undo = left.activity("alice", "Undo", &left.follow("alice", &url));
+    ctx.send(left.signed("alice", "/ap/inbox", &undo)).await;
+    let block = blocked.activity("alice", "Block", &json!(url));
+    ctx.send(blocked.signed("alice", "/ap/inbox", &block)).await;
+
+    lift(&ctx, &yui).await;
+    let edit_later: bool = sqlx::query_scalar(
+        "SELECT min(retry_at) FILTER (WHERE kind = 'update') > max(retry_at) FILTER (WHERE kind = 'create')
+         FROM federation_deliveries WHERE user_id = $1 AND status = 'pending'",
+    )
+    .bind(yui.id)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert!(edit_later);
+    a_while_later(&ctx, &yui).await;
+    assert_eq!((count(&stays, "Create"), count(&left, "Create"), count(&blocked, "Create")), (1, 0, 0));
+    let edit = stays.activities().into_iter().find(|sent| sent["type"] == "Update" && sent["object"]["type"] == "Note");
+    assert!(edit.unwrap()["object"]["content"].as_str().unwrap().contains("直した"));
+}
+
+#[tokio::test]
+async fn a_follow_refused_meanwhile_is_told_at_once() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM federation_followers WHERE user_id = $1")
+        .bind(yui.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.rpc("RemoveRemoteFollower", Some(&yui), json!({ "followerId": id, "block": true })).await.unwrap();
+    suspend(&ctx, &yui).await;
+    ctx.deliver_all(&yui).await;
+    assert_eq!(count(&remote, "Reject"), 1);
+    let again = remote.follow("alice", &ctx.actor_url(&yui).await);
+    ctx.send(remote.signed("alice", "/ap/inbox", &again)).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["reject"]);
+    assert_eq!(count(&remote, "Reject"), 2);
+}
+
+#[tokio::test]
+async fn what_waits_for_a_suspension_without_an_end_does_not_pile_up() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let unheard = ctx.post(&yui, "予約していた", "VISIBILITY_PUBLIC").await;
+    held_create(&ctx, &yui).await;
+    ctx.fed.note_posted(unheard, yui.id).await.unwrap();
+    // One stays a follower, the other follows and leaves.
+    let url = ctx.actor_url(&yui).await;
+    for name in ["carol", "dave"] {
+        ctx.send(remote.signed(name, "/ap/inbox", &remote.follow(name, &url))).await;
+    }
+    ctx.deliver_all(&yui).await;
+    let undo = remote.activity("dave", "Undo", &remote.follow("dave", &url));
+    ctx.send(remote.signed("dave", "/ap/inbox", &undo)).await;
+    let waiting = async || (held_deliveries(&ctx, &yui).await, held_notes(&ctx, &yui).await);
+    assert_eq!(waiting().await, (3, 1));
+    ctx.fed.purge().await.unwrap();
+    assert_eq!(waiting().await, (2, 1), "the answer to who left");
+    for table in ["federation_deliveries WHERE user_id", "federation_held_notes WHERE author_id"] {
+        let (table, column) = table.split_once(" WHERE ").unwrap();
+        let sql = format!("UPDATE {table} SET created_at = now() - interval '31 days' WHERE {column} = $1");
+        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(yui.id).execute(&ctx.app.core.db).await.unwrap();
+    }
+    ctx.fed.purge().await.unwrap();
+    assert_eq!(waiting().await, (1, 0), "the answer to who still follows");
+    lift(&ctx, &yui).await;
+    a_while_later(&ctx, &yui).await;
+    assert_eq!((count(&remote, "Accept"), count(&remote, "Create")), (2, 0));
 }

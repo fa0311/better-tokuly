@@ -8,8 +8,9 @@
 //! sides all along. The farewell is for an account that is erased, or turned off by its owner.
 //!
 //! Meanwhile nothing of the account goes out but what takes something back (the `Delete` of a note, the `Undo` of a
-//! follow). What was to go out waits here and goes out afterwards: deliveries already queued (`held`), and notes that
-//! were not (`federation_held_notes`). Each looks again then at whether it is still wanted.
+//! follow, the `Reject` of a follower). What was to go out waits here and goes out afterwards: deliveries already queued
+//! (`held`), and notes that were not (`federation_held_notes`). Each looks again then at whether it is still wanted, and
+//! a note whether that server is still to be sent it. A suspension may never end, so notes wait [`KEPT_DAYS`] at most.
 //!
 //! What other servers were told is kept with the account (`told_suspended`). [`Federation::sync_standing`] compares
 //! it with how the account stands now, under the row's lock, so events that come twice, late or in the other order
@@ -29,8 +30,13 @@ use crate::{
 };
 
 /// How long after the `Update` that ends a suspension the rest follows: a server drops what an account it still
-/// takes for suspended sends. Where the `Update` has to be tried again, the rest is tried again after it too.
-const AFTER_THE_UPDATE: chrono::Duration = chrono::Duration::minutes(1);
+/// takes for suspended sends. By then the `Update` was tried three times, so a server that restarts misses nothing.
+const AFTER_THE_UPDATE: chrono::Duration = chrono::Duration::minutes(10);
+/// How long after a note an edit of it follows, where both waited.
+const EDITS_AFTER_NOTES: chrono::Duration = chrono::Duration::minutes(1);
+/// How many days a note waits for the end of a suspension. Mastodon deletes what it has of an account after as many
+/// days of suspension.
+const KEPT_DAYS: i32 = 30;
 
 /// Whether the account is suspended now; `None`: erased. The caller holds the lock of its `federation_accounts` row,
 /// so what it does with the answer comes before or after [`Federation::sync_standing`] as a whole.
@@ -69,31 +75,63 @@ pub(crate) async fn drop_held(tx: &mut PgConnection, user_id: Uuid) -> AppResult
 
 /// What waited for the end of the suspension goes out.
 async fn release(tx: &mut Transaction<'_, Postgres>, user_id: Uuid) -> AppResult<()> {
+    drop_unaddressed(tx, user_id).await?;
     let due = chrono::Utc::now() + AFTER_THE_UPDATE;
-    let soon = || EnqueueOptions { run_at: Some(due) };
+    let edits_due = due + EDITS_AFTER_NOTES;
+    let at = |time| EnqueueOptions { run_at: Some(time) };
     let mut batches: Vec<Uuid> = sqlx::query_scalar(
-        "UPDATE federation_deliveries SET status = 'pending', retry_at = $2 WHERE user_id = $1 AND status = 'held'
-         RETURNING batch",
+        "UPDATE federation_deliveries SET status = 'pending', retry_at = CASE WHEN kind = 'update' THEN $3 ELSE $2 END
+         WHERE user_id = $1 AND status = 'held' RETURNING batch",
     )
     .bind(user_id)
     .bind(due)
+    .bind(edits_due)
     .fetch_all(&mut **tx)
     .await?;
     batches.sort_unstable();
     batches.dedup();
     let deliver: Vec<DeliverJob> = batches.into_iter().map(|batch| DeliverJob { batch }).collect();
-    jobs::enqueue_all(tx, Deliver, &deliver, soon()).await?;
+    jobs::enqueue_all(tx, Deliver, &deliver, at(due)).await?;
     let notes: Vec<(Uuid, sqlx::types::Json<Publication>)> =
         sqlx::query_as("DELETE FROM federation_held_notes WHERE author_id = $1 RETURNING note_id, publication")
             .bind(user_id)
             .fetch_all(&mut **tx)
             .await?;
     let until = due + VIDEO_WAIT;
-    let publish: Vec<PublishJob> = notes
+    let (edits, publications): (Vec<PublishJob>, Vec<PublishJob>) = notes
         .into_iter()
         .map(|(note_id, publication)| PublishJob { note_id, author_id: user_id, publication: publication.0, until })
-        .collect();
-    jobs::enqueue_all(tx, Publish, &publish, soon()).await
+        .partition(|job| matches!(job.publication, Publication::Edit { .. }));
+    jobs::enqueue_all(tx, Publish, &publications, at(due)).await?;
+    jobs::enqueue_all(tx, Publish, &edits, at(edits_due)).await
+}
+
+/// Notes that waited do not go to servers that would not be sent them now: whoever followed there left, moved, or one
+/// of the two blocked the other. Asked once, here: a suspension lasts longer than any other wait of a delivery.
+async fn drop_unaddressed(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+    let waiting: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT DISTINCT note_id, kind FROM federation_deliveries
+         WHERE user_id = $1 AND status = 'held' AND kind IN ('create', 'update') AND note_id IS NOT NULL",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    for (note_id, kind) in waiting {
+        let audience = if kind == "create" { Audience::Note(note_id) } else { Audience::NoteEdited(note_id) };
+        let inboxes = delivery::inboxes(tx, user_id, audience).await?;
+        sqlx::query(
+            "UPDATE federation_deliveries
+             SET status = 'cancelled', last_error = 'nobody there is sent it any more', completed_at = now()
+             WHERE user_id = $1 AND note_id = $2 AND kind = $3 AND status = 'held' AND inbox <> ALL($4)",
+        )
+        .bind(user_id)
+        .bind(note_id)
+        .bind(kind)
+        .bind(inboxes)
+        .execute(&mut *tx)
+        .await?;
+    }
+    Ok(())
 }
 
 impl Federation {
@@ -157,6 +195,28 @@ impl Federation {
         Ok(())
     }
 
+    /// Drops what has waited too long for the end of a suspension, and the answers to follows that ended meanwhile
+    /// (whoever follows and unfollows again and again would pile them up). Every hour (`delivery`'s purge).
+    pub(crate) async fn forget_outdated(&self) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        for sql in [
+            "DELETE FROM federation_deliveries WHERE status = 'held' AND kind IN ('create', 'update')
+             AND created_at < now() - make_interval(days => $1)",
+            "DELETE FROM federation_held_notes WHERE created_at < now() - make_interval(days => $1)",
+        ] {
+            sqlx::query(sql).bind(KEPT_DAYS).execute(&mut *tx).await?;
+        }
+        sqlx::query(
+            "DELETE FROM federation_deliveries d WHERE d.status = 'held' AND d.kind = 'accept' AND NOT EXISTS (
+                 SELECT 1 FROM federation_followers f
+                 WHERE f.user_id = d.user_id AND f.follow_id = d.activity -> 'object' ->> 'id')",
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Whether the note is one of a federating account that only its suspension hides.
     pub(crate) async fn suspended_author_of(&self, note_id: Uuid) -> AppResult<bool> {
         match self.notes().hidden_by_suspension(note_id).await? {
@@ -166,7 +226,7 @@ impl Federation {
     }
 
     /// Keeps a delivery until the account is no longer suspended. If that ended since it was
-    /// looked at, it is due again.
+    /// looked at, it goes out with the rest.
     pub(crate) async fn hold_delivery(&self, delivery: &DeliveryRow) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         let suspended = match delivery.user_id {
@@ -174,12 +234,13 @@ impl Federation {
             None => None,
         };
         sqlx::query(
-            "UPDATE federation_deliveries SET claimed_at = NULL, retry_at = NULL,
+            "UPDATE federation_deliveries SET claimed_at = NULL, retry_at = CASE WHEN NOT $2 THEN $3 END,
                     status = CASE WHEN $2 THEN 'held' ELSE 'pending' END
              WHERE id = $1 AND status IN ('pending', 'retrying')",
         )
         .bind(delivery.id)
         .bind(suspended == Some(true))
+        .bind(chrono::Utc::now() + AFTER_THE_UPDATE)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;

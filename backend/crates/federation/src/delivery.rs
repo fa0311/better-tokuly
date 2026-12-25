@@ -15,7 +15,8 @@
 //! Update only while that publication of the note stands, its Delete only while the note is withdrawn, a Follow only
 //! while that follow stands, an account's activities only while it
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
-//! says so, and what takes something back; everything else is `held` until that ends ([`crate::standing`]).
+//! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
+//! ends ([`crate::standing`]).
 //! It is signed then, with the account's key as it is then, and sent
 //! through the egress guard like every request to another server.
 //!
@@ -344,7 +345,7 @@ impl Federation {
             let says_suspended = delivery.activity["object"]["suspended"].as_bool() == Some(true);
             return Ok(Wanted::unless(says_suspended != account.suspended, "the account's standing changed"));
         }
-        if account.suspended {
+        if account.suspended && delivery.kind != "reject" {
             return Ok(Wanted::Later);
         }
         if delivery.kind == "accept" {
@@ -565,8 +566,10 @@ impl Federation {
     /// Drops settled deliveries after a week, accounts that were turned off
     /// once nothing is left to tell their followers' servers, and what was
     /// kept of other servers' accounts that follow nobody here (unless a
-    /// moderator suspended them). The hourly janitor (`workers`).
+    /// moderator suspended them); what waits for the end of a suspension only
+    /// as long as it is worth sending. The hourly janitor (`workers`).
     pub async fn purge(&self) -> AppResult<()> {
+        self.forget_outdated().await?;
         sqlx::query(
             "DELETE FROM federation_deliveries WHERE status NOT IN ('pending', 'retrying', 'held')
              AND created_at < now() - interval '7 days'",

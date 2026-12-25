@@ -84,15 +84,21 @@ Mastodon defined for it, `suspended` (`toot:suspended`) in the actor's document.
 | WebFinger | answers | answers |
 | Outbox, collections, notes | 403, to a visitor and to a signed request alike | as before |
 | Followers and follows, both ways | kept | kept |
-| New posts, edits, answers to follows | wait | go out a minute after the `Update` |
+| New posts, edits, answers to follows | wait | go out ten minutes after the `Update`, edits after the notes |
 
 - What takes something back goes out during a suspension too: a note that is deleted, or marked for adults only, is
-  withdrawn at once (`Delete`), and its URL answers 410.
+  withdrawn at once (`Delete`), and its URL answers 410; a follow that ends (`Undo`) or is refused (`Reject`) is told.
 - A `Follow` that arrives meanwhile is taken, and its answer waits like everything else, so the follower's server shows a request
   until then. Likes, boosts, replies and mentions are acknowledged and dropped. `Undo`, `Block`, `Accept`, `Reject` and
   posts of accounts it follows are handled as always.
 - What waits is a delivery with the status `held`, or a row in `federation_held_notes` for a note that was not yet made
-  into deliveries (scheduled, or its video still being made). Each looks again at the end whether it is still wanted.
+  into deliveries (scheduled, or its video still being made). Each looks again at the end whether it is still wanted, and a note whether
+  that server is still to be sent it. Notes and edits wait 30 days at most: a suspension may have no end.
+- The ten minutes are for the `Update` to arrive first, also at a server that was just restarting: Mastodon drops what an
+  account it takes for suspended sends.
+- Mastodon deletes what it has of an account 30 days after it heard of the suspension, ends the follows both ways and
+  keeps the account suspended as if its own staff had decided it. The end of a longer suspension brings nothing back
+  there, and the account is seen again only when that server's staff lift theirs.
 - What other servers were last told is `federation_accounts.told_suspended`. It is compared with `users.banned_at` under
   the row's lock (`standing.rs`), so events may come twice, late or in the other order. The hourly housekeeping makes up for one
   that never came, or that came while the server's switch was off.
@@ -104,8 +110,8 @@ Mastodon defined for it, `suspended` (`toot:suspended`) in the actor's document.
   turns federation on again; the followers it had elsewhere are not restored, because their servers deleted the follow.
 
 An account elsewhere whose document says `suspended` is hidden here the same way (`suspended_there_at`, apart from staff's
-own `suspended_at`): its posts leave the timelines, it can be neither looked up nor followed, and nothing new of
-it is taken. What was known of its profile and every follow is kept, and is there again once its document no longer
+own `suspended_at`): its posts leave the timelines, it can be neither looked up nor followed (`REMOTE_ACCOUNT_SUSPENDED`), and nothing new of
+it is taken. Only its own server can say so: in an `Update` the account signed, or in its document read there. What was known of its profile and every follow is kept, and is there again once its document no longer
 says so. Who follows it sees it in the list of follows by name and address alone, and can unfollow. If it posts although it
 counts as suspended, its server is asked how it stands, so an end nobody told of is found.
 
@@ -232,7 +238,7 @@ hidden.
 - Timer `federation.measure`, every minute — how many deliveries wait to be sent; not those held for a suspended account.
 - Timer `federation.reread_followers`, hourly — reads again the accounts of followers elsewhere not read for a
   week, 500 at most, those longest unread first, each by one process: one that moved goes quiet.
-- Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought, and drops settled deliveries, turned-off accounts (their keys) a day
+- Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought, and drops settled deliveries, notes that waited 30 days for the end of a suspension, turned-off accounts (their keys) a day
   after nothing is left to deliver, and remote actors that nobody here follows,
   is followed by or names in a published note.
 - Metric `tokuly.federation.posts_dropped` (attribute `cap`: `minute`, `day`).

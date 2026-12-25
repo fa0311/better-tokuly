@@ -340,7 +340,7 @@ impl Federation {
         let mut tx = self.core.db.begin().await?;
         let updated = sqlx::query(
             "UPDATE federation_accounts SET private_key = $2, public_key_pem = $3, key_created_at = now(), announced = $4
-             WHERE user_id = $1 AND enabled",
+             WHERE user_id = $1 AND enabled AND NOT told_suspended", // suspended meanwhile: nobody would be told of the key
         )
         .bind(user_id)
         .bind(sealed)

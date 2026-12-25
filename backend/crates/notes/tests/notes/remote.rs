@@ -462,6 +462,11 @@ async fn posts_of_an_author_their_server_suspended_are_shown_to_nobody_until_tha
         remote::author_changed(&mut tx, &RemoteAuthor { suspended, ..author(&name) }).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(texts_of(&timeline(&ctx, &me, 10, "").await).len(), shown);
+        // A post handled at the same time knows the older state, and does not bring it back.
+        let late =
+            RemotePost { author: RemoteAuthor { suspended: !suspended, ..author(&name) }, ..post(&name, "ある日") };
+        store(&ctx, &late, true).await;
+        assert_eq!(texts_of(&timeline(&ctx, &me, 10, "").await).len(), shown);
     }
 }
 
