@@ -458,3 +458,116 @@ async fn an_account_that_moved_cannot_be_followed_until_it_is_back() {
     assert_eq!(follow(&yui).await.unwrap()["account"]["followState"], "REMOTE_FOLLOW_STATE_PENDING");
     assert_eq!(ctx.deliver_all(&yui).await, ["follow"]);
 }
+
+/// `old`'s `name` moves to `new`'s, which confirms it, and sends the `Move`; whether people here are to go along.
+async fn moves(ctx: &Ctx, old: &Remote, new: &Remote, name: &str) -> bool {
+    old.succeed(name, "movedTo", &new.actor(name));
+    new.alias(name, &old.actor(name));
+    let mut moving = old.activity(name, "Move", &json!(old.actor(name)));
+    moving["target"] = json!(new.actor(name));
+    assert_eq!(ctx.send(old.signed(name, "/ap/inbox", &moving)).await.status, 202);
+    if !ctx.app.job_waits(JobKind::worker("federation.follow_move"), old.actor(name)).await {
+        return false;
+    }
+    // Worked through twice, as a job may be.
+    for _ in 0..2 {
+        ctx.fed.follow_move(&old.actor(name), &new.actor(name)).await.unwrap();
+    }
+    true
+}
+
+/// What was asked to tell `user` of accounts that moved: body, path and whether as a push.
+async fn told(ctx: &Ctx, user: &TestUser) -> Vec<(String, String, bool)> {
+    let events = ctx.app.events("notify.requested").await;
+    events
+        .iter()
+        .map(|event| &event.data)
+        .filter(|request| request["kind"] == "note.remote_moved" && request["user_id"] == json!(user.id))
+        .map(|request| {
+            assert_eq!(request["title"]["en"], "bob (remote) moved to another account");
+            assert_eq!(request["inbox"], true);
+            let text = |value: &Value| value.as_str().unwrap().to_owned();
+            (text(&request["body"]["en"]), text(&request["path"]), request["push"] == true)
+        })
+        .collect()
+}
+
+async fn policy(ctx: &Ctx, remote: &Remote, policy: &str) {
+    sqlx::query(
+        "INSERT INTO federation_instances (host, policy) VALUES ($1, $2) ON CONFLICT (host) DO UPDATE SET policy = $2",
+    )
+    .bind(remote.host())
+    .bind(policy)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_follow_that_went_along_is_said_quietly() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    ctx.follow_accepted(&yui, &old, "bob").await;
+    assert!(moves(&ctx, &old, &new, "bob").await);
+    let address = format!("@bob@{}", new.host());
+    let expected = (format!("Your follow went along to {address}"), format!("/fediverse/{address}"), false);
+    assert_eq!(told(&ctx, &yui).await, [expected]);
+    assert_eq!(ctx.inbox(&yui).await[0].0, "note.remote_moved");
+}
+
+#[tokio::test]
+async fn a_follow_that_cannot_go_along_is_said_once_with_a_push() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    let ren = ctx.federating("ren").await;
+    let mio = ctx.federating("mio").await;
+    for user in [&yui, &ren, &mio] {
+        ctx.follow_accepted(user, &old, "bob").await;
+    }
+    ctx.rpc("HideRemoteServer", Some(&ren), json!({ "host": old.host() })).await.unwrap();
+    ctx.rpc("BlockRemoteAccount", Some(&mio), json!({ "actorUrl": new.actor("bob") })).await.unwrap();
+    policy(&ctx, &new, "limit").await;
+    assert!(moves(&ctx, &old, &new, "bob").await);
+    let (from, to) = (format!("@bob@{}", old.host()), format!("@bob@{}", new.host()));
+    let body = format!("Your follow could not go along. The new account is {to}");
+    assert_eq!(told(&ctx, &yui).await, [(body.clone(), format!("/fediverse/{to}"), true)]);
+    assert_eq!(told(&ctx, &ren).await, [(body, format!("/fediverse/{to}"), false)], "they hide its server");
+    let closed = (format!("Your follow of {from} could not go along"), format!("/fediverse/{from}"), true);
+    assert_eq!(told(&ctx, &mio).await, [closed], "nobody is led to whom they blocked");
+    let listed = ctx.rpc("ListRemoteFollowing", Some(&yui), json!({})).await.unwrap();
+    assert_eq!(listed["accounts"][0]["actorUrl"], old.actor("bob"), "the follow stays");
+
+    // Staff let the server in again, and the move is sent again: now it goes along.
+    policy(&ctx, &new, "none").await;
+    assert!(moves(&ctx, &old, &new, "bob").await);
+    let all = told(&ctx, &yui).await;
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[1].0, format!("Your follow went along to {to}"));
+    assert_eq!(told(&ctx, &mio).await.len(), 1);
+    // One entry for the account, as it is now.
+    let inbox = ctx.inbox(&yui).await;
+    assert_eq!(inbox.iter().filter(|(kind, _)| kind == "note.remote_moved").count(), 1);
+}
+
+#[tokio::test]
+async fn a_move_to_a_suspended_server_is_said_without_the_way_there() {
+    let ctx = start().await;
+    let (old, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    ctx.follow_accepted(&yui, &old, "bob").await;
+    policy(&ctx, &new, "suspend").await;
+    // A `Move` its own document does not bear out tells nobody.
+    let mut moving = old.activity("bob", "Move", &json!(old.actor("bob")));
+    moving["target"] = json!(new.actor("bob"));
+    ctx.send(old.signed("bob", "/ap/inbox", &moving)).await;
+    assert!(!ctx.app.job_waits(JobKind::worker("federation.follow_move"), old.actor("bob")).await);
+
+    assert!(moves(&ctx, &old, &new, "bob").await);
+    let from = format!("@bob@{}", old.host());
+    let expected = (format!("Your follow of {from} could not go along"), format!("/fediverse/{from}"), true);
+    assert_eq!(told(&ctx, &yui).await, [expected]);
+    assert_eq!(new.times_asked("bob"), 0, "nothing is asked of a suspended server");
+    assert!(new.received().is_empty());
+}

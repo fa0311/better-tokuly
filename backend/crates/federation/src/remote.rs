@@ -154,6 +154,12 @@ impl RemoteActor {
         format!("@{}@{}", self.username, self.host)
     }
 
+    /// [`Self::address`] as a person is shown it: the host in its own alphabet ([`Site::shown`]).
+    pub fn shown_address(&self) -> String {
+        let site = url::Url::parse(&format!("https://{}/", self.host)).ok().as_ref().and_then(Site::of);
+        site.map_or_else(|| self.address(), |site| format!("@{}@{}", self.username, site.shown()))
+    }
+
     /// Whether it is where `old` says it moved to, and says itself that it is `old`:
     /// one without the other could send people to someone who did not ask for them.
     pub fn confirms(&self, old: &RemoteActor) -> bool {
@@ -367,6 +373,14 @@ impl Federation {
             crate::instances::Policy::Suspend => Err(FetchError::Refused("the server is suspended".into())),
             _ => Ok(()),
         }
+    }
+
+    /// Whether staff suspended the account at `uri`, or its server.
+    pub(crate) async fn closed_by_staff(&self, uri: &str) -> AppResult<bool> {
+        let Ok(url) = self.check_remote_url(uri) else { return Ok(false) };
+        let Some(host) = authority(&url) else { return Ok(false) };
+        Ok(self.policy_of(&host).await? == crate::instances::Policy::Suspend
+            || self.actor_suspended(url.as_str()).await?)
     }
 
     /// GETs an ActivityPub document of another server, signed with the
