@@ -513,7 +513,9 @@ impl Notes {
     }
 
     /// The audience a note gets: what was asked (or the author's default),
-    /// narrowed for a reply, with its circle and people checked.
+    /// narrowed for a reply, with its circle and people checked. Every note
+    /// passes here before it is stored or shown to others, so this is where an
+    /// account that moved is kept from publishing for everyone.
     async fn settle_audience(
         &self,
         viewer: &Viewer,
@@ -536,6 +538,9 @@ impl Notes {
         if applied.visibility == visibility::PRIVATE {
             let inherited: Vec<Uuid> = applied.direct.iter().copied().filter(|id| !named.contains(id)).collect();
             applied.direct = self.resolve_recipients(viewer, &named, &inherited).await?;
+        }
+        if applied.visibility == visibility::PUBLIC {
+            tokuly_identity::moves::ensure_not_moved(&self.core.db, author).await?;
         }
         Ok(applied)
     }

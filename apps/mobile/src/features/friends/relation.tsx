@@ -7,6 +7,7 @@ import {
   friendRequestRefused,
   refreshFollows,
   summaryFromProfile,
+  takesNoFollow,
 } from "@tokuly/core/friends";
 import { friendState, profileKeys } from "@tokuly/core/profile";
 import { router } from "expo-router";
@@ -328,8 +329,14 @@ export function FollowButton({
 }
 
 /** The follow button of a profile, quiet beside the main action (the web's `ProfileFollowButton`). */
-export function ProfileFollowButton({ profile }: { profile: identity.Profile }) {
+export function ProfileFollowButton({
+  profile,
+  size,
+}: {
+  profile: identity.Profile;
+  size?: "sm" | "md";
+}) {
   const summary = summaryFromProfile(profile);
-  if (!profile.user || !summary) return null;
-  return <FollowButton user={profile.user} relation={summary.relation} quiet />;
+  if (!profile.user || !summary || takesNoFollow(profile, summary)) return null;
+  return <FollowButton user={profile.user} relation={summary.relation} size={size} quiet />;
 }

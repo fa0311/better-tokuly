@@ -40,3 +40,13 @@ export function refreshFollows(queryClient: QueryClient) {
 
 export const isCloseFriends = (circle: social.Circle) =>
   circle.kind === social.CircleKind.CLOSE_FRIENDS;
+
+/** Whether a profile has no follow button: its account moved to another one, and the viewer has no follow to end. */
+export function takesNoFollow(profile: identity.Profile, summary: social.FollowSummary): boolean {
+  const state = summary.relation?.following ?? social.FollowState.NONE;
+  return (
+    profile.movedTo !== undefined &&
+    state !== social.FollowState.FOLLOWING &&
+    state !== social.FollowState.REQUESTED
+  );
+}

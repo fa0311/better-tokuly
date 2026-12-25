@@ -35,7 +35,30 @@ impl Social {
                 .await?;
         ensure!(exists, not_found, "USER_NOT_FOUND", "user not found");
         core.cache.rate_limit(&format!("block:{user_id}"), 100, Duration::from_secs(3600)).await?;
+        self.block_stored(user_id, target).await
+    }
 
+    /// Who blocked `user_id`.
+    pub async fn blockers_of(&self, user_id: Uuid) -> AppResult<Vec<Uuid>> {
+        Ok(sqlx::query_scalar("SELECT blocker_id FROM user_blocks WHERE blocked_id = $1")
+            .bind(user_id)
+            .fetch_all(&self.core.db)
+            .await?)
+    }
+
+    /// `blocker` blocks `new`, which an account they blocked moved to. Nothing happens to `new` itself.
+    pub async fn block_moved(&self, blocker: Uuid, new: Uuid) -> AppResult<()> {
+        let known: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2)")
+                .bind(blocker)
+                .bind(new)
+                .fetch_one(&self.core.db)
+                .await?;
+        if known || blocker == new { Ok(()) } else { self.block_stored(blocker, new).await }
+    }
+
+    async fn block_stored(&self, user_id: Uuid, target: Uuid) -> AppResult<()> {
+        let core = &self.core;
         let mut tx = core.db.begin().await?;
         graph::lock_pair(&mut tx, user_id, target).await?;
         let newly_blocked =

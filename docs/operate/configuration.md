@@ -98,6 +98,15 @@ settings of `[wallet]` bear on it; none of them can be changed from the console:
 | `payout_min_coins`, `payout_currency`, `payout_minor_per_100_coins` | The smallest payout, its currency and its rate. Staff approve and send each payout by hand |
 | `minor_monthly_limit_yen` (5,000) | The most an account under 18 can spend in a month |
 
+## Other servers (federation)
+
+`TOKULY_FEDERATION_ENABLED=true` lets people here take part in the fediverse (Mastodon, Misskey and others); each turns it on for
+their own account. It is off until you set it, and only in the environment or `tokuly.toml`.
+
+People can move their account to another server or bring one here, and their followers go along. After a move an account waits
+30 days before it can move again (`TOKULY_FEDERATION_MOVE_COOLDOWN_DAYS`, 0 for no wait), and one account may name ten others as its
+owner's (`TOKULY_FEDERATION_MAX_ALIASES`). Both can be changed in the staff console.
+
 ## A domain name in Japanese (or any other alphabet)
 
 A server can live at `https://とくりー.ゆき.com`. Such a name has two spellings: the one people read, and the one

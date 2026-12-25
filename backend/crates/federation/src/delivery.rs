@@ -13,7 +13,7 @@
 //!
 //! Every attempt asks again whether it may still go: a note's Create or
 //! Update only while that publication of the note stands, its Delete only while the note is withdrawn, a Follow only
-//! while that follow stands, an account's activities only while it
+//! while that follow stands, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
 //! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
 //! ends ([`crate::standing`]).
@@ -77,7 +77,7 @@ pub(crate) struct Outgoing<'a> {
     /// Whose key signs it.
     pub user_id: Uuid,
     /// `create`, `update`, `delete`, `accept`, `reject`, `update_actor`,
-    /// `delete_actor`, `follow`, `undo_follow`.
+    /// `delete_actor`, `follow`, `undo_follow`, `move`.
     pub kind: &'static str,
     pub activity: &'a Value,
     /// For `create`, `update` and `delete`: the note and its generation.
@@ -343,10 +343,21 @@ impl Federation {
         if delivery.kind == "update_actor" {
             // One from before a suspension, or before its end, would undo the later one.
             let says_suspended = delivery.activity["object"]["suspended"].as_bool() == Some(true);
-            return Ok(Wanted::unless(says_suspended != account.suspended, "the account's standing changed"));
+            if says_suspended != account.suspended {
+                return Ok(Wanted::No("the account's standing changed"));
+            }
+            // Nor may one from before a move, or before it was undone, arrive after the later one.
+            let says_moved_to = delivery.activity["object"]["movedTo"].as_str();
+            let moved_to = account.moved.as_ref().filter(|_| !account.suspended).map(|moved| moved.uri.as_str());
+            return Ok(Wanted::unless(says_moved_to != moved_to, "the account moved or came back"));
         }
         if account.suspended && delivery.kind != "reject" {
             return Ok(Wanted::Later);
+        }
+        if delivery.kind == "move" {
+            let target = delivery.activity["target"].as_str().unwrap_or_default();
+            let stands = self.move_still_stands(&account, target).await?;
+            return Ok(Wanted::unless(!stands, "the move no longer stands"));
         }
         if delivery.kind == "accept" {
             // It may have been held for long: they may have unfollowed since.

@@ -189,6 +189,9 @@ impl Federation {
         if !due {
             return Ok(());
         }
+        // The notes domain lets an account that moved post nothing new for everyone; what was on its way when it moved
+        // stops here. A note from before still goes out, once its video is made, say.
+        let after_the_move = |note: &PublicNote| actor.moved.as_ref().is_some_and(|moved| note.created_at > moved.at);
         let until = waited_until.unwrap_or_else(|| chrono::Utc::now() + VIDEO_WAIT);
         let job = PublishJob { note_id, author_id, publication, until };
         let Some(note) = self.everyones_note(note_id, author_id).await? else {
@@ -201,6 +204,9 @@ impl Federation {
             }
             return Ok(());
         };
+        if publication == Publication::First && after_the_move(&note) {
+            return Ok(());
+        }
         // Suspended since the note was read: nothing of it goes out.
         if actor.suspended {
             if !self.hold_note(&job).await? {

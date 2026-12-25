@@ -27,7 +27,8 @@ Three relationships, none of which implies another:
   an hour, 1,000 a day and 10 a day to one person; friend requests 60, 200 and 5. A follow from another server needs
   `follows_from` everyone, else its server gets a `Reject` without a reason. A setting made narrower ends nothing: who
   follows stays, and a request that already waits and that it would refuse is approved only by the person, not by
-  unlocking. Further: removable followers, a per-followee mute
+  unlocking. An account that moved to another one takes no new follower, asked or approved (`ACCOUNT_MOVED`,
+  `tokuly_identity::moves`). Further: removable followers, a per-followee mute
   (optionally timed) and post notifications.
 - **Circles** are the built-in close-friends list and custom lists. Members
   are the owner's friends and followers only, and anyone whose tie ends

@@ -161,6 +161,16 @@ impl Urls {
         url.strip_prefix(&format!("{}/ap/users/", self.base))?.parse().ok()
     }
 
+    /// The handle whose profile page a URL of this server is.
+    pub fn handle_of_page(&self, url: &url::Url) -> Option<String> {
+        let mut path = url.path_segments()?;
+        let handle = match (path.next()?, path.next(), path.next()) {
+            ("u", Some(handle), None | Some("")) => handle,
+            _ => return None,
+        };
+        (!handle.is_empty()).then(|| handle.to_owned())
+    }
+
     /// The note a URL of this server names: its object (`/ap/notes/<id>`)
     /// or its page (`/notes/<id>`), as other servers may quote either.
     pub fn note_id(&self, url: &str) -> Option<Uuid> {
@@ -183,6 +193,17 @@ pub struct LocalActor {
     pub public_key_pem: String,
     /// Suspended here: its actor says so, and shows nothing but its handle.
     pub suspended: bool,
+    /// Where its owner moved to (`movedTo`).
+    pub moved: Option<MovedTo>,
+    /// The actors of the accounts its owner says are theirs too (`alsoKnownAs`).
+    pub also_known_as: Vec<String>,
+}
+
+/// The actor an account moved to, and since when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedTo {
+    pub uri: String,
+    pub at: Time,
 }
 
 /// What the profile page shows someone signed out, beyond name and avatar;
@@ -200,6 +221,8 @@ pub struct Face {
 fn actor_context() -> Value {
     json!([ACTIVITY_STREAMS, SECURITY, {
         "manuallyApprovesFollowers": "as:manuallyApprovesFollowers",
+        "movedTo": { "@id": "as:movedTo", "@type": "@id" },
+        "alsoKnownAs": { "@id": "as:alsoKnownAs", "@type": "@id" },
         "toot": MASTODON,
         "discoverable": "toot:discoverable",
         "indexable": "toot:indexable",
@@ -253,6 +276,12 @@ pub fn actor(urls: &Urls, account: &LocalActor, face: Option<&Face>) -> Value {
         actor["suspended"] = json!(true);
         actor["name"] = json!(account.handle);
         return actor;
+    }
+    if let Some(moved) = &account.moved {
+        actor["movedTo"] = json!(moved.uri);
+    }
+    if !account.also_known_as.is_empty() {
+        actor["alsoKnownAs"] = json!(account.also_known_as);
     }
     if let Some(url) = &account.avatar_url {
         actor["icon"] = picture(url);
@@ -555,6 +584,13 @@ pub fn update_actor(urls: &Urls, id: Uuid, mut person: Value, suffix: Uuid) -> V
     update
 }
 
+/// `Move` of the account to the one at `target` (FEP-7628), told to its followers.
+pub fn move_actor(urls: &Urls, actor: Uuid, target: &str, move_id: Uuid) -> Value {
+    let mut moving = activity(urls, urls.activity(actor, "move", move_id), "Move", actor, json!(urls.actor(actor)));
+    moving["target"] = json!(target);
+    moving
+}
+
 /// `Delete(Person)`: the account left the fediverse, with its notes.
 pub fn delete_actor(urls: &Urls, actor: Uuid, suffix: Uuid) -> Value {
     activity(urls, urls.activity(actor, "delete-actor", suffix), "Delete", actor, json!(urls.actor(actor)))
@@ -769,6 +805,8 @@ mod tests {
             avatar_url: Some("https://cdn.example/a.webp".into()),
             public_key_pem: String::new(),
             suspended: false,
+            moved: None,
+            also_known_as: Vec::new(),
         };
         let bare = actor(&urls, &account, None);
         assert_eq!((&bare["summary"], bare.get("image"), bare.get("published")), (&json!(""), None, None));
@@ -797,5 +835,19 @@ mod tests {
         let update = update_actor(&urls, account.actor_id, shown.clone(), Uuid::nil());
         assert_eq!(update["@context"], shown["@context"]);
         assert!(update["object"].get("@context").is_none());
+
+        // Other accounts of theirs, and the one it moved to.
+        assert!(shown.get("movedTo").is_none() && shown.get("alsoKnownAs").is_none());
+        let new = "https://xn--n8jub8754b.example/users/yui".to_owned();
+        let moved = LocalActor {
+            moved: Some(MovedTo { uri: new.clone(), at: Default::default() }),
+            also_known_as: vec![new.clone()],
+            ..account
+        };
+        let shown = actor(&urls, &moved, Some(&face));
+        assert_eq!(crate::as2::check(&shown), Ok(()));
+        assert_eq!((&shown["movedTo"], &shown["alsoKnownAs"]), (&json!(new), &json!([new])));
+        let suspended = actor(&urls, &LocalActor { suspended: true, ..moved }, None);
+        assert_eq!(crate::as2::check(&suspended), Ok(()));
     }
 }

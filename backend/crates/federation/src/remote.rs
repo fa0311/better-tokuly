@@ -122,7 +122,7 @@ pub struct RemoteActor {
     /// The actor it says it moved to. Its word alone: a person is led there only when that
     /// one says so too ([`Self::confirms`]).
     pub moved_to: Option<String>,
-    /// The other accounts it says it is (`alsoKnownAs`), as written.
+    /// The other accounts it says it is (`alsoKnownAs`), as [`as2::canonical`] writes them.
     pub also_known_as: Vec<String>,
     /// Since when it is known to say that its own server suspended it (Mastodon's `suspended`). What it
     /// showed before is kept, and shown to nobody meanwhile.
@@ -591,6 +591,19 @@ impl Federation {
         Ok((remote, document))
     }
 
+    /// The actor of the account whose page is at `page` (its actor document may be served there too, under the
+    /// actor's own ID).
+    pub(crate) async fn actor_uri_of_page(&self, page: &str, requester: Option<&str>) -> Result<String, FetchError> {
+        let url = self.check_remote_url(page)?;
+        let document = self.fetch_document(url.as_str(), requester).await?;
+        let id = document["id"].as_str().ok_or(FetchError::Invalid("no ID"))?;
+        let actor = self.check_remote_url(id)?;
+        if authority(&actor) != authority(&url) {
+            return Err(FetchError::Invalid("the page is of an account elsewhere"));
+        }
+        Ok(actor.into())
+    }
+
     /// `Update` of the account itself, signed by it: `document` is how it reads
     /// now. The same checks as when it is fetched; its key among them.
     pub(crate) async fn actor_updated(&self, signer: &RemoteActor, document: &Value) -> Result<(), FetchError> {
@@ -702,13 +715,16 @@ impl Federation {
             .take(MAX_FIELDS)
             .collect();
         let emojis = emojis_of(&actor["tag"], checked);
-        let successors: Vec<&str> =
-            as2::ids_of(&actor["movedTo"]).into_iter().filter(|to| !to.is_empty() && *to != uri).collect();
+        let successors: Vec<String> = as2::ids_of(&actor["movedTo"])
+            .into_iter()
+            .map(as2::canonical)
+            .filter(|to| !to.is_empty() && *to != uri)
+            .collect();
         let also_known_as = as2::ids_of(&actor["alsoKnownAs"])
             .into_iter()
+            .map(as2::canonical)
             .filter(|alias| !alias.is_empty() && alias.len() <= MAX_URL_BYTES)
             .take(MAX_ALIASES)
-            .map(str::to_owned)
             .collect();
         Ok(RemoteActor {
             id: Uuid::nil(),
@@ -729,7 +745,10 @@ impl Federation {
             fields: sqlx::types::Json(fields),
             emojis: sqlx::types::Json(emojis),
             moved_at: (!successors.is_empty()).then(chrono::Utc::now),
-            moved_to: successors.into_iter().find_map(checked),
+            // It may have moved to an account of this server.
+            moved_to: successors
+                .into_iter()
+                .find_map(|to| if self.urls.actor_id(&to).is_some() { Some(to) } else { checked(&to) }),
             also_known_as,
             suspended_there_at: (actor["suspended"].as_bool() == Some(true)).then(chrono::Utc::now),
             fetched_at: chrono::Utc::now(),

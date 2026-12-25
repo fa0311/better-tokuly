@@ -17,6 +17,7 @@ import {
   followKeys,
   refreshFollows,
   summaryFromProfile,
+  takesNoFollow,
   useFollowSummary,
 } from "./follow-data";
 
@@ -287,7 +288,7 @@ export function ProfileFollowButton({
   size?: "sm" | "md";
 }) {
   const summary = useFollowSummary(user.id, summaryFromProfile(profile)).data;
-  if (!summary) return null;
+  if (!summary || takesNoFollow(profile, summary)) return null;
   return (
     <FollowButton
       user={user}

@@ -241,9 +241,15 @@ impl Identity {
                 .bind(user_id)
                 .fetch_all(&mut *tx)
                 .await?;
-            for table in
-                ["passkeys", "email_tokens", "security_events", "connections", "data_exports", "birthdate_changes"]
-            {
+            for table in [
+                "passkeys",
+                "email_tokens",
+                "security_events",
+                "connections",
+                "data_exports",
+                "birthdate_changes",
+                "account_moves",
+            ] {
                 sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE user_id = $1")))
                     .bind(user_id)
                     .execute(&mut *tx)

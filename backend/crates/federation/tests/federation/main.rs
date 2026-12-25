@@ -9,6 +9,7 @@ mod following;
 mod holding;
 mod inbox;
 mod instance_counts;
+mod leaving;
 mod media;
 mod moderation;
 mod moving;

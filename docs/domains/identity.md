@@ -1,7 +1,7 @@
 # identity — アカウント・プロフィール
 
 Crate `tokuly-identity`, migrations `0100_identity.sql`,
-`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0119_identity_users_gone_index.sql`,
+`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0120_identity_account_moves.sql`,
 API `tokuly.identity.v1` (`AuthService`, `AccountService`, `ProfileService`).
 Depends on `core`, `proto` and `media`. Every other domain depends on it.
 
@@ -212,6 +212,11 @@ beside rotating refresh tokens.
 - **No activity entries for profile edits**: an activity entry goes to friends
   as a whole, while each field has its own audience. Domains that want to react
   follow `identity.profile.updated` and read the field under its audience.
+
+### An account that moved
+
+`tokuly_identity::moves` holds the last move of an account (`account_moves`): where to, when, and whether it was undone. The federation domain writes it
+([moving an account](federation.md#moving-an-account)); `Profile.moved_to` shows it, and follows and notes ask `ensure_not_moved`.
 
 ### Changing a birthdate
 

@@ -26,6 +26,7 @@ export default {
     comments: { title: "コメントの管理", hint: "確認待ち・ルール・ブロック" },
     reactions: { title: "リアクション", hint: "あなたの投稿につけられる絵文字" },
     federation: { title: "ほかのサーバーとつながる", hint: "Misskey・Mastodon などとの連合" },
+    move: { title: "アカウントの引っ越し", hint: "ほかのサーバーへ、ほかのサーバーから" },
     import: { title: "インポート", hint: "Googleのタイムラインや GPX から、行った場所をとりこむ" },
     quest: { title: "クエスト", hint: "ランキング、プロフィールのレベル、ストリークのお知らせ" },
     follows: { title: "フォロー", hint: "鍵アカウント・フォローリクエスト" },
@@ -276,6 +277,8 @@ export default {
         API_TOKEN_REVOKED: "アクセストークンを無効にしたよ",
         BOT_TOKEN_CREATED: "Botのトークンをつくったよ",
         BOT_TRANSFER_ACCEPTED: "Botを引き継いだよ",
+        ACCOUNT_MOVED: "別のアカウントに引っ越したよ",
+        ACCOUNT_MOVE_UNDONE: "引っ越しを取り消したよ",
       },
     },
     device: {

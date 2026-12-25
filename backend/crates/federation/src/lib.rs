@@ -33,6 +33,10 @@
 //! | `inbox` | activities other servers post: follows, posts, blocks, deletions |
 //! | `following` | following accounts on other servers: lookup, Follow, Undo, blocks |
 //! | `moving` | an account elsewhere that moved: who follows or blocked it here goes along |
+//! | `leaving` | an account here that moves: the checks, the `Move`, its followers here |
+//! | `successor` | the account another one moves to, elsewhere or here |
+//! | `aliases` | the other accounts an account here says it is (`alsoKnownAs`) |
+//! | [`people`] | the bridge to the social domain |
 //! | [`instances`] | other servers as a whole: staff policies (silence, limit, suspend), hiding a server |
 //! | `interactions` | likes, boosts, replies and mentions from other servers: counts and notifications |
 //! | `publishing` | notes events → Create, Update and Delete for the followers and who is mentioned |
@@ -50,6 +54,7 @@ use tokuly_identity::Identity;
 
 mod accounts;
 mod admin_svc;
+mod aliases;
 pub mod as2;
 mod cleanup;
 pub mod config;
@@ -63,10 +68,12 @@ mod inbox;
 pub mod instances;
 mod interactions;
 pub mod keys;
+mod leaving;
 mod mentions;
 mod moving;
 mod nodeinfo;
 pub mod notes;
+pub mod people;
 mod publishing;
 pub mod remote;
 mod reports;
@@ -74,6 +81,7 @@ pub mod rich_text;
 mod service;
 pub mod signatures;
 mod standing;
+mod successor;
 mod workers;
 
 pub use config::FederationConfig;
@@ -82,6 +90,8 @@ pub use notes::{
     PublicFile, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemoteEmoji, RemoteImage, RemoteMedia,
     RemoteMediaKind, RemotePost, RemoteTimeline,
 };
+
+pub use people::People;
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
 pub const SEALED: &[tokuly_core::rekey::Sealed] = &[
@@ -99,6 +109,7 @@ pub struct FederationInner {
     http: reqwest::Client,
     notes: RwLock<Arc<dyn PublicNotes>>,
     timeline: RwLock<Arc<dyn RemoteTimeline>>,
+    people: RwLock<Arc<dyn People>>,
     /// The server's own key, once loaded (see `accounts`).
     instance_key: tokio::sync::OnceCell<Arc<keys::SigningKey>>,
     /// `tokuly.federation.posts_dropped`: posts over an account's cap (`inbox`).
@@ -132,6 +143,7 @@ impl Federation {
             http,
             notes: RwLock::new(Arc::new(notes::NoNotes)),
             timeline: RwLock::new(Arc::new(notes::NoTimeline)),
+            people: RwLock::new(Arc::new(people::Nobody)),
             instance_key: tokio::sync::OnceCell::new(),
             dropped_posts: opentelemetry::global::meter("tokuly")
                 .u64_counter("tokuly.federation.posts_dropped")
@@ -172,6 +184,15 @@ impl Federation {
 
     pub(crate) fn timeline(&self) -> Arc<dyn RemoteTimeline> {
         self.timeline.read().clone()
+    }
+
+    /// Connects the social domain. Until this is called no follow here goes along with an account that moves.
+    pub fn set_people(&self, people: Arc<dyn People>) {
+        *self.people.write() = people;
+    }
+
+    pub(crate) fn people(&self) -> Arc<dyn People> {
+        self.people.read().clone()
     }
 
     /// Registers `FederationService` and `FederationAdminService` on the Connect router.

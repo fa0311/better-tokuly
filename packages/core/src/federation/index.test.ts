@@ -6,6 +6,7 @@ import {
   isRemoteAddress,
   normalizeAddress,
   policyKey,
+  typedAccount,
 } from "./index";
 
 describe("addresses of the fediverse", () => {
@@ -61,5 +62,14 @@ describe("servers", () => {
   it("have a policy named in the strings", () => {
     expect(policyKey(undefined)).toBe("none");
     expect(policyKey(federation.InstancePolicy.SUSPEND)).toBe("suspend");
+  });
+});
+
+describe("typedAccount", () => {
+  it("is an address as the wire has it, or what else was typed", () => {
+    expect(typedAccount(" yuki@とくりー.ゆき.example ")).toBe(
+      "@yuki@xn--y8j6b9ett.xn--w8j2f.example",
+    );
+    expect(typedAccount(" https://m.example/@yuki ")).toBe("https://m.example/@yuki");
   });
 });

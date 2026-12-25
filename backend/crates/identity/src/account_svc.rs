@@ -43,6 +43,11 @@ impl Identity {
         );
         Ok(())
     }
+
+    /// [`Self::confirm_password`] for another domain's sensitive action.
+    pub async fn confirm_owner(&self, user_id: Uuid, password: &str) -> AppResult<()> {
+        self.confirm_password(&crate::users::get(&self.core, user_id).await?, password).await
+    }
 }
 
 impl Identity {

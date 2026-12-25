@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { common, errorReason, federation } from "@tokuly/api";
+import { common, create, errorReason, federation } from "@tokuly/api";
 import { hostOfAddress } from "@tokuly/core/federation";
-import { shownAccount, shownName } from "@tokuly/core/hosts";
+import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
+import type { TFunction } from "i18next";
 import { ArrowRight, Bot, ExternalLink, EyeOff, Globe, UserMinus } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { UserLink } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -143,6 +145,27 @@ function useAccountActions(account: federation.RemoteAccount) {
   };
 }
 
+/** A link to the page of an account that a move names: here for one of this server, else as an account elsewhere. */
+export function MovedToLink({
+  account,
+  ...link
+}: {
+  account: { address: string; handle: string };
+  className?: string;
+  children: ReactNode;
+  "data-testid"?: string;
+}) {
+  return account.handle ? (
+    <UserLink user={create(common.UserSummarySchema, { handle: account.handle })} {...link} />
+  ) : (
+    <Link to="/fediverse/$address" params={{ address: account.address }} {...link} />
+  );
+}
+
+/** The address of an account that a move names, as a person reads it. */
+export const movedToAddress = (account: { address: string; handle: string }) =>
+  account.handle ? ownAccount(account.address) : shownAccount(account.address);
+
 /** That an account elsewhere moved: a link to the new one, or only that this one is no longer used. */
 function MovedLine({ account }: { account: federation.RemoteAccount }) {
   const { t } = useTranslation("federation");
@@ -154,17 +177,16 @@ function MovedLine({ account }: { account: federation.RemoteAccount }) {
       </p>
     );
   return (
-    <Link
-      to="/fediverse/$address"
-      params={{ address: account.movedTo.address }}
+    <MovedToLink
+      account={account.movedTo}
       data-testid="remote-moved"
       className="flex min-h-11 items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2.5 text-sm font-bold text-brand hover:underline"
     >
       <span className="min-w-0 flex-1 break-words">
-        {t("account.movedTo", { address: shownAccount(account.movedTo.address) })}
+        {t("account.movedTo", { address: movedToAddress(account.movedTo) })}
       </span>
       <ArrowRight className="size-4 shrink-0" aria-hidden />
-    </Link>
+    </MovedToLink>
   );
 }
 
@@ -232,27 +254,18 @@ export function RemoteRow({
   );
 }
 
-/**
- * An account on another server: its name, address and profile text as
- * plain text, a link to its own page, and the caller's follow and block.
- * `compact`: a row of a list, the name linking to the full profile.
- */
-export function RemoteAccountCard({
-  account,
-  compact,
-}: {
-  account: federation.RemoteAccount;
-  compact?: boolean;
-}) {
-  const { t } = useTranslation("federation");
-  const actions = useAccountActions(account);
-  const [confirmBlock, setConfirmBlock] = useState(false);
-  const [confirmHide, setConfirmHide] = useState(false);
-  const [reporting, setReporting] = useState(false);
-  const state = account.followState;
-  const following = state !== federation.RemoteFollowState.UNSPECIFIED;
-  const busy = Object.values(actions).some((action) => action.isPending);
+type Translate = TFunction<"federation">;
 
+type AccountActions = ReturnType<typeof useAccountActions>;
+
+const isBusy = (actions: AccountActions) =>
+  Object.values(actions).some((action) => action.isPending);
+
+const isFollowing = (account: federation.RemoteAccount) =>
+  account.followState !== federation.RemoteFollowState.UNSPECIFIED;
+
+/** What keeps an account elsewhere from being shown or followed. */
+function standing(account: federation.RemoteAccount, t: Translate) {
   const refusal = account.followRefusal;
   const suspended = refusal === RemoteFollowRefusal.ACCOUNT_SUSPENDED;
   /** That its own server hides it or no longer has it: said on its profile, followed or not. */
@@ -262,25 +275,37 @@ export function RemoteAccountCard({
       ? t("account.gone")
       : undefined;
   /** Why nobody newly follows it. */
-  const refused = following
+  const refused = isFollowing(account)
     ? undefined
     : refusal === RemoteFollowRefusal.SERVER_LIMITED
       ? reasonText("REMOTE_SERVER_LIMITED")
       : closedThere;
-  const followButton = account.blocked ? (
+  return { suspended, closedThere, refused };
+}
+
+/** The follow button of an account elsewhere, or what stands in its place: unblocking it, or the account it moved to. */
+function FollowOrWhy({
+  account,
+  actions,
+}: {
+  account: federation.RemoteAccount;
+  actions: AccountActions;
+}) {
+  const { t } = useTranslation("federation");
+  const { refused } = standing(account, t);
+  const state = account.followState;
+  const following = isFollowing(account);
+  const busy = isBusy(actions);
+  return account.blocked ? (
     <Button variant="secondary" size="sm" disabled={busy} onClick={() => actions.unblock.mutate()}>
       {t("account.unblock")}
     </Button>
   ) : account.moved && !following ? (
     // Nobody follows an account that moved: the way to the new one stands in the button's place.
     account.movedTo && (
-      <Link
-        to="/fediverse/$address"
-        params={{ address: account.movedTo.address }}
-        className={buttonLook({ size: "sm" })}
-      >
+      <MovedToLink account={account.movedTo} className={buttonLook({ size: "sm" })}>
         {t("account.seeNew")}
-      </Link>
+      </MovedToLink>
     )
   ) : (
     <RelationButton
@@ -312,6 +337,34 @@ export function RemoteAccountCard({
       }
     />
   );
+}
+
+/** The follow button of an account elsewhere by itself, for a page that is about someone else. */
+export function RemoteFollowButton({ account }: { account: federation.RemoteAccount }) {
+  return <FollowOrWhy account={account} actions={useAccountActions(account)} />;
+}
+
+/**
+ * An account on another server: its name, address and profile text as
+ * plain text, a link to its own page, and the caller's follow and block.
+ * `compact`: a row of a list, the name linking to the full profile.
+ */
+export function RemoteAccountCard({
+  account,
+  compact,
+}: {
+  account: federation.RemoteAccount;
+  compact?: boolean;
+}) {
+  const { t } = useTranslation("federation");
+  const actions = useAccountActions(account);
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  const [confirmHide, setConfirmHide] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const busy = isBusy(actions);
+
+  const { suspended, closedThere, refused } = standing(account, t);
+  const followButton = <FollowOrWhy account={account} actions={actions} />;
 
   if (compact) {
     return (

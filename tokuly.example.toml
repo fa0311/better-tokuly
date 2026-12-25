@@ -2189,6 +2189,14 @@
 # (TOKULY_FEDERATION_MAX_FOLLOWING; console; restart: api, worker)
 # max_following = 1000
 
+# Days an account waits after a move to another account before it may move again. 0: no wait.
+# (TOKULY_FEDERATION_MOVE_COOLDOWN_DAYS; console; restart: api, worker)
+# move_cooldown_days = 30
+
+# Other accounts one account may say are its owner's too, so that they can move to it.
+# (TOKULY_FEDERATION_MAX_ALIASES; console; restart: api, worker)
+# max_aliases = 10
+
 # Activities one other server may post to the inboxes per minute.
 # (TOKULY_FEDERATION_INBOX_PER_HOST_PER_MINUTE; console; restart: api, worker)
 # inbox_per_host_per_minute = 300
