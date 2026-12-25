@@ -784,7 +784,7 @@ impl Notes {
         let touched =
             bump_counters(&mut tx, parent.as_ref().map(|parent| parent.id), quoted.as_ref().map(|quoted| quoted.id))
                 .await?;
-        hashtags::link(&mut tx, note.id, &note.hashtags, note.is_listed()).await?;
+        hashtags::link(&mut tx, note.id, &note.hashtags, note.is_listed(), note.adults_only).await?;
 
         events::emit(
             &mut *tx,
@@ -940,6 +940,7 @@ impl Notes {
             id: Uuid,
             author_id: Uuid,
             listed: bool,
+            adults_only: bool,
             channel_id: Option<Uuid>,
             reply_to_id: Option<Uuid>,
             quote_of_id: Option<Uuid>,
@@ -955,7 +956,7 @@ impl Notes {
                  SELECT id FROM notes WHERE id = ANY($1) ORDER BY id FOR UPDATE
              )
              DELETE FROM notes WHERE id IN (SELECT id FROM doomed)
-             RETURNING id, author_id, listed, CASE WHEN channel_removed_at IS NULL THEN channel_id END AS channel_id,
+             RETURNING id, author_id, listed, adults_only, CASE WHEN channel_removed_at IS NULL THEN channel_id END AS channel_id,
                        reply_to_id, quote_of_id, hashtags, (asset_ids <> '{}') AS has_assets",
         )
         .bind(note_ids)
@@ -963,7 +964,6 @@ impl Notes {
         .await?;
 
         let mut deltas: HashMap<Uuid, (i32, i32)> = HashMap::new();
-        let mut public_tags = Vec::new();
         let mut channel_counts: HashMap<Uuid, i64> = HashMap::new();
         for note in &gone {
             if let Some(channel_id) = note.channel_id {
@@ -976,7 +976,6 @@ impl Notes {
                 deltas.entry(quoted).or_default().1 -= 1;
             }
             if note.listed {
-                public_tags.extend(note.hashtags.iter().cloned());
                 outbound::unindex(&mut **tx, "note", note.id).await?;
             }
             if note.has_assets {
@@ -991,7 +990,12 @@ impl Notes {
             )
             .await?;
         }
-        hashtags::adjust(tx, &public_tags, -1).await?;
+        let uncounted: Vec<_> = gone
+            .iter()
+            .filter(|note| note.listed)
+            .map(|note| hashtags::Change::of_note(&note.hashtags, note.adults_only, -1))
+            .collect();
+        hashtags::adjust(tx, &uncounted).await?;
         let touched = apply_counter_deltas(tx, &deltas).await?;
         channels::uncount_notes(tx, &channel_counts).await?;
         let note_ids: Vec<Uuid> = gone.into_iter().map(|note| note.id).collect();
@@ -1017,7 +1021,7 @@ impl Notes {
             deltas.entry(quoted).or_default().1 += 1;
         }
         if note.is_listed() {
-            hashtags::adjust(tx, &note.hashtags, 1).await?;
+            hashtags::adjust(tx, &[hashtags::Change::of_note(&note.hashtags, note.adults_only, 1)]).await?;
             outbound::index(&mut **tx, search_doc(note, author)).await?;
         }
         let touched = apply_counter_deltas(tx, &deltas).await?;

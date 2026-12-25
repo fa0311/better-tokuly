@@ -117,7 +117,8 @@ birthdate (a bot by its owner's); not to a younger account, one without a birthd
   part of its reviewed manifest, with staff's beside it ([mini apps](../miniapps.md#adults-only)).
 - **Lists** leave it out and say nothing about it: `adults_only_shown!(alias, owner)` in SQL that has the viewer in `$1`,
   `adults_only::may_see(core, viewer)` for rows already read. A number beside a list (a channel's videos, a hashtag's
-  notes or shorts) counts what the list has for that viewer.
+  notes or shorts) counts what the list has for that viewer. A domain that keeps a count of what is marked names the
+  function that moves it in `Marks::follow`: it runs in the transaction of every change of a mark, whoever made it.
 - **Copies** another domain keeps (search, notifications, the feed, the map, link cards) are left out by
   `core.subjects.withheld(subjects, viewer)` and by `resolve`, which finds nothing.
 - **Its address** answers `ADULTS_ONLY` (`adults_only::refused()`) to whom only the mark keeps out; whoever could not

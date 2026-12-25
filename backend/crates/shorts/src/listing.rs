@@ -294,8 +294,17 @@ async fn sync_counts_in(tx: &mut Tx<'_>, row: &mut ShortRow, public: bool) -> Ap
     Ok(())
 }
 
+/// Locks the hashtags among `tags` that exist, in tag order.
+pub(crate) async fn lock_hashtags_in(tx: &mut Tx<'_>, tags: &[&str]) -> AppResult<()> {
+    sqlx::query("SELECT 1 FROM short_hashtags WHERE tag = ANY($1) ORDER BY tag FOR UPDATE")
+        .bind(tags)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 /// Makes the short's rows on hashtag pages exactly `hashtags`, moving each
-/// hashtag's `use_count` with them.
+/// hashtag's `use_count`, and `adults_only_count` for a marked one, with them.
 async fn sync_hashtags_in(tx: &mut Tx<'_>, row: &ShortRow, hashtags: &[String]) -> AppResult<()> {
     let current: Vec<(Uuid, String)> = sqlx::query_as(
         "SELECT h.id, h.tag FROM short_hashtag_uses u JOIN short_hashtags h ON h.id = u.hashtag_id WHERE u.short_id = $1",
@@ -315,17 +324,16 @@ async fn sync_hashtags_in(tx: &mut Tx<'_>, row: &ShortRow, hashtags: &[String]) 
     // other instead of deadlocking.
     let touched: Vec<&str> =
         added.iter().map(|tag| tag.as_str()).chain(gone.iter().map(|(_, tag)| tag.as_str())).collect();
-    sqlx::query("SELECT 1 FROM short_hashtags WHERE tag = ANY($1) ORDER BY tag FOR UPDATE")
-        .bind(&touched)
-        .execute(&mut **tx)
-        .await?;
+    lock_hashtags_in(tx, &touched).await?;
+    let marked = i64::from(row.adults_only);
     let removed: Vec<Uuid> = gone.iter().map(|(id, _)| *id).collect();
     if !added.is_empty() {
         sqlx::query(
             "WITH tags AS (
-                 INSERT INTO short_hashtags (tag, use_count)
-                 SELECT tag, 1 FROM unnest($2::text[]) AS tag ORDER BY tag
-                 ON CONFLICT (tag) DO UPDATE SET use_count = short_hashtags.use_count + 1
+                 INSERT INTO short_hashtags (tag, use_count, adults_only_count)
+                 SELECT tag, 1, $4 FROM unnest($2::text[]) AS tag ORDER BY tag
+                 ON CONFLICT (tag) DO UPDATE SET use_count = short_hashtags.use_count + 1,
+                     adults_only_count = short_hashtags.adults_only_count + EXCLUDED.adults_only_count
                  RETURNING id
              )
              INSERT INTO short_hashtag_uses (hashtag_id, short_id, published_at) SELECT id, $1, $3 FROM tags",
@@ -333,6 +341,7 @@ async fn sync_hashtags_in(tx: &mut Tx<'_>, row: &ShortRow, hashtags: &[String]) 
         .bind(row.id)
         .bind(&added)
         .bind(row.published_at.unwrap_or(row.created_at))
+        .bind(marked)
         .execute(&mut **tx)
         .await?;
     }
@@ -342,10 +351,14 @@ async fn sync_hashtags_in(tx: &mut Tx<'_>, row: &ShortRow, hashtags: &[String]) 
             .bind(&removed)
             .execute(&mut **tx)
             .await?;
-        sqlx::query("UPDATE short_hashtags SET use_count = GREATEST(use_count - 1, 0) WHERE id = ANY($1)")
-            .bind(&removed)
-            .execute(&mut **tx)
-            .await?;
+        sqlx::query(
+            "UPDATE short_hashtags SET use_count = GREATEST(use_count - 1, 0),
+                    adults_only_count = GREATEST(adults_only_count - $2, 0) WHERE id = ANY($1)",
+        )
+        .bind(&removed)
+        .bind(marked)
+        .execute(&mut **tx)
+        .await?;
     }
     Ok(())
 }

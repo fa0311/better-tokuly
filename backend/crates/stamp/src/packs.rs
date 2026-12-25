@@ -28,7 +28,7 @@ const PREVIEWS_PER_PACK: i64 = 5;
 const SEARCH_KIND: &str = "stamp_pack";
 
 /// Where a pack is marked as for adults only.
-pub const MARKS: Marks = Marks { table: "stamp_packs", owner: "creator_id", from_cases: true };
+pub const MARKS: Marks = Marks { table: "stamp_packs", owner: "creator_id", from_cases: true, follow: None };
 
 fn not_found() -> AppError {
     AppError::not_found("PACK_NOT_FOUND", "stamp pack not found")

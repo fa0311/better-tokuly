@@ -29,7 +29,7 @@ use crate::{
 };
 
 /// Where a video is marked as for adults only.
-pub const MARKS: Marks = Marks { table: "videos", owner: "owner_id", from_cases: true };
+pub const MARKS: Marks = Marks { table: "videos", owner: "owner_id", from_cases: true, follow: None };
 
 /// Registers the resolvers and the exporter. Called once from `Video::new`.
 pub fn register(core: &Core) {

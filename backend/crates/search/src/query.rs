@@ -15,7 +15,7 @@
 //! something of a third person (`SubjectResolver::follows_a_source`: a clip
 //! its stream or video, a short the clip it was posted from) that is not open
 //! to everyone today or is kept from the caller (an age limit), and accounts
-//! the caller may not find. The first and the last two are also part of the
+//! the caller may not find and hashtags with nothing for them. The first and the last two are also part of the
 //! engine filter (so counts and pages are right and tell nobody that something
 //! was left out; what no filter can express is asked about before the search,
 //! [`Search::kept_from`]);
@@ -294,8 +294,8 @@ struct Matched {
 
 impl Search {
     /// Of what `query` matches, what `caller` must not get and no filter can
-    /// say: content its source is kept from them with, and accounts they may
-    /// not find. To be left out of the query ([`without`]), so that neither a
+    /// say: content its source is kept from them with, accounts they may not
+    /// find, and hashtags with nothing for them. To be left out of the query ([`without`]), so that neither a
     /// count nor a short page says that there was something.
     ///
     /// The first [`ASKED_ABOUT`] matches of each such kind are asked about, in
@@ -308,6 +308,7 @@ impl Search {
             .iter()
             .filter_map(|subject_type| kinds::by_subject_type(*subject_type as i32))
             .chain(kinds::by_name(kinds::USER))
+            .chain(kinds::by_name(kinds::HASHTAG))
             .filter(|kind| query.searches(kind) && (query.counts || query.kind.is_none_or(|tab| tab.name == kind.name)))
             .map(|kind| (kind, self.index(kind)))
             .collect();
@@ -338,8 +339,12 @@ impl Search {
         }
         let people = matched.remove(kinds::USER).unwrap_or_default();
         let findable = self.findable(caller, &people).await?;
+        let hashtags = matched.remove(kinds::HASHTAG).unwrap_or_default();
         let mut kept: Vec<Uuid> = self.withheld(&matched, caller).await?.into_iter().collect();
         kept.extend(people.into_iter().filter(|id| !findable.contains(id)));
+        if let Some(shown) = self.core.hashtags.shown_now(&hashtags, caller).await? {
+            kept.extend(hashtags.into_iter().filter(|id| !shown.contains_key(id)));
+        }
         Ok(kept)
     }
 
@@ -476,6 +481,8 @@ impl Search {
             by_kind.entry(&hit.doc.kind).or_default().push(hit.doc.id);
         }
         let withheld = self.withheld(&by_kind, caller).await?;
+        let hashtags = by_kind.remove(kinds::HASHTAG).unwrap_or_default();
+        let mut hashtags = self.core.hashtags.shown_now(&hashtags, caller).await?;
         drop(by_kind);
         // The words of a document are matched, but not shown, while a content
         // warning is over them.
@@ -489,6 +496,15 @@ impl Search {
                 continue;
             }
             let Some(kind) = kinds::by_name(&hit.doc.kind) else { continue };
+            // The document of a hashtag is a visitor's, and as old as its last change.
+            if kind.name == kinds::HASHTAG
+                && let Some(hashtags) = &mut hashtags
+            {
+                let Some(now) = hashtags.remove(&hit.doc.id) else { continue };
+                if let Some(extra) = hit.doc.extra.as_object_mut() {
+                    extra.extend(now);
+                }
+            }
             let owner = match hit.doc.owner_id {
                 Some(owner_id) if hidden.contains(&owner_id) => continue,
                 Some(owner_id) if known.contains_key(&owner_id) && !active.contains(&owner_id) => continue,

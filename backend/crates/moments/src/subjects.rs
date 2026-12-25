@@ -90,8 +90,8 @@ impl Moments {
 }
 
 /// Where a moment and a vlog are marked as for adults only.
-const MOMENT_MARKS: Marks = Marks { table: "moments", owner: "user_id", from_cases: true };
-const VLOG_MARKS: Marks = Marks { table: "moment_vlogs", owner: "user_id", from_cases: true };
+const MOMENT_MARKS: Marks = Marks { table: "moments", owner: "user_id", from_cases: true, follow: None };
+const VLOG_MARKS: Marks = Marks { table: "moment_vlogs", owner: "user_id", from_cases: true, follow: None };
 
 struct MomentSubjects(Moments);
 

@@ -46,7 +46,7 @@ struct EmojiSubjects {
 #[async_trait]
 impl SubjectResolver for EmojiSubjects {
     fn marks(&self) -> Option<Marks> {
-        Some(Marks { table: "emojis", owner: "author_id", from_cases: false })
+        Some(Marks { table: "emojis", owner: "author_id", from_cases: false, follow: None })
     }
 
     /// `id` is an emoji ID or a name. Approved emoji resolve for everyone;

@@ -199,8 +199,9 @@ close-friends story, since the feed cannot know who was chosen). A note's place 
 a note without one and a story carry where the author was when they asked for it (`on_map`) ([`Where`](geo.md#where-things-happened)). A scheduled
 note records nothing: nobody is there when it goes out.
 
-Search documents: `note` (while listed; replies included), `hashtag` (while at least one listed note carries it; the
-trends worker re-sends documents whose count moved), `note_channel` (public while not archived).
+Search documents: `note` (while listed; replies included), `hashtag` (while at least one listed note carries it, with the
+count of what is not for adults only, `note_count - adults_only_count`; the trends worker re-sends documents whose
+counts moved), `note_channel` (public while not archived).
 
 Paths: `/notes/<note_id>`, `/notes/tags/<tag>`, `/stories/<story_id>`, `/notes/lists/<id>`, `/notes/antennas/<id>`,
 `/notes/channels/<id>`.

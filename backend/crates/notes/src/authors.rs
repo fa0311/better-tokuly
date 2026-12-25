@@ -85,7 +85,8 @@ pub(crate) async fn relist(
     let sql = format!("UPDATE notes AS n SET listed = $2 WHERE n.id = $1 RETURNING {NOTE_COLUMNS}");
     let updated: NoteRow =
         sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note.id).bind(listed).fetch_one(&mut **tx).await?;
-    hashtags::adjust(tx, &updated.hashtags, if listed { 1 } else { -1 }).await?;
+    let by = if listed { 1 } else { -1 };
+    hashtags::adjust(tx, &[hashtags::Change::of_note(&updated.hashtags, updated.adults_only, by)]).await?;
     outbound::index(&mut **tx, search_doc(&updated, author)).await?;
     Ok(updated)
 }

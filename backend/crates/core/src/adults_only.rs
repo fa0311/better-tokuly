@@ -19,6 +19,7 @@
 //! What was left out of a list says nothing about it; only the address does.
 use std::collections::HashSet;
 
+use futures::future::BoxFuture;
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
@@ -43,6 +44,24 @@ pub struct Marks {
     /// column `adults_only_by_staff` as well. False for what staff change at a
     /// place of its own (emoji).
     pub from_cases: bool,
+    /// What the domain keeps in step with the mark of its content (a count of
+    /// what is marked): called with the row's ID and its new mark in the
+    /// transaction that changed it, whoever did, and only when it did change.
+    pub follow: Option<Follow>,
+}
+
+/// [`Marks::follow`].
+pub type Follow = for<'c> fn(&'c mut PgConnection, Uuid, bool) -> Following<'c>;
+pub type Following<'c> = BoxFuture<'c, AppResult<()>>;
+
+/// The row of `id` gets its new mark, and with it what follows from it.
+async fn set(conn: &mut PgConnection, marks: Marks, id: Uuid, adults_only: bool) -> AppResult<()> {
+    let sql = format!("UPDATE {} SET adults_only = $2 WHERE id = $1", marks.table);
+    sqlx::query(AssertSqlSafe(sql)).bind(id).bind(adults_only).execute(&mut *conn).await?;
+    match marks.follow {
+        Some(follow) => follow(conn, id, adults_only).await,
+        None => Ok(()),
+    }
 }
 
 /// Whether `viewer` may see what is for adults only: 18 or over today by their
@@ -120,8 +139,7 @@ pub async fn mark_by_owner(
         "ADULTS_ONLY_BY_STAFF",
         "a moderator marked this as for adults only; the mark stays"
     );
-    let sql = format!("UPDATE {} SET adults_only = $2 WHERE id = $1", marks.table);
-    sqlx::query(AssertSqlSafe(sql)).bind(id).bind(adults_only).execute(&mut *conn).await?;
+    set(conn, marks, id, adults_only).await?;
     tell(conn, subject_type, id, adults_only).await
 }
 
@@ -134,12 +152,16 @@ pub async fn mark_by_staff(
     id: Uuid,
     adults_only: bool,
 ) -> AppResult<bool> {
-    let sql = format!("UPDATE {} SET adults_only = $2, adults_only_by_staff = $2 WHERE id = $1", marks.table);
-    let found = sqlx::query(AssertSqlSafe(sql)).bind(id).bind(adults_only).execute(&mut *conn).await?.rows_affected();
-    if found > 0 {
-        tell(conn, subject_type, id, adults_only).await?;
+    let sql = format!("SELECT adults_only FROM {} WHERE id = $1 FOR UPDATE", marks.table);
+    let now: Option<bool> = sqlx::query_scalar(AssertSqlSafe(sql)).bind(id).fetch_optional(&mut *conn).await?;
+    let Some(marked) = now else { return Ok(false) };
+    let sql = format!("UPDATE {} SET adults_only_by_staff = $2 WHERE id = $1", marks.table);
+    sqlx::query(AssertSqlSafe(sql)).bind(id).bind(adults_only).execute(&mut *conn).await?;
+    if marked != adults_only {
+        set(conn, marks, id, adults_only).await?;
     }
-    Ok(found > 0)
+    tell(conn, subject_type, id, adults_only).await?;
+    Ok(true)
 }
 
 /// Tells whoever shows the subject elsewhere that its mark changed.

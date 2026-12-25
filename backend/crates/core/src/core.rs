@@ -21,6 +21,7 @@ use crate::{
     events,
     export::Exporters,
     flags::Flags,
+    hashtags::Hashtags,
     job_coverage,
     jobs::{Jobs, failed},
     keys::Keys,
@@ -70,6 +71,8 @@ pub struct CoreInner {
     pub subjects: Subjects,
     /// What a link to one of our own things reads as in a line of text.
     pub link_names: LinkNames,
+    /// The domains whose hashtags are found in search.
+    pub hashtags: Hashtags,
     /// Which content comes back when its takedown is reversed.
     pub takedowns: Takedowns,
     /// What the domains have that staff see counted.
@@ -179,6 +182,7 @@ impl Core {
             http,
             livekit,
             link_names: LinkNames::default(),
+            hashtags: Hashtags::default(),
             takedowns: Takedowns::default(),
             content_tables: ContentTables::default(),
             copies: Copies::default(),

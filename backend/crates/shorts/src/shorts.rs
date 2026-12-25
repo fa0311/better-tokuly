@@ -1160,6 +1160,13 @@ impl Shorts {
         .bind(circle_id)
         .execute(&mut *tx)
         .await?;
+        if edit.adults_only.is_some() {
+            // The mark moves the counts of the hashtags it has, `after_change_in` those of a new
+            // caption: locked together, so that two edits do not wait for each other in a circle.
+            let new = rewritten.iter().flat_map(|(hashtags, _)| hashtags);
+            let touched: Vec<&str> = current.hashtags.iter().chain(new).map(String::as_str).collect();
+            listing::lock_hashtags_in(&mut tx, &touched).await?;
+        }
         adults_only::mark_by_owner(&mut tx, MARKS, SubjectType::SUBJECT_TYPE_SHORT, short.id, edit.adults_only).await?;
         if let Some(cover) = &cover {
             let (kind, image, asset_id, offset_ms) = match cover {

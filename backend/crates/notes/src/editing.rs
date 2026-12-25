@@ -131,6 +131,13 @@ impl Notes {
         .bind(&current.content_warning_text)
         .execute(&mut *tx)
         .await?;
+        let removed: Vec<String> =
+            current.hashtags.iter().filter(|tag| !said.facts.hashtags.contains(tag)).cloned().collect();
+        let added: Vec<String> =
+            said.facts.hashtags.iter().filter(|tag| !current.hashtags.contains(tag)).cloned().collect();
+        // The mark moves the counts of every tag the note has.
+        let marked = if edit.adults_only.is_some() { &current.hashtags } else { &removed };
+        hashtags::lock(&mut tx, &marked.iter().chain(&added).collect::<Vec<_>>()).await?;
         let kind = SubjectType::SUBJECT_TYPE_NOTE;
         adults_only::mark_by_owner(&mut tx, NOTE_MARKS, kind, current.id, edit.adults_only).await?;
         let mentions: Vec<tokuly_proto::notes::Mention> = mentioned.iter().map(Mentioned::to_proto).collect();
@@ -156,13 +163,10 @@ impl Notes {
             .bind(link_changed)
             .fetch_one(&mut *tx)
             .await?;
-        // Hashtags: links and listed counts follow the new text.
-        let removed: Vec<String> =
-            current.hashtags.iter().filter(|tag| !updated.hashtags.contains(tag)).cloned().collect();
-        let added: Vec<String> =
-            updated.hashtags.iter().filter(|tag| !current.hashtags.contains(tag)).cloned().collect();
-        hashtags::unlink(&mut tx, current.id, &removed, current.listed).await?;
-        hashtags::link(&mut tx, current.id, &added, current.listed).await?;
+        // Hashtags: links and listed counts follow the new text. (A changed
+        // mark moved the counts of the earlier tags already.)
+        hashtags::unlink(&mut tx, current.id, &removed, current.listed, updated.adults_only).await?;
+        hashtags::link(&mut tx, current.id, &added, current.listed, updated.adults_only).await?;
         sqlx::query("DELETE FROM note_mentions WHERE note_id = $1").bind(current.id).execute(&mut *tx).await?;
         save_mentions(&mut tx, current.id, &mentioned).await?;
         if updated.is_listed() {
