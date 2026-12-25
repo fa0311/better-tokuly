@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/query-core";
 import { chat, create, fromDate, type MessageInitShape } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
+import { account } from "../testing/person";
 import type { ListPage } from "./conversation-cache";
 import { applyChatEvent, type ChatSync } from "./events";
 import { chatKeys } from "./keys";
@@ -81,7 +82,7 @@ const message = (conversationId: string, seq: bigint, sender = "aoi") =>
     id: `${conversationId}${seq}`,
     conversationId,
     seq,
-    sender: { id: sender, handle: sender },
+    sender: account(sender),
     kind: chat.MessageKind.TEXT,
   });
 

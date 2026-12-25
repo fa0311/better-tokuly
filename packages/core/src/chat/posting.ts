@@ -1,5 +1,6 @@
 import { type chat, common, create, fromDate, toMillis } from "@tokuly/api";
 import { manages } from "./model";
+import { accountPerson } from "./person";
 import { isAnonymous } from "./shown";
 
 /**
@@ -64,8 +65,8 @@ export function groupAsSender(group: Group): common.UserSummary {
 }
 
 /** Whom a list of messages names for one: the group for what was posted as it, to its author too. */
-export function shownSender(message: chat.Message, group: Group): common.UserSummary | undefined {
-  return message.asGroup ? groupAsSender(group) : message.sender;
+export function shownSender(message: chat.Message, group: Group): chat.Person | undefined {
+  return message.asGroup ? accountPerson(groupAsSender(group)) : message.sender;
 }
 
 function signedOne(message: chat.Message, group: Group): chat.Message {
@@ -73,7 +74,7 @@ function signedOne(message: chat.Message, group: Group): chat.Message {
   const unsigned = message.asGroup && !message.sender;
   const quoted = answered?.asGroup && !answered.unavailable;
   if (!unsigned && !quoted) return message;
-  const sender = groupAsSender(group);
+  const sender = accountPerson(groupAsSender(group));
   return {
     ...message,
     sender: unsigned ? sender : message.sender,

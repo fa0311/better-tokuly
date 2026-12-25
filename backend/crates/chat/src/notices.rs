@@ -135,13 +135,13 @@ pub(crate) fn secret_invitation(
 pub(crate) fn message(
     recipient: Uuid,
     kind: &str,
-    sender: Option<&UserSummary>,
+    sender: Option<&str>,
     sender_id: Uuid,
     conv: &ConversationRow,
     row: &MessageRow,
     image_url: Option<String>,
 ) -> NotificationRequest {
-    let sender_name = sender.map_or_else(|| conv.name.clone(), name_of);
+    let sender_name = sender.map_or_else(|| conv.name.clone(), str::to_owned);
     let (title, lead) = match kind {
         // A request is kept in the inbox, which outlives the message (an
         // unsend, a takedown) and is shown before the recipient chose to
@@ -193,16 +193,17 @@ fn quoting(mut request: NotificationRequest, row: &MessageRow, image_url: Option
 /// "A reacted to your message".
 pub(crate) fn reaction(
     recipient: Uuid,
-    reactor: &UserSummary,
+    reactor: &str,
     reactor_id: Uuid,
     conv: &ConversationRow,
     row: &MessageRow,
     emoji: &str,
 ) -> NotificationRequest {
-    let name = name_of(reactor);
-    let title = if conv.is_group() { Localized::same(conv.name.clone()) } else { Localized::same(name.clone()) };
-    let lead =
-        Localized::new(format!("{name}さんが{emoji}でリアクションしたよ: "), format!("{name} reacted {emoji} to: "));
+    let title = if conv.is_group() { Localized::same(conv.name.clone()) } else { Localized::same(reactor) };
+    let lead = Localized::new(
+        format!("{reactor}さんが{emoji}でリアクションしたよ: "),
+        format!("{reactor} reacted {emoji} to: "),
+    );
     let request = NotificationRequest::new(recipient, KIND_REACTION, title, lead, conversation_path(conv.id));
     let request = caused_by(request, conv, reactor_id)
         .subject(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, row.id)
@@ -214,16 +215,18 @@ pub(crate) fn reaction(
 /// Someone holding an invite asked to join a group that approves joiners.
 pub(crate) fn join_requested(
     manager: Uuid,
-    requester: &UserSummary,
+    requester: &str,
     requester_id: Uuid,
     conv: &ConversationRow,
 ) -> NotificationRequest {
-    let name = name_of(requester);
     let request = NotificationRequest::new(
         manager,
         KIND_JOIN_REQUEST,
         Localized::same(conv.name.clone()),
-        Localized::new(format!("{name}さんがグループに参加したいって！"), format!("{name} asked to join the group")),
+        Localized::new(
+            format!("{requester}さんがグループに参加したいって！"),
+            format!("{requester} asked to join the group"),
+        ),
         conversation_path(conv.id),
     );
     caused_by(request, conv, requester_id)
@@ -234,16 +237,18 @@ pub(crate) fn join_requested(
 /// "A added you to the group X".
 pub(crate) fn added_to_group(
     recipient: Uuid,
-    adder: &UserSummary,
+    adder: &str,
     adder_id: Uuid,
     conv: &ConversationRow,
 ) -> NotificationRequest {
-    let name = name_of(adder);
     let request = NotificationRequest::new(
         recipient,
         KIND_GROUP,
         Localized::same(conv.name.clone()),
-        Localized::new(format!("{name}さんがあなたをグループに追加したよ！"), format!("{name} added you to the group")),
+        Localized::new(
+            format!("{adder}さんがあなたをグループに追加したよ！"),
+            format!("{adder} added you to the group"),
+        ),
         conversation_path(conv.id),
     );
     caused_by(request, conv, adder_id)
@@ -513,24 +518,24 @@ mod tests {
 
     #[test]
     fn direct_messages_are_titled_with_the_sender_and_groups_with_their_name() {
-        let sender = user("たろう");
+        let sender = "たろう";
         let sender_id = new_id();
         let recipient = new_id();
         let text = row(msg::TEXT, "やっほー", vec![]);
 
         let direct =
-            message(recipient, KIND_MESSAGE, Some(&sender), sender_id, &conversation(kind::DIRECT, ""), &text, None);
+            message(recipient, KIND_MESSAGE, Some(sender), sender_id, &conversation(kind::DIRECT, ""), &text, None);
         assert_eq!((direct.title.ja.as_str(), direct.body.ja.as_str()), ("たろう", "やっほー"));
         assert!(direct.push && !direct.inbox, "messages do not fill the notification inbox");
         assert_eq!(direct.actor_id, Some(sender_id));
 
         let group = conversation(kind::GROUP, "放課後");
-        let in_group = message(recipient, KIND_MESSAGE, Some(&sender), sender_id, &group, &text, None);
+        let in_group = message(recipient, KIND_MESSAGE, Some(sender), sender_id, &group, &text, None);
         assert_eq!((in_group.title.ja.as_str(), in_group.body.ja.as_str()), ("放課後", "たろう: やっほー"));
         assert_eq!(in_group.collapse_key.as_deref(), Some(format!("chat:{}", group.id).as_str()));
 
         let request =
-            message(recipient, KIND_REQUEST, Some(&sender), sender_id, &conversation(kind::DIRECT, ""), &text, None);
+            message(recipient, KIND_REQUEST, Some(sender), sender_id, &conversation(kind::DIRECT, ""), &text, None);
         assert!(request.inbox && request.push);
         assert!(request.body.en.starts_with("Message request"));
         assert!(!request.body.ja.contains("やっほー"), "a request does not quote the stranger");
@@ -538,23 +543,23 @@ mod tests {
 
     #[test]
     fn a_push_about_a_message_with_an_end_is_stored_without_its_words() {
-        let sender = user("たろう");
+        let sender = "たろう";
         let mut row = row(msg::TEXT, "ひみつの話", vec![]);
         row.expires_at = Some(now() + chrono::Duration::hours(1));
         let group = conversation(kind::GROUP, "放課後");
         let picture = Some("https://media.example/img/a.webp".to_owned());
         for kind in [KIND_MESSAGE, KIND_MENTION] {
-            let request = message(new_id(), kind, Some(&sender), new_id(), &group, &row, picture.clone());
+            let request = message(new_id(), kind, Some(sender), new_id(), &group, &row, picture.clone());
             let stored = serde_json::to_string(&request).unwrap();
             assert!(!stored.contains("ひみつ") && !stored.contains("media.example"), "{stored}");
             assert!(request.quoting.unwrap().ja.contains("たろう"));
             assert!(!request.inbox && request.ttl_seconds.is_some_and(|ttl| ttl <= 3600));
         }
-        let reacted = reaction(new_id(), &sender, new_id(), &group, &row, "👍");
+        let reacted = reaction(new_id(), sender, new_id(), &group, &row, "👍");
         assert!(!serde_json::to_string(&reacted).unwrap().contains("ひみつ"));
         assert_eq!(reacted.quoting.unwrap().en, "たろう reacted 👍 to: ");
         row.expires_at = None;
-        let kept = reaction(new_id(), &sender, new_id(), &group, &row, "👍");
+        let kept = reaction(new_id(), sender, new_id(), &group, &row, "👍");
         assert!(kept.quoting.is_none() && kept.body.en.ends_with("to: ひみつの話"));
     }
 

@@ -10,6 +10,8 @@
 //! - A persona is one row per member and group. Its ID, name and look are drawn
 //!   at random: nothing about them follows from the account. It is kept when
 //!   the member leaves.
+//! - What names a persona holds its ID only. How it looks, and who is told, is
+//!   [`crate::looks`].
 use std::collections::{HashMap, HashSet};
 
 use rand::RngExt as _;
@@ -17,13 +19,17 @@ use rand::seq::IndexedRandom as _;
 use sqlx::{PgExecutor, Postgres, Transaction};
 use tokuly_core::{emoji, outbound::NotificationRequest, prelude::*};
 use tokuly_identity::users;
-use tokuly_proto::common::{Persona, UserSummary};
+use tokuly_proto::{
+    chat::{self as pb, person::Who},
+    common::UserSummary,
+};
 use unicode_normalization::UnicodeNormalization as _;
 
 use crate::{
     Chat,
     access::{self, Access, conversation_not_found},
     model::{ConversationRow, kind},
+    notices::name_of,
 };
 
 /// Longest name of a persona, in characters.
@@ -119,66 +125,52 @@ pub(crate) fn ensure_anonymous(conv: &ConversationRow) -> AppResult<()> {
     Ok(())
 }
 
-/// Somebody in an anonymous group of whom nothing is known, not even which
-/// persona they were.
-fn nobody() -> UserSummary {
-    UserSummary { deleted: true, persona: Persona::default().into(), ..Default::default() }
+/// Somebody with an account, as a member of a conversation.
+pub(crate) fn account(summary: UserSummary) -> pb::Person {
+    pb::Person { who: Some(Who::Account(Box::new(summary))), ..Default::default() }
 }
 
-#[derive(Debug, sqlx::FromRow)]
-struct PersonaRow {
-    conversation_id: Uuid,
-    user_id: Option<Uuid>,
-    id: Option<Uuid>,
-    name: Option<String>,
-    emoji: Option<String>,
-    color: Option<i16>,
-}
-
-impl PersonaRow {
-    fn to_proto(&self) -> UserSummary {
-        let name = self.name.clone().unwrap_or_default();
-        // An erased account: the persona has its ID left, and nothing they chose.
-        let erased = name.is_empty();
-        UserSummary {
-            id: self.id.map(|id| id.to_string()).unwrap_or_default(),
-            display_name: name,
-            deleted: erased,
-            persona: Persona {
-                emoji: self.emoji.clone().filter(|_| !erased).unwrap_or_default(),
-                color: self.color.map(i32::from).unwrap_or_default(),
-                ..Default::default()
-            }
-            .into(),
-            ..Default::default()
-        }
-    }
+fn persona(id: Uuid) -> pb::Person {
+    pb::Person { who: Some(Who::PersonaId(id.to_string())), ..Default::default() }
 }
 
 /// How people are shown in the conversations they were looked up for.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Shown {
     anonymous: HashSet<Uuid>,
-    personas: HashMap<(Uuid, Uuid), UserSummary>,
+    /// The ID and the name of each persona, by its conversation and account.
+    personas: HashMap<(Uuid, Uuid), (Uuid, String)>,
     accounts: HashMap<Uuid, UserSummary>,
 }
 
 impl Shown {
-    /// Who `account` is to the others in the conversation.
-    pub fn person(&self, conversation_id: Uuid, account: Uuid) -> UserSummary {
+    /// Who `account` is to the others in the conversation. In an anonymous
+    /// group somebody without a persona is nobody.
+    pub fn person(&self, conversation_id: Uuid, account_id: Uuid) -> pb::Person {
         if self.anonymous.contains(&conversation_id) {
-            self.personas.get(&(conversation_id, account)).cloned().unwrap_or_else(nobody)
+            self.personas.get(&(conversation_id, account_id)).map(|(id, _)| persona(*id)).unwrap_or_default()
         } else {
-            users::pick(&self.accounts, account)
+            account(users::pick(&self.accounts, account_id))
         }
     }
 
     /// The ID they go by there; empty for nobody.
     pub fn id(&self, conversation_id: Uuid, account: Uuid) -> String {
         if self.anonymous.contains(&conversation_id) {
-            self.personas.get(&(conversation_id, account)).map(|persona| persona.id.clone()).unwrap_or_default()
+            self.personas.get(&(conversation_id, account)).map(|(id, _)| id.to_string()).unwrap_or_default()
         } else {
             account.to_string()
+        }
+    }
+
+    /// The name they go by there, as a notification says it.
+    pub fn name(&self, conversation_id: Uuid, account: Uuid) -> String {
+        if self.anonymous.contains(&conversation_id) {
+            // An erased account's persona has no name left.
+            let name = self.personas.get(&(conversation_id, account)).map(|(_, name)| name.clone()).unwrap_or_default();
+            name_of(&UserSummary { deleted: name.is_empty(), display_name: name, ..Default::default() })
+        } else {
+            name_of(&users::pick(&self.accounts, account))
         }
     }
 
@@ -190,15 +182,23 @@ impl Shown {
     }
 }
 
+#[derive(sqlx::FromRow)]
+struct PersonaRow {
+    conversation_id: Uuid,
+    user_id: Option<Uuid>,
+    id: Option<Uuid>,
+    name: Option<String>,
+}
+
 /// The personas of `accounts` in those of `conversations` that are anonymous
 /// groups.
 async fn personas<'e, E: PgExecutor<'e>>(
     executor: E,
     conversations: &[Uuid],
     accounts: &[Uuid],
-) -> AppResult<(HashSet<Uuid>, HashMap<(Uuid, Uuid), UserSummary>)> {
+) -> AppResult<(HashSet<Uuid>, HashMap<(Uuid, Uuid), (Uuid, String)>)> {
     let rows: Vec<PersonaRow> = sqlx::query_as(
-        "SELECT c.id AS conversation_id, p.user_id, p.id, p.name, p.emoji, p.color
+        "SELECT c.id AS conversation_id, p.user_id, p.id, p.name
          FROM chat_conversations c
          LEFT JOIN chat_personas p ON p.conversation_id = c.id AND p.user_id = ANY($2)
          WHERE c.id = ANY($1) AND c.kind = $3",
@@ -209,7 +209,10 @@ async fn personas<'e, E: PgExecutor<'e>>(
     .fetch_all(executor)
     .await?;
     let anonymous = rows.iter().map(|row| row.conversation_id).collect();
-    let personas = rows.iter().filter_map(|row| Some(((row.conversation_id, row.user_id?), row.to_proto()))).collect();
+    let personas = rows
+        .into_iter()
+        .filter_map(|row| Some(((row.conversation_id, row.user_id?), (row.id?, row.name.unwrap_or_default()))))
+        .collect();
     Ok((anonymous, personas))
 }
 
@@ -241,9 +244,9 @@ impl Chat {
         self.shown(accounts.iter().map(|account| (conversation_id, *account)).collect()).await
     }
 
-    /// Who one person is to the others in a conversation.
-    pub(crate) async fn shown_person(&self, conversation_id: Uuid, account: Uuid) -> AppResult<UserSummary> {
-        Ok(self.shown_in(conversation_id, &[account]).await?.person(conversation_id, account))
+    /// The name one person goes by in a conversation, as a notification says it.
+    pub(crate) async fn shown_name(&self, conversation_id: Uuid, account: Uuid) -> AppResult<String> {
+        Ok(self.shown_in(conversation_id, &[account]).await?.name(conversation_id, account))
     }
 
     /// Whom a request means by `id` in a conversation. An unknown persona is
@@ -320,7 +323,7 @@ impl Chat {
             .await?;
         let changed = sqlx::query(
             "UPDATE chat_personas SET name = COALESCE($3, name), name_key = COALESCE($4, name_key),
-                    emoji = COALESCE($5, emoji), color = COALESCE($6, color)
+                    emoji = COALESCE($5, emoji), color = COALESCE($6, color), version = version + 1
              WHERE conversation_id = $1 AND user_id = $2",
         )
         .bind(conversation_id)
@@ -337,7 +340,7 @@ impl Chat {
             }
             changed => ensure_one(changed?.rows_affected())?,
         }
-        self.push_conversation_shared(conversation_id).await;
+        self.push_persona_changed(conversation_id, user_id).await;
         self.push_conversation_to(conversation_id, user_id).await;
         self.access(user_id, conversation_id).await
     }
@@ -347,18 +350,18 @@ fn ensure_one(rows: u64) -> AppResult<()> {
     if rows == 1 { Ok(()) } else { Err(conversation_not_found()) }
 }
 
-/// Who somebody is in a conversation, read through an open transaction (which
-/// must not wait for a second connection).
-pub(crate) async fn person_in_tx(
+/// The name somebody goes by in a conversation, read through an open
+/// transaction (which must not wait for a second connection).
+pub(crate) async fn name_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     conv: &ConversationRow,
     account: Uuid,
-) -> AppResult<UserSummary> {
+) -> AppResult<String> {
     if !conv.is_anonymous() {
-        return access::summary_in_tx(tx, account).await;
+        return Ok(name_of(&access::summary_in_tx(tx, account).await?));
     }
-    let (_, mut personas) = personas(&mut **tx, &[conv.id], &[account]).await?;
-    Ok(personas.remove(&(conv.id, account)).unwrap_or_else(nobody))
+    let (anonymous, personas) = personas(&mut **tx, &[conv.id], &[account]).await?;
+    Ok(Shown { anonymous, personas, ..Default::default() }.name(conv.id, account))
 }
 
 /// Makes `account` a persona in the anonymous group `conversation_id`, whose
@@ -396,10 +399,12 @@ pub(crate) async fn ensure_persona_tx(
 
 /// Takes what an erased account chose off its personas.
 pub(crate) async fn erase_personas(core: &Core, account: Uuid) -> AppResult<()> {
-    sqlx::query("UPDATE chat_personas SET name = '', name_key = id::text, emoji = '' WHERE user_id = $1")
-        .bind(account)
-        .execute(&core.db)
-        .await?;
+    sqlx::query(
+        "UPDATE chat_personas SET name = '', name_key = id::text, emoji = '', version = version + 1 WHERE user_id = $1",
+    )
+    .bind(account)
+    .execute(&core.db)
+    .await?;
     Ok(())
 }
 
@@ -513,8 +518,9 @@ mod tests {
             ..Default::default()
         };
         assert!(shown.id(group, account).is_empty());
-        let person = shown.person(group, account);
-        assert!(person.id.is_empty() && person.handle.is_empty() && person.persona.is_set());
-        assert_eq!(shown.person(new_id(), account).handle, "taro", "elsewhere they are their account");
+        assert_eq!(shown.person(group, account), pb::Person::default());
+        assert_eq!(shown.name(group, account), "退会したユーザー");
+        let elsewhere = shown.person(new_id(), account);
+        assert!(matches!(elsewhere.who, Some(Who::Account(there)) if there.handle == "taro"));
     }
 }

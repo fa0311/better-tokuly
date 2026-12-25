@@ -130,7 +130,7 @@ function Bubble({
           fill={tint(top.id, colors)}
         />
       )}
-      <Glyph emoji={top.emoji} x={size / 2} y={size / 2} px={27} />
+      <Glyph emoji={badgeLook(top).glyph} x={size / 2} y={size / 2} px={27} />
       {picture && (
         <Image
           href={picture}

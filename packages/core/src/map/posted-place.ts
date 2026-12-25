@@ -47,6 +47,15 @@ export function postedPlaceRefusal(place: geo.PostedPlace | undefined, looking =
   return undefined;
 }
 
+/** Every line the choice may carry under its name (the words' keys): it keeps the room of the longest. */
+export const ON_THE_MAP_HINTS = [
+  "onTheMap.hint",
+  "onTheMap.hidden",
+  "onTheMap.looking",
+  "onTheMap.noPosition",
+  "onTheMap.later",
+] as const;
+
 /**
  * Whether the choice starts off: they hide their position from everybody, and so say on each thing
  * that it is to be on the map. Otherwise it starts as the setting is.

@@ -27,7 +27,8 @@ const POST_TONES: Partial<Record<string, BadgeTone>> = {
 
 /**
  * What a badge looks like, the same in both clients: its shape and its colour tell the kinds apart
- * where a glyph is too small to, and never one of the two alone.
+ * where a glyph is too small to, and never one of the two alone. No two kinds share both the shape
+ * and the glyph, for who does not see the colours. A bubble without a picture has the same glyph.
  */
 export function badgeLook({ kind, post, emoji, picture }: Happening): BadgeLook {
   if (kind === "live") return { tone: "danger", shape: "round", glyph: "📡" };

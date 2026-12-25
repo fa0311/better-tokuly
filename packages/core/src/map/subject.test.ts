@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { Code, ConnectError, chat, create, geo, social } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import type { FoundPost } from "../happenings/find";
+import { account } from "../testing/person";
 import { mapSubject, postOf, postOnMapPath, pressedPoint, wherePath } from "./address";
 import { mapKeys } from "./keys";
 import { findSubject, type SubjectClients } from "./subject";
@@ -103,7 +104,7 @@ function server(answers: {
           return answer(
             members &&
               create(chat.ListMembersResponseSchema, {
-                members: members[at]?.map((id) => ({ user: { id } })),
+                members: members[at]?.map((id) => ({ user: account(id) })),
                 page: { nextCursor: at + 1 < members.length ? String(at + 1) : "" },
               }),
           );

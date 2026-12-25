@@ -1,6 +1,7 @@
 import { chat, type common, toMillis } from "@tokuly/api";
 import { isBeingWritten } from "./answer";
 import type { ListFilter } from "./keys";
+import { accountOf, personId, type Who } from "./person";
 import type { Timeline } from "./timeline";
 
 /** Pure reading helpers for the chat messages of the API. No state, no I/O. */
@@ -24,7 +25,8 @@ export function peerOf(
   myId: string,
 ): common.UserSummary | undefined {
   if (isGroup(conversation)) return undefined;
-  return conversation.members.find((member) => member.id !== myId) ?? conversation.members[0];
+  const { members } = conversation;
+  return accountOf(members.find((member) => personId(member) !== myId) ?? members[0]);
 }
 
 /** Whether a conversation matches a search typed into a list (its name, its members' names and handles). */
@@ -32,14 +34,18 @@ export function matchesQuery(
   conversation: chat.Conversation,
   myId: string,
   query: string,
+  who: Who,
 ): boolean {
   const needle = query.trim().toLowerCase().replace(/^@/, "");
   if (!needle) return true;
   const haystack = [
     conversation.name,
     ...conversation.members
-      .filter((member) => member.id !== myId)
-      .flatMap((member) => [member.displayName, member.handle]),
+      .filter((member) => personId(member) !== myId)
+      .flatMap((member) => {
+        const shown = who(member);
+        return shown ? [shown.displayName, shown.handle] : [];
+      }),
   ];
   return haystack.some((value) => value.toLowerCase().includes(needle));
 }
@@ -144,7 +150,8 @@ export function countsAsUnread(message: chat.Message): boolean {
 /** Whether a message mentions `userId`, by handle or through `@all`. */
 export function mentionsUser(message: chat.Message, userId: string): boolean {
   return (
-    message.mentionsEveryone || message.mentions.some((mention) => mention.user?.id === userId)
+    message.mentionsEveryone ||
+    message.mentions.some((mention) => personId(mention.user) === userId)
   );
 }
 
@@ -188,10 +195,10 @@ export function abilitiesOf(
     nowMs?: number;
   },
 ): MessageAbilities {
-  const mine = message.sender?.id === context.myId;
+  const mine = personId(message.sender) === context.myId;
   // The AI is not given what another persona wrote: whether it may is a setting of their account.
   const anothers =
-    (message.asGroup || message.sender?.persona !== undefined) && !(mine && !message.forwarded);
+    (message.asGroup || message.sender?.who.case === "personaId") && !(mine && !message.forwarded);
   const content = isUserContent(message) && !message.deleted;
   const active = context.writable && context.accepted;
   const isPovReply = Boolean(message.povReply);

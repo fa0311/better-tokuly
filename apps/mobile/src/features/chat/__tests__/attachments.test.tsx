@@ -4,6 +4,7 @@ import { chat, create, media } from "@tokuly/api";
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { MessageBubble } from "../message-bubble";
 
@@ -55,7 +56,7 @@ async function show(message: Record<string, unknown>) {
             id: "m1",
             conversationId: "c1",
             kind: chat.MessageKind.MEDIA,
-            sender: { id: "haru", handle: "haru", displayName: "はる" },
+            sender: person({ id: "haru", handle: "haru", displayName: "はる" }),
             ...(message as object),
           })}
           myId="me"

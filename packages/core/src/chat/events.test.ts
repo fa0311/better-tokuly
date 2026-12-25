@@ -3,6 +3,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { chat, create, fromDate, type MessageInitShape } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { journal } from "../query";
+import { account } from "../testing/person";
 import {
   findInLists,
   type ListData,
@@ -44,7 +45,7 @@ function conversation(
     {
       id,
       kind: chat.ConversationKind.DIRECT,
-      members: [user(ME), user("aoi")],
+      members: [account(ME), account("aoi")],
       lastSeq: 2n,
       lastActivityAt: fromDate(new Date(2026, 10, 3, 10)),
       viewer: make(
@@ -68,7 +69,7 @@ function message(
       id: `m${seq}`,
       conversationId: "c1",
       seq: BigInt(seq),
-      sender: user(sender),
+      sender: account(sender),
       kind: chat.MessageKind.TEXT,
       text: `text ${seq}`,
       createdAt: fromDate(new Date(2026, 10, 3, 10, seq)),
@@ -161,7 +162,7 @@ describe("chat events", () => {
     const queryClient = client([conversation("c1")]);
     applyChatEvent(
       queryClient,
-      created(message(3, "aoi", { mentions: [{ handle: ME, user: user(ME) }] })),
+      created(message(3, "aoi", { mentions: [{ handle: ME, user: account(ME) }] })),
       context,
       sync,
     );

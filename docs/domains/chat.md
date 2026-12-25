@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0635`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0639`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -305,8 +305,16 @@ disappearing messages, moderation.
   one of twelve colours. It is drawn when the person joins or asks to, never from the account, and its owner can change
   it (`UpdatePersona`). A change is a new look of the same persona, not a new one: the ID stays, what they said before shows
   the new name too, and no line announces it. So nobody sheds a silence, a removal or what they said by a new name, and the
-  person is told so where they change it. In the API it is a `UserSummary` with `persona` set, the persona's ID and no handle or picture. The viewer is their
-  persona too (`ViewerState.shown_as`). The drawn names are Japanese for everyone: names by the person's language would tell it.
+  person is told so where they change it. The drawn names are Japanese for everyone: names by the person's language would tell it.
+- **In the API** a conversation names its people as `Person`: an account, or a persona's ID and nothing else. The viewer is
+  their persona too (`ViewerState.persona_id`). How the personas look (`Persona`) comes in the `personas` list beside what
+  names them, once each, and clients hold it once ([client contract](realtime.md#client-contract), rule 5). A change is
+  told by `PersonaChanged`; after a reconnect clients ask `GetPersonas` for those they hold. `Persona.version` starts
+  anywhere, so it tells nobody that there was a change.
+- **Who may know how a persona looks** is one query for the three of them (`src/looks.rs`): every member, or where members
+  are hidden the persona itself, the managers, and who can read a message that shows it (its sender, a reaction, a
+  mention, a system line). The others get no event at all, since one without content would say that somebody silent
+  changed their look just now, and `GetPersonas` leaves out what they may not know without a word.
 - **It stays when the member leaves**, so that their messages keep their name, nobody else takes it, and they are the
   same one when they return. When the account is erased its name and emoji are emptied and the name is free.
 - **An account's ID is as unknown as a made-up one**: naming one finds no member, a handle resolves to no mention.

@@ -26,10 +26,11 @@ const mockConversations = [
     id: "c3",
     kind: chat.ConversationKind.ANONYMOUS_GROUP,
     name: "よるの相談",
-    viewer: { shownAs: { id: "p1", displayName: "わくわくカメ", persona: { emoji: "🐢" } } },
+    viewer: { personaId: "p1" },
   }),
 ];
 jest.mock("#/features/chat/data", () => ({
+  useWho: () => () => ({ displayName: "わくわくカメ", persona: { emoji: "🐢", color: 0 } }),
   useConversationList: () => ({
     isPending: false,
     data: { pages: [{ conversations: mockConversations }] },

@@ -2,16 +2,19 @@ import { chat, create, type MessageInitShape, media } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { testI18n } from "../testing/i18n";
 import { make } from "../testing/make";
-import { chatSentences } from "./preview";
+import { account } from "../testing/person";
+import { whoIs } from "./person";
+import { chatSentences, type Reader } from "./preview";
 
 const { callText, miniAppLink, previewText, replyText, systemText } = chatSentences(testI18n());
 
 const ME = "me";
-const user = (id: string, displayName = id) => ({ id, handle: id, displayName });
+/** Whom the sentences are written for. */
+const TO: Reader = { myId: ME, who: whoIs() };
 const message = (extra: MessageInitShape<typeof chat.MessageSchema>) =>
   make(
     chat.MessageSchema,
-    { id: "m", kind: chat.MessageKind.TEXT, sender: user("aoi", "あおい") },
+    { id: "m", kind: chat.MessageKind.TEXT, sender: account("aoi", "あおい") },
     extra,
   );
 const attachment = (kind: media.AssetKind, fileName = "") =>
@@ -19,71 +22,71 @@ const attachment = (kind: media.AssetKind, fileName = "") =>
 
 describe("list previews", () => {
   it("says who wrote the last message: you, or the sender in a group", () => {
-    expect(previewText(message({ text: "おはよ" }), ME, false)).toBe("おはよ");
-    expect(previewText(message({ text: "おはよ" }), ME, true)).toBe("あおい: おはよ");
-    expect(previewText(message({ text: "おはよ", sender: user(ME) }), ME, true)).toBe(
+    expect(previewText(message({ text: "おはよ" }), TO, false)).toBe("おはよ");
+    expect(previewText(message({ text: "おはよ" }), TO, true)).toBe("あおい: おはよ");
+    expect(previewText(message({ text: "おはよ", sender: account(ME) }), TO, true)).toBe(
       "あなた: おはよ",
     );
-    expect(previewText(undefined, ME, false)).toBe("");
+    expect(previewText(undefined, TO, false)).toBe("");
   });
 
   it("names the thing a message links to in place of its address", () => {
     const text = "https://tokuly.example/miniapps/0193f6e2-7a10-7000-8000-000000000001";
     const link = message({ text });
-    expect(previewText(link, ME, false, miniAppLink(text, "すごろく"))).toBe(
+    expect(previewText(link, TO, false, miniAppLink(text, "すごろく"))).toBe(
       "✨ ミニアプリ: すごろく",
     );
-    expect(previewText(link, ME, false, miniAppLink(text, ""))).toBe("✨ ミニアプリ");
+    expect(previewText(link, TO, false, miniAppLink(text, ""))).toBe("✨ ミニアプリ");
     expect(
-      previewText(message({ text, sender: user(ME) }), ME, true, miniAppLink(text, "すごろく")),
+      previewText(message({ text, sender: account(ME) }), TO, true, miniAppLink(text, "すごろく")),
     ).toBe("あなた: ✨ ミニアプリ: すごろく");
-    expect(previewText(link, ME, false)).toBe(text);
+    expect(previewText(link, TO, false)).toBe(text);
     expect(
-      previewText(message({ text: `みて\n${text}` }), ME, false, miniAppLink(text, "すごろく")),
+      previewText(message({ text: `みて\n${text}` }), TO, false, miniAppLink(text, "すごろく")),
     ).toBe("みて ✨ ミニアプリ: すごろく");
     expect(
       replyText(
         make(chat.ReplyReferenceSchema, { kind: chat.MessageKind.TEXT, text }),
-        ME,
+        TO,
         miniAppLink(text, "すごろく"),
       ),
     ).toBe("✨ ミニアプリ: すごろく");
     expect(
-      previewText(message({ text, deleted: true }), ME, false, miniAppLink(text, "すごろく")),
+      previewText(message({ text, deleted: true }), TO, false, miniAppLink(text, "すごろく")),
     ).toBe("メッセージの送信を取り消したよ");
   });
 
   it("puts a message with line breaks on one line", () => {
-    expect(previewText(message({ text: "一行目\n\n二行目" }), ME, false)).toBe("一行目 二行目");
+    expect(previewText(message({ text: "一行目\n\n二行目" }), TO, false)).toBe("一行目 二行目");
   });
 
   it("describes what cannot be shown as text", () => {
-    expect(previewText(message({ kind: chat.MessageKind.STAMP, text: "" }), ME, false)).toBe(
+    expect(previewText(message({ kind: chat.MessageKind.STAMP, text: "" }), TO, false)).toBe(
       "スタンプを送信したよ",
     );
-    expect(previewText(message({ kind: chat.MessageKind.LOCATION, text: "" }), ME, false)).toBe(
+    expect(previewText(message({ kind: chat.MessageKind.LOCATION, text: "" }), TO, false)).toBe(
       "📍 位置情報",
     );
-    expect(previewText(message({ kind: chat.MessageKind.HELLO, text: "" }), ME, false)).toBe(
+    expect(previewText(message({ kind: chat.MessageKind.HELLO, text: "" }), TO, false)).toBe(
       "👋 手を振ったよ",
     );
-    expect(previewText(message({ deleted: true, text: "" }), ME, false)).toBe(
+    expect(previewText(message({ deleted: true, text: "" }), TO, false)).toBe(
       "メッセージの送信を取り消したよ",
     );
   });
 
   it("says that a photo or video opens once", () => {
     const once = (video: boolean) =>
-      previewText(message({ kind: chat.MessageKind.VIEW_ONCE, viewOnce: { video } }), ME, false);
+      previewText(message({ kind: chat.MessageKind.VIEW_ONCE, viewOnce: { video } }), TO, false);
     expect(once(false)).toBe("📷 1回だけの写真");
     expect(once(true)).toBe("🎬 1回だけの動画");
     const quoted = make(chat.ReplyReferenceSchema, { kind: chat.MessageKind.VIEW_ONCE });
-    expect(replyText(quoted, ME)).toBe("1回だけの写真・動画");
+    expect(replyText(quoted, TO)).toBe("1回だけの写真・動画");
   });
 
   it("names the attachments of a media message, with its caption", () => {
     const media1 = (attachments: media.Attachment[], text = "") =>
-      previewText(message({ kind: chat.MessageKind.MEDIA, attachments, text }), ME, false);
+      previewText(message({ kind: chat.MessageKind.MEDIA, attachments, text }), TO, false);
     expect(media1([attachment(media.AssetKind.IMAGE)])).toBe("📷 写真");
     expect(
       media1([attachment(media.AssetKind.IMAGE), attachment(media.AssetKind.IMAGE)], "きれい"),
@@ -98,58 +101,63 @@ describe("system notices", () => {
   const event = (
     type: chat.SystemEventType,
     extra: MessageInitShape<typeof chat.SystemEventSchema> = {},
-  ) => make(chat.SystemEventSchema, { type, actor: user("aoi", "あおい") }, extra);
+  ) => make(chat.SystemEventSchema, { type, actor: account("aoi", "あおい") }, extra);
 
   it("builds the sentence from who did what to whom", () => {
-    expect(systemText(event(chat.SystemEventType.GROUP_CREATED, { text: "放課後" }), ME)).toBe(
+    expect(systemText(event(chat.SystemEventType.GROUP_CREATED, { text: "放課後" }), TO)).toBe(
       "あおいがグループ「放課後」をつくったよ",
     );
     expect(
       systemText(
-        event(chat.SystemEventType.MEMBERS_ADDED, { targets: [user("ren", "れん"), user(ME)] }),
-        ME,
+        event(chat.SystemEventType.MEMBERS_ADDED, {
+          targets: [account("ren", "れん"), account(ME)],
+        }),
+        TO,
       ),
     ).toBe("あおいがれん、あなたを追加したよ");
-    const approved = event(chat.SystemEventType.JOIN_APPROVED, { targets: [user(ME)] });
-    expect(systemText(approved, ME)).toBe("あおいがあなたの参加を承認したよ");
-    const shot = event(chat.SystemEventType.SCREENSHOT_TAKEN, { actor: user("ren", "れん") });
-    expect(systemText(shot, ME)).toBe("れんが1回だけの写真・動画をスクリーンショットしたよ");
-    expect(systemText(event(chat.SystemEventType.MEMBER_LEFT, { actor: user(ME) }), ME)).toBe(
+    const approved = event(chat.SystemEventType.JOIN_APPROVED, { targets: [account(ME)] });
+    expect(systemText(approved, TO)).toBe("あおいがあなたの参加を承認したよ");
+    const shot = event(chat.SystemEventType.SCREENSHOT_TAKEN, { actor: account("ren", "れん") });
+    expect(systemText(shot, TO)).toBe("れんが1回だけの写真・動画をスクリーンショットしたよ");
+    expect(systemText(event(chat.SystemEventType.MEMBER_LEFT, { actor: account(ME) }), TO)).toBe(
       "あなたが退出したよ",
     );
-    expect(systemText(event(chat.SystemEventType.BOT_INSTRUCTIONS_CHANGED), ME)).toBe(
+    expect(systemText(event(chat.SystemEventType.BOT_INSTRUCTIONS_CHANGED), TO)).toBe(
       "あおいがTokuly Botへの指示を変えたよ",
     );
   });
 
   it("tells a hand-over from an inherited ownership", () => {
     expect(
-      systemText(event(chat.SystemEventType.OWNER_CHANGED, { targets: [user("ren", "れん")] }), ME),
+      systemText(
+        event(chat.SystemEventType.OWNER_CHANGED, { targets: [account("ren", "れん")] }),
+        TO,
+      ),
     ).toBe("あおいがれんにオーナーをゆずったよ");
     expect(
       systemText(
         event(chat.SystemEventType.OWNER_CHANGED, {
           actor: undefined,
-          targets: [user("ren", "れん")],
+          targets: [account("ren", "れん")],
         }),
-        ME,
+        TO,
       ),
     ).toBe("れんがオーナーになったよ");
   });
 
   it("shows a notice from the server in the app's language", () => {
     const notice = (ja: string, en: string) =>
-      systemText(event(chat.SystemEventType.NOTICE, { actor: undefined, notice: { ja, en } }), ME);
+      systemText(event(chat.SystemEventType.NOTICE, { actor: undefined, notice: { ja, en } }), TO);
     expect(notice("このボットの持ち主が変わったよ", "This bot has a new owner")).toBe(
       "このボットの持ち主が変わったよ",
     );
     expect(notice("", "This bot has a new owner")).toBe("This bot has a new owner");
-    expect(systemText(event(chat.SystemEventType.NOTICE, { actor: undefined }), ME)).toBe("");
+    expect(systemText(event(chat.SystemEventType.NOTICE, { actor: undefined }), TO)).toBe("");
   });
 
   it("shortens long lists of people", () => {
-    const targets = ["a", "b", "c", "d", "e"].map((id) => user(id));
-    expect(systemText(event(chat.SystemEventType.MEMBERS_ADDED, { targets }), ME)).toBe(
+    const targets = ["a", "b", "c", "d", "e"].map((id) => account(id));
+    expect(systemText(event(chat.SystemEventType.MEMBERS_ADDED, { targets }), TO)).toBe(
       "あおいがa、b ほか3人を追加したよ",
     );
   });
@@ -187,8 +195,8 @@ describe("reply quotes", () => {
     make(chat.ReplyReferenceSchema, { messageId: "m", kind: chat.MessageKind.TEXT }, extra);
 
   it("quotes the text, or says what the message was", () => {
-    expect(replyText(reply({ text: "明日ひま？" }), ME)).toBe("明日ひま？");
-    expect(replyText(reply({ kind: chat.MessageKind.STAMP }), ME)).toBe("スタンプを送信したよ");
-    expect(replyText(reply({ unavailable: true, text: "" }), ME)).toBe("メッセージは削除されたよ");
+    expect(replyText(reply({ text: "明日ひま？" }), TO)).toBe("明日ひま？");
+    expect(replyText(reply({ kind: chat.MessageKind.STAMP }), TO)).toBe("スタンプを送信したよ");
+    expect(replyText(reply({ unavailable: true, text: "" }), TO)).toBe("メッセージは削除されたよ");
   });
 });

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
-import { canWrite, isGroup, peerOf } from "@tokuly/core/chat";
+import { canWrite, isGroup, peerOf, whoIn } from "@tokuly/core/chat";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { nameOf } from "#/components/identity";
@@ -39,11 +39,14 @@ export function TargetPicker({
 }) {
   const { t } = useTranslation("chat");
   const myId = useMe()?.user?.id ?? "";
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const list = useConversationList("inbox");
   const friends = useFriends(query.trim().replace(/^@/, ""));
   const conversations = (list.data?.pages.flatMap((page) => page.conversations) ?? []).filter(
-    (conversation) => canWrite(conversation) && matchesQuery(conversation, myId, query),
+    (conversation) =>
+      canWrite(conversation) &&
+      matchesQuery(conversation, myId, query, whoIn(queryClient, conversation.id)),
   );
   const talkedTo = new Set(
     conversations.flatMap((conversation) =>

@@ -1,8 +1,9 @@
-import type { common } from "@tokuly/api";
-import { type LayerState, NO_HAPPENINGS } from "@tokuly/core/happenings";
+import { type common, feed } from "@tokuly/api";
+import { type LayerState, NO_HAPPENINGS, tellOpened } from "@tokuly/core/happenings";
 import { readStorage } from "@tokuly/core/stored";
 import * as v from "valibot";
 import { create } from "zustand";
+import { api } from "#/lib/api";
 
 const CALM_KEY = "tokuly.map.calm";
 
@@ -23,7 +24,7 @@ interface HappeningsStore {
   focusedKey: string | null;
   /** What is new to the viewer since they last looked at the map, and was not opened yet. */
   unseen: ReadonlySet<string>;
-  /** What they opened since the page loaded: it is new no more. */
+  /** What they opened since the page loaded, here or on another device: it is new no more. */
   opened: ReadonlySet<string>;
   setCalm(calm: boolean): void;
 }
@@ -44,8 +45,18 @@ export const useHappenings = create<HappeningsStore>((set) => ({
   },
 }));
 
-/** These were opened. */
+/** The viewer opens these here. Only what was marked as new is worth telling the server. */
 export function markOpened(ids: readonly string[]): void {
+  const { unseen } = useHappenings.getState();
+  tellOpened(
+    () => api().service(feed.HappeningService),
+    ids.filter((id) => unseen.has(id)),
+  );
+  wereOpened(ids);
+}
+
+/** These were opened, on whichever device. */
+export function wereOpened(ids: readonly string[]): void {
   useHappenings.setState(({ opened, unseen }) => ({
     opened: new Set([...opened, ...ids]),
     unseen: new Set([...unseen].filter((id) => !ids.includes(id))),

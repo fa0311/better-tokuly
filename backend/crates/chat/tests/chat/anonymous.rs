@@ -13,12 +13,12 @@ use tokuly_core::{
 };
 use tokuly_proto::{
     chat::{chat_event::Event as Push, *},
-    common::{SubjectType, UserSummary},
+    common::SubjectType,
 };
 use tokuly_testkit::{FrameListener, TestUser};
 use uuid::Uuid;
 
-use crate::common::{Ctx, SOON, chat_events, client_id, created_messages, livekit_config, start, start_with};
+use crate::common::{Ctx, SOON, Who as _, chat_events, client_id, created_messages, livekit_config, start, start_with};
 
 const ANONYMOUS_REFUSAL: &str = "NOT_IN_ANONYMOUS_GROUP";
 
@@ -56,9 +56,10 @@ impl Ctx {
     }
 
     /// Who `user` is there, as they are told themselves.
-    async fn persona(&self, user: &TestUser, group: &Group) -> UserSummary {
+    async fn persona(&self, user: &TestUser, group: &Group) -> Persona {
         let shown = self.conversation(user, &group.id).await;
-        shown.conversation.viewer.shown_as.as_option().expect("a persona").clone()
+        let own = &shown.conversation.viewer.persona_id;
+        shown.personas.iter().find(|persona| persona.id == *own).expect("their own look").clone()
     }
 
     /// Posts `content` as the group itself.
@@ -159,24 +160,38 @@ fn assert_unnamed(place: &str, viewer: &TestUser, value: &Value, people: &[Known
             );
         }
     }
-    assert_only_persona(place, value);
+    assert_looks_beside(place, value);
 }
 
-/// A persona says its ID, name and look: no handle, picture, presence,
-/// friendship or anything else that is an account's.
-fn assert_only_persona(place: &str, value: &Value) {
-    match value {
-        Value::Object(fields) => {
-            if fields.contains_key("persona") {
-                let allowed = ["id", "displayName", "persona", "deleted"];
-                let more: Vec<&String> = fields.keys().filter(|key| !allowed.contains(&key.as_str())).collect();
-                assert!(more.is_empty(), "{place}: a persona with {more:?}: {value}");
+/// Nobody is an account there, and whoever is named by a persona's ID is
+/// named by nothing else: how they look is beside it, once.
+fn assert_looks_beside(place: &str, value: &Value) {
+    fn walk(place: &str, value: &Value, named: &mut BTreeSet<String>, looks: &mut Vec<String>) {
+        match value {
+            Value::Object(fields) => {
+                assert!(!fields.contains_key("account"), "{place} names an account: {value}");
+                for (key, field) in fields {
+                    match (key.as_str(), field) {
+                        ("personaId" | "senderId", Value::String(id)) => {
+                            named.insert(id.clone());
+                        }
+                        ("personas", Value::Array(told)) => {
+                            looks.extend(told.iter().map(|look| look["id"].as_str().expect("an ID").to_owned()));
+                        }
+                        _ => walk(place, field, named, looks),
+                    }
+                }
             }
-            fields.values().for_each(|field| assert_only_persona(place, field));
+            Value::Array(items) => items.iter().for_each(|item| walk(place, item, named, looks)),
+            _ => {}
         }
-        Value::Array(items) => items.iter().for_each(|item| assert_only_persona(place, item)),
-        _ => {}
     }
+    let (mut named, mut looks) = (BTreeSet::new(), Vec::new());
+    walk(place, value, &mut named, &mut looks);
+    let told: BTreeSet<String> = looks.iter().cloned().collect();
+    assert_eq!(told.len(), looks.len(), "{place} says a look twice: {value}");
+    let missing: Vec<&String> = named.difference(&told).collect();
+    assert!(missing.is_empty(), "{place} does not say how {missing:?} look: {value}");
 }
 
 /// What was posted as the group says nowhere which persona posted it.
@@ -229,6 +244,7 @@ fn every_rpc(group: &Group, theirs: &str, own: &str, persona: &str) -> Vec<(&'st
         ("Conversation", "SetDisappearing", with(json!({ "afterSeconds": 86400 }))),
         ("Conversation", "SetDisappearing", with(json!({ "afterSeconds": 0 }))),
         ("Conversation", "UpdatePersona", with(json!({ "color": 3 }))),
+        ("Conversation", "GetPersonas", with(json!({ "personaIds": [persona, nobody] }))),
         ("Conversation", "UpdatePreferences", with(json!({ "pinned": true }))),
         ("Conversation", "RespondToRequest", with(json!({ "accept": true }))),
         ("Conversation", "MarkRead", conv()),
@@ -364,7 +380,7 @@ async fn nothing_tells_who_a_persona_is() {
     // Something of every kind by everybody.
     let mut said = Vec::new();
     for member in [&owner, &friend, &stranger, &victim, &removed] {
-        let called = ctx.persona(&friend, &group).await.display_name;
+        let called = ctx.persona(&friend, &group).await.name;
         let words = json!({
             "conversationId": group.id, "clientId": client_id(),
             "text": format!("ねむれない @{called} @all https://example.test/a"),
@@ -490,6 +506,7 @@ async fn nothing_tells_who_a_persona_is() {
         "Conversation/RemoveMember",
         "Conversation/SilenceMember",
         "Conversation/UpdatePersona",
+        "Conversation/GetPersonas",
         "Message/SendMessage",
         "Message/GetMessage",
         "Message/ListMessages",
@@ -546,12 +563,12 @@ async fn a_persona_is_random_unique_there_and_kept() {
     assert_ne!(first.id, elsewhere.id, "two groups have two personas");
     // Not an ID that carries when it was made.
     assert_eq!(first.id.parse::<Uuid>().unwrap().get_version_num(), 4);
-    assert!(!first.display_name.is_empty() && !first.persona.emoji.is_empty());
+    assert!(!first.name.is_empty() && !first.emoji.is_empty());
 
     // Chosen by the member, alike names being one name, and told to the others.
     let mut ear = ctx.listen(&owner).await;
     assert_eq!(ctx.renamed(&member, &group, "ﾈｺ").await, "");
-    assert!(heard(&mut ear).await.iter().any(|event| matches!(event, Push::ConversationUpdated(_))));
+    assert!(heard(&mut ear).await.iter().any(|event| matches!(event, Push::PersonaChanged(_))));
     assert_eq!(ctx.renamed(&owner, &group, "ネコ").await, "PERSONA_NAME_TAKEN");
     assert_eq!(ctx.renamed(&owner, &other, "ネコ").await, "", "another group has names of its own");
     for bad in ["", "a b", "a@b", "all", "ALL", "ね\u{200b}こ", &"あ".repeat(21)] {
@@ -564,17 +581,17 @@ async fn a_persona_is_random_unique_there_and_kept() {
     // Gone and back, they are who they were; meanwhile nobody takes the name.
     let line = ctx.text(&member, &group.id, "またね").await;
     ctx.json("Conversation", "LeaveConversation", &member, json!({ "conversationId": group.id })).await;
-    assert_eq!(ctx.message(&owner, &line.id).await.sender.id, first.id, "what they said stays theirs");
+    assert_eq!(ctx.message(&owner, &line.id).await.sender.id(), first.id, "what they said stays theirs");
     assert_eq!(ctx.renamed(&owner, &group, "ネコ").await, "PERSONA_NAME_TAKEN");
     ctx.come_in(&member, &group).await;
     let back = ctx.persona(&member, &group).await;
-    assert_eq!((back.id, back.display_name.as_str()), (first.id, "ﾈｺ"));
+    assert_eq!((back.id, back.name.as_str()), (first.id, "ﾈｺ"));
 
     let ordinary = ctx.group(&owner, "ふつう", &[&member]).await;
     let request = json!({ "conversationId": ordinary.id, "name": "ネコ" });
     assert_eq!(ctx.refusal("Conversation", "UpdatePersona", &member, request).await, "NOT_ANONYMOUS_GROUP");
     let shown = ctx.conversation(&member, &ordinary.id).await;
-    assert!(!shown.conversation.viewer.shown_as.is_set());
+    assert!(shown.conversation.viewer.persona_id.is_empty() && shown.personas.is_empty());
 }
 
 #[tokio::test]
@@ -588,7 +605,7 @@ async fn people_who_join_together_get_different_names() {
     }
     join_all(crowd.iter().map(|user| ctx.come_in(user, &group))).await;
     let personas = join_all(crowd.iter().map(|user| ctx.persona(user, &group))).await;
-    let names: HashSet<String> = personas.iter().map(|persona| persona.display_name.clone()).collect();
+    let names: HashSet<String> = personas.iter().map(|persona| persona.name.clone()).collect();
     assert_eq!(names.len(), crowd.len());
 
     // Two want one name at the same time: one has it.
@@ -655,6 +672,197 @@ async fn a_reaction_is_not_told_from_the_one_in_a_direct_talk() {
     assert_ne!(there, here);
 }
 
+/// A new look reaches every copy of the persona; but where members are hidden,
+/// not who has seen nothing of it.
+#[tokio::test]
+async fn a_new_look_is_told_to_who_knows_the_persona() {
+    let ctx = start().await;
+    let (owner, member) = (ctx.app.user("owner").await, ctx.app.user("member").await);
+    let (other, late) = (ctx.app.user("other").await, ctx.app.user("late").await);
+    let group = ctx.anonymous_group(&owner).await;
+    for user in [&member, &other] {
+        ctx.come_in(user, &group).await;
+    }
+    let told = async |name: &str, to: &[&TestUser]| {
+        let mut ears = Vec::new();
+        for user in to {
+            ears.push(ctx.listen(user).await);
+        }
+        assert_eq!(ctx.renamed(&member, &group, name).await, "");
+        let mut names = Vec::new();
+        for ear in &mut ears {
+            let events = heard(ear).await;
+            names.push(events.iter().find_map(|event| match event {
+                Push::PersonaChanged(changed) => Some((**changed).clone().persona.into_option().expect("whose look")),
+                _ => None,
+            }));
+        }
+        names
+    };
+    let before = ctx.persona(&member, &group).await;
+    for look in told("ネコ", &[&owner, &other, &member]).await {
+        let look = look.expect("everybody is told, the person's other devices too");
+        assert_eq!((look.id.as_str(), look.name.as_str()), (before.id.as_str(), "ネコ"));
+        assert_eq!(look.version, before.version + 1);
+    }
+
+    ctx.set(&owner, &group, json!({ "membersHidden": true })).await;
+    let names = |looks: Vec<Option<Persona>>| -> Vec<Option<String>> {
+        looks.into_iter().map(|look| look.map(|look| look.name)).collect()
+    };
+    let is = |name: &str| Some(name.to_owned());
+    assert_eq!(names(told("イヌ", &[&owner, &member, &other]).await), [is("イヌ"), is("イヌ"), None]);
+    // Something they reacted to, or wrote, is seen with their look; by who came after it, not.
+    let line = ctx.text(&owner, &group.id, "いる？").await;
+    ctx.json("Message", "AddReaction", &member, json!({ "messageId": line.id, "emoji": "👍" })).await;
+    ctx.come_in(&late, &group).await;
+    assert_eq!(names(told("トリ", &[&other, &late]).await), [is("トリ"), None]);
+    ctx.text(&member, &group.id, "いるよ").await;
+    assert_eq!(names(told("サル", &[&other, &late]).await), [is("サル"), is("サル")]);
+}
+
+/// Where members are hidden, whoever sees nothing of a persona hears nothing at all when it changes: an event
+/// without content would say that somebody silent did it just now. A line that names them is something of theirs.
+#[tokio::test]
+async fn who_sees_nothing_of_a_persona_hears_nothing_of_its_new_look() {
+    let ctx = start().await;
+    let (owner, other) = (ctx.app.user("owner").await, ctx.app.user("other").await);
+    let (pins, named) = (ctx.app.user("pins").await, ctx.app.user("named").await);
+    let group = ctx.anonymous_group(&owner).await;
+    ctx.set(&owner, &group, json!({ "membersHidden": true })).await;
+    for user in [&other, &pins, &named] {
+        ctx.come_in(user, &group).await;
+    }
+    let heard_of = async |who: &TestUser, name: &str| {
+        let mut ear = ctx.listen(&other).await;
+        assert_eq!(ctx.renamed(who, &group, name).await, "");
+        heard(&mut ear).await
+    };
+    let is_told = |events: &[Push]| events.iter().any(|event| matches!(event, Push::PersonaChanged(_)));
+
+    assert_eq!(heard_of(&pins, "ネコ").await, [], "never said a word");
+    let line = ctx.as_group(&owner, &group, json!({ "text": "おしらせ" })).await;
+    assert_eq!(heard_of(&owner, "カバ").await, [], "a new name would say who wrote for the group");
+
+    ctx.json("Message", "PinMessage", &pins, json!({ "messageId": line["id"] })).await;
+    assert!(is_told(&heard_of(&pins, "イヌ").await), "the line about the pin names them");
+
+    assert_eq!(heard_of(&named, "トリ").await, []);
+    ctx.text(&owner, &group.id, "@トリ いる？").await;
+    assert!(is_told(&heard_of(&named, "サル").await), "they are mentioned");
+}
+
+/// What a client asks for after a reconnect is what it would have been pushed: the same people, and nothing about
+/// anybody else, not even that they exist.
+#[tokio::test]
+async fn looks_are_answered_to_who_may_know_them() {
+    let ctx = start().await;
+    let (owner, member) = (ctx.app.user("owner").await, ctx.app.user("member").await);
+    let (other, late) = (ctx.app.user("other").await, ctx.app.user("late").await);
+    let (group, elsewhere) = (ctx.anonymous_group(&owner).await, ctx.anonymous_group(&owner).await);
+    ctx.set(&owner, &group, json!({ "membersHidden": true })).await;
+    for user in [&member, &other] {
+        ctx.come_in(user, &group).await;
+        ctx.come_in(user, &elsewhere).await;
+    }
+    ctx.come_in(&late, &elsewhere).await;
+    let persona = ctx.persona(&member, &group).await;
+    let there = ctx.persona(&member, &elsewhere).await;
+    let nobody = Uuid::new_v4().to_string();
+    let asked = async |viewer: &TestUser| -> Vec<Persona> {
+        let request = GetPersonasRequest {
+            conversation_id: group.id.clone(),
+            persona_ids: vec![persona.id.clone(), there.id.clone(), nobody.clone(), member.id.to_string()],
+            ..Default::default()
+        };
+        let answer: GetPersonasResponse =
+            ctx.call("Conversation", "GetPersonas", viewer, &request).await.expect("an answer");
+        answer.personas
+    };
+
+    // Somebody who never said a word is known to the managers and to themselves.
+    assert_eq!(asked(&other).await, []);
+    assert_eq!(asked(&owner).await, std::slice::from_ref(&persona));
+    assert_eq!(asked(&member).await, std::slice::from_ref(&persona));
+
+    // What they wrote before somebody came in tells that one nothing, and what they write after does.
+    ctx.text(&member, &group.id, "いるよ").await;
+    ctx.come_in(&late, &group).await;
+    assert_eq!(asked(&other).await, std::slice::from_ref(&persona));
+    assert_eq!(asked(&late).await, []);
+    assert_eq!(ctx.renamed(&member, &group, "ネコ").await, "");
+    let renamed = asked(&other).await;
+    assert_eq!((renamed[0].name.as_str(), renamed[0].version), ("ネコ", persona.version + 1));
+    ctx.text(&member, &group.id, "まだいるよ").await;
+    assert_eq!(asked(&late).await, renamed);
+
+    let ask = |id: &str, personas: Vec<String>| json!({ "conversationId": id, "personaIds": personas });
+    let refused = async |who: &TestUser, request: Value| ctx.refusal("Conversation", "GetPersonas", who, request).await;
+    let outside = ctx.app.user("outside").await;
+    assert_eq!(refused(&outside, ask(&group.id, vec![persona.id.clone()])).await, "CONVERSATION_NOT_FOUND");
+    let friend = ctx.app.user("friend").await;
+    ctx.befriend(&owner, &friend).await;
+    let ordinary = ctx.group(&owner, "ふつう", &[&friend]).await;
+    assert_eq!(refused(&owner, ask(&ordinary.id, vec![persona.id.clone()])).await, "NOT_ANONYMOUS_GROUP");
+    assert_eq!(refused(&owner, ask(&group.id, vec!["x".into()])).await, "INVALID_ID");
+    assert_eq!(refused(&owner, ask(&group.id, vec![nobody.clone(); 201])).await, "TOO_MANY_IDS");
+}
+
+/// Typing and reactions name a persona without a message that shows it: who may not know the persona is told that
+/// somebody types, and not how they look; a reaction to what was said before they came is not theirs to hear of.
+#[tokio::test]
+async fn an_event_says_a_look_only_to_who_may_know_it() {
+    let ctx = start().await;
+    let (owner, quiet) = (ctx.app.user("owner").await, ctx.app.user("quiet").await);
+    let late = ctx.app.user("late").await;
+    let group = ctx.anonymous_group(&owner).await;
+    ctx.set(&owner, &group, json!({ "membersHidden": true })).await;
+    ctx.come_in(&quiet, &group).await;
+    let line = ctx.text(&owner, &group.id, "いる？").await;
+    ctx.come_in(&late, &group).await;
+    let mut ears = [ctx.listen(&owner).await, ctx.listen(&late).await];
+    ctx.is_there(&quiet, &group).await;
+    ctx.json("Message", "AddReaction", &quiet, json!({ "messageId": line.id, "emoji": "👍" })).await;
+    let look = ctx.persona(&quiet, &group).await;
+    let mut told = Vec::new();
+    for ear in &mut ears {
+        let events = heard(ear).await;
+        told.push(
+            events
+                .into_iter()
+                .map(|event| match event {
+                    Push::Typing(typing) => ("typing", typing.personas.clone()),
+                    Push::ReactionChanged(reaction) => ("reaction", reaction.personas.clone()),
+                    other => panic!("nothing else happened: {other:?}"),
+                })
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(told[0], [("typing", vec![look.clone()]), ("reaction", vec![look])], "a manager");
+    assert_eq!(told[1], [("typing", vec![])], "who came after what they reacted to");
+}
+
+/// The limit on new looks: past it the persona stays as it is, and nobody hears of the attempt.
+#[tokio::test]
+async fn a_refused_new_look_is_told_to_nobody() {
+    let ctx = start().await;
+    let (owner, member) = (ctx.app.user("owner").await, ctx.app.user("member").await);
+    let group = ctx.anonymous_group(&owner).await;
+    ctx.come_in(&member, &group).await;
+    let taken = ctx.persona(&owner, &group).await.name;
+    let mut last = String::new();
+    // Every attempt counts, the one refused for its name too.
+    for n in 0..29 {
+        last = format!("ネコ{n}");
+        assert_eq!(ctx.renamed(&member, &group, &last).await, "");
+    }
+    let mut ear = ctx.listen(&owner).await;
+    assert_eq!(ctx.renamed(&member, &group, &taken).await, "PERSONA_NAME_TAKEN");
+    assert_eq!(ctx.renamed(&member, &group, "イヌ").await, "RATE_LIMITED");
+    assert_eq!(heard(&mut ear).await, []);
+    assert_eq!(ctx.persona(&member, &group).await.name, last);
+}
+
 #[tokio::test]
 async fn who_was_removed_stays_out_under_any_name() {
     let ctx = start().await;
@@ -677,7 +885,7 @@ async fn who_was_removed_stays_out_under_any_name() {
     assert_eq!(ctx.refusal("GroupInvite", "JoinGroupByInvite", &member, second).await, "REMOVED_FROM_GROUP");
 
     let listed = ctx.json("GroupInvite", "ListRemovedMembers", &owner, json!({ "conversationId": group.id })).await;
-    assert_eq!(listed["members"][0]["user"]["id"], json!(persona));
+    assert_eq!(listed["members"][0]["user"]["personaId"], json!(persona));
     ctx.json("GroupInvite", "AllowRemovedMember", &owner, named(persona.clone())).await;
     ctx.come_in(&member, &group).await;
     assert_eq!(ctx.persona(&member, &group).await.id, persona);
@@ -697,7 +905,7 @@ async fn a_manager_answers_a_persona_and_what_it_wrote() {
     let waiting = ctx.json("GroupInvite", "ListGroupJoinRequests", &owner, json!({ "conversationId": group.id })).await;
     let request = &waiting["requests"][0];
     assert_eq!(request["message"], json!("2年のものです"));
-    let persona = request["user"]["id"].as_str().unwrap().to_owned();
+    let persona = request["user"]["personaId"].as_str().unwrap().to_owned();
     let answer = |approve: bool| json!({ "conversationId": group.id, "userId": persona, "approve": approve });
     ctx.json("GroupInvite", "RespondToGroupJoinRequest", &owner, answer(false)).await;
     let kept: Vec<String> = sqlx::query_scalar("SELECT message FROM chat_join_requests WHERE user_id = $1")
@@ -710,10 +918,10 @@ async fn a_manager_answers_a_persona_and_what_it_wrote() {
     let second = ctx.app.user("second").await;
     ctx.json("GroupInvite", "JoinGroupByInvite", &second, json!({ "code": group.code })).await;
     let waiting = ctx.json("GroupInvite", "ListGroupJoinRequests", &owner, json!({ "conversationId": group.id })).await;
-    let id = waiting["requests"][0]["user"]["id"].clone();
+    let id = waiting["requests"][0]["user"]["personaId"].clone();
     let approve = json!({ "conversationId": group.id, "userId": id, "approve": true });
     let answered = ctx.json("GroupInvite", "RespondToGroupJoinRequest", &owner, approve).await;
-    assert_eq!(answered["member"]["user"]["id"], id);
+    assert_eq!(answered["member"]["user"]["personaId"], id);
     assert!(answered["member"].get("joinedAt").is_none() && answered["member"].get("addedById").is_none());
     assert_eq!(json!(ctx.persona(&second, &group).await.id), id);
 }
@@ -795,7 +1003,7 @@ async fn a_name_mentions_a_persona_and_a_handle_nobody() {
 
     let said = ctx.text(&owner, &group.id, "@ネコさん おはよう").await;
     assert_eq!(said.mentions.len(), 1);
-    assert_eq!((said.mentions[0].user.id.as_str(), said.mentions[0].handle.as_str()), (persona.as_str(), "ネコ"));
+    assert_eq!((said.mentions[0].user.id(), said.mentions[0].handle.as_str()), (persona.as_str(), "ネコ"));
     let kinds = ctx.notification_kinds(&member).await;
     assert_eq!(kinds.last().map(String::as_str), Some("chat.mention"));
 
@@ -899,8 +1107,11 @@ async fn an_erased_account_leaves_no_name_behind() {
     };
     ctx.chat.handle_event(&deleted).await.unwrap();
 
-    let kept = ctx.message(&owner, &line.id).await;
-    assert!(kept.sender.deleted && kept.sender.display_name.is_empty() && kept.sender.persona.emoji.is_empty());
+    let request = GetMessageRequest { message_id: line.id.clone(), ..Default::default() };
+    let kept: GetMessageResponse = ctx.call("Message", "GetMessage", &owner, &request).await.unwrap();
+    let [left] = kept.personas.as_slice() else { panic!("one persona: {kept:?}") };
+    assert_eq!(kept.message.sender.id(), left.id);
+    assert!(left.deleted && left.name.is_empty() && left.emoji.is_empty());
     assert_eq!(ctx.conversation(&owner, &group.id).await.conversation.member_count, 1);
     assert_eq!(ctx.renamed(&owner, &group, "ネコ").await, "", "the name is free");
 }
@@ -976,10 +1187,10 @@ async fn what_the_group_says_is_nobodys() {
     let (mut hers, mut theirs) = (ctx.listen(&owner).await, ctx.listen(&admin).await);
     let sent = ctx.as_group(&owner, &group, json!({ "text": "おしらせ" })).await;
     let mine = ctx.persona(&owner, &group).await.id;
-    assert_eq!(sent["sender"]["id"], json!(mine), "who sent it is told it is theirs");
+    assert_eq!(sent["sender"]["personaId"], json!(mine), "who sent it is told it is theirs");
     let told = |events: Vec<Push>| created_messages(&events).first().expect("it arrives").clone();
     let (own, others) = (told(heard(&mut hers).await), told(heard(&mut theirs).await));
-    assert_eq!((own.as_group, own.sender.id.as_str()), (true, mine.as_str()));
+    assert_eq!((own.as_group, own.sender.id()), (true, mine.as_str()));
     assert!(others.as_group && !others.sender.is_set(), "another manager is not told either");
     let id = sent["id"].as_str().unwrap().to_owned();
     assert!(!ctx.message(&admin, &id).await.sender.is_set());

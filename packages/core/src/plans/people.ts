@@ -1,4 +1,5 @@
 import { type Api, chat, type common, community, social } from "@tokuly/api";
+import { accountOf } from "../chat/person";
 import { everyPage } from "../query";
 import { planKeys } from "./keys";
 import type { PlanStart } from "./start";
@@ -38,9 +39,10 @@ export const startPeople = (
       }),
     ]);
     const known = new Set(friends.map((friend) => friend.user?.id));
-    const people = members.flatMap(({ user }) =>
-      user && user.id !== viewerId && !user.deleted ? [user] : [],
-    );
+    const people = members.flatMap((member) => {
+      const user = accountOf(member.user);
+      return user && user.id !== viewerId && !user.deleted ? [user] : [];
+    });
     return {
       friends: people.filter((user) => known.has(user.id)).slice(0, MOST),
       others: people.filter((user) => !known.has(user.id)),

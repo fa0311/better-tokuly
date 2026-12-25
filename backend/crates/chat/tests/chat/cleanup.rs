@@ -69,12 +69,15 @@ async fn a_deleted_account_leaves_its_messages_behind() {
     let view = ctx.conversation(&hanako, &direct.id).await;
     assert!(view.conversation.read_only);
     assert_eq!(view.conversation.member_count, 1);
-    assert!(view.conversation.members.iter().any(|member| member.deleted), "the other side shows as a deleted user");
+    assert!(
+        view.conversation.members.iter().any(|member| member.account().deleted),
+        "the other side shows as a deleted user"
+    );
     let messages = ctx.latest(&hanako, &direct.id).await;
     assert_eq!(messages.len(), 2);
     assert_eq!(messages[0].id, from_taro.id);
     assert!(
-        messages[0].sender.deleted && messages[0].text == "また明日ね",
+        messages[0].sender.account().deleted && messages[0].text == "また明日ね",
         "the message stays, its sender is a placeholder"
     );
     assert!(messages[1].reactions.is_empty(), "the account's reactions are gone");

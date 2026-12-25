@@ -6,7 +6,10 @@
 //! (`tokuly_geo::wheres`); this module drops those whose entry the reader may
 //! not see. Nothing is said about either kind: what is left out leaves no
 //! trace, neither in the page's length nor in its cursor.
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
@@ -35,6 +38,8 @@ use crate::{
 };
 
 const MAX_PAGE_SIZE: i64 = 100;
+/// Things kept as opened for one person, the newest.
+const MAX_OPENED: i64 = 1000;
 const DEFAULT_SPAN: chrono::Duration = chrono::Duration::hours(48);
 const MAX_SPAN: chrono::Duration = chrono::Duration::days(31);
 /// `Where`s asked for at a time, and at most looked at for one page.
@@ -404,18 +409,64 @@ impl HappeningService for Feed {
             let user_id = ctx.auth()?.user_id;
             // In one statement: of two devices that open the map together, neither takes the
             // other's first moment for the last visit.
-            let since: Time = sqlx::query_scalar(
-                "INSERT INTO map_looks AS l (user_id) VALUES ($1)
-                 ON CONFLICT (user_id) DO UPDATE SET
-                     since = CASE WHEN l.looked_at < now() - make_interval(mins => $2) THEN l.looked_at ELSE l.since END,
-                     looked_at = now()
-                 RETURNING since",
+            let (since, opened): (Time, Vec<String>) = sqlx::query_as(
+                "WITH look AS (
+                     INSERT INTO map_looks AS l (user_id) VALUES ($1)
+                     ON CONFLICT (user_id) DO UPDATE SET
+                         since = CASE WHEN l.looked_at < now() - make_interval(mins => $2) THEN l.looked_at ELSE l.since END,
+                         looked_at = now()
+                     RETURNING since
+                 ), earlier AS (
+                     DELETE FROM map_opens USING look WHERE user_id = $1 AND opened_at < look.since
+                 )
+                 SELECT since, ARRAY(
+                     SELECT thing FROM map_opens WHERE user_id = $1 AND opened_at >= look.since ORDER BY opened_at, thing
+                 ) FROM look",
             )
             .bind(user_id)
             .bind(AWAY_MINUTES)
             .fetch_one(&self.core.db)
             .await?;
-            ok(LookAtMapResponse { since: ts(since), ..Default::default() })
+            ok(LookAtMapResponse { since: ts(since), opened, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn mark_opened_on_map(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, MarkOpenedOnMapRequest>,
+    ) -> ServiceResult<MarkOpenedOnMapResponse> {
+        handle(async {
+            let user_id = ctx.auth()?.user_id;
+            self.core.cache.rate_limit(&format!("feed:opened:{user_id}"), 120, Duration::from_secs(60)).await?;
+            let things: Vec<String> = request.things.iter().map(|thing| thing.to_string()).collect();
+            let news: Vec<String> = sqlx::query_scalar(
+                "INSERT INTO map_opens (user_id, thing) SELECT DISTINCT $1::uuid, thing FROM unnest($2::text[]) AS thing
+                 ORDER BY thing
+                 ON CONFLICT DO NOTHING
+                 RETURNING thing",
+            )
+            .bind(user_id)
+            .bind(things)
+            .fetch_all(&self.core.db)
+            .await?;
+            if !news.is_empty() {
+                // One visit does not open more than this; names that name nothing do not pile up.
+                sqlx::query(
+                    "DELETE FROM map_opens WHERE user_id = $1 AND thing IN (
+                         SELECT thing FROM map_opens WHERE user_id = $1 ORDER BY opened_at DESC, thing OFFSET $2
+                     )",
+                )
+                .bind(user_id)
+                .bind(MAX_OPENED)
+                .execute(&self.core.db)
+                .await?;
+                let opened = OpenedOnMap { things: news, ..Default::default() };
+                let event = FeedEvent { event: Some(Push::Opened(Box::new(opened))), ..Default::default() };
+                self.core.rt.notify_user(user_id, &event).await;
+            }
+            ok(MarkOpenedOnMapResponse::default())
         })
         .await
     }

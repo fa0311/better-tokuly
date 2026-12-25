@@ -1,4 +1,5 @@
 import { chat } from "@tokuly/api";
+import { accountOf } from "./person";
 
 /**
  * An answer of Tokuly Bot is one message that grows while the AI service writes it
@@ -13,7 +14,7 @@ export const isBeingWritten = (message: Pick<chat.Message, "answerState">): bool
 
 /** An answer of a bot: it says its time, or how it stands, whatever comes after it, so that its bubble keeps its width. */
 export const isAnswer = (message: chat.Message): boolean =>
-  Boolean(message.sender?.bot && message.replyTo) && !message.deleted;
+  Boolean(accountOf(message.sender)?.bot && message.replyTo) && !message.deleted;
 
 /**
  * `incoming`, with the words of `held` where those are later. Every way a message gets into the

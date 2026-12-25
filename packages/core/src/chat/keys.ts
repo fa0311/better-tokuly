@@ -1,13 +1,7 @@
-import { chat } from "@tokuly/api";
+import type { chat } from "@tokuly/api";
 
 /** The three lists a conversation can be in. */
 export type ListFilter = "inbox" | "requests" | "archived";
-
-export const LIST_FILTERS: Record<ListFilter, chat.ConversationFilter> = {
-  inbox: chat.ConversationFilter.INBOX,
-  requests: chat.ConversationFilter.REQUESTS,
-  archived: chat.ConversationFilter.ARCHIVED,
-};
 
 /** Query keys of the chat domain. */
 export const chatKeys = {
@@ -25,6 +19,10 @@ export const chatKeys = {
   /** Prefix of every message window. */
   timelines: ["chat", "timeline"] as const,
   timeline: (id: string) => ["chat", "timeline", id] as const,
+  /** Prefix of every store of personas. */
+  personaStores: ["chat", "personas"] as const,
+  /** How the personas of an anonymous group look, by ID (`./personas`). */
+  personas: (id: string) => ["chat", "personas", id] as const,
   members: (id: string) => ["chat", "members", id] as const,
   /** What a conversation's members ask of Tokuly Bot there. */
   botInstructions: (id: string) => ["chat", "botInstructions", id] as const,

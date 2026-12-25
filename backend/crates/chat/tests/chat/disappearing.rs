@@ -110,7 +110,7 @@ fn setting_lines(messages: &[Message]) -> Vec<(String, i32)> {
     messages
         .iter()
         .filter(|message| message.system.r#type == SystemEventType::SYSTEM_EVENT_TYPE_DISAPPEARING_CHANGED)
-        .map(|message| (message.system.actor.id.clone(), message.system.disappear_after_seconds))
+        .map(|message| (message.system.actor.id().to_owned(), message.system.disappear_after_seconds))
         .collect()
 }
 

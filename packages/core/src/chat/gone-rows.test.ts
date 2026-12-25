@@ -1,5 +1,6 @@
 import { chat, create, fromDate } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { account } from "../testing/person";
 import { goneRowsAfter, goneRowsNear, NO_GONE_ROWS } from "./gone-rows";
 import { buildRows, type Row } from "./timeline";
 
@@ -10,7 +11,7 @@ const message = (seq: number, options: { sender?: string; day?: number; text?: s
     seq: BigInt(seq),
     kind: chat.MessageKind.TEXT,
     text: options.text ?? `text ${seq}`,
-    sender: { id: options.sender ?? "friend" },
+    sender: account(options.sender ?? "friend"),
     createdAt: fromDate(new Date(NOON + (options.day ?? 0) * 86_400_000 + seq * 1000)),
   });
 const over =

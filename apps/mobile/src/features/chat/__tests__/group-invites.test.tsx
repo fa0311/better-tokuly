@@ -8,6 +8,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
 import { answerNextConfirm, said } from "#/testing/overlays";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { GroupInviteDetailScreen, GroupInvitesScreen } from "../invites-screen";
 import { JoinRequestsScreen } from "../join-requests-screen";
@@ -21,13 +22,14 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), setParams: jest.fn() },
 }));
 
-const aoi = { id: "aoi", handle: "aoi", displayName: "あおい" };
+const account = { id: "aoi", handle: "aoi", displayName: "あおい" };
+const aoi = person(account);
 const invite = (id: string, over: object = {}) =>
   create(groupInvites.GroupInviteSchema, {
     id,
     code: `${id}Code0123456789`,
     url: `https://tokuly.example/join/group/${id}Code0123456789`,
-    creator: aoi,
+    creator: account,
     active: true,
     ...over,
   });

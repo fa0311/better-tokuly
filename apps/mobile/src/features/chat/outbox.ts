@@ -127,7 +127,7 @@ export function localAttachment(file: OutgoingFile): media.Attachment {
 /** How a message being sent is drawn: as the message it will become. */
 export function previewMessage(
   item: Outgoing,
-  me: common.UserSummary,
+  me: chat.Person,
 ): { message: chat.Message; state: PendingState } {
   const drawn = preview(item, item.files.map(localAttachment), me, item.secret);
   return item.waiting ? { ...drawn, state: { status: "waiting" } } : drawn;

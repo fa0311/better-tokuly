@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/query-core";
 import { chat, create, fromDate } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { account } from "../testing/person";
 import {
   dropConversation,
   patchConversation,
@@ -26,7 +27,7 @@ const message = (id: string, seq: bigint, conversationId = "c") =>
     seq,
     conversationId,
     kind: chat.MessageKind.TEXT,
-    sender: { id: "aoi", handle: "aoi" },
+    sender: account("aoi"),
     createdAt: fromDate(new Date(2026, 10, 2, 0, Number(seq))),
   });
 

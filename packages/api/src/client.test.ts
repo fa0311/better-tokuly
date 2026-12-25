@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "./client.js";
 import { errorReason } from "./errors.js";
 import { AuthResponseSchema } from "./gen/tokuly/identity/v1/identity_pb.js";
-import { MediaService } from "./gen/tokuly/media/v1/media_pb.js";
+import { GetAssetResponseSchema, MediaService } from "./gen/tokuly/media/v1/media_pb.js";
 import { API_VERSION } from "./version.js";
 
 /** A server that takes the second token it hands out and refuses the first as expired. */
@@ -59,6 +59,75 @@ describe("a stream refused for its token", () => {
     await expect(watch()).rejects.toMatchObject({ rawMessage: "sign in again" });
     await watch();
     expect(sent).toEqual(["RefreshToken", "WatchAsset at-1", "RefreshToken", "WatchAsset at-2"]);
+  });
+});
+
+describe("who listens to the answers", () => {
+  const listening = async () => {
+    const answers: string[] = [];
+    let arrive = () => {};
+    let held: Promise<void> | undefined;
+    const api = createApi({
+      baseUrl: "https://tokuly.test",
+      client: "web",
+      fetch: (async (input: RequestInfo | URL) => {
+        const refresh = String(input).endsWith("/RefreshToken");
+        if (String(input).endsWith("/GetAsset")) await held;
+        const body = refresh
+          ? toBinary(
+              AuthResponseSchema,
+              create(AuthResponseSchema, {
+                accessToken: "at",
+                accessTokenExpiresAt: timestampFromMs(Date.now() + 900_000),
+                sessionId: "s1",
+                me: { user: { id: "alice" } },
+              }),
+            )
+          : toBinary(
+              GetAssetResponseSchema,
+              create(GetAssetResponseSchema, { asset: { id: "a" } }),
+            );
+        return new Response(body as BodyInit, { headers: { "content-type": "application/proto" } });
+      }) as typeof globalThis.fetch,
+    });
+    await api.session.refresh();
+    const stop = api.onAnswer((answer) => answers.push(answer.$typeName));
+    return {
+      api,
+      answers,
+      stop,
+      ask: () => api.service(MediaService).getAsset({ assetId: "a" }),
+      hold: () => {
+        held = new Promise((resolve) => {
+          arrive = resolve;
+        });
+      },
+      arrive: () => arrive(),
+    };
+  };
+
+  it("hears each before the caller does, until they stop", async () => {
+    const { answers, stop, ask } = await listening();
+    let heardFirst = false;
+    await ask().then(() => {
+      heardFirst = answers.length === 1;
+    });
+    expect(heardFirst).toBe(true);
+    expect(answers).toEqual(["tokuly.media.v1.GetAssetResponse"]);
+    stop();
+    await ask();
+    expect(answers).toHaveLength(1);
+  });
+
+  it("does not hear what was asked as somebody else", async () => {
+    const { api, answers, ask, hold, arrive } = await listening();
+    hold();
+    const late = ask();
+    await new Promise((resolve) => setTimeout(resolve));
+    await api.session.signOut();
+    arrive();
+    await late;
+    expect(answers).toEqual([]);
   });
 });
 

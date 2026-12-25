@@ -174,6 +174,7 @@ export function dropConversation(queryClient: QueryClient, id: string): void {
     pushTo<ListData>(queryClient, chatKeys.list(filter), (data) => listWithout(data, id));
   queryClient.removeQueries({ queryKey: chatKeys.conversation(id), exact: true });
   queryClient.removeQueries({ queryKey: chatKeys.timeline(id), exact: true });
+  queryClient.removeQueries({ queryKey: chatKeys.personas(id), exact: true });
   pushGone(queryClient, id);
 }
 

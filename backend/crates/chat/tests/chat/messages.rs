@@ -57,7 +57,7 @@ async fn a_text_message_reaches_every_device_and_notifies_the_other_side() {
     assert_eq!(message.kind, MessageKind::MESSAGE_KIND_TEXT);
     assert_eq!(message.text, "やっほー！\n元気？");
     assert_eq!(message.seq, 1);
-    assert_eq!(message.sender.id, taro.id.to_string());
+    assert_eq!(message.sender.id(), taro.id.to_string());
     assert_eq!(message.client_id, request.client_id);
     assert_eq!(message.conversation_id, conversation.id);
     assert!(message.created_at.is_set() && message.edited_at.is_unset() && !message.deleted);
@@ -208,7 +208,7 @@ async fn text_carries_mentions_links_and_big_emoji() {
     )
     .await;
     assert_eq!(mentioning.mentions.len(), 1, "only members can be mentioned");
-    assert_eq!(mentioning.mentions[0].user.id, hanako.id.to_string());
+    assert_eq!(mentioning.mentions[0].user.id(), hanako.id.to_string());
     assert_eq!(mentioning.mentions[0].handle, hanako.handle);
     assert!(!mentioning.mentions_everyone);
     // (Both were told when the group was created: "chat.group".)
@@ -385,7 +385,7 @@ async fn replies_quote_the_message_they_answer() {
     let quote = answer.reply_to.as_option().expect("a quote");
     assert_eq!(quote.message_id, question.id);
     assert_eq!(quote.seq, question.seq);
-    assert_eq!(quote.sender.id, owner.id.to_string());
+    assert_eq!(quote.sender.id(), owner.id.to_string());
     assert_eq!(quote.kind, MessageKind::MESSAGE_KIND_TEXT);
     assert_eq!(quote.text, "明日の集合、何時にする？");
     assert!(!quote.unavailable);
@@ -638,7 +638,7 @@ async fn deleting_for_everyone_leaves_a_tombstone() {
             && !tombstone.pinned
     );
     assert_eq!(
-        (tombstone.seq, tombstone.sender.id.as_str()),
+        (tombstone.seq, tombstone.sender.id()),
         (message.seq, taro.id.to_string().as_str()),
         "it keeps its place and its sender"
     );
@@ -949,7 +949,7 @@ async fn messages_are_forwarded_into_other_conversations() {
     assert_eq!(forwarded.messages.len(), 4);
     for copies in forwarded.messages.chunks(2) {
         assert_eq!(texts(copies), vec![text.text.as_str(), "チケット"]);
-        assert!(copies.iter().all(|copy| copy.forwarded && copy.sender.id == taro.id.to_string()));
+        assert!(copies.iter().all(|copy| copy.forwarded && copy.sender.id() == taro.id.to_string()));
         assert_eq!(copies[0].link_preview.embed_id, "live/abc123", "a known preview travels along");
         assert_eq!(copies[1].attachments[0].asset_id, photo_id, "someone else's upload can be forwarded");
     }
@@ -1118,7 +1118,7 @@ async fn reactions_are_counted_per_emoji() {
         .await
         .unwrap();
     let listed: Vec<(String, String)> =
-        everyone.reactions.iter().map(|reaction| (reaction.user.id.clone(), reaction.emoji.clone())).collect();
+        everyone.reactions.iter().map(|reaction| (reaction.user.id().to_owned(), reaction.emoji.clone())).collect();
     assert_eq!(
         listed,
         vec![
@@ -1312,7 +1312,7 @@ async fn messages_are_pinned_for_everyone() {
     let story = created_messages(&events);
     assert_eq!(story[0].system.r#type, SystemEventType::SYSTEM_EVENT_TYPE_MESSAGE_PINNED);
     assert_eq!(story[0].system.message_id, message.id);
-    assert_eq!(story[0].system.actor.id, member.id.to_string());
+    assert_eq!(story[0].system.actor.id(), member.id.to_string());
 
     // Pinning again changes nothing.
     let mut owner_events = ctx.listen(&owner).await;

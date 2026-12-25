@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
-import { groupAsSender } from "@tokuly/core/chat";
+import { groupAsSender, whoById } from "@tokuly/core/chat";
 import { PinOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -228,7 +228,7 @@ const MEDIA_FILTER: Record<MediaTab, chat.SharedMediaFilter> = {
 /** Everything shared in the conversation: photos and videos as a grid, voice messages and files as lists. */
 export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
   const { t } = useTranslation("chat");
-  const { conversation, me } = useConversationContext();
+  const { conversation, me, who } = useConversationContext();
   const [tab, setTab] = useState<MediaTab>("visual");
   const [viewing, setViewing] = useState<number | null>(null);
   const shared = useInfiniteQuery({
@@ -246,19 +246,17 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
     (item) => item.attachment,
   );
   // Nobody's is what was posted as the group.
-  const names = new Map(
-    [...conversation.members, { ...groupAsSender(conversation), id: "" }].map((member) => [
-      member.id,
-      nameOf({ user: member }),
-    ]),
-  );
+  const nameOfSender = (senderId: string) => {
+    const user = senderId ? whoById(conversation, senderId, who) : groupAsSender(conversation);
+    return user && nameOf({ user });
+  };
   const viewer: LightboxItem[] =
     tab === "visual"
       ? items.map((item) => ({
           key: `${item.messageId}:${item.attachment!.assetId}`,
           attachment: item.attachment!,
           mine: item.senderId === me.id,
-          caption: [names.get(item.senderId), dateTime(toMillis(item.createdAt))]
+          caption: [nameOfSender(item.senderId), dateTime(toMillis(item.createdAt))]
             .filter(Boolean)
             .join(" · "),
           messageId: item.messageId,
@@ -305,7 +303,7 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
                 <div className="flex items-center gap-3 rounded-2xl px-2 py-2">
                   <VoicePlayer attachment={item.attachment!} tone="other" />
                   <span className="min-w-0 flex-1 text-right text-[11px] font-bold text-ink-faint">
-                    <span className="block truncate">{names.get(item.senderId)}</span>
+                    <span className="block truncate">{nameOfSender(item.senderId)}</span>
                     {dateTime(toMillis(item.createdAt))}
                   </span>
                 </div>

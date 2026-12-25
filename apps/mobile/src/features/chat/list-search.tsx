@@ -8,6 +8,7 @@ import {
   hitCount,
   isGroup,
   peerOf,
+  personId,
   searchAllQuery,
   viewerIdIn,
 } from "@tokuly/core/chat";
@@ -70,7 +71,9 @@ export function useListSearch(query: string, shown: chat.Conversation[]) {
   const items: SearchItem[] = [];
   if (query) {
     const people = new Set(
-      shown.flatMap((each) => (isGroup(each) ? [] : each.members.map((member) => member.id))),
+      shown.flatMap((each) =>
+        isGroup(each) ? [] : each.members.flatMap((member) => personId(member) ?? []),
+      ),
     );
     const matches = (friends.data?.friends ?? []).flatMap(({ user, reach, online, nickname }) =>
       user && !people.has(user.id) && messageTo(user, reach, "app")

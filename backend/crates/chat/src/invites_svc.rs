@@ -101,9 +101,11 @@ impl GroupInviteService for Chat {
     ) -> ServiceResult<ListRemovedMembersResponse> {
         handle(async {
             let page = page_of(request.page.as_option(), 50, 100);
+            let user_id = ctx.user_id()?;
             let (members, page) =
-                Chat::list_removed_members(self, ctx.user_id()?, parse_id(request.conversation_id)?, &page).await?;
-            ok(ListRemovedMembersResponse { members, page: page.into(), ..Default::default() })
+                Chat::list_removed_members(self, user_id, parse_id(request.conversation_id)?, &page).await?;
+            let personas = self.personas_in(user_id, &members).await?;
+            ok(ListRemovedMembersResponse { members, page: page.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -145,11 +147,15 @@ impl GroupInviteService for Chat {
     ) -> ServiceResult<JoinGroupByInviteResponse> {
         handle(async {
             ok(match self.join_by_invite(ctx.user_id()?, &ctx.client().ip, request.code, request.message).await? {
-                Joined::Member(access) => JoinGroupByInviteResponse {
-                    standing: GroupInviteStanding::GROUP_INVITE_STANDING_MEMBER.into(),
-                    conversation: self.conversation_for(&access).await?.into(),
-                    ..Default::default()
-                },
+                Joined::Member(access) => {
+                    let conversation = self.conversation_for(&access).await?;
+                    JoinGroupByInviteResponse {
+                        standing: GroupInviteStanding::GROUP_INVITE_STANDING_MEMBER.into(),
+                        personas: self.personas_in(access.me.user_id, &conversation).await?,
+                        conversation: conversation.into(),
+                        ..Default::default()
+                    }
+                }
                 Joined::Requested => JoinGroupByInviteResponse {
                     standing: GroupInviteStanding::GROUP_INVITE_STANDING_REQUESTED.into(),
                     ..Default::default()
@@ -177,8 +183,10 @@ impl GroupInviteService for Chat {
         request: ServiceRequest<'_, ListGroupJoinRequestsRequest>,
     ) -> ServiceResult<ListGroupJoinRequestsResponse> {
         handle(async {
-            let requests = self.list_join_requests(ctx.user_id()?, parse_id(request.conversation_id)?).await?;
-            ok(ListGroupJoinRequestsResponse { requests, ..Default::default() })
+            let user_id = ctx.user_id()?;
+            let requests = self.list_join_requests(user_id, parse_id(request.conversation_id)?).await?;
+            let personas = self.personas_in(user_id, &requests).await?;
+            ok(ListGroupJoinRequestsResponse { requests, personas, ..Default::default() })
         })
         .await
     }
@@ -189,15 +197,17 @@ impl GroupInviteService for Chat {
         request: ServiceRequest<'_, RespondToGroupJoinRequestRequest>,
     ) -> ServiceResult<RespondToGroupJoinRequestResponse> {
         handle(async {
+            let user_id = ctx.user_id()?;
             let member = self
                 .respond_to_join_request(
-                    ctx.user_id()?,
+                    user_id,
                     parse_id(request.conversation_id)?,
                     parse_id(request.user_id)?,
                     request.approve,
                 )
                 .await?;
-            ok(RespondToGroupJoinRequestResponse { member: member.into(), ..Default::default() })
+            let personas = self.personas_in(user_id, &member).await?;
+            ok(RespondToGroupJoinRequestResponse { member: member.into(), personas, ..Default::default() })
         })
         .await
     }

@@ -279,6 +279,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetMemberRole", Write, SignedIn),
         ("LeaveConversation", Write, SignedIn),
         ("UpdatePersona", Write, SignedIn),
+        ("GetPersonas", Read, SignedIn),
         ("SilenceMember", Write, SignedIn),
         ("UpdatePreferences", Write, SignedIn),
         ("HideConversation", Write, SignedIn),
@@ -604,6 +605,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.feed.v1.HappeningService", &[
         ("ListHappenings", With(&["feed:read", "geo:read"]), SignedIn),
         ("LookAtMap", Write, SignedIn),
+        ("MarkOpenedOnMap", Write, SignedIn),
     ]),
     ("tokuly.feed.v1.MapStoryService", &[
         ("ListMapStories", With(&["feed:read", "geo:read"]), SignedIn),

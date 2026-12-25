@@ -4,6 +4,7 @@ import {
   type ReactNode,
   type RefCallback,
   type RefObject,
+  type UIEvent,
   useCallback,
   useEffect,
   useId,
@@ -19,7 +20,7 @@ import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useMapFrame } from "./frame";
 import { useMap } from "./map-view";
-import { type Side, useMapUi } from "./ui-store";
+import { type Panel, type Side, useMapUi } from "./ui-store";
 
 /** Wide screens get the side panel; phones get bottom sheets. */
 export const useIsWide = () => useMediaQuery("(min-width: 768px)");
@@ -70,6 +71,24 @@ export function useCoveredInset<T extends HTMLElement>(side: Side, enabled = tru
     };
   }, [id, side, enabled, element, frame]);
   return ref;
+}
+
+/** How far down each panel of the stack was read. */
+const read = new WeakMap<Panel, number>();
+
+/** For what scrolls in a sheet: back to a panel leads to the line of it that was left. */
+function useReadPlace() {
+  const [panel] = useState(() => useMapUi.getState().stack.at(-1));
+  const ref = useCallback(
+    (element: HTMLElement | null) => {
+      if (element && panel) element.scrollTop = read.get(panel) ?? 0;
+    },
+    [panel],
+  );
+  const onScroll = ({ currentTarget }: UIEvent<HTMLElement>) => {
+    if (panel) read.set(panel, currentTarget.scrollTop);
+  };
+  return { ref, onScroll };
 }
 
 /** The control that opened the sheet, to give the focus back to when it closes. */
@@ -168,6 +187,7 @@ function MapBottomSheet({
   const frame = useMapFrame();
   const [snap, setSnap] = useState<number | string | null>(1);
   const covers = useCoveredInset<HTMLDivElement>("bottom");
+  const place = useReadPlace();
   useTakesFocus(popup, Boolean(onClose));
   return (
     frame && (
@@ -206,7 +226,10 @@ function MapBottomSheet({
         )}
       >
         <SheetHeader {...{ title, subtitle, leading, onBack, onClose }} />
-        <SheetContent className="fills-down min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+        <SheetContent
+          {...place}
+          className="fills-down min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4"
+        >
           {children}
         </SheetContent>
       </Sheet>
@@ -227,6 +250,7 @@ function MapPanel({
 }: Shown) {
   const ref = useRef<HTMLElement>(null);
   const covers = useCoveredInset<HTMLElement>("left");
+  const place = useReadPlace();
   const stands = useStandsOnBottom(ref);
   const sheet = useCallback(
     (panel: HTMLElement) => {
@@ -260,7 +284,10 @@ function MapPanel({
         className="glass sticker-lg pointer-events-auto flex h-full w-full animate-slide-up flex-col overflow-hidden rounded-[2rem] outline-none"
       >
         <SheetHeader {...{ title, subtitle, leading, onBack, onClose }} />
-        <div className="fills-down min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+        <div
+          {...place}
+          className="fills-down min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4"
+        >
           {children}
         </div>
       </section>

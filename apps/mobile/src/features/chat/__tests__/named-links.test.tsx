@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { chat, common, create, engagement } from "@tokuly/api";
 import type { ReactElement } from "react";
 import { api } from "#/lib/api";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { ConversationRow } from "../conversation-row";
 import { MessageBubble } from "../message-bubble";
@@ -48,7 +49,7 @@ function serve({ hold = false } = {}) {
   return asked;
 }
 
-const yui = { id: "yui", handle: "yui", displayName: "ゆい" };
+const yui = person({ id: "yui", handle: "yui", displayName: "ゆい" });
 const messageOf = (text: string, replyTo?: { text: string }) =>
   create(chat.MessageSchema, {
     id: "m1",

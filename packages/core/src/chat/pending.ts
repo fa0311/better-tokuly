@@ -1,4 +1,4 @@
-import { chat, type common, create, fromDate, media } from "@tokuly/api";
+import { chat, create, fromDate, media } from "@tokuly/api";
 import { firstPreview } from "../link-cards/site";
 import { bigEmojiCount, type OutgoingMessage, placeOf } from "./outgoing";
 import type { PendingState } from "./timeline";
@@ -13,7 +13,8 @@ import type { PendingState } from "./timeline";
 export function previewMessage(
   item: OutgoingMessage,
   attachments: media.Attachment[],
-  me: common.UserSummary,
+  /** Who the viewer is there (`viewerIn`). */
+  me: chat.Person,
   /** It goes into a secret talk: like the message it becomes, nothing in it is asked of the server (link cards). */
   secret = false,
 ): { message: chat.Message; state: PendingState } {

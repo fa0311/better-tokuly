@@ -1,15 +1,9 @@
 import zlib from "node:zlib";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
-import type {
-  APIRequestContext,
-  Browser,
-  Locator,
-  Page,
-  TestInfo,
-  WebSocketRoute,
-} from "@playwright/test";
+import type { APIRequestContext, Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { chat } from "@tokuly/api";
 import { keepAsIs } from "./media";
+import { realtimeLine } from "./races";
 import {
   type Account,
   backOnline,
@@ -266,39 +260,6 @@ async function browserOf(browser: Browser, testInfo: TestInfo, account: Account)
   const page = await context.newPage();
   await signInAs(page, account);
   return page;
-}
-
-/**
- * Stands between the page and the realtime gateway (on WebSocket, which
- * Playwright can stand in). `drop()` ends the connection; the one the page
- * opens next reaches the gateway only at `reconnect()`, and its Welcome makes
- * the page read again. What was sent in between was never pushed.
- */
-async function realtimeLine(page: Page) {
-  let held: (() => void)[] | null = null;
-  let open: { page: WebSocketRoute; server: WebSocketRoute } | undefined;
-  await page.addInitScript(() => {
-    Reflect.deleteProperty(globalThis, "WebTransport");
-  });
-  await page.routeWebSocket(/\/rt\/ws/, (ws) => {
-    const server = ws.connectToServer();
-    open = { page: ws, server };
-    ws.onMessage((message) => {
-      if (held) held.push(() => server.send(message));
-      else server.send(message);
-    });
-  });
-  return {
-    async drop() {
-      held = [];
-      await open?.server.close();
-      await open?.page.close();
-    },
-    reconnect() {
-      for (const send of held ?? []) send();
-      held = null;
-    },
-  };
 }
 
 /**

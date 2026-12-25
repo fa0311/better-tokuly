@@ -1,5 +1,6 @@
 import type { QueryClient, QueryKey } from "@tanstack/query-core";
 import { Code, ConnectError, type chat, type geo, type social } from "@tokuly/api";
+import { personId } from "../chat/person";
 import type { FoundPost } from "../happenings/find";
 import { type ClientSource, everyPage, pushAfter } from "../query";
 import { type MapPoint, type MapSubject, type PostRef, pointOf, postOf } from "./address";
@@ -96,7 +97,7 @@ export async function findSubject(
       ]);
       const known = new Set(friends?.map(({ user }) => user?.id));
       const userIds = (members ?? []).flatMap(({ user }) =>
-        user && known.has(user.id) ? [user.id] : [],
+        known.has(personId(user)) ? [personId(user) ?? ""] : [],
       );
       return userIds.length > 0 ? { kind, userIds } : null;
     }

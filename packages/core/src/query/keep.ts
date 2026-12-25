@@ -1,13 +1,15 @@
-import type { QueryClient } from "@tanstack/query-core";
+import type { QueryClient, QueryKey } from "@tanstack/query-core";
 import {
   type PersistedClient,
   type Persister,
   persistQueryClientRestore,
   persistQueryClientSubscribe,
 } from "@tanstack/query-persist-client-core";
+import { HELD_ONCE_GC_MS, type HeldOnce, holdNewest, type Versioned } from "./held-once";
 import {
   decodeKept,
   encodeKept,
+  isHeldOnce,
   KEPT_GC_MS,
   KEPT_MAX_AGE_MS,
   KEPT_VERSION,
@@ -77,6 +79,7 @@ export function keepQueries(
   };
 
   const putBack = new Set<string>();
+  let stores: { queryKey: QueryKey; values: Versioned[] }[] = [];
   const persister: Persister = {
     persistClient(client) {
       pending = client;
@@ -90,19 +93,30 @@ export function keepQueries(
       const copy = text && !stopped ? decodeKept(text) : undefined;
       for (const query of copy?.clientState.queries ?? [])
         if (!looksForNewItself(query.queryKey)) putBack.add(query.queryHash);
+      stores = (copy?.clientState.queries ?? [])
+        .filter((query) => isHeldOnce(query.queryKey))
+        .map(({ queryKey, state }) => ({
+          queryKey,
+          values: Object.values(state.data as HeldOnce<Versioned>),
+        }));
       return copy;
     },
     removeClient: () => store.remove(),
   };
 
   for (const prefix of keptPrefixes(viewer))
-    queryClient.setQueryDefaults(prefix, { gcTime: KEPT_GC_MS });
+    queryClient.setQueryDefaults(prefix, {
+      gcTime: isHeldOnce(prefix) ? HELD_ONCE_GC_MS : KEPT_GC_MS,
+    });
 
   const options = { queryClient, persister, buster: KEPT_VERSION, maxAge: KEPT_MAX_AGE_MS };
   const restored = persistQueryClientRestore(options)
     .catch(() => {})
     .then(() => {
       if (stopped) return;
+      // A store the server's answers began meanwhile was left as it is; the rows put back beside it
+      // name what only the copy knows.
+      for (const { queryKey, values } of stores) holdNewest(queryClient, queryKey, values);
       if (putBack.size > 0)
         void queryClient.invalidateQueries({
           refetchType: "none",
