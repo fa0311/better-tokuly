@@ -393,3 +393,139 @@ async fn a_request_from_a_hidden_server_is_not_announced() {
         assert!(ctx.inbox(user).await.iter().all(|(kind, _)| kind != "social.follow_request"));
     }
 }
+
+/// Two answers that contradict each other, and an answer as the request is taken back: one of the two happens, and the
+/// server that asked hears no more than one.
+#[tokio::test]
+async fn of_two_answers_at_once_one_counts() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let kai = ctx.locked("kai").await;
+    let mut followers = 0;
+    for n in 0..8 {
+        let name = format!("r{n}");
+        ctx.asks(&remote, &name, &kai).await;
+        let request = ctx.requests(&kai).await.remove(0);
+        let (yes, no) = tokio::join!(ctx.respond(&kai, &request, true), ctx.respond(&kai, &request, false));
+        assert!(yes.is_ok() != no.is_ok(), "{yes:?} {no:?}");
+        assert_eq!(yes.and(no).unwrap_err(), "REQUEST_NOT_FOUND");
+        let now = ctx.follower_count(&kai).await;
+        let sent = ctx.deliver_all(&kai).await;
+        assert_eq!(sent, [if now > followers { "accept" } else { "reject" }]);
+        followers = now;
+    }
+    assert_eq!(ctx.shown_followers(&kai).await, followers);
+    for n in 0..8 {
+        let name = format!("u{n}");
+        let follow = ctx.asks(&remote, &name, &kai).await;
+        let request = ctx.requests(&kai).await.remove(0);
+        let taken_back = remote.signed(&name, "/ap/inbox", &undo(&remote, &name, follow));
+        let (yes, undone) = tokio::join!(ctx.respond(&kai, &request, true), ctx.send(taken_back));
+        assert_eq!(undone.status, 202);
+        assert!(yes.is_ok() || yes.unwrap_err() == "REQUEST_NOT_FOUND");
+        assert_eq!((ctx.shown_followers(&kai).await, ctx.stored_requests(&kai).await), (followers, 0));
+        let _ = ctx.deliver_all(&kai).await;
+        assert_eq!(remote.activities().iter().filter(|one| one["object"]["actor"] == remote.actor(&name)).count(), 0);
+    }
+}
+
+/// Staff suspend the server while an approval is being stored: the new follower goes with the others.
+#[tokio::test]
+async fn a_suspension_takes_who_is_being_approved() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let kai = ctx.locked("kai").await;
+    ctx.asks(&remote, "alice", &kai).await;
+    let staff = ctx.app.user_with_roles("staff", &["moderator"]).await;
+    // What an approval writes, not committed yet.
+    let mut approval = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query(
+        "WITH approved AS (DELETE FROM federation_follow_requests WHERE user_id = $1 RETURNING user_id, actor_uri, follow_id)
+         INSERT INTO federation_followers (user_id, actor_uri, follow_id) SELECT * FROM approved",
+    )
+    .bind(kai.id)
+    .execute(&mut *approval)
+    .await
+    .unwrap();
+    let policy = json!({ "host": remote.host(), "policy": "INSTANCE_POLICY_SUSPEND", "reason": "spam" });
+    let (suspended, ()) = tokio::join!(ctx.admin("SetInstancePolicy", Some(&staff), policy), async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        approval.commit().await.unwrap();
+    });
+    suspended.unwrap();
+    assert_eq!((ctx.follower_count(&kai).await, ctx.stored_requests(&kai).await), (0, 0));
+}
+
+/// A Follow that arrives as the account is locked follows before the lock or waits; one that arrives as it is unlocked is
+/// let in at once or by the job.
+#[tokio::test]
+async fn a_follow_beside_a_change_of_the_lock_is_not_lost() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let kai = ctx.federating("kai").await;
+    for n in 0..6 {
+        let lock = n % 2 == 0;
+        let follow = remote.follow(&format!("r{n}"), &ctx.actor_url(&kai).await);
+        let (answer, ()) =
+            tokio::join!(ctx.send(remote.signed(&format!("r{n}"), "/ap/inbox", &follow)), ctx.set_locked(&kai, lock));
+        assert_eq!(answer.status, 202);
+        if !lock {
+            ctx.fed.approve_waiting(kai.id).await.unwrap();
+            assert_eq!(ctx.stored_requests(&kai).await, 0);
+        }
+        assert_eq!(ctx.follower_count(&kai).await + ctx.stored_requests(&kai).await, n + 1);
+    }
+}
+
+/// Whom a locked account need not answer: its setting, a block from there and a limited server refuse at once.
+#[tokio::test]
+async fn who_may_not_follow_does_not_ask_either() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let kai = ctx.locked("kai").await;
+    let block = remote.activity("eve", "Block", &json!(ctx.actor_url(&kai).await));
+    ctx.send(remote.signed("eve", "/ap/inbox", &block)).await;
+    ctx.asks(&remote, "eve", &kai).await;
+    assert_eq!((ctx.stored_requests(&kai).await, ctx.deliver_all(&kai).await), (0, vec!["reject".to_owned()]));
+
+    let yui = ctx.locked("yui").await;
+    sqlx::query("UPDATE users SET privacy = jsonb_build_object('followsFrom', 'AUDIENCE_FRIENDS') WHERE id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.asks(&remote, "alice", &yui).await;
+    assert_eq!((ctx.stored_requests(&yui).await, ctx.deliver_all(&yui).await), (0, vec!["reject".to_owned()]));
+
+    let staff = ctx.app.user_with_roles("staff", &["moderator"]).await;
+    let policy = json!({ "host": remote.host(), "policy": "INSTANCE_POLICY_LIMIT", "reason": "spam" });
+    ctx.admin("SetInstancePolicy", Some(&staff), policy).await.unwrap();
+    ctx.asks(&remote, "alice", &kai).await;
+    assert_eq!((ctx.stored_requests(&kai).await, ctx.deliver_all(&kai).await), (0, vec!["reject".to_owned()]));
+    assert!(ctx.inbox(&kai).await.iter().all(|(kind, _)| kind != "social.follow_request"));
+}
+
+/// A server with a Japanese name is one server, however staff write it.
+#[tokio::test]
+async fn a_request_from_a_server_with_a_japanese_name() {
+    let ctx = start().await;
+    let kai = ctx.locked("kai").await;
+    let uri = "https://xn--y8j6b9ett.xn--w8j2f.com/users/bob";
+    sqlx::query(
+        "WITH bob AS (
+             INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem, username, fetched_at)
+             VALUES ($2, 'xn--y8j6b9ett.xn--w8j2f.com', $2 || '/inbox', $2 || '#key', '', 'bob', now()) RETURNING uri)
+         INSERT INTO federation_follow_requests (user_id, actor_uri, follow_id) SELECT $1, uri, uri || '#follow' FROM bob",
+    )
+    .bind(kai.id)
+    .bind(uri)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    let request = ctx.requests(&kai).await.remove(0);
+    assert_eq!(request["account"]["address"], "@bob@xn--y8j6b9ett.xn--w8j2f.com");
+    let staff = ctx.app.user_with_roles("staff", &["moderator"]).await;
+    let limit = json!({ "host": "とくりー.ゆき.com", "policy": "INSTANCE_POLICY_LIMIT", "reason": "迷惑な投稿" });
+    ctx.admin("SetInstancePolicy", Some(&staff), limit).await.unwrap();
+    assert_eq!(ctx.respond(&kai, &request, true).await.unwrap_err(), "REMOTE_SERVER_LIMITED");
+}

@@ -105,11 +105,12 @@ pub(crate) async fn end(
     .await?)
 }
 
-/// Ends every follow of an account here by `actors`, and every request: they are gone, or staff suspended them.
+/// Ends every follow of an account here by `actors`, and every request: they are gone, or staff suspended them. The
+/// requests first: that waits for an approval being stored, and the follow it made is there for the second.
 pub(crate) async fn end_all_of(tx: &mut PgConnection, actors: &[String]) -> AppResult<()> {
     for sql in [
-        "DELETE FROM federation_followers WHERE actor_uri = ANY($1)",
         "DELETE FROM federation_follow_requests WHERE actor_uri = ANY($1)",
+        "DELETE FROM federation_followers WHERE actor_uri = ANY($1)",
     ] {
         sqlx::query(sql).bind(actors).execute(&mut *tx).await?;
     }

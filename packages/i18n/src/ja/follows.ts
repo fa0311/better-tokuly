@@ -121,5 +121,7 @@ export default {
   },
   errors: {
     MISSING_TARGET: "フォローする相手をえらんでね",
+    // Only an approval meets it here.
+    REMOTE_SERVER_LIMITED: "このサーバーからのフォローは、いまは承認できないよ",
   },
 } as const;

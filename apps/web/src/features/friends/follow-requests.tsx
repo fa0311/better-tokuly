@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
+import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page } from "#/components/ui/page";
 import { RemoteFollowRequests, useRemoteFollowRequests } from "#/features/federation";
@@ -145,11 +146,20 @@ export function FollowRequests() {
             <p className="px-3 pt-1 text-xs text-ink-faint">{t("requests.silent")}</p>
           </>
         ) : (
-          nobodyElsewhere && (
+          nobodyElsewhere &&
+          !elsewhere.isLoadingError && (
             <p className="px-3 py-4 text-sm text-ink-faint">{t("requests.emptyIncoming")}</p>
           )
         )}
-        {!incoming.isPending && <RemoteFollowRequests query={elsewhere} />}
+        {elsewhere.isLoadingError ? (
+          <LoadFailed
+            error={elsewhere.error}
+            namespace={NS.namespace}
+            retry={() => void elsewhere.refetch()}
+          />
+        ) : (
+          !incoming.isPending && <RemoteFollowRequests query={elsewhere} />
+        )}
       </section>
       <section>
         <SectionTitle>{t("requests.outgoing")}</SectionTitle>

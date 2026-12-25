@@ -121,5 +121,7 @@ export default {
   },
   errors: {
     MISSING_TARGET: "Choose someone to follow",
+    // Only an approval meets it here.
+    REMOTE_SERVER_LIMITED: "Follows from this server can't be approved right now",
   },
 } as const;
