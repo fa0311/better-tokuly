@@ -18,6 +18,15 @@ export const groupNameRule = textRule({
   pattern: NO_CONTROLS,
 });
 
+/** Which field a refusal of a group's new name is about. */
+export const RENAME_FIELD_OF_REASON = { GROUP_NAME_INVALID: "name" } as const;
+/** The same of a new group. */
+export const GROUP_FIELD_OF_REASON = {
+  ...RENAME_FIELD_OF_REASON,
+  NO_MEMBERS: "members",
+  TOO_MANY_MEMBERS: "members",
+} as const;
+
 export const PERSONA_NAME_MAX = 20;
 
 /** Who somebody is in an anonymous group (`shown.rs`): one word, as others mention it after an `@`. */
@@ -27,6 +36,11 @@ export const personaNameRule = textRule({
   required: true,
   pattern: /^[^\s\p{Cc}@＠]*$/u,
 });
+
+export const PERSONA_FIELD_OF_REASON = {
+  PERSONA_NAME_INVALID: "name",
+  PERSONA_NAME_TAKEN: "name",
+} as const;
 
 /** What somebody writes to whoever lets them into an anonymous group (`invites.rs`). */
 export const JOIN_MESSAGE_MAX = 200;
@@ -39,6 +53,8 @@ export const povNoteRule = textRule({
   reason: "NOTE_TOO_LONG",
   pattern: NO_CONTROLS_BUT_BREAKS,
 });
+
+export const POV_FIELD_OF_REASON = { NOTE_TOO_LONG: "note" } as const;
 
 export const LOCATION_NAME_MAX = 100;
 
@@ -59,6 +75,8 @@ export const apiKeyRule = v.pipe(
   v.regex(/^[!-~]*$/, "API_KEY_INVALID"),
 );
 
+export const API_KEY_FIELD_OF_REASON = { API_KEY_INVALID: "key" } as const;
+
 export const BOT_INSTRUCTIONS_MAX = 1000;
 
 /** What a conversation asks of Tokuly Bot: up to 1000 characters once trimmed; empty takes it away. */
@@ -66,6 +84,8 @@ export const botInstructionsRule = textRule({
   max: BOT_INSTRUCTIONS_MAX,
   reason: "BOT_INSTRUCTIONS_TOO_LONG",
 });
+
+export const BOT_INSTRUCTIONS_FIELD_OF_REASON = { BOT_INSTRUCTIONS_TOO_LONG: "text" } as const;
 
 /**
  * The people to add to a group: at least one, and no more than `room` (the

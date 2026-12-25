@@ -1,7 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
 import { isAnonymous, manages, SILENCE_TIMES, SLOW_MODE_TIMES } from "@tokuly/core/chat";
-import { PERSONA_NAME_MAX, personaNameRule } from "@tokuly/core/chat/rules";
+import {
+  PERSONA_FIELD_OF_REASON,
+  PERSONA_NAME_MAX,
+  personaNameRule,
+} from "@tokuly/core/chat/rules";
 import { PERSONA_COLORS } from "@tokuly/core/identity";
 import { Pencil } from "lucide-react";
 import { useState } from "react";
@@ -106,12 +110,6 @@ export function SilenceDialog({
   );
 }
 
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = {
-  PERSONA_NAME_INVALID: "name",
-  PERSONA_NAME_TAKEN: "name",
-} as const;
-
 /** Who the viewer is to the others in an anonymous group, and the way to change it. */
 export function ShownAs({
   conversation,
@@ -175,7 +173,7 @@ function PersonaDialog({
         toast.success(t("anonymous.personaSaved"));
         onOpenChange(false);
       } catch (refusal) {
-        const error = refuseFields(formApi, refusal, FIELD_OF_REASON, "chat");
+        const error = refuseFields(formApi, refusal, PERSONA_FIELD_OF_REASON, "chat");
         if (error) toast.error(error);
       }
     },

@@ -198,7 +198,7 @@ export function useModerationRules() {
  */
 export function useChangeRules() {
   const queryClient = useQueryClient();
-  const { mutate, isPending } = useMutation({
+  const { mutateAsync, isPending } = useMutation({
     scope: { id: "comment-rules" },
     onMutate: async (patch: RulesPatch) => {
       await queryClient.cancelQueries({ queryKey: moderationKeys.rules });
@@ -217,16 +217,17 @@ export function useChangeRules() {
     onSuccess: (saved) => {
       if (saved?.settings) queryClient.setQueryData(moderationKeys.rules, saved.settings);
     },
-    onError: (error, _change, context) => {
+    onError: (_error, _change, context) => {
       queryClient.setQueryData(moderationKeys.rules, context?.before);
-      showCommentError(error);
       void queryClient.invalidateQueries({ queryKey: moderationKeys.rules });
     },
   });
   return {
     isPending,
-    change: (patch: RulesPatch, onSaved?: () => void) =>
-      mutate(patch, { onSuccess: (saved) => saved && onSaved?.() }),
+    /** Saves at once; a refusal is said in a toast. */
+    change: (patch: RulesPatch) => void mutateAsync(patch).catch(showCommentError),
+    /** The same for a form, which says the refusal at its field: rejects with it. */
+    send: (patch: RulesPatch) => mutateAsync(patch),
   };
 }
 

@@ -1,8 +1,5 @@
 import { admin, toMillis } from "@tokuly/api";
 
-/** The longest appeal, as the server takes it (`crates/admin/src/appeals.rs`). */
-export const APPEAL_TEXT_MAX = 2000;
-
 const Kind = admin.ModerationActionKind;
 
 const TITLES: Partial<Record<admin.ModerationActionKind, string>> = {

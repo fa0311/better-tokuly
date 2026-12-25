@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { chat } from "@tokuly/api";
-import { API_KEY_MAX, apiKeyRule } from "@tokuly/core/chat/rules";
+import { API_KEY_FIELD_OF_REASON, API_KEY_MAX, apiKeyRule } from "@tokuly/core/chat/rules";
 import { shownName } from "@tokuly/core/hosts";
 import { KeyRound, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -191,7 +191,7 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
         toast.success(t("aiSettings.keySaved"));
         formApi.reset();
       } catch (error) {
-        showRefusal(formApi, error, { API_KEY_INVALID: "key" }, "chat");
+        showRefusal(formApi, error, API_KEY_FIELD_OF_REASON, "chat");
       }
     },
   });

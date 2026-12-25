@@ -6,7 +6,12 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { create, engagement, toDate } from "@tokuly/api";
-import { blockedWordsRule, newWords, parseBlockedWords } from "@tokuly/core/engagement/rules";
+import {
+  BLOCKED_WORDS_FIELD_OF_REASON,
+  blockedWordsRule,
+  newWords,
+  parseBlockedWords,
+} from "@tokuly/core/engagement/rules";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { nameOf, UserRow } from "#/components/identity";
@@ -143,7 +148,7 @@ function AddWords({
         if (words.length > 0) await onAdd(words);
         formApi.reset();
       } catch (error) {
-        showRefusal(formApi, error, { BLOCKED_WORDS_INVALID: "words" }, "comments");
+        showRefusal(formApi, error, BLOCKED_WORDS_FIELD_OF_REASON, "comments");
       }
     },
   });

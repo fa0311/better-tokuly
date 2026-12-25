@@ -139,11 +139,19 @@ it("keeps an own key out of sight: the field empties and the last four character
 
 it("keeps what was typed when the server refuses the key", async () => {
   await show();
-  await write("own-key-OPENAI", "sk-bad");
+  await write("own-key-OPENAI", "sk-test-bad");
   refuse = true;
   await press("own-key-OPENAI-save");
   await waitFor(() => expect(said).toHaveBeenCalled());
-  expect(screen.getByTestId("own-key-OPENAI").props.value).toBe("sk-bad");
+  expect(screen.getByTestId("own-key-OPENAI").props.value).toBe("sk-test-bad");
+});
+
+it("sends no key that cannot be one, and says so under it", async () => {
+  await show();
+  await write("own-key-OPENAI", "sk-bad");
+  await press("own-key-OPENAI-save");
+  expect(await screen.findByText(/APIキーの形がちがうみたい/)).toBeOnTheScreen();
+  expect(asked).toEqual([]);
 });
 
 it("lets the bot look at plans and the timetable and be talked to only while it is on", async () => {

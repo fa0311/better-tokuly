@@ -155,7 +155,6 @@ export default {
       submitNone: "Set password",
       changed: "Password changed! Your other devices were signed out",
       created: "Password set!",
-      wrongCurrent: "That is not your current password",
       show: "Show password",
       hide: "Hide password",
     },

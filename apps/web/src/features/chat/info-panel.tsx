@@ -9,7 +9,7 @@ import {
   peerOf,
   seesMembers,
 } from "@tokuly/core/chat";
-import { GROUP_NAME_MAX, groupNameRule } from "@tokuly/core/chat/rules";
+import { GROUP_NAME_MAX, groupNameRule, RENAME_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
 import {
   Check,
   Crown,
@@ -195,9 +195,6 @@ function Shortcut({ icon, label, onClick }: { icon: ReactNode; label: string; on
     </button>
   );
 }
-
-/** Which field a refusal of the server belongs under. */
-const RENAME_FIELD_OF_REASON = { GROUP_NAME_INVALID: "name" } as const;
 
 /** A group's icon and name; owner and admins can change both. */
 function GroupIdentity() {

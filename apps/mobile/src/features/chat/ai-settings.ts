@@ -14,6 +14,15 @@ import { errorMessage } from "#/lib/errors";
 
 export const assistClient = () => api().service(chat.AssistService);
 
+/** What an answer with the account's settings means for the cached ones. */
+export function useStoreAssistSettings(): (settings: chat.AssistSettings | undefined) => void {
+  const queryClient = useQueryClient();
+  return (settings) => {
+    queryClient.setQueryData(chatKeys.assistSettings, settings);
+    void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
+  };
+}
+
 export function useAssistSettings() {
   return useQuery({
     queryKey: chatKeys.assistSettings,
@@ -26,13 +35,12 @@ export function useAssistSettingsChange<T>(
   change: (input: T) => Promise<{ settings?: chat.AssistSettings } | undefined>,
   done?: string,
 ) {
-  const queryClient = useQueryClient();
+  const store = useStoreAssistSettings();
   return useMutation({
     mutationFn: (input: T) => asAccount(() => change(input)),
     onSuccess: (answer) => {
       if (!answer) return;
-      queryClient.setQueryData(chatKeys.assistSettings, answer.settings);
-      void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
+      store(answer.settings);
       if (done) toast.success(done);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),

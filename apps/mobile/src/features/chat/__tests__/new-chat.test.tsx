@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, social } from "@tokuly/api";
+import { Code, ConnectError, create, social } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -110,4 +110,26 @@ test("a group without a name or members is not made: each field says so", async 
     iconAssetId: "",
     anonymous: false,
   });
+});
+
+test("a refusal of the server stands where it belongs, and what was chosen stays", async () => {
+  createGroup.mockRejectedValue(
+    new ConnectError(
+      "no",
+      Code.InvalidArgument,
+      new Headers({ "x-tokuly-error": "TOO_MANY_MEMBERS" }),
+    ),
+  );
+  await show(<NewGroupScreen />);
+  await fireEvent.press(await screen.findByTestId("pick-aoi"));
+  await fireEvent.changeText(screen.getByTestId("group-name"), "放課後");
+  await fireEvent.press(screen.getByTestId("group-create"));
+  await waitFor(() =>
+    expect(screen.getByTestId("group-members-line")).toHaveTextContent("メンバーがいっぱいだよ"),
+  );
+  expect(screen.getByTestId("group-name")).toHaveProp("value", "放課後");
+  expect(router.push).not.toHaveBeenCalled();
+  // Another choice answers it.
+  await fireEvent.press(screen.getByTestId("pick-ren"));
+  expect(screen.getByTestId("group-members-line")).toHaveTextContent(/2/);
 });

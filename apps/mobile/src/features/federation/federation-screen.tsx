@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Api, federation } from "@tokuly/api";
 import {
@@ -7,6 +8,7 @@ import {
   normalizeAddress,
   unavailableText,
 } from "@tokuly/core/federation";
+import { remoteAccountRule } from "@tokuly/core/federation/rules";
 import { ownAccount, shownName } from "@tokuly/core/hosts";
 import { router } from "expo-router";
 import { KeyRound, Share2 } from "lucide-react-native";
@@ -15,14 +17,14 @@ import { useTranslation } from "react-i18next";
 import { Share, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { NotRead, Page, Row, Section } from "#/components/page";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { webScreenHref } from "#/features/web/handoff";
 import { api } from "#/lib/api";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { RemoteAccountView } from "./remote-account";
 
@@ -123,39 +125,45 @@ export function FederationScreen() {
 /** Finding an account elsewhere by address, and the ones the caller follows. */
 function Following() {
   const { t } = useTranslation("federation");
-  const [text, setText] = useState("");
   const [address, setAddress] = useState("");
   const client = () => service(api());
   const found = useQuery({ ...federationQueries.account(client, address), enabled: !!address });
   const following = useInfiniteQuery(federationQueries.following(client));
   const rows = following.data?.pages.flatMap((page) => page.accounts) ?? [];
-  const find = () => {
-    const typed = text.trim();
-    if (isRemoteAddress(typed)) setAddress(normalizeAddress(typed));
-    else if (/^https?:\/\//.test(typed)) setAddress(typed);
-    else toast.error(reasonText("INVALID_ADDRESS", { namespace: "federation" }) ?? "");
-  };
+  const form = useAppForm({
+    defaultValues: { account: "" },
+    onSubmit: ({ value }) => {
+      const typed = value.account.trim();
+      setAddress(isRemoteAddress(typed) ? normalizeAddress(typed) : typed);
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.account.trim() !== "");
+  const { blocked } = useSubmitting(form);
   return (
     <>
       <Section title={t("following.search")} lead={t("following.searchHint")}>
         <View className="gap-3 p-4">
-          <TextField
-            testID="federation-search"
-            label={t("following.search")}
-            placeholder={t("following.placeholder")}
-            value={text}
-            onChangeText={setText}
-            onSubmitEditing={find}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-          />
+          <form.AppField name="account" validators={{ onChange: remoteAccountRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="federation"
+                testID="federation-search"
+                label={t("following.search")}
+                placeholder={t("following.placeholder")}
+                autoCapitalize="none"
+                autoCorrect={false}
+                sends
+                returnKeyType="search"
+              />
+            )}
+          </form.AppField>
           <Button
             testID="federation-find"
             variant="secondary"
-            disabled={!text.trim()}
+            disabled={!typed || blocked}
+            // The search the form began, for as long as the other server takes.
             loading={found.isFetching}
-            onPress={find}
+            onPress={() => void submitForm(form)}
           >
             {t("following.find")}
           </Button>

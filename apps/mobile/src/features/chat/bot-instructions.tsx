@@ -1,20 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { type chat, errorReason } from "@tokuly/api";
 import { chatKeys, isGroup } from "@tokuly/core/chat";
-import { botInstructionsRule } from "@tokuly/core/chat/rules";
+import { BOT_INSTRUCTIONS_FIELD_OF_REASON, botInstructionsRule } from "@tokuly/core/chat/rules";
 import { Bot } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import * as v from "valibot";
-import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { NotRead, notRead, Row, Section, Skeleton } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { useWrite } from "#/features/session/use-write";
-import { errorMessage } from "#/lib/errors";
+import { asAccount } from "#/features/session/as-account";
 import { useTheme } from "#/lib/theme";
 import { AiMessageConsentSwitch } from "./ai-consent-switch";
 import { assistClient, useAssistSettings } from "./ai-settings";
@@ -44,6 +43,9 @@ export function BotInstructionsSection({ conversation }: { conversation: chat.Co
   );
 }
 
+const readInstructions = async (conversationId: string) =>
+  (await assistClient().getBotInstructions({ conversationId })).instructions;
+
 function Instructions({
   conversation,
   onDone,
@@ -56,7 +58,7 @@ function Instructions({
   const settings = useAssistSettings();
   const query = useQuery({
     queryKey: chatKeys.botInstructions(conversationId),
-    queryFn: async () => (await assistClient().getBotInstructions({ conversationId })).instructions,
+    queryFn: () => readInstructions(conversationId),
     // What is written over is what was read when this opened: read anew each time, and not under
     // the person's hands. The server refuses to write over anything newer.
     gcTime: 0,
@@ -64,10 +66,7 @@ function Instructions({
   });
   const unread = notRead(query) ? query : notRead(settings) ? settings : undefined;
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      contentContainerClassName="gap-3 px-3 pt-2 pb-1"
-    >
+    <FormScrollView contentContainerClassName="gap-3 px-3 pt-2 pb-1">
       <Text accessibilityRole="header" className="text-center text-lg font-black text-ink">
         {t("bot.instructions.title")}
       </Text>
@@ -90,7 +89,7 @@ function Instructions({
           />
         )
       )}
-    </ScrollView>
+    </FormScrollView>
   );
 }
 
@@ -107,67 +106,69 @@ function InstructionsForm({
   onDone(): void;
 }) {
   const { t } = useTranslation("chat");
-  const [text, setText] = useState(read.text);
+  const conversationId = conversation.id;
   // What the person has seen, and writes over.
   const [base, setBase] = useState(read);
-  const [refused, setRefused] = useState<string>();
   const needsConsent = isGroup(conversation) && !allowed;
   // Asked once here, it stays as the answered switch in the room of the question: nothing moves
   // under the person's finger.
   const [asked] = useState(needsConsent);
   const [room, setRoom] = useState<number>();
-  const checked = v.safeParse(botInstructionsRule, text);
-  const refuse = (error: unknown) => setRefused(errorMessage(error, { namespace: "chat" }));
-  const save = useWrite({
-    scope: `bot-instructions:${conversation.id}`,
-    namespace: "chat",
-    send: (_, { written, over }: { written: string; over: chat.BotInstructions }) =>
-      assistClient().setBotInstructions({
-        conversationId: conversation.id,
-        text: written,
-        revision: over.revision,
-      }),
-    done: () => {
-      toast.success(t("bot.instructions.saved"));
-      onDone();
+  const form = useAppForm({
+    defaultValues: { text: read.text },
+    onSubmit: async ({ value, formApi }) => {
+      const text = v.parse(botInstructionsRule, value.text);
+      let over = base;
+      for (;;) {
+        try {
+          const { revision } = over;
+          const answer = await asAccount(() =>
+            assistClient().setBotInstructions({ conversationId, text, revision }),
+          );
+          if (!answer) return;
+          toast.success(t("bot.instructions.saved"));
+          onDone();
+          return;
+        } catch (refusal) {
+          // Somebody else saved meanwhile: theirs is shown, and the person decides.
+          const theirs =
+            errorReason(refusal) === "BOT_INSTRUCTIONS_CHANGED"
+              ? await readInstructions(conversationId).catch(() => undefined)
+              : undefined;
+          if (!theirs) {
+            showRefusal(formApi, refusal, BOT_INSTRUCTIONS_FIELD_OF_REASON, "chat");
+            return;
+          }
+          setBase(theirs);
+          over = theirs;
+          const replace = await confirm({
+            title: t("bot.instructions.changed.title"),
+            description: theirs.text || t("bot.instructions.changed.none"),
+            confirmLabel: t("bot.instructions.changed.replace"),
+          });
+          if (!replace) return;
+        }
+      }
     },
-    failed: (error, { written }) => {
-      // Not waited for: the write that was refused is over before the next one begins.
-      if (errorReason(error) === "BOT_INSTRUCTIONS_CHANGED") void decide(error, written);
-      else refuse(error);
-    },
-    once: true,
   });
-  /** Somebody else saved meanwhile: theirs is shown, and the person decides. */
-  const decide = async (error: unknown, written: string) => {
-    const now = await assistClient()
-      .getBotInstructions({ conversationId: conversation.id })
-      .catch(() => undefined);
-    const over = now?.instructions;
-    if (!over) return refuse(error);
-    setBase(over);
-    const replace = await confirm({
-      title: t("bot.instructions.changed.title"),
-      description: over.text || t("bot.instructions.changed.none"),
-      confirmLabel: t("bot.instructions.changed.replace"),
-    });
-    if (replace) save.write({ written, over });
-  };
+  const { submitting } = useSubmitting(form);
   return (
     <>
-      <TextField
-        testID="bot-instructions-text"
-        label={t("bot.instructions.label")}
-        hint={t("bot.instructions.limits")}
-        placeholder={t("bot.instructions.placeholder")}
-        error={checked.success ? refused : t("errors:BOT_INSTRUCTIONS_TOO_LONG")}
-        multiline
-        value={text}
-        onChangeText={(next) => {
-          setText(next);
-          setRefused(undefined);
-        }}
-      />
+      <SentFields sending={submitting}>
+        <form.AppField name="text" validators={{ onChange: botInstructionsRule }}>
+          {(field) => (
+            <field.TextField
+              live
+              namespace="chat"
+              testID="bot-instructions-text"
+              label={t("bot.instructions.label")}
+              hint={t("bot.instructions.limits")}
+              placeholder={t("bot.instructions.placeholder")}
+              multiline
+            />
+          )}
+        </form.AppField>
+      </SentFields>
       {asked && (
         <View
           className="rounded-2xl bg-surface-2 pt-3"
@@ -180,15 +181,11 @@ function InstructionsForm({
           <AiMessageConsentSwitch />
         </View>
       )}
-      <Button
-        testID="bot-instructions-save"
-        block
-        loading={save.isPending}
-        disabled={!checked.success || needsConsent}
-        onPress={() => checked.success && save.write({ written: checked.output, over: base })}
-      >
-        {t("common:actions.save")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton testID="bot-instructions-save" block disabled={needsConsent}>
+          {t("common:actions.save")}
+        </form.SubmitButton>
+      </form.AppForm>
     </>
   );
 }

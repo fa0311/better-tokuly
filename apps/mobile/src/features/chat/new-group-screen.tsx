@@ -1,21 +1,28 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { type common, errorReason, media } from "@tokuly/api";
+import { type common, media } from "@tokuly/api";
 import { putConversation } from "@tokuly/core/chat";
-import { GROUP_NAME_MAX, groupMembersRule, groupNameRule } from "@tokuly/core/chat/rules";
+import {
+  GROUP_FIELD_OF_REASON,
+  GROUP_NAME_MAX,
+  groupMembersRule,
+  groupNameRule,
+} from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Camera, Check } from "lucide-react-native";
-import { type ComponentRef, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, type TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as v from "valibot";
-import { Button } from "#/components/button";
+import { showRefusal, useAppForm, useFieldError, useFieldPlace } from "#/components/form";
 import { UserRow } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { SearchField } from "#/components/search-field";
-import { FieldRow, TextField } from "#/components/text-field";
+import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useFriends } from "#/features/friends/data";
@@ -26,17 +33,9 @@ import { openTab } from "#/features/navigation/tabs-under";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { AVATAR_FRAME } from "#/features/settings/profile-image";
-import { errorMessage, reasonText } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { AnonymousNotice } from "./anonymous";
 import { conversationClient, useCapabilities } from "./data";
-
-/** Which field a refusal belongs under. */
-const FIELD_OF_REASON: Record<string, "name" | "members"> = {
-  GROUP_NAME_INVALID: "name",
-  NO_MEMBERS: "members",
-  TOO_MANY_MEMBERS: "members",
-};
 
 /**
  * A new group: its picture, its name and who is in it, by the rules of `@tokuly/core/chat/rules`.
@@ -50,13 +49,8 @@ export function NewGroupScreen({ anonymous = false }: { anonymous?: boolean }) {
   const { maxGroupMembers } = useCapabilities();
   // The creator is a member too.
   const room = maxGroupMembers - 1;
-  const [name, setName] = useState("");
   const [query, setQuery] = useState("");
-  const [members, setMembers] = useState<common.UserSummary[]>([]);
   const [icon, setIcon] = useState<{ assetId: string; uri: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problems, setProblems] = useState<{ name?: string; members?: string }>({});
-  const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const friends = useFriends(query.trim().replace(/^@/, ""));
   const people = (friends.data?.friends ?? []).flatMap((friend) =>
     friend.user ? [friend.user] : [],
@@ -77,60 +71,41 @@ export function NewGroupScreen({ anonymous = false }: { anonymous?: boolean }) {
     onAdd: ([picture], account) => void (picture && choose(picture, account)),
   });
 
-  const toggle = (user: common.UserSummary) => {
-    setProblems((held) => ({ ...held, members: undefined }));
-    setMembers((held) =>
+  const form = useAppForm({
+    defaultValues: { name: "", members: [] as common.UserSummary[] },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const answer = await asAccount(() =>
+          conversationClient().createGroup({
+            name: v.parse(groupNameRule, value.name),
+            memberIds: value.members.map((user) => user.id),
+            iconAssetId: icon?.assetId ?? "",
+            anonymous,
+          }),
+        );
+        if (!answer?.conversation) return;
+        putConversation(queryClient, answer.conversation);
+        toast.success(t("group.created"));
+        // Back leads from the group to the list, not to the steps that made it.
+        openTab("chats");
+        router.push({ pathname: "/chat/[id]", params: { id: answer.conversation.id } });
+      } catch (error) {
+        showRefusal(formApi, error, GROUP_FIELD_OF_REASON, "chat");
+      }
+    },
+  });
+  const members = useStore(form.store, (state) => state.values.members);
+  const toggle = (user: common.UserSummary) =>
+    form.setFieldValue("members", (held) =>
       held.some((other) => other.id === user.id)
         ? held.filter((other) => other.id !== user.id)
         : [...held, user],
     );
-  };
-
-  const refuse = (field: "name" | "members", reason: string) => {
-    setProblems((held) => ({ ...held, [field]: reasonText(reason, { namespace: "chat" }) }));
-    if (field === "name") nameField.current?.focus();
-  };
-
-  const make = async () => {
-    const named = v.safeParse(groupNameRule, name);
-    const chosen = v.safeParse(groupMembersRule<common.UserSummary>(room), members);
-    if (!chosen.success && !anonymous) refuse("members", chosen.issues[0].message);
-    if (!named.success) refuse("name", named.issues[0].message);
-    if (!named.success || !(chosen.success || anonymous)) return;
-    setBusy(true);
-    try {
-      const answer = await asAccount(() =>
-        conversationClient().createGroup({
-          name: named.output,
-          memberIds: anonymous ? [] : members.map((user) => user.id),
-          iconAssetId: icon?.assetId ?? "",
-          anonymous,
-        }),
-      );
-      if (!answer?.conversation) return;
-      putConversation(queryClient, answer.conversation);
-      toast.success(t("group.created"));
-      // Back leads from the group to the list, not to the steps that made it.
-      openTab("chats");
-      router.push({ pathname: "/chat/[id]", params: { id: answer.conversation.id } });
-    } catch (error) {
-      const reason = errorReason(error);
-      const field = reason ? FIELD_OF_REASON[reason] : undefined;
-      if (reason && field) refuse(field, reason);
-      else toast.error(errorMessage(error, { namespace: "chat" }));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="new-group-screen">
       <KeyboardAvoidingView className="flex-1">
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerClassName="pb-6"
-          stickyHeaderIndices={anonymous ? [] : [1]}
-        >
+        <FormScrollView contentContainerClassName="pb-6" stickyHeaderIndices={anonymous ? [] : [1]}>
           <View className="px-4 pt-4 pb-3">
             <FieldRow className="flex-row items-center gap-4">
               <Pressable
@@ -154,19 +129,17 @@ export function NewGroupScreen({ anonymous = false }: { anonymous?: boolean }) {
                 {upload.veil}
               </Pressable>
               <View className="min-w-0 flex-1">
-                <TextField
-                  ref={nameField}
-                  testID="group-name"
-                  label={t("group.name")}
-                  placeholder={t("group.namePlaceholder")}
-                  value={name}
-                  onChangeText={(text) => {
-                    setName(text);
-                    setProblems((held) => ({ ...held, name: undefined }));
-                  }}
-                  maxLength={GROUP_NAME_MAX}
-                  error={problems.name}
-                />
+                <form.AppField name="name" validators={{ onChange: groupNameRule }}>
+                  {(field) => (
+                    <field.TextField
+                      namespace="chat"
+                      testID="group-name"
+                      label={t("group.name")}
+                      placeholder={t("group.namePlaceholder")}
+                      maxLength={GROUP_NAME_MAX}
+                    />
+                  )}
+                </form.AppField>
               </View>
             </FieldRow>
           </View>
@@ -177,15 +150,12 @@ export function NewGroupScreen({ anonymous = false }: { anonymous?: boolean }) {
             </View>
           ) : (
             <View className="gap-2 bg-bg px-4 pt-1 pb-2">
-              {/* One line, whichever of the two it says: the list under it keeps its place. */}
-              <Text
-                testID="group-members-line"
-                numberOfLines={1}
-                accessibilityLiveRegion="polite"
-                className={`px-1 text-sm font-bold ${problems.members ? "text-danger" : "text-ink-soft"}`}
+              <form.AppField
+                name="members"
+                validators={{ onChange: groupMembersRule<common.UserSummary>(room) }}
               >
-                {problems.members ?? t("group.members", { count: members.length })}
-              </Text>
+                {() => <MembersLine count={members.length} />}
+              </form.AppField>
               <View className="flex-row">
                 <SearchField
                   testID="group-search"
@@ -230,20 +200,35 @@ export function NewGroupScreen({ anonymous = false }: { anonymous?: boolean }) {
               })}
             </View>
           )}
-        </ScrollView>
+        </FormScrollView>
         <View className="border-t border-line bg-surface px-4 py-3">
-          <Button
-            testID="group-create"
-            block
-            loading={busy}
-            disabled={upload.busy}
-            onPress={() => void make()}
-          >
-            {anonymous ? t("anonymous.createTitle") : t("group.create")}
-          </Button>
+          <form.AppForm>
+            <form.SubmitButton testID="group-create" block disabled={upload.busy}>
+              {anonymous ? t("anonymous.createTitle") : t("group.create")}
+            </form.SubmitButton>
+          </form.AppForm>
         </View>
         {picker.node}
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+/** How many are chosen, or what is wrong with them: one line for either, so the list under it keeps its place. */
+function MembersLine({ count }: { count: number }) {
+  const { t } = useTranslation("chat");
+  const error = useFieldError({ namespace: "chat" });
+  const { frame } = useFieldPlace(error);
+  return (
+    <View ref={frame} collapsable={false}>
+      <Text
+        testID="group-members-line"
+        numberOfLines={1}
+        accessibilityLiveRegion="polite"
+        className={`px-1 text-sm font-bold ${error ? "text-danger" : "text-ink-soft"}`}
+      >
+        {error ?? t("group.members", { count })}
+      </Text>
+    </View>
   );
 }

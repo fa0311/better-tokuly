@@ -143,7 +143,6 @@ export default {
     addWord: "Add",
     removeWord: "Remove “{{word}}”",
     noWords: "None yet",
-    tooMany: "You can list up to {{count}} words",
   },
   blocked: {
     lead: "People you block cannot comment on your content. They are not told.",

@@ -1,7 +1,7 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import { isGroup, peerOf } from "@tokuly/core/chat";
-import { POV_NOTE_MAX, povNoteRule } from "@tokuly/core/chat/rules";
+import { POV_FIELD_OF_REASON, POV_NOTE_MAX, povNoteRule } from "@tokuly/core/chat/rules";
 import { BookmarkCheck, Camera, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -57,7 +57,7 @@ export function PovRequestDialog({
         useLive.getState().setOpenPov(conversation.id, response.request);
         onOpenChange(false);
       } catch (error) {
-        showRefusal(formApi, error, { NOTE_TOO_LONG: "note" }, "chat");
+        showRefusal(formApi, error, POV_FIELD_OF_REASON, "chat");
       }
     },
   });

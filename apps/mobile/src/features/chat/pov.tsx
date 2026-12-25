@@ -1,13 +1,16 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { chat, type common, toMillis } from "@tokuly/api";
 import { playTime, readTimeline, storeCreated, storeUpdated } from "@tokuly/core/chat";
+import { POV_FIELD_OF_REASON, POV_NOTE_MAX, povNoteRule } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
 import { BookmarkCheck, Camera, Clapperboard, Clock, ImagePlus, X } from "lucide-react-native";
 import { createContext, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { nameOf } from "#/components/identity";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
 import { toast } from "#/components/toast";
@@ -32,7 +35,6 @@ import { type OutgoingFile, send } from "./outbox";
 const MAX_SHOTS = 4;
 /** A POV video is a glimpse, not a film. */
 const MAX_VIDEO_SECONDS = 15;
-const NOTE_MAX = 200;
 const CAPTION_MAX = 500;
 const NOTE_IDEAS = ["now", "doing", "show"] as const;
 /** The ink on the app's bright fills (sun, lime), in both themes. */
@@ -88,31 +90,29 @@ export function PovRequestSheet({
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const { povAnswerSeconds } = useCapabilities();
-  const [note, setNote] = useState("");
-  const [sending, setSending] = useState(false);
-
-  const request = async () => {
-    setSending(true);
-    try {
-      const response = await asAccount(() =>
-        povClient().requestPov({ conversationId, note: note.trim() }),
-      );
-      if (!response) return;
-      if (response.message) storeCreated(queryClient, response.message);
-      useLive.getState().setOpenPov(conversationId, response.request);
-      setNote("");
-      onClose();
-      onSent();
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "chat" }));
-    } finally {
-      setSending(false);
-    }
-  };
+  const form = useAppForm({
+    defaultValues: { note: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await asAccount(() =>
+          povClient().requestPov({ conversationId, note: value.note.trim() }),
+        );
+        if (!response) return;
+        if (response.message) storeCreated(queryClient, response.message);
+        useLive.getState().setOpenPov(conversationId, response.request);
+        formApi.reset();
+        onClose();
+        onSent();
+      } catch (error) {
+        showRefusal(formApi, error, POV_FIELD_OF_REASON, "chat");
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
 
   return (
-    <Sheet visible={visible} onClose={onClose} dismissible={!sending} testID="pov-request-sheet">
-      <View className="gap-3 px-2 pt-1">
+    <Sheet visible={visible} onClose={onClose} dismissible={!submitting} testID="pov-request-sheet">
+      <FormScrollView contentContainerClassName="gap-3 px-2 pt-1">
         <Text className="text-center text-base font-black text-ink">{t("pov.requestTitle")}</Text>
         <Text className="text-sm leading-5 text-ink-soft">
           {peer
@@ -128,35 +128,37 @@ export function PovRequestSheet({
               key={idea}
               testID={`pov-idea-${idea}`}
               accessibilityRole="button"
-              onPress={() => setNote(t(`pov.ideas.${idea}`))}
+              onPress={() => form.setFieldValue("note", t(`pov.ideas.${idea}`))}
               className="rounded-full border-2 border-line bg-surface px-3 py-1 active:bg-surface-2"
             >
               <Text className="text-sm font-bold text-ink">{t(`pov.ideas.${idea}`)}</Text>
             </Pressable>
           ))}
         </View>
-        <TextInput
-          testID="pov-note"
-          accessibilityLabel={t("pov.note")}
-          placeholder={t("pov.notePlaceholder")}
-          placeholderTextColor={colors["ink-faint"]}
-          value={note}
-          maxLength={NOTE_MAX}
-          onChangeText={setNote}
-          multiline
-          textAlignVertical="top"
-          className="min-h-20 rounded-control border-2 border-line bg-surface px-3 py-2.5 text-base text-ink"
-        />
-        <Button
-          testID="pov-request-send"
-          block
-          loading={sending}
-          icon={<Camera size={18} color={colors["on-brand"]} />}
-          onPress={() => void request()}
-        >
-          {t("pov.request")}
-        </Button>
-      </View>
+        <SentFields sending={submitting}>
+          <form.AppField name="note" validators={{ onChange: povNoteRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="chat"
+                testID="pov-note"
+                label={t("pov.note")}
+                placeholder={t("pov.notePlaceholder")}
+                maxLength={POV_NOTE_MAX}
+                multiline
+              />
+            )}
+          </form.AppField>
+        </SentFields>
+        <form.AppForm>
+          <form.SubmitButton
+            testID="pov-request-send"
+            block
+            icon={<Camera size={18} color={colors["on-brand"]} />}
+          >
+            {t("pov.request")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
     </Sheet>
   );
 }

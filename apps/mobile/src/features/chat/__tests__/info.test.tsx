@@ -12,6 +12,7 @@ import { ConversationInfoScreen } from "../info-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual<object>("#/features/session/store"),
   useMe: () => ({ user: { id: "me", handle: "me", displayName: "わたし" } }),
 }));
 jest.mock("expo-router", () => ({
@@ -51,7 +52,7 @@ const MEMBERS = [
  */
 function server(
   conversation: chat.Conversation | Error,
-  options: { switchOnWrite?: boolean; members?: unknown[] | Error } = {},
+  options: { switchOnWrite?: boolean; refuse?: ConnectError; members?: unknown[] | Error } = {},
 ) {
   let switched = false;
   const sent: string[] = [];
@@ -62,6 +63,7 @@ function server(
         `${name} ${JSON.stringify(request, (_, value) => (typeof value === "bigint" ? String(value) : value))}`,
       );
       if (options.switchOnWrite) switched = true;
+      if (options.refuse) throw options.refuse;
       return answer;
     };
   const service = {
@@ -188,6 +190,24 @@ describe("a group's info", () => {
     await waitFor(() =>
       expect(sent).toEqual(['updateGroup {"conversationId":"g1","name":"部活"}']),
     );
+  });
+
+  it("says a name the server refuses under the field, which keeps it", async () => {
+    server(group(chat.MemberRole.OWNER), {
+      refuse: new ConnectError(
+        "no",
+        Code.InvalidArgument,
+        new Headers({ "x-tokuly-error": "GROUP_NAME_INVALID" }),
+      ),
+    });
+    await show("g1");
+    await fireEvent.press(await screen.findByTestId("group-rename-open"));
+    await fireEvent.changeText(screen.getByTestId("group-rename"), "部活");
+    await fireEvent.press(screen.getByTestId("group-rename-save"));
+    expect(await screen.findByText("グループ名は1〜50文字で入力してね")).toBeOnTheScreen();
+    expect(screen.getByTestId("group-rename")).toHaveProp("value", "部活");
+    await fireEvent.changeText(screen.getByTestId("group-rename"), "部活2");
+    expect(screen.queryByText("グループ名は1〜50文字で入力してね")).toBeNull();
   });
 
   it("mutes for as long as chosen", async () => {

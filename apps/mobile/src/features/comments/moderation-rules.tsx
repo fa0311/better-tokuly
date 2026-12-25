@@ -1,16 +1,22 @@
 import { FlashList } from "@shopify/flash-list";
+import { useStore } from "@tanstack/react-form";
 import { type engagement, toDate } from "@tokuly/api";
+import {
+  BLOCKED_WORDS_FIELD_OF_REASON,
+  blockedWordsRule,
+  newWords,
+  parseBlockedWords,
+} from "@tokuly/core/engagement/rules";
 import { X } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, LoadFailed, Page, Section, Skeleton } from "#/components/page";
-import { TextField } from "#/components/text-field";
-import { toast } from "#/components/toast";
+import { FieldRow } from "#/components/text-field";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import {
@@ -20,16 +26,12 @@ import {
   useUnblockCommenter,
 } from "./moderation";
 
-const MAX_WORDS = 200;
-const MAX_WORD_LENGTH = 50;
-
 /** The owner's screening rules: hold everything, hold links, and the words that send a comment to review. */
 export function Rules() {
   const { t } = useTranslation("comments");
   const { colors } = useTheme();
   const rules = useModerationRules();
   const save = useChangeRules();
-  const [draft, setDraft] = useState("");
 
   if (rules.isLoadingError)
     return (
@@ -48,29 +50,6 @@ export function Rules() {
       </Page>
     );
   const { holdAll, holdLinks, blockedWords } = rules.data;
-
-  const add = () => {
-    // Several words can be typed at once, separated by commas.
-    const words = new Set(
-      draft
-        .split(/[,、\n]/)
-        .map((word) => word.trim().slice(0, MAX_WORD_LENGTH))
-        .filter(
-          (word) =>
-            word && !blockedWords.some((known) => known.toLowerCase() === word.toLowerCase()),
-        ),
-    );
-    if (blockedWords.length + words.size > MAX_WORDS) {
-      toast.error(t("rules.tooMany", { count: MAX_WORDS }));
-      return;
-    }
-    if (words.size === 0) {
-      setDraft("");
-      return;
-    }
-    // What was typed stays in the field when it could not be saved.
-    save.change({ blockedWords: [...blockedWords, ...words] }, () => setDraft(""));
-  };
 
   return (
     <Page testID="comment-rules">
@@ -91,30 +70,11 @@ export function Rules() {
         />
       </Section>
       <Section title={t("rules.wordsTitle")} lead={t("rules.wordsLead")}>
-        <View className="flex-row items-end gap-2 px-4 pt-3">
-          <View className="min-w-0 flex-1">
-            <TextField
-              testID="comment-rules-word"
-              label={t("rules.wordPlaceholder")}
-              value={draft}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="done"
-              onChangeText={setDraft}
-              onSubmitEditing={add}
-            />
-          </View>
-          {/* In a box of its own, which the row puts at the field's height. */}
-          <View>
-            <Button
-              testID="comment-rules-add"
-              disabled={!draft.trim() || save.isPending}
-              onPress={add}
-            >
-              {t("rules.addWord")}
-            </Button>
-          </View>
-        </View>
+        <AddWords
+          held={blockedWords}
+          busy={save.isPending}
+          onAdd={(words) => save.send({ blockedWords: [...blockedWords, ...words] })}
+        />
         {blockedWords.length === 0 ? (
           <Text className="px-5 py-3 text-sm text-ink-faint">{t("rules.noWords")}</Text>
         ) : (
@@ -142,6 +102,63 @@ export function Rules() {
         )}
       </Section>
     </Page>
+  );
+}
+
+/** Adds words that hold a comment, several at once if commas are between them. */
+function AddWords({
+  held,
+  busy,
+  onAdd,
+}: {
+  held: readonly string[];
+  /** Another change of the rules is on its way. */
+  busy: boolean;
+  /** Rejects when the server refuses them; `undefined`: another account is in use. */
+  onAdd(words: string[]): Promise<unknown>;
+}) {
+  const { t } = useTranslation("comments");
+  const form = useAppForm({
+    defaultValues: { words: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const words = newWords(parseBlockedWords(value.words), held);
+      try {
+        if (words.length > 0 && !(await onAdd(words))) return;
+        formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, BLOCKED_WORDS_FIELD_OF_REASON, "comments");
+      }
+    },
+  });
+  const empty = useStore(form.store, (state) => state.values.words.trim() === "");
+  return (
+    <View className="px-4 pt-3">
+      <FieldRow>
+        <View className="min-w-0 flex-1">
+          <form.AppField name="words" validators={{ onChange: blockedWordsRule(held) }}>
+            {(field) => (
+              <field.TextField
+                namespace="comments"
+                testID="comment-rules-word"
+                label={t("rules.wordPlaceholder")}
+                autoCapitalize="none"
+                autoCorrect={false}
+                sends
+                returnKeyType="done"
+              />
+            )}
+          </form.AppField>
+        </View>
+        {/* In a box of its own, which the row puts at the field's height. */}
+        <View>
+          <form.AppForm>
+            <form.SubmitButton testID="comment-rules-add" disabled={empty || busy}>
+              {t("rules.addWord")}
+            </form.SubmitButton>
+          </form.AppForm>
+        </View>
+      </FieldRow>
+    </View>
   );
 }
 

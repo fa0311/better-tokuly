@@ -1,24 +1,25 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { engagement } from "@tokuly/api";
 import { engagementKeys, type Subject } from "@tokuly/core/engagement";
+import {
+  COLLECTION_FIELD_OF_REASON,
+  COLLECTION_NAME_MAX,
+  collectionNameRule,
+} from "@tokuly/core/engagement/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { NotRead, notRead } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
-import { errorMessage } from "#/lib/errors";
-import {
-  bookmarkClient,
-  COLLECTION_NAME_MAX,
-  refreshBookmarks,
-  useBookmark,
-  useCollectionsFor,
-} from "./bookmarks";
+import { bookmarkClient, refreshBookmarks, useBookmark, useCollectionsFor } from "./bookmarks";
 import { useEngagement } from "./data";
 
 /** A collection's name as people see it: the default one is "ぜんぶ". */
@@ -47,7 +48,6 @@ export function CollectionChooser({
   const collections = useCollectionsFor(subject, visible);
   const { data: state } = useEngagement(subject, visible);
   const bookmark = useBookmark(subject);
-  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const reread = () =>
     queryClient.invalidateQueries({ queryKey: engagementKeys.collectionsFor(subject) });
@@ -59,21 +59,24 @@ export function CollectionChooser({
     await reread();
     setBusy(false);
   };
-  const create = async () => {
-    setBusy(true);
-    try {
-      const created = await asAccount(() =>
-        bookmarkClient().createCollection({ name: name.trim() }),
-      );
-      if (created?.collection) await bookmark.save(created.collection.id);
-      setName("");
-      await Promise.all([reread(), refreshBookmarks(queryClient)]);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "engagement" }));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const form = useAppForm({
+    defaultValues: { name: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const created = await asAccount(() =>
+          bookmarkClient().createCollection({ name: value.name.trim() }),
+        );
+        if (!created) return;
+        if (created.collection) await bookmark.save(created.collection.id);
+        formApi.reset();
+        await Promise.all([reread(), refreshBookmarks(queryClient)]);
+      } catch (error) {
+        showRefusal(formApi, error, COLLECTION_FIELD_OF_REASON, "engagement");
+      }
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.name.trim() !== "");
+  const creating = useStore(form.store, (state) => state.isSubmitting);
   const stopSaving = async () => {
     if ((await bookmark.remove()) === false) {
       toast(t("bookmarks.removed"));
@@ -84,7 +87,7 @@ export function CollectionChooser({
 
   return (
     <Sheet visible={visible} onClose={onClose} testID="collection-chooser">
-      <View className="gap-3 px-4 pb-6">
+      <FormScrollView contentContainerClassName="gap-3 px-4 pb-6">
         <Text className="text-lg font-black text-ink">{t("bookmarks.chooserTitle")}</Text>
         <Text className="text-sm text-ink-soft">{t("bookmarks.chooserLead")}</Text>
         {notRead(collections) ? (
@@ -99,32 +102,32 @@ export function CollectionChooser({
               label={collection.name}
               hint={String(collection.itemCount)}
               value={collection.containsSubject}
-              disabled={busy}
+              disabled={busy || creating}
               onChange={() => void toggle(collection)}
             />
           ))
         )}
-        <View className="flex-row items-end gap-2">
+        <FieldRow>
           <View className="min-w-0 flex-1">
-            <TextField
-              testID="collection-new"
-              label={t("bookmarks.newCollection")}
-              value={name}
-              onChangeText={setName}
-              maxLength={COLLECTION_NAME_MAX}
-            />
+            <form.AppField name="name" validators={{ onChange: collectionNameRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="engagement"
+                  testID="collection-new"
+                  label={t("bookmarks.newCollection")}
+                  maxLength={COLLECTION_NAME_MAX}
+                />
+              )}
+            </form.AppField>
           </View>
           <View>
-            <Button
-              testID="collection-create"
-              size="sm"
-              disabled={!name.trim() || busy}
-              onPress={() => void create()}
-            >
-              {t("bookmarks.create")}
-            </Button>
+            <form.AppForm>
+              <form.SubmitButton testID="collection-create" size="sm" disabled={!typed || busy}>
+                {t("bookmarks.create")}
+              </form.SubmitButton>
+            </form.AppForm>
           </View>
-        </View>
+        </FieldRow>
         <View className="flex-row justify-end gap-2 pt-2">
           {state?.bookmarked ? (
             <Button variant="ghost" onPress={() => void stopSaving()}>
@@ -135,7 +138,7 @@ export function CollectionChooser({
             {t("bookmarks.done")}
           </Button>
         </View>
-      </View>
+      </FormScrollView>
     </Sheet>
   );
 }
