@@ -666,8 +666,6 @@ impl Notes {
         let wanted = if channel_id.is_some() { Some(Audience::of(visibility::PUBLIC)) } else { input.audience };
         // A reply is never shown more widely than the note it answers.
         let shared = self.settle_audience(&viewer, author, wanted, parent.as_ref()).await?;
-        // Whether the author's account is locked, as the social domain says now.
-        let locked_now = self.is_locked_now(author).await?;
 
         let parsed = &said.facts;
         let mentioned = self.resolve_mentions(&viewer, &parsed.handles).await?;
@@ -714,21 +712,18 @@ impl Notes {
         };
 
         let mut tx = core.db.begin().await?;
-        // Listed or not is decided under the author's lock, from the copy no
-        // re-listing pass is halfway through — and from the social domain's
-        // answer above, for a lock this domain has not heard of yet.
-        authors::lock_author(&mut tx, author, false).await?;
-        authors::record_first(&mut tx, author, locked_now).await?;
-        let known = authors::known(&mut tx, author).await?;
-        let copy_locked = known.map_or(locked_now, |known| known.locked);
-        let listed = shared.visibility == visibility::PUBLIC && !locked_now && known.is_none_or(authors::Known::lists);
+        // Listed or not is decided under the author's lock, which no
+        // re-listing pass is halfway through.
+        let (state, behind) = authors::hold_author(&mut tx, author).await?;
+        let public = shared.visibility == visibility::PUBLIC;
+        let (listed, author_locked) = (public && state.lists(), public && state.locked);
         let sql = format!(
             "INSERT INTO notes AS n (id, author_id, text, attachments, asset_ids, stamp_id, place_name, place_lat, place_lng, place_id,
                                      visibility, content_warning, reply_to_id, reply_to_author_id, quote_of_id, hashtags, mentions, link_url,
                                      circle_id, direct_user_ids, listed, channel_id, thread_root_id,
-                                     content_warning_text, attachment_details, body, language, draft_id, adults_only)
+                                     content_warning_text, attachment_details, body, language, draft_id, adults_only, author_locked)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
-                     $24, $25, $26, $27, $28, $29)
+                     $24, $25, $26, $27, $28, $29, $30)
              RETURNING {NOTE_COLUMNS}"
         );
         let note: NoteRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
@@ -761,6 +756,7 @@ impl Notes {
             .bind(said.language)
             .bind(input.draft_id)
             .bind(input.adults_only)
+            .bind(author_locked)
             .fetch_one(&mut *tx)
             .await
             .map_err(|e| match &e {
@@ -862,7 +858,7 @@ impl Notes {
         // Antennas are matched in the background: a post never waits for them.
         jobs::enqueue(&mut tx, AntennaMatch, &AntennaMatchJob { note_id: note.id }, at_once).await?;
         tx.commit().await?;
-        if locked_now != copy_locked {
+        if behind {
             // This domain's copy is behind (an event still on its way, or
             // missed): bring the author's notes in line now.
             if let Err(e) = self.sync_author(author).await {
@@ -951,6 +947,16 @@ impl Notes {
         if note_ids.is_empty() {
             return Ok(Removed::default());
         }
+        // A re-listing pass holds many notes of its author, one of which may answer another: a deletion that has the
+        // answer and wants what it answers would wait for the pass, and the pass for it.
+        let authors: Vec<Uuid> =
+            sqlx::query_scalar("SELECT DISTINCT author_id FROM notes WHERE id = ANY($1) ORDER BY author_id")
+                .bind(note_ids)
+                .fetch_all(&mut **tx)
+                .await?;
+        for author in authors {
+            authors::lock_author(tx, author, false).await?;
+        }
         // Locked in ID order, like every other statement that takes several notes.
         let gone: Vec<Gone> = sqlx::query_as(
             "WITH doomed AS (
@@ -996,8 +1002,9 @@ impl Notes {
             .filter(|note| note.listed)
             .map(|note| hashtags::Change::of_note(&note.hashtags, note.adults_only, -1))
             .collect();
-        hashtags::adjust(tx, &uncounted).await?;
+        // Notes first, hashtags second, as when a note is posted.
         let touched = apply_counter_deltas(tx, &deltas).await?;
+        hashtags::adjust(tx, &uncounted).await?;
         channels::uncount_notes(tx, &channel_counts).await?;
         let note_ids: Vec<Uuid> = gone.into_iter().map(|note| note.id).collect();
         // What the generic domains attached (emoji reactions, bookmarks, shares) goes with them.
@@ -1021,11 +1028,12 @@ impl Notes {
         if let Some(quoted) = note.quote_of_id {
             deltas.entry(quoted).or_default().1 += 1;
         }
+        // Notes first, hashtags second, as when a note is posted.
+        let touched = apply_counter_deltas(tx, &deltas).await?;
         if note.is_listed() {
             hashtags::adjust(tx, &[hashtags::Change::of_note(&note.hashtags, note.adults_only, 1)]).await?;
             outbound::index(&mut **tx, search_doc(note, author)).await?;
         }
-        let touched = apply_counter_deltas(tx, &deltas).await?;
         channels::count_restored_note(tx, note.id).await?;
         Ok(touched)
     }
@@ -1075,7 +1083,7 @@ impl Notes {
         let readers = assets::Audience::with_visibility(applied.visibility);
         let shown = assets::admit_held_by(&self.core, &note_holder(note.id), &[], readers).await?;
         let mut tx = self.core.db.begin().await?;
-        authors::lock_author(&mut tx, user_id, false).await?;
+        let (state, _) = authors::hold_author(&mut tx, user_id).await?;
         // Changes of one note apply one after the other, each starting from
         // what the previous one left: two narrowings at once must not both
         // take the note's hashtags out of the public counts.
@@ -1085,11 +1093,10 @@ impl Notes {
             .fetch_optional(&mut *tx)
             .await?
             .or_not_found("NOTE_NOT_FOUND", "note not found")?;
-        let lists = authors::known(&mut tx, user_id).await?.is_none_or(authors::Known::lists);
-        // Nothing to do only when the mark is right too: a public note stays
-        // unlisted when its author was unlocked before they were 16
-        // (`sync_author`), and asking for public again now lists it.
-        let listed = applied.visibility == visibility::PUBLIC && lists;
+        // Nothing to do only when the mark is right too: `sync_author` may not
+        // have come to this note yet, and asking for public again lists it.
+        let public = applied.visibility == visibility::PUBLIC;
+        let listed = public && state.lists();
         if Audience::of_note(&note) == applied && note.listed == listed {
             return Ok(note);
         }
@@ -1097,7 +1104,8 @@ impl Notes {
         // (the event's own time is when the transaction began).
         let changed_at: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()").fetch_one(&mut *tx).await?;
         let sql = format!(
-            "UPDATE notes AS n SET visibility = $2, circle_id = $3, direct_user_ids = $4, listed = n.listed AND $2 = {public}
+            "UPDATE notes AS n SET visibility = $2, circle_id = $3, direct_user_ids = $4, listed = n.listed AND $2 = {public},
+                    author_locked = $5
              WHERE n.id = $1 RETURNING {NOTE_COLUMNS}",
             public = visibility::PUBLIC,
         );
@@ -1106,6 +1114,7 @@ impl Notes {
             .bind(applied.visibility)
             .bind(applied.circle_id)
             .bind(&applied.direct)
+            .bind(public && state.locked)
             .fetch_one(&mut *tx)
             .await?;
         assets::set_shown(&mut tx, &note_holder(updated.id), shown).await?;
@@ -1354,6 +1363,7 @@ mod tests {
             circle_id: (visibility == visibility::CIRCLE).then(Uuid::now_v7),
             direct_user_ids: direct,
             listed: visibility == visibility::PUBLIC,
+            author_locked: false,
             adults_only: false,
             content_warning: false,
             content_warning_text: String::new(),

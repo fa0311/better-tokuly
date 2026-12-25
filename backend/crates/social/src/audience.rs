@@ -43,6 +43,7 @@
 //! - fan-out ("who is in this audience"): [`audience_member_ids`].
 use std::collections::HashSet;
 
+use sqlx::PgConnection;
 use tokuly_core::prelude::*;
 use tokuly_proto::common::Visibility;
 
@@ -112,6 +113,12 @@ pub async fn locked_among(core: &Core, owners: &[Uuid]) -> AppResult<HashSet<Uui
             .fetch_all(&core.db)
             .await?;
     Ok(locked.into_iter().collect())
+}
+
+/// Whether `owner`'s account is locked, read on the caller's transaction: for
+/// a domain that applies a lock to its rows under a lock of its own.
+pub async fn is_locked_in(conn: &mut PgConnection, owner: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(concat!("SELECT ", locked_sql!("$1"))).bind(owner).fetch_one(conn).await?)
 }
 
 /// A circle a user is a member of, as cached for them.

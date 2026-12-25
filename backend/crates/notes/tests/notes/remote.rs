@@ -248,7 +248,8 @@ async fn one_id_per_author_and_old_posts_go() {
     .execute(&ctx.app.core.db)
     .await
     .unwrap();
-    assert!(ctx.notes.purge_remote().await.unwrap() >= 1);
+    // How many it dropped says nothing: another test's pass may have been here first.
+    ctx.notes.purge_remote().await.unwrap();
     assert!(texts_of(&timeline(&ctx, &me, 10, "").await).is_empty());
     let left: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM note_remote_notes n JOIN note_remote_authors a ON a.id = n.author_id WHERE a.actor_uri = ANY($1)",
