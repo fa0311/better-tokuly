@@ -183,7 +183,7 @@ test("without a connection the app opens with what was last seen, and catches up
 
 /**
  * What can be read or pressed on the page and where it is (the map's own pins, the picture of a short and what
- * floats up and down for show left out), and which of it the offline line lies over.
+ * floats up and down for show left out, and what a count says), and which of it the offline line lies over.
  */
 const placed = (page: Page) =>
   page.evaluate(async () => {
@@ -208,10 +208,19 @@ const placed = (page: Page) =>
       !line?.contains(element) &&
       !element.closest(".maplibregl-canvas-container, [data-surface], .sr-only, .animate-float") &&
       element.checkVisibility();
+    // A count is news (somebody wrote, somebody liked it): it may change at any time, in its place.
+    const isCount = (text: Node) => /^\d[\d,.]*[万億+]?$/.test(text.textContent?.trim() ?? "");
+    const wordsOf = (control: Element) => {
+      const texts = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+      let words = "";
+      while (texts.nextNode())
+        if (!isCount(texts.currentNode)) words += texts.currentNode.textContent;
+      return words;
+    };
     for (const control of document.querySelectorAll("button, a, [role=tab]"))
       if (shown(control))
         add(
-          `<${control.getAttribute("aria-label") ?? control.textContent}>`,
+          `<${control.getAttribute("aria-label") ?? wordsOf(control)}>`,
           control.getBoundingClientRect(),
           // The line may be part of it: a conversation's name and state open its details.
           line && control.contains(line) ? { top: 0, bottom: 0 } : undefined,
@@ -221,6 +230,7 @@ const placed = (page: Page) =>
       const text = texts.currentNode;
       const parent = text.parentElement;
       if (!parent || !text.textContent?.trim() || !shown(parent)) continue;
+      if (isCount(text)) continue;
       const range = document.createRange();
       range.selectNodeContents(text);
       // A font's box is taller than what it draws, which is about its size.
@@ -248,6 +258,19 @@ test("the offline line covers nothing, and nothing moves when the connection goe
   me,
 }) => {
   const { friend, conversationId } = await friendWithNews(request, me, "Aoi");
+  // The first friend earns a badge a moment later, which is told on whatever page is open.
+  await expect
+    .poll(async () =>
+      JSON.stringify(
+        await rpc(
+          request,
+          "tokuly.quest.v1.BadgeService/ListUserBadges",
+          { userId: me.userId },
+          me,
+        ),
+      ),
+    )
+    .toContain('"first_friend"');
   for (const path of [
     "/chat",
     `/chat/${conversationId}`,
@@ -264,7 +287,9 @@ test("the offline line covers nothing, and nothing moves when the connection goe
       await expect(
         page.locator("main button, main a").filter({ visible: true }).first(),
       ).toBeVisible();
-      await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
+      await expect(
+        page.locator("[aria-busy=true], main .animate-pulse").filter({ visible: true }),
+      ).toHaveCount(0);
       // Still: read twice the same.
       let before = await placed(page);
       await expect

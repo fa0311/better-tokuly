@@ -15,19 +15,26 @@ beforeEach(() => {
 
 afterEach(() => jest.useRealTimers());
 
-it("shows a heading immediately, coalesces nearby pans, and keeps the old name during lookup", async () => {
+it("names nothing before the first answer, coalesces nearby pans, and keeps the old name during lookup", async () => {
   const first = Promise.withResolvers<{ result: { name: string; region: string } }>();
   const next = Promise.withResolvers<{ result: { name: string; region: string } }>();
   mockReverseGeocode.mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise);
 
   const client = testQueryClient();
-  const title = (center: [number, number]) => (
+  const title = (center: [number, number] | null) => (
     <QueryClientProvider client={client}>
       <MapTitle center={center} zoom={11} />
     </QueryClientProvider>
   );
-  const view = await render(title([139.7, 35.66]));
-  expect(screen.getByText("マップ")).toBeOnTheScreen();
+  const view = await render(title(null));
+  await act(() => jest.advanceTimersByTimeAsync(1_000));
+  expect(mockReverseGeocode).not.toHaveBeenCalled();
+  await view.rerender(title([139.7, 35.66]));
+  await act(() => jest.advanceTimersByTimeAsync(250));
+  expect(mockReverseGeocode).toHaveBeenCalledTimes(1);
+  // The page's name is what a screen reader says meanwhile.
+  expect(screen.queryByText("マップ")).toBeNull();
+  expect(screen.getByLabelText("マップ")).toBeOnTheScreen();
   await act(async () => {
     first.resolve({ result: { name: "渋谷区", region: "東京都" } });
     await jest.advanceTimersByTimeAsync(1);

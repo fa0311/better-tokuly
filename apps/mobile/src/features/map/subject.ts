@@ -8,7 +8,7 @@ import {
   type PostRef,
 } from "@tokuly/core/map";
 import { useLocalSearchParams, useNavigation } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
@@ -41,13 +41,16 @@ export function useMapSubject({
   shown,
   onFound,
   onPins,
+  onAnswered,
 }: {
   /** Whose card is open, or who is in the list that is. */
   shown: readonly string[];
   onFound(found: FoundSubject): void;
   /** As soon as one of the friends just opened has a pin: whose pins to look at. */
   onPins(userIds: string[]): void;
-}): void {
+  /** What the address was about is open, or there is nothing to open. */
+  onAnswered(): void;
+}): RefObject<boolean> {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const navigation = useNavigation();
@@ -60,8 +63,9 @@ export function useMapSubject({
   const located = useLocations((state) =>
     Boolean(following?.some((id) => state.friends[id]?.position)),
   );
-  const now = useRef({ onFound, onPins });
-  now.current = { onFound, onPins };
+  const now = useRef({ onFound, onPins, onAnswered });
+  now.current = { onFound, onPins, onAnswered };
+  const seeking = useRef(subject !== null);
 
   const kind = subject?.kind;
   const id = subject?.id;
@@ -69,20 +73,27 @@ export function useMapSubject({
   useEffect(() => {
     if (!subject) return;
     asked.current = subject;
+    seeking.current = true;
     navigation.setParams(NO_SUBJECT as never);
     const post = (ref: PostRef) => findPostHere(queryClient, ref, myId ?? "");
-    void findSubject(queryClient, { ...clients, post }, subject, myId).then(
-      (found) => {
+    void findSubject(queryClient, { ...clients, post }, subject, myId)
+      .then(
+        (found) => {
+          if (asked.current !== subject) return;
+          if (!found) return void toast(t("subject.gone"));
+          now.current.onFound(found);
+          if (found.kind === "friend") follow([found.userId]);
+          if (found.kind === "group") follow(found.userIds);
+        },
+        (error) => {
+          if (asked.current === subject) toast.error(errorMessage(error, { namespace: "map" }));
+        },
+      )
+      .finally(() => {
         if (asked.current !== subject) return;
-        if (!found) return void toast(t("subject.gone"));
-        now.current.onFound(found);
-        if (found.kind === "friend") follow([found.userId]);
-        if (found.kind === "group") follow(found.userIds);
-      },
-      (error) => {
-        if (asked.current === subject) toast.error(errorMessage(error, { namespace: "map" }));
-      },
-    );
+        seeking.current = false;
+        now.current.onAnswered();
+      });
   }, [kind, id]);
   useEffect(
     () => () => {
@@ -100,4 +111,5 @@ export function useMapSubject({
     follow(null);
     now.current.onPins(following);
   }, [following, located, open]);
+  return seeking;
 }

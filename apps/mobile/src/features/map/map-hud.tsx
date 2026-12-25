@@ -14,12 +14,16 @@ import { sticker, useTheme } from "#/lib/theme";
 import { friendName } from "./data";
 import { useLocations } from "./locations-store";
 
-/** The place at the centre of the map. Round to keep nearby pans in the same cache entry. */
+/**
+ * The place at the centre of the map; no name before the map is where it opens (`center` is `null`)
+ * and the first answer is there, so that nobody reads one that is about to change. Round to keep
+ * nearby pans in the same cache entry.
+ */
 export function MapTitle({
-  center: [lng, lat],
+  center,
   zoom,
 }: {
-  center: readonly [number, number];
+  center: readonly [number, number] | null;
   zoom: number;
 }) {
   const { t, i18n } = useTranslation("map");
@@ -27,18 +31,23 @@ export function MapTitle({
   const { colors } = useTheme();
   const online = useOnline();
   const precision = zoom >= 12 ? 3 : zoom >= 8 ? 2 : 1;
-  const longitude = Number(lng.toFixed(precision));
-  const latitude = Number(lat.toFixed(precision));
+  const longitude = center && Number(center[0].toFixed(precision));
+  const latitude = center && Number(center[1].toFixed(precision));
   const world = zoom < 4.5;
   const lookupCenter = useMemo(
-    () => (world ? null : { lng: longitude, lat: latitude }),
+    () =>
+      longitude === null || latitude === null
+        ? undefined
+        : world
+          ? null
+          : { lng: longitude, lat: latitude },
     [world, longitude, latitude],
   );
   // Several region-end events can follow one gesture or animation. Keep the current heading
   // while they settle and reuse the rounded cell for nearby pans.
   const [settledCenter] = useDebounce(lookupCenter, 250);
   const language = i18n.language;
-  const { data } = useQuery({
+  const { data, isFetching } = useQuery({
     queryKey: ["geo", "reverse", settledCenter?.lat, settledCenter?.lng, language],
     queryFn: settledCenter
       ? ({ signal }) =>
@@ -50,6 +59,7 @@ export function MapTitle({
   });
 
   const place = settledCenter === null ? undefined : data?.result;
+  const waiting = settledCenter === undefined || (isFetching && !place);
   const name =
     settledCenter === null ? t("world") : place?.name || place?.region || common("nav.map");
   const subtitle = place?.region !== name ? place?.region : undefined;
@@ -57,6 +67,7 @@ export function MapTitle({
     <View pointerEvents="none">
       <Text
         accessibilityRole="header"
+        accessibilityLabel={name}
         numberOfLines={1}
         className="text-2xl font-black tracking-tight text-ink"
         style={{
@@ -65,7 +76,7 @@ export function MapTitle({
           textShadowRadius: 2,
         }}
       >
-        {name}
+        {waiting ? "\u00a0" : name}
       </Text>
       {/* The line is always there; what a place was called when the phone was online waits for it. */}
       <View className="justify-center">

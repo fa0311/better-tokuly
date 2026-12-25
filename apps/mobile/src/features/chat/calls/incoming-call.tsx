@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, Vibration, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { nameOf, UserFace, UserName } from "#/components/identity";
+import { Urgent } from "#/components/toast";
 import { useTheme } from "#/lib/theme";
 import { useConversation } from "../data";
 import { titleOf } from "../text";
@@ -43,7 +44,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
   const caller = call.startedBy;
   const group = conversation && isGroup(conversation);
   return (
-    <View
+    <Urgent
       testID="incoming-call"
       accessibilityRole="alert"
       accessibilityLabel={t("call.incoming.label", { name: nameOf({ user: caller }) })}
@@ -89,6 +90,6 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
           <Phone size={22} color={colors["on-brand"]} />
         )}
       </Pressable>
-    </View>
+    </Urgent>
   );
 }

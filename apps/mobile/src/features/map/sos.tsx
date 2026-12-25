@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, type geo, identity, type social, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { mapKeys, SOS_HOLD_MS, SOS_TIMEOUT_MS, sosEnded, sosTold } from "@tokuly/core/map";
+import { useIsFocused } from "expo-router";
 import { Siren } from "lucide-react-native";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,7 +27,7 @@ import { Button } from "#/components/button";
 import { nameOf, UserFace } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
-import { toast } from "#/components/toast";
+import { toast, Urgent } from "#/components/toast";
 import { ActionMain } from "#/features/engagement/action-tiles";
 import { useFriendActions } from "#/features/friends/actions";
 import { useHaptics } from "#/features/settings/preferences";
@@ -294,6 +295,7 @@ export function SosLine({
   onLayout(event: LayoutChangeEvent): void;
 }) {
   const { data } = useActiveSos();
+  const focused = useIsFocused();
   const { fontScale } = useWindowDimensions();
   const { width } = useLayout();
   // Three lines of text and what is around them; beside the round buttons, with the next one peeking in.
@@ -306,23 +308,25 @@ export function SosLine({
       style={{ height: box.height + 4 }}
     >
       {(data?.mine || Boolean(data?.friends.length)) && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          className="grow-0"
-          contentContainerClassName="gap-2"
-        >
-          {data?.mine && (
-            <View style={box}>
-              <MySos sos={data.mine} />
-            </View>
-          )}
-          {data?.friends.map((sos) => (
-            <View key={sos.id} style={box}>
-              <FriendSos sos={sos} now={now} onPress={() => onFriend(sos)} />
-            </View>
-          ))}
-        </ScrollView>
+        <Urgent on={focused} pointerEvents="box-none">
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            className="grow-0"
+            contentContainerClassName="gap-2"
+          >
+            {data?.mine && (
+              <View style={box}>
+                <MySos sos={data.mine} />
+              </View>
+            )}
+            {data?.friends.map((sos) => (
+              <View key={sos.id} style={box}>
+                <FriendSos sos={sos} now={now} onPress={() => onFriend(sos)} />
+              </View>
+            ))}
+          </ScrollView>
+        </Urgent>
       )}
     </View>
   );

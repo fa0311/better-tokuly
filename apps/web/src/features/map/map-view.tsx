@@ -85,6 +85,8 @@ export interface MapViewProps {
   fitTo?: MapPoint[] | "content";
   /** `false` makes the map a picture: no panning, zooming or keyboard. Default `true`. */
   interactive?: boolean;
+  /** The map is still finding where it opens. */
+  finding?: boolean;
   /** Classes for the wrapper. Default: fill the positioned parent (`absolute inset-0`). */
   className?: string;
   /** Rendered once the style has loaded; can reach the map with `useMap()`. */
@@ -99,8 +101,10 @@ function creditOnceComplete(map: MapLibreMap): void {
 }
 
 /**
- * The map canvas. Children render once the style has loaded and can reach
- * the map with `useMap()` — markers, overlays and controls are all children.
+ * The map canvas. It is `aria-busy` until it has drawn the place it opens at (`finding`), and again
+ * while it moves: what waits for a map to come to rest waits for that. Children render once the
+ * style has loaded and can reach the map with `useMap()` — markers, overlays and controls are all
+ * children.
  * Plain uses need no children: pass `markers`, `route` and `fitTo`.
  */
 export function MapView({
@@ -110,6 +114,7 @@ export function MapView({
   route,
   fitTo,
   interactive = true,
+  finding = false,
   className,
   children,
 }: MapViewProps) {
@@ -159,12 +164,27 @@ export function MapView({
     map.setStyle(buildMapStyle(styleId, dark, language));
   }, [map, styleId, dark, language]);
 
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!map) return;
+    const leave = () => setSettled(false);
+    const settle = () => setSettled(!finding);
+    if (map.loaded() && !map.isMoving()) settle();
+    map.on("movestart", leave);
+    map.on("idle", settle);
+    return () => {
+      map.off("movestart", leave);
+      map.off("idle", settle);
+    };
+  }, [map, finding]);
+
   const routes = route ? (Array.isArray(route) ? route : [route]) : [];
   return (
     <div className={cn(className ?? "absolute inset-0")}>
       {/* Sized, not positioned: the map library sets `position: relative` on its container. */}
       <div
         ref={container}
+        aria-busy={!settled || undefined}
         className="size-full not-data-credited:[&_.maplibregl-ctrl-attrib]:hidden"
       />
       {map && (

@@ -107,3 +107,18 @@
   descent-override: 27.0%;
   line-gap-override: 7.6%;
 }
+
+/*
+ * Toasts beside something urgent (`components/ui/toaster.tsx`) come and go where they stand: sonner
+ * slides them in from the edge and out to it, which is across what they keep off.
+ */
+.toasts-in-place [data-sonner-toast][data-mounted="false"] {
+  --y: translateY(0);
+}
+.toasts-in-place
+  [data-sonner-toast][data-removed="true"][data-swipe-out="false"]:is(
+    [data-front="true"],
+    [data-expanded="true"]
+  ) {
+  --y: translateY(calc(var(--lift) * var(--offset)));
+}

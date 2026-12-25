@@ -44,7 +44,6 @@ import {
 } from "#/features/engagement";
 import { useFriendsById } from "#/features/map/data";
 import { isVideo, useAttachedVideo } from "#/features/notes";
-import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
@@ -52,6 +51,7 @@ import { type HotkeyOptions, useHotkeys } from "#/lib/hotkeys";
 import { isInputMethodKey } from "#/lib/input-method";
 import { loadNow } from "#/lib/load-module";
 import { pictureUrl } from "#/lib/picture";
+import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { patchStory, removeStory, storyClient, storyKeys } from "./api";

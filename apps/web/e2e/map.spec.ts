@@ -9,9 +9,12 @@ import {
   createSharingAccount,
   dragDown,
   expect,
+  keepTheMouse,
   make,
+  mapAtRest,
   OF_THE_WEB,
   PASSWORD,
+  restOnToast,
   rpc,
   shareLocation,
   test,
@@ -136,6 +139,8 @@ async function tapHappening(page: Page, account: Account): Promise<string | unde
       const entry = tokulyHappenings.drawn.find(({ top }) => top.user?.id === userId);
       return entry && { kind: entry.top.kind, x: box.x + entry.x, y: box.y + entry.y };
     }, account.userId);
+  // A tap on a map that flies ends the flight, and what was tapped is somewhere else.
+  await mapAtRest(page);
   let drawn = await find();
   await expect(async () => {
     const before = drawn;
@@ -1121,6 +1126,143 @@ test("SOS: hold, count down, friends get the live position, resolve", async ({
   await banner.getByRole("button", { name: "もう大丈夫" }).click();
   await expect(banner).toHaveCount(0);
   await expect.poll(async () => (await friendsSos()).length).toBe(0);
+});
+
+/** How many pixels of `under` toasts lie on, up and down; 0 when they keep off it. */
+async function toastsOver(page: Page, under: Locator): Promise<number> {
+  const box = await under.boundingBox();
+  if (!box) throw new Error("nothing to lie on");
+  return page.locator("[data-sonner-toast]").evaluateAll(
+    (toasts, { x, y, width, height }) =>
+      Math.max(
+        0,
+        ...toasts.map((toast) => {
+          const at = toast.getBoundingClientRect();
+          const across = at.left < x + width && at.right > x;
+          return across ? Math.min(at.bottom, y + height) - Math.max(at.top, y) : 0;
+        }),
+      ),
+    box,
+  );
+}
+
+test("no toast lies on the banner that ends an SOS, not even when a mouse opens them", async ({
+  page,
+  me,
+  request,
+}) => {
+  await friendAt(request, me, "Aoi", 0.02, 0.02);
+  await openMap(page);
+  await openFromMore(page, "みまもり");
+  const hold = page.getByTestId("sos-hold");
+  await hold.dispatchEvent("pointerdown");
+  await expect(page.getByTestId("sos-countdown")).toBeVisible({ timeout: 5000 });
+  await hold.dispatchEvent("pointerup");
+  await page.getByRole("dialog").getByRole("button", { name: "いますぐ送る" }).click();
+  const banner = page.getByTestId("sos-mine");
+  await expect(banner).toBeVisible();
+
+  // It does not end, and says so: the button is needed again while that is still being said.
+  const ending = "**/tokuly.geo.v1.SafetyService/ResolveSos";
+  await page.route(ending, (route) => route.fulfill({ status: 503, body: "" }));
+  const end = banner.getByRole("button", { name: "もう大丈夫" });
+  const toasts = page.locator("[data-sonner-toast]:not([data-removed=true])");
+  await end.click();
+  await expect(toasts.first()).toBeVisible();
+  await expect(end).toBeEnabled();
+  await end.click();
+  await expect.poll(() => toasts.count()).toBeGreaterThan(1);
+  await restOnToast(toasts.first());
+  await expect(toasts.first()).toHaveAttribute("data-expanded", "true");
+  // While they open, and open.
+  for (let look = 0; look < 6; look += 1) {
+    expect(await toastsOver(page, banner)).toBe(0);
+    await page.waitForTimeout(100);
+  }
+  await page.unroute(ending);
+  await end.click({ timeout: 2_000 });
+  await expect(banner).toHaveCount(0);
+});
+
+for (const [name, lose] of [
+  [
+    "go to the other edge under a resting mouse",
+    async (page: Page) => {
+      await page
+        .getByRole("toolbar", { name: "マップの操作" })
+        .getByRole("button", { name: "ともだち", exact: true })
+        .press("Enter");
+      await expect(page.locator("[data-sonner-toaster][data-y-position=top]")).toBeAttached();
+    },
+  ],
+  [
+    "were pressed with the right button, released elsewhere",
+    async (page: Page) => {
+      await page.mouse.down({ button: "right" });
+      await page.mouse.move(5, 300);
+      await page.mouse.up({ button: "right" });
+    },
+  ],
+] as const)
+  test(`toasts that ${name} still leave by their time`, async ({ page, me: _me }, testInfo) => {
+    test.skip(testInfo.project.name !== "phone", "on wide screens they have one edge");
+    // So short that a sheet of the map leaves no room above it.
+    await page.setViewportSize({ width: 390, height: 540 });
+    await keepTheMouse(page);
+    await page.goto("/map");
+    await page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" }).click();
+    const toasts = page.locator("[data-sonner-toast]");
+    // Sharing began, the first landing, perhaps a badge: the first is held until another is there.
+    await expect(toasts.first()).toBeVisible({ timeout: 20_000 });
+    await restOnToast(toasts.first());
+    await expect.poll(() => toasts.count(), { timeout: 20_000 }).toBeGreaterThan(1);
+    await restOnToast(toasts.first());
+    const held = await toasts.allTextContents();
+    await lose(page);
+    for (const text of held)
+      await expect(toasts.filter({ hasText: text })).toHaveCount(0, { timeout: 12_000 });
+  });
+
+/** Every name the map's title shows from the start of the page. */
+async function titlesShown(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    const shown: string[] = [];
+    Object.assign(window, { shownTitles: shown });
+    new MutationObserver(() => {
+      const title = document.querySelector("[data-map-frame] h1")?.textContent;
+      if (title && shown.at(-1) !== title) shown.push(title);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { shownTitles: string[] }).shownTitles);
+}
+
+test("the map's title names one place while the map opens, the one it opens at", async ({
+  page,
+  me: _me,
+}) => {
+  const titles = await titlesShown(page);
+  // Nobody knows yet where the person is: the middle of what can be seen of Tokyo.
+  await page.goto("/map");
+  await mapAtRest(page);
+  await page.waitForTimeout(1500);
+  expect(await titles()).toHaveLength(1);
+
+  // It is theirs once they share, and the next time from the start, without the place of before.
+  await shareHere(page);
+  const title = page.locator("[data-map-frame] h1");
+  await expect(title).toHaveText("渋谷区");
+  await page.evaluate(() => window.localStorage.removeItem("tokuly.map.view"));
+  await page.addInitScript(() => window.localStorage.removeItem("tokuly.map.view"));
+  await page.reload();
+  await mapAtRest(page);
+  await page.waitForTimeout(1500);
+  expect(await titles()).toEqual(["渋谷区"]);
+
+  // Something that covers part of the map does not move it.
+  await page.getByRole("button", { name: "ゴーストモード" }).click();
+  await expect(page.getByTestId("ghost-panel")).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await titles()).toEqual(["渋谷区"]);
 });
 
 test("a friend's SOS shows as a banner that leads to them", async ({ page, me, request }) => {

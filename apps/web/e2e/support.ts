@@ -322,6 +322,13 @@ export async function signInAs(page: Page, account: Account): Promise<void> {
   });
 }
 
+/** The live map has found where it opens, drawn it and named it, and is not on its way elsewhere. */
+export async function mapAtRest(page: Page): Promise<void> {
+  await expect(page.locator("[data-map-frame] .maplibregl-map:not([aria-busy])")).toBeVisible({
+    timeout: 20_000,
+  });
+}
+
 const HOVERED_TOAST = "[data-sonner-toast]:hover";
 
 /**
@@ -381,6 +388,24 @@ export async function pressInToast(button: Locator): Promise<void> {
   } finally {
     await letHoveredToastsGo(page);
   }
+}
+
+/** Sets `letHoveredToastsGo` aside: from here on nothing but the test moves the mouse. */
+export async function keepTheMouse(page: Page): Promise<void> {
+  await page.removeLocatorHandler(page.locator(HOVERED_TOAST));
+}
+
+/** Rests the mouse on a toast on purpose, for as long as the test leaves it there. */
+export async function restOnToast(toast: Locator): Promise<void> {
+  const page = toast.page();
+  await keepTheMouse(page);
+  // One that slides in is not yet where it was measured.
+  await expect(async () => {
+    const box = (await toast.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(100);
+    expect(await toast.evaluate((element) => element.matches(":hover"))).toBe(true);
+  }).toPass({ timeout: 5_000, intervals: [100] });
 }
 
 /**

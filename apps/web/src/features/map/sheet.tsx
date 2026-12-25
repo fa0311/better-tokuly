@@ -12,10 +12,10 @@ import {
 } from "react";
 import { BackButton } from "#/components/ui/page";
 import { Sheet, SheetContent } from "#/components/ui/sheet";
-import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { useMediaQuery } from "#/lib/media-query";
 import { useBackToClose } from "#/lib/overlay-history";
+import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useMapFrame } from "./frame";
 import { useMap } from "./map-view";

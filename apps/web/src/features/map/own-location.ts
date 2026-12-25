@@ -292,6 +292,20 @@ export function useSharingState(): SharingState {
   return "starting";
 }
 
+/**
+ * Whether this device's first position is still to come: it shares, or will as soon as the browser
+ * has said that it may, and the browser has neither found it nor given up.
+ */
+export function useAwaitsOwn(): boolean {
+  const { userId, permission, asked, choice, sessionEnded } = useSharing();
+  const found = useLocations((state) => state.own !== null || state.ownError !== null);
+  if (found || sessionEnded) return false;
+  // Whose map it is is known a moment after it is drawn, and then what they chose.
+  if (!userId) return true;
+  if (choice !== "on") return false;
+  return permission === "unknown" || permission === "granted" || asked;
+}
+
 /** What friends see while the positions do not reach the server: when the last one did, if any. */
 export function useUndeliveredBody(): string {
   const { t } = useTranslation("map");

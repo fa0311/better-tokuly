@@ -29,6 +29,7 @@ import { useVibrate } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { useUrgent } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useFlyToUser } from "./camera";
@@ -340,9 +341,10 @@ export function SosBanners() {
   const flyToUser = useFlyToUser();
   const open = useMapUi((state) => state.open);
   const now = useNow(30_000);
+  const urgent = useUrgent<HTMLDivElement>();
   if (!data?.mine && !data?.friends.length) return null;
   return (
-    <>
+    <div ref={urgent} className="flex w-full max-w-md flex-col gap-2">
       {data.mine && (
         <div
           role="alert"
@@ -388,7 +390,7 @@ export function SosBanners() {
           <Siren className="size-5 shrink-0" />
         </button>
       ))}
-    </>
+    </div>
   );
 }
 

@@ -42,7 +42,7 @@ vi.mock("./highlights", () => ({
   HighlightPicker: () => null,
   useDeleteHighlight: () => vi.fn(),
 }));
-vi.mock("#/lib/bottom-sheets", () => ({ useStandsOnBottom: () => null }));
+vi.mock("#/lib/toast-room", () => ({ useStandsOnBottom: () => null }));
 vi.mock("./viewers", () => ({ ViewersDialog: () => null }));
 vi.mock("./api", () => ({
   patchStory: vi.fn(),

@@ -248,7 +248,8 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
 - **The shots** ride the browser tests' setup (`apps/web/screens.config.ts`: the machine's gate and workers,
   Chrome's flags, locale, time zone, geolocation, the phone and desktop projects), against a production build
   as the tests are. Each waits until the screen has settled (session restored, network quiet, no skeleton or
-  spinner in view, fonts and the pictures in view loaded, the map's tiles drawn) and records where the screen
+  spinner in view, fonts and the pictures in view loaded; a map is `aria-busy` until it has drawn the place it opens
+  at, the live map until it has named it, and again while it moves) and records where the screen
   ended up, console and page errors, failed requests and how long it took. A screen that ended elsewhere, broke
   or never settled is photographed and marked, never skipped.
 - **The app's half** (`apps/mobile/screens`) has a catalogue of its own: every file under `apps/mobile/app` is a

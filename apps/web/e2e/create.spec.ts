@@ -11,6 +11,7 @@ import {
   expect,
   failToLoadPart,
   make,
+  mapAtRest,
   rpc,
   test,
 } from "./support";
@@ -134,7 +135,7 @@ test("a note from the map carries the spot looked at, and for everyone only its 
   await lookAt(page, 35.6601, 139.6995, 16);
   await page.goto("/map");
   // "Here" is what the map shows, so it has to show something first.
-  await expect(page.locator("[data-map-frame] [data-credited]")).toBeVisible({ timeout: 20_000 });
+  await mapAtRest(page);
   await make(page, "ノートを書く");
   const composer = page.getByTestId("composer");
   await expect(composer.getByText("渋谷区")).toBeVisible();

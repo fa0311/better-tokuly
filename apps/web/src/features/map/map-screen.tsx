@@ -48,9 +48,9 @@ import { NothingStrip } from "#/features/create/nothing";
 import { useCreateSubject } from "#/features/create/store";
 import { openQuickSearch } from "#/features/search";
 import { useFormatDistance } from "#/features/settings/preferences";
-import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { browserFamily } from "#/lib/permissions";
+import { useStandsOnBottom, useUrgent } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -80,7 +80,7 @@ import { LinkedPointMarker } from "./linked-point";
 import { LocationAppCard } from "./location-app-card";
 import { DEFAULT_CENTER, fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
 import { MeSheet } from "./me-sheet";
-import { useSharing, useSharingState, useUndeliveredBody } from "./own-location";
+import { useAwaitsOwn, useSharing, useSharingState, useUndeliveredBody } from "./own-location";
 import {
   ApproximateAreas,
   ClusterMarker,
@@ -167,6 +167,8 @@ const LAYOUT_EVERY_MS = 120;
 const FAN_LIMIT = 8;
 /** Names appear under pins from this zoom. */
 const NAME_ZOOM = 13;
+/** Goes with a move that keeps the map where it is and only counts more or less of it as covered. */
+const ONLY_COVERED = { ...AIMED, onlyCovered: true } as const;
 /** Space the phone's floating tab bar takes at the bottom of the map. */
 const TAB_BAR = 84;
 
@@ -208,11 +210,14 @@ export function MapScreen({
   useShakeToBump();
   const [view] = useState(loadSavedView);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  /** What the address is about is still looked for: the map goes there once it is found. */
+  const [seeking, setSeeking] = useState(subject !== null);
+  const [named, setNamed] = useState(false);
 
   return (
     <div ref={setFrame} data-map-frame className="absolute inset-0 overflow-hidden">
       <MapFrame value={frame}>
-        <MapView initialCenter={view.center} initialZoom={view.zoom}>
+        <MapView initialCenter={view.center} initialZoom={view.zoom} finding={!named}>
           <Camera centerOnFirstFix={!view.remembered} />
           <RememberView />
           <CreateHere />
@@ -227,14 +232,22 @@ export function MapScreen({
           <Suspense>
             <HappeningsLayer />
           </Suspense>
-          <TopChrome />
+          <TopChrome
+            seeking={seeking}
+            centerOnFirstFix={!view.remembered}
+            onNamed={() => setNamed(true)}
+          />
           <MapButtons />
           <BottomChrome />
           {/* What was open when the map was left waits for what the address asks for, which takes its
               place: a sheet over the address before it is taken would stay in the history. */}
           {!subject && !panel && <PanelHost />}
           <EffectsLayer />
-          <OpenSubject subject={subject} onTaken={onSubjectTaken} />
+          <OpenSubject
+            subject={subject}
+            onTaken={onSubjectTaken}
+            onFound={() => setSeeking(false)}
+          />
           {panel && <OpenPanel panel={panel} />}
         </MapView>
       </MapFrame>
@@ -326,7 +339,7 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
         (padding.left + box.clientWidth) / 2,
         (padding.top + box.clientHeight - padding.bottom) / 2,
       ]);
-      map.jumpTo({ padding, center }, AIMED);
+      map.jumpTo({ padding, center }, ONLY_COVERED);
     }
     first.current = false;
   }, [map, top, bottom, left, hasOwn]);
@@ -701,8 +714,56 @@ function MapSearch() {
   );
 }
 
+interface Opening {
+  /** What the address is about is still looked for. */
+  seeking: boolean;
+  /** The map goes to the person as soon as their position is known (a first visit). */
+  centerOnFirstFix: boolean;
+  /** The first name is there, or it is known that there is none. */
+  onNamed(): void;
+}
+
+/**
+ * The view the title names; `null` until the map is where it opens, so that nobody reads the name of
+ * a place it is about to leave: what covers it has its size (its middle is the middle of the rest),
+ * and the person's first position or what the address is about is found, or will not be. From then on
+ * it changes when the map moves, and not when a sheet or a notice covers more or less of it.
+ */
+function useNamedView({ seeking, centerOnFirstFix }: Opening) {
+  const map = useMap();
+  const wide = useIsWide();
+  const covered = useMapUi(({ insets }) => {
+    const sides = Object.values(insets).map(({ side }) => side);
+    return sides.includes("top") && (!wide || sides.includes("left"));
+  });
+  const awaitsOwn = useAwaitsOwn();
+  const ready = covered && !seeking && !(centerOnFirstFix && awaitsOwn);
+  const [view, setView] = useState<{ lat: number; lng: number; zoom: number } | null>(null);
+  const known = view !== null;
+  useEffect(() => {
+    const look = () => {
+      const { lat, lng } = map.getCenter();
+      setView({ lat, lng, zoom: map.getZoom() });
+    };
+    const onMoveEnd = (event: { originalEvent?: unknown; onlyCovered?: boolean }) => {
+      if (event.onlyCovered) return;
+      // Someone who moves the map before it has found its place is where they want to be.
+      if (known || ready || event.originalEvent) look();
+    };
+    map.on("moveend", onMoveEnd);
+    // A flight that what became known starts has begun by the next frame, and ends in a `moveend`.
+    const frame =
+      ready && !known ? requestAnimationFrame(() => map.isMoving() || look()) : undefined;
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      map.off("moveend", onMoveEnd);
+    };
+  }, [map, ready, known]);
+  return view;
+}
+
 /** Everything along the top: where the map is looking, the story tray, and what is going on right now. */
-function TopChrome() {
+function TopChrome(opening: Opening) {
   const ref = useCoveredInset<HTMLDivElement>("top");
   const tabs = useCoveredInset<HTMLDivElement>("tabs");
   return (
@@ -712,7 +773,7 @@ function TopChrome() {
           <MapSearch />
           <SectionSwitcher parent="map" onMap />
         </div>
-        <MapTitle />
+        <MapTitle {...opening} />
         <StoryTray />
         <div className="flex flex-wrap items-start gap-2">
           <GhostIndicator />
@@ -728,37 +789,30 @@ function TopChrome() {
 }
 
 /** Big place name of whatever the map is centred on; "World" when zoomed out. */
-function MapTitle() {
+function MapTitle(opening: Opening) {
   const { t, i18n } = useTranslation("map");
-  const map = useMap();
-  const [view, setView] = useState(() => ({
-    lat: map.getCenter().lat,
-    lng: map.getCenter().lng,
-    zoom: map.getZoom(),
-  }));
-  useEffect(() => {
-    const update = () =>
-      setView({ lat: map.getCenter().lat, lng: map.getCenter().lng, zoom: map.getZoom() });
-    map.on("moveend", update);
-    return () => {
-      map.off("moveend", update);
-    };
-  }, [map]);
-
-  const zoomedOut = view.zoom < 4.5;
+  const view = useNamedView(opening);
+  const { lat: centerLat, lng: centerLng, zoom } = view ?? { lat: 0, lng: 0, zoom: 11 };
+  const zoomedOut = zoom < 4.5;
   // Round so that small pans reuse the cached name.
-  const precision = view.zoom >= 12 ? 3 : view.zoom >= 8 ? 2 : 1;
-  const lat = Number(view.lat.toFixed(precision));
-  const lng = Number(view.lng.toFixed(precision));
-  const { data } = useQuery({
+  const precision = zoom >= 12 ? 3 : zoom >= 8 ? 2 : 1;
+  const lat = Number(centerLat.toFixed(precision));
+  const lng = Number(centerLng.toFixed(precision));
+  const { data, isFetching } = useQuery({
     queryKey: ["geo", "reverse", lat, lng, i18n.language],
     queryFn: () =>
       placeClient().reverseGeocode({ position: { lat, lng }, language: i18n.language }),
-    enabled: !zoomedOut,
+    enabled: Boolean(view) && !zoomedOut,
     staleTime: 10 * 60_000,
     retry: false,
     placeholderData: (previous) => previous,
   });
+  // Also when there is no name, or no way to ask for it.
+  const answered = view !== null && (zoomedOut || !isFetching);
+  const { onNamed } = opening;
+  useEffect(() => {
+    if (answered) onNamed();
+  }, [answered]);
   const name = zoomedOut ? t("world") : (data?.result?.name ?? "");
   const region = zoomedOut || data?.result?.region === name ? undefined : data?.result?.region;
   // Both lines have their room before the answer, and for a place without a region: what is below
@@ -795,6 +849,7 @@ function SharingNotice({ undelivered: below = false }: { undelivered?: boolean }
   const { start, confirmStop, stopFailed } = useSharing();
   const queryClient = useQueryClient();
   const undelivered = useUndeliveredBody();
+  const urgent = useUrgent<HTMLDivElement>();
   if (state === "sharing" || state === "starting") return null;
   // This device stopped sending (a stop, a revoked permission) but the server never heard:
   // that outranks everything else, and stays until the server has been told.
@@ -819,6 +874,8 @@ function SharingNotice({ undelivered: below = false }: { undelivered?: boolean }
       : () => start(queryClient);
   return (
     <div
+      // Friends still see where this device was: the way to end that is not covered either.
+      ref={failed ? urgent : undefined}
       className={cn(
         "sticker-sm pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-4 py-2.5",
         failed ? "bg-danger text-white" : "glass",

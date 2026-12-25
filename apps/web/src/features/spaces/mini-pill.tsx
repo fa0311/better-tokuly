@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { LogOut, Mic, MicOff, Volume2 } from "lucide-react";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
+import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { type ActiveVenue, leaveVenue, toggleMicrophone, unblockAudio, useVoices } from "./session";
 
@@ -12,6 +13,7 @@ export function Pill({ active }: { active: ActiveVenue }) {
   const queryClient = useQueryClient();
   const voices = useVoices(active.kind, active.id);
   const talking = voices.speaking.size > 0;
+  const stands = useStandsOnBottom<HTMLDivElement>();
   const round = "grid size-9 shrink-0 place-items-center rounded-full";
   const open =
     active.kind === "space" ? (
@@ -35,6 +37,7 @@ export function Pill({ active }: { active: ActiveVenue }) {
     );
   return (
     <div
+      ref={stands}
       className="sticker fixed bottom-24 left-3 z-40 flex max-w-[calc(100vw-1.5rem)] animate-pop-in items-center gap-1.5 rounded-full bg-ink py-1.5 pr-1.5 pl-3 text-bg md:right-3 md:bottom-20 md:left-auto"
       data-testid="mini-player"
       data-phase={active.phase}
