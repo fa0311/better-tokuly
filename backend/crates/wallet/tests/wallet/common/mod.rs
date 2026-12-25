@@ -50,10 +50,19 @@ pub async fn fund(app: &TestApp, user: &TestUser, coins: i64) {
 pub async fn earn(app: &TestApp, creator: &TestUser, amount: i64, reason: &str) -> (TestUser, Uuid) {
     let fan = app.user("fan").await;
     fund(app, &fan, amount).await;
-    let receipt =
-        ledger::transfer(&app.core, fan.id, creator.id, amount, 30, reason, &key("gift"), serde_json::json!({}))
-            .await
-            .unwrap();
+    let receipt = ledger::transfer(
+        &app.core,
+        fan.id,
+        creator.id,
+        amount,
+        30,
+        reason,
+        &key("gift"),
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     (fan, receipt.entry_id)
 }
 

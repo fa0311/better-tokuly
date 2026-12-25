@@ -1422,6 +1422,7 @@ mod tests {
             "test",
             &format!("to-bot-{bot}"),
             serde_json::json!({}),
+            tokuly_wallet::ledger::Hides::Nobody,
         )
         .await
         .unwrap_err();

@@ -52,6 +52,7 @@ async fn history_shows_each_side_its_own_view() {
         "live.gift",
         &key("gift"),
         serde_json::json!({ "stream_id": "s1" }),
+        ledger::Hides::Nobody,
     )
     .await
     .unwrap();
@@ -177,7 +178,15 @@ async fn transfer_with_fee_uses_the_configured_percentage() {
     fund(&app, &fan, 1000).await;
     assert_eq!(wallet.platform_fee_percent(), 30);
     let receipt = wallet
-        .transfer_with_fee(fan.id, creator.id, 200, "stamp.pack", &key("sale"), serde_json::json!({}))
+        .transfer_with_fee(
+            fan.id,
+            creator.id,
+            200,
+            "stamp.pack",
+            &key("sale"),
+            serde_json::json!({}),
+            ledger::Hides::Payer,
+        )
         .await
         .unwrap();
     assert_eq!((receipt.fee, receipt.net, receipt.applied), (60, 140, true));
@@ -261,13 +270,13 @@ async fn a_hidden_recipient_is_not_shown_to_the_payer() {
     let memo = serde_json::json!({ "channel_id": "c1", "stream_id": "s1" });
     let gift_key = key("gift");
     let gift = wallet
-        .transfer_with_fee_hiding_recipient(fan.id, streamer.id, 300, "live.gift", &gift_key, memo.clone())
+        .transfer_with_fee(fan.id, streamer.id, 300, "live.gift", &gift_key, memo.clone(), ledger::Hides::Recipient)
         .await
         .unwrap();
     assert!(gift.applied);
     // Idempotent like any transfer.
     let again = wallet
-        .transfer_with_fee_hiding_recipient(fan.id, streamer.id, 300, "live.gift", &gift_key, memo)
+        .transfer_with_fee(fan.id, streamer.id, 300, "live.gift", &gift_key, memo, ledger::Hides::Recipient)
         .await
         .unwrap();
     assert_eq!((again.entry_id, again.applied), (gift.entry_id, false));
@@ -320,13 +329,109 @@ async fn a_hidden_recipient_is_not_shown_to_the_payer() {
     assert!(!export.contains(&streamer_id), "the export leaks the hidden recipient");
     assert!(exporter.export(streamer.id).await.unwrap().to_string().contains(&fan.id.to_string()));
     // An ordinary transfer still names both sides.
-    let plain =
-        ledger::transfer(&app.core, fan.id, streamer.id, 100, 30, "stamp.pack", &key("sale"), serde_json::json!({}))
-            .await
-            .unwrap();
+    let plain = ledger::transfer(
+        &app.core,
+        fan.id,
+        streamer.id,
+        100,
+        30,
+        "tip",
+        &key("tip"),
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     let entry = history(&app, &fan).await.into_iter().find(|entry| entry.id == plain.entry_id.to_string()).unwrap();
     assert_eq!(entry.counterpart.as_option().unwrap().id, streamer_id);
     assert!(!entry.counterpart_hidden);
+}
+
+/// A sale: the creator reads what arrived and for what in their history, the
+/// refund and the export, never who bought. The buyer and staff read what they
+/// read of any transfer.
+#[tokio::test]
+async fn a_hidden_payer_is_not_shown_to_the_recipient() {
+    let (app, _) = app().await;
+    let (buyer, creator) = (app.user("buyer").await, app.user("creator").await);
+    let (buyer_id, creator_id) = (buyer.id.to_string(), creator.id.to_string());
+    let colleague = app.user_with_roles("mod", &["moderator"]).await;
+    fund(&app, &buyer, 1000).await;
+    let memo = serde_json::json!({ "pack_id": "p1", "pack_name": "ねこ" });
+    let sale = ledger::transfer(
+        &app.core,
+        buyer.id,
+        creator.id,
+        100,
+        30,
+        "stamp.pack",
+        &key("sale"),
+        memo,
+        ledger::Hides::Payer,
+    )
+    .await
+    .unwrap();
+
+    let sold = &history(&app, &creator).await[0];
+    assert_eq!((sold.id.clone(), sold.earnings_delta), (sale.entry_id.to_string(), 70));
+    assert_eq!(sold.description, "スタンプパックが売れたよ");
+    assert!(sold.counterpart.as_option().is_none() && sold.counterpart_hidden);
+    let exporter = app.core.exporters.all().into_iter().find(|exporter| exporter.name() == "wallet").unwrap();
+    ledger::refund(&app.core, sale.entry_id, "stamp.pack.refund").await.unwrap();
+    let entries = history(&app, &creator).await;
+    assert_eq!((entries.len(), entries[0].earnings_delta), (2, -70));
+    assert!(!serde_json::to_string(&entries).unwrap().contains(&buyer_id));
+    let summary: GetEarningsSummaryResponse = app
+        .call(
+            "tokuly.wallet.v1.EarningsService/GetEarningsSummary",
+            Some(&creator),
+            &GetEarningsSummaryRequest::default(),
+        )
+        .await
+        .unwrap();
+    assert!(!serde_json::to_string(&summary).unwrap().contains(&buyer_id));
+    assert!(!exporter.export(creator.id).await.unwrap().to_string().contains(&buyer_id));
+
+    let bought = history(&app, &buyer).await;
+    for entry in &bought[..2] {
+        assert_eq!(entry.counterpart.as_option().unwrap().id, creator_id);
+        assert!(!entry.counterpart_hidden);
+    }
+    assert!(exporter.export(buyer.id).await.unwrap().to_string().contains(&creator_id));
+    for (owner, other) in [(&creator, &buyer_id), (&buyer, &creator_id)] {
+        let traced = staff_view(&app, &colleague, owner).await.unwrap();
+        assert!(traced[..2].iter().all(|entry| &entry.counterpart.as_option().unwrap().id == other));
+    }
+}
+
+/// A sale keeps neither side from working as staff: who bought a pack looks
+/// into wallets as before, and who sold one does too, except that the buyer's
+/// history leaves the sale out for them.
+#[tokio::test]
+async fn staff_who_sold_a_pack_do_not_find_its_buyer() {
+    let (app, _) = app().await;
+    let (buyer, seller) =
+        (app.user_with_roles("mod", &["moderator"]).await, app.user_with_roles("mod2", &["moderator"]).await);
+    fund(&app, &buyer, 1000).await;
+    let sale = ledger::transfer(
+        &app.core,
+        buyer.id,
+        seller.id,
+        100,
+        30,
+        "stamp.pack",
+        &key("sale"),
+        serde_json::json!({}),
+        ledger::Hides::Payer,
+    )
+    .await
+    .unwrap();
+    let of_the_seller = staff_view(&app, &buyer, &seller).await.unwrap();
+    assert_eq!(of_the_seller.len(), 1, "a buyer hides from nobody they could look for");
+    let of_the_buyer = staff_view(&app, &seller, &buyer).await.unwrap();
+    assert!(of_the_buyer.iter().all(|entry| entry.id != sale.entry_id.to_string()));
+    let own = staff_view(&app, &seller, &seller).await.unwrap();
+    assert!(!serde_json::to_string(&own).unwrap().contains(&buyer.id.to_string()));
 }
 
 /// The staff view names hidden recipients, but not to a staff member who is
@@ -345,13 +450,14 @@ async fn staff_do_not_unmask_the_recipient_of_their_own_gift() {
     fund(&app, &moderator, 1000).await;
     fund(&app, &bystander, 500).await;
     let gift = wallet
-        .transfer_with_fee_hiding_recipient(
+        .transfer_with_fee(
             moderator.id,
             streamer.id,
             300,
             "live.gift",
             &key("gift"),
             serde_json::json!({ "channel_id": "c1" }),
+            ledger::Hides::Recipient,
         )
         .await
         .unwrap();

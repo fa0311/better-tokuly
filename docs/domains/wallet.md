@@ -74,8 +74,7 @@ approved or paid (`ACCOUNT_SUSPENDED`).
 `tokuly_wallet::ledger` (each call is its own transaction): `spend`,
 `transfer` (payer to recipient earnings, with the platform fee), `refund`,
 `grant`, `grant_earnings` (creator income issued directly to earnings, e.g.
-impression rewards), `balance`, and `transfer_to_hidden_recipient`. `Wallet` adds
-`transfer_with_fee`, `transfer_with_fee_hiding_recipient` and
+impression rewards) and `balance`. `Wallet` adds `transfer_with_fee` and
 `platform_fee_percent`: take the fee from these rather than hard-coding it.
 The wallet's own operations use `ledger_tx` on the caller's transaction, so a
 purchase, payout or adjustment commits with its entry. Another domain does the
@@ -104,13 +103,16 @@ Rules for callers:
   wallet only adds [a line to their inbox](#notifications).
 - **`memo`** is returned to clients as `LedgerEntry.memo_json` to **both**
   parties of a transfer: put IDs for deep links there, nothing private.
-- **Hiding the recipient.** When the payer must not learn who is paid (a gift
-  to a channel pays its owner, and a channel does not say who runs it) use
-  `transfer_with_fee_hiding_recipient` / `transfer_to_hidden_recipient`, or
-  `hide_recipient` of `ledger_tx::Transfer`. The
-  entry remembers the hidden party: the payer's history, balance push and data
-  export carry no counterpart and `counterpart_hidden`, and so does a refund.
-  The recipient sees the payer as usual and staff see both parties. A staff
+- **Every transfer says whom it hides** (`ledger::Hides`), and the wallet keeps
+  to it everywhere. `Recipient`: the payer must not learn who is paid (a gift to
+  a channel pays its owner, and a channel does not say who runs it), while the
+  recipient sees who gave. `Payer`: the recipient must not learn who paid (a
+  sale: who buys a pack is not its creator's to know), while the buyer sees
+  whom they paid. The entry remembers the hidden party: the other one's
+  history, balance push, `wallet.received` and data export carry no counterpart
+  and `counterpart_hidden`, and so does a refund. Staff see both parties. A
+  staff member who sold something finds that sale left out of the buyer's
+  history, and looks into wallets otherwise as before. A staff
   member who is the payer reads their own wallet like any payer, and once they
   paid a hidden recipient every other wallet is refused to them
   (`HIDDEN_PARTY`), because refusing only the account they paid would name it;
@@ -151,7 +153,7 @@ and `payout_updated` (approved, rejected, paid or cancelled).
 
 | Kind | Recipient | When |
 |---|---|---|
-| `wallet.received` | recipient of a transfer (actor: the sender) | coins arrived in earnings (gift, stamp sale); inbox only; collapsed per reason and sender |
+| `wallet.received` | recipient of a transfer (actor: the sender, unless the transfer hides them) | coins arrived in earnings (gift, stamp sale); inbox only; collapsed per reason and named sender |
 | `wallet.received` | payer | a spend or transfer was refunded; inbox + push |
 | `wallet.received` | user | an admin adjustment added coins or earnings; inbox + push |
 | `wallet.purchase` | buyer | a purchase completed; inbox only when the buyer's own request completed it, inbox + push when a webhook or the expiry check did |

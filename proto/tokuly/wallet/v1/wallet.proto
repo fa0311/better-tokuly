@@ -152,8 +152,9 @@ message LedgerEntry {
   string memo_json = 12;
   google.protobuf.Timestamp created_at = 13;
   // The other side of this movement is not shown to this user (`counterpart`
-  // is unset): what was paid is a channel, not an account. `memo_json` says
-  // which (`channel_id`), and clients show that instead. In the staff view
+  // is unset): what was paid is a channel, not an account, or this user sold
+  // something, and who bought it is not theirs to know. `memo_json` says which
+  // channel or thing (`channel_id`, `pack_id`). In the staff view
   // (WalletAdminService.ListUserLedgerEntries) `counterpart` is set all the
   // same, and this flag says that the account's owner does not see it.
   bool counterpart_hidden = 14;
@@ -638,7 +639,8 @@ service WalletAdminService {
   // refunded or not, is refused every other wallet with HIDDEN_PARTY, here
   // and in GetUserWallet: the account they paid would show the gift, and a
   // refusal of that account alone would name it. Another staff member looks
-  // into wallets for them.
+  // into wallets for them. A staff member who sold something finds the sale
+  // left out of its buyer's history.
   // Errors: USER_NOT_FOUND, HIDDEN_PARTY.
   rpc ListUserLedgerEntries(ListUserLedgerEntriesRequest) returns (ListUserLedgerEntriesResponse);
 

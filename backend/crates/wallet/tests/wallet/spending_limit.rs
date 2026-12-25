@@ -46,7 +46,18 @@ async fn start(
 }
 
 async fn gift(app: &TestApp, from: &TestUser, to: &TestUser, coins: i64) -> AppResult<ledger::TransferReceipt> {
-    ledger::transfer(&app.core, from.id, to.id, coins, 30, "live.gift", &key("gift"), serde_json::json!({})).await
+    ledger::transfer(
+        &app.core,
+        from.id,
+        to.id,
+        coins,
+        30,
+        "live.gift",
+        &key("gift"),
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
 }
 
 async fn limit(app: &TestApp, user: &TestUser) -> SpendingLimit {
@@ -119,7 +130,15 @@ async fn gifts_and_purchases_count_together() {
     let over = gift(&app, &fan, &creator, 1).await.unwrap_err();
     assert_eq!(over.reason, "SPENDING_LIMIT_REACHED");
     let hidden = wallet
-        .transfer_with_fee_hiding_recipient(fan.id, creator.id, 1, "live.gift", &key("gift"), serde_json::json!({}))
+        .transfer_with_fee(
+            fan.id,
+            creator.id,
+            1,
+            "live.gift",
+            &key("gift"),
+            serde_json::json!({}),
+            ledger::Hides::Recipient,
+        )
         .await
         .unwrap_err();
     assert_eq!(hidden.reason, "SPENDING_LIMIT_REACHED");
@@ -201,13 +220,32 @@ async fn a_retried_start_and_a_retried_gift_are_answered_as_retries() {
 
     let (fan, gift_key) = (minor(&app, "fan").await, key("gift"));
     fund(&app, &fan, 5000).await;
-    let paid = ledger::transfer(&app.core, fan.id, creator.id, 5000, 30, "live.gift", &gift_key, serde_json::json!({}))
-        .await
-        .unwrap();
-    let retried =
-        ledger::transfer(&app.core, fan.id, creator.id, 5000, 30, "live.gift", &gift_key, serde_json::json!({}))
-            .await
-            .unwrap();
+    let paid = ledger::transfer(
+        &app.core,
+        fan.id,
+        creator.id,
+        5000,
+        30,
+        "live.gift",
+        &gift_key,
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
+    let retried = ledger::transfer(
+        &app.core,
+        fan.id,
+        creator.id,
+        5000,
+        30,
+        "live.gift",
+        &gift_key,
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     assert_eq!((retried.entry_id, retried.applied), (paid.entry_id, false));
 }
 

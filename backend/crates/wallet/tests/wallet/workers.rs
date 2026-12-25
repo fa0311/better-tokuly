@@ -21,9 +21,19 @@ async fn spawned_workers_push_balance_changes_and_close_deleted_wallets() {
     let (fan, streamer) = (app.user("fan").await, app.user("streamer").await);
     let mut frames = app.listen_user(streamer.id).await;
     fund(&app, &fan, 1000).await;
-    ledger::transfer(&app.core, fan.id, streamer.id, 300, 30, "live.gift", &key("gift"), serde_json::json!({}))
-        .await
-        .unwrap();
+    ledger::transfer(
+        &app.core,
+        fan.id,
+        streamer.id,
+        300,
+        30,
+        "live.gift",
+        &key("gift"),
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
 
     // The consumer picks the event up from the stream and pushes the balance.
     let frame = frames.next(Duration::from_secs(20)).await.expect("the consumer pushed the balance change");

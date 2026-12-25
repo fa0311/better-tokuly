@@ -3,7 +3,7 @@
 //!
 //! The coins move through the wallet: the payer's coins become the
 //! earnings of the channel's owner, minus the platform fee. The transfer
-//! hides its recipient (`hide_recipient`): the sender's wallet history shows
+//! hides its recipient (`Hides::Recipient`): the sender's wallet history shows
 //! what was paid (the memo names the channel and the stream), never the
 //! account behind the channel.
 //!
@@ -521,7 +521,7 @@ impl Live {
             reason: "live.gift",
             key: &ledger_key(gift.id),
             memo: &memo,
-            hide_recipient: true,
+            hides: ledger_tx::Hides::Recipient,
         };
         let receipt = ledger_tx::transfer(tx, transfer, giver.ceiling).await?;
         Ok(Payment { entry_id: receipt.entry_id, fee: receipt.fee })

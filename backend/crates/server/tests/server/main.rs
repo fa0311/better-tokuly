@@ -9,6 +9,7 @@ mod host_spelling_migrations;
 mod jobs;
 mod moments_on_map;
 mod outbox_relay;
+mod stamp_sales_migrations;
 mod video_poster_migrations;
 mod wheres;
 mod withdrawn_uploads_migrations;

@@ -107,7 +107,7 @@ async fn a_transfer_lives_and_dies_with_the_callers_transaction() {
         reason: "live.gift",
         key: &gift,
         memo: &memo,
-        hide_recipient: true,
+        hides: ledger_tx::Hides::Recipient,
     };
     let balances = async || (ledger_balance(&app, &fan).await.coins, ledger_balance(&app, &creator).await.earnings);
     let ceiling = ledger_tx::spending_ceiling(&app.core, fan.id).await.unwrap();
@@ -128,7 +128,10 @@ async fn a_transfer_lives_and_dies_with_the_callers_transaction() {
     tx.commit().await.unwrap();
     assert_eq!(balances().await, (900, 70));
     // The same key on either ledger is the same transfer.
-    let again = ledger::transfer(&app.core, fan.id, creator.id, 100, 30, "live.gift", &gift, no_memo()).await.unwrap();
+    let again =
+        ledger::transfer(&app.core, fan.id, creator.id, 100, 30, "live.gift", &gift, no_memo(), ledger::Hides::Nobody)
+            .await
+            .unwrap();
     assert_eq!((again.entry_id, again.applied), (paid.entry_id, false));
     let hidden: Option<Uuid> = sqlx::query_scalar("SELECT hidden_user_id FROM wallet_entries WHERE id = $1")
         .bind(paid.entry_id)
@@ -441,7 +444,7 @@ async fn closing_an_account_forfeits_what_is_left() {
     // The leaver was also paid as a hidden recipient: that mark names them too.
     let fan = app.user("fan").await;
     fund(&app, &fan, 100).await;
-    let hidden = ledger::transfer_to_hidden_recipient(
+    let hidden = ledger::transfer(
         &app.core,
         fan.id,
         leaver.id,
@@ -450,6 +453,7 @@ async fn closing_an_account_forfeits_what_is_left() {
         "live.gift",
         &key("hidden"),
         serde_json::json!({}),
+        ledger::Hides::Recipient,
     )
     .await
     .unwrap();

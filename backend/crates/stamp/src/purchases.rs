@@ -421,6 +421,7 @@ impl Stamp {
                     LEDGER_REASON,
                     key,
                     memo,
+                    ledger::Hides::Payer,
                 )
                 .await?;
                 Ok(Payment { entry_id: receipt.entry_id, net: receipt.net, applied: receipt.applied })
