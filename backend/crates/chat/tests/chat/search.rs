@@ -1,6 +1,7 @@
 //! `MessageService.SearchAllMessages`: what is found across the caller's
 //! conversations, and what is never found because `ListMessages` would not
 //! show it to them.
+use tokuly_media::Looks;
 use tokuly_proto::{chat::*, common::PageRequest};
 use tokuly_testkit::TestUser;
 
@@ -463,7 +464,10 @@ async fn a_shared_card_is_found_by_its_own_text_only() {
     let conversation = ctx.direct(&taro, &hanako).await;
     let link = ctx.text(&taro, &conversation.id, "これ見て http://localhost:8080/watch/dQw4w9WgXcQ").await;
     ctx.chat
-        .resolve_link_preview(tokuly_chat::LinkPreviewJob { message_id: link.id.parse().unwrap(), looks: 0 })
+        .resolve_link_preview(tokuly_chat::LinkPreviewJob {
+            message_id: link.id.parse().unwrap(),
+            before: Looks::default(),
+        })
         .await
         .unwrap();
     let preview = ctx.message(&hanako, &link.id).await.link_preview.as_option().cloned().expect("a preview");

@@ -12,6 +12,7 @@ use crate::common::*;
 use axum::{Json, Router, routing::post};
 use tokuly_chat::{BotReply, BotReplyJob, ChatConfig, LinkPreview, LinkPreviewJob, NoticeBatch, Notices};
 use tokuly_core::{jobs::Kind as _, outbound::Localized};
+use tokuly_media::Looks;
 use tokuly_proto::chat::*;
 use uuid::Uuid;
 
@@ -90,7 +91,7 @@ async fn the_jobs_of_a_message_are_there_with_it_and_a_reply_is_posted_once() {
         notice: Localized::new("おしらせ", "A notice"),
     };
     core.jobs.enqueue(BotReply::KIND, &BotReplyJob { message_id }).await.unwrap();
-    core.jobs.enqueue(LinkPreview::KIND, &LinkPreviewJob { message_id, looks: 0 }).await.unwrap();
+    core.jobs.enqueue(LinkPreview::KIND, &LinkPreviewJob { message_id, before: Looks::default() }).await.unwrap();
     core.jobs.enqueue(Notices::KIND, &notice).await.unwrap();
     core.start_jobs(tokuly_core::jobs::JOB_ROLES);
     until("the AI service is asked", async || asked.load(SeqCst) == 1).await;

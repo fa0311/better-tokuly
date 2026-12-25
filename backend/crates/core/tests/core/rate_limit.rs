@@ -23,6 +23,10 @@ async fn a_window_allows_its_hits_and_refuses_the_next() {
     assert_eq!(cache.rate_limit(&key, 3, WINDOW).await.unwrap_err().reason, "RATE_LIMITED");
     let ttl: i64 = cache.conn().ttl(format!("rl:{key}")).await.unwrap();
     assert!((1..=60).contains(&ttl), "the window ends: {ttl}");
+    // Who waits for a turn is told how long.
+    let wait = cache.allowance(&key, 3, WINDOW).await.unwrap().expect("no place left");
+    assert!(wait <= WINDOW && wait.as_secs() + 1 >= ttl as u64 - 1, "{wait:?}, {ttl}");
+    assert_eq!(cache.allowance(&key, 100, WINDOW).await.unwrap(), None);
     cache.del(&format!("rl:{key}")).await.unwrap();
 }
 

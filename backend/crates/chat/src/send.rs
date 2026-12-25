@@ -29,7 +29,10 @@ use tokuly_core::{
     outbound,
     prelude::*,
 };
-use tokuly_media::assets::{self, AssetRow};
+use tokuly_media::{
+    Looks,
+    assets::{self, AssetRow},
+};
 use tokuly_proto::{chat as pb, common::UserSummary};
 use tokuly_social::{InteractionKind, graph};
 use tokuly_stamp::SendContext;
@@ -65,16 +68,15 @@ pub(crate) async fn queue_link_preview(tx: &mut Transaction<'_, Postgres>, row: 
         return Ok(());
     }
     let options = EnqueueOptions { run_at: Some(now() + PREVIEW_AFTER) };
-    jobs::enqueue(tx, LinkPreview, &LinkPreviewJob { message_id: row.id, looks: 0 }, options).await
+    jobs::enqueue(tx, LinkPreview, &LinkPreviewJob { message_id: row.id, before: Looks::default() }, options).await
 }
 
 /// Payload of [`LinkPreview`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LinkPreviewJob {
     pub message_id: Uuid,
-    /// How often the link was looked at before, for a reason that may have passed.
-    #[serde(default)]
-    pub looks: u8,
+    #[serde(flatten)]
+    pub before: Looks,
 }
 
 /// Members a group message is reported for in the best-friend ranking: the

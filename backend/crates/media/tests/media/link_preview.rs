@@ -14,8 +14,9 @@ use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::TcpListener,
 };
+use tokuly_core::{Core, egress::pauses};
 use tokuly_media::{
-    MediaConfig,
+    Looked, Looks, MediaConfig,
     link_preview::{
         Previews,
         image_proxy::{Kind, proxy_url},
@@ -142,7 +143,7 @@ fn respond(path: &str) -> Vec<u8> {
     const HTML: (&str, &str) = ("Content-Type", "text/html; charset=utf-8");
     const JSON: (&str, &str) = ("Content-Type", "application/json");
     match path {
-        "/article" => http("200 OK", &[HTML], ARTICLE.as_bytes()),
+        path if path == "/article" || path.starts_with("/article?") => http("200 OK", &[HTML], ARTICLE.as_bytes()),
         "/moved" => http("301 Moved Permanently", &[("Location", "/hop")], b""),
         "/hop" => http("302 Found", &[("Location", "/article")], b""),
         "/loop" => http("302 Found", &[("Location", "/loop")], b""),
@@ -154,6 +155,7 @@ fn respond(path: &str) -> Vec<u8> {
         "/to-file" => http("302 Found", &[("Location", "file:///etc/passwd")], b""),
         "/nul" => http("200 OK", &[HTML], b"<title>N\0UL</title>"),
         "/empty" => http("200 OK", &[HTML], b"<html><body><p>nothing to see</p></body></html>"),
+        "/asks-to-wait" => http("429 Too Many Requests", &[("Retry-After", "600")], b""),
         "/missing" => http("404 Not Found", &[HTML], b"<title>Not found</title>"),
         "/sjis" => {
             let (body, _, _) = encoding_rs::SHIFT_JIS.encode("<html><head><title>渋谷で集合中！</title></head></html>");
@@ -314,46 +316,127 @@ async fn sites_that_answer_only_some_clients_still_preview() {
     assert_eq!(site.hits(), before + 2);
 }
 
-/// A server in trouble says nothing about its page: that is remembered for a
-/// minute only, and whoever keeps the preview is told to look again.
+fn loopback_previews(core: &Core) -> Previews {
+    Previews::new(tokuly_core::egress::Policy { allow_loopback: true }, core.cfg.public_url()).unwrap()
+}
+
+/// The pause of a site (and of `url`) is over.
+async fn pause_ends(core: &Core, url: &str) {
+    pauses::answered(&core.cache, &url.parse().unwrap()).await;
+}
+
+/// In how many seconds a link is looked at again after its first look.
+fn again_in(looked: &Looked) -> Option<u64> {
+    looked.again(Looks::default()).map(|(_, after)| after.as_secs())
+}
+
+/// Whether anything is remembered as the answer about `url`.
+async fn remembered(core: &Core, url: &str) -> bool {
+    let row = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM link_previews WHERE url = $1)");
+    row.bind(url).fetch_one(&core.db).await.unwrap()
+}
+
+/// A server in trouble says nothing about its page: that is remembered as a
+/// pause of the site and never as the page's answer, and whoever keeps the
+/// preview is told when to look again.
 #[tokio::test]
 async fn a_failure_that_may_pass_is_not_the_answer() {
     let h = loopback_harness().await;
     let core = &h.app.core;
     let site = Site::start().await;
-    let previews = Previews::new(tokuly_core::egress::Policy { allow_loopback: true }, core.cfg.public_url()).unwrap();
-    let minutes = |looked: &tokuly_media::Looked, before| looked.again(before).map(|after| after.as_secs() / 60);
+    let previews = loopback_previews(core);
 
     let url = site.url("/recovers");
     for _ in 0..2 {
         let failed = previews.look(core, &url).await.unwrap();
         assert_eq!(failed.preview, plain(&url, "127.0.0.1"));
-        assert_eq!([0, 1, 2].map(|before| minutes(&failed, before)), [Some(2), Some(30), None]);
+        assert_eq!(again_in(&failed), Some(120));
+        assert!(!remembered(core, &url).await);
         assert_eq!(site.hits(), 2, "the site is left alone for a minute");
     }
-    sqlx::query("UPDATE link_previews SET fetched_at = fetched_at - interval '61 seconds' WHERE url = $1")
-        .bind(&url)
-        .execute(&core.db)
-        .await
-        .unwrap();
+    pause_ends(core, &url).await;
     let found = previews.look(core, &url).await.unwrap();
     assert_eq!(found.preview.as_ref().expect("a preview").title, "今日のおでかけ & ごはん");
-    assert_eq!(minutes(&found, 0), None);
+    assert_eq!(found.later, None);
+    assert!(remembered(core, &url).await);
 
     // What the site itself says stands, and so does a refusal of ours.
     for path in ["/missing", "/empty", "/data.json", "/to-private", "/loop"] {
-        let answered = previews.look(core, &site.url(path)).await.unwrap();
-        assert_eq!(minutes(&answered, 0), None, "{path}");
+        let url = site.url(path);
+        assert_eq!(previews.look(core, &url).await.unwrap().later, None, "{path}");
+        assert!(remembered(core, &url).await, "{path}");
+    }
+
+    // Not reached at all, and no answer in time to either look.
+    let slow = site.url("/oembed/slow-page");
+    for url in [format!("http://{}/", tokuly_testkit::nobody_listens()), slow] {
+        let failed = previews.look(core, &url).await.unwrap();
+        assert_eq!((failed.preview.clone(), again_in(&failed)), (plain(&url, "127.0.0.1"), Some(120)), "{url}");
+        assert!(!remembered(core, &url).await, "{url}");
     }
 }
 
+/// A site that says when to come back is asked by nobody before that, not as
+/// a browser either.
+#[tokio::test]
+async fn a_site_is_left_alone_for_as_long_as_it_asks() {
+    let h = loopback_harness().await;
+    let core = &h.app.core;
+    let site = Site::start().await;
+    let previews = loopback_previews(core);
+    let url = site.url("/asks-to-wait");
+    let failed = previews.look(core, &url).await.unwrap();
+    assert_eq!((again_in(&failed), site.hits()), (Some(601), 1));
+    // Nor is another page of it.
+    let other = previews.look(core, &site.url("/article")).await.unwrap();
+    assert!(again_in(&other).is_some_and(|seconds| seconds > 590), "{other:?}");
+    assert_eq!(site.hits(), 1);
+    pause_ends(core, &url).await;
+    assert_eq!(previews.look(core, &site.url("/article")).await.unwrap().later, None);
+}
+
+/// More links to one server than it is asked for in a minute wait for the
+/// next one, which costs them no look.
+#[tokio::test]
+async fn links_over_a_servers_allowance_wait_for_their_turn() {
+    let h = loopback_harness().await;
+    let core = &h.app.core;
+    let site = Site::start().await;
+    let previews = loopback_previews(core);
+    for n in 1..=30 {
+        assert_eq!(previews.look(core, &site.url(&format!("/article?{n}"))).await.unwrap().later, None, "{n}");
+    }
+    let url = site.url("/article?31");
+    let waits = previews.look(core, &url).await.unwrap();
+    assert_eq!((waits.preview.clone(), site.hits()), (plain(&url, "127.0.0.1"), 30));
+    let (next, after) = waits.again(Looks::default()).expect("a turn");
+    assert_eq!(next, Looks { looks: 0, waits: 1 });
+    assert!((1..=61).contains(&after.as_secs()), "{after:?}");
+    assert!(!remembered(core, &url).await);
+    // What is known already waits for nothing.
+    assert_eq!(previews.look(core, &site.url("/article?1")).await.unwrap().later, None);
+
+    // The minute is over.
+    let server = site.origin.strip_prefix("http://").unwrap();
+    core.cache.del(&format!("rl:media:preview-host:{server}")).await.unwrap();
+    let found = previews.look(core, &url).await.unwrap();
+    assert_eq!((found.preview.expect("a preview").title.as_str(), found.later), ("今日のおでかけ & ごはん", None));
+}
+
+/// The first look gives up, the second waits longer. Two that ask for the
+/// link at once share them.
 #[tokio::test]
 async fn a_site_that_lets_strangers_wait_still_previews() {
     let h = loopback_harness().await;
+    let core = &h.app.core;
     let site = Site::start().await;
-    let alice = h.app.user("alice").await;
-    let found = preview(&h, &alice, &site.url("/tarpit")).await.expect("the second look waits longer");
-    assert_eq!(found.title, "今日のおでかけ & ごはん");
+    let (one, other) = (loopback_previews(core), loopback_previews(core));
+    let url = site.url("/tarpit");
+    let (first, second) = tokio::join!(one.look(core, &url), other.look(core, &url));
+    for found in [first, second] {
+        assert_eq!(found.unwrap().preview.expect("a preview").title, "今日のおでかけ & ごはん");
+    }
+    assert_eq!(site.hits(), 2);
 }
 
 #[tokio::test]
@@ -532,8 +615,7 @@ async fn an_endpoint_that_cannot_be_asked_leaves_the_gap() {
 
     // What an endpoint answered stands; that it did not answer in time, or could not be asked this
     // minute, is looked at again.
-    let previews =
-        Previews::new(tokuly_core::egress::Policy { allow_loopback: true }, h.app.core.cfg.public_url()).unwrap();
+    let previews = loopback_previews(&h.app.core);
     for (name, title, again) in [
         ("gone", "Offer", false),
         ("list", "Offer", false),
@@ -543,11 +625,12 @@ async fn an_endpoint_that_cannot_be_asked_leaves_the_gap() {
         ("untitled-slow", "", true),
     ] {
         let looked = previews.look(&h.app.core, &site.url(&format!("/offers/{name}"))).await.unwrap();
-        assert_eq!(looked.again(0).is_some(), again, "{name}");
+        assert_eq!(looked.later.is_some(), again, "{name}");
         assert_eq!(looked.preview.expect("a preview").title, title, "{name}");
     }
 
     // A slow endpoint gets what is left of the page's five seconds.
+    pause_ends(&h.app.core, &site.url("/oembed/slow")).await;
     let started = std::time::Instant::now();
     let found = preview(&h, &alice, &site.url("/late/slow")).await.expect("a preview");
     assert_eq!((found.title.as_str(), found.image_url.as_str()), ("Offer", ""));
@@ -601,7 +684,10 @@ async fn a_server_has_one_allowance_however_it_is_spelled() {
     }
     for (n, host) in (1..).zip(&spellings) {
         let page = format!("https://{host}/{n}");
-        preview(&h, &alice, &page).await;
+        // The spelling before did not resolve, and the site would be left alone.
+        pause_ends(core, &page).await;
+        let found = preview(&h, &alice, &page).await.expect("a plain preview");
+        assert_eq!(found.site_name, spellings[0], "shown in its own alphabet");
         assert_eq!(proxy.get(proxy.path(core, &page), client(n)).await.0, 504, "{host}");
         let sound = remote::proxy_url(core, remote::Kind::Audio, &page);
         let sound = sound[sound.find("/media/remote/").unwrap()..].to_owned();

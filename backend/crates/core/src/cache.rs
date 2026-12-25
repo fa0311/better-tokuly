@@ -38,7 +38,7 @@ local count = redis.call('INCR', KEYS[1])
 if count == 1 or redis.call('TTL', KEYS[1]) < 0 then
     redis.call('EXPIRE', KEYS[1], ARGV[1])
 end
-return count
+return {count, redis.call('PTTL', KEYS[1])}
 ";
 
 #[derive(Clone)]
@@ -157,18 +157,24 @@ impl Cache {
     /// Returns a `resource_exhausted` error when exceeded. Always allows when
     /// limits are switched off for this deployment (`TOKULY_RATE_LIMITS=false`).
     pub async fn rate_limit(&self, key: &str, max: u32, window: Duration) -> AppResult<()> {
-        if !self.enforces_rate_limits() {
-            return Ok(());
+        match self.allowance(key, max, window).await? {
+            None => Ok(()),
+            Some(_) => Err(AppError::rate_limited("RATE_LIMITED", "too many requests, slow down")),
         }
-        let count: i64 = redis::Script::new(COUNT_IN_WINDOW)
+    }
+
+    /// [`Self::rate_limit`] for work that waits for its turn instead of being
+    /// refused: `None` when it may go now, else how long until it may ask again.
+    pub async fn allowance(&self, key: &str, max: u32, window: Duration) -> AppResult<Option<Duration>> {
+        if !self.enforces_rate_limits() {
+            return Ok(None);
+        }
+        let (count, left): (i64, u64) = redis::Script::new(COUNT_IN_WINDOW)
             .key(format!("rl:{key}"))
             .arg(window.as_secs().max(1))
             .invoke_async(&mut self.conn())
             .await?;
-        if count > max as i64 {
-            return Err(AppError::rate_limited("RATE_LIMITED", "too many requests, slow down"));
-        }
-        Ok(())
+        Ok((count > i64::from(max)).then(|| Duration::from_millis(left)))
     }
 
     /// Whether Valkey answers at all, within a second.
