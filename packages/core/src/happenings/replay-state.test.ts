@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { Happening } from "./model";
 import type { Replay } from "./replay";
 import { NO_REPLAY, replayOpened } from "./replay-open";
-import { replayLoaded, replayMoved, replayNote, replayPlayed, replayToggled } from "./replay-state";
+import {
+  replayLoaded,
+  replayMoved,
+  replayNote,
+  replayPlayed,
+  replayToggled,
+  showsDay,
+} from "./replay-state";
 
 const HOUR = 3_600_000;
 const user = { id: "aoi" } as common.UserSummary;

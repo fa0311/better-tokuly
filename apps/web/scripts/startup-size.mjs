@@ -136,6 +136,9 @@
  * Accounts and channels held once (#2661) add 1.3 kB to the root (276.5 before), the store and what finds
  * them in an answer: it has to be there before the first answer is. A signed-in page had 0.1 kB left on
  * main (212.9 of 213 kB) and is at 213.1 kB; its budget is 216 kB, about 1.5 % above what main had.
+ * A day's replay on the map (#2212) loads with the happenings layer, after the map. What the map has from
+ * the start is that one can be open, the way in and what ends it, 1.7 kB. The map stood at 1124.8 of
+ * 1125 kB on main and is at 1126.5 kB; its budget is 1140 kB, about 1.5 % above what main had.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
