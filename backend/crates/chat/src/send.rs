@@ -37,7 +37,7 @@ use tokuly_stamp::SendContext;
 use crate::{
     Chat, access,
     model::{ConversationRow, MSG, MentionRef, MessageRow, SystemPayload, msg, muted_now, request},
-    notices, posting, render, view_once,
+    moderated, notices, posting, render, view_once,
 };
 
 /// Fetches the preview of a message's first link.
@@ -88,11 +88,12 @@ pub(crate) fn message_holder(message_id: Uuid) -> String {
 
 /// What these messages showed is over: nobody fetches their uploads from their
 /// addresses any more, not even while a report or a case still keeps the files
-/// (`tokuly_media::assets`, "Withdrawn assets").
+/// (`tokuly_media::assets`, "Withdrawn assets"). Before their rows go: which
+/// group showed an upload that a case is asked for is written down here.
 pub(crate) async fn release_uploads(conn: &mut PgConnection, message_ids: &[Uuid]) -> AppResult<()> {
     let holders: Vec<String> = message_ids.iter().copied().map(message_holder).collect();
     assets::detach_holders(&mut *conn, &holders).await?;
-    Ok(())
+    moderated::keep_uploads_asked_about(conn, message_ids).await
 }
 
 /// What the notification rules need to know about the sender and the
@@ -350,6 +351,7 @@ impl Chat {
         .await?;
 
         let holder = message_holder(message_id);
+        let shown = assets::Shown::chosen_unnamed_if(conv.is_anonymous());
         for (position, asset) in draft.attachments.iter().enumerate() {
             sqlx::query(
                 "INSERT INTO chat_message_assets (message_id, asset_id, conversation_id, seq, position, kind) VALUES ($1, $2, $3, $4, $5, $6)
@@ -364,9 +366,9 @@ impl Chat {
             .execute(&mut **tx)
             .await?;
             if view_once {
-                assets::attach_addressed(&mut **tx, asset.id, &holder, assets::Shown::CHOSEN, row.expires_at).await?;
+                assets::attach_addressed(&mut **tx, asset.id, &holder, shown, row.expires_at).await?;
             } else {
-                assets::attach_until(&mut **tx, asset.id, &holder, assets::Shown::CHOSEN, row.expires_at).await?;
+                assets::attach_until(&mut **tx, asset.id, &holder, shown, row.expires_at).await?;
             }
         }
         if view_once {

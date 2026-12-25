@@ -479,9 +479,9 @@ impl Chat {
         if row.kind == msg::ENCRYPTED {
             secret::note_unsent(&mut tx, row.conversation_id, message_id).await?;
         }
+        release_uploads(&mut tx, &[message_id]).await?;
         sqlx::query("DELETE FROM chat_message_assets WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM chat_view_once WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
-        release_uploads(&mut tx, &[message_id]).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM chat_pins WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         // What Tokuly Bot looked up for it, with what it was asked to search for. The answer stays, and

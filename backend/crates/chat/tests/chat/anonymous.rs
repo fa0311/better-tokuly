@@ -417,7 +417,8 @@ async fn nothing_tells_who_a_persona_is() {
         let asked = subjects.resolve(kind, &stamp, Some(waiting.id)).await.unwrap();
         assert!(asked.owner_id.is_nil(), "a stamp somebody made names them");
         assert_eq!(subjects.resolve(kind, &stamp, Some(sender)).await.unwrap().owner_id, sender);
-        assert_eq!(subjects.resolve_for_report(kind, &stamp, Some(waiting.id)).await.unwrap().owner_id, sender);
+        let reported = subjects.resolve_for_report(kind, &stamp, Some(waiting.id)).await.unwrap();
+        assert!(reported.owner_id.is_nil(), "nor does a report about it");
     }
     ctx.app.flush_analytics().await;
     let events = &ctx.app.core.analytics.ch;
@@ -619,12 +620,16 @@ async fn a_block_changes_nothing_there() {
     let kinds = ctx.notification_kinds(&blocker).await;
     assert_eq!(kinds, ["chat.message", "chat.reaction"], "as from anybody");
 
-    // The card of a link to the message is held back from nobody, and a report reaches the account.
+    // The card of a link to the message is held back from nobody. A report names nobody either:
+    // a case about it asks for the account.
     let (subjects, kind) = (&ctx.app.core.subjects, SubjectType::SUBJECT_TYPE_CHAT_MESSAGE);
     let card = subjects.resolve(kind, &line.id, Some(blocker.id)).await.unwrap();
     assert!(card.owner_id.is_nil());
     let report = subjects.resolve_for_report(kind, &line.id, Some(blocker.id)).await.unwrap();
-    assert_eq!(report.owner_id, blocked.id);
+    assert!(report.owner_id.is_nil());
+    assert_eq!(ctx.chat.author_for_moderation(line.id.parse().unwrap()).await.unwrap(), Some(blocked.id));
+    let own = subjects.resolve_for_report(kind, &line.id, Some(blocked.id)).await.unwrap();
+    assert_eq!(own.owner_id, blocked.id, "nobody reports themselves");
 }
 
 #[tokio::test]
@@ -991,7 +996,8 @@ async fn what_the_group_says_is_nobodys() {
     assert_eq!(ctx.refusal("Message", "EditMessage", &admin, edit.clone()).await, "NOT_ALLOWED");
     let kind = SubjectType::SUBJECT_TYPE_CHAT_MESSAGE;
     let report = ctx.app.core.subjects.resolve_for_report(kind, &id, Some(member.id)).await.unwrap();
-    assert_eq!(report.owner_id, owner.id);
+    assert!(report.owner_id.is_nil());
+    assert_eq!(ctx.chat.author_for_moderation(id.parse().unwrap()).await.unwrap(), Some(owner.id));
     let edited = ctx.json("Message", "EditMessage", &owner, edit).await;
     assert_eq!(edited["message"]["asGroup"], json!(true));
     // Every manager takes it back, the owner's too; its place says as little.

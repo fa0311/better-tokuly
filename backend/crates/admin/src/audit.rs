@@ -224,14 +224,6 @@ pub(crate) struct AuditRow {
     pub created_at: DateTime<Utc>,
 }
 
-impl AuditFilter {
-    /// Whether the filter asks for the history of one account, where an
-    /// entry about an anonymous post would say whose post it was.
-    fn names_account(&self, row: &AuditRow) -> bool {
-        self.target_user_id.is_some() || (!self.target_id.is_empty() && row.target_type == "user")
-    }
-}
-
 /// The snapshot of an entry about an anonymous post, without what could be
 /// matched against its author's account (the suspension's ID and expiry)
 /// or say more than the entry shows (the note).
@@ -245,7 +237,9 @@ fn scrubbed(mut value: Value) -> Value {
 }
 
 impl Admin {
-    /// One page of the audit log, newest first.
+    /// One page of the audit log, newest first. Where the filter asks for the
+    /// history of one account, an entry about an anonymous post would say whose
+    /// post it was: the query leaves it out (as in `actions.rs`).
     pub(crate) async fn list_audit(&self, filter: &AuditFilter, page: &Page) -> AppResult<Vec<AuditRow>> {
         let mut query: QueryBuilder<Postgres> = QueryBuilder::new(
             "SELECT id, actor_id, action, target_type, target_id, target_user_id, target_hidden, reason, before, after, ip, created_at
@@ -263,10 +257,11 @@ impl Admin {
             query.push(" AND target_type = ").push_bind(filter.target_type.clone());
         }
         if !filter.target_id.is_empty() {
-            query.push(" AND target_id = ").push_bind(filter.target_id.clone());
+            query.push(" AND NOT (target_hidden AND target_type = 'user') AND target_id = ");
+            query.push_bind(filter.target_id.clone());
         }
         if let Some(user_id) = filter.target_user_id {
-            query.push(" AND target_user_id = ").push_bind(user_id);
+            query.push(" AND NOT target_hidden AND target_user_id = ").push_bind(user_id);
         }
         if let Some(since) = filter.since {
             query.push(" AND created_at >= ").push_bind(since);
@@ -283,30 +278,21 @@ impl Admin {
 
     /// Audit rows as API messages, with the people involved resolved. An
     /// entry about an anonymous post never names its author (`GetCase` is
-    /// the one place that does, `owners.rs`), and does not come at all when
-    /// `filter` asks for one account's history (the same rule as the
-    /// moderation log, `actions.rs`).
-    pub(crate) async fn audit_entries(&self, filter: &AuditFilter, rows: Vec<AuditRow>) -> AppResult<Vec<AuditEntry>> {
-        let shown: Vec<(AuditRow, bool)> = rows
-            .into_iter()
-            .filter(|row| !(row.target_hidden && filter.names_account(row)))
-            .map(|row| {
-                let withheld = row.target_hidden;
-                (row, withheld)
-            })
-            .collect();
-        let ids: Vec<Uuid> = shown
+    /// the one place that does, `owners.rs`).
+    pub(crate) async fn audit_entries(&self, rows: Vec<AuditRow>) -> AppResult<Vec<AuditEntry>> {
+        let ids: Vec<Uuid> = rows
             .iter()
-            .flat_map(|(r, withheld)| [r.actor_id, r.target_user_id.filter(|_| !withheld)])
+            .flat_map(|row| [row.actor_id, row.target_user_id.filter(|_| !row.target_hidden)])
             .flatten()
             .collect();
         let people = tokuly_identity::summaries(&self.core, &ids).await?;
         let json = |value: Option<Value>, withheld: bool| {
             value.map(|v| if withheld { scrubbed(v) } else { v }.to_string()).unwrap_or_default()
         };
-        Ok(shown
+        Ok(rows
             .into_iter()
-            .map(|(row, withheld)| AuditEntry {
+            .map(|row| (row.target_hidden, row))
+            .map(|(withheld, row)| AuditEntry {
                 id: row.id.to_string(),
                 actor: row.actor_id.and_then(|id| people.get(&id).cloned()).into(),
                 action: row.action,

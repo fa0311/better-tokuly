@@ -134,14 +134,22 @@ pub(crate) async fn end_unentitled_tx(tx: &mut Transaction<'_, Postgres>, conver
 /// Who sees the picture of a group: its members, or anyone while a link to it
 /// works.
 pub(crate) async fn icon_audience(conn: &mut sqlx::PgConnection, conversation_id: Uuid) -> AppResult<assets::Audience> {
-    let linked: bool = sqlx::query_scalar(
+    let (linked, anonymous): (bool, bool) = sqlx::query_as(
         "SELECT EXISTS (SELECT 1 FROM chat_invites WHERE conversation_id = $1 AND revoked_at IS NULL
-                        AND (expires_at IS NULL OR expires_at > now()))",
+                        AND (expires_at IS NULL OR expires_at > now())),
+                EXISTS (SELECT 1 FROM chat_conversations WHERE id = $1 AND kind = $2)",
     )
     .bind(conversation_id)
+    .bind(kind::ANONYMOUS)
     .fetch_one(conn)
     .await?;
-    Ok(if linked { assets::Audience::OPEN } else { assets::Audience::CHOSEN })
+    let audience = if linked { assets::Audience::OPEN } else { assets::Audience::CHOSEN };
+    Ok(audience.unnamed_if(anonymous))
+}
+
+/// The same once there is a link.
+fn icon_with_link(conv: &ConversationRow) -> assets::Audience {
+    assets::Audience::OPEN.unnamed_if(conv.is_anonymous())
 }
 
 /// Takes back the requests to join `conversation_id` of `user_ids` (they were
@@ -291,7 +299,7 @@ impl Chat {
         }
         self.limit_making(user_id).await?;
         let creator = self.maker_shown(&access.conv, user_id).await?;
-        assets::admit_held_by(&self.core, &icon_holder(conversation_id), &[], assets::Audience::OPEN).await?;
+        assets::admit_held_by(&self.core, &icon_holder(conversation_id), &[], icon_with_link(&access.conv)).await?;
         let mut tx = self.core.db.begin().await?;
         self.lock_to_invite(&mut tx, conversation_id, user_id).await?;
         let active: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -331,7 +339,7 @@ impl Chat {
             return Err(not_allowed());
         }
         // The gate was asked before the transaction; this looks once more.
-        let shown = assets::Shown::as_admitted(assets::Audience::OPEN);
+        let shown = assets::Shown::as_admitted(icon_with_link(&conv));
         assets::set_shown(&mut *tx, &icon_holder(conversation_id), shown).await?;
         Ok(me)
     }
@@ -347,7 +355,7 @@ impl Chat {
         let access = self.invitable_group(user_id, conversation_id).await?;
         self.limit_making(user_id).await?;
         let creator = self.maker_shown(&access.conv, user_id).await?;
-        assets::admit_held_by(&self.core, &icon_holder(conversation_id), &[], assets::Audience::OPEN).await?;
+        assets::admit_held_by(&self.core, &icon_holder(conversation_id), &[], icon_with_link(&access.conv)).await?;
         let mut tx = self.core.db.begin().await?;
         let me = self.lock_to_invite(&mut tx, conversation_id, user_id).await?;
         let old: Option<(i32, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(

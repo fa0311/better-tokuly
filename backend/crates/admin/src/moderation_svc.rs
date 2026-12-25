@@ -131,12 +131,16 @@ impl ModerationService for Admin {
                 let actions = self.case_actions(&staff, &actions, false).await?;
                 return ok(GetCaseResponse { moderation_case: moderation_case.into(), actions, ..Default::default() });
             }
-            let (reports, _) = self.case_reports(case.id, &first_page(CASE_PREVIEW_REPORTS)).await?;
             // A hidden author is named here, to a moderator who is not involved, and nowhere else.
             let (mut moderation_case, owner_named) = self.opened_case(&staff, &case).await?;
+            // Who else reported it, and what staff noted, is for whoever handles the case.
+            let involved = moderation_case.conflict_of_interest;
+            let (reports, _) =
+                self.case_reports(case.id, involved.then_some(staff.id), &first_page(CASE_PREVIEW_REPORTS)).await?;
+            let notes = if involved { Vec::new() } else { self.case_notes(case.id).await? };
             // The content as its reporters can still see it, also after its
             // owner hid it; not for a moderator involved in a hidden author's post.
-            if !moderation_case.conflict_of_interest
+            if !involved
                 && let Some(subject) = self.reported_subject(&staff, case.subject_type, case.subject_id).await?
             {
                 moderation_case.current_subject =
@@ -149,16 +153,12 @@ impl ModerationService for Admin {
                 None => None,
             };
             let actions = self.case_actions(&staff, &actions, !case.owner_hidden || owner_named).await?;
-            let uploads = if moderation_case.conflict_of_interest {
-                Vec::new()
-            } else {
-                self.case_uploads(staff.id, &case).await?
-            };
+            let uploads = if involved { Vec::new() } else { self.case_uploads(staff.id, &case).await? };
             ok(GetCaseResponse {
                 chat_instructions: self.case_chat_instructions(case.id).await?.into(),
                 moderation_case: moderation_case.into(),
                 reports,
-                notes: self.case_notes(case.id).await?,
+                notes,
                 actions,
                 owner_record: owner_record.into(),
                 uploads,
@@ -210,7 +210,7 @@ impl ModerationService for Admin {
             let case = self.case(parse_id(request.case_id)?).await?;
             Self::refuse_own_case(&staff, &case)?;
             ensure!(
-                !(case.owner_hidden && self.is_party_to_hidden(staff.id, case.subject_type, case.subject_id).await?),
+                !self.involved_in(&staff, &case).await?,
                 denied,
                 "CONFLICT_OF_INTEREST",
                 "you are involved in this post; another moderator has to handle the case"
@@ -230,7 +230,8 @@ impl ModerationService for Admin {
             let case = self.case(parse_id(request.case_id)?).await?;
             Self::refuse_own_case(&staff, &case)?;
             let page = Page::from_view(request.page.as_option(), 100);
-            let (reports, info) = self.case_reports(case.id, &page).await?;
+            let only_by = self.involved_in(&staff, &case).await?.then_some(staff.id);
+            let (reports, info) = self.case_reports(case.id, only_by, &page).await?;
             ok(ListCaseReportsResponse { reports, page: info.into(), ..Default::default() })
         })
         .await
@@ -442,7 +443,7 @@ impl ModerationService for Admin {
             let page = Page::from_view(request.page.as_option(), 100);
             let (rows, info) = self.list_actions(&filter, &page).await?;
             ok(ListModerationActionsResponse {
-                actions: self.actions_listed(&staff, &rows, filter.target_user_id).await?,
+                actions: self.actions_listed(&staff, &rows).await?,
                 page: info.into(),
                 ..Default::default()
             })

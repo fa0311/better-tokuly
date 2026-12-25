@@ -764,6 +764,14 @@ async fn the_author_of_an_anonymous_post_is_withheld_from_moderators_who_are_inv
         // ...and the author's own history does not have them: there they would say whose post it was.
         assert!(log(staff, of_author.clone()).await.is_empty(), "{}", staff.handle);
         assert!(staff_view(staff).await.is_empty(), "{}", staff.handle);
+        // Nor that there is something left out: no page after an empty one.
+        let first = ListModerationActionsRequest {
+            page: tokuly_proto::common::PageRequest { limit: 1, ..Default::default() }.into(),
+            ..of_author.clone()
+        };
+        let listed: ListModerationActionsResponse =
+            app.call(&format!("{MODERATION}/ListModerationActions"), Some(staff), &first).await.unwrap();
+        assert!(listed.page.next_cursor.is_empty(), "{}", staff.handle);
     }
     // The moderator who is not involved sees whom they hit in the case itself, which is counted and on
     // record; the log and the account's history do not name the author to them either.
@@ -1269,7 +1277,14 @@ async fn the_audit_log_does_not_name_a_hidden_author_to_an_involved_admin() {
         ListAuditLogRequest { target_type: "user".into(), target_id: author.id.to_string(), ..Default::default() },
     ] {
         assert!(audit(&involved, request.clone()).await.is_empty(), "{request:?}");
-        assert!(audit(&neutral, request).await.is_empty());
+        assert!(audit(&neutral, request.clone()).await.is_empty());
+        let first = ListAuditLogRequest {
+            page: tokuly_proto::common::PageRequest { limit: 1, ..Default::default() }.into(),
+            ..request
+        };
+        let listed: ListAuditLogResponse =
+            app.call(&format!("{SYSTEM}/ListAuditLog"), Some(&involved), &first).await.unwrap();
+        assert!(listed.page.next_cursor.is_empty(), "an empty page with another after it says that there is one");
     }
 }
 

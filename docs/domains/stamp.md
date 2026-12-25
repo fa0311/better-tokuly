@@ -174,8 +174,9 @@ down or deleted.
   stamp holds the same asset under its own ID.
 - Subjects: `SUBJECT_TYPE_STAMP_PACK` (UUID or short ID; interactions only
   while published; keeps like and comment counts) and `SUBJECT_TYPE_STAMP`
-  (for reports only; a personal one names its owner to them and to a report,
-  and to nobody else: a block with the owner would otherwise show whose it is).
+  (for reports only; a personal one names its owner to them and to nobody
+  else: a block with the owner would otherwise show whose it is. The case of a
+  report asks for the owner, as [admin](admin.md) says of content without one).
 - Analytics events: `stamp.send` (`context`, `pack_id`; `anonymous_chat` is an anonymous group), `stamp.pack.install`,
   `stamp.pack.purchase` (value = price in coins).
 - Wallet use: `ledger::transfer` with `Hides::Payer` (buyer to creator earnings, fee from

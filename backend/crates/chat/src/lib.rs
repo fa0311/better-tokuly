@@ -66,6 +66,7 @@ mod members;
 mod message_svc;
 mod messages;
 mod model;
+mod moderated;
 mod notices;
 mod posting;
 mod pov;

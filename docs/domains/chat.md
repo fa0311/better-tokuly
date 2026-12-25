@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0632`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0635`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -325,6 +325,16 @@ disappearing messages, moderation.
   neither holds for a manager. Only the member and the managers are told of a silence. "Mute" is the word for notifications.
 - **What stays known.** The server stores the account of every message. A report names the persona to the reporter
   and the account to the moderators, and a decision acts on the account. The clients say so where a person makes or joins such a group.
+- **A moderator who has to do with the group is not shown the account.** Whoever is, was or asked to be in it, or reported the
+  message, gets the case without the author and can decide nothing about it; another moderator handles it. This is the rule of
+  anonymous community posts, on the same path: a message there names no owner to the generic domains (its author is told it is
+  theirs), and [admin](admin.md) asks the server's `HiddenOwners` bridge, which asks `src/moderated.rs`. The group's uploads are held
+  without their owner's name, so a case that screening opens about one goes the same way, and so does one about a stamp somebody made
+  themselves and sent there. `chat_moderated` keeps what a case needs
+  (the author, and who has been there) after the message and the group are gone, for as long as the case, which has no end; no RPC
+  shows it, and an erased account is taken out of it.
+  Who joins after they opened a case is involved from then on. They matched nothing by it: what was said before is not shown to
+  them, the group is told that somebody joined, and that they were shown the account is in the audit log.
 - **Other domains** get no anonymous group from `groups_of` and the functions beside it, since what is shared with a group there names
   accounts.
 - **Size.** The cap is that of any group (`max_group_members`). A message updates and notifies every member under the

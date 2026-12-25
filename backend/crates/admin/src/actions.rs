@@ -252,7 +252,10 @@ pub(crate) struct ActionFilter {
 }
 
 impl Admin {
-    /// One page of the moderation log, newest first.
+    /// One page of the moderation log, newest first. The history of one account
+    /// has no entry about its anonymous content: the entry itself would say
+    /// whose it was. Left out by the query, since a page that comes short, or
+    /// empty with a cursor to the next, would say that there is one.
     pub(crate) async fn list_actions(
         &self,
         filter: &ActionFilter,
@@ -261,7 +264,7 @@ impl Admin {
         let mut query: QueryBuilder<Postgres> =
             QueryBuilder::new(concat!("SELECT ", action_columns!(), " FROM moderation_actions WHERE true"));
         if let Some(user_id) = filter.target_user_id {
-            query.push(" AND target_user_id = ").push_bind(user_id);
+            query.push(" AND NOT target_hidden AND target_user_id = ").push_bind(user_id);
         }
         if let Some(moderator_id) = filter.moderator_id {
             query.push(" AND moderator_id = ").push_bind(moderator_id);
@@ -298,18 +301,10 @@ impl Admin {
     /// Log entries as a list or a history shows them. An entry about
     /// anonymous content never names the account it hit, to anyone:
     /// `GetCase` is the one place a hidden author is named (counted and on
-    /// record, `owners.rs`). In the history of one account (`about` is that
-    /// account) such an entry does not come at all: there the entry itself
-    /// would say whose post it was.
-    pub(crate) async fn actions_listed(
-        &self,
-        staff: &Staff,
-        rows: &[ActionRow],
-        about: Option<Uuid>,
-    ) -> AppResult<Vec<ModerationAction>> {
-        let kept: Vec<ActionRow> = rows.iter().filter(|row| !(row.target_hidden && about.is_some())).cloned().collect();
-        let mut actions = self.actions_to_proto(&kept).await?;
-        Self::without_notes_about(staff, &kept, &mut actions);
+    /// record, `owners.rs`).
+    pub(crate) async fn actions_listed(&self, staff: &Staff, rows: &[ActionRow]) -> AppResult<Vec<ModerationAction>> {
+        let mut actions = self.actions_to_proto(rows).await?;
+        Self::without_notes_about(staff, rows, &mut actions);
         Ok(actions)
     }
 

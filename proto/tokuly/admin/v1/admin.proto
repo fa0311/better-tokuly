@@ -41,7 +41,8 @@ service ModerationService {
   // and the moderation record of the content owner. A case about the
   // caller's own content or account comes with `conflict_of_interest` and
   // without reports, notes or owner record: nobody learns who reported them.
-  // Role: `moderator`.
+  // Neither does a moderator involved in a hidden author's post: they get no
+  // notes, and of the reports their own. Role: `moderator`.
   // Errors: CASE_NOT_FOUND, RATE_LIMITED (the case would name the hidden
   // author of an anonymous post, and the caller has already been shown as
   // many of them in the last hour as the limit allows).
@@ -68,7 +69,8 @@ service ModerationService {
   // or its files are gone), CONFLICT_OF_INTEREST (as for GetCase's
   // `conflict_of_interest`).
   rpc ViewCaseUpload(ViewCaseUploadRequest) returns (ViewCaseUploadResponse);
-  // All reports grouped into a case, newest first. Role: `moderator`.
+  // All reports grouped into a case, newest first; for a moderator involved in
+  // a hidden author's post only their own. Role: `moderator`.
   // Errors: CASE_NOT_FOUND, CONFLICT_OF_INTEREST (the case is about the
   // caller's own content or account).
   rpc ListCaseReports(ListCaseReportsRequest) returns (ListCaseReportsResponse);
@@ -225,7 +227,8 @@ message ModerationCase {
   // caller's own content or account (then `GetCase` has no reports, notes or
   // owner record), or, with `owner_withheld`, the caller is involved in the
   // reported post (reported it, wrote in its thread, is mentioned or
-  // answered by its author there), so the author stays hidden from them.
+  // answered by its author there, is, was or asked to be in its anonymous
+  // group), so its author and the others who reported it stay hidden from them.
   bool conflict_of_interest = 19;
   // Only in `GetCase`, with `conflict_of_interest`: the case is about the
   // caller's own content or account (rather than an anonymous post they are
@@ -668,8 +671,9 @@ message GetCaseRequest {
 message GetCaseResponse {
   ModerationCase moderation_case = 1;
   // The 20 most recent reports; page through ListCaseReports for the rest.
+  // Only the caller's own with `conflict_of_interest`.
   repeated CaseReport reports = 2;
-  // Internal notes, oldest first.
+  // Internal notes, oldest first. Empty with `conflict_of_interest`.
   repeated CaseNote notes = 3;
   // Actions taken on this case, newest first.
   repeated ModerationAction actions = 4;
