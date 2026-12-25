@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { common } from "@tokuly/api";
 import {
-  type ChapterDraft,
+  chapterAtMoment,
   DESCRIPTION_MAX,
   type DetailsDraft,
   MAX_CHAPTERS,
@@ -10,7 +10,6 @@ import {
   normalizeTag,
   TITLE_MAX,
   validateChapters,
-  withChapterAt,
 } from "@tokuly/core/video";
 import { GAME_MAX, gameRule, videoDescriptionRule, videoTitleRule } from "@tokuly/core/video/rules";
 import { Clock, Plus, X } from "lucide-react";
@@ -18,7 +17,7 @@ import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
-import { FieldRow, TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
 import { type FormTextField, reasonOf, withForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -47,6 +46,20 @@ export const DetailsForm = withForm({
   render: function Details({ form, durationSeconds, playerTime }) {
     const { t } = useTranslation("video");
     const draft = useStore(form.store, (state) => state.values);
+    const { chapters } = draft;
+    const here = playerTime !== undefined && chapters.length > 0;
+    // What is wrong with a row is about the rows before it too: a changed time has all looked at.
+    const times = chapters.map((_, index) => `chapters[${index}].time` as const);
+    /** The problem of a row, for the one of its two fields it is about. */
+    const wrongIn =
+      (part: "time" | "title", index: number) =>
+      ({ fieldApi }: { fieldApi: { form: { state: { values: DetailsDraft } } } }) => {
+        const rows = fieldApi.form.state.values.chapters;
+        const error = validateChapters(rows, durationSeconds)[index];
+        return error && (error === "title") === (part === "title")
+          ? t(`studio.chapters.errors.${error}`)
+          : undefined;
+      };
 
     return (
       <div className="flex flex-col gap-5">
@@ -100,21 +113,73 @@ export const DetailsForm = withForm({
         </FormSection>
 
         <FormSection title={t("studio.chapters.title")} lead={t("studio.chapters.lead")}>
-          {/* Every row says itself what is wrong with it. */}
-          <form.AppField
-            name="chapters"
-            validators={{
-              onChange: ({ value }) =>
-                validateChapters(value, durationSeconds).some(Boolean) ? "chapters" : undefined,
-            }}
-          >
-            {(field) => (
-              <ChaptersField
-                chapters={field.state.value}
-                durationSeconds={durationSeconds}
-                playerTime={playerTime}
-                onChange={field.handleChange}
-              />
+          <form.AppField name="chapters" mode="array">
+            {(list) => (
+              <>
+                {chapters.length === 0 && (
+                  <p className="text-sm text-ink-faint">{t("studio.chapters.empty")}</p>
+                )}
+                <ol className="flex flex-col gap-2">
+                  {chapters.map((_, index) => (
+                    <li key={index} data-testid="chapter-row">
+                      <FieldRow className="flex items-center gap-2">
+                        <form.AppField
+                          name={`chapters[${index}].time`}
+                          validators={{ onChangeListenTo: times, onChange: wrongIn("time", index) }}
+                        >
+                          {(field) => (
+                            <field.TextField
+                              className="w-20 shrink-0"
+                              aria-label={t("studio.chapters.time", { index: index + 1 })}
+                              inputMode="numeric"
+                              placeholder="0:00"
+                            />
+                          )}
+                        </form.AppField>
+                        <form.AppField
+                          name={`chapters[${index}].title`}
+                          validators={{
+                            onChangeListenTo: times,
+                            onChange: wrongIn("title", index),
+                          }}
+                        >
+                          {(field) => (
+                            <field.TextField
+                              className="min-w-0 flex-1"
+                              aria-label={t("studio.chapters.name", { index: index + 1 })}
+                              maxLength={100}
+                              placeholder={t("studio.chapters.namePlaceholder")}
+                            />
+                          )}
+                        </form.AppField>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("studio.chapters.remove", { index: index + 1 })}
+                          onClick={() => list.removeValue(index)}
+                        >
+                          <X className="size-4" />
+                        </Button>
+                      </FieldRow>
+                    </li>
+                  ))}
+                </ol>
+                {chapters.length < MAX_CHAPTERS && (
+                  <Button
+                    variant="secondary"
+                    className="self-start"
+                    icon={here ? <Clock className="size-4" /> : <Plus className="size-4" />}
+                    onClick={() => {
+                      // Without a player the next row starts ten seconds after the last one.
+                      const at = playerTime ? playerTime() : chapters.length * 10;
+                      const { index, row } = chapterAtMoment(chapters, at);
+                      list.insertValue(index, row);
+                    }}
+                  >
+                    {here ? t("studio.chapters.addHere") : t("studio.chapters.add")}
+                  </Button>
+                )}
+              </>
             )}
           </form.AppField>
         </FormSection>
@@ -296,95 +361,6 @@ function GameField({ game, field }: { game: string; field: { TextField: typeof F
           <option key={title} value={title} />
         ))}
       </datalist>
-    </>
-  );
-}
-
-/** Chapters as rows of a start time and a name; each row says what is wrong with it, if anything. */
-function ChaptersField({
-  chapters,
-  durationSeconds,
-  playerTime,
-  onChange,
-}: {
-  chapters: ChapterDraft[];
-  durationSeconds: number;
-  playerTime?: () => number;
-  onChange(chapters: ChapterDraft[]): void;
-}) {
-  const { t } = useTranslation("video");
-  const errors = validateChapters(chapters, durationSeconds);
-  const patch = (key: string, change: Partial<ChapterDraft>) =>
-    onChange(
-      chapters.map((chapter) => (chapter.key === key ? { ...chapter, ...change } : chapter)),
-    );
-  // Without a player the next row starts ten seconds after the last one.
-  const lastStart = chapters.length;
-  const addAt = () => onChange(withChapterAt(chapters, playerTime ? playerTime() : lastStart * 10));
-
-  return (
-    <>
-      {chapters.length === 0 && (
-        <p className="text-sm text-ink-faint">{t("studio.chapters.empty")}</p>
-      )}
-      <ol className="flex flex-col gap-2">
-        {chapters.map((chapter, index) => {
-          const error = errors[index];
-          const words = error && t(`studio.chapters.errors.${error}`);
-          return (
-            <li key={chapter.key} data-testid="chapter-row">
-              <FieldRow className="flex items-center gap-2">
-                <TextField
-                  className="w-20 shrink-0"
-                  value={chapter.time}
-                  aria-label={t("studio.chapters.time", { index: index + 1 })}
-                  error={error && error !== "title" ? words : undefined}
-                  inputMode="numeric"
-                  placeholder="0:00"
-                  onChange={(event) => patch(chapter.key, { time: event.target.value })}
-                />
-                <TextField
-                  className="min-w-0 flex-1"
-                  value={chapter.title}
-                  aria-label={t("studio.chapters.name", { index: index + 1 })}
-                  error={error === "title" ? words : undefined}
-                  maxLength={100}
-                  placeholder={t("studio.chapters.namePlaceholder")}
-                  onChange={(event) => patch(chapter.key, { title: event.target.value })}
-                />
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("studio.chapters.remove", { index: index + 1 })}
-                  onClick={() =>
-                    onChange(chapters.filter((existing) => existing.key !== chapter.key))
-                  }
-                >
-                  <X className="size-4" />
-                </Button>
-              </FieldRow>
-            </li>
-          );
-        })}
-      </ol>
-      {chapters.length < MAX_CHAPTERS && (
-        <Button
-          variant="secondary"
-          className="self-start"
-          icon={
-            playerTime && chapters.length > 0 ? (
-              <Clock className="size-4" />
-            ) : (
-              <Plus className="size-4" />
-            )
-          }
-          onClick={addAt}
-        >
-          {playerTime && chapters.length > 0
-            ? t("studio.chapters.addHere")
-            : t("studio.chapters.add")}
-        </Button>
-      )}
     </>
   );
 }

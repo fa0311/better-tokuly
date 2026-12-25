@@ -184,6 +184,61 @@ test("a position the server cannot confirm is explained, and retrying with a fre
   await page.context().close();
 });
 
+test("someone nearby discovery is off for is told so in the card, which does not move, and led to the setting", async ({
+  browser,
+  baseURL,
+  request,
+}) => {
+  // Off is what an account starts with.
+  const sora = await createAccount(request, "Sora");
+  const page = await pageAt(browser, baseURL, sora, somewhere());
+  await shareHere(page);
+  await findTab(page);
+  const start = page.getByRole("button", { name: "近くの人をさがす" });
+  await expect(start).toBeEnabled({ timeout: 30_000 });
+  const before = await start.boundingBox();
+  await start.click();
+
+  const refusal = page.getByRole("link", {
+    name: "先にプライバシー設定で「近くの人」をオンにしてね",
+  });
+  await expect(refusal).toBeVisible();
+  await expect(page.getByText("あなたから50m以内にいるユーザーを検索中だよ")).toHaveCount(0);
+  await expect(start).toBeEnabled();
+  // (Without the pointer on it, which lifts it, and once it sprang back from the press.)
+  await page.mouse.move(0, 0);
+  await expect.poll(() => start.boundingBox()).toEqual(before);
+
+  await refusal.click();
+  await expect(page).toHaveURL(/\/settings\/privacy$/);
+  const setting = page.getByRole("switch", { name: /近くの人/ });
+  await setting.click();
+  await expect(setting).toBeChecked();
+  await openNearby(page);
+  await expect(page.getByText("あなたから50m以内にいるユーザーを検索中だよ")).toBeVisible();
+  await page.context().close();
+});
+
+test("a search the network cuts off stops saying it searches", async ({
+  browser,
+  baseURL,
+  request,
+}) => {
+  const rei = await findableAccount(request, "Rei");
+  const page = await pageAt(browser, baseURL, rei, somewhere());
+  await shareHere(page);
+  await findTab(page);
+  await expect(page.getByRole("button", { name: "近くの人をさがす" })).toBeEnabled({
+    timeout: 30_000,
+  });
+  await page.context().setOffline(true);
+  await page.getByRole("button", { name: "近くの人をさがす" }).click();
+  const notice = page.locator("[data-sonner-toast]").filter({ hasText: "オフライン" });
+  await expect(notice.getByRole("button", { name: "もう一度" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "近くの人をさがす" })).toBeEnabled();
+  await page.context().close();
+});
+
 test("a bump from a friend's sheet sends a fresh fix and bumps a friend shaking at the same spot", async ({
   browser,
   baseURL,

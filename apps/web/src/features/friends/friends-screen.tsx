@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { errorReason, identity, social } from "@tokuly/api";
 import {
   findPeople,
@@ -17,6 +18,7 @@ import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SteadyText } from "#/components/ui/steady-text";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { reportFreshFix } from "#/features/map/own-location";
@@ -370,10 +372,13 @@ function Nearby() {
   const [active, setActive] = useState(false);
   const [starting, setStarting] = useState(false);
   const [users, setUsers] = useState<social.NearbyUser[]>([]);
+  // Not findable by people nearby, by their own privacy settings: said in the card until the next try.
+  const [turnedOff, setTurnedOff] = useState(false);
 
   // A session opens only where our own latest fix puts us: send a fresh one first.
   const start = async () => {
     setStarting(true);
+    setTurnedOff(false);
     try {
       const fix = await reportFreshFix();
       // Approximate location (an OS setting) is refused anyway: say so without asking.
@@ -387,12 +392,13 @@ function Nearby() {
     setActive(true);
   };
 
-  /** The server could not confirm we are where we said: said with another try. */
-  const unverified = (problem: ClaimProblem) =>
-    toast.error(te(problem), {
+  const offerRetry = (message: string) =>
+    toast.error(message, {
       id: "nearby",
       action: { label: tc("actions.retry"), onClick: () => void start() },
     });
+  /** The server could not confirm we are where we said. */
+  const unverified = (problem: ClaimProblem) => offerRetry(te(problem));
 
   const lat = own?.lat;
   const lng = own?.lng;
@@ -407,13 +413,17 @@ function Nearby() {
           { signal: abort.signal },
         );
         for await (const update of stream) setUsers(update.users);
+        // The server ended it: it ran its time, or another tab or device of ours searches now.
+        if (!abort.signal.aborted) setActive(false);
       } catch (error) {
         if (abort.signal.aborted) return;
-        const problem = claimProblem(errorReason(error));
-        if (problem) {
-          setActive(false);
-          unverified(problem);
-        } else toast.error(errorMessage(error));
+        // Whatever the reason, nobody is looked for any more.
+        setActive(false);
+        const reason = errorReason(error);
+        const problem = claimProblem(reason);
+        if (reason === "NEARBY_DISCOVERY_DISABLED") setTurnedOff(true);
+        else if (problem) unverified(problem);
+        else offerRetry(errorMessage(error));
       }
     })();
     return () => {
@@ -428,6 +438,13 @@ function Nearby() {
     accuracy !== undefined && Math.round(accuracy / 25),
   ]);
 
+  const off = te("NEARBY_DISCOVERY_DISABLED");
+  const line = (
+    <SteadyText others={[t("nearby.lead"), t("nearby.needLocation"), off]}>
+      {active ? t("nearby.lead") : turnedOff ? off : own ? "" : t("nearby.needLocation")}
+    </SteadyText>
+  );
+
   return (
     <Card className="p-4">
       <div className="flex items-center gap-3">
@@ -436,20 +453,28 @@ function Nearby() {
         >
           <Radar className="size-6" />
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="font-black">{t("nearby.title")}</p>
-          <p className="text-sm text-ink-soft">
-            {active ? t("nearby.lead") : !own ? t("nearby.needLocation") : ""}
-          </p>
-        </div>
+        <p className="min-w-0 flex-1 font-black">{t("nearby.title")}</p>
         <Button
           size="sm"
           variant={active ? "secondary" : "primary"}
           disabled={!own || starting}
+          labels={[t("nearby.start"), t("nearby.stop")]}
           onClick={() => (active ? setActive(false) : void start())}
         >
           {active ? t("nearby.stop") : t("nearby.start")}
         </Button>
+      </div>
+      <div role="status" className="mt-2 text-sm text-ink-soft">
+        {turnedOff && !active ? (
+          <Link
+            to="/settings/privacy"
+            className="block font-bold text-brand underline-offset-4 hover:underline"
+          >
+            {line}
+          </Link>
+        ) : (
+          line
+        )}
       </div>
       {active && users.length > 0 && (
         <div className="mt-3 border-t-2 border-line pt-2">

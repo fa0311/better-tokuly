@@ -3,8 +3,9 @@ import { type CueNode, cueNodesOf } from "./cue-rich-text";
 /**
  * WebVTT files read by the browser's own parser: a hidden `metadata` track
  * on the player's `<video>`. The browser loads it like any media file
- * (`scriptUrl` gives the address), keeps its cues and says when the ones on
- * screen change (`cuechange`); nothing is drawn by it.
+ * (`scriptUrl` gives the address; one of another host needs the `<video>` to
+ * have `crossorigin`), keeps its cues and says when the ones on screen change
+ * (`cuechange`); nothing is drawn by it.
  */
 export function loadTextTrack(
   media: HTMLMediaElement,

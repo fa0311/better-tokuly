@@ -673,10 +673,22 @@ test("chapters, a thumbnail and subtitles set in the studio show up for viewers"
   await page.getByLabel("タグ").fill("ゲーム実況");
   await page.getByLabel("タグ").press("Enter");
   await page.getByRole("button", { name: "チャプターを追加" }).click();
+  // A new row says nothing of its missing name until the field was left.
+  const problems = page.getByTestId("chapter-row").getByRole("alert");
+  await expect(page.getByLabel("チャプター1のなまえ")).toBeVisible();
+  await expect(problems).toHaveCount(0);
+  await page.getByLabel("チャプター1のなまえ").focus();
+  await page.getByLabel("チャプター1の開始時間").focus();
+  await expect(problems).toHaveText(["なまえを入力してね（100文字まで）"]);
   await page.getByLabel("チャプター1のなまえ").fill("オープニング");
+  await expect(problems).toHaveCount(0);
   await page.getByRole("button", { name: "いまの再生位置に追加" }).click();
-  // The second row landed at 0:00 too (the preview has not played): the form says what is wrong, and saving waits.
+  // The second row landed at 0:00 too (the preview has not played): saving says so, and waits.
+  await expect(page.getByLabel("チャプター2の開始時間")).toHaveValue("0:00");
+  await expect(problems).toHaveCount(0);
+  await page.getByRole("button", { name: "保存する" }).click();
   await expect(page.getByTestId("chapter-row").nth(1).getByRole("alert")).toBeVisible();
+  await expect(page.getByLabel("チャプター2の開始時間")).toBeFocused();
   await page.getByLabel("チャプター2の開始時間").fill("0:20");
   await page.getByLabel("チャプター2のなまえ").fill("本編スタート");
   await page.getByRole("button", { name: "保存する" }).click();

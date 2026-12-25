@@ -666,7 +666,9 @@ None. The domains that own the content notify about it.
   and `ExposeHeaders: ETag`. Presigned URLs are signed for
   `TOKULY_S3_PUBLIC_ENDPOINT`, which must be the host clients reach; the
   media bucket is served through the edge at `TOKULY_MEDIA_URL` and needs
-  CORS `GET` there when app and media origins differ.
+  CORS `GET` there when app and media origins differ: script reads the HLS
+  playlists and segments, and the web's player asks for its files, subtitles
+  and seek previews with `crossorigin="anonymous"` (no cookies).
 
 ### Caches and CDNs
 
