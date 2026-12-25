@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, create, notes, social } from "@tokuly/api";
+import { Code, ConnectError, common, create, engagement, notes, social } from "@tokuly/api";
 import { mapKeys } from "@tokuly/core/map";
 import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
@@ -76,7 +76,9 @@ function setUp() {
           id: "s1",
           title: "maestro day",
           owner: { id: "friend" },
-          items: [{ media: { image: { url: "https://media/s1.webp" } } }],
+          items: [
+            { content: { case: "media", value: { image: { url: "https://media/s1.webp" } } } },
+          ],
         },
       ],
     }),
@@ -87,6 +89,17 @@ function setUp() {
   ]);
   return queryClient;
 }
+
+const frame = (ui: React.ReactElement, queryClient = testQueryClient()) => (
+  <SafeAreaProvider
+    initialMetrics={{
+      frame: { x: 0, y: 0, width: 320, height: 640 },
+      insets: { top: 0, left: 0, right: 0, bottom: 0 },
+    }}
+  >
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+  </SafeAreaProvider>
+);
 
 // A pick is reported as used a moment later: not after the test.
 afterEach(forgetEmojiUses);
@@ -117,21 +130,15 @@ describe("StoryViewerScreen", () => {
     expect(screen.getByTestId("story-viewer")).toBeOnTheScreen();
   });
 
-  const frame = (ui: React.ReactElement, queryClient = testQueryClient()) => (
-    <SafeAreaProvider
-      initialMetrics={{
-        frame: { x: 0, y: 0, width: 320, height: 640 },
-        insets: { top: 0, left: 0, right: 0, bottom: 0 },
-      }}
-    >
-      <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
-    </SafeAreaProvider>
-  );
   const kept = (id: string, owner = "me") => ({
     id,
     title: `記憶${id}`,
     owner: { id: owner, displayName: "Aoi" },
-    items: [{ media: { image: { url: `https://media/${id}.webp` } } }],
+    items: [
+      {
+        content: { case: "media" as const, value: { image: { url: `https://media/${id}.webp` } } },
+      },
+    ],
   });
 
   it("reacts with any emoji from the picker, and lights it in the row", async () => {
@@ -240,6 +247,55 @@ describe("StoryViewerScreen", () => {
   });
 });
 
+describe("a thing in a story", () => {
+  afterEach(() => jest.clearAllMocks());
+  const URL = "https://tokuly.test/notes/n1";
+  const open = async (available: boolean) => {
+    const queryClient = setUp();
+    queryClient.setQueryData(storyKeys.tray, [
+      create(notes.StoryReelSchema, {
+        user: { id: "friend", displayName: "Aoi" },
+        stories: [
+          {
+            id: "t1",
+            owner: { id: "friend" },
+            items: [{ content: { case: "thingUrl", value: URL }, caption: "みて！" }],
+          },
+        ],
+      }),
+    ]);
+    const target = create(engagement.LinkTargetSchema, {
+      url: URL,
+      subject: {
+        subject: { type: common.SubjectType.NOTE, id: available ? "n1" : "" },
+        available,
+        title: available ? "はじめてのノート" : "",
+      },
+    });
+    jest.mocked(api).mockReturnValue({
+      service: () => ({ markStoryViewed, resolveLinks: async () => ({ targets: [target] }) }),
+    } as never);
+    await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
+  };
+
+  it("is its card, and opening it leaves the story", async () => {
+    await open(true);
+    expect(await screen.findByText("はじめてのノート")).toBeOnTheScreen();
+    expect(screen.getByText("みて！")).toBeOnTheScreen();
+    await waitFor(() => expect(markStoryViewed).toHaveBeenCalledWith({ storyId: "t1" }));
+    await fireEvent.press(screen.getByTestId("link-card"));
+    expect(router.back).toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalled();
+  });
+
+  it("says only that it is not available to who may not see it, and the story plays on", async () => {
+    await open(false);
+    expect(await screen.findByTestId("link-card-unavailable")).toBeOnTheScreen();
+    await waitFor(() => expect(markStoryViewed).toHaveBeenCalledWith({ storyId: "t1" }));
+    expect(router.back).not.toHaveBeenCalled();
+  });
+});
+
 describe("LinkedStoryViewerScreen", () => {
   afterEach(() => jest.clearAllMocks());
   const open = async (getStory: () => Promise<unknown>) => {
@@ -270,7 +326,7 @@ describe("LinkedStoryViewerScreen", () => {
         id: "s9",
         title: "うみ",
         owner: { id: "me" },
-        items: [{ media: { image: { url: "https://media/s9.webp" } } }],
+        items: [{ content: { case: "media", value: { image: { url: "https://media/s9.webp" } } } }],
       }),
     }));
     await waitFor(() => expect(screen.getByText("うみ")).toBeOnTheScreen());

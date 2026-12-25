@@ -15,6 +15,7 @@ import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { sticker, useTheme } from "#/lib/theme";
+import { StoryCover } from "./cover";
 import { refreshHighlights, useHighlights } from "./data";
 
 /** A highlight holds at most this many stories. */
@@ -258,12 +259,9 @@ export function HighlightPickerSheet({
 
 /** A highlight's cover, small, in a row of a list. */
 export function HighlightFace({ cover }: { cover?: common.Image }) {
-  const picture = pictureUrl(cover, 64);
   return (
     <View className="size-12 overflow-hidden rounded-full border-2 border-ink bg-surface-3">
-      {picture ? (
-        <Image source={picture} contentFit="cover" style={{ width: "100%", height: "100%" }} />
-      ) : null}
+      <StoryCover image={cover} width={64} />
     </View>
   );
 }

@@ -65,7 +65,7 @@ async fn highlights_are_created_changed_ordered_and_removed_by_their_owner() {
     assert_eq!(summer.title, "夏の思い出");
     assert_eq!(summer.owner_id, alice.id.to_string());
     assert_eq!(summer.story_count, 2, "a story is in a highlight once");
-    assert_eq!(summer.cover.asset_id, s2.items[0].media.asset_id, "the cover is the first story's first photo");
+    assert_eq!(summer.cover.asset_id, media(&s2.items[0]).asset_id, "the cover is the first story's first photo");
     assert!(summer.updated_at.as_option().is_some());
     let shown = get(&ctx, &alice, &summer.id).await.unwrap();
     assert_eq!(story_titles(&shown), vec!["s2", "s1"], "stories play in the order given");
@@ -107,7 +107,7 @@ async fn highlights_are_created_changed_ordered_and_removed_by_their_owner() {
     let changed: UpdateHighlightResponse =
         ctx.story("UpdateHighlight", Some(&alice), &update(&summer.id, "夏", &[&s3, &s2])).await.unwrap();
     assert_eq!((changed.highlight.title.as_str(), changed.highlight.story_count), ("夏", 2));
-    assert_eq!(changed.highlight.cover.asset_id, s3.items[0].media.asset_id);
+    assert_eq!(changed.highlight.cover.asset_id, media(&s3.items[0]).asset_id);
     assert_eq!(story_titles(&get(&ctx, &alice, &summer.id).await.unwrap()), vec!["s3", "s2"]);
     assert_eq!(
         ctx.story_reason("UpdateHighlight", Some(&friend), &update(&summer.id, "mine now", &[&friends_story])).await,
@@ -217,7 +217,7 @@ async fn a_highlight_shows_each_viewer_the_stories_they_may_see() {
     let for_carol = list(&ctx, &carol, &alice).await;
     assert_eq!(titles(&for_carol), vec!["mixed"]);
     assert_eq!(for_carol[0].story_count, 1);
-    assert_eq!(for_carol[0].cover.asset_id, open.items[0].media.asset_id);
+    assert_eq!(for_carol[0].cover.asset_id, media(&open.items[0]).asset_id);
     assert_eq!(story_titles(&get(&ctx, &carol, &mixed.id).await.unwrap()), vec!["for all friends"]);
     assert_eq!(get(&ctx, &carol, &secret.id).await.unwrap_err().reason, "HIGHLIGHT_NOT_FOUND");
     assert_eq!(ctx.get_story(&carol, &chosen.id).await.unwrap_err().reason, "STORY_NOT_FOUND");

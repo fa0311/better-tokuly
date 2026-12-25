@@ -986,6 +986,8 @@ enum ShareTarget {
   SHARE_TARGET_NOTE = 4;
   // Written into a community thread.
   SHARE_TARGET_COMMUNITY = 5;
+  // Put into a story of the sharer's.
+  SHARE_TARGET_STORY = 6;
 }
 
 // Every engagement number of a subject, plus the caller's own state.

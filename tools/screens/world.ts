@@ -46,8 +46,19 @@ export interface World {
     /** The tag of the notes with a link each, in every state of its card. */
     linksTag: string;
   };
-  /** A friend's story, and the main person's own with the highlight it is in. */
-  stories: { friend: string; mine: string; highlight: string };
+  /**
+   * A friend's story, two of theirs with the card of a note (one there, one deleted since), and the
+   * main person's own with the highlight it is in.
+   */
+  stories: {
+    friend: string;
+    thing: string;
+    /** The address of the note in it. */
+    thingUrl: string;
+    gone: string;
+    mine: string;
+    highlight: string;
+  };
   community: { handle: string; inviteCode: string; thread: string; event: string };
   plans: { plan: string; poll: string; countdown: string; anniversary: string };
   video: {

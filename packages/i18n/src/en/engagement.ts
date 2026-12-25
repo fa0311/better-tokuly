@@ -75,6 +75,7 @@ export default {
     other: "Share to another app",
     copied: "Link copied!",
     note: "Write in a note",
+    story: "Put in a story",
     thread: "Post to a community",
     embed: "Copy embed code",
     embedCopied: "Embed code copied!",

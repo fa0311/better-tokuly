@@ -525,7 +525,8 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   );
 
   // ── Stories and moments ────────────────────────────────────────────────
-  const stories = await step("stories", { friend: "", mine: "", highlight: "" }, async () => {
+  const noStories = { friend: "", thing: "", thingUrl: "", gone: "", mine: "", highlight: "" };
+  const stories = await step("stories", noStories, async () => {
     const story = async (as: Account, title: string, captions: string[], first: number) => {
       const items = [];
       for (const [index, caption] of captions.entries())
@@ -542,6 +543,34 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         )
       ).story.id;
     };
+    /** A story of `aoi` with the card of a note they wrote, and the note. */
+    const thingStory = async (text: string, caption: string) => {
+      const { note } = await rpc<{ note: { id: string } }>(
+        request,
+        `${NOTES}.NoteService/CreateNote`,
+        { text, visibility: "VISIBILITY_PUBLIC" },
+        aoi,
+      );
+      const { url } = await rpc<{ url: string }>(
+        request,
+        "tokuly.engagement.v1.EngagementService/RecordShare",
+        {
+          subject: { type: "SUBJECT_TYPE_NOTE", id: note.id },
+          target: "SHARE_TARGET_STORY",
+        },
+        aoi,
+      );
+      const { story } = await rpc<{ story: { id: string } }>(
+        request,
+        `${NOTES}.StoryService/CreateStory`,
+        { items: [{ thingUrl: url, caption }] },
+        aoi,
+      );
+      return { story: story.id, note: note.id, url };
+    };
+    const thing = await thingStory("駅前のカフェ、新作のラテがすごくおいしかった☕", "これみて！");
+    const gone = await thingStory("すぐ消すノート", "消えちゃった");
+    await rpc(request, `${NOTES}.NoteService/DeleteNote`, { noteId: gone.note }, aoi);
     const friendStory = await story(aoi, "放課後", ["カフェなう☕", "ラテアート！"], 0);
     await story(ren, "部活", ["練習おわり"], 2);
     const mine = await story(me, "週末", ["海に来た🌊", "夕焼け"], 3);
@@ -551,7 +580,14 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       { title: "夏の思い出", storyIds: [mine] },
       me,
     ).catch(() => ({ highlight: undefined }));
-    return { friend: friendStory, mine, highlight: highlight.highlight?.id ?? "" };
+    return {
+      friend: friendStory,
+      thing: thing.story,
+      thingUrl: thing.url,
+      gone: gone.story,
+      mine,
+      highlight: highlight.highlight?.id ?? "",
+    };
   });
   const moment = await step("moments", "", async () => {
     promptReached([me, ...friends]);

@@ -346,6 +346,69 @@ test("the stage takes swipes: a short one comes back, sideways past the last per
   await expect(viewer).toHaveCount(0);
 });
 
+test("a note is shared to a story, and each friend gets the card they may see", async ({
+  page,
+  me,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const [author, friend] = await Promise.all([
+    createAccount(request, "author"),
+    createAccount(request, "friend"),
+  ]);
+  await befriend(request, me, author);
+  await befriend(request, me, friend);
+  const NOTES = "tokuly.notes.v1.NoteService";
+  const words = `e2e ともだちだけのノート ${tag()}`;
+  const rules = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, author);
+  await rpc(request, `${NOTES}/AgreeToNoteRules`, { version: rules.version }, author);
+  const { note } = await rpc<{ note: { id: string } }>(
+    request,
+    `${NOTES}/CreateNote`,
+    { text: words, visibility: "VISIBILITY_FRIENDS" },
+    author,
+  );
+  // No story moves on by itself.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  // From the note's share menu into the composer, which has the card already.
+  await page.goto(`/notes/${note.id}`);
+  await page.getByRole("button", { name: "シェアする" }).first().click();
+  await page.getByRole("menuitem", { name: "記憶にのせる" }).click();
+  const composer = page.getByTestId("story-composer");
+  await expect(composer.getByTestId("link-card")).toContainText(words);
+  await expect(composer.getByTestId("story-thing-audience")).toBeVisible();
+  await composer.getByPlaceholder("ひとこと (なくてもOK)").fill("これみて！");
+  await page.getByRole("dialog").getByRole("button", { name: "のこす", exact: true }).click();
+  await expect(page.getByText("記憶をのこしたよ！")).toBeVisible();
+
+  // One who is no friend of the note's author: the story is there, and says nothing of the note.
+  const theirs = await browserFor(browser, page, baseURL, friend);
+  await theirs.emulateMedia({ reducedMotion: "reduce" });
+  await theirs.goto("/notes?tab=home");
+  await theirs.getByTestId("story-reel").click();
+  const hidden = theirs.getByTestId("story-thing").getByTestId("link-card");
+  await expect(hidden).toHaveAttribute("data-status", "unavailable");
+  await expect(theirs.getByText("これみて！")).toBeVisible();
+  await expect(theirs.getByText(words)).toHaveCount(0);
+  // A tap on it is the story's: it was the last piece.
+  await theirs.waitForTimeout(500);
+  const box = (await hidden.boundingBox())!;
+  await theirs.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
+  await expect(theirs.getByTestId("story-viewer")).toHaveCount(0);
+  await theirs.context().close();
+
+  // One who may see it opens the note from the card, and the story closes.
+  await page.goto("/notes?tab=home");
+  await page.getByTestId("story-reel-own").click();
+  const card = page.getByTestId("story-thing").getByTestId("link-card");
+  await expect(card).toContainText(words);
+  await card.click();
+  await expect(page).toHaveURL(new RegExp(`/notes/${note.id}$`));
+  await expect(page.getByTestId("story-viewer")).toHaveCount(0);
+});
+
 test("a highlight keeps a story on the profile, for friends too", async ({
   page,
   me,

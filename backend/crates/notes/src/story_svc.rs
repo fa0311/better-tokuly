@@ -2,11 +2,11 @@
 //! [`crate::highlights`]. Every RPC needs a signed-in caller.
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
-use tokuly_proto::notes::*;
+use tokuly_proto::notes::{story_item_input::Content, *};
 
 use crate::{
     Notes,
-    stories::{NewStory, requested_audience},
+    stories::{NewContent, NewItem, NewStory, requested_audience},
 };
 
 /// Largest page of the viewer list and the archive.
@@ -24,8 +24,15 @@ impl StoryService for Notes {
             let request = request.to_owned_message();
             let items = request
                 .items
-                .iter()
-                .map(|item| Ok((parse_id(&item.asset_id)?, item.caption.clone())))
+                .into_iter()
+                .map(|item| {
+                    let content = match item.content {
+                        Some(Content::AssetId(asset_id)) => NewContent::Asset(parse_id(&asset_id)?),
+                        Some(Content::ThingUrl(url)) => NewContent::Thing(url.trim().to_owned()),
+                        None => bail!(invalid, "STORY_EMPTY", "an item is a photo, a video or a thing"),
+                    };
+                    Ok(NewItem { content, caption: item.caption })
+                })
                 .collect::<AppResult<Vec<_>>>()?;
             let input = NewStory {
                 title: request.title,
