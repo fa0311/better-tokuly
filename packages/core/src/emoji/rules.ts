@@ -61,6 +61,21 @@ export const emojiLicenseRule = textRule({
   stored: cleanText,
 });
 
+/** Which field a refusal of an emoji belongs under. */
+export const EMOJI_FIELD_OF_REASON = {
+  NAME_INVALID: "name",
+  NAME_TAKEN: "name",
+  NAME_RESERVED: "name",
+  LICENSE_TOO_LONG: "license",
+  ASSET_NOT_FOUND: "picture",
+  ASSET_WRONG_PURPOSE: "picture",
+  ASSET_NOT_READY: "picture",
+  ASSET_FAILED: "picture",
+  ASSET_NOT_IMAGE: "picture",
+  IMAGE_TOO_LARGE: "picture",
+  IMAGE_TOO_SMALL: "picture",
+} as const;
+
 export const EMOJI_CATEGORY_MAX = 32;
 /** A category's name: one line that does not start or end with `/`. */
 export const emojiCategoryRule = (required = true) =>

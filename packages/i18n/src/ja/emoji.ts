@@ -117,7 +117,6 @@ export default {
     previewBefore: "おはよう",
     previewAfter: "きょうもがんばろ！",
     nameHint: "半角の英小文字・数字・アンダーバー（_）で2〜32文字。",
-    nameInvalid: "英小文字・数字・_ で2〜32文字にしてね",
     nameOk: "{{code}} で使えるよ！",
     nameAvailable: "このなまえは使えるよ",
     noCategory: "カテゴリなし",

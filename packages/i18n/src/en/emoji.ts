@@ -117,7 +117,6 @@ export default {
     previewBefore: "Good morning ",
     previewAfter: " let's go!",
     nameHint: "2–32 lowercase letters, digits and underscores (_).",
-    nameInvalid: "Use 2–32 lowercase letters, digits and _",
     nameOk: "You can use it as {{code}}!",
     nameAvailable: "This name is free",
     noCategory: "No category",

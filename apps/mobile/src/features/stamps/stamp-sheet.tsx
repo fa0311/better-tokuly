@@ -1,8 +1,10 @@
+import { useStore } from "@tanstack/react-form";
 import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, isNotFound, stamp } from "@tokuly/api";
 import {
   patchStamp,
   refreshHoldings,
+  STAMP_META_FIELDS,
   stampKeys,
   stampQueries,
   stampTextChanges,
@@ -12,7 +14,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -20,7 +24,7 @@ import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, setFavorite, storeClient } from "./data";
-import { useStampMeta } from "./meta-form";
+import { StampMetaFields } from "./meta-form";
 import { creatorName, openPack, PackCover, PriceTag } from "./parts";
 import { StampImage } from "./stamp-image";
 
@@ -303,7 +307,6 @@ function PersonalStamp({
       onClose();
       toast.success(t("toast.renamed"));
     },
-    failed: (error) => setProblem(form.refuse(error)),
   });
   const remove = useWrite({
     scope: "stamp-personal",
@@ -318,22 +321,32 @@ function PersonalStamp({
     },
     failed,
   });
-  const busy = save.isPending || remove.isPending;
-  const form = useStampMeta(before);
-  const changes = stampTextChanges(before, form.meta);
+  const form = useAppForm({
+    defaultValues: before,
+    onSubmit: async ({ value, formApi }) => {
+      setProblem(undefined);
+      try {
+        await save.send(stampTextChanges(before, value));
+      } catch (error) {
+        setProblem(refuseFields(formApi, error, STAMP_META_FIELDS, NS));
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
+  const busy = submitting || remove.isPending;
+  const unchanged = useStore(
+    form.store,
+    (state) => Object.keys(stampTextChanges(before, state.values)).length === 0,
+  );
   useBusy(busy, onBusy);
   return (
-    <ScrollView
-      testID="personal-stamp"
-      keyboardShouldPersistTaps="handled"
-      contentContainerClassName="gap-4 px-2 pt-1 pb-2"
-    >
+    <FormScrollView testID="personal-stamp" contentContainerClassName="gap-4 px-2 pt-1 pb-2">
       {ref && (
         <View className="items-center rounded-card bg-surface-2 py-4">
           <StampImage stamp={ref} size={136} />
         </View>
       )}
-      {form.fields(!busy)}
+      <StampMetaFields form={form} sending={busy} />
       <View className="flex-row flex-wrap justify-center gap-2">
         <FavoriteButton item={item} disabled={busy} onProblem={setProblem} />
         <Button
@@ -361,18 +374,11 @@ function PersonalStamp({
         </Button>
       </View>
       <FormError>{problem}</FormError>
-      <Button
-        testID="personal-save"
-        block
-        disabled={form.wrong || busy || Object.keys(changes).length === 0}
-        loading={save.isPending}
-        onPress={() => {
-          setProblem(undefined);
-          save.write(changes);
-        }}
-      >
-        {t("common:actions.save")}
-      </Button>
-    </ScrollView>
+      <form.AppForm>
+        <form.SubmitButton testID="personal-save" block disabled={remove.isPending || unchanged}>
+          {t("common:actions.save")}
+        </form.SubmitButton>
+      </form.AppForm>
+    </FormScrollView>
   );
 }

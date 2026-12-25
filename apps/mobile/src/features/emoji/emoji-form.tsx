@@ -1,13 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
 import { emoji, media } from "@tokuly/api";
-import { emojiKeys } from "@tokuly/core/emoji";
 import {
   addAliases,
   DEFAULT_MAX_ALIASES,
   DEFAULT_MAX_IMAGE_BYTES,
   EMOJI_LICENSE_MAX,
   EMOJI_NAME_MAX,
+  type EmojiPicture,
+  emojiLicenseRule,
   emojiNameInput,
+  emojiNameRule,
+  emojiPictureRule,
   isEmojiName,
 } from "@tokuly/core/emoji/rules";
 import { Image } from "expo-image";
@@ -15,18 +18,18 @@ import { ImagePlus } from "lucide-react-native";
 import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, Image as TextImage, View } from "react-native";
-import { useDebounce } from "use-debounce";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { UploadVeil } from "#/components/being-checked";
 import { ChipsField } from "#/components/chips-field";
-import { SelectField, SwitchRow } from "#/components/form-rows";
-import { Field, TextField } from "#/components/text-field";
+import { useFieldContext, useFieldError, useFieldPlace, withForm } from "#/components/form";
+import { SwitchRow } from "#/components/form-rows";
+import { Field } from "#/components/text-field";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
 import { useUploadState } from "#/features/media/upload-stage";
 import { type Account, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { AccountThemes, useTheme } from "#/lib/theme";
 import { uploadAndProcess } from "#/lib/upload";
 import { useCatalog } from "./catalog";
@@ -34,16 +37,13 @@ import { NS } from "./data";
 import { emojiPicture } from "./emoji-picture";
 
 const NO_CATEGORY = "";
+/** A name wrong as typed: said once there is enough of it to be one. */
+const NAME_LONG_ENOUGH = 2;
 
 /** What the form edits. */
 export interface EmojiDraft {
   name: string;
-  /** The upload the picture comes from; unset while it is the emoji's current picture. */
-  assetId?: string;
-  /** What to show as the picture: a file on the phone, or the emoji's current picture. */
-  pictureUrl?: string;
-  /** The picture is on its way to the server: the form cannot be sent meanwhile. */
-  uploading?: boolean;
+  picture: EmojiPicture;
   category: string;
   aliases: string[];
   license: string;
@@ -53,6 +53,7 @@ export interface EmojiDraft {
 
 export const EMPTY_DRAFT: EmojiDraft = {
   name: "",
+  picture: {},
   category: "",
   aliases: [],
   license: "",
@@ -60,147 +61,200 @@ export const EMPTY_DRAFT: EmojiDraft = {
   adultsOnly: false,
 };
 
-/** Whether a draft can be sent: a valid name and a picture that finished uploading. */
-export const draftReady = (draft: EmojiDraft) =>
-  isEmojiName(draft.name) && Boolean(draft.pictureUrl) && !draft.uploading;
-
 /**
  * The fields of an emoji, as the web's form: its picture (sent as soon as it is chosen, seen at
  * text size on both themes), its name with a check while typing whether it is free, category,
  * search words, licence note and the sensitive mark.
  */
-export function EmojiForm({
-  draft,
-  onChange,
-  currentName,
-  maxImageBytes = DEFAULT_MAX_IMAGE_BYTES,
-  maxAliases = DEFAULT_MAX_ALIASES,
-}: {
-  draft: EmojiDraft;
-  onChange(patch: Partial<EmojiDraft>): void;
-  /** The name the emoji has now (an edit): it is not checked against itself. */
-  currentName?: string;
-  maxImageBytes?: number;
-  maxAliases?: number;
-}) {
-  const { t } = useTranslation(NS);
-  const catalog = useCatalog();
-  const name = useNameCheck(draft.name, currentName);
-  // A category the emoji has but the list lost (renamed meanwhile) stays selectable.
-  const categories = new Set(catalog.categories.map((category) => category.name));
-  if (draft.category) categories.add(draft.category);
-  return (
-    <View className="gap-5">
-      <PictureField draft={draft} onChange={onChange} maxBytes={maxImageBytes} />
-      <TextField
-        testID="emoji-name"
-        label={t("fields.name")}
-        value={draft.name}
-        maxLength={EMOJI_NAME_MAX}
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholder="neko_love"
-        onChangeText={(typed) => onChange({ name: emojiNameInput(typed) })}
-        error={name.error}
-        hint={name.ok ? t("form.nameOk", { code: `:${draft.name}:` }) : t("form.nameHint")}
-        otherHints={[t("form.nameOk", { code: `:${draft.name}:` }), t("form.nameHint")]}
-      />
-      <View className="overflow-hidden rounded-2xl bg-surface">
-        <SelectField
-          testID="emoji-category"
-          label={t("fields.category")}
-          value={draft.category}
-          onChange={(category) => onChange({ category })}
-          options={[
-            { value: NO_CATEGORY, label: t("form.noCategory") },
-            ...[...categories].map((category) => ({ value: category, label: category })),
-          ]}
-        />
-        <SwitchRow
-          testID="emoji-sensitive"
-          label={t("fields.sensitive")}
-          hint={t("form.sensitiveHint")}
-          value={draft.sensitive}
-          onChange={(sensitive) => onChange({ sensitive })}
-        />
-        <AdultsOnlySwitch
-          value={draft.adultsOnly}
-          onChange={(adultsOnly) => onChange({ adultsOnly })}
-        />
-      </View>
-      <ChipsField
-        testID="emoji-aliases"
-        chipTestID="emoji-alias"
-        label={t("fields.aliases")}
-        hint={t("form.aliasHint", { count: draft.aliases.length, max: maxAliases })}
-        placeholder={t("form.aliasPlaceholder")}
-        items={draft.aliases}
-        max={maxAliases}
-        removeLabel={(alias) => t("form.removeAlias", { alias })}
-        add={(typed) => onChange({ aliases: addAliases(draft.aliases, typed, maxAliases) })}
-        onRemove={(alias) => onChange({ aliases: draft.aliases.filter((item) => item !== alias) })}
-      />
-      <TextField
-        testID="emoji-license"
-        label={t("fields.license")}
-        value={draft.license}
-        maxLength={EMOJI_LICENSE_MAX}
-        multiline
-        placeholder={t("form.licensePlaceholder")}
-        onChangeText={(license) => onChange({ license })}
-        hint={t("form.licenseHint")}
-      />
-    </View>
-  );
-}
-
-/** Whether a name can be had, asked a moment after typing stops. */
-function useNameCheck(name: string, currentName: string | undefined) {
-  const { t } = useTranslation(NS);
-  const wellFormed = isEmojiName(name);
-  const [settled] = useDebounce(name, 350);
-  const checkable = wellFormed && settled === name && name !== currentName;
-  const check = useQuery({
-    queryKey: emojiKeys.nameCheck(name),
-    queryFn: () => api().service(emoji.EmojiSubmissionService).checkName({ name }),
-    enabled: checkable,
-    staleTime: 10_000,
-  });
-  const answer = checkable ? check.data : undefined;
-  if (name && !wellFormed) return { ok: false, error: t("form.nameInvalid") };
-  if (answer && !answer.available)
-    return {
-      ok: false,
-      error: reasonText(answer.reason, { namespace: NS }) ?? t("errors:NAME_TAKEN"),
+export const EmojiFields = withForm({
+  defaultValues: EMPTY_DRAFT,
+  props: {} as {
+    /** The name the emoji has now (an edit): it is not checked against itself. */
+    currentName?: string;
+    maxImageBytes?: number;
+    maxAliases?: number;
+    /** The picture is on its way to the server: the form cannot be sent meanwhile. */
+    uploading: boolean;
+    onUploading(uploading: boolean): void;
+  },
+  render: function EmojiFieldsRender({
+    form,
+    currentName,
+    maxImageBytes = DEFAULT_MAX_IMAGE_BYTES,
+    maxAliases = DEFAULT_MAX_ALIASES,
+    uploading,
+    onUploading,
+  }) {
+    const { t } = useTranslation(NS);
+    const catalog = useCatalog();
+    /** The last name the server said is free. */
+    const [free, setFree] = useState<string>();
+    const [name, category] = useStore(form.store, (state) => [
+      state.values.name,
+      state.values.category,
+    ]);
+    const checkName = async ({ value, signal }: { value: string; signal: AbortSignal }) => {
+      if (value === currentName || !isEmojiName(value)) return undefined;
+      try {
+        const answer = await api()
+          .service(emoji.EmojiSubmissionService)
+          .checkName({ name: value }, { signal });
+        if (!answer.available) return answer.reason || "NAME_TAKEN";
+        setFree(value);
+      } catch {
+        // Not knowing is no reason to block: saving checks again.
+      }
+      return undefined;
     };
-  return { ok: wellFormed && (name === currentName || answer !== undefined) };
-}
+    // A category the emoji has but the list lost (renamed meanwhile) stays selectable.
+    const categories = new Set(catalog.categories.map((entry) => entry.name));
+    if (category) categories.add(category);
+    const nameOk = t("form.nameOk", { code: `:${name}:` });
+    const nameHint = t("form.nameHint");
+    return (
+      <View className="gap-5">
+        <form.AppField name="picture" validators={{ onChange: emojiPictureRule }}>
+          {() => (
+            <PictureField
+              maxBytes={maxImageBytes}
+              uploading={uploading}
+              onUploading={onUploading}
+            />
+          )}
+        </form.AppField>
+        <form.AppField
+          name="name"
+          validators={{
+            onChange: emojiNameRule,
+            onChangeAsyncDebounceMs: 350,
+            onChangeAsync: checkName,
+          }}
+        >
+          {(field) => (
+            <field.TextField
+              live={name.length >= NAME_LONG_ENOUGH}
+              namespace={NS}
+              input={emojiNameInput}
+              testID="emoji-name"
+              label={t("fields.name")}
+              maxLength={EMOJI_NAME_MAX}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="neko_love"
+              hint={name !== "" && (name === currentName || name === free) ? nameOk : nameHint}
+              otherHints={[nameOk, nameHint]}
+            />
+          )}
+        </form.AppField>
+        <View className="overflow-hidden rounded-2xl bg-surface">
+          <form.AppField name="category">
+            {(field) => (
+              <field.Select
+                testID="emoji-category"
+                label={t("fields.category")}
+                options={[
+                  { value: NO_CATEGORY, label: t("form.noCategory") },
+                  ...[...categories].map((entry) => ({ value: entry, label: entry })),
+                ]}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="sensitive">
+            {(field) => (
+              <field.Control>
+                {(sensitive: boolean, change) => (
+                  <SwitchRow
+                    testID="emoji-sensitive"
+                    label={t("fields.sensitive")}
+                    hint={t("form.sensitiveHint")}
+                    value={sensitive}
+                    onChange={change}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+          <form.AppField name="adultsOnly">
+            {(field) => (
+              <field.Control>
+                {(adultsOnly: boolean, change) => (
+                  <AdultsOnlySwitch value={adultsOnly} onChange={change} />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+        </View>
+        <form.AppField name="aliases">
+          {(field) => (
+            <field.Control>
+              {(aliases: string[], change) => (
+                <ChipsField
+                  testID="emoji-aliases"
+                  chipTestID="emoji-alias"
+                  label={t("fields.aliases")}
+                  hint={t("form.aliasHint", { count: aliases.length, max: maxAliases })}
+                  placeholder={t("form.aliasPlaceholder")}
+                  items={aliases}
+                  max={maxAliases}
+                  removeLabel={(alias) => t("form.removeAlias", { alias })}
+                  add={(typed) => change(addAliases(aliases, typed, maxAliases))}
+                  onRemove={(alias) => change(aliases.filter((item) => item !== alias))}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <form.AppField name="license" validators={{ onChange: emojiLicenseRule }}>
+          {(field) => (
+            <field.TextField
+              namespace={NS}
+              testID="emoji-license"
+              label={t("fields.license")}
+              maxLength={EMOJI_LICENSE_MAX}
+              multiline
+              placeholder={t("form.licensePlaceholder")}
+              hint={t("form.licenseHint")}
+            />
+          )}
+        </form.AppField>
+      </View>
+    );
+  },
+});
 
+/** The picture, sent as soon as it is chosen; what is wrong with a chosen one stands under it. */
 function PictureField({
-  draft,
-  onChange,
   maxBytes,
+  uploading,
+  onUploading,
 }: {
-  draft: EmojiDraft;
-  onChange(patch: Partial<EmojiDraft>): void;
   maxBytes: number;
+  uploading: boolean;
+  onUploading(uploading: boolean): void;
 }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const upload = useUploadState();
-  const [error, setError] = useState<string>();
+  const field = useFieldContext<EmojiPicture>();
+  const value = useStore(field.store, (state) => state.value);
+  /** The file on the phone, while it goes up. */
+  const [sending, setSending] = useState<string>();
+  const [refused, setRefused] = useState<string>();
+  const missing = useFieldError({ namespace: NS });
+  const error = refused ?? missing;
+  const { frame } = useFieldPlace(error);
+  const picture = sending ?? value.url;
   const size = Math.round(maxBytes / 1024);
 
   const choose = async (picked: LocalMedia, account: Account) => {
-    const before = { pictureUrl: draft.pictureUrl, assetId: draft.assetId };
-    setError(undefined);
+    setRefused(undefined);
     const report = upload.begin();
-    onChange({ pictureUrl: picked.uri, assetId: undefined, uploading: true });
+    setSending(picked.uri);
+    onUploading(true);
     try {
       const file = await emojiPicture(picked, maxBytes);
       if (!file) {
-        setError(t("form.pictureTooLarge", { size }));
-        onChange({ ...before, uploading: false });
+        setRefused(t("form.pictureTooLarge", { size }));
         return;
       }
       const asset = await uploadAndProcess(file, {
@@ -208,10 +262,12 @@ function PictureField({
         ...report,
         api: account.api,
       });
-      onChange({ pictureUrl: file.uri, assetId: asset.id, uploading: false });
+      field.handleChange({ url: file.uri, assetId: asset.id });
     } catch (failure) {
-      onChange({ ...before, uploading: false });
-      if (isActive(account)) setError(errorMessage(failure, { namespace: NS }));
+      if (isActive(account)) setRefused(errorMessage(failure, { namespace: NS }));
+    } finally {
+      setSending(undefined);
+      onUploading(false);
     }
   };
   const adder = useAddMedia({
@@ -220,38 +276,38 @@ function PictureField({
   });
 
   return (
-    <Field label={t("fields.picture")} error={error}>
+    <Field label={t("fields.picture")} error={error} frame={frame}>
       <View className="flex-row items-center gap-3">
         <Pressable
           testID="emoji-picture"
           accessibilityRole="button"
-          accessibilityLabel={t(draft.pictureUrl ? "form.changePicture" : "form.choosePicture")}
-          disabled={draft.uploading}
+          accessibilityLabel={t(picture ? "form.changePicture" : "form.choosePicture")}
+          disabled={uploading}
           onPress={adder.open}
           className={`size-28 items-center justify-center overflow-hidden rounded-card border-2 ${
-            draft.pictureUrl
+            picture
               ? "border-solid border-ink bg-surface"
               : "border-dashed border-ink-faint bg-surface-2"
           }`}
         >
-          {draft.pictureUrl ? (
+          {picture ? (
             <Image
               testID="emoji-picture-preview"
-              source={draft.pictureUrl}
+              source={picture}
               contentFit="contain"
               style={{ width: 80, height: 80 }}
             />
           ) : (
             <ImagePlus size={28} color={colors["ink-soft"]} />
           )}
-          {draft.uploading && <UploadVeil {...upload.state} />}
+          {uploading && <UploadVeil {...upload.state} />}
         </Pressable>
         <View className="min-w-0 flex-1 gap-1">
           <Text className="text-sm text-ink-soft">{t("form.pictureHint", { size })}</Text>
         </View>
       </View>
       {adder.node}
-      {draft.pictureUrl && <ThemePreview uri={draft.pictureUrl} />}
+      {picture && <ThemePreview uri={picture} />}
     </Field>
   );
 }

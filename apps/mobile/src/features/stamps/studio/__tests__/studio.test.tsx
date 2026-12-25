@@ -142,6 +142,23 @@ describe("the studio's front page", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/stamps/studio/neko"));
   });
 
+  it("lets a free pack go whose price was out of range before", async () => {
+    const createPack = jest.fn(async () => ({ pack: pack() }));
+    serve({ createPack });
+    await show(<StampStudioScreen />);
+    await fireEvent.press(await screen.findByTestId("studio-new-pack"));
+    await fireEvent.changeText(screen.getByTestId("pack-name"), "ねこ");
+    await fireEvent(screen.getByTestId("pack-paid"), "valueChange", true);
+    await fireEvent.changeText(screen.getByTestId("pack-price"), "5");
+    await fireEvent.press(screen.getByTestId("pack-save"));
+    await waitFor(() => expect(screen.getByTestId("pack-save")).toBeDisabled());
+    await fireEvent(screen.getByTestId("pack-paid"), "valueChange", false);
+    await fireEvent.press(screen.getByTestId("pack-save"));
+    await waitFor(() =>
+      expect(createPack).toHaveBeenCalledWith(expect.objectContaining({ price: 0 })),
+    );
+  });
+
   it("keeps a refusal of the server under its field", async () => {
     serve({
       createPack: async () => {
@@ -309,7 +326,9 @@ describe("a pack in the studio", () => {
     await show(<StudioPackScreen packId="neko" />);
     await fireEvent.press(await screen.findByTestId("studio-stamp-s2"));
     await fireEvent.changeText(await screen.findByTestId("stamp-emoji"), "ab");
-    expect(screen.getByTestId("stamp-save")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("stamp-save"));
+    expect(await screen.findByText("絵文字は1つだけ入れてね")).toBeTruthy();
+    expect(updateStamp).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByTestId("stamp-emoji"), "😆");
     await fireEvent.changeText(screen.getByTestId("stamp-keywords"), "うれしい、笑顔");
     await fireEvent.press(screen.getByTestId("stamp-save"));

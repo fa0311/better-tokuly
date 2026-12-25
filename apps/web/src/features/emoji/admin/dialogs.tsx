@@ -1,13 +1,13 @@
 import type { common, emoji as emojiApi } from "@tokuly/api";
 import { shortcode } from "@tokuly/core/emoji";
-import { EMOJI_REASON_MAX, emojiReasonRule } from "@tokuly/core/emoji/rules";
+import { EMOJI_FIELD_OF_REASON, EMOJI_REASON_MAX, emojiReasonRule } from "@tokuly/core/emoji/rules";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { useTranslation } from "#/lib/use-translation";
-import { draftOf, EMOJI_FIELDS, EMPTY_DRAFT, EmojiFields } from "../emoji-form";
+import { draftOf, EMPTY_DRAFT, EmojiFields } from "../emoji-form";
 import { emojiAdminClient, UserLine, UserSearch, useAdminRefresh } from "./shared";
 
 /** Asks for the reason of a rejection or of taking an emoji out of the catalogue; the author reads it. */
@@ -110,7 +110,7 @@ export function EmojiEditDialog({
             });
         saved = response.emoji;
       } catch (error) {
-        return showRefusal(formApi, error, EMOJI_FIELDS, "emoji");
+        return showRefusal(formApi, error, EMOJI_FIELD_OF_REASON, "emoji");
       }
       toast.success(
         t(current ? "admin.saved" : "admin.added", {

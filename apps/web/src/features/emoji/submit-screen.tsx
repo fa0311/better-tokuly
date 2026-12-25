@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { emoji as emojiApi } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode } from "@tokuly/core/emoji";
+import { EMOJI_FIELD_OF_REASON } from "@tokuly/core/emoji/rules";
 import { BadgeCheck, Send } from "lucide-react";
 import { toast } from "sonner";
 import { useLeaveGuard } from "#/components/leave-guard";
@@ -12,7 +13,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient, useEmojiDetail } from "./api";
 import { syncCatalog } from "./catalog";
-import { draftOf, EMOJI_FIELDS, EMPTY_DRAFT, EmojiFields } from "./emoji-form";
+import { draftOf, EMPTY_DRAFT, EmojiFields } from "./emoji-form";
 
 /** The caller as a submitter: whether their emoji skip review, how many wait, and the limits. */
 export function useSubmitterProfile() {
@@ -47,7 +48,7 @@ export function SubmitScreen() {
         });
         sent = response.emoji;
       } catch (error) {
-        return showRefusal(formApi, error, EMOJI_FIELDS, "emoji");
+        return showRefusal(formApi, error, EMOJI_FIELD_OF_REASON, "emoji");
       }
       await queryClient.invalidateQueries({ queryKey: emojiKeys.submissions });
       await queryClient.invalidateQueries({ queryKey: emojiKeys.submitter });
@@ -164,7 +165,7 @@ function EditForm({ detail }: { detail: emojiApi.EmojiDetail }) {
           adultsOnly: value.adultsOnly,
         });
       } catch (error) {
-        return showRefusal(formApi, error, EMOJI_FIELDS, "emoji");
+        return showRefusal(formApi, error, EMOJI_FIELD_OF_REASON, "emoji");
       }
       toast.success(t(rejected ? "submissions.resubmitted" : "submissions.saved"));
       await queryClient.invalidateQueries({ queryKey: emojiKeys.all });

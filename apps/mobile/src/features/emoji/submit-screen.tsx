@@ -1,29 +1,31 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { emoji } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode } from "@tokuly/core/emoji";
+import { EMOJI_FIELD_OF_REASON } from "@tokuly/core/emoji/rules";
 import { type Href, router } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { mediaUrl } from "#/lib/config";
-import { errorMessage, notThere } from "#/lib/errors";
+import { notThere } from "#/lib/errors";
 import { syncCatalog } from "./catalog";
 import { NS, useEmojiDetail, useSubmitterProfile } from "./data";
-import { draftReady, EMPTY_DRAFT, type EmojiDraft, EmojiForm } from "./emoji-form";
+import { EMPTY_DRAFT, type EmojiDraft, EmojiFields } from "./emoji-form";
 
-/** The form's draft; leaving with something in it asks first, and `leave` goes on once it was sent. */
-function useDraft(initial: EmojiDraft) {
+/** Leaving with something in the form asks first; `leave` goes on once it was sent. */
+function useLeaving(unsaved: boolean) {
   const { t } = useTranslation(NS);
-  const [draft, setDraft] = useState(initial);
   const [next, setNext] = useState<Href>();
   useLeaveGuard(
-    draft !== initial && !next,
+    unsaved && !next,
     (leave) =>
       void confirm({
         title: t("common:unsaved.title"),
@@ -37,11 +39,7 @@ function useDraft(initial: EmojiDraft) {
   useEffect(() => {
     if (next) router.dismissTo(next);
   }, [next]);
-  return {
-    draft,
-    change: (patch: Partial<EmojiDraft>) => setDraft((current) => ({ ...current, ...patch })),
-    leave: setNext,
-  };
+  return { leave: setNext, left: next !== undefined };
 }
 
 /** `/emoji/new-emoji`: a picture, its name and words, sent to the moderators. */
@@ -50,43 +48,46 @@ export function SubmitScreen() {
   const queryClient = useQueryClient();
   const profile = useSubmitterProfile();
   const limits = profile.data;
-  const { draft, change, leave } = useDraft(EMPTY_DRAFT);
-
-  const submit = useMutation({
-    mutationFn: () =>
-      asAccount((account) =>
-        account.api.service(emoji.EmojiSubmissionService).submitEmoji({
-          name: draft.name,
-          assetId: draft.assetId ?? "",
-          category: draft.category,
-          aliases: draft.aliases,
-          license: draft.license.trim(),
-          sensitive: draft.sensitive,
-          adultsOnly: draft.adultsOnly,
-        }),
-      ),
-    onSuccess: (answer) => {
-      if (!answer) return;
-      void queryClient.invalidateQueries({ queryKey: emojiKeys.submissions });
-      void queryClient.invalidateQueries({ queryKey: emojiKeys.submitter });
-      const sent = answer.emoji;
-      if (sent?.state === emoji.EmojiState.APPROVED && sent.emoji) {
-        // A trusted submitter's emoji is in the catalogue already: bring this phone's copy along.
-        void syncCatalog();
-        toast.success(t("submit.added", { code: shortcode(sent.emoji.name) }));
-        leave({
-          pathname: "/emoji/[name]",
-          params: { name: emojiPageParam(sent.emoji.name) },
-        });
-      } else {
-        toast.success(t("submit.sent"));
-        leave("/emoji/submissions");
+  const [uploading, setUploading] = useState(false);
+  const form = useAppForm({
+    defaultValues: EMPTY_DRAFT,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const answer = await asAccount((account) =>
+          account.api.service(emoji.EmojiSubmissionService).submitEmoji({
+            name: value.name,
+            assetId: value.picture.assetId ?? "",
+            category: value.category,
+            aliases: value.aliases,
+            license: value.license.trim(),
+            sensitive: value.sensitive,
+            adultsOnly: value.adultsOnly,
+          }),
+        );
+        if (answer) sent(answer.emoji);
+      } catch (error) {
+        showRefusal(formApi, error, EMOJI_FIELD_OF_REASON, NS);
       }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
+  const { submitting } = useSubmitting(form);
+  const changed = useStore(form.store, (state) => state.isDirty);
+  const { leave, left } = useLeaving(changed || uploading);
+  const sent = (made: emoji.EmojiDetail | undefined) => {
+    void queryClient.invalidateQueries({ queryKey: emojiKeys.submissions });
+    void queryClient.invalidateQueries({ queryKey: emojiKeys.submitter });
+    if (made?.state === emoji.EmojiState.APPROVED && made.emoji) {
+      // A trusted submitter's emoji is in the catalogue already: bring this phone's copy along.
+      void syncCatalog();
+      toast.success(t("submit.added", { code: shortcode(made.emoji.name) }));
+      leave({ pathname: "/emoji/[name]", params: { name: emojiPageParam(made.emoji.name) } });
+    } else {
+      toast.success(t("submit.sent"));
+      leave("/emoji/submissions");
+    }
+  };
 
-  if (limits && !limits.trusted && limits.pendingCount >= limits.maxPending && !submit.isSuccess)
+  if (limits && !limits.trusted && limits.pendingCount >= limits.maxPending && !left)
     return (
       <Page testID="emoji-queue-full">
         <EmptyState
@@ -114,21 +115,20 @@ export function SubmitScreen() {
             ` ${t("submit.pending", { count: limits.pendingCount, max: limits.maxPending })}`}
         </Text>
       )}
-      <EmojiForm
-        draft={draft}
-        onChange={change}
-        maxImageBytes={limits ? Number(limits.maxImageBytes) : undefined}
-        maxAliases={limits?.maxAliases || undefined}
-      />
-      <Button
-        testID="emoji-send"
-        block
-        loading={submit.isPending}
-        disabled={!draftReady(draft) || !draft.assetId}
-        onPress={() => submit.mutate()}
-      >
-        {t(limits?.trusted ? "submit.sendTrusted" : "submit.send")}
-      </Button>
+      <SentFields sending={submitting}>
+        <EmojiFields
+          form={form}
+          uploading={uploading}
+          onUploading={setUploading}
+          maxImageBytes={limits ? Number(limits.maxImageBytes) : undefined}
+          maxAliases={limits?.maxAliases || undefined}
+        />
+      </SentFields>
+      <form.AppForm>
+        <form.SubmitButton testID="emoji-send" block disabled={uploading}>
+          {t(limits?.trusted ? "submit.sendTrusted" : "submit.send")}
+        </form.SubmitButton>
+      </form.AppForm>
       <Text className="text-center text-xs text-ink-soft">{t("submit.rules")}</Text>
     </Page>
   );
@@ -161,37 +161,42 @@ function EditForm({ detail, current }: { detail: emoji.EmojiDetail; current: emo
   const rejected = detail.state === emoji.EmojiState.REJECTED;
   const [initial] = useState<EmojiDraft>(() => ({
     name: current.name,
-    pictureUrl: mediaUrl(current.image?.url),
+    picture: { url: mediaUrl(current.image?.url) },
     category: current.category,
     aliases: [...current.aliases],
     license: detail.license,
     sensitive: current.sensitive,
     adultsOnly: current.adultsOnly,
   }));
-  const { draft, change, leave } = useDraft(initial);
-
-  const save = useMutation({
-    mutationFn: () =>
-      asAccount((account) =>
-        account.api.service(emoji.EmojiSubmissionService).updateSubmission({
-          emojiId: current.id,
-          name: draft.name,
-          assetId: draft.assetId,
-          category: draft.category,
-          aliases: { aliases: draft.aliases },
-          license: draft.license.trim(),
-          sensitive: draft.sensitive,
-          adultsOnly: draft.adultsOnly,
-        }),
-      ),
-    onSuccess: (answer) => {
-      if (!answer) return;
-      toast.success(t(rejected ? "submissions.resubmitted" : "submissions.saved"));
-      void queryClient.invalidateQueries({ queryKey: emojiKeys.all });
-      leave("/emoji/submissions");
+  const [uploading, setUploading] = useState(false);
+  const form = useAppForm({
+    defaultValues: initial,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const answer = await asAccount((account) =>
+          account.api.service(emoji.EmojiSubmissionService).updateSubmission({
+            emojiId: current.id,
+            name: value.name,
+            assetId: value.picture.assetId,
+            category: value.category,
+            aliases: { aliases: value.aliases },
+            license: value.license.trim(),
+            sensitive: value.sensitive,
+            adultsOnly: value.adultsOnly,
+          }),
+        );
+        if (!answer) return;
+        toast.success(t(rejected ? "submissions.resubmitted" : "submissions.saved"));
+        void queryClient.invalidateQueries({ queryKey: emojiKeys.all });
+        leave("/emoji/submissions");
+      } catch (error) {
+        showRefusal(formApi, error, EMOJI_FIELD_OF_REASON, NS);
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
+  const { submitting } = useSubmitting(form);
+  const changed = useStore(form.store, (state) => state.isDirty);
+  const { leave } = useLeaving(changed || uploading);
 
   return (
     <Page testID="emoji-edit">
@@ -202,23 +207,22 @@ function EditForm({ detail, current }: { detail: emoji.EmojiDetail; current: emo
           <Text className="text-sm text-ink-soft">{t("submissions.rejectedBody")}</Text>
         </View>
       )}
-      <EmojiForm
-        draft={draft}
-        onChange={change}
-        // A declined emoji no longer holds its name: it is checked like a new one.
-        currentName={rejected ? undefined : current.name}
-        maxImageBytes={limits ? Number(limits.maxImageBytes) : undefined}
-        maxAliases={limits?.maxAliases || undefined}
-      />
-      <Button
-        testID="emoji-save"
-        block
-        loading={save.isPending}
-        disabled={!draftReady(draft)}
-        onPress={() => save.mutate()}
-      >
-        {t(rejected ? "submissions.resubmit" : "submissions.save")}
-      </Button>
+      <SentFields sending={submitting}>
+        <EmojiFields
+          form={form}
+          // A declined emoji no longer holds its name: it is checked like a new one.
+          currentName={rejected ? undefined : current.name}
+          uploading={uploading}
+          onUploading={setUploading}
+          maxImageBytes={limits ? Number(limits.maxImageBytes) : undefined}
+          maxAliases={limits?.maxAliases || undefined}
+        />
+      </SentFields>
+      <form.AppForm>
+        <form.SubmitButton testID="emoji-save" block disabled={uploading}>
+          {t(rejected ? "submissions.resubmit" : "submissions.save")}
+        </form.SubmitButton>
+      </form.AppForm>
     </Page>
   );
 }
