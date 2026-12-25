@@ -12,7 +12,7 @@ use tokuly_core::{
 use tokuly_media::{
     assets::{self, Audience, Shown},
     events::{ASSET_HOLD_CHANGED, ASSET_PUT_AWAY},
-    testing::{Narrowed, keep_taken_down, process_step, put_back, ready_asset, ready_image, ready_video},
+    testing::{Narrowed, keep_taken_down, move_objects, process_step, put_back, ready_asset, ready_image, ready_video},
 };
 use tokuly_proto::media::*;
 use tokuly_testkit::TestUser;
@@ -63,6 +63,101 @@ impl Shelf {
 
     async fn sql(&self, statement: &'static str, asset_id: Uuid) {
         sqlx::query(statement).bind(asset_id).execute(&self.core().db).await.unwrap();
+    }
+
+    /// The job of every minute has seen to the upload. Each of the tests here runs that job, for all uploads
+    /// there are: one that another run has begun to move is left to that run, which may not be done yet.
+    async fn swept(&self, asset_id: Uuid) {
+        let to_do = "SELECT next_place IS NOT NULL OR (strays_at IS NOT NULL AND strays_at <= now())
+                     FROM media_assets WHERE id = $1";
+        let done = async {
+            loop {
+                self.h.media.sweep_screening().await.unwrap();
+                if !sqlx::query_scalar::<_, bool>(to_do).bind(asset_id).fetch_one(&self.core().db).await.unwrap() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(60), done).await.expect("the upload is moved");
+    }
+
+    /// Nobody else moves the upload until this ends.
+    async fn moving(&self, asset_id: Uuid) -> sqlx::Transaction<'static, sqlx::Postgres> {
+        let mut tx = self.core().db.begin().await.unwrap();
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('media:place:' || $1::text, 0))")
+            .bind(asset_id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx
+    }
+
+    /// Waits until as many as `count` wait, directly or behind one another, for what `tx` holds with a
+    /// statement that contains `what`.
+    async fn held_up(&self, tx: &mut sqlx::Transaction<'static, sqlx::Postgres>, what: &str, count: i64) {
+        let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut **tx).await.unwrap();
+        let waiting = async {
+            loop {
+                let found: i64 = sqlx::query_scalar(
+                    "WITH RECURSIVE behind(pid) AS (
+                         SELECT $1 UNION SELECT a.pid FROM pg_stat_activity a, behind b
+                         WHERE a.wait_event_type = 'Lock' AND b.pid = ANY(pg_blocking_pids(a.pid)))
+                     SELECT count(*) FROM behind JOIN pg_stat_activity a USING (pid)
+                     WHERE a.pid <> $1 AND position($2 IN a.query) > 0",
+                )
+                .bind(holder)
+                .bind(what)
+                .fetch_one(&self.core().db)
+                .await
+                .unwrap();
+                if found >= count {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(120), waiting)
+            .await
+            .unwrap_or_else(|_| panic!("nobody waits: {what}"));
+    }
+
+    /// A video everyone may see that plays, and whose other renditions are still to be made.
+    async fn playable(&self, holder: &str) -> Uuid {
+        let dir = fixture_dir();
+        let spec = VideoSpec { size: "1280x720", seconds: 4, rate: 30, audio: true };
+        let clip = read(&video(dir.path(), "clip.mp4", spec).await).await;
+        let purpose = AssetPurpose::ASSET_PURPOSE_STORY;
+        let id = asset_id(&self.h.upload(&self.owner, purpose, "clip.mp4", "video/mp4", clip).await);
+        process_step(&self.h.media, id).await.unwrap();
+        self.show(id, holder, OPEN).await;
+        assert_eq!(self.owns(id).await.status, AssetStatus::ASSET_STATUS_PLAYABLE);
+        id
+    }
+
+    /// Does the next step of a video, as a job beside the test.
+    fn step(&self, asset_id: Uuid) -> tokio::task::JoinHandle<AppResult<()>> {
+        let media = self.h.media.clone();
+        tokio::spawn(async move { process_step(&media, asset_id).await })
+    }
+
+    /// Every address the video names answers, and nothing of it is anywhere but at one new place.
+    async fn is_whole_at_its_new_place(&self, asset: &Asset) {
+        let video = asset.video.as_option().unwrap();
+        for url in [&video.hls_url, &video.mp4_url, &video.preview_url, &video.poster.url]
+            .into_iter()
+            .chain(video.renditions.iter().map(|rendition| &rendition.url))
+        {
+            // Before the second step some of it is not made yet.
+            if url.is_empty() && asset.status == AssetStatus::ASSET_STATUS_PLAYABLE {
+                continue;
+            }
+            assert!(self.h.media_object(url).await.is_some(), "{url}");
+        }
+        let place = self.h.media_key(&video.hls_url).split('/').nth(2).unwrap().to_owned();
+        assert!(place.starts_with("p-"));
+        let stored = self.stored(asset.id.parse().unwrap()).await;
+        assert!(stored.iter().all(|key| key.split('/').nth(2) == Some(place.as_str())), "{place}: {stored:?}");
     }
 
     async fn stored(&self, asset_id: Uuid) -> Vec<String> {
@@ -186,7 +281,7 @@ async fn an_interrupted_move_is_finished_and_the_files_are_somewhere_all_the_tim
     s.set(&holder, Shown::CHOSEN).await;
     let copied = copy_begins().await;
     s.set(&holder, OPEN).await;
-    s.h.media.sweep_screening().await.unwrap();
+    s.swept(id).await;
     assert!(!s.stored(id).await.contains(&copied) && public.is_public().await);
 
     // While it was being copied.
@@ -364,8 +459,9 @@ async fn an_upload_with_an_end_leaves_its_addresses_too() {
     let s = Shelf::new().await;
     let (holder, photo) = (note(), s.photo().await);
     let end = Some(tokuly_core::time::now() + chrono::Duration::hours(1));
-    assets::attach_until(&s.core().db, photo, &holder, OPEN, end).await.unwrap();
+    // Before it has an end: from then on any run of the job of every minute puts its files away.
     let public = Narrowed::new(s.core(), &[photo]).await;
+    assets::attach_until(&s.core().db, photo, &holder, OPEN, end).await.unwrap();
     public.work().await;
     let old = s.stored(photo).await;
     s.set(&holder, Shown::CHOSEN).await;
@@ -382,30 +478,20 @@ async fn an_upload_with_an_end_leaves_its_addresses_too() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn renditions_being_made_follow() {
     let s = Shelf::new().await;
-    let dir = fixture_dir();
-    let spec = VideoSpec { size: "1280x720", seconds: 4, rate: 30, audio: true };
-    let clip = read(&video(dir.path(), "clip.mp4", spec).await).await;
     let holder = note();
-    let purpose = AssetPurpose::ASSET_PURPOSE_STORY;
-    let id = asset_id(&s.h.upload(&s.owner, purpose, "clip.mp4", "video/mp4", clip).await);
-    process_step(&s.h.media, id).await.unwrap();
-    s.show(id, &holder, OPEN).await;
+    let id = s.playable(&holder).await;
     let first = s.owns(id).await;
-    assert_eq!(first.status, AssetStatus::ASSET_STATUS_PLAYABLE);
 
     let narrow_while = async |old: &Asset, ready: AssetStatus| {
-        let step = {
-            let media = s.h.media.clone();
-            tokio::spawn(async move { process_step(&media, id).await })
-        };
+        let step = s.step(id);
         // It has claimed the video and is encoding.
         let working = "SELECT heartbeat_at IS NOT NULL FROM media_assets WHERE id = $1";
         while !sqlx::query_scalar::<_, bool>(working).bind(id).fetch_one(&s.core().db).await.unwrap() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         s.set(&holder, Shown::CHOSEN).await;
-        s.h.media.sweep_screening().await.unwrap();
-        assert!(s.h.media_object(&old.video.hls_url).await.is_none(), "it does not wait for the job");
+        s.swept(id).await;
+        assert!(s.h.media_object(&old.video.hls_url).await.is_none(), "nothing is left where everyone could look");
         let playing = s.owns(id).await;
         assert!(s.h.media_object(&playing.video.hls_url).await.is_some(), "and plays on at the new one");
         step.await.unwrap().unwrap();
@@ -413,17 +499,7 @@ async fn renditions_being_made_follow() {
         let done = s.owns(id).await;
         assert_eq!(done.status, ready);
         assert_eq!(done.video.hls_url, playing.video.hls_url);
-        let video = done.video.as_option().unwrap();
-        for url in [&video.hls_url, &video.mp4_url, &video.preview_url, &video.poster.url]
-            .into_iter()
-            .chain(video.renditions.iter().map(|rendition| &rendition.url))
-        {
-            assert!(s.h.media_object(url).await.is_some(), "{url}");
-        }
-        let place = s.h.media_key(&video.hls_url).split('/').nth(2).unwrap().to_owned();
-        assert!(place.starts_with("p-"));
-        let stored = s.stored(id).await;
-        assert!(stored.iter().all(|key| key.split('/').nth(2) == Some(place.as_str())), "{place}: {stored:?}");
+        s.is_whole_at_its_new_place(&done).await;
         done
     };
     let ready = narrow_while(&first, AssetStatus::ASSET_STATUS_READY).await;
@@ -435,4 +511,90 @@ async fn renditions_being_made_follow() {
     let remade = narrow_while(&ready, AssetStatus::ASSET_STATUS_READY).await;
     let urls = |asset: &Asset| asset.video.renditions.iter().map(|r| r.url.clone()).collect::<Vec<_>>();
     assert!(urls(&remade).iter().all(|url| !urls(&ready).contains(url)), "made again, at the new place");
+}
+
+/// A job that makes the renditions again writes one more file after the move has copied what there was, and
+/// names it before the move says that everything is at the new place.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rendition_finished_while_the_files_are_copied_is_moved_with_them() {
+    let s = Shelf::new().await;
+    let holder = note();
+    let id = ready_video(s.core(), s.owner.id, AssetPurpose::ASSET_PURPOSE_NOTE_VIDEO).await.unwrap().id;
+    s.show(id, &holder, OPEN).await;
+    let public = Narrowed::new(s.core(), &[id]).await;
+    let old = s.h.media_key(&s.owns(id).await.video.mp4_url);
+    let (dir, name) = old.rsplit_once('/').unwrap();
+    s.set(&holder, Shown::CHOSEN).await;
+
+    let mut job = s.core().db.begin().await.unwrap();
+    sqlx::query("SELECT id FROM media_assets WHERE id = $1 FOR UPDATE").bind(id).execute(&mut *job).await.unwrap();
+    let moved = {
+        let core = s.core().clone();
+        tokio::spawn(async move { move_objects(&core, id).await })
+    };
+    // It has copied everything, and waits to say so.
+    s.held_up(&mut job, "next_place = NULL", 1).await;
+    let late = format!("{dir}/late.mp4");
+    s.core().storage.put(Bucket::Media, &late, "made late", "video/mp4").await.unwrap();
+    let named = "UPDATE media_assets SET video = replace(video::text, $2, '/late.mp4')::jsonb WHERE id = $1";
+    sqlx::query(named).bind(id).bind(format!("/{name}")).execute(&mut *job).await.unwrap();
+    job.commit().await.unwrap();
+    moved.await.unwrap().unwrap();
+
+    public.moved().await;
+    let shown = s.owns(id).await;
+    assert!(shown.video.mp4_url.ends_with("/late.mp4"), "{}", shown.video.mp4_url);
+    public.is_seen_anew_in(&shown).await;
+    assert!(!s.stored(id).await.contains(&late));
+}
+
+/// The job has written its last file at the old place, and the move is there before it says so. The move does
+/// not wait for the job, which is at work all the time.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn renditions_finished_after_the_move_are_made_again_at_the_new_place() {
+    let s = Shelf::new().await;
+    let holder = note();
+    let id = s.playable(&holder).await;
+    let first = s.owns(id).await;
+
+    let mut nobody_moves = s.moving(id).await;
+    s.set(&holder, Shown::CHOSEN).await;
+    let moved = {
+        let core = s.core().clone();
+        tokio::spawn(async move { move_objects(&core, id).await })
+    };
+    s.held_up(&mut nobody_moves, "pg_advisory_xact_lock", 1).await;
+    // The job writes everything and is next in the queue, behind the move.
+    let step = s.step(id);
+    s.held_up(&mut nobody_moves, "pg_advisory_xact_lock", 2).await;
+    nobody_moves.commit().await.unwrap();
+    moved.await.unwrap().unwrap();
+    step.await.unwrap().unwrap();
+
+    let playing = s.owns(id).await;
+    assert_eq!(playing.status, AssetStatus::ASSET_STATUS_PLAYABLE, "what the job made was not taken for done");
+    assert!(s.h.media_object(&first.video.hls_url).await.is_none());
+    s.is_whole_at_its_new_place(&playing).await;
+    process_step(&s.h.media, id).await.unwrap();
+    let done = s.owns(id).await;
+    assert_eq!(done.status, AssetStatus::ASSET_STATUS_READY);
+    assert!(done.video.renditions.len() > first.video.renditions.len());
+    s.is_whole_at_its_new_place(&done).await;
+}
+
+/// Why a test that has run the job of every minute may still find an upload where it was.
+#[tokio::test]
+async fn the_job_of_every_minute_leaves_a_move_to_whoever_has_begun_it() {
+    let s = Shelf::new().await;
+    let (holder, photo) = (note(), s.photo().await);
+    s.show(photo, &holder, OPEN).await;
+    let public = Narrowed::new(s.core(), &[photo]).await;
+    s.set(&holder, Shown::CHOSEN).await;
+    let somebody_moves = s.moving(photo).await;
+    s.h.media.sweep_screening().await.unwrap();
+    assert!(public.is_public().await, "it is where the row says until it is moved");
+    // Whoever had begun it ends without having done it.
+    drop(somebody_moves);
+    s.swept(photo).await;
+    assert!(!public.is_public().await);
 }

@@ -168,6 +168,11 @@ pub async fn process_step(media: &Media, asset_id: Uuid) -> AppResult<()> {
     media.process_unclaimed(asset_id).await.map(drop)
 }
 
+/// Moves the objects of an upload to where they belong, after whoever else is at it.
+pub async fn move_objects(core: &Core, asset_id: Uuid) -> AppResult<()> {
+    placement::place_now(core, asset_id).await
+}
+
 /// Does a `media.remote_picture` or `media.remote_video` job, which may put the file off.
 pub async fn remote_job(media: &Media, asset_id: Uuid) -> AppResult<()> {
     media.run_remote_job(lifecycle::ProcessJob::of(asset_id)).await
@@ -248,7 +253,7 @@ impl<'a> Reported<'a> {
     pub async fn is_public(&self) -> bool {
         for asset_id in &self.uploads {
             if !lifecycle::delete_if_over(self.core, *asset_id).await.unwrap() {
-                placement::place_now(self.core, *asset_id).await.unwrap();
+                move_objects(self.core, *asset_id).await.unwrap();
             }
         }
         for address in &self.addresses {
@@ -367,7 +372,7 @@ impl<'a> Narrowed<'a> {
     /// Does what the workers do once the content was narrowed.
     pub async fn work(&self) {
         for asset_id in &self.uploads {
-            placement::place_now(self.core, *asset_id).await.unwrap();
+            move_objects(self.core, *asset_id).await.unwrap();
         }
     }
 
