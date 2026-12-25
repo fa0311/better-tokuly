@@ -8,9 +8,10 @@
 //! boosted a note, or voted in a poll). A row goes when that server took the account's farewell ([`gone_from`]), and with
 //! the account's federation ([`forget`]).
 //!
-//! Where such a server is told is chosen when it is told ([`inboxes`]): whoever something went to first may be
-//! gone, and an inbox that answers 404 or 410 ends a delivery for good. The row keeps where the server was last
-//! reached, for the day no account of it is stored here any more.
+//! A server is known by the inboxes it was reached at or heard from, one row each: where its accounts share an
+//! inbox that is one row, and where each account has its own, a server may take at one what it refuses at
+//! another (the inbox of somebody who blocked the account), so none stands for the others. Where a server is
+//! told is chosen when it is told ([`inboxes`]): the inbox its accounts share now, or every inbox it is known by.
 //!
 //! Not known: a server that only looked the account up and was sent nothing. What reads the actor without a
 //! signature leaves no name, and one with a signature that nothing else follows is no reason to write to it.
@@ -44,29 +45,19 @@ pub(crate) async fn heard_from_uri(tx: &mut PgConnection, user_id: Uuid, actor_u
     }
 }
 
-/// A row keeps where its server was reached last: the shared inbox of its accounts if one stored here has one (a
-/// person's own inbox goes with the person), otherwise the inbox at hand.
-///
-/// A row that says so already is not touched: `ON CONFLICT DO UPDATE` locks a row also when it changes nothing, every
-/// delivery comes here, and whoever turns federation off holds the rows while waiting for the notes a publication
-/// holds. The others are written in the order of their hosts, so that two transactions that meet the same servers
-/// wait for each other in one direction.
+/// A row that is there already is neither written nor locked (`DO NOTHING` takes no lock on the row it meets):
+/// every delivery comes here, and whoever turns federation off holds the rows while waiting for the notes a
+/// publication holds. New ones are written in one order, so that two transactions that meet the same servers for
+/// the first time wait for each other in one direction.
 async fn write(tx: &mut PgConnection, user_id: Uuid, hosts: &[String], inboxes: &[&str]) -> AppResult<()> {
     if hosts.is_empty() {
         return Ok(());
     }
     sqlx::query(
-        "INSERT INTO federation_known_to AS k (user_id, host, inbox)
-         SELECT $1, t.host, t.inbox FROM (
-             SELECT DISTINCT ON (g.host) g.host,
-                    COALESCE((SELECT a.shared_inbox FROM federation_remote_actors a
-                              WHERE a.host = g.host AND a.shared_inbox IS NOT NULL ORDER BY a.fetched_at DESC, a.uri LIMIT 1),
-                             g.inbox) AS inbox
-             FROM unnest($2::text[], $3::text[]) AS g (host, inbox)
-             ORDER BY g.host, g.inbox) t
-         WHERE NOT EXISTS (SELECT 1 FROM federation_known_to o WHERE o.user_id = $1 AND o.host = t.host AND o.inbox = t.inbox)
-         ORDER BY t.host
-         ON CONFLICT (user_id, host) DO UPDATE SET inbox = EXCLUDED.inbox WHERE k.inbox IS DISTINCT FROM EXCLUDED.inbox",
+        "INSERT INTO federation_known_to (user_id, host, inbox)
+         SELECT $1, t.host, t.inbox FROM (SELECT DISTINCT g.host, g.inbox FROM unnest($2::text[], $3::text[]) AS g (host, inbox)) t
+         ORDER BY t.host, t.inbox
+         ON CONFLICT DO NOTHING",
     )
     .bind(user_id)
     .bind(hosts)
@@ -76,7 +67,8 @@ async fn write(tx: &mut PgConnection, user_id: Uuid, hosts: &[String], inboxes: 
     Ok(())
 }
 
-/// The server of `inbox` took the farewell of `user_id`: it has nothing of the account any more. Unless the
+/// The server of `inbox` took the farewell of `user_id`: it has nothing of the account any more, at whichever of
+/// its inboxes it took it. Unless the
 /// account is federated again by now: a farewell that was on its way when it was turned on again cannot be
 /// called back, and what the server did since (a follow) may be older or newer than its taking the farewell.
 /// Then it stays known, which costs one delivery and loses nobody.
@@ -100,16 +92,18 @@ pub(crate) async fn forget(tx: &mut PgConnection, user_ids: &[Uuid]) -> AppResul
     Ok(())
 }
 
-/// Where each server that knows `user_id` is told, by what is known of the server now: the shared inbox of its
-/// accounts as last read; without one the inbox of the account of it read last (an account that was deleted
-/// there is not stored here any more); and with no account of it stored, where it was reached last.
+/// Where each server that knows `user_id` is told. A server whose account read last here names an inbox its
+/// accounts share is told there, once: that is what the server says of itself now. Any other is told at every
+/// inbox it is known by: its accounts have their own (or none of them is stored here any more), one of them may
+/// refuse what another takes, and one that is gone ends only its own delivery.
 pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
     Ok(sqlx::query_scalar(
-        "SELECT DISTINCT COALESCE(
-                    (SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_remote_actors a
-                     WHERE a.host = k.host ORDER BY a.shared_inbox IS NULL, a.fetched_at DESC, a.uri LIMIT 1),
-                    k.inbox)
-         FROM federation_known_to k WHERE k.user_id = $1",
+        "WITH now AS (
+             SELECT h.host, (SELECT a.shared_inbox FROM federation_remote_actors a
+                             WHERE a.host = h.host ORDER BY a.fetched_at DESC, a.uri LIMIT 1) AS shared
+             FROM (SELECT DISTINCT host FROM federation_known_to WHERE user_id = $1) h)
+         SELECT DISTINCT COALESCE(n.shared, k.inbox)
+         FROM federation_known_to k JOIN now n USING (host) WHERE k.user_id = $1",
     )
     .bind(user_id)
     .fetch_all(&mut *tx)

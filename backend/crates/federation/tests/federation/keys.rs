@@ -695,7 +695,7 @@ async fn known_to(ctx: &Ctx, user: &TestUser) -> Vec<String> {
 }
 
 async fn known_in(conn: &mut sqlx::PgConnection, user: &TestUser) -> Vec<String> {
-    let mut hosts: Vec<String> = sqlx::query_scalar("SELECT host FROM federation_known_to WHERE user_id = $1")
+    let mut hosts: Vec<String> = sqlx::query_scalar("SELECT DISTINCT host FROM federation_known_to WHERE user_id = $1")
         .bind(user.id)
         .fetch_all(conn)
         .await
@@ -922,69 +922,103 @@ async fn last_note(ctx: &Ctx, user: &TestUser) -> Uuid {
         .unwrap()
 }
 
-/// Where a known server is told is chosen when it is told. Each of these was first reached at the inbox of alice,
-/// who is gone from it since: a server with a shared inbox is told there, one without at the inbox of an account
-/// it still has, and one of which no account is stored where it was reached last.
+/// The inboxes of the `update_actor` that waits for `user`, in order.
+async fn told_of_the_key(ctx: &Ctx, user: &TestUser) -> Vec<String> {
+    let pending = ctx.pending(user).await.into_iter();
+    let mut told: Vec<String> =
+        pending.filter(|(_, kind, _)| kind == "update_actor").map(|(.., inbox)| inbox).collect();
+    told.sort();
+    told
+}
+
+/// Stores `name` of `host` as read `days` ago, with an inbox of its own and, if `shared`, the server's.
+async fn stored(ctx: &Ctx, host: &str, name: &str, shared: bool, days: i32) {
+    sqlx::query(
+        "INSERT INTO federation_remote_actors (uri, host, inbox, shared_inbox, key_id, public_key_pem, fetched_at)
+         VALUES ($1, $2, $3, $4, $1, '', now() - make_interval(days => $5))",
+    )
+    .bind(format!("https://{host}/users/{name}"))
+    .bind(host)
+    .bind(format!("https://{host}/users/{name}/inbox"))
+    .bind(shared.then(|| format!("https://{host}/inbox")))
+    .bind(days)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+}
+
+async fn known_at(ctx: &Ctx, user: &TestUser, host: &str, inboxes: &[&str]) {
+    for inbox in inboxes {
+        sqlx::query("INSERT INTO federation_known_to (user_id, host, inbox) VALUES ($1, $2, $3)")
+            .bind(user.id)
+            .bind(host)
+            .bind(format!("https://{host}{inbox}"))
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+}
+
+/// Where a known server is told is chosen when it is told. A server whose accounts share an inbox now is told
+/// there, once, whichever inboxes it was reached at before. One whose accounts have their own is told at every
+/// inbox it is known by: the one of somebody who blocked the account may refuse what another takes. So is one of
+/// which no account is stored any more.
 #[tokio::test]
 async fn a_known_server_is_told_where_its_accounts_are_now() {
     let ctx = start().await;
     let yui = ctx.federating("yui").await;
-    let db = &ctx.app.core.db;
     let run = Uuid::now_v7().simple();
-    let mut expected = Vec::new();
-    for (name, shared) in [("shared", Some(true)), ("own", Some(false)), ("unstored", None)] {
-        let host = format!("{name}-{run}.example");
-        let of_alice = format!("https://{host}/users/alice/inbox");
-        sqlx::query("INSERT INTO federation_known_to (user_id, host, inbox) VALUES ($1, $2, $3)")
-            .bind(yui.id)
-            .bind(&host)
-            .bind(&of_alice)
-            .execute(db)
-            .await
-            .unwrap();
-        let (of_bob, of_all) = (format!("https://{host}/users/bob/inbox"), format!("https://{host}/inbox"));
-        if let Some(shared) = shared {
-            sqlx::query(
-                "INSERT INTO federation_remote_actors (uri, host, inbox, shared_inbox, key_id, public_key_pem)
-                 VALUES ($1, $2, $3, $4, $1, '')",
-            )
-            .bind(format!("https://{host}/users/bob"))
-            .bind(&host)
-            .bind(&of_bob)
-            .bind(shared.then_some(&of_all))
-            .execute(db)
-            .await
-            .unwrap();
-        }
-        expected.push(match shared {
-            Some(true) => of_all,
-            Some(false) => of_bob,
-            None => of_alice,
-        });
-    }
+    let (shared, own, unstored) =
+        (format!("shared-{run}.example"), format!("own-{run}.example"), format!("unstored-{run}.example"));
+
+    // Reached at alice's and bob's own inboxes before the server had a shared one.
+    known_at(&ctx, &yui, &shared, &["/users/alice/inbox", "/users/bob/inbox"]).await;
+    stored(&ctx, &shared, "bob", true, 0).await;
+    // Alice follows, and bob, who was read later, blocked: both inboxes, as nothing says one stands for the other.
+    known_at(&ctx, &yui, &own, &["/users/alice/inbox", "/users/bob/inbox"]).await;
+    stored(&ctx, &own, "alice", false, 3).await;
+    stored(&ctx, &own, "bob", false, 0).await;
+    known_at(&ctx, &yui, &unstored, &["/users/alice/inbox"]).await;
+
     replace_key(&ctx, &yui).await;
-    let pending = ctx.pending(&yui).await.into_iter();
-    let mut told: Vec<String> =
-        pending.filter(|(_, kind, _)| kind == "update_actor").map(|(.., inbox)| inbox).collect();
-    told.sort();
+    let mut expected = vec![
+        format!("https://{shared}/inbox"),
+        format!("https://{own}/users/alice/inbox"),
+        format!("https://{own}/users/bob/inbox"),
+        format!("https://{unstored}/users/alice/inbox"),
+    ];
     expected.sort();
-    assert_eq!(told, expected);
+    assert_eq!(told_of_the_key(&ctx, &yui).await, expected);
 }
 
-/// The answer to a follow goes to the follower's own inbox, and the follower may leave: what is kept of the
-/// server is the inbox its accounts share.
+/// A shared inbox read long ago does not stand for the server when the account read last has none: the server
+/// is told at every inbox it is known by, the old shared one among them.
 #[tokio::test]
-async fn a_known_server_is_kept_at_its_shared_inbox() {
+async fn an_old_shared_inbox_does_not_stand_for_a_server_that_names_none_now() {
+    let ctx = start().await;
+    let yui = ctx.federating("yui").await;
+    let host = format!("changed-{}.example", Uuid::now_v7().simple());
+    known_at(&ctx, &yui, &host, &["/inbox", "/users/carol/inbox"]).await;
+    stored(&ctx, &host, "alice", true, 300).await;
+    stored(&ctx, &host, "carol", false, 0).await;
+    replace_key(&ctx, &yui).await;
+    assert_eq!(
+        told_of_the_key(&ctx, &yui).await,
+        [format!("https://{host}/inbox"), format!("https://{host}/users/carol/inbox")]
+    );
+}
+
+/// The answer to a follow goes to the follower's own inbox, and the follower may leave: the server is known by
+/// the inbox its accounts share too, and told there once.
+#[tokio::test]
+async fn a_server_that_shares_an_inbox_is_told_once() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let (yui, _) = followed_from(&ctx, &[&remote]).await;
-    let kept: Vec<String> = sqlx::query_scalar("SELECT inbox FROM federation_known_to WHERE user_id = $1")
-        .bind(yui.id)
-        .fetch_all(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(kept.len(), 1);
-    assert!(kept[0].ends_with("/inbox") && !kept[0].contains("/users/"), "{kept:?}");
+    replace_key(&ctx, &yui).await;
+    let told = told_of_the_key(&ctx, &yui).await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].ends_with("/inbox") && !told[0].contains("/users/"), "{told:?}");
 }
 
 /// The next actor of an account whose federation was purged is another one: no server knows it.

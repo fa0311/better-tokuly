@@ -8,8 +8,10 @@ CREATE TABLE federation_known_to (
     -- handover holds. So the rows of an account whose federation is purged are deleted with it by the code.
     user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     host    text NOT NULL,
-    -- Where the server was reached last: the shared inbox of its accounts if one was stored then. Used when no
-    -- account of it is stored any more; otherwise the server is told where its accounts say now.
+    -- An inbox the server was reached at or heard from: the one its accounts share, or an account's own where they
+    -- share none. One row each: a server without a shared inbox may take at one what it refuses at another (the
+    -- inbox of somebody who blocked the account). The server is told at the inbox its accounts share now, or at all
+    -- of these.
     inbox   text NOT NULL,
-    PRIMARY KEY (user_id, host)
+    PRIMARY KEY (user_id, host, inbox)
 );

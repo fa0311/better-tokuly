@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2632_federation_known_to_before.sql`, API `tokuly.federation.v1`
+`2633_federation_actor_read_last_index.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -368,9 +368,10 @@ that `Update`. Everything else is signed with the account's own key.
   what came in, and forgotten when that server took the account's farewell, which goes to the same servers, and
   when the account's federation is purged (its next actor is another one). A farewell taken after the account
   federates again leaves the server known.
-  A server is told at the inbox its accounts share, as last read; without one at the inbox of an account of it
-  that is still stored here (a deleted one is not, and its inbox would answer 404 or 410, which ends a delivery);
-  and with no account of it stored, where it was reached last.
+  A server is known by every inbox it was reached at or heard from, one row each. It is told at the inbox its
+  accounts share, once, when the account of it that was read last names one. Otherwise it is told at every inbox
+  it is known by: where each account has its own inbox, one may refuse what another takes (the inbox of somebody
+  who blocked the account), and one that is gone ends only its own delivery.
   Whatever else the account sends to a server waits until that server answered the `Update`, and ten minutes more:
   Misskey answers first and stores the key afterwards. A server that is down holds up only what goes to itself.
   Not known, and not told: a server that only looked the account up and was sent nothing. A Misskey among them

@@ -39,7 +39,6 @@ WITH places AS (
     SELECT user_id, host, inbox FROM federation_key_handovers
 )
 INSERT INTO federation_known_to (user_id, host, inbox)
-SELECT DISTINCT ON (k.user_id, k.host) k.user_id, k.host, k.inbox
+SELECT DISTINCT k.user_id, k.host, k.inbox
 FROM known k JOIN federation_accounts f USING (user_id)
-ORDER BY k.user_id, k.host, k.inbox
 ON CONFLICT DO NOTHING;
