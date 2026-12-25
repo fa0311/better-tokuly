@@ -208,8 +208,8 @@ impl UserAdminService for Admin {
             let target = self.target(parse_id(request.user_id)?).await?;
             Self::check_may_correct_birthdate(&staff, &target)?;
             let birthdate = tokuly_identity::users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
-            self.core.staff_looks.record(&ctx, Look::at_person(LookKind::User, target.id)).await?;
             let correction = self.identity.preview_correction(target.id, birthdate).await?;
+            self.core.staff_looks.record(&ctx, Look::at_person(LookKind::User, target.id)).await?;
             ok(PreviewUserBirthdateResponse {
                 age: correction.age as i32,
                 nothing_changes: correction.now == correction.then,

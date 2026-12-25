@@ -52,7 +52,7 @@ to bound what minors buy ([CESA](https://cesa.or.jp/uploads/guideline/guideline2
 ### Payouts and age
 
 Everyone earns, at every age. A payout is asked for from `payout_min_age` on (`TOKULY_WALLET_PAYOUT_MIN_AGE`, 18
-unless the operator sets another, never under 13), by the age on that day (`Wallet::old_enough_for_payouts`; no
+unless the operator sets another, never under the minimum age), by the age on that day (`Wallet::old_enough_for_payouts`; no
 birthdate counts as under): before that `RequestPayout` answers `PAYOUT_UNDER_AGE` and moves nothing,
 `GetEarningsSummary` says so (`payout_age_restricted`) with the age (`PayoutTerms.min_age`), which the screens show, and
 the earnings stay until the birthday. The rule is about opening a request: one that is open is reviewed, paid or

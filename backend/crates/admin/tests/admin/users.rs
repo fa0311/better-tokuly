@@ -725,6 +725,23 @@ async fn a_correction_is_previewed_by_the_ages_of_this_server() {
     let path = format!("{USERS}/PreviewUserBirthdate");
     let refused = app.call::<_, PreviewUserBirthdateResponse>(&path, Some(&moderator), &request).await.unwrap_err();
     assert_eq!(refused.reason, "BIRTHDATE_INVALID");
+    // The person asked for a change: its case decides. A refused preview is no look.
+    let asks = app.user("asks").await;
+    app.aged(&asks, Some(21)).await;
+    sqlx::query("UPDATE users SET birthdate_on_record = birthdate, birthdate_asked = birthdate WHERE id = $1")
+        .bind(asks.id)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(seen(&asks, 30).await.unwrap_err().reason, "BIRTHDATE_REQUEST_WAITING");
+    let looks = async |id: Uuid| -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM admin_audit_log WHERE action = 'user.viewed' AND target_user_id = $1")
+            .bind(id)
+            .fetch_one(&app.core.db)
+            .await
+            .unwrap()
+    };
+    assert_eq!((looks(user.id).await, looks(asks.id).await, looks(colleague.id).await), (1, 0, 0));
 }
 
 /// Migration 1608: the dates of the corrections made before `birthdate_changes` leave the audit log for it.

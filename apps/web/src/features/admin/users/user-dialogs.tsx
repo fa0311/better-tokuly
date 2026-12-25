@@ -337,7 +337,6 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
           )}
         </form.AppField>
 
-        {effects && <CorrectionEffects effects={effects} />}
         <form.AppField
           name="note"
           validators={{ onChange: staffNoteRule(t("admin:users.birthdate.noteMissing")) }}
@@ -351,6 +350,9 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
             />
           )}
         </form.AppField>
+        {/* The answer comes later than the date is typed: under the fields, in room of its own, so that
+            nothing moves with it. */}
+        <div className="min-h-36">{effects && <CorrectionEffects effects={effects} />}</div>
         <FormError
           error={
             changed && readFailed(preview)

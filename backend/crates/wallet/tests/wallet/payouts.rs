@@ -818,6 +818,20 @@ async fn the_age_for_payouts_is_a_setting() {
     }
 }
 
+/// The least it can be is the age this server is for, whatever that is.
+#[tokio::test]
+async fn the_age_for_payouts_is_not_under_the_minimum_age() {
+    let app = app_with_accounts(18).await;
+    for (min_age, payout_min_age, starts) in
+        [(13, 12, false), (13, 13, true), (10, 10, true), (16, 15, false), (16, 16, true), (20, 18, false)]
+    {
+        let cfg = tokuly_identity::IdentityConfig { min_age, ..Default::default() };
+        let identity = tokuly_identity::Identity::new(app.core.clone(), cfg).unwrap();
+        let named = identity.decide_by_age(tokuly_identity::age::DecidedByAge::Payouts, payout_min_age);
+        assert_eq!(named.is_ok(), starts, "payouts from {payout_min_age}, for people from {min_age}");
+    }
+}
+
 /// The wallet with payouts from `payout_min_age` on, and the accounts' own API beside it.
 async fn app_with_accounts(payout_min_age: u32) -> TestApp {
     let cfg = WalletConfig { payout_min_age, ..Default::default() };

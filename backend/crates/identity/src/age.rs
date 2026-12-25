@@ -103,8 +103,14 @@ pub fn zone_of(time_zone: &str) -> Tz {
 impl crate::Identity {
     /// Names an age another domain decides `what` by, once, when that domain
     /// is built. It has to stay the same while the server runs: a setting that
-    /// takes a restart.
+    /// takes a restart. An age under the minimum age is a mistake in the
+    /// settings: nobody that young uses the server.
     pub fn decide_by_age(&self, what: DecidedByAge, years: u32) -> anyhow::Result<AgeLine> {
+        let min_age = self.cfg.min_age;
+        anyhow::ensure!(
+            years >= min_age,
+            "the age set for {what:?} ({years}) is below the minimum age of this server (TOKULY_MIN_AGE, {min_age})"
+        );
         let named = *self.age_lines.0.write().entry(what).or_insert(years);
         anyhow::ensure!(named == years, "{what:?} is decided by the age of {named} already, not of {years}");
         Ok(AgeLine { years })
@@ -128,9 +134,10 @@ impl crate::Identity {
         self.cfg.min_age
     }
 
-    /// Under the minimum age today in the account's time zone; no birthdate is not. Other domains ask it for what acts for an account
-    /// without a session of its own (API tokens, bots, webhooks, the
-    /// applications it owns).
+    /// Under the minimum age today in the account's time zone; no birthdate is
+    /// not. Other domains ask it for what acts for an account without a
+    /// session of its own (API tokens, bots, webhooks, the applications it
+    /// owns).
     pub fn too_young(&self, birthdate: Option<NaiveDate>, time_zone: &str) -> bool {
         too_young_on(birthdate, day_of(Utc::now(), zone_of(time_zone)), self.cfg.min_age)
     }

@@ -16,6 +16,7 @@
 //! workers behind them.
 use std::{ops::Deref, sync::Arc};
 
+use anyhow::Context as _;
 use chrono_tz::Tz;
 use parking_lot::RwLock;
 use tokuly_core::prelude::*;
@@ -89,7 +90,9 @@ pub(crate) struct UserPrefs {
 impl Wallet {
     pub fn new(core: Core, identity: Identity, cfg: WalletConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
-        let payout_age = identity.decide_by_age(DecidedByAge::Payouts, cfg.payout_min_age)?;
+        let payout_age = identity
+            .decide_by_age(DecidedByAge::Payouts, cfg.payout_min_age)
+            .context("TOKULY_WALLET_PAYOUT_MIN_AGE")?;
         let daily_cycle = cfg.daily_bonus_cycle()?;
         let mut providers: Vec<Arc<dyn PaymentProvider>> = Vec::new();
         if cfg.dev_provider_enabled(core.cfg.is_production()) {
