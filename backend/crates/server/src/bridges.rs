@@ -43,9 +43,11 @@ pub fn connect(core: &Core, domains: &Domains) {
     domains.dev.set_images(Arc::new(ImagesForDevelopers { core: core.clone() }));
     domains.dev.set_conversation_notices(Arc::new(NoticesForBots { core: core.clone(), chat: domains.chat.clone() }));
     domains.dev.set_social_graph(Arc::new(SocialGraphForDevelopers { core: core.clone() }));
-    domains
-        .admin
-        .set_hidden_owners(Arc::new(AnonymousAuthors { core: core.clone(), community: domains.community.clone() }));
+    domains.admin.set_hidden_owners(Arc::new(AnonymousAuthors {
+        core: core.clone(),
+        community: domains.community.clone(),
+        chat: domains.chat.clone(),
+    }));
     domains.admin.set_report_evidence(Arc::new(EvidenceOfReports { media: domains.media.clone() }));
     domains.admin.set_reported_subjects(Arc::new(ReportedForModerators { engagement: domains.engagement.clone() }));
     domains.shorts.set_clip_directory(Arc::new(ClipsForShorts { core: core.clone() }));
@@ -329,10 +331,10 @@ impl SocialGraph for SocialGraphForDevelopers {
     }
 }
 
-/// Reports about posts in anonymous channels arrive without an owner: the
-/// admin domain asks, the community domain knows who wrote them, and who
-/// else is involved and must therefore not be told. Only the moderation
-/// queue gets the answer.
+/// Reports about posts in anonymous channels and about messages in anonymous
+/// groups arrive without an owner: the admin domain asks, the community or the
+/// chat domain knows who wrote them, and who else is involved and must therefore
+/// not be told. Only the moderation queue gets the answer.
 ///
 /// An upload that screening asks about hides its owner where what shows it
 /// does (an anonymous post, a question asked without a name). A personal stamp
@@ -340,13 +342,19 @@ impl SocialGraph for SocialGraphForDevelopers {
 struct AnonymousAuthors {
     core: Core,
     community: Community,
+    chat: Chat,
 }
 
 #[async_trait]
 impl HiddenOwners for AnonymousAuthors {
     async fn owner_for_moderation(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Option<Uuid>> {
         if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
+            // Asked when the case is opened: what shows the upload may be gone when a moderator looks.
+            self.chat.keep_upload_for_moderation(subject_id).await?;
             return assets::owner_of(&self.core, subject_id).await;
+        }
+        if subject_type == SubjectType::SUBJECT_TYPE_CHAT_MESSAGE {
+            return self.chat.author_for_moderation(subject_id).await;
         }
         if subject_type == SubjectType::SUBJECT_TYPE_STAMP {
             return tokuly_stamp::personal::owner_of(&self.core, subject_id).await;
@@ -358,8 +366,14 @@ impl HiddenOwners for AnonymousAuthors {
         if subject_type == SubjectType::SUBJECT_TYPE_STAMP {
             return Ok(false);
         }
+        if subject_type == SubjectType::SUBJECT_TYPE_CHAT_MESSAGE {
+            return self.chat.is_party_for_moderation(subject_id, user_id).await;
+        }
         if subject_type != SubjectType::SUBJECT_TYPE_UPLOAD {
             return self.community.is_party_for_moderation(subject_type, subject_id, user_id).await;
+        }
+        if self.chat.is_party_to_upload(subject_id, user_id).await? {
+            return Ok(true);
         }
         for holder in assets::holders_of(&self.core, subject_id).await? {
             // Not a subject of its own: only its prompt's owner and their friends see it.

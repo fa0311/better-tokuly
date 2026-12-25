@@ -270,7 +270,13 @@ impl Chat {
         .fetch_one(&mut *tx)
         .await?;
         if let Some((_, asset_id)) = &icon {
-            assets::attach(&mut *tx, *asset_id, &icon_holder(conversation_id), assets::Shown::CHOSEN).await?;
+            assets::attach(
+                &mut *tx,
+                *asset_id,
+                &icon_holder(conversation_id),
+                assets::Shown::chosen_unnamed_if(anonymous),
+            )
+            .await?;
         }
         sqlx::query("INSERT INTO chat_members (conversation_id, user_id, role) VALUES ($1, $2, $3)")
             .bind(conversation_id)
@@ -860,6 +866,7 @@ const DELETE_BATCH: i64 = 1000;
 /// batches, so that saves of them elsewhere go too (a deleted message was
 /// announced then).
 pub(crate) async fn delete_conversation(tx: &mut Transaction<'_, Postgres>, conversation_id: Uuid) -> AppResult<()> {
+    crate::moderated::keep_members(tx, conversation_id).await?;
     let mut after = 0_i64;
     loop {
         let batch: Vec<(i64, Uuid)> = sqlx::query_as(

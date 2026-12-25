@@ -37,6 +37,8 @@ use tokuly_core::{
     telemetry,
 };
 
+#[cfg(test)]
+mod anonymous_cases;
 mod api_version;
 mod app;
 mod bot_lookups;

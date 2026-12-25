@@ -19,10 +19,11 @@ use crate::{
     assist::{consent::message_use_answers, instructions},
     disappearing, invites,
     model::{MessageRow, removed, request},
-    notices, render,
+    moderated, notices, render,
 };
 
-/// Owner reported for messages nobody sent (system messages).
+/// Owner of what nobody sent (system messages), or nobody may be told the
+/// sender of (anonymous groups).
 const NO_OWNER: Uuid = Uuid::nil();
 
 /// Registers the chat subject resolver and data exporter.
@@ -199,9 +200,9 @@ impl MessageSubjects {
             excerpt(&reported_text(&row), TITLE_CHARS)
         };
         // What engagement holds back because of who owns it (the card of a link,
-        // from a blocked account) would tell who a persona is. A report goes to
-        // the account.
-        let owner_told = for_report
+        // from a blocked account) would tell who a persona is. Only they are told
+        // that it is theirs; a case asks `crate::moderated`.
+        let owner_told = row.sender_id == Some(viewer)
             || access::find_conversation(&self.core, row.conversation_id)
                 .await?
                 .is_some_and(|conv| !conv.is_anonymous());
@@ -244,8 +245,9 @@ impl SubjectResolver for MessageSubjects {
     async fn lock_for_report(&self, conn: &mut PgConnection, id: Uuid) -> AppResult<bool> {
         let there: Option<Uuid> = sqlx::query_scalar("SELECT id FROM chat_messages WHERE id = $1 FOR SHARE")
             .bind(id)
-            .fetch_optional(conn)
+            .fetch_optional(&mut *conn)
             .await?;
+        moderated::keep_message(conn, id).await?;
         Ok(there.is_some())
     }
 

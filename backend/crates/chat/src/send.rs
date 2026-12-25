@@ -350,6 +350,7 @@ impl Chat {
         .await?;
 
         let holder = message_holder(message_id);
+        let shown = assets::Shown::chosen_unnamed_if(conv.is_anonymous());
         for (position, asset) in draft.attachments.iter().enumerate() {
             sqlx::query(
                 "INSERT INTO chat_message_assets (message_id, asset_id, conversation_id, seq, position, kind) VALUES ($1, $2, $3, $4, $5, $6)
@@ -364,9 +365,9 @@ impl Chat {
             .execute(&mut **tx)
             .await?;
             if view_once {
-                assets::attach_addressed(&mut **tx, asset.id, &holder, assets::Shown::CHOSEN, row.expires_at).await?;
+                assets::attach_addressed(&mut **tx, asset.id, &holder, shown, row.expires_at).await?;
             } else {
-                assets::attach_until(&mut **tx, asset.id, &holder, assets::Shown::CHOSEN, row.expires_at).await?;
+                assets::attach_until(&mut **tx, asset.id, &holder, shown, row.expires_at).await?;
             }
         }
         if view_once {

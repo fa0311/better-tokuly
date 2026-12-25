@@ -24,7 +24,7 @@ use crate::{
         FRIEND_ACCEPTED, USER_BLOCKED, USER_DELETED, USER_UNBLOCKED,
     },
     model::{MSG, MessageRow, kind, msg},
-    shown,
+    moderated, shown,
 };
 
 impl Chat {
@@ -188,6 +188,7 @@ impl Chat {
             }
         }
         shown::erase_personas(core, user_id).await?;
+        moderated::erase(core, user_id).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         // What they asked to join (with the use of the invite it held), the
         // invites they joined by, and where they were removed. The invites
@@ -391,6 +392,8 @@ impl Chat {
         if removed.subject_type != SubjectType::SUBJECT_TYPE_CHAT_MESSAGE as i32 {
             return Ok(());
         }
+        // The decision can be appealed when the message is gone.
+        moderated::keep_message(&mut *self.core.db.acquire().await?, removed.subject_id).await?;
         self.tombstone(removed.subject_id, removed.moderator_id, true).await?;
         Ok(())
     }
