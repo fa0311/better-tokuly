@@ -169,8 +169,9 @@ async fn reached_among_in(
         visibility::PRIVATE => among(&note.direct_user_ids),
         _ => among(note.reply_to_author_id.as_slice()),
     };
-    // One kept off the lists is told to nobody but its author's followers and friends either.
-    let ties_only = locked || note.visibility != visibility::PUBLIC;
+    // One kept off the lists is told to nobody but its author's followers and friends either: right after an
+    // unlock, until the pass has listed it, nobody else can open it.
+    let ties_only = locked || !note.is_listed();
     let mut reached = graph::reached_among_in(tx, note.author_id, note.audience(), ties_only, people).await?;
     reached.extend(graph::reached_among_in(tx, note.author_id, ContentAudience::Public, false, &named).await?);
     let mut reached: Vec<Uuid> = reached.into_iter().collect();
