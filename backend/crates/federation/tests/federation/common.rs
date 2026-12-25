@@ -247,8 +247,14 @@ pub async fn start() -> Ctx {
 }
 
 pub async fn start_with(cfg: FederationConfig) -> Ctx {
+    start_at(HERE, cfg).await
+}
+
+/// A server whose own address is `public_url`.
+pub async fn start_at(public_url: &str, cfg: FederationConfig) -> Ctx {
     let (mut domain, mut notifications) = (None, None);
-    let app = TestApp::start(MIGRATIONS, |core, identity, router| {
+    let configure = |core: &mut tokuly_core::config::Config| core.public_url = public_url.to_owned();
+    let app = TestApp::start_with(MIGRATIONS, configure, |core, identity, router| {
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social");
         let notes = Notes::new(core.clone(), identity.clone(), NotesConfig::default()).expect("notes");
         let fed = Federation::new(core.clone(), identity.clone(), cfg).expect("federation");

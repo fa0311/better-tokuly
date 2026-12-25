@@ -568,3 +568,21 @@ async fn other_accounts_are_named_and_unnamed() {
     let left = ctx.rpc("RemoveAccountAlias", Some(&yui), remove).await.unwrap()["settings"].clone();
     assert!(left.get("aliases").is_none() && left.get("enabled").is_none(), "{left}");
 }
+
+#[tokio::test]
+async fn an_account_here_is_named_in_either_spelling_of_a_japanese_server_name() {
+    let ctx = start_at("https://xn--y8j6b9ett.xn--w8j2f.com", config()).await;
+    let (yui, mio) = (ctx.federating("yui").await, ctx.federating("mio").await);
+    let actor = ctx.actor_path(&mio).await;
+    for host in ["とくりー.ゆき.com", "xn--y8j6b9ett.xn--w8j2f.com"] {
+        let page = format!("https://{host}/u/{}", mio.handle);
+        for account in [format!("@{}@{host}", mio.handle), page, format!("https://{host}{actor}")] {
+            let request = json!({ "account": account });
+            let added = ctx.rpc("AddAccountAlias", Some(&yui), request.clone()).await.expect(&account);
+            let aliases = added["settings"]["aliases"].as_array().unwrap();
+            assert_eq!(aliases.len(), 1, "{account} is the same account: {aliases:?}");
+            assert_eq!(aliases[0]["actorUrl"], format!("https://xn--y8j6b9ett.xn--w8j2f.com{actor}"));
+            assert_eq!(ctx.rpc("AddAccountAlias", Some(&mio), request).await.unwrap_err(), "ALIAS_IS_SELF");
+        }
+    }
+}

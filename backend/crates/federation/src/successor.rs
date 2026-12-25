@@ -168,8 +168,9 @@ impl Federation {
             let url = url::Url::parse(typed)
                 .map_err(|_| AppError::invalid("INVALID_ADDRESS", "that is not the address of an account"))?;
             if authority(&url).as_deref() == Some(self.urls.host()) {
-                if self.urls.actor_id(typed).is_some() {
-                    return self.successor_at(typed, true, None).await.map_err(not_had);
+                // As parsed: the server's name may be typed in Japanese, and an actor's id has it as it travels.
+                if self.urls.actor_id(url.as_str()).is_some() {
+                    return self.successor_at(url.as_str(), true, None).await.map_err(not_had);
                 }
                 let handle = self.urls.handle_of_page(&url).ok_or_else(|| not_had(FetchError::Gone))?;
                 return self.here(&handle).await;
