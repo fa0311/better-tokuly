@@ -32,8 +32,13 @@
 //!    audience or goes also moves the count of its channel, by a trigger at the
 //!    end of the statement. Who then goes on to playlists, or to a second video,
 //!    locks the channel first;
-//! 5. playlists: the ones of the owner, and those that lose a deleted video;
-//! 6. what other domains keep: uploads (`assets`), the outbox.
+//! 5. playlists: the ones of the owner, and those that lose a deleted video or
+//!    get a restored one back (`playlists::lock_holding_in`);
+//! 6. watch parties: the open ones on a video that fewer may watch now;
+//! 7. what other domains keep: uploads (`assets`), the outbox.
+//!
+//! The one exception is a restored takedown: its video goes last, since nobody
+//! can hold a row that is not there yet.
 //!
 //! Channels keep no copy: a locked account's channel stays visible as a
 //! channel (it never reveals its owner), and only its page asks whether
@@ -42,13 +47,14 @@ use std::collections::{HashMap, HashSet};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
+use tokuly_proto::video::PartyEndReason;
 use tokuly_social::{
     graph::{self, ContentAudience},
     lock_copies::{self, Hold},
 };
 
 use crate::{
-    access, channels, playlists, search,
+    access, channels, party, playlists, search,
     videos::{self, VideoRow, video_columns},
 };
 
@@ -116,10 +122,12 @@ pub async fn sync_owner(core: &Core, owner_id: Uuid) -> AppResult<u64> {
                 changed += 1;
             }
         }
+        // Parties of a video that strangers may no longer watch end with it:
+        // a pass that breaks off here leaves none of them behind.
+        let parties = party::end_for_videos_in(&mut tx, &narrowed).await?;
         tx.commit().await?;
-        // Parties of a video that strangers may no longer watch end.
-        for video_id in narrowed {
-            crate::party::end_for_video(core, video_id).await?;
+        for audience in &parties {
+            party::push_ended(core, audience, PartyEndReason::PARTY_END_REASON_VIDEO_UNAVAILABLE).await;
         }
     }
 }

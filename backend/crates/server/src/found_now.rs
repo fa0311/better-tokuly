@@ -255,3 +255,25 @@ async fn nothing_of_an_account_is_found_across_a_block_or_while_it_is_suspended(
     world.domains.identity.set_banned(author.id, None).await.unwrap();
     assert_eq!(world.found(Some(&world.follower)).await, all, "back");
 }
+
+/// Of what was closed a moment ago a moderator of the site finds no more than a
+/// stranger: they look into it for a report, on a page that records it.
+#[tokio::test]
+async fn a_moderator_of_the_site_finds_what_anybody_finds() {
+    let world = World::start().await;
+    let moderator = world.app.user_with_roles("moderator", &["moderator"]).await;
+    world.app.aged(&moderator, Some(30)).await;
+    let id = |wanted: &str| world.posted.iter().find(|(kind, _)| *kind == wanted).unwrap().1.clone();
+    // Written past the domains, so that every document stays.
+    let closed = format!(
+        "UPDATE ask_questions SET answer_audience = 3 WHERE id = '{}';
+         UPDATE communities SET visibility = 3 WHERE id = '{}';",
+        id("ANSWER"),
+        id("COMMUNITY"),
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(closed)).execute(&world.app.core.db).await.unwrap();
+    let open = world.kinds(|kind| !["ANSWER", "COMMUNITY", "THREAD"].contains(&kind));
+    assert_eq!(world.found(Some(&world.stranger)).await, open, "a stranger");
+    assert_eq!(world.found(Some(&moderator)).await, open, "a moderator");
+    assert_eq!(world.found(Some(&world.author)).await, world.kinds(|_| true), "their owner");
+}

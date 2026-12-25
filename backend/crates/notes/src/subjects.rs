@@ -21,7 +21,7 @@ use crate::{
     hashtags::{self, FoundHashtags},
     model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, TITLE_CHARS, named, note_path, story_path},
     remote::RemoteRow,
-    visibility::{Viewer, sees_story},
+    visibility::{Viewer, sees_note, sees_story},
 };
 
 /// Registers the resolvers, the exporter and the profile extension. Called

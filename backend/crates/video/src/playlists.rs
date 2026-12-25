@@ -136,6 +136,19 @@ pub(crate) async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<Vec<Playli
         .await?)
 }
 
+/// Locks the playlists `video_ids` are in, by ID: before the videos go, for
+/// each entry that goes with them counts on its playlist, in no order.
+pub(crate) async fn lock_holding_in(tx: &mut Tx<'_>, video_ids: &[Uuid]) -> AppResult<()> {
+    sqlx::query(
+        "SELECT 1 FROM playlists WHERE id IN (SELECT playlist_id FROM playlist_items WHERE video_id = ANY($1))
+         ORDER BY id FOR NO KEY UPDATE",
+    )
+    .bind(video_ids)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 pub(crate) async fn find_in(tx: &mut Tx<'_>, playlist_id: Uuid) -> AppResult<Option<PlaylistRow>> {
     Ok(sqlx::query_as(concat!("SELECT ", playlist_columns!(), " FROM playlists p WHERE p.id = $1 FOR UPDATE OF p"))
         .bind(playlist_id)

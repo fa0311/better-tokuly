@@ -1318,6 +1318,7 @@ pub async fn delete_in(
         .bind(video.channel_id)
         .execute(&mut **tx)
         .await?;
+    playlists::lock_holding_in(tx, &[video.id]).await?;
     assets::detach_holder(tx, &holder(video.id)).await?;
     assets::detach_holder(tx, &crate::replace::retired_holder(video.id)).await?;
     sqlx::query("DELETE FROM videos WHERE id = $1").bind(video.id).execute(&mut **tx).await?;

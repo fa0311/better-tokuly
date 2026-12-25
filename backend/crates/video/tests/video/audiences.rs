@@ -5,6 +5,7 @@ use crate::common;
 use common::*;
 use tokuly_proto::{common::Visibility, video::*};
 use tokuly_testkit::TestUser;
+use uuid::Uuid;
 
 /// Search documents written for `id`, oldest first (`None` = removed).
 async fn search_docs(ctx: &Ctx, id: &str) -> Vec<Option<serde_json::Value>> {
@@ -501,4 +502,76 @@ async fn what_is_added_right_after_a_lock_is_never_in_search() {
     let (pass, more) = tokio::join!(ctx.video.sync_owner_lock(alice.id), ctx.public_video(&alice, &channel, "同時に"));
     assert_eq!(pass.unwrap(), 0);
     assert!(search_docs(&ctx, &card(&more).id).await.iter().all(Option::is_none));
+}
+
+/// Whether nobody holds the row `id` of `table`.
+async fn is_free(ctx: &Ctx, table: &str, id: Uuid) -> bool {
+    let sql = format!("SELECT id FROM {table} WHERE id = $1 FOR UPDATE SKIP LOCKED");
+    let free: Option<Uuid> =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(id).fetch_optional(&ctx.app.core.db).await.unwrap();
+    free.is_some()
+}
+
+/// Whoever locks several channels or playlists waits for the one with the
+/// lowest ID before holding another (`crate::locks`), and so never crosses with
+/// a pass over an account's.
+#[tokio::test]
+async fn several_channels_and_playlists_are_locked_by_id() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let (low, high) = (ctx.channel(&alice, "one").await, ctx.channel(&alice, "two").await);
+    let default = async |channel: &Channel| {
+        let request = SetDefaultChannelRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
+        let _: SetDefaultChannelResponse =
+            ctx.call(CHANNELS, "SetDefaultChannel", Some(&alice), &request).await.unwrap();
+    };
+    let hold = async |table: &str, id: Uuid| {
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        let sql = format!("SELECT pg_backend_pid() FROM {table} WHERE id = $1 FOR UPDATE");
+        let holder: i32 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(id).fetch_one(&mut *held).await.unwrap();
+        (held, holder)
+    };
+    let (low_id, high_id) = (id(&low.summary.id), id(&high.summary.id));
+    assert!(low_id < high_id);
+
+    default(&high).await;
+    let (held, holder) = hold("channels", low_id).await;
+    let look = async {
+        waiter_of(&ctx, holder).await;
+        let free = is_free(&ctx, "channels", high_id).await;
+        held.rollback().await.unwrap();
+        free
+    };
+    assert!(tokio::join!(default(&low), look).1, "the default moves from the higher to the lower");
+
+    let video = ctx.public_video(&alice, &high, "リストの動画").await;
+    let mut lists = Vec::new();
+    for title in ["一", "二"] {
+        let request = CreatePlaylistRequest { title: title.into(), ..Default::default() };
+        let created: CreatePlaylistResponse =
+            ctx.call(PLAYLISTS, "CreatePlaylist", Some(&alice), &request).await.unwrap();
+        lists.push(created.playlist.id.clone());
+    }
+    lists.sort();
+    // The higher one first, so that its entry is also the first to go.
+    for list in lists.iter().rev() {
+        let request = AddPlaylistItemRequest {
+            playlist_id: list.clone(),
+            video_id: card(&video).id.clone(),
+            ..Default::default()
+        };
+        let _: AddPlaylistItemResponse = ctx.call(PLAYLISTS, "AddPlaylistItem", Some(&alice), &request).await.unwrap();
+    }
+    let (held, holder) = hold("playlists", id(&lists[0])).await;
+    let look = async {
+        waiter_of(&ctx, holder).await;
+        let free = is_free(&ctx, "playlists", id(&lists[1])).await;
+        held.rollback().await.unwrap();
+        free
+    };
+    let request = DeleteVideoRequest { video_id: card(&video).id.clone(), ..Default::default() };
+    let delete = async {
+        let _: DeleteVideoResponse = ctx.call(VIDEOS, "DeleteVideo", Some(&alice), &request).await.unwrap();
+    };
+    assert!(tokio::join!(delete, look).1, "a video leaves the playlists it was in");
 }

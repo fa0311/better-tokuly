@@ -27,7 +27,7 @@ use meilisearch_sdk::{
     indexes::Index,
     search::{FederationOptions, MatchingStrategies, SearchQuery, SearchResult, Selectors},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokuly_core::{prelude::*, subject::ShownNow, time::from_unix};
 use tokuly_proto::{
     common::SubjectType,
@@ -89,7 +89,8 @@ pub(crate) struct EngineQuery {
     pub filter: Option<String>,
     /// Explicit order, e.g. `["created_at:desc"]`; `None` = relevance.
     pub sort: Option<&'static [&'static str]>,
-    pub offset: usize,
+    /// Where the page starts; `None`: at the beginning.
+    pub from: Option<Next>,
     pub limit: usize,
     /// Return an excerpt of the body with each hit.
     pub snippets: bool,
@@ -166,13 +167,23 @@ impl RawHit {
     }
 }
 
+/// Where a page ended and the next one starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Next {
+    /// Position in the engine's list, as it was then.
+    at: usize,
+    /// The hit at that position, and the last one that was shown: the list
+    /// moves when documents come and go between two pages ([`Search::start`]).
+    hit: Uuid,
+    shown: Uuid,
+}
+
 /// A page of what is there for the caller.
 pub(crate) struct Found {
     /// At most `limit` hits.
     hits: Vec<RawHit>,
-    /// Where in the engine's list the next hit is that is there for the
-    /// caller, when there is one.
-    pub next: Option<usize>,
+    /// The next hit that is there for the caller, when there is one.
+    pub next: Option<Next>,
     /// What the hashtags among `hits` are to the caller.
     hashtags: HashMap<Uuid, Extra>,
 }
@@ -323,12 +334,12 @@ impl Search {
     }
 
     /// The page of `query` for `caller`: up to `limit` hits that are there for
-    /// them, from `offset` in the engine's list on. Candidates that are not
+    /// them, from where the page before ended. Candidates that are not
     /// are passed over and more are read in their place, as far as the engine
     /// pages, so a page is short only when it is the last.
     pub(crate) async fn page(&self, caller: Option<Uuid>, query: &EngineQuery) -> AppResult<Found> {
         let mut found = Found { hits: Vec::with_capacity(query.limit), next: None, hashtags: HashMap::new() };
-        let mut offset = query.offset;
+        let mut offset = self.start(query).await?;
         // One more than the page, to learn whether there is another.
         let mut read = query.limit + 1;
         while offset < MAX_TOTAL_HITS {
@@ -342,7 +353,8 @@ impl Search {
                     continue;
                 }
                 if found.hits.len() == query.limit {
-                    found.next = Some(offset + position);
+                    let shown = found.hits.last().map(|last| last.doc.id).unwrap_or_default();
+                    found.next = Some(Next { at: offset + position, hit: hit.doc.id, shown });
                     return Ok(found);
                 }
                 found.hits.push(hit);
@@ -354,6 +366,33 @@ impl Search {
             read = READ_ON;
         }
         Ok(found)
+    }
+
+    /// Where in the engine's list the page of `query` starts now. Documents
+    /// that came or went since the page before was read (a lock that was
+    /// applied takes all of an account's) move what is behind them: the next
+    /// hit, or the one after the last that was shown, is looked for on both
+    /// sides of where it was. Of the two the nearer counts, since one that
+    /// changed its own rank says nothing of the others.
+    async fn start(&self, query: &EngineQuery) -> AppResult<usize> {
+        let Some(next) = query.from else { return Ok(0) };
+        if self.ids_at(query, next.at, 1).await?.first() == Some(&next.hit) {
+            return Ok(next.at);
+        }
+        let first = next.at.saturating_sub(READ_ON);
+        let around = self.ids_at(query, first, next.at + READ_ON - first).await?;
+        let position = |id: Uuid| around.iter().position(|at| *at == id).map(|position| first + position);
+        let found = [position(next.hit), position(next.shown).map(|position| position + 1)];
+        Ok(found.into_iter().flatten().min_by_key(|at| at.abs_diff(next.at)).unwrap_or(next.at))
+    }
+
+    /// The IDs of `limit` candidates from `offset` on.
+    async fn ids_at(&self, query: &EngineQuery, offset: usize, limit: usize) -> AppResult<Vec<Uuid>> {
+        let limit = limit.min(MAX_TOTAL_HITS.saturating_sub(offset));
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        Ok(self.ask_engine(query, offset, limit).await?.into_iter().map(|hit| hit.doc.id).collect())
     }
 
     /// How many of the matches of `query` are there for `caller`, per kind and

@@ -199,7 +199,8 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// Of `ids`, the subjects that are there for `viewer` (`None`: a visitor)
     /// right now: they may see it, find it without having been given its link
     /// (an unlisted one is not there), and it was not removed. Each with its
-    /// owner as [`SubjectInfo::owner_id`] names them. What shows copies of
+    /// owner as [`SubjectInfo::owner_id`] names them. A moderator of the site
+    /// gets no more than anybody. What shows copies of
     /// subjects (search) or must vanish together with one (a pin) asks this
     /// each time it shows them, through `tokuly_social::sight`, which adds
     /// what holds for every domain: nothing across a block, nothing of a

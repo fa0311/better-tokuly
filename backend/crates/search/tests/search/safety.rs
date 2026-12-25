@@ -487,3 +487,75 @@ async fn a_domain_is_asked_once_for_a_page() {
     // Notes and hashtags, for the page and for the counts.
     assert!(ctx.library.asked.load(Ordering::Relaxed) - before <= 4);
 }
+
+/// The place the next page starts at counts what was passed over: whoever reads
+/// the cursor must not learn that something they are not shown has the word.
+#[tokio::test]
+async fn a_cursor_does_not_tell_what_was_passed_over() {
+    let ctx = start().await;
+    let author = ctx.app.user("author").await;
+    let word = unique("passedover");
+    let mut docs: Vec<_> = (0..14).map(|_| doc("note", Some(author.id), &word)).collect();
+    for (position, doc) in docs.iter_mut().enumerate() {
+        doc.score = (1000 - position) as f64;
+    }
+    ctx.index(&docs).await;
+    let request = |cursor: String| SearchRequest {
+        query: word.clone(),
+        page: PageRequest { limit: 1, cursor, ..Default::default() }.into(),
+        ..Default::default()
+    };
+    let open = ctx.search(None, &request(String::new())).await.page.next_cursor.clone();
+    docs[1..13].iter().for_each(|doc| ctx.library.close(doc.id));
+    let passed = ctx.search(None, &request(String::new())).await.page.next_cursor.clone();
+    let read = [&open, &passed].map(|cursor| tokuly_core::keys::b64url_decode(cursor).unwrap());
+    assert_eq!(read[0].len(), read[1].len(), "one digit more does not show");
+    assert!(serde_json::from_slice::<serde_json::Value>(&read[1]).is_err(), "it is sealed");
+    assert_eq!(hit_ids(&ctx.search(None, &request(passed)).await.hits), [docs[13].id.to_string()]);
+}
+
+/// Between two pages a lock is applied, which takes what was passed over out of
+/// the index, or something new comes in at the top: the next page goes on where
+/// the last one ended.
+#[tokio::test]
+async fn the_next_page_neither_skips_nor_repeats_when_documents_come_and_go() {
+    let ctx = start().await;
+    let author = ctx.app.user("author").await;
+    let word = unique("comeandgo");
+    let mut docs: Vec<_> = (0..40).map(|_| doc("note", Some(author.id), &word)).collect();
+    for (position, doc) in docs.iter_mut().enumerate() {
+        doc.score = (1000 - position) as f64;
+    }
+    ctx.index(&docs).await;
+    // Every other one is closed.
+    docs.iter().skip(1).step_by(2).for_each(|doc| ctx.library.close(doc.id));
+    let open: Vec<String> = docs.iter().step_by(2).map(|doc| doc.id.to_string()).collect();
+    for kind in [SearchKind::SEARCH_KIND_UNSPECIFIED, SearchKind::SEARCH_KIND_NOTE] {
+        let request = |cursor: &str| SearchRequest {
+            query: word.clone(),
+            kind: kind.into(),
+            sort: SearchSort::SEARCH_SORT_POPULAR.into(),
+            page: PageRequest { limit: 5, cursor: cursor.to_owned(), ..Default::default() }.into(),
+            ..Default::default()
+        };
+        ctx.index(&docs).await;
+        let first = ctx.search(None, &request("")).await;
+        assert_eq!(hit_ids(&first.hits), open[..5]);
+
+        let mut new = doc("note", Some(author.id), &word);
+        new.score = 5000.0;
+        ctx.index(std::slice::from_ref(&new)).await;
+        let second = ctx.search(None, &request(&first.page.next_cursor)).await;
+        assert_eq!(hit_ids(&second.hits), open[5..10], "something came in");
+
+        ctx.unpublish("note", new.id).await;
+        for doc in docs.iter().skip(1).step_by(2) {
+            ctx.unpublish("note", doc.id).await;
+        }
+        // And the very hit the page would have started with.
+        ctx.unpublish("note", docs[20].id).await;
+        ctx.search.flush().await.unwrap();
+        let third = ctx.search(None, &request(&second.page.next_cursor)).await;
+        assert_eq!(hit_ids(&third.hits), open[11..16], "what was passed over went");
+    }
+}

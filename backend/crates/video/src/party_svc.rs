@@ -506,6 +506,12 @@ impl WatchPartyService for Video {
             };
 
             let mut tx = core.db.begin().await?;
+            // The party will hold on to both, and they go before it (`crate::locks`).
+            sqlx::query("SELECT 1 FROM videos WHERE id = $1 FOR KEY SHARE").bind(video.id).execute(&mut *tx).await?;
+            sqlx::query("SELECT 1 FROM playlists WHERE id = $1 FOR KEY SHARE")
+                .bind(playlist_change.flatten())
+                .execute(&mut *tx)
+                .await?;
             party::lock_open(&mut tx, party_id).await?;
             let seat = party::seat_in(&mut tx, core, party_id, &Caller::User(user_id)).await?.ok_or_else(party::not_a_member)?;
             ensure!(seat.can_control(), denied, "NOT_PARTY_HOST", "only the host and co-hosts change the video");

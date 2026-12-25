@@ -3,7 +3,11 @@ use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use serde::{Deserialize, Serialize};
-use tokuly_core::{analytics::AnalyticsEvent, keys::sha256_hex, page::encode_cursor, prelude::*};
+use tokuly_core::{
+    analytics::AnalyticsEvent,
+    keys::{Keys, b64url, b64url_decode, sha256_hex},
+    prelude::*,
+};
 use tokuly_proto::{
     common::{PageInfo, PageRequestView},
     search::*,
@@ -12,9 +16,8 @@ use tokuly_proto::{
 use crate::{
     Search,
     history::RecentRow,
-    indexes::MAX_TOTAL_HITS,
     kinds::{self, Kind},
-    query::{Counts, EngineQuery, Scope, owner_filter},
+    query::{Counts, EngineQuery, Next, Scope, owner_filter},
     text::{MAX_QUERY_CHARS, normalize_query, query_key},
 };
 
@@ -36,12 +39,30 @@ const SORT_POPULAR: &[&str] = &["score:desc"];
 #[derive(Serialize, Deserialize)]
 struct Cursor {
     /// Where in the engine's list the next page starts.
-    o: usize,
+    o: Next,
     /// The total of the first page: it belongs to the query, not to a page.
-    #[serde(default)]
     t: i64,
     /// Fingerprint of the query, tab, order and owner filter.
     f: String,
+}
+
+const CURSOR_LABEL: &str = "search/cursor";
+/// More than any [`Cursor`] takes.
+const CURSOR_BYTES: usize = 192;
+
+impl Cursor {
+    /// Encrypted, and as long as every other: the place in the engine's list
+    /// counts what was passed over because it is not there for the caller.
+    fn seal(&self, keys: &Keys) -> String {
+        let mut plain = serde_json::to_vec(self).expect("cursors serialize");
+        debug_assert!(plain.len() <= CURSOR_BYTES);
+        plain.resize(CURSOR_BYTES.max(plain.len()), b' ');
+        b64url(&keys.seal(CURSOR_LABEL, &plain))
+    }
+
+    fn open(keys: &Keys, sealed: &str) -> Option<Self> {
+        serde_json::from_slice(&keys.open(CURSOR_LABEL, &b64url_decode(sealed)?)?).ok()
+    }
 }
 
 /// A query after validation.
@@ -187,17 +208,13 @@ impl SearchService for Search {
                 .as_bytes(),
             )[..16]
                 .to_owned();
-            let (offset, counted) = match page.decode::<Cursor>()? {
+            let (from, counted) = match &page.cursor {
                 Some(cursor) => {
-                    ensure!(
-                        cursor.f == fingerprint && cursor.o <= MAX_TOTAL_HITS,
-                        invalid,
-                        "INVALID_CURSOR",
-                        "invalid page cursor"
-                    );
-                    (cursor.o, Some(cursor.t))
+                    let cursor = Cursor::open(&self.core.keys, cursor).filter(|cursor| cursor.f == fingerprint);
+                    let Some(cursor) = cursor else { bail!(invalid, "INVALID_CURSOR", "invalid page cursor") };
+                    (Some(cursor.o), Some(cursor.t))
                 }
-                None => (0, None),
+                None => (None, None),
             };
             let limit = page.limit as usize;
 
@@ -210,7 +227,7 @@ impl SearchService for Search {
                 kind,
                 filter: owner_filter(&hidden, owner, owner_kinds_only),
                 sort,
-                offset,
+                from,
                 limit,
                 snippets: true,
                 typeahead: false,
@@ -245,7 +262,7 @@ impl SearchService for Search {
                 page: PageInfo {
                     has_more: next.is_some(),
                     next_cursor: next
-                        .map(|next| encode_cursor(&Cursor { o: next, t: counts.total, f: fingerprint }))
+                        .map(|next| Cursor { o: next, t: counts.total, f: fingerprint }.seal(&self.core.keys))
                         .unwrap_or_default(),
                     ..Default::default()
                 }
@@ -322,7 +339,7 @@ impl SearchService for Search {
                             kind,
                             filter: owner_filter(&hidden, None, false),
                             sort: None,
-                            offset: 0,
+                            from: None,
                             limit: hit_limit as usize,
                             snippets: false,
                             typeahead: true,

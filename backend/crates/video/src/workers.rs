@@ -504,6 +504,14 @@ impl Video {
         let owners = takedown::values(&mut tx, restored.action_id, "videos", "owner_id").await?;
         let Some(owner_id) = owners.first() else { return Ok(()) };
         let locked = locks::hold_owner(&mut tx, *owner_id, Hold::Row).await?;
+        // The channel and the playlists it comes back to count it again, in no order of their own.
+        for (table, column, rows) in
+            [("videos", "channel_id", "channels"), ("playlist_items", "playlist_id", "playlists")]
+        {
+            let ids = takedown::values(&mut tx, restored.action_id, table, column).await?;
+            let sql = format!("SELECT 1 FROM {rows} WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE");
+            sqlx::query(sqlx::AssertSqlSafe(sql)).bind(ids).execute(&mut *tx).await?;
+        }
         if takedown::put_back(&mut tx, restored.action_id, "video", &[]).await? == 0 {
             return Ok(());
         }

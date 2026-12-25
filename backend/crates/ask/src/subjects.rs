@@ -427,17 +427,17 @@ impl SubjectResolver for AskSubjects {
     /// The questions and answers [`Self::resolve`] has something to say of:
     /// an answer made private stays with who asked. A prompt and its responses
     /// are for the people of the box and found by nobody. Never the sender's
-    /// name, so unlike [`Self::resolve`] there is nothing to leave a trace of.
+    /// name. A moderator is anybody here: what they may look into for a report
+    /// they do not come across.
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
         let mut answers = self.questions(ids, viewer).await?;
-        let (mut friends, mut staff) = (Vec::new(), false);
+        let mut friends = Vec::new();
         if let Some(viewer) = viewer.filter(|_| answers.iter().any(|answer| answer.audience != PUBLIC)) {
-            (friends, staff) = tokio::try_join!(graph::friend_ids(&self.core, viewer), self.is_staff(viewer))?;
+            friends = graph::friend_ids(&self.core, viewer).await?;
         }
         let who = |answer: &QuestionSubject| match viewer {
             Some(viewer) if viewer == answer.owner_id => Viewer::Recipient,
             Some(_) if answer.sent_by_viewer => Viewer::Sender,
-            Some(_) if staff => Viewer::Staff,
             Some(_) if friends.contains(&answer.owner_id) => Viewer::Friend,
             _ => Viewer::Other,
         };

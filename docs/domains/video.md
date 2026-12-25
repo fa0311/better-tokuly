@@ -219,7 +219,7 @@ Consumed (durable consumer `video`, every handler idempotent):
   directions (lists and lookups hide the other's content without the event).
 - `social.follow.settings_changed` — re-reads whether the account is locked
   and applies it: search documents follow, one `visibility_changed` per
-  published open video, and the watch parties of those videos end. Each batch
+  published open video, and the watch parties of those videos end with it. Each batch
   reads the lock again with the owner held (`tokuly_social::lock_copies`), so of
   a lock and an unlock in quick succession the last one holds and nothing is said
   twice. The order in which transactions of this domain lock is in

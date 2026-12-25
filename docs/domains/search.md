@@ -48,7 +48,7 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   and nothing passes across a block or from a suspended or deleted account. So a
   document that is behind shows nobody anything, and a kind whose domain
   this process does not serve is not shown at all. A `user` goes by the reach policy
-  (`Action::Find`) in the same place.
+  (`Action::Find`) in the same place. A moderator of the site finds what anybody finds.
 - **A hashtag** has one document, of notes or of shorts, with the count of a visitor's page. What it is to the caller
   is asked of its domain in the same step (`tokuly_core::hashtags`): the count of the page they would open, and one
   with nothing for the caller is left out.
@@ -59,6 +59,11 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   the first 1,000 matches of each kind, exactly; beyond, the engine's estimate
   is taken in that proportion. They are worked out with the first page. A query
   whose matches are all kept from the caller answers as one that matches nothing.
+  The cursor is sealed (`tokuly_core::keys`) and always as long: the place it holds in the
+  engine's list counts what was passed over.
+- **Between two pages** documents come and go. The cursor names the next hit and the last
+  one shown, and the next page starts at them, looked for up to 200 candidates to either
+  side of where they were.
 - Blocked owners and, for others, the channel content of a named owner are also
   left out by an engine filter: it saves candidates, and decides nothing.
 - A `playlist` shows a video of anyone's: its `image_url` and

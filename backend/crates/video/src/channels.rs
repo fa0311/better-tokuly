@@ -429,6 +429,16 @@ async fn lock_owner(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, owner_id: Uu
     Ok(())
 }
 
+/// Locks the channels of an account by ID (`crate::locks`): for a change that
+/// is about more than one of them.
+async fn lock_owned_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, owner_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT 1 FROM channels WHERE owner_id = $1 ORDER BY id FOR UPDATE")
+        .bind(owner_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 fn handle_taken(error: AppError) -> AppError {
     if error.is_already_exists() {
         AppError::already_exists("HANDLE_TAKEN", "this channel handle is taken")
@@ -587,6 +597,7 @@ pub async fn update(core: &Core, owner_id: Uuid, channel: &ChannelRow, edit: Cha
 pub async fn set_default(core: &Core, owner_id: Uuid, channel_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     lock_owner(&mut tx, owner_id).await?;
+    lock_owned_in(&mut tx, owner_id).await?;
     // Clear first: the partial unique index allows one default at any moment.
     sqlx::query("UPDATE channels SET is_default = false WHERE owner_id = $1 AND is_default AND id <> $2")
         .bind(owner_id)
@@ -618,7 +629,18 @@ pub async fn delete_in(
     let mut aftermath = Aftermath::default();
     // The videos, then the channel (`crate::locks`): each video that goes counts on it.
     let video_rows = videos::of_channel_in(tx, channel.id).await?;
-    sqlx::query("SELECT 1 FROM channels WHERE id = $1 FOR UPDATE").bind(channel.id).execute(&mut **tx).await?;
+    // With the account's others, one of which may become the default.
+    lock_owned_in(tx, channel.owner_id).await?;
+    let video_ids: Vec<Uuid> = video_rows.iter().map(|video| video.id).collect();
+    sqlx::query(
+        "SELECT 1 FROM playlists
+         WHERE channel_id = $1 OR id IN (SELECT playlist_id FROM playlist_items WHERE video_id = ANY($2))
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(channel.id)
+    .bind(&video_ids)
+    .execute(&mut **tx)
+    .await?;
     for video in &video_rows {
         aftermath.merge(videos::delete_in(tx, video, actor, force_assets).await?);
     }
