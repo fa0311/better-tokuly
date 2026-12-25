@@ -23,7 +23,7 @@ use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     analytics::AnalyticsEvent,
     events,
-    jobs::{self, EnqueueOptions, JobKind, Kind},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Turns},
     livekit::LiveKit,
     outbound,
     prelude::*,
@@ -978,82 +978,81 @@ impl Chat {
     pub async fn reconcile_calls(&self) -> AppResult<usize> {
         let Some(livekit) = &self.livekit else { return Ok(0) };
         let live: Vec<CallRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {CALL} FROM chat_calls k WHERE k.state <> $1 AND k.created_at <= now() - make_interval(secs => $2) ORDER BY k.id LIMIT 500"
+            "SELECT {CALL} FROM chat_calls k WHERE k.state <> $1 AND k.created_at <= now() - make_interval(secs => $2) ORDER BY k.id"
         )))
         .bind(call::ENDED)
         .bind(CONNECT_GRACE_SECONDS as f64)
         .fetch_all(&self.core.db)
         .await?;
         let mut changed = 0;
+        let mut turns = Turns::new("bringing a call in line with LiveKit");
         for call in live {
-            let identities = match livekit::connected(livekit, &call.room).await {
-                Ok(identities) => identities,
-                Err(e) => {
-                    tracing::warn!(call_id = %call.id, error = %e, "call could not be reconciled with LiveKit");
-                    continue;
-                }
-            };
-            let connected: Vec<Uuid> =
-                identities.iter().filter_map(|identity| Uuid::parse_str(identity).ok()).collect();
-            let mut tx = self.core.db.begin().await?;
-            let call = lock_call(&mut tx, call.id).await?;
-            if !call.is_live() {
-                continue;
-            }
-            // Joined, but no longer an accepted member (a removal that raced
-            // with the join): out of the call.
-            let lost = sqlx::query(
-                "UPDATE chat_call_participants p SET
-                     state = $2, left_at = now(), seconds = seconds + GREATEST(extract(epoch FROM now() - joined_at)::int, 0)
-                 WHERE p.call_id = $1 AND p.state = $3 AND NOT EXISTS (
-                     SELECT 1 FROM chat_members m WHERE m.conversation_id = $4 AND m.user_id = p.user_id AND m.request_state = $5)",
-            )
-            .bind(call.id)
-            .bind(party::LEFT)
-            .bind(party::JOINED)
-            .bind(call.conversation_id)
-            .bind(request::ACCEPTED)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-            let joined: Vec<Uuid> =
-                sqlx::query_scalar("SELECT user_id FROM chat_call_participants WHERE call_id = $1 AND state = $2")
-                    .bind(call.id)
-                    .bind(party::JOINED)
-                    .fetch_all(&mut *tx)
-                    .await?;
-            let strangers: Vec<String> = identities
-                .into_iter()
-                .filter(|identity| Uuid::parse_str(identity).map_or(true, |user_id| !joined.contains(&user_id)))
-                .collect();
-            let gone = sqlx::query(
-                "UPDATE chat_call_participants SET
-                     state = $2, left_at = now(), seconds = seconds + GREATEST(extract(epoch FROM now() - joined_at)::int, 0)
-                 WHERE call_id = $1 AND state = $3 AND joined_at <= now() - make_interval(secs => $4) AND user_id <> ALL($5)",
-            )
-            .bind(call.id)
-            .bind(party::LEFT)
-            .bind(party::JOINED)
-            .bind(CONNECT_GRACE_SECONDS as f64)
-            .bind(&connected)
-            .execute(&mut *tx)
-            .await?;
-            if gone.rows_affected() + lost == 0 {
-                drop(tx);
-                for identity in &strangers {
-                    if let Err(e) = livekit.remove_participant(&call.room, identity).await {
-                        tracing::warn!(call_id = %call.id, error = %e, "participant could not be put out of the LiveKit room");
-                    }
-                }
-                continue;
-            }
-            let mut change = self.settle_call(&mut tx, call).await?;
-            tx.commit().await?;
-            change.kicked = strangers;
-            self.after_call_change(&change).await;
-            changed += 1;
+            let call_id = call.id;
+            changed += usize::from(turns.took(call_id, self.reconcile_call(livekit, call).await).unwrap_or(false));
         }
-        Ok(changed)
+        turns.end().map(|()| changed)
+    }
+
+    async fn reconcile_call(&self, livekit: &LiveKit, call: CallRow) -> AppResult<bool> {
+        let identities = livekit::connected(livekit, &call.room).await?;
+        let connected: Vec<Uuid> = identities.iter().filter_map(|identity| Uuid::parse_str(identity).ok()).collect();
+        let mut tx = self.core.db.begin().await?;
+        let call = lock_call(&mut tx, call.id).await?;
+        if !call.is_live() {
+            return Ok(false);
+        }
+        // Joined, but no longer an accepted member (a removal that raced
+        // with the join): out of the call.
+        let lost = sqlx::query(
+            "UPDATE chat_call_participants p SET
+                 state = $2, left_at = now(), seconds = seconds + GREATEST(extract(epoch FROM now() - joined_at)::int, 0)
+             WHERE p.call_id = $1 AND p.state = $3 AND NOT EXISTS (
+                 SELECT 1 FROM chat_members m WHERE m.conversation_id = $4 AND m.user_id = p.user_id AND m.request_state = $5)",
+        )
+        .bind(call.id)
+        .bind(party::LEFT)
+        .bind(party::JOINED)
+        .bind(call.conversation_id)
+        .bind(request::ACCEPTED)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        let joined: Vec<Uuid> =
+            sqlx::query_scalar("SELECT user_id FROM chat_call_participants WHERE call_id = $1 AND state = $2")
+                .bind(call.id)
+                .bind(party::JOINED)
+                .fetch_all(&mut *tx)
+                .await?;
+        let strangers: Vec<String> = identities
+            .into_iter()
+            .filter(|identity| Uuid::parse_str(identity).map_or(true, |user_id| !joined.contains(&user_id)))
+            .collect();
+        let gone = sqlx::query(
+            "UPDATE chat_call_participants SET
+                 state = $2, left_at = now(), seconds = seconds + GREATEST(extract(epoch FROM now() - joined_at)::int, 0)
+             WHERE call_id = $1 AND state = $3 AND joined_at <= now() - make_interval(secs => $4) AND user_id <> ALL($5)",
+        )
+        .bind(call.id)
+        .bind(party::LEFT)
+        .bind(party::JOINED)
+        .bind(CONNECT_GRACE_SECONDS as f64)
+        .bind(&connected)
+        .execute(&mut *tx)
+        .await?;
+        if gone.rows_affected() + lost == 0 {
+            drop(tx);
+            for identity in &strangers {
+                if let Err(e) = livekit.remove_participant(&call.room, identity).await {
+                    tracing::warn!(call_id = %call.id, error = %e, "participant could not be put out of the LiveKit room");
+                }
+            }
+            return Ok(false);
+        }
+        let mut change = self.settle_call(&mut tx, call).await?;
+        tx.commit().await?;
+        change.kicked = strangers;
+        self.after_call_change(&change).await;
+        Ok(true)
     }
 }
 

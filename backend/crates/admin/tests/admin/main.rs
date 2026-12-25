@@ -9,6 +9,7 @@ mod client_errors;
 mod common;
 mod concurrency;
 mod dead_letters;
+mod failing_account;
 mod flags;
 mod logs_migration;
 mod looks;

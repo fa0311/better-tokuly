@@ -1676,8 +1676,10 @@ service SystemService {
   rpc ListDeadLetters(ListDeadLettersRequest) returns (ListDeadLettersResponse);
   // Sends buried messages round again, each to the consumer it failed in
   // (the others handled it long ago), and removes the ones sent: run it once
-  // the cause is fixed; a message that fails again is buried again. At most
-  // 1000 per call, oldest first. Audited as `dead_letters.redriven`.
+  // the cause is fixed; a message that fails again is buried again. Goes
+  // through all of them, each at most once, for as long as one call may work:
+  // `left` says how many it did not get to, and calling again goes on.
+  // Audited as `dead_letters.redriven`.
   // Role: `admin`.
   // Errors: RATE_LIMITED, BUS_UNAVAILABLE, CONSUMER_PREFIX_TOO_LONG.
   rpc RedriveDeadLetters(RedriveDeadLettersRequest) returns (RedriveDeadLettersResponse);
@@ -1991,6 +1993,8 @@ message RedriveDeadLettersResponse {
   int64 sent = 1;
   // Could not be sent; they stay buried.
   int64 failed = 2;
+  // Were there at the start and had no turn yet; 0 when it went through all.
+  int64 left = 3;
 }
 
 // ───────────────────────────── Server settings ─────────────────────────────

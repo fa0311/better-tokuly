@@ -897,12 +897,14 @@ export default {
     redrive: {
       open: "Send again",
       title: "Send them all again?",
-      all: "Every dead letter (up to 1000) is sent again. Is the cause fixed?",
+      all: "Every dead letter is sent again. Is the cause fixed?",
       filtered:
-        'Everything that failed in consumers starting with "{{prefix}}" (up to 1000) is sent again. Is the cause fixed?',
+        'Everything that failed in consumers starting with "{{prefix}}" is sent again. Is the cause fixed?',
       confirm: "Send again",
       done: "{{sent}} sent again!",
       partly: "{{sent}} sent again; {{failed}} could not be sent and stay",
+      unfinished:
+        "{{sent}} sent again, {{failed}} could not be sent. {{left}} are still to go: send again to go on",
     },
   },
   audit: {

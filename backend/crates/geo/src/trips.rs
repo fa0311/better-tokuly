@@ -18,6 +18,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -406,17 +407,17 @@ impl Geo {
     /// progress for six hours.
     pub async fn expire_trips(&self) -> AppResult<u64> {
         let stale: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM geo_trips WHERE status = 1 AND (started_at < now() - interval '24 hours' OR updated_at < now() - interval '6 hours') LIMIT 500",
+            "SELECT id FROM geo_trips WHERE status = 1 AND (started_at < now() - interval '24 hours' OR updated_at < now() - interval '6 hours')",
         )
         .fetch_all(&self.core.db)
         .await?;
         let mut ended = 0;
+        let mut turns = Turns::new("ending a trip nobody ended");
         for trip_id in stale {
-            if self.finish_trip(trip_id, CANCELLED, false).await?.is_some() {
-                ended += 1;
-            }
+            let went = self.finish_trip(trip_id, CANCELLED, false).await;
+            ended += u64::from(turns.took(trip_id, went).flatten().is_some());
         }
-        Ok(ended)
+        turns.end().map(|()| ended)
     }
 
     /// A friendship ended: trips towards the other are cancelled and neither

@@ -39,7 +39,7 @@ use std::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
-    jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries, Turns},
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
     storage::Bucket,
@@ -560,10 +560,11 @@ impl Geo {
         .bind(format!("{} seconds", STUCK_AFTER.num_seconds()))
         .fetch_all(&self.core.db)
         .await?;
+        let mut turns = Turns::new("ending an import that is stuck");
         for import_id in &stuck {
-            self.end_import(*import_id, FAILED, "INTERNAL").await?;
+            turns.took(import_id, self.end_import(*import_id, FAILED, "INTERNAL").await);
         }
-        Ok(stuck.len())
+        turns.end().map(|()| stuck.len())
     }
 
     /// Ends an import that did not complete (failed or cancelled): what it

@@ -264,7 +264,7 @@ fit their order; "new" is an entity the transaction creates.
 | `live.clip.deleted`, `live.clip.ready` | `clip` | the clip |
 | `live.gift.sent` | `gift` | the gift |
 | `live.owner.suspended` | `user` | the streams of the account |
-| `live.stream.archived`, `live.stream.deleted`, `live.stream.ended`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
+| `live.stream.archived`, `live.stream.deleted`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
 | `live.stream.viewed` | `none` | — |
 | `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.playable`, `media.asset.put_away`, `media.asset.ready` | `asset` | the asset |
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
@@ -368,7 +368,12 @@ tokuly dead-letters redrive          # try everything again
 tokuly dead-letters redrive notify   # only what failed in consumers whose name starts with notify
 ```
 
-The staff console shows the same to admins, without payloads. A redriven event reaches only the consumer it failed
+The staff console shows the same to admins, without payloads. A redrive goes through all that were there when it began,
+also through the filter, each at most once: one that fails again is a new letter, and one that cannot be sent keeps no
+other from its turn. It works for an hour at most, from the console for 20 seconds, and says how many it did not get to;
+the next one goes on. The letters are read a page at a time through a consumer of the stream that acknowledges nothing.
+
+A redriven event reaches only the consumer it failed
 in (header `Tokuly-Redrive-For`), out of order with what came after it but with the ID and times it had, so that the
 consumer can tell it is old ([guards](#guards)); a redriven job starts over with all its tries. When an account is
 erased, identity removes every letter that mentions it except `identity.user.deleted` itself, which holds only the

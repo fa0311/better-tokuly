@@ -19,7 +19,7 @@
 //!   rooms that could not be closed, old history.
 use std::collections::{HashMap, HashSet};
 
-use tokuly_core::{livekit, outbound, prelude::*};
+use tokuly_core::{jobs::Turns, livekit, outbound, prelude::*};
 use tokuly_proto::common::SubjectType;
 
 use crate::{
@@ -36,8 +36,6 @@ use crate::{
 const VENUES_PER_PAGE: i64 = 500;
 /// Seconds the tokens LiveKit itself hands to connected clients are valid.
 const LIVEKIT_REFRESH_TTL_SECONDS: u64 = 600;
-/// Rooms settled, nudged or cancelled in one pass.
-const MAX_ROOMS_PER_SWEEP: i64 = 500;
 /// An ended room is given this long before its LiveKit room is closed
 /// again by the sweep (the first attempt happens when it ends).
 const CLOSE_RETRY_AFTER_SECONDS: f64 = 30.0;
@@ -341,64 +339,73 @@ impl Spaces {
             "SELECT id FROM spaces
              WHERE state = $1
                AND (host_absent_since <= now() - make_interval(secs => $2) OR empty_since <= now() - make_interval(secs => $3))
-             ORDER BY id LIMIT $4",
+             ORDER BY id",
         )
         .bind(state::LIVE)
         .bind(self.cfg.host_grace_seconds as f64)
         .bind(self.cfg.empty_grace_seconds as f64)
-        .bind(MAX_ROOMS_PER_SWEEP)
         .fetch_all(&self.core.db)
         .await?;
         let mut changed = 0;
+        let mut turns = Turns::new("settling a room");
         for space_id in due {
-            let mut tx = self.core.db.begin().await?;
-            let Ok(space) = lock_space(&mut tx, space_id).await else { continue };
-            if !space.is_live() {
-                continue;
-            }
-            // The co-host who came first, of those inside and not running a live room of their own.
-            let successor: Option<Uuid> = sqlx::query_scalar(
-                "SELECT p.user_id FROM space_participants p
-                 WHERE p.space_id = $1 AND p.left_at IS NULL AND p.role = $2
-                   AND NOT EXISTS (SELECT 1 FROM spaces other WHERE other.host_id = p.user_id AND other.state = $3)
-                 ORDER BY p.joined_at, p.user_id LIMIT 1",
-            )
-            .bind(space_id)
-            .bind(role::COHOST)
-            .bind(state::LIVE)
-            .fetch_optional(&mut *tx)
-            .await?;
-            let now = now();
-            let standing = Standing {
-                host_absent_seconds: space.host_absent_since.map(|since| (now - since).num_seconds()),
-                empty_seconds: space.empty_since.map(|since| (now - since).num_seconds()),
-                successor_inside: successor.is_some(),
-            };
-            match (rules::settle(standing, self.cfg.host_grace_seconds, self.cfg.empty_grace_seconds), successor) {
-                // (A hand-over is only decided when there is a successor.)
-                (Verdict::Continue, _) | (Verdict::HandOver, None) => continue,
-                (Verdict::HandOver, Some(successor)) => {
-                    let handed = self.hand_over(&mut tx, &space, successor).await?;
-                    tx.commit().await?;
-                    self.after_hand_over(&handed, space.host_id).await;
-                }
-                (Verdict::End(reason), _) => {
-                    let finished = self.finish(&mut tx, &space, reason).await?;
-                    tx.commit().await?;
-                    self.after_finish(&finished).await;
-                }
-            }
-            changed += 1;
+            changed += usize::from(turns.took(space_id, self.settle_room(space_id).await).unwrap_or(false));
         }
-        Ok(changed)
+        turns.end().map(|()| changed)
+    }
+
+    async fn settle_room(&self, space_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let space = match lock_space(&mut tx, space_id).await {
+            Err(e) if e.is_not_found() => return Ok(false),
+            space => space?,
+        };
+        if !space.is_live() {
+            return Ok(false);
+        }
+        // The co-host who came first, of those inside and not running a live room of their own.
+        let successor: Option<Uuid> = sqlx::query_scalar(
+            "SELECT p.user_id FROM space_participants p
+             WHERE p.space_id = $1 AND p.left_at IS NULL AND p.role = $2
+               AND NOT EXISTS (SELECT 1 FROM spaces other WHERE other.host_id = p.user_id AND other.state = $3)
+             ORDER BY p.joined_at, p.user_id LIMIT 1",
+        )
+        .bind(space_id)
+        .bind(role::COHOST)
+        .bind(state::LIVE)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let now = now();
+        let standing = Standing {
+            host_absent_seconds: space.host_absent_since.map(|since| (now - since).num_seconds()),
+            empty_seconds: space.empty_since.map(|since| (now - since).num_seconds()),
+            successor_inside: successor.is_some(),
+        };
+        match (rules::settle(standing, self.cfg.host_grace_seconds, self.cfg.empty_grace_seconds), successor) {
+            // (A hand-over is only decided when there is a successor.)
+            (Verdict::Continue, _) | (Verdict::HandOver, None) => return Ok(false),
+            (Verdict::HandOver, Some(successor)) => {
+                let handed = self.hand_over(&mut tx, &space, successor).await?;
+                tx.commit().await?;
+                self.after_hand_over(&handed, space.host_id).await;
+            }
+            (Verdict::End(reason), _) => {
+                let finished = self.finish(&mut tx, &space, reason).await?;
+                tx.commit().await?;
+                self.after_finish(&finished).await;
+            }
+        }
+        Ok(true)
     }
 
     /// The slow housekeeping (see the module documentation).
     pub async fn sweep(&self) -> AppResult<()> {
-        self.nudge_hosts().await?;
-        self.cancel_rooms_nobody_started().await?;
-        self.close_leftover_rooms().await?;
-        self.purge().await
+        let mut turns = Turns::new("rooms housekeeping");
+        turns.took("hosts to be reminded", self.nudge_hosts().await);
+        turns.took("rooms nobody started", self.cancel_rooms_nobody_started().await);
+        turns.took("rooms still open in LiveKit", self.close_leftover_rooms().await);
+        turns.took("old rooms", self.purge().await);
+        turns.end()
     }
 
     /// Forgets what is old enough to be forgotten.
@@ -449,31 +456,35 @@ impl Spaces {
     pub async fn nudge_hosts(&self) -> AppResult<usize> {
         let due: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM spaces WHERE state = $1 AND scheduled_at <= now() AND host_nudged_at IS NULL
-             ORDER BY scheduled_at LIMIT $2",
+             ORDER BY scheduled_at",
         )
         .bind(state::SCHEDULED)
-        .bind(MAX_ROOMS_PER_SWEEP)
         .fetch_all(&self.core.db)
         .await?;
         let mut nudged = 0;
+        let mut turns = Turns::new("reminding a host of a room");
         for space_id in due {
-            let mut tx = self.core.db.begin().await?;
-            // Claims the nudge, so two workers do not both send it.
-            let space: Option<SpaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "UPDATE spaces s SET host_nudged_at = now()
-                 WHERE s.id = $1 AND s.state = $2 AND s.scheduled_at <= now() AND s.host_nudged_at IS NULL
-                 RETURNING {SPACE}"
-            )))
-            .bind(space_id)
-            .bind(state::SCHEDULED)
-            .fetch_optional(&mut *tx)
-            .await?;
-            let Some(space) = space else { continue };
-            outbound::notify(&mut *tx, &notices::time_to_start(&space)).await?;
-            tx.commit().await?;
-            nudged += 1;
+            nudged += usize::from(turns.took(space_id, self.nudge_host(space_id).await).unwrap_or(false));
         }
-        Ok(nudged)
+        turns.end().map(|()| nudged)
+    }
+
+    async fn nudge_host(&self, space_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        // Claims the nudge, so two workers do not both send it.
+        let space: Option<SpaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE spaces s SET host_nudged_at = now()
+             WHERE s.id = $1 AND s.state = $2 AND s.scheduled_at <= now() AND s.host_nudged_at IS NULL
+             RETURNING {SPACE}"
+        )))
+        .bind(space_id)
+        .bind(state::SCHEDULED)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(space) = space else { return Ok(false) };
+        outbound::notify(&mut *tx, &notices::time_to_start(&space)).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 
     /// Cancels upcoming rooms nobody started within the allowed time after
@@ -481,26 +492,34 @@ impl Spaces {
     pub async fn cancel_rooms_nobody_started(&self) -> AppResult<usize> {
         let stale: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM spaces WHERE state = $1 AND scheduled_at <= now() - make_interval(hours => $2)
-             ORDER BY scheduled_at LIMIT $3",
+             ORDER BY scheduled_at",
         )
         .bind(state::SCHEDULED)
         .bind(self.cfg.never_started_hours as i32)
-        .bind(MAX_ROOMS_PER_SWEEP)
         .fetch_all(&self.core.db)
         .await?;
         let mut cancelled = 0;
+        let mut turns = Turns::new("calling off a room nobody started");
         for space_id in stale {
-            let mut tx = self.core.db.begin().await?;
-            let Ok(space) = lock_space(&mut tx, space_id).await else { continue };
-            if !space.is_scheduled() {
-                continue;
-            }
-            let space = self.call_off(&mut tx, &space, end::NEVER_STARTED).await?;
-            tx.commit().await?;
-            self.push_space(&space).await;
-            cancelled += 1;
+            cancelled +=
+                usize::from(turns.took(space_id, self.cancel_room_nobody_started(space_id).await).unwrap_or(false));
         }
-        Ok(cancelled)
+        turns.end().map(|()| cancelled)
+    }
+
+    async fn cancel_room_nobody_started(&self, space_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let space = match lock_space(&mut tx, space_id).await {
+            Err(e) if e.is_not_found() => return Ok(false),
+            space => space?,
+        };
+        if !space.is_scheduled() {
+            return Ok(false);
+        }
+        let space = self.call_off(&mut tx, &space, end::NEVER_STARTED).await?;
+        tx.commit().await?;
+        self.push_space(&space).await;
+        Ok(true)
     }
 
     /// Closes the LiveKit rooms of ended rooms where that did not work
@@ -509,11 +528,10 @@ impl Spaces {
         let unclosed: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM spaces
              WHERE state = $1 AND room_closed_at IS NULL AND ended_at <= now() - make_interval(secs => $2)
-             ORDER BY ended_at LIMIT $3",
+             ORDER BY ended_at",
         )
         .bind(state::ENDED)
         .bind(CLOSE_RETRY_AFTER_SECONDS)
-        .bind(MAX_ROOMS_PER_SWEEP)
         .fetch_all(&self.core.db)
         .await?;
         for space_id in unclosed {

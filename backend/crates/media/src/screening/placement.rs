@@ -132,15 +132,16 @@ async fn take_along_tx(core: &Core, conn: &mut PgConnection, asset_id: Uuid) -> 
 
 /// Assets that were put away while a job was writing for them, which stopped
 /// without a word or could not move what it wrote.
-pub(crate) async fn left_behind(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
+pub(crate) async fn left_behind(core: &Core, after: Uuid, limit: i64) -> AppResult<Vec<Uuid>> {
     Ok(sqlx::query_scalar(concat!(
         "SELECT id FROM media_assets
          WHERE status IN (2, 3, 5) AND deleted_at IS NULL AND ",
         put_away!(),
         " AND heartbeat_at < now() - make_interval(secs => $1)
-         ORDER BY id LIMIT $2",
+           AND id > $2 ORDER BY id LIMIT $3",
     ))
     .bind(lifecycle::CLAIM_SECONDS as f64)
+    .bind(after)
     .bind(limit)
     .fetch_all(&core.db)
     .await?)
@@ -380,19 +381,21 @@ pub(crate) async fn leave_old_place(core: &Core, mine: &AssetRow) -> AppResult<(
 }
 
 /// Assets whose objects are not where they belong (an interrupted move).
-pub(crate) async fn misplaced(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
+pub(crate) async fn misplaced(core: &Core, after: Uuid, limit: i64) -> AppResult<Vec<Uuid>> {
     // Two scans, each of an index of its own.
     Ok(sqlx::query_scalar(concat!(
         "(SELECT id FROM media_assets WHERE objects_held <> ",
         put_away!(),
-        " AND purged_at IS NULL ORDER BY id LIMIT $1)
+        " AND purged_at IS NULL AND id > $1 ORDER BY id LIMIT $2)
          UNION
          (SELECT id FROM media_assets
           WHERE ((next_place IS NOT NULL AND held_at IS NULL AND withdrawn_at IS NULL) OR strays_at IS NOT NULL)
             AND purged_at IS NULL AND ",
         out_of_place!(),
-        " ORDER BY id LIMIT $1)",
+        " AND id > $1 ORDER BY id LIMIT $2)
+         ORDER BY id LIMIT $2",
     ))
+    .bind(after)
     .bind(limit)
     .fetch_all(&core.db)
     .await?)

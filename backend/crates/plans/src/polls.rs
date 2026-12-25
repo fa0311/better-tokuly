@@ -20,6 +20,7 @@ use sqlx::PgConnection;
 use tokuly_core::{
     calendar, events as bus,
     ids::{Ref, new_short_id},
+    jobs::Turns,
     outbound::{self, NotificationRequest},
     prelude::*,
 };
@@ -1234,10 +1235,11 @@ impl Plans {
             outbound::notify(&mut *tx, &request).await?;
         }
         tx.commit().await?;
+        let mut turns = Turns::new("showing that a poll is closed");
         for poll in &closed {
-            self.push_poll(poll.id, false).await?;
+            turns.took(poll.id, self.push_poll(poll.id, false).await);
         }
-        Ok(closed.len() as u64)
+        turns.end().map(|()| closed.len() as u64)
     }
 
     /// Sends the automatic reminder of the polls for which it is due.

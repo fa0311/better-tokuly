@@ -108,7 +108,7 @@ async fn a_redrive_sends_the_consumers_letters_round_again_and_is_audited() {
         )
         .await
         .unwrap();
-    assert_eq!((done.sent, done.failed), (2, 0));
+    assert_eq!((done.sent, done.failed, done.left), (2, 0, 0));
     assert!(list(&app, &boss, &consumer).await.letters.is_empty(), "sent and removed");
     assert_eq!(list(&app, &boss, &other).await.letters.len(), 1, "another consumer's letter stays");
 
@@ -131,5 +131,5 @@ async fn a_redrive_sends_the_consumers_letters_round_again_and_is_audited() {
         ("dead_letters", Some(boss.id.to_string().as_str()))
     );
     let after: serde_json::Value = serde_json::from_str(&entry.after_json).unwrap();
-    assert_eq!(after, serde_json::json!({ "sent": 2, "failed": 0 }));
+    assert_eq!(after, serde_json::json!({ "sent": 2, "failed": 0, "left": 0 }));
 }

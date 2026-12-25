@@ -24,6 +24,7 @@ use redis::AsyncCommands as _;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
     calendar::{day_of, end_of_day, start_of_day},
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -505,6 +506,7 @@ impl Feed {
             .fetch_all(&self.core.db)
             .await?;
         let mut sent = 0;
+        let mut turns = Turns::new("sending the recap notices of a time zone");
         for zone in zones {
             // Accounts with a time zone we do not know are treated as Tokyo's.
             let tz: Tz = zone.parse().unwrap_or(chrono_tz::Asia::Tokyo);
@@ -514,9 +516,10 @@ impl Feed {
             }
             let Some(last_day) = today.with_day(1).and_then(|first| first.pred_opt()) else { continue };
             let Some(period) = Period::containing(RecapPeriod::RECAP_PERIOD_MONTH, last_day) else { continue };
-            sent += self.send_recap_notices_for(&zone, &period, tz).await?;
+            let went = self.send_recap_notices_for(&zone, &period, tz).await;
+            sent += turns.took(format_args!("{zone:?}"), went).unwrap_or(0);
         }
-        Ok(sent)
+        turns.end().map(|()| sent)
     }
 
     async fn send_recap_notices_for(&self, zone: &str, period: &Period, tz: Tz) -> AppResult<u64> {

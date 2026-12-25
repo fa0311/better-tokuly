@@ -364,7 +364,7 @@ async fn storage_is_measured_by_kind_with_its_growth_per_day() {
     storage.put(Bucket::Media, &format!("img/{id}/512-abcd.webp"), vec![0u8; 50], "image/webp").await.unwrap();
 
     // The worker's timer measures when nothing was measured yet.
-    admin.run_maintenance().await;
+    admin.run_maintenance().await.unwrap();
     let usage = stats(&app, &boss).await.storage;
     let of = |usage: &[StorageUsage], bucket: &str, kind: &str| {
         usage.iter().find(|row| row.bucket == bucket && row.kind == kind).cloned().unwrap_or_else(|| {
@@ -396,7 +396,7 @@ async fn storage_is_measured_by_kind_with_its_growth_per_day() {
 
     // Measured a moment ago: the next pass of the timer does not list the buckets again.
     let measured_at = of(&usage, "private", "originals").measured_at;
-    admin.run_maintenance().await;
+    admin.run_maintenance().await.unwrap();
     assert_eq!(of(&stats(&app, &boss).await.storage, "private", "originals").measured_at, measured_at);
 }
 

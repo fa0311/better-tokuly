@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
-    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick, Turns},
     prelude::*,
     takedown::RESTORED_TOPIC,
 };
@@ -106,12 +106,14 @@ impl Notes {
         self.core.jobs.every(Due, Schedule::about(self.cfg.schedule_interval_seconds, 0), move || {
             let notes = notes.clone();
             async move {
-                let closed = notes.close_polls().await? + notes.close_remote_polls().await?;
-                let posted = notes.publish_due_drafts().await?;
+                let mut turns = Turns::new("notes that are due");
+                let closed = turns.took("polls", notes.close_polls().await).unwrap_or(0)
+                    + turns.took("polls of other servers", notes.close_remote_polls().await).unwrap_or(0);
+                let posted = turns.took("scheduled notes", notes.publish_due_drafts().await).unwrap_or(0);
                 if closed + posted > 0 {
                     tracing::info!(closed, posted, "polls closed and scheduled notes posted");
                 }
-                Ok(())
+                turns.end()
             }
         });
 

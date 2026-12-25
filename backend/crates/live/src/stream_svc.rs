@@ -271,7 +271,7 @@ impl LiveStreamService for Live {
             let user_id = ctx.user_id()?;
             let stream = streams::find_owned(core, user_id, request.stream_id).await?;
             // Viewers are told, the encoder is sent away; no archive is made of a deleted stream.
-            self.finish_stream(stream.id, EndReason::END_REASON_STREAMER, None, Some(user_id)).await?;
+            self.finish_stream(stream.id, EndReason::END_REASON_STREAMER, None).await?;
             let mut tx = core.db.begin().await?;
             let current = streams::lock(&mut tx, stream.id).await?.ok_or_else(streams::not_found)?;
             let aftermath = streams::delete_in(&mut tx, &current, Some(user_id), false).await?;
@@ -599,7 +599,7 @@ impl LiveStreamService for Live {
             let core = &self.core;
             let user_id = ctx.user_id()?;
             let stream = streams::find_owned(core, user_id, request.stream_id).await?;
-            self.finish_stream(stream.id, EndReason::END_REASON_STREAMER, None, Some(user_id)).await?;
+            self.finish_stream(stream.id, EndReason::END_REASON_STREAMER, None).await?;
             let ended = streams::find_by_id(core, stream.id).await?.ok_or_else(streams::not_found)?;
             ok(EndStreamResponse {
                 stream: Some(self.own_stream_proto(ctx.auth()?, &ended).await?).into(),
@@ -811,9 +811,7 @@ impl LiveStreamService for Live {
             // transaction that holds the target channel's lock, so one
             // connection does both and the next raid into the channel,
             // waiting for the lock, counts this one.
-            let finished = self
-                .finish_in(&mut hold, stream.id, EndReason::END_REASON_RAID, Some(target.id), Some(user_id))
-                .await?;
+            let finished = self.finish_in(&mut hold, stream.id, EndReason::END_REASON_RAID, Some(target.id)).await?;
             let finished =
                 finished.ok_or_else(|| AppError::precondition("STREAM_NOT_LIVE", "only a stream on air can raid"))?;
             hold.commit().await?;

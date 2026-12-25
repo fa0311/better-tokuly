@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
-    jobs::{JobKind, Kind, Retries, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Retries, Schedule, ServeOptions, Tick, Turns},
     prelude::*,
     storage::Bucket,
 };
@@ -205,84 +205,86 @@ impl Identity {
     /// Erases accounts whose deletion grace period has passed. The row stays
     /// as an anonymous tombstone so references from other users' content
     /// (messages, comments) keep resolving to "deleted user"; every domain
-    /// removes its own data on `identity.user.deleted`.
+    /// removes its own data on `identity.user.deleted`. One account that
+    /// fails keeps no other from being erased; the first failure is returned
+    /// at the end.
     pub async fn purge_deleted_accounts(&self) -> AppResult<u64> {
         let due: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM users WHERE deletion_scheduled_at <= now() AND deleted_at IS NULL ORDER BY deletion_scheduled_at LIMIT 100",
+            "SELECT id FROM users WHERE deletion_scheduled_at <= now() AND deleted_at IS NULL ORDER BY deletion_scheduled_at",
         )
         .fetch_all(&self.core.db)
         .await?;
         let mut purged = 0;
+        let mut turns = Turns::new("erasing a deleted account");
         for user_id in due {
-            let mut tx = self.core.db.begin().await?;
-            let handle: Option<String> = sqlx::query_scalar("SELECT handle::text FROM users WHERE id = $1 FOR UPDATE")
-                .bind(user_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-            let done = sqlx::query(
-                "UPDATE users SET
-                    deleted_at = now(), handle = ('deleted-' || replace(id::text, '-', ''))::citext, display_name = '',
-                    email = NULL, email_verified_at = NULL, password_hash = NULL, bio = '', avatar = NULL,
-                    avatar_video_url = NULL, banner = NULL, birthdate = NULL, birthdate_on_record = NULL,
-                    birthdate_asked = NULL, roles = '{}', verified = false, school_name = '',
-                    status_emoji = '', status_text = '', status_set_at = NULL, status_expires_at = NULL,
-                    totp_secret = NULL, totp_enabled_at = NULL, recovery_codes = NULL, recovery_code_hashes = '{}',
-                    privacy = '{}', appearance = '{}', invited_by = NULL, attrs = '{}', answers_void_before = NULL
-                 WHERE id = $1 AND deleted_at IS NULL AND deletion_scheduled_at <= now()",
-            )
+            purged += u64::from(turns.took(user_id, self.erase_account(user_id).await).unwrap_or(false));
+        }
+        turns.end().map(|()| purged)
+    }
+
+    /// Erases one account whose time has come; false if it no longer has.
+    async fn erase_account(&self, user_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let handle: Option<String> = sqlx::query_scalar("SELECT handle::text FROM users WHERE id = $1 FOR UPDATE")
             .bind(user_id)
-            .execute(&mut *tx)
+            .fetch_optional(&mut *tx)
             .await?;
-            if done.rows_affected() == 0 {
-                continue; // cancelled in the meantime
-            }
-            let sessions: Vec<Uuid> = sqlx::query_scalar("DELETE FROM sessions WHERE user_id = $1 RETURNING id")
-                .bind(user_id)
-                .fetch_all(&mut *tx)
-                .await?;
-            for table in [
-                "passkeys",
-                "email_tokens",
-                "security_events",
-                "connections",
-                "data_exports",
-                "birthdate_changes",
-                "account_moves",
-            ] {
-                sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE user_id = $1")))
-                    .bind(user_id)
-                    .execute(&mut *tx)
-                    .await?;
-            }
-            crate::extras::erase(&mut tx, user_id).await?;
-            for slot in ["avatar", "banner", "avatar-video"] {
-                tokuly_media::assets::detach_holder(&mut tx, &crate::account_svc::profile_asset_holder(slot, user_id))
-                    .await?;
-            }
-            sqlx::query("DELETE FROM profile_views WHERE viewed_id = $1 OR viewer_id = $1")
+        let done = sqlx::query(
+            "UPDATE users SET
+                deleted_at = now(), handle = ('deleted-' || replace(id::text, '-', ''))::citext, display_name = '',
+                email = NULL, email_verified_at = NULL, password_hash = NULL, bio = '', avatar = NULL,
+                avatar_video_url = NULL, banner = NULL, birthdate = NULL, birthdate_on_record = NULL,
+                birthdate_asked = NULL, roles = '{}', verified = false, school_name = '',
+                status_emoji = '', status_text = '', status_set_at = NULL, status_expires_at = NULL,
+                totp_secret = NULL, totp_enabled_at = NULL, recovery_codes = NULL, recovery_code_hashes = '{}',
+                privacy = '{}', appearance = '{}', invited_by = NULL, attrs = '{}', answers_void_before = NULL
+             WHERE id = $1 AND deleted_at IS NULL AND deletion_scheduled_at <= now()",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+        if done.rows_affected() == 0 {
+            return Ok(false); // cancelled in the meantime
+        }
+        let sessions: Vec<Uuid> = sqlx::query_scalar("DELETE FROM sessions WHERE user_id = $1 RETURNING id")
+            .bind(user_id)
+            .fetch_all(&mut *tx)
+            .await?;
+        for table in [
+            "passkeys",
+            "email_tokens",
+            "security_events",
+            "connections",
+            "data_exports",
+            "birthdate_changes",
+            "account_moves",
+        ] {
+            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE user_id = $1")))
                 .bind(user_id)
                 .execute(&mut *tx)
                 .await?;
-            events::emit(
-                &mut *tx,
-                "identity.user.deleted",
-                Key::of("user", user_id),
-                Some(user_id),
-                &UserRef { user_id },
-            )
-            .await?;
-            if let Some(handle) = &handle {
-                // Nobody gets to answer to the departed account's handle right away.
-                crate::users::hold_handle(&self.core, handle, user_id).await?;
-            }
-            tx.commit().await?;
-            // Devices still open are signed out now, not when their access
-            // token runs out: it would keep writing to the erased account.
-            self.account_changed(AccountChanged::of(user_id)).await;
-            self.sessions_revoked(RevokedSessions::of(sessions)).await?;
-            purged += 1;
         }
-        Ok(purged)
+        crate::extras::erase(&mut tx, user_id).await?;
+        for slot in ["avatar", "banner", "avatar-video"] {
+            tokuly_media::assets::detach_holder(&mut tx, &crate::account_svc::profile_asset_holder(slot, user_id))
+                .await?;
+        }
+        sqlx::query("DELETE FROM profile_views WHERE viewed_id = $1 OR viewer_id = $1")
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
+        events::emit(&mut *tx, "identity.user.deleted", Key::of("user", user_id), Some(user_id), &UserRef { user_id })
+            .await?;
+        if let Some(handle) = &handle {
+            // Nobody gets to answer to the departed account's handle right away.
+            crate::users::hold_handle(&self.core, handle, user_id).await?;
+        }
+        tx.commit().await?;
+        // Devices still open are signed out now, not when their access
+        // token runs out: it would keep writing to the erased account.
+        self.account_changed(AccountChanged::of(user_id)).await;
+        self.sessions_revoked(RevokedSessions::of(sessions)).await?;
+        Ok(true)
     }
 
     /// Removes dead letters about accounts erased in the last day: those

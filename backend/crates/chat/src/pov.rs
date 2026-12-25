@@ -15,7 +15,7 @@
 use std::{collections::HashSet, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{outbound, prelude::*};
+use tokuly_core::{jobs::Turns, outbound, prelude::*};
 use tokuly_proto::{chat as pb, media::AssetPurpose};
 use tokuly_social::graph;
 
@@ -458,44 +458,49 @@ impl Chat {
         let due: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM chat_pov_requests
              WHERE state = $1 AND saved_at IS NULL AND reply_expired_at IS NULL AND reply_expires_at <= now()
-             ORDER BY reply_expires_at LIMIT 200",
+             ORDER BY reply_expires_at",
         )
         .bind(pov::ANSWERED)
         .fetch_all(&core.db)
         .await?;
         let mut expired = unanswered.len();
+        let mut turns = Turns::new("letting an answer to a POV request go");
         for request_id in due {
-            let mut tx = core.db.begin().await?;
-            let gone: Option<PovRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "UPDATE chat_pov_requests p SET reply_expired_at = now()
-                 WHERE p.id = $1 AND p.state = $2 AND p.saved_at IS NULL AND p.reply_expired_at IS NULL AND p.reply_expires_at <= now()
-                 RETURNING {POV}"
-            )))
-            .bind(request_id)
-            .bind(pov::ANSWERED)
-            .fetch_optional(&mut *tx)
+            expired += usize::from(turns.took(request_id, self.expire_pov_reply(request_id).await).unwrap_or(false));
+        }
+        turns.end().map(|()| expired)
+    }
+
+    async fn expire_pov_reply(&self, request_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let gone: Option<PovRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE chat_pov_requests p SET reply_expired_at = now()
+             WHERE p.id = $1 AND p.state = $2 AND p.saved_at IS NULL AND p.reply_expired_at IS NULL AND p.reply_expires_at <= now()
+             RETURNING {POV}"
+        )))
+        .bind(request_id)
+        .bind(pov::ANSWERED)
+        .fetch_optional(&mut *tx)
+        .await?;
+        // Saved at the last moment: nothing to do.
+        let Some(gone) = gone else { return Ok(false) };
+        if let Some(reply_id) = gone.reply_message_id {
+            sqlx::query(
+                "UPDATE chat_messages SET attachments = '[]', text = '', mentions = '[]', mention_all = false, link_url = NULL, link_preview = NULL
+                 WHERE id = $1 AND deleted_at IS NULL",
+            )
+            .bind(reply_id)
+            .execute(&mut *tx)
             .await?;
-            // Saved at the last moment: nothing to do.
-            let Some(gone) = gone else { continue };
-            if let Some(reply_id) = gone.reply_message_id {
-                sqlx::query(
-                    "UPDATE chat_messages SET attachments = '[]', text = '', mentions = '[]', mention_all = false, link_url = NULL, link_preview = NULL
-                     WHERE id = $1 AND deleted_at IS NULL",
-                )
+            release_uploads(&mut tx, &[reply_id]).await?;
+            sqlx::query("DELETE FROM chat_message_assets WHERE message_id = $1")
                 .bind(reply_id)
                 .execute(&mut *tx)
                 .await?;
-                release_uploads(&mut tx, &[reply_id]).await?;
-                sqlx::query("DELETE FROM chat_message_assets WHERE message_id = $1")
-                    .bind(reply_id)
-                    .execute(&mut *tx)
-                    .await?;
-            }
-            tx.commit().await?;
-            self.push_pov_messages(&gone, true).await;
-            expired += 1;
         }
-        Ok(expired)
+        tx.commit().await?;
+        self.push_pov_messages(&gone, true).await;
+        Ok(true)
     }
 
     /// Closes the open request of a conversation nobody can write in any

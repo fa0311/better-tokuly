@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
     export::DataExporter,
-    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick, Turns},
     prelude::*,
     takedown::{self, Restored},
 };
@@ -384,44 +384,53 @@ impl Feed {
     /// interests that faded to nothing and old recap notice markers.
     pub async fn run_retention(&self) -> AppResult<RetentionReport> {
         let mut report = RetentionReport::default();
+        let mut turns = Turns::new("feed retention");
         if self.cfg.activity_retention_days > 0 {
-            report.activities = self.sweep_entries(self.cfg.activity_retention_days as i32).await?;
+            let swept = self.sweep_entries(self.cfg.activity_retention_days as i32).await;
+            report.activities = turns.took("activities", swept).unwrap_or(0);
         }
         // Seen marks are keyed by (viewer, activity): sweep by the row's physical ID.
-        report.story_views = self
+        let swept = self
             .sweep(
                 "map_story_views",
                 "ctid",
                 "seen_at < now() - make_interval(hours => $1)",
                 self.cfg.map_story_hours as i32 + STORY_VIEW_GRACE_HOURS,
             )
-            .await?;
+            .await;
+        report.story_views = turns.took("story views", swept).unwrap_or(0);
         // Older than anything the map still marks.
-        report.map_opens =
-            self.sweep("map_opens", "ctid", "opened_at < now() - make_interval(days => $1)", MAP_OPENS_DAYS).await?;
-        report.processed_events = self
+        let swept =
+            self.sweep("map_opens", "ctid", "opened_at < now() - make_interval(days => $1)", MAP_OPENS_DAYS).await;
+        report.map_opens = turns.took("map opens", swept).unwrap_or(0);
+        let swept = self
             .sweep(
                 "feed_processed_events",
                 "event_id",
                 "processed_at < now() - make_interval(days => $1)",
                 PROCESSED_EVENT_DAYS,
             )
-            .await?;
+            .await;
+        report.processed_events = turns.took("processed events", swept).unwrap_or(0);
         // Remembered for as long as an event about the subject can still arrive.
-        report.subject_changes = self
+        let swept = self
             .sweep(
                 "feed_subject_changes",
                 "ctid",
                 "recorded_at < now() - make_interval(days => $1)",
                 PROCESSED_EVENT_DAYS,
             )
-            .await?;
-        report.articles = self.prune_articles(SWEEP_BATCH).await?;
-        report.interests = self.sweep_faded_interests().await?;
-        report.recap_notices = self
+            .await;
+        report.subject_changes = turns.took("subject changes", swept).unwrap_or(0);
+        let swept = self.prune_articles(SWEEP_BATCH).await;
+        report.articles = turns.took("articles", swept).unwrap_or(0);
+        let swept = self.sweep_faded_interests().await;
+        report.interests = turns.took("interests", swept).unwrap_or(0);
+        let swept = self
             .sweep("feed_recap_notices", "ctid", "created_at < now() - make_interval(days => $1)", RECAP_NOTICE_DAYS)
-            .await?;
-        Ok(report)
+            .await;
+        report.recap_notices = turns.took("recap notices", swept).unwrap_or(0);
+        turns.end().map(|()| report)
     }
 
     /// Deletes entries older than `days`, each with where it happened.
