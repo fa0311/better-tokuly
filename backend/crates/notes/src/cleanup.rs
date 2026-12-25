@@ -202,6 +202,13 @@ impl Notes {
             let (state, _) = authors::hold_author(&mut tx, Uuid::parse_str(&author.id)?).await?;
             (lists, author_locked) = (state.lists(), state.locked);
         }
+        // What the note answers and quotes is locked before the counts of its author, which move as it comes back.
+        let mut around = takedown::values(&mut tx, restored.action_id, "notes", "reply_to_id").await?;
+        around.extend(takedown::values(&mut tx, restored.action_id, "notes", "quote_of_id").await?);
+        sqlx::query("SELECT 1 FROM notes WHERE id = ANY($1) ORDER BY id FOR UPDATE")
+            .bind(&around)
+            .execute(&mut *tx)
+            .await?;
         let back = takedown::put_back(&mut tx, restored.action_id, "notes", &unlisted).await?;
         if back > 0 && restored.subject_type == SubjectType::SUBJECT_TYPE_STORY as i32 {
             // Without those whose account was erased meanwhile.

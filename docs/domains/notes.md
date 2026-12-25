@@ -50,6 +50,11 @@ Listed notes:
 - A note is `listed` when everyone may see it: public and its author neither locked nor suspended. Only listed notes
   are in search, hashtag counts and trends, the global timeline, quotable, and renotable by people other than the author. A renote
   never shows the note to anyone outside its audience. A lock or unlock applies at once.
+- The number of notes on a profile (replies aside) and of the outbox (public ones, with replies) is stored per audience
+  (`note_audience_counts`, kept by triggers on `notes`): a request adds the audiences the viewer is in, picked by the
+  same condition as the notes themselves (`visibility::sees_note`), and counts only the direct notes that name them.
+  A lock not heard of yet takes the listed ones out at once, as from the lists.
+  Transactions lock notes first, then these counts, then hashtags.
 - Other servers get listed notes only (`tokuly_notes::listed`, through a server bridge to the federation domain,
   as an anonymous viewer sees them); federation follows the events below to withdraw what stops being listed
   ([federation-security.md](federation-security.md)).

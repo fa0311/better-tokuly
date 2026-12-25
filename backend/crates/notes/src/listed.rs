@@ -15,7 +15,7 @@ use tokuly_proto::{
 };
 
 use crate::{
-    Notes, markup,
+    Notes, counts, markup,
     model::{NOTE_COLUMNS, NoteRow},
     visibility::{PUBLIC, Viewer, sees_note},
 };
@@ -151,8 +151,6 @@ impl Notes {
         if self.is_locked_now(author_id).await? {
             return Ok(0);
         }
-        let viewer = Viewer::anonymous();
-        let sql = format!("SELECT count(*) FROM notes n WHERE n.author_id = $7 AND {}", sees_note("n"));
-        Ok(viewer.query_scalar(sql).bind(author_id).fetch_one(&self.core.db).await?)
+        counts::for_everyone(&self.core, author_id).await
     }
 }

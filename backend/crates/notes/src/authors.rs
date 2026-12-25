@@ -40,7 +40,7 @@ use tokuly_proto::common::UserSummary;
 use tokuly_social::graph::{self, ContentAudience};
 
 use crate::{
-    Notes,
+    Notes, counts,
     events::{NOTE_VISIBILITY_CHANGED, NoteVisibilityChanged},
     hashtags,
     model::{NOTE_COLUMNS, NoteRow},
@@ -212,6 +212,7 @@ impl Notes {
                 return Ok(changed);
             }
             changed += rows.len() as u64;
+            counts::hold(&mut tx, author).await?;
             lock_hashtags(&mut tx, &rows).await?;
             let mut reached_anew = Vec::new();
             for row in rows {

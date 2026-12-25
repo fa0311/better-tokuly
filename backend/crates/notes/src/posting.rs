@@ -716,6 +716,13 @@ impl Notes {
         let (state, behind) = authors::hold_author(&mut tx, author).await?;
         let public = shared.visibility == visibility::PUBLIC;
         let (listed, author_locked) = (public && state.lists(), public && state.locked);
+        // Rows are always locked notes first, then what counts them: the
+        // author's counts, which the insert moves, and the hashtags (deleting a
+        // note does the same). So a reply racing a change of the note it answers
+        // waits instead of deadlocking.
+        let touched =
+            bump_counters(&mut tx, parent.as_ref().map(|parent| parent.id), quoted.as_ref().map(|quoted| quoted.id))
+                .await?;
         let sql = format!(
             "INSERT INTO notes AS n (id, author_id, text, attachments, asset_ids, stamp_id, place_name, place_lat, place_lng, place_id,
                                      visibility, content_warning, reply_to_id, reply_to_author_id, quote_of_id, hashtags, mentions, link_url,
@@ -774,12 +781,6 @@ impl Notes {
             assets::attach(&mut *tx, *asset_id, &note_holder(note.id), shown).await?;
         }
         save_mentions(&mut tx, note.id, &mentioned).await?;
-        // Rows are always locked notes first, hashtags second (deleting a
-        // note does the same), so a reply racing the deletion of the note it
-        // answers waits instead of deadlocking.
-        let touched =
-            bump_counters(&mut tx, parent.as_ref().map(|parent| parent.id), quoted.as_ref().map(|quoted| quoted.id))
-                .await?;
         hashtags::link(&mut tx, note.id, &note.hashtags, note.is_listed(), note.adults_only).await?;
 
         events::emit(
@@ -962,12 +963,18 @@ impl Notes {
         for author in authors {
             authors::lock_author(tx, author, false).await?;
         }
-        // Locked in ID order, like every other statement that takes several notes.
+        // Locked in ID order, like every other statement that takes several notes, and with them those they answer
+        // and quote: the deletion moves the counts of their authors, which come after every note.
+        sqlx::query(
+            "SELECT 1 FROM notes WHERE id = ANY(ARRAY(
+                 SELECT unnest(ARRAY[id, reply_to_id, quote_of_id]) FROM notes WHERE id = ANY($1)
+             )) ORDER BY id FOR UPDATE",
+        )
+        .bind(note_ids)
+        .execute(&mut **tx)
+        .await?;
         let gone: Vec<Gone> = sqlx::query_as(
-            "WITH doomed AS (
-                 SELECT id FROM notes WHERE id = ANY($1) ORDER BY id FOR UPDATE
-             )
-             DELETE FROM notes WHERE id IN (SELECT id FROM doomed)
+            "DELETE FROM notes WHERE id = ANY($1)
              RETURNING id, author_id, listed, adults_only, CASE WHEN channel_removed_at IS NULL THEN channel_id END AS channel_id,
                        reply_to_id, quote_of_id, hashtags, (asset_ids <> '{}') AS has_assets",
         )

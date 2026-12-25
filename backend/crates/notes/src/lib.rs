@@ -23,6 +23,7 @@
 //! | [`text`] | what is read out of note text: length, hashtags, mentions, links |
 //! | [`rules`] | the posting rules and who agreed to them |
 //! | [`model`] | database rows, paths, topics, holder names |
+//! | [`counts`] | how many notes of an author somebody may see |
 //! | [`posting`] | posting, deleting, changing visibility, pinning, link previews |
 //! | [`reactions`] | likes, renotes, view counting |
 //! | [`timelines`] | every list of notes, threads |
@@ -56,6 +57,7 @@ pub mod clips;
 pub mod config;
 mod content;
 mod copy;
+pub mod counts;
 mod draft_svc;
 pub mod drafts;
 pub mod editing;

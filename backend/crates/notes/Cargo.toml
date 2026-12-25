@@ -45,3 +45,4 @@ aho-corasick = "1.1.5"
 tokuly-proto = { workspace = true, features = ["social", "stamp"] }
 tokuly-testkit.workspace = true
 futures.workspace = true
+rand.workspace = true

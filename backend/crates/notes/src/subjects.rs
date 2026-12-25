@@ -20,11 +20,11 @@ use tokuly_media::assets::preview_url;
 use tokuly_proto::{common::SubjectType, identity::Profile};
 
 use crate::{
-    Notes,
+    Notes, counts,
     hashtags::{self, FoundHashtags},
     model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, TITLE_CHARS, named, note_path, story_path},
     remote::RemoteRow,
-    visibility::{Viewer, sees_note, sees_story},
+    visibility::{Viewer, sees_story},
 };
 
 /// Registers the resolvers, the exporter and the profile extension. Called
@@ -252,11 +252,7 @@ struct NoteCount(Notes);
 impl ProfileExtension for NoteCount {
     async fn enrich_profile(&self, viewer: Option<Uuid>, owner: Uuid, profile: &mut Profile) -> AppResult<()> {
         let viewer = Viewer::load(&self.0.core, viewer).await?;
-        let sql = format!(
-            "SELECT count(*) FROM notes n WHERE n.author_id = $7 AND n.reply_to_id IS NULL AND {}",
-            sees_note("n")
-        );
-        let count: i64 = viewer.query_scalar(sql).bind(owner).fetch_one(&self.0.core.db).await?;
+        let count = counts::seen_by(&self.0.core, &viewer, owner).await?;
         profile.stats.get_or_insert_default().note_count = count.min(i64::from(i32::MAX)) as i32;
         Ok(())
     }
