@@ -19,6 +19,8 @@
 //! - posting, visibility changes and restored notes take it shared
 //!   ([`hold_author`]). When they find this domain's copy out of date they mark
 //!   the author as not `settled`;
+//! - deleting notes takes it shared too: a pass holds many notes of the
+//!   author at once, and a deletion a note and the one it answers;
 //! - `settled` says that every public note is as the copy says. A pass takes it
 //!   away with its first batch and gives it back with its last, so the hourly
 //!   job ([`Notes::sync_standings`]) finds every account that needs a pass: one

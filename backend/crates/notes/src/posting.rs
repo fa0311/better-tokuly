@@ -947,6 +947,16 @@ impl Notes {
         if note_ids.is_empty() {
             return Ok(Removed::default());
         }
+        // A re-listing pass holds many notes of its author, one of which may answer another: a deletion that has the
+        // answer and wants what it answers would wait for the pass, and the pass for it.
+        let authors: Vec<Uuid> =
+            sqlx::query_scalar("SELECT DISTINCT author_id FROM notes WHERE id = ANY($1) ORDER BY author_id")
+                .bind(note_ids)
+                .fetch_all(&mut **tx)
+                .await?;
+        for author in authors {
+            authors::lock_author(tx, author, false).await?;
+        }
         // Locked in ID order, like every other statement that takes several notes.
         let gone: Vec<Gone> = sqlx::query_as(
             "WITH doomed AS (
@@ -992,8 +1002,9 @@ impl Notes {
             .filter(|note| note.listed)
             .map(|note| hashtags::Change::of_note(&note.hashtags, note.adults_only, -1))
             .collect();
-        hashtags::adjust(tx, &uncounted).await?;
+        // Notes first, hashtags second, as when a note is posted.
         let touched = apply_counter_deltas(tx, &deltas).await?;
+        hashtags::adjust(tx, &uncounted).await?;
         channels::uncount_notes(tx, &channel_counts).await?;
         let note_ids: Vec<Uuid> = gone.into_iter().map(|note| note.id).collect();
         // What the generic domains attached (emoji reactions, bookmarks, shares) goes with them.
@@ -1017,11 +1028,12 @@ impl Notes {
         if let Some(quoted) = note.quote_of_id {
             deltas.entry(quoted).or_default().1 += 1;
         }
+        // Notes first, hashtags second, as when a note is posted.
+        let touched = apply_counter_deltas(tx, &deltas).await?;
         if note.is_listed() {
             hashtags::adjust(tx, &[hashtags::Change::of_note(&note.hashtags, note.adults_only, 1)]).await?;
             outbound::index(&mut **tx, search_doc(note, author)).await?;
         }
-        let touched = apply_counter_deltas(tx, &deltas).await?;
         channels::count_restored_note(tx, note.id).await?;
         Ok(touched)
     }

@@ -290,6 +290,33 @@ async fn a_suspended_accounts_notes_are_in_no_count_until_it_is_back() {
     assert_eq!(hashtag_count(&ctx, &tag).await, 2);
 }
 
+/// The backend that waits for a lock of `holder`, once there is one.
+async fn waiter_of(ctx: &Ctx, holder: i32) -> i32 {
+    for _ in 0..1000 {
+        let waiting: Option<i32> = sqlx::query_scalar(
+            "SELECT pid FROM pg_stat_activity
+             WHERE wait_event_type = 'Lock' AND datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))",
+        )
+        .bind(holder)
+        .fetch_optional(&ctx.app.core.db)
+        .await
+        .unwrap();
+        if let Some(waiter) = waiting {
+            return waiter;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("nobody waits");
+}
+
+/// Holds the row `what` names until this is dropped or rolled back. The second value is the backend that holds it.
+async fn hold(ctx: &Ctx, what: &str, key: &str) -> (sqlx::Transaction<'static, sqlx::Postgres>, i32) {
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    let sql = format!("SELECT pg_backend_pid() FROM {what} FOR UPDATE");
+    let holder = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(key).fetch_one(&mut *held).await.unwrap();
+    (held, holder)
+}
+
 /// An account with 901 public notes of one hashtag: several batches of a re-listing pass. All but one are old, so
 /// that other tests' global timeline does not begin with them.
 struct Prolific {
@@ -331,17 +358,35 @@ impl Prolific {
             .unwrap()
     }
 
-    /// Runs a pass, and once it has done a batch `change` and a second pass beside it.
+    /// Holds a note of the third batch: a pass does two and waits there, until this is dropped or rolled back.
+    /// The second value is the backend that holds it.
+    async fn hold_third_batch(&self) -> (sqlx::Transaction<'static, sqlx::Postgres>, i32) {
+        let mut held = self.ctx.app.core.db.begin().await.unwrap();
+        let holder = sqlx::query_scalar(
+            "SELECT pg_backend_pid() FROM notes
+             WHERE id = (SELECT id FROM notes WHERE author_id = $1 ORDER BY id OFFSET 450 LIMIT 1) FOR UPDATE",
+        )
+        .bind(self.author.id)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+        (held, holder)
+    }
+
+    /// Runs a pass, and when it has done two batches and is within the third `change` and a second pass, which
+    /// waits for the first one's batch.
     async fn interrupted_by(&self, change: impl AsyncFnOnce()) {
         let before = self.listed().await;
+        let (held, holder) = self.hold_third_batch().await;
         let second = async {
-            while self.listed().await == before {
-                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-            }
-            let between = self.listed().await;
-            assert!((1..901).contains(&between), "the change comes between two batches: {between}");
+            let first = waiter_of(&self.ctx, holder).await;
+            assert_eq!((self.listed().await - before).abs(), 400, "the change comes within the third batch");
             change().await;
-            self.ctx.notes.sync_author(self.author.id).await.unwrap();
+            let release = async {
+                waiter_of(&self.ctx, first).await;
+                held.rollback().await.unwrap();
+            };
+            tokio::join!(self.ctx.notes.sync_author(self.author.id), release).0.unwrap();
         };
         let both = async { tokio::join!(self.ctx.notes.sync_author(self.author.id), second) };
         let (first, ()) =
@@ -419,27 +464,83 @@ async fn the_hourly_job_finds_a_missed_lock_and_a_pass_that_broke_off() {
         many.assert_listed(listed, locked).await;
     }
 
-    // An unlock that broke off after a batch, and a lock again that was missed: what this domain
+    // An unlock that broke off after two batches, and a lock again that was missed: what this domain
     // stored of the account is right, its notes are not.
     ctx.set_locked(author, true).await;
     ctx.notes.sync_author(author.id).await.unwrap();
     ctx.set_locked(author, false).await;
-    {
-        let pass = ctx.notes.sync_author(author.id);
-        let first_batch = async {
-            while many.listed().await == 0 {
-                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-            }
-        };
-        tokio::select! {
-            _ = pass => panic!("the pass ended before it could break off"),
-            () = first_batch => {}
-        }
+    let (held, holder) = many.hold_third_batch().await;
+    tokio::select! {
+        _ = ctx.notes.sync_author(author.id) => panic!("the pass ended before it could break off"),
+        _ = waiter_of(ctx, holder) => {}
     }
+    held.rollback().await.unwrap();
     ctx.set_locked(author, true).await;
-    assert!(many.listed().await > 0);
+    assert_eq!(many.listed().await, 400);
     ctx.notes.sync_standings().await.unwrap();
     many.assert_listed(0, true).await;
+}
+
+/// Deleting a note takes it and the note it answers; a pass takes both the other way round.
+#[tokio::test]
+async fn an_answer_to_oneself_is_deleted_while_a_pass_goes_over_both() {
+    let ctx = start().await;
+    let (author, other) = (ctx.member("author").await, ctx.member("other").await);
+    let tag = unique("thread");
+    let quoted = ctx.post(&other, "まえから").await;
+    let first = ctx.post(&author, &format!("はじめ #{tag}")).await;
+    let answer = ctx
+        .post_with(&author, &format!("つづき #{tag}"), |request| {
+            request.reply_to_id = first.id.clone();
+            request.quote_of_id = quoted.id.clone();
+        })
+        .await;
+    ctx.set_locked(&author, true).await;
+
+    // The deletion has its note and waits for the one it quotes, before it comes to the one it answers.
+    let (held, holder) = hold(&ctx, "notes WHERE id = $1::uuid", &quoted.id).await;
+    let request = DeleteNoteRequest { note_id: answer.id.clone(), ..Default::default() };
+    let deletion = ctx.note::<_, DeleteNoteResponse>("DeleteNote", Some(&author), &request);
+    let pass = async {
+        let deleting = waiter_of(&ctx, holder).await;
+        let release = async {
+            waiter_of(&ctx, deleting).await;
+            held.rollback().await.unwrap();
+        };
+        tokio::join!(ctx.notes.sync_author(author.id), release).0
+    };
+    let (deleted, passed) = tokio::join!(deletion, pass);
+    deleted.expect("deleted");
+    passed.expect("brought in line");
+    assert_eq!(hashtag_count(&ctx, &tag).await, 0);
+}
+
+/// Posting an answer takes the note answered, then the hashtag; so does deleting one.
+#[tokio::test]
+async fn two_answers_with_one_hashtag_are_posted_and_deleted_at_once() {
+    let ctx = start().await;
+    let (asker, one, other) = (ctx.member("asker").await, ctx.member("one").await, ctx.member("other").await);
+    let tag = unique("answers");
+    let asked = ctx.post(&asker, "だれか？").await;
+    let answer = ctx.reply(&one, &asked, &format!("はい #{tag}")).await;
+
+    // The deletion waits for the hashtag, and the post for the deletion: the note answered comes first for both.
+    let (held, holder) = hold(&ctx, "hashtags WHERE tag = $1", &tag).await;
+    let request = DeleteNoteRequest { note_id: answer.id.clone(), ..Default::default() };
+    let deletion = ctx.note::<_, DeleteNoteResponse>("DeleteNote", Some(&one), &request);
+    let posting = async {
+        let deleting = waiter_of(&ctx, holder).await;
+        let text = format!("わたしも #{tag}");
+        let release = async {
+            waiter_of(&ctx, deleting).await;
+            held.rollback().await.unwrap();
+        };
+        tokio::join!(ctx.reply(&other, &asked, &text), release).0
+    };
+    let (deleted, _) = tokio::join!(deletion, posting);
+    deleted.expect("deleted");
+    assert_eq!(hashtag_count(&ctx, &tag).await, 1);
+    assert_eq!(ctx.get_note(None, &asked.id).await.unwrap().counters.reply_count, 1);
 }
 
 #[tokio::test]
@@ -770,19 +871,20 @@ async fn posts_racing_a_lock_end_up_unlisted_and_the_pool_is_not_exhausted() {
     assert_eq!(listed, 0, "nothing of a locked account is listed");
 }
 
-/// Migration 0717, on temporary tables of the same names, which come first in the search path.
+/// Migration 0719, on temporary tables of the same names, which come first in the search path.
 #[tokio::test]
 async fn what_two_passes_left_the_wrong_way_round_is_found_after_the_upgrade() {
     use sqlx::Connection as _;
     let ctx = start().await;
     let mut conn = sqlx::PgConnection::connect(&ctx.app.core.cfg.database_url).await.unwrap();
-    // Authors: 1 open, 2 locked, 3 locked with a note still listed, 4 open with one left out, 5 suspended.
+    // Authors: 1 open, 2 locked, 3 locked with a note still listed, 4 open with one left out, 5 suspended,
+    // 6 locked and suspended.
     sqlx::raw_sql(
         "CREATE TEMP TABLE note_authors (user_id int, locked boolean, suspended boolean);
-         INSERT INTO note_authors VALUES (1, false, false), (2, true, false), (3, true, false), (4, false, false), (5, false, true);
+         INSERT INTO note_authors VALUES (1, false, false), (2, true, false), (3, true, false), (4, false, false), (5, false, true), (6, true, true);
          CREATE TEMP TABLE notes (author_id int, visibility int, listed boolean);
          INSERT INTO notes VALUES (1, 1, true), (1, 4, false), (2, 1, false), (2, 4, false), (3, 1, false), (3, 1, true),
-                                  (4, 1, true), (4, 1, false), (5, 1, false);",
+                                  (4, 1, true), (4, 1, false), (5, 1, false), (6, 1, false);",
     )
     .execute(&mut conn)
     .await
@@ -796,10 +898,12 @@ async fn what_two_passes_left_the_wrong_way_round_is_found_after_the_upgrade() {
         .await
         .unwrap();
     assert_eq!(unsettled, [3, 4]);
-    let locked: Vec<(i32, i32)> =
-        sqlx::query_as("SELECT author_id, visibility FROM notes WHERE author_locked ORDER BY 1, 2")
+    // What other domains were told last: of 3's listed note that it is everyone's, of 4's other one that it is not.
+    // The pass that brings the two in line changes it, and so tells them.
+    let told_locked: Vec<(i32, i32, bool)> =
+        sqlx::query_as("SELECT author_id, visibility, listed FROM notes WHERE author_locked ORDER BY 1, 2")
             .fetch_all(&mut conn)
             .await
             .unwrap();
-    assert_eq!(locked, [(2, 1), (3, 1), (3, 1)], "public notes of locked accounts, the others are nobody's to list");
+    assert_eq!(told_locked, [(2, 1, false), (3, 1, false), (4, 1, false), (6, 1, false)]);
 }
