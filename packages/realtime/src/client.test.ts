@@ -57,7 +57,7 @@ function serverSends(frame: Parameters<typeof create<typeof realtime.ServerFrame
   wire.deliver?.(toBinary(realtime.ServerFrameSchema, create(realtime.ServerFrameSchema, frame)));
 }
 
-function newClient(options: { refreshAccessToken?: () => Promise<boolean> } = {}) {
+function newClient(options: Partial<ConstructorParameters<typeof RealtimeClient>[0]> = {}) {
   return new RealtimeClient({
     getEndpoints: async () => ({
       webtransportUrl: "",

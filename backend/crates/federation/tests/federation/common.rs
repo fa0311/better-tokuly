@@ -684,8 +684,20 @@ impl Remote {
         activity: &Value,
         at: chrono::DateTime<chrono::Utc>,
     ) -> Request<Body> {
+        self.signed_to(HERE, name, path, activity, at)
+    }
+
+    /// For the server whose address is `origin` ([`start_at`]).
+    pub fn signed_to(
+        &self,
+        origin: &str,
+        name: &str,
+        path: &str,
+        activity: &Value,
+        at: chrono::DateTime<chrono::Utc>,
+    ) -> Request<Body> {
         let body = activity.to_string().into_bytes();
-        let url = url::Url::parse(&format!("{HERE}{path}")).unwrap();
+        let url = url::Url::parse(&format!("{origin}{path}")).unwrap();
         let headers = signatures::sign_request(
             &self.key(name),
             &self.key_id(name),

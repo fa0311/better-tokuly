@@ -597,22 +597,26 @@ async fn an_account_here_is_named_in_either_spelling_of_a_japanese_server_name()
 
 #[tokio::test]
 async fn an_account_here_is_moved_from_and_to_under_either_spelling_of_a_japanese_server_name() {
-    let ctx = start_at("https://xn--y8j6b9ett.xn--w8j2f.com", config()).await;
+    let origin = "https://xn--y8j6b9ett.xn--w8j2f.com";
+    let ctx = start_at(origin, config()).await;
     let (old, new) = (Remote::start().await, Remote::start().await);
     let (yui, ren) = (ctx.federating("yui").await, ctx.federating("ren").await);
-    let spelled = format!("https://とくりー.ゆき.com{}", ctx.actor_path(&yui).await);
+    let path = ctx.actor_path(&yui).await;
+    let spelled = format!("https://とくりー.ゆき.com{path}");
     // Away: the new account names this one as a person writes it.
     new.alias("yui", &spelled);
     ctx.rpc("CheckMoveTarget", Some(&yui), json!({ "account": new.actor("yui") })).await.unwrap();
     // Here: the old account's server writes the target so.
-    ctx.follow_accepted(&ren, &old, "bob").await;
+    let bob = json!({ "actorUrl": old.actor("bob") });
+    ctx.rpc("FollowRemoteAccount", Some(&ren), bob).await.unwrap();
     ctx.rpc("AddAccountAlias", Some(&yui), json!({ "account": old.actor("bob") })).await.unwrap();
     old.succeed("bob", "movedTo", &spelled);
     let mut moving = old.activity("bob", "Move", &json!(old.actor("bob")));
     moving["target"] = json!(spelled);
-    ctx.send(old.signed("bob", "/ap/inbox", &moving)).await;
+    let sent = ctx.send(old.signed_to(origin, "bob", "/ap/inbox", &moving, chrono::Utc::now())).await;
+    assert_eq!(sent.status, 202);
     assert!(ctx.app.job_waits(JobKind::worker("federation.follow_move"), old.actor("bob")).await);
-    ctx.fed.follow_move(&old.actor("bob"), &ctx.actor_url(&yui).await).await.unwrap();
+    ctx.fed.follow_move(&old.actor("bob"), &format!("{origin}{path}")).await.unwrap();
     assert!(ctx.is_following(&ren, &yui).await);
 }
 
