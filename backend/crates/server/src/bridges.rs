@@ -80,6 +80,10 @@ impl PublicNotes for NotesForFederation {
         Ok(self.notes.listed_note(note_id).await?.map(public_note))
     }
 
+    async fn hidden_by_suspension(&self, note_id: Uuid) -> AppResult<Option<Uuid>> {
+        self.notes.hidden_by_suspension(note_id).await
+    }
+
     async fn notes_by(&self, author_id: Uuid, before: Option<Uuid>, limit: i64) -> AppResult<Vec<PublicNote>> {
         Ok(self.notes.listed_notes_by(author_id, before, limit).await?.into_iter().map(public_note).collect())
     }
@@ -107,6 +111,7 @@ fn remote_author(author: &RemoteAuthor) -> tokuly_notes::remote::RemoteAuthor {
             .iter()
             .map(|emoji| tokuly_notes::remote::RemoteEmoji { name: emoji.name.clone(), url: emoji.url.clone() })
             .collect(),
+        suspended: author.suspended,
     }
 }
 

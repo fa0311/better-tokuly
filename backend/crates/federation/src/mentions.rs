@@ -110,6 +110,8 @@ impl Federation {
                 return None;
             }
             match self.actor_by_address(&name, &host, Some(&asked_by)).await {
+                // Hidden by its own server: nobody to lead to, or to tell.
+                Ok(actor) if actor.suspended_there_at.is_some() => None,
                 Ok(actor) => Some((address.clone(), actor)),
                 Err(error) => {
                     tracing::debug!(%error, "federation: an address in a note was not found");

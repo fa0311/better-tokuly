@@ -14,7 +14,9 @@
 //! Every attempt asks again whether it may still go: a note's Create or
 //! Update only while that publication of the note stands, its Delete only while the note is withdrawn, a Follow only
 //! while that follow stands, an account's activities only while it
-//! federates (its farewell only while it does not). It is signed then, with the account's key as it is then, and sent
+//! federates (its farewell only while it does not). While the account is suspended its Update goes out that
+//! says so, and what takes something back; everything else is `held` until that ends ([`crate::standing`]).
+//! It is signed then, with the account's key as it is then, and sent
 //! through the egress guard like every request to another server.
 //!
 //! Which servers hold a note is kept with it (`federation_note_inboxes`): an
@@ -148,10 +150,10 @@ pub(crate) async fn forget_notes(tx: &mut PgConnection, user_id: Uuid, note_id: 
     sqlx::query(
         "UPDATE federation_deliveries
          SET activity = jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type'),
-             status = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN 'cancelled' ELSE status END,
-             last_error = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN 'the note was withdrawn' ELSE last_error END,
-             retry_at = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN NULL ELSE retry_at END,
-             completed_at = CASE WHEN status IN ('pending', 'retrying') AND claimed_at IS NULL THEN now() ELSE completed_at END
+             status = CASE WHEN status IN ('pending', 'retrying', 'held') AND claimed_at IS NULL THEN 'cancelled' ELSE status END,
+             last_error = CASE WHEN status IN ('pending', 'retrying', 'held') AND claimed_at IS NULL THEN 'the note was withdrawn' ELSE last_error END,
+             retry_at = CASE WHEN status IN ('pending', 'retrying', 'held') AND claimed_at IS NULL THEN NULL ELSE retry_at END,
+             completed_at = CASE WHEN status IN ('pending', 'retrying', 'held') AND claimed_at IS NULL THEN now() ELSE completed_at END
          WHERE user_id = $1 AND kind IN ('create', 'update') AND ($2::uuid IS NULL OR note_id = $2)",
     )
     .bind(user_id)
@@ -270,12 +272,30 @@ pub enum Outcome {
     Failed(String),
     /// Not to be sent any more.
     Cancelled(&'static str),
+    /// Not while the account is suspended.
+    Held,
+}
+
+/// Whether a delivery may still go.
+enum Wanted {
+    Yes,
+    /// Never again, and why.
+    No(&'static str),
+    /// Once the account is no longer suspended.
+    Later,
+}
+
+impl Wanted {
+    /// Wanted, `unless` there is a reason not to.
+    fn unless(reason: bool, why: &'static str) -> Self {
+        if reason { Self::No(why) } else { Self::Yes }
+    }
 }
 
 impl Federation {
-    /// Whether the delivery may still go, and if not, why. Asked right before it is
+    /// Whether the delivery may still go. Asked right before it is
     /// sent: a note's inbox counts as holding the note from here on.
-    async fn still_wanted(&self, delivery: &DeliveryRow) -> AppResult<Option<&'static str>> {
+    async fn still_wanted(&self, delivery: &DeliveryRow) -> AppResult<Wanted> {
         // Nothing goes to a suspended server but that something it holds is
         // gone: that gives it nothing, and it is the only way to take it back.
         let takes_back = matches!(delivery.kind.as_str(), "delete" | "delete_actor");
@@ -284,11 +304,11 @@ impl Federation {
             && let Some(host) = host
             && self.policy_of(&host).await? == crate::instances::Policy::Suspend
         {
-            return Ok(Some("the server is suspended"));
+            return Ok(Wanted::No("the server is suspended"));
         }
         // This server's own: wanted while it federates.
         let Some(user_id) = delivery.user_id else {
-            return Ok((!self.cfg.enabled).then_some("the server does not federate"));
+            return Ok(Wanted::unless(!self.cfg.enabled, "the server does not federate"));
         };
         let enabled: Option<bool> = sqlx::query_scalar("SELECT enabled FROM federation_accounts WHERE user_id = $1")
             .bind(user_id)
@@ -298,8 +318,8 @@ impl Federation {
         // standing now — and even once the server stopped federating: what
         // was decided before is still owed to the other servers.
         match delivery.kind.as_str() {
-            "delete_actor" => return Ok((enabled == Some(true)).then_some("the account federates again")),
-            _ if enabled.is_none() => return Ok(Some("the account is gone")),
+            "delete_actor" => return Ok(Wanted::unless(enabled == Some(true), "the account federates again")),
+            _ if enabled.is_none() => return Ok(Wanted::No("the account is gone")),
             "delete" => {
                 // Everyone's again meanwhile: its Create may be there already.
                 let again: bool = sqlx::query_scalar(
@@ -308,16 +328,37 @@ impl Federation {
                 .bind(delivery.note_id)
                 .fetch_one(&self.core.db)
                 .await?;
-                return Ok(again.then_some("the note is published again"));
+                return Ok(Wanted::unless(again, "the note is published again"));
             }
-            "undo_follow" => return Ok(None),
+            "undo_follow" => return Ok(Wanted::Yes),
             _ => {}
         }
         if !self.cfg.enabled {
-            return Ok(Some("the server does not federate"));
+            return Ok(Wanted::No("the server does not federate"));
         }
-        if self.federating(user_id).await?.is_none() {
-            return Ok(Some("the account does not federate"));
+        let Some(account) = self.presented(user_id).await? else {
+            return Ok(Wanted::No("the account does not federate"));
+        };
+        if delivery.kind == "update_actor" {
+            // One from before a suspension, or before its end, would undo the later one.
+            let says_suspended = delivery.activity["object"]["suspended"].as_bool() == Some(true);
+            return Ok(Wanted::unless(says_suspended != account.suspended, "the account's standing changed"));
+        }
+        if account.suspended {
+            return Ok(Wanted::Later);
+        }
+        if delivery.kind == "accept" {
+            // It may have been held for long: they may have unfollowed since.
+            let standing: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM federation_followers WHERE user_id = $1 AND follow_id = $2)",
+            )
+            .bind(user_id)
+            .bind(delivery.activity["object"]["id"].as_str().unwrap_or_default())
+            .fetch_one(&self.core.db)
+            .await?;
+            if !standing {
+                return Ok(Wanted::No("the follow ended"));
+            }
         }
         if delivery.kind == "follow" {
             let standing: bool =
@@ -326,7 +367,7 @@ impl Federation {
                     .fetch_one(&self.core.db)
                     .await?;
             if !standing {
-                return Ok(Some("the follow was withdrawn"));
+                return Ok(Wanted::No("the follow was withdrawn"));
             }
         }
         if let (Some(note_id), Some(generation)) = (delivery.note_id, delivery.generation) {
@@ -347,10 +388,10 @@ impl Federation {
             .fetch_one(&self.core.db)
             .await?;
             if !standing {
-                return Ok(Some("the note was withdrawn"));
+                return Ok(Wanted::No("the note was withdrawn"));
             }
         }
-        Ok(None)
+        Ok(Wanted::Yes)
     }
 
     /// Signs and sends one attempt.
@@ -464,8 +505,12 @@ impl Federation {
         .await?;
         let Some(delivery) = claimed else { return Ok(None) };
         let outcome = match self.still_wanted(&delivery).await? {
-            Some(why) => Outcome::Cancelled(why),
-            None => self.send(&delivery).await?,
+            Wanted::No(why) => Outcome::Cancelled(why),
+            Wanted::Yes => self.send(&delivery).await?,
+            Wanted::Later => {
+                self.hold_delivery(&delivery).await?;
+                return Ok(Some(Outcome::Held));
+            }
         };
         self.settle(&delivery, &outcome, began).await?;
         Ok(Some(outcome))
@@ -476,6 +521,7 @@ impl Federation {
         let (status, error, next) = match outcome {
             Outcome::Delivered => ("delivered", String::new(), None),
             Outcome::Cancelled(why) => ("cancelled", (*why).to_owned(), None),
+            Outcome::Held => return Ok(()),
             Outcome::Failed(why) => ("failed", why.clone(), None),
             Outcome::Retry(why) if attempts >= self.cfg.max_attempts => ("failed", why.clone(), None),
             Outcome::Retry(why) => ("retrying", why.clone(), Some(began + self.cfg.retry_delay(attempts))),
@@ -522,7 +568,7 @@ impl Federation {
     /// moderator suspended them). The hourly janitor (`workers`).
     pub async fn purge(&self) -> AppResult<()> {
         sqlx::query(
-            "DELETE FROM federation_deliveries WHERE status NOT IN ('pending', 'retrying')
+            "DELETE FROM federation_deliveries WHERE status NOT IN ('pending', 'retrying', 'held')
              AND created_at < now() - interval '7 days'",
         )
         .execute(&self.core.db)

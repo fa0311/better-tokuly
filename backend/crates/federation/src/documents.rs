@@ -181,6 +181,8 @@ pub struct LocalActor {
     pub bot: bool,
     pub avatar_url: Option<String>,
     pub public_key_pem: String,
+    /// Suspended here: its actor says so, and shows nothing but its handle.
+    pub suspended: bool,
 }
 
 /// What the profile page shows someone signed out, beyond name and avatar;
@@ -201,6 +203,7 @@ fn actor_context() -> Value {
         "toot": MASTODON,
         "discoverable": "toot:discoverable",
         "indexable": "toot:indexable",
+        "suspended": "toot:suspended",
         "schema": SCHEMA,
         "PropertyValue": "schema:PropertyValue",
         "value": "schema:value",
@@ -244,6 +247,13 @@ pub fn actor(urls: &Urls, account: &LocalActor, face: Option<&Face>) -> Value {
         "indexable": false,
         "publicKey": { "id": urls.key_id(actor), "owner": id, "publicKeyPem": account.public_key_pem },
     });
+    if account.suspended {
+        // As Mastodon says it: hidden until it says so no longer. The address and
+        // the key stay, for what is still to be told of it.
+        actor["suspended"] = json!(true);
+        actor["name"] = json!(account.handle);
+        return actor;
+    }
     if let Some(url) = &account.avatar_url {
         actor["icon"] = picture(url);
     }
@@ -745,6 +755,7 @@ mod tests {
             bot: false,
             avatar_url: Some("https://cdn.example/a.webp".into()),
             public_key_pem: String::new(),
+            suspended: false,
         };
         let bare = actor(&urls, &account, None);
         assert_eq!((&bare["summary"], bare.get("image"), bare.get("published")), (&json!(""), None, None));

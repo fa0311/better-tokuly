@@ -50,15 +50,6 @@ async fn webfinger_finds_only_accounts_that_federate() {
     assert!(!actor.body.to_string().contains(&yui.id.to_string()));
     assert_ne!(ctx.actor_id(&yui).await, yui.id);
     assert_eq!(ctx.get(&format!("/ap/users/{}", yui.id)).await.status, 404);
-
-    // Suspended: gone from the outside at once.
-    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
-        .bind(yui.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(ctx.get(&lookup).await.status, 404);
-    assert_eq!(ctx.get(&ctx.actor_path(&yui).await).await.status, 404);
 }
 
 /// The notes of an outbox page, by text.

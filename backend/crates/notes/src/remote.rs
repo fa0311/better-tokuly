@@ -52,6 +52,8 @@ pub struct RemoteAuthor {
     pub avatar_url: String,
     /// The custom emoji its name uses.
     pub emojis: Vec<RemoteEmoji>,
+    /// Its own server suspended it: its posts are shown to nobody until that ends.
+    pub suspended: bool,
 }
 
 /// A custom emoji of another server: its shortcode and its picture's
@@ -246,9 +248,10 @@ fn rich_text(paragraphs: &[Vec<RemoteInline>]) -> RichText {
 /// The author's row, made or brought up to date.
 async fn author_id(tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<Uuid> {
     Ok(sqlx::query_scalar(
-        "INSERT INTO note_remote_authors (actor_uri, address, display_name, profile_url, avatar_url, emojis)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (actor_uri) DO UPDATE SET address = $2, display_name = $3, profile_url = $4, avatar_url = $5, emojis = $6
+        "INSERT INTO note_remote_authors (actor_uri, address, display_name, profile_url, avatar_url, emojis, suspended)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (actor_uri) DO UPDATE SET address = $2, display_name = $3, profile_url = $4, avatar_url = $5, emojis = $6,
+             suspended = $7
          RETURNING id",
     )
     .bind(&author.actor_uri)
@@ -257,6 +260,7 @@ async fn author_id(tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<Uu
     .bind(&author.profile_url)
     .bind(&author.avatar_url)
     .bind(to_json(&author.emojis)?)
+    .bind(author.suspended)
     .fetch_one(&mut *tx)
     .await?)
 }
@@ -265,9 +269,10 @@ async fn author_id(tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<Uu
 /// their author's row, so all of theirs do.
 pub async fn author_changed(tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<()> {
     sqlx::query(
-        "UPDATE note_remote_authors SET address = $2, display_name = $3, profile_url = $4, avatar_url = $5, emojis = $6
+        "UPDATE note_remote_authors SET address = $2, display_name = $3, profile_url = $4, avatar_url = $5, emojis = $6,
+                suspended = $7
          WHERE actor_uri = $1
-           AND (address, display_name, profile_url, avatar_url, emojis) IS DISTINCT FROM ($2, $3, $4, $5, $6)",
+           AND (address, display_name, profile_url, avatar_url, emojis, suspended) IS DISTINCT FROM ($2, $3, $4, $5, $6, $7)",
     )
     .bind(&author.actor_uri)
     .bind(&author.address)
@@ -275,6 +280,7 @@ pub async fn author_changed(tx: &mut PgConnection, author: &RemoteAuthor) -> App
     .bind(&author.profile_url)
     .bind(&author.avatar_url)
     .bind(to_json(&author.emojis)?)
+    .bind(author.suspended)
     .execute(&mut *tx)
     .await?;
     Ok(())
@@ -553,7 +559,7 @@ impl Notes {
         let sql = format!(
             "SELECT {REMOTE_COLUMNS} FROM note_remote_notes n JOIN note_remote_authors a ON a.id = n.author_id
              WHERE n.author_id IN (SELECT author_id FROM note_remote_readers WHERE user_id = $1)
-               AND n.removed_at IS NULL AND ($2::uuid IS NULL OR n.id < $2)
+               AND NOT a.suspended AND n.removed_at IS NULL AND ($2::uuid IS NULL OR n.id < $2)
              ORDER BY n.id DESC LIMIT $3"
         );
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
@@ -587,7 +593,8 @@ impl Notes {
         let sql = format!(
             "SELECT {REMOTE_COLUMNS} FROM note_remote_notes n JOIN note_remote_authors a ON a.id = n.author_id
              WHERE n.id = ANY($1) AND n.removed_at IS NULL
-               AND ($3 OR EXISTS (SELECT 1 FROM note_remote_readers r WHERE r.author_id = n.author_id AND r.user_id = $2))"
+               AND ($3 OR (NOT a.suspended AND EXISTS (
+                   SELECT 1 FROM note_remote_readers r WHERE r.author_id = n.author_id AND r.user_id = $2)))"
         );
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(ids)

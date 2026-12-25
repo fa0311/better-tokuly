@@ -57,7 +57,8 @@ Listed notes:
   notes, shown read-only only in their readers' following timelines (the people who follow their authors there),
   with pictures, avatars and videos through media's `remote`, which screens them, never from the other server;
   storing a post asks for its files, and deleting it lets them go (`remote::let_go`). They go when nobody reads their author and after a retention period
-  (a taken-down post stays, emptied, so it is never taken again). Likes, boosts and replies elsewhere are handed
+  (a taken-down post stays, emptied, so it is never taken again). An author whose own server suspended them keeps their posts here, shown to
+  nobody until that ends (`note_remote_authors.suspended`). Likes, boosts and replies elsewhere are handed
   over as counts and added to the counters; the likers and renoters lists show people here only.
 
 Lists, antennas, channels, clips:
@@ -95,7 +96,7 @@ Rust entry points (bridges and tools, not for general use):
 - `Notes::post_note(&self, author, text) -> AppResult<Uuid>` — posts a note for the demo simulator, recording the
   author's agreement to the rules and skipping the posting rate limits.
 - `tokuly_notes::listed` — `Notes::listed_note`, `listed_notes_by`, `listed_note_count`: listed notes as an anonymous
-  viewer sees them (for federation).
+  viewer sees them (for federation). `hidden_by_suspension`: whether nothing but its author's suspension hides a note.
 - `tokuly_notes::remote` — `add_reader`, `remove_reader`, `forget_author`, `store`, `delete`, `set_counts`, `origin`,
   `mutes_words`: posts from other servers (called by federation's bridge, in its own transaction).
 - Worker entry points, public for tools and tests: `handle_event`, `refresh_trends`, `expire_stories`,

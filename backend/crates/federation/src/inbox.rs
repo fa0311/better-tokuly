@@ -24,7 +24,9 @@
 //!   `tokuly.federation.posts_dropped`), and `Delete` of such a post, always
 //!   honoured;
 //! - `Block` of an account here, and its `Undo` (`following`);
-//! - `Delete` of the actor itself (its follows and posts go).
+//! - `Delete` of the actor itself (its follows and posts go);
+//! - `Update` of the actor itself: also how its server says that it suspended it, or no longer does
+//!   (Mastodon's `suspended`). Meanwhile its posts are hidden and nothing new of it is taken; its follows stay.
 //!
 //! Everything else — replies, boosts, likes, followers-only and direct
 //! posts — is acknowledged and ignored for now.
@@ -142,6 +144,15 @@ fn content_warning(object: &Value) -> Option<String> {
 /// When a post was last edited (`updated`), never later than now.
 fn edited_at(object: &Value) -> Option<Time> {
     time_of(&object["updated"]).map(|time| time.min(chrono::Utc::now()))
+}
+
+/// What an account may do while its own server has it suspended, as Mastodon takes it.
+fn allowed_while_suspended(signer: &RemoteActor, activity: &Value) -> bool {
+    match as2::type_among(activity, ACTIVITIES) {
+        Some("Delete" | "Undo" | "Block" | "Reject") => true,
+        Some("Update") => id_of(&activity["object"]) == Some(signer.uri.as_str()),
+        _ => false,
+    }
 }
 
 /// The longest content-warning line kept.
@@ -280,6 +291,21 @@ impl Federation {
     }
 
     async fn act(&self, inbox_of: Option<Uuid>, signer: &RemoteActor, activity: &Value) -> AppResult<Answer> {
+        // An account its own server suspended does nothing but take something back, or say how it stands. Anything
+        // else from it means that this ended, or a word too many: its server says which.
+        let now;
+        let signer = if signer.suspended_there_at.is_some() && !allowed_while_suspended(signer, activity) {
+            now = match self.actor_now(&signer.uri, Some(&signer.host)).await {
+                Ok((actor, _)) if actor.suspended_there_at.is_none() => actor,
+                Err(FetchError::Failed(_) | FetchError::Limited) => {
+                    return Ok((StatusCode::SERVICE_UNAVAILABLE, "try again"));
+                }
+                _ => return Ok((StatusCode::ACCEPTED, "suspended there")),
+            };
+            &now
+        } else {
+            signer
+        };
         let object = &activity["object"];
         let undone = as2::type_among(object, &["Block", "Like", "Announce", "Follow"]);
         match as2::type_among(activity, ACTIVITIES) {
@@ -588,8 +614,9 @@ impl Federation {
         if inbox_of.is_some_and(|inbox| inbox != actor_id) {
             return Ok((StatusCode::BAD_REQUEST, "not this inbox's account"));
         }
-        // An account that does not federate does not exist out there.
-        let Some(account) = self.federating_actor(actor_id).await? else {
+        // An account that does not federate does not exist out there. One that is suspended is
+        // only hidden: the follow is taken, and its answer held until the suspension ends.
+        let Some(account) = self.presented_actor(actor_id).await? else {
             return Ok((StatusCode::NOT_FOUND, "no such account"));
         };
         let user_id = account.id;

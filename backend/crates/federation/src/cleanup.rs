@@ -1,11 +1,11 @@
-//! Account deletion and suspension, and the personal data export.
+//! Account deletion, and the personal data export.
 use async_trait::async_trait;
 use serde::Deserialize;
 use tokuly_core::{events::Event, export::DataExporter, prelude::*};
 
 use crate::Federation;
 
-pub(crate) const ACCOUNT_TOPICS: &[&str] = &["identity.user.deleted", "identity.user.banned"];
+pub(crate) const ACCOUNT_TOPICS: &[&str] = &["identity.user.deleted", "identity.user.banned", "identity.user.unbanned"];
 
 #[derive(Deserialize)]
 struct AccountEvent {
@@ -13,19 +13,20 @@ struct AccountEvent {
 }
 
 impl Federation {
-    /// `identity.user.deleted` and `identity.user.banned`: the account leaves
-    /// the fediverse like one turned off (its followers' servers are told,
-    /// and drop its notes). A suspended account stays off when the
-    /// suspension is lifted, until its owner turns it on again. Of an erased
-    /// account, what this domain keeps goes: its blocks (both ways), hidden servers and what accounts elsewhere did to it now, its key,
-    /// publications and deliveries once the farewell is out
+    /// `identity.user.banned` and `identity.user.unbanned`: other servers are told
+    /// how the account stands now ([`Self::sync_standing`]), whichever of the two came.
+    ///
+    /// `identity.user.deleted`: the account leaves the fediverse like one turned off
+    /// (its followers' servers are told, and drop its notes). What this domain keeps of
+    /// it goes: its blocks (both ways), hidden servers and what accounts elsewhere did
+    /// to it now, its key, publications and deliveries once the farewell is out
     /// (`delivery::purge`). Idempotent.
     pub async fn on_account_event(&self, event: &Event) -> AppResult<()> {
         let Ok(AccountEvent { user_id }) = event.data::<AccountEvent>() else { return Ok(()) };
-        self.withdraw(user_id).await?;
         if event.topic != "identity.user.deleted" {
-            return Ok(());
+            return self.sync_standing(user_id).await;
         }
+        self.withdraw(user_id).await?;
         for sql in [
             "DELETE FROM federation_blocked_actors WHERE user_id = $1",
             "DELETE FROM federation_blocked_by WHERE user_id = $1",

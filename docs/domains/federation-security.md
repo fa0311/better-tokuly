@@ -13,16 +13,17 @@ keep other servers from using this one. Behaviour, events and endpoints are in
   `Delete(Person)`) still go out. Switching off tells other servers nothing:
   their copies stay until each account is turned off or erased.
 - An account only when its owner turns it on (off by default), and only while it
-  is in good standing. An account that is suspended or deleted is not served
-  and sends nothing: its actor answers 404 exactly as an account that does not
-  exist. Suspension sends `Delete(Person)`
-  like turning it off; when it is lifted, federation stays off until the owner
-  turns it on again.
+  is in good standing. A deleted account is not served: its actor answers 404
+  exactly as an account that does not exist. A suspended one is
+  [hidden until the suspension ends](federation.md#a-suspended-account): its actor
+  says that it is suspended and shows its handle and key, what it published answers 403, and
+  nothing of it is sent but what takes something back. That it is suspended is
+  public then; why, by whom and until when is not said.
 - Turning it on or off is the person's own decision: API tokens cannot do it
   (`crates/core/src/api_access.rs`, session only).
 - Following accounts elsewhere takes the same standing: only an account that
-  federates follows out. Turning federation off, suspension and erasure undo
-  every follow (`Undo`).
+  federates follows out. Turning federation off and erasure undo
+  every follow (`Undo`); a suspension keeps them.
 
 ## What leaves the server
 

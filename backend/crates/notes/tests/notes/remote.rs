@@ -7,7 +7,7 @@ use common::*;
 use serde_json::{Value, json};
 use tokuly_core::{events::Event, prelude::*};
 use tokuly_notes::remote::{self, RemoteAuthor, RemoteImage, RemoteInline, RemoteMedia, RemoteMediaKind, RemotePost};
-use tokuly_proto::common::SubjectType;
+use tokuly_proto::common::{SubjectType, Visibility};
 use tokuly_testkit::TestUser;
 
 fn event(topic: &str, data: Value) -> Event {
@@ -22,6 +22,7 @@ fn author(name: &str) -> RemoteAuthor {
         profile_url: format!("https://m.example/@{name}"),
         avatar_url: format!("https://files.m.example/avatars/{name}.png"),
         emojis: Vec::new(),
+        suspended: false,
     }
 }
 
@@ -447,4 +448,34 @@ async fn a_post_takes_its_pictures_and_videos_along() {
     remote::remove_reader(&mut tx, me.id, Some(&unread.author.actor_uri)).await.unwrap();
     tx.commit().await.unwrap();
     assert!(files_of(&ctx, &unread).await.is_empty());
+}
+
+#[tokio::test]
+async fn posts_of_an_author_their_server_suspended_are_shown_to_nobody_until_that_ends() {
+    let ctx = start().await;
+    let me = ctx.member("me").await;
+    let name = unique("bob");
+    reads(&ctx, &me, &name).await;
+    assert!(store(&ctx, &post(&name, "ある日"), false).await);
+    for (suspended, shown) in [(true, 0), (false, 1)] {
+        let mut tx = ctx.app.core.db.begin().await.unwrap();
+        remote::author_changed(&mut tx, &RemoteAuthor { suspended, ..author(&name) }).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(texts_of(&timeline(&ctx, &me, 10, "").await).len(), shown);
+    }
+}
+
+#[tokio::test]
+async fn only_a_note_everyone_else_would_see_is_hidden_by_suspension_alone() {
+    let ctx = start().await;
+    let me = ctx.member("me").await;
+    let public: Uuid = ctx.post(&me, "みんなへ").await.id.parse().unwrap();
+    let own: Uuid = ctx.post_visible_to(&me, "自分だけ", Visibility::VISIBILITY_PRIVATE).await.id.parse().unwrap();
+    let db = &ctx.app.core.db;
+    let hidden = async |note: Uuid| ctx.notes.hidden_by_suspension(note).await.unwrap();
+    assert_eq!(hidden(public).await, None, "shown");
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1").bind(me.id).execute(db).await.unwrap();
+    assert_eq!((hidden(public).await, hidden(own).await), (Some(me.id), None));
+    sqlx::query("UPDATE notes SET adults_only = true WHERE id = $1").bind(public).execute(db).await.unwrap();
+    assert_eq!(hidden(public).await, None);
 }

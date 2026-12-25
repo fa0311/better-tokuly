@@ -17,7 +17,7 @@ use tokuly_proto::{
 use crate::{
     Notes, markup,
     model::{NOTE_COLUMNS, NoteRow},
-    visibility::{Viewer, sees_note},
+    visibility::{PUBLIC, Viewer, sees_note},
 };
 
 /// A note everyone may see, with what another server needs to show it.
@@ -87,6 +87,25 @@ impl Notes {
         let mut attachments = row.attachments();
         assets::refresh_attachments(&self.core, &mut attachments).await?;
         Ok(Some(ListedNote::from_row(row, reply_listed, attachments)))
+    }
+
+    /// The author of a note everyone could see but for its author's suspension: public,
+    /// not for adults only, of an account that is not locked. While that lasts the note
+    /// is hidden, and after it until this domain has listed the account's notes again.
+    /// `None` for a note hidden for any other reason too, or shown.
+    pub async fn hidden_by_suspension(&self, note_id: Uuid) -> AppResult<Option<Uuid>> {
+        let author: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT n.author_id FROM notes n JOIN users u ON u.id = n.author_id
+             WHERE n.id = $1 AND n.visibility = {PUBLIC} AND NOT n.adults_only
+               AND u.deleted_at IS NULL AND (u.banned_at IS NOT NULL OR NOT n.listed)"
+        )))
+        .bind(note_id)
+        .fetch_optional(&self.core.db)
+        .await?;
+        match author {
+            Some(author) if !self.is_locked_now(author).await? => Ok(Some(author)),
+            _ => Ok(None),
+        }
     }
 
     /// The author's notes everyone may see, newest first: up to `limit`

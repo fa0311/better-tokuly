@@ -12,6 +12,11 @@
 //! is still being made therefore waits for its file ([`Publish`]), for
 //! [`VIDEO_WAIT`] at most; then it goes out with a link in the video's place.
 //!
+//! While its author is suspended a note is hidden, not withdrawn: nothing goes out for that. One that was to
+//! go out meanwhile (it was scheduled, its video was still being made, an edit was on its way) is kept in
+//! `federation_held_notes` and goes out when the suspension ends ([`crate::standing`]). What is withdrawn for
+//! another reason meanwhile is withdrawn at once.
+//!
 //! Every handler reads the note as it is now through [`crate::PublicNotes`]
 //! and moves `federation_notes` with one conditional statement, so an event
 //! that comes twice, late, or after the note is gone changes nothing.
@@ -51,8 +56,8 @@ struct NoteEvent {
 
 /// How long a note waits for its video's file, and how often it is looked at.
 /// A clip is made in minutes; the queue before it can be long.
-const VIDEO_WAIT: chrono::Duration = chrono::Duration::hours(6);
-const VIDEO_LOOK: chrono::Duration = chrono::Duration::seconds(20);
+pub(crate) const VIDEO_WAIT: chrono::Duration = chrono::Duration::hours(6);
+const LOOK_AGAIN: chrono::Duration = chrono::Duration::seconds(20);
 
 /// How a note goes out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,7 +128,10 @@ impl Federation {
     /// Who may see the note changed: withdrawn if it was published and is
     /// no longer everyone's, published again if it was withdrawn and is.
     pub async fn note_reach_changed(&self, note_id: Uuid, author_id: Uuid) -> AppResult<()> {
-        if self.everyones_note(note_id, author_id).await?.is_none() {
+        // Hidden with its suspended author it is still everyone's.
+        if self.everyones_note(note_id, author_id).await?.is_none()
+            && self.notes().hidden_by_suspension(note_id).await?.is_none()
+        {
             return self.withdraw_note(note_id, author_id, false).await;
         }
         self.publish(note_id, author_id, Publication::Again, None).await
@@ -168,7 +176,7 @@ impl Federation {
         publication: Publication,
         waited_until: Option<Time>,
     ) -> AppResult<()> {
-        let Some(actor) = self.federating(author_id).await? else { return Ok(()) };
+        let Some(actor) = self.presented(author_id).await? else { return Ok(()) };
         let state: Option<String> = sqlx::query_scalar("SELECT state FROM federation_notes WHERE note_id = $1")
             .bind(note_id)
             .fetch_optional(&self.core.db)
@@ -181,15 +189,27 @@ impl Federation {
         if !due {
             return Ok(());
         }
-        let Some(note) = self.everyones_note(note_id, author_id).await? else { return Ok(()) };
         let until = waited_until.unwrap_or_else(|| chrono::Utc::now() + VIDEO_WAIT);
-        if note.is_being_made() && chrono::Utc::now() < until {
-            let mut tx = self.core.db.begin().await?;
-            let job = PublishJob { note_id, author_id, publication, until };
-            let later = EnqueueOptions { run_at: Some(chrono::Utc::now() + VIDEO_LOOK) };
-            jobs::enqueue(&mut tx, Publish, &job, later).await?;
-            tx.commit().await?;
+        let job = PublishJob { note_id, author_id, publication, until };
+        let Some(note) = self.everyones_note(note_id, author_id).await? else {
+            if self.notes().hidden_by_suspension(note_id).await? != Some(author_id) {
+                return Ok(());
+            }
+            // Over, and the notes domain is still at showing the account's notes again.
+            if !self.hold_note(&job).await? && chrono::Utc::now() < until {
+                self.look_again(&job).await?;
+            }
             return Ok(());
+        };
+        // Suspended since the note was read: nothing of it goes out.
+        if actor.suspended {
+            if !self.hold_note(&job).await? {
+                self.look_again(&job).await?;
+            }
+            return Ok(());
+        }
+        if note.is_being_made() && chrono::Utc::now() < until {
+            return self.look_again(&job).await;
         }
         // Other servers may be asked who is named: before the transaction.
         let (mentioned, found) = self.find_mentioned(&note).await?;
@@ -237,12 +257,22 @@ impl Federation {
         Ok(())
     }
 
+    /// Has the job look at the note again a little later.
+    async fn look_again(&self, job: &PublishJob) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        let later = EnqueueOptions { run_at: Some(chrono::Utc::now() + LOOK_AGAIN) };
+        jobs::enqueue(&mut tx, Publish, job, later).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// The note is gone for good, and so is what other servers did to it.
     pub async fn note_deleted(&self, note_id: Uuid, author_id: Uuid) -> AppResult<()> {
         self.withdraw_note(note_id, author_id, true).await?;
         for sql in [
             "DELETE FROM federation_interactions WHERE note_id = $1",
             "DELETE FROM federation_note_mentions WHERE note_id = $1",
+            "DELETE FROM federation_held_notes WHERE note_id = $1",
         ] {
             sqlx::query(sql).bind(note_id).execute(&self.core.db).await?;
         }
