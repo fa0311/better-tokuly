@@ -62,7 +62,6 @@ impl Kind for Export {
     const KIND: JobKind = JobKind::worker("identity.export");
     /// Whoever asked waits for a mail, and is told when it failed: not for long.
     const RETRIES: Retries = Retries { tries: 3, first: Duration::from_secs(10), longest: Duration::from_secs(60) };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &ExportJob) -> Option<String> {
         Some(job.export_id.to_string())

@@ -106,8 +106,8 @@ enum Command {
         /// Handle or e-mail address of the account.
         account: String,
     },
-    /// Events and jobs their handlers gave up on (kept for 30 days): `list`
-    /// shows them, `redrive` sends them round again once the cause is fixed.
+    /// Events and jobs their handlers gave up on (kept for
+    /// TOKULY_DEAD_LETTER_RETENTION_DAYS): `list` shows them, `redrive` sends them round again once the cause is fixed.
     DeadLetters {
         #[command(subcommand)]
         action: DeadLettersAction,
@@ -187,11 +187,13 @@ enum DeadLettersAction {
     /// Print the buried messages, oldest first: where each failed and why.
     List {
         /// Only what failed in consumers whose name starts with this
-        /// (`notify`, `job-media`).
+        /// (`notify`; `job-media` for the jobs of media).
         consumer: Option<String>,
     },
-    /// Publish the buried messages again and remove them from the list. A
-    /// redriven event reaches only the consumer it failed in.
+    /// Publish the buried events again, have the jobs tried again, and remove
+    /// both from the list. A redriven event reaches only the consumer it failed
+    /// in. Jobs a release before v0.3.0-rc.11 gave up on (a number for an ID)
+    /// cannot be done any more and stay until they expire.
     Redrive {
         /// Only what failed in consumers whose name starts with this.
         consumer: Option<String>,
@@ -406,7 +408,7 @@ async fn dead_letters(core: &Core, action: DeadLettersAction) -> anyhow::Result<
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
             println!("{} sent round again, {} could not be sent and stay buried", done.sent, done.failed);
-            anyhow::ensure!(done.failed == 0, "some dead letters could not be sent");
+            anyhow::ensure!(done.failed == 0, "some dead letters could not be sent; the log says why");
         }
     }
     Ok(())

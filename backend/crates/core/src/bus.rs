@@ -3,16 +3,18 @@
 //! - Core NATS subjects (`rt.>`, `sys.>`) carry ephemeral fan-out traffic such
 //!   as realtime frames and cache invalidations.
 //! - JetStream streams carry durable work: `EVENTS` (domain events from the
-//!   outbox), `JOBS` (background jobs), `ANALYTICS` (product analytics rows on
-//!   their way to ClickHouse), `LOCATIONS` (location samples for the geo
-//!   pipeline) and `DEAD` (events and jobs their handlers gave up on, see
-//!   [`crate::dead_letters`]).
+//!   outbox), `ANALYTICS` (product analytics rows on their way to ClickHouse),
+//!   `LOCATIONS` (location samples for the geo pipeline) and `DEAD` (events
+//!   their handlers gave up on, see [`crate::dead_letters`]).
+//!
+//! Background jobs are not here but in PostgreSQL ([`crate::jobs`]).
 use std::time::Duration;
 
 pub use async_nats::connection::State as ConnectionState;
 use async_nats::jetstream::{
-    self,
+    self, ErrorCode,
     consumer::{self, pull},
+    context::GetStreamErrorKind,
     stream::{self, RetentionPolicy, StorageType},
 };
 use bytes::Bytes;
@@ -20,7 +22,6 @@ use bytes::Bytes;
 use crate::error::{AppError, AppResult};
 
 pub const STREAM_EVENTS: &str = "EVENTS";
-pub const STREAM_JOBS: &str = "JOBS";
 pub const STREAM_ANALYTICS: &str = "ANALYTICS";
 pub const STREAM_LOCATIONS: &str = "LOCATIONS";
 pub const STREAM_DEAD: &str = "DEAD";
@@ -35,8 +36,8 @@ pub enum StartAt {
     /// relays before the consumer exists.
     #[default]
     New,
-    /// Everything the stream still holds: for queues, and for readers that
-    /// catch up on what was published before they first ran.
+    /// Everything the stream still holds: for readers that catch up on what was
+    /// published before they first ran.
     All,
 }
 
@@ -109,7 +110,6 @@ impl Bus {
         let day = Duration::from_secs(24 * 3600);
         let specs = [
             (STREAM_EVENTS, vec!["evt.>"], RetentionPolicy::Limits, 7 * day),
-            (STREAM_JOBS, vec!["job.>"], RetentionPolicy::WorkQueue, 14 * day),
             (STREAM_ANALYTICS, vec!["an.>"], RetentionPolicy::Limits, 3 * day),
             (STREAM_LOCATIONS, vec!["loc.>"], RetentionPolicy::Limits, day),
             (STREAM_DEAD, vec!["dead.>"], RetentionPolicy::Limits, self.dead_letter_retention),
@@ -132,6 +132,17 @@ impl Bus {
                 .map_err(|e| anyhow::anyhow!("cannot create JetStream stream {name}: {e}"))?;
         }
         Ok(())
+    }
+
+    /// How many messages a stream holds; `None` when there is no such stream.
+    pub(crate) async fn messages_in(&self, stream: &str) -> AppResult<Option<u64>> {
+        match self.js.get_stream(self.stream_name(stream)).await {
+            Ok(stream) => Ok(Some(stream.cached_info().state.messages)),
+            Err(e) => match e.kind() {
+                GetStreamErrorKind::JetStream(e) if e.error_code() == ErrorCode::STREAM_NOT_FOUND => Ok(None),
+                _ => Err(AppError::unavailable("BUS_UNAVAILABLE", format!("stream cannot be read: {e}"))),
+            },
+        }
     }
 
     /// Fire-and-forget publish on core NATS.

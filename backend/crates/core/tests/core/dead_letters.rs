@@ -11,14 +11,11 @@ use std::{
 use tokio_util::sync::CancellationToken;
 use tokuly_core::{
     AppError,
-    bus::{Bus, STREAM_ANALYTICS, STREAM_DEAD, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS},
+    bus::{Bus, STREAM_ANALYTICS, STREAM_DEAD, STREAM_EVENTS, STREAM_LOCATIONS},
     dead_letters,
     events::{self, ConsumeOptions, Event, Key},
-    jobs::{JobKind, JobOptions, Jobs},
 };
 use uuid::Uuid;
-
-const COUNT: JobKind = JobKind::worker("test.count");
 
 /// A bus in a namespace of its own (see `bus.rs`).
 async fn isolated_bus() -> Bus {
@@ -29,7 +26,7 @@ async fn isolated_bus() -> Bus {
 }
 
 async fn remove_streams(bus: &Bus) {
-    for name in [STREAM_EVENTS, STREAM_JOBS, STREAM_ANALYTICS, STREAM_LOCATIONS, STREAM_DEAD] {
+    for name in [STREAM_EVENTS, STREAM_ANALYTICS, STREAM_LOCATIONS, STREAM_DEAD] {
         bus.js.delete_stream(bus.stream_name(name)).await.expect("stream is deleted");
     }
 }
@@ -125,43 +122,6 @@ async fn an_event_its_consumer_gives_up_on_is_buried_and_can_be_sent_round_again
     stop.cancel();
     let _ = consumer.await;
     let _ = bystander.await;
-    remove_streams(&bus).await;
-}
-
-#[tokio::test]
-async fn a_job_that_failed_its_last_attempt_and_one_that_cannot_be_read_are_buried() {
-    let bus = isolated_bus().await;
-    // The bus alone: the database is never asked.
-    let db = sqlx::PgPool::connect_lazy("postgres://nobody@localhost/none").unwrap();
-    let jobs = Jobs::new(bus.clone(), db);
-    let stop = CancellationToken::new();
-    let worker = {
-        let (jobs, stop) = (jobs.clone(), stop.clone());
-        tokio::spawn(async move {
-            let options = JobOptions { concurrency: 1, lease: Duration::from_secs(30), max_deliver: 1 };
-            jobs.run(COUNT, options, stop, |_: Vec<u32>| async { Err(AppError::internal(anyhow::anyhow!("no luck"))) })
-                .await;
-        })
-    };
-    jobs.enqueue(COUNT, &vec![1, 2, 3]).await.unwrap();
-    bus.publish_durable("job.test.count", "not json", None).await.unwrap();
-
-    until("both jobs are buried", async || {
-        dead_letters::list(&bus, Some("job-test-count"), 10).await.unwrap().len() == 2
-    })
-    .await;
-    let buried = dead_letters::list(&bus, None, 10).await.unwrap();
-    let failed = buried.iter().find(|b| b.letter.raw.is_none()).expect("the job that failed");
-    assert_eq!(
-        (failed.letter.subject.as_str(), &failed.letter.payload),
-        ("job.test.count", &serde_json::json!([1, 2, 3]))
-    );
-    let unreadable = buried.iter().find(|b| b.letter.raw.is_some()).expect("the job that could not be read");
-    assert_eq!(unreadable.letter.raw.as_deref(), Some("not json"));
-    assert!(unreadable.letter.error.starts_with("undecodable job"), "{}", unreadable.letter.error);
-
-    stop.cancel();
-    let _ = worker.await;
     remove_streams(&bus).await;
 }
 

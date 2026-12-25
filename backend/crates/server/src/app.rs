@@ -323,6 +323,8 @@ pub fn spawn_roles(core: &Core, domains: &Domains, roles: &[Process]) {
 fn spawn_workers(core: &Core, domains: &Domains) {
     tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
     tokio::spawn(tokuly_core::backlog::report(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
+    let bus = core.bus.clone();
+    tokio::spawn(async move { tokuly_core::jobs::warn_of_jobs_left_on_the_bus(&bus).await });
     let analytics = core.analytics.clone();
     let cancel = core.shutdown.clone();
     tokio::spawn(async move { analytics.run_sink(cancel).await });

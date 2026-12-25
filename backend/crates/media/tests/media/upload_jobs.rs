@@ -1,6 +1,5 @@
-//! What an upload needs is a job that is there with the upload: also when
-//! the release before put it on the bus. (On its own: its workers take every job
-//! there is.)
+//! What an upload needs is a job that is there with the upload. (On its own: its
+//! workers take every job there is.)
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -8,12 +7,15 @@ use std::{
 
 use crate::support::*;
 use image::RgbImage;
-use tokuly_core::{jobs::Kind as _, settings::Process as Role};
+use tokuly_core::{
+    jobs::{self, EnqueueOptions, Kind as _},
+    settings::Process as Role,
+};
 use tokuly_media::{
-    MediaConfig, ProcessAsset,
+    MediaConfig, ProcessAsset, ProcessJob,
     config::ScreeningDevice,
     events::ASSET_READY,
-    screening::{Classifier, Scores, ScreenAsset, ScreenJob},
+    screening::{Classifier, Scores, ScreenAsset},
 };
 use tokuly_proto::media::*;
 
@@ -37,10 +39,6 @@ async fn until(what: &str, seconds: u64, mut done: impl AsyncFnMut() -> bool) {
         assert!(started.elapsed() < Duration::from_secs(seconds), "{what}");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-}
-
-async fn forget_jobs(h: &Harness) {
-    sqlx::query("DELETE FROM graphile_worker._private_jobs").execute(&h.app.core.db).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -71,18 +69,16 @@ async fn the_work_of_an_upload_is_never_lost_and_never_done_twice() {
     let image = h.complete(&owner, &upload.upload_id).await.unwrap();
     assert!(h.app.job_waits(ProcessAsset::KIND, &image.id).await);
 
-    // ── the release before: the job is on the bus, and only there ──
-    forget_jobs(&h).await;
-    let on_the_bus = serde_json::json!({ "asset_id": image.id });
-    core.jobs.enqueue(ProcessAsset::KIND, &on_the_bus).await.unwrap();
+    // ── its jobs make it and look at it, and one that comes again changes nothing ──
     core.start_jobs(&[Role::Media]);
     until("the picture is made", 60, async || h.app.job_waits(ScreenAsset::KIND, &image.id).await).await;
     assert_eq!(status(&image).await, AssetStatus::ASSET_STATUS_PROCESSING, "nobody has looked at it");
-    forget_jobs(&h).await;
-    core.jobs.enqueue(ScreenAsset::KIND, &ScreenJob { asset_id: asset_id(&image) }).await.unwrap();
-    // An old process may still send one while the new ones run: also twice.
-    core.jobs.enqueue(ProcessAsset::KIND, &on_the_bus).await.unwrap();
+    let mut again = db.begin().await.unwrap();
+    let job = ProcessJob::of(asset_id(&image));
+    jobs::enqueue(&mut again, ProcessAsset, &job, EnqueueOptions::default()).await.unwrap();
+    again.commit().await.unwrap();
     core.start_jobs(&[Role::Models]);
     until("it is screened", 60, async || status(&image).await == AssetStatus::ASSET_STATUS_READY).await;
+    until("the second is done", 60, async || !h.app.job_waits(ProcessAsset::KIND, &image.id).await).await;
     assert_eq!(h.app.events(ASSET_READY).await.len(), 1);
 }
