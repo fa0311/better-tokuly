@@ -209,15 +209,15 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     const route = routeOf(pathname);
     expect(route).toBeDefined();
     const page = FILES.get(route ?? "") ?? "";
-    // The map and the form of a new plan hand all they are given to `mapSubject` and `planStart`,
-    // whose tests read the values.
+    // The map, the form of a new plan and that of a new place hand all they are given to
+    // `mapSubject`, `planStart` and `placeDraft`, whose tests read the values.
     if (page.includes("mapSubject(search)")) return;
     const said = Object.fromEntries(new URLSearchParams(query));
     // A page that reads its whole address in one function: it knows the tab the address says.
     const parse = PARSERS[route ?? ""];
     if (parse) return expect(parse(said)).toMatchObject(said);
     const read = (key: string) =>
-      page.includes("planStart(search)") ? `"${key}"` : `search.${key}`;
+      /(planStart|placeDraft)\(search\)/.test(page) ? `"${key}"` : `search.${key}`;
     for (const key of new URLSearchParams(query).keys())
       if (!HINTS.includes(key)) expect(page).toContain(read(key));
   });
