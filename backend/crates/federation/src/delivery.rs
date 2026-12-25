@@ -119,8 +119,9 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
                JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE x.note_id = $2";
     const HOLDING_ANY: &str = "UNION SELECT i.inbox FROM federation_notes n
                JOIN federation_note_inboxes i USING (note_id) WHERE n.author_id = $1
-         UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_interactions x
-               JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE x.user_id = $1 AND x.note_id IS NOT NULL";
+         UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_notes n
+               JOIN federation_interactions x USING (note_id)
+               JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE n.author_id = $1";
     let (named, standing, holding, note_id) = match audience {
         Audience::Followers => ("", ACTIVE, "", None),
         Audience::Note(note_id) => (NAMED_UNBLOCKED, ACTIVE, "", Some(note_id)),

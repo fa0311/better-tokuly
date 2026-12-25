@@ -210,6 +210,9 @@ async fn who_liked_a_note_from_a_server_it_was_not_sent_to_hears_that_it_is_gone
     let mut like = remote.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{note}")));
     like["id"] = json!(format!("{}/likes/{}", remote.actor("bob"), Uuid::now_v7()));
     assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &like)).await.status, 202);
+    // Before anything was sent there, a new key goes there too.
+    ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
     assert_eq!(edited(&ctx, &yui, note).await, ["update"]);
     assert_eq!(deleted(&ctx, &yui, note).await, ["delete"]);
     assert!(held_at(&ctx, note).await.is_empty());
