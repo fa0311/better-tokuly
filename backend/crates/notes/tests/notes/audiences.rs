@@ -787,7 +787,7 @@ async fn what_two_passes_left_the_wrong_way_round_is_found_after_the_upgrade() {
     .execute(&mut conn)
     .await
     .unwrap();
-    sqlx::raw_sql(include_str!("../../../../migrations/0717_notes_author_settled.sql"))
+    sqlx::raw_sql(include_str!("../../../../migrations/0719_notes_author_settled.sql"))
         .execute(&mut conn)
         .await
         .unwrap();
