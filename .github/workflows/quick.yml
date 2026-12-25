@@ -57,7 +57,8 @@ jobs:
       - run: tools/ci/api-version-test.py
       - run: tools/ci/api-version.py HEAD^1
 
-  # `pnpm format:web`, and `biome check --write` in apps/mobile, fix what can be fixed.
+  # `pnpm format:web`, and `biome check --write` in apps/mobile, fix what can be fixed. Before that, no
+  # file runs a tool of no said version through npx (tools/ci/npx-versions.sh).
   clients-lint:
     name: "Web and mobile: format and lint"
     runs-on: ubuntu-latest
@@ -66,6 +67,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First: it needs nothing installed.
+      - run: tools/ci/npx-versions.sh
       - uses: $/.github/actions/setup-js
       - run: pnpm lint:web
       - run: pnpm --filter @tokuly/mobile lint

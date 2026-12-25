@@ -65,8 +65,10 @@ Copy this section into each delegate's brief.
   When the machine is not reachable (exit code 255), say so and build here.
 - Type checks and unit tests wait their turn: `pnpm typecheck` (and any `pnpm` script that runs `tsc`, `jest` or `vitest`) goes through `tsc-gate`,
   pnpm's script shell on this box, which lets two of each run at once machine-wide and starts one when 5.5 GB are free
-  (`tsc-gate: waits for …` names what it waits for). One `tsc` takes about 2.6 GB. `pnpm exec tsc` and `npx tsc` skip the
+  (`tsc-gate: waits for …` names what it waits for). One `tsc` takes about 2.6 GB. `pnpm exec tsc` skips the
   gate: use the script.
+- A tool the workspace pins runs as `pnpm exec <tool>` (`pnpm exec biome`), never through `npx`: without `node_modules`
+  that takes whatever package has the name from the registry (`tools/ci/npx-versions.sh`).
 - The shell agents type into is zsh, where `"$VAR:refs/…"` is a modifier of `$VAR` (`:r` cuts an extension),
   not `$VAR` followed by a colon: write `"${VAR}:refs/…"` (a `git push` refspec, a `--force-with-lease`). The
   scripts in `tools/` are bash and unaffected.

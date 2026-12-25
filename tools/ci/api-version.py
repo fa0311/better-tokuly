@@ -16,12 +16,10 @@ The version moves one step at a time, and by one step in each pull request.
 tools/ci/api-version-test.py tests it on made-up contracts.
 """
 
-import io
 import os
 import re
 import subprocess
 import sys
-import tarfile
 import tempfile
 from pathlib import Path
 
@@ -42,8 +40,8 @@ def version_of(text, where):
 
 def contract(folder, tree):
     """The contract at `tree`, unpacked into `folder`."""
-    with tarfile.open(fileobj=io.BytesIO(git("archive", tree, *INPUTS))) as files:
-        files.extractall(folder, filter="data")
+    folder.mkdir()
+    subprocess.run(["tar", "-x", "-C", str(folder)], input=git("archive", tree, *INPUTS), check=True)
     return folder
 
 

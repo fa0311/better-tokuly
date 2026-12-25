@@ -18,7 +18,7 @@
 #   TSC_GATE_SLOTS=<n> TSC_GATE_START_MB=5500 TSC_GATE_SETTLE=20   the limits
 #   TSC_GATE_BYPASS=1                                             no waiting (the lead's integration)
 # On macOS it holds for this project's checkouts only, since pnpm's setting is the user's.
-# Only `pnpm <script>` is gated: `pnpm exec tsc` and `npx tsc` call tsc directly and are not. What a script
+# Only `pnpm <script>` is gated: `pnpm exec tsc` calls tsc directly and is not. What a script
 # in a slot starts has its place already and does not wait again.
 set -u
 RUN="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run"

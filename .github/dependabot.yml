@@ -36,7 +36,7 @@ updates:
     open-pull-requests-limit: 5
     groups:
       # Expo decides the versions of React Native and of its own modules
-      # (`npx expo install --fix`): they move together, by hand, per SDK.
+      # (`pnpm exec expo install --fix`): they move together, by hand, per SDK.
       expo-sdk:
         patterns: ["expo", "expo-*", "@expo/*", "react-native", "react-native-*", "jest-expo", "babel-preset-expo"]
       js-patch-and-minor:
@@ -55,7 +55,7 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: jest-expo
         update-types: ["version-update:semver-major"]
-      # The rest of what Expo pins per SDK (`npx expo install --check`): native modules and
+      # The rest of what Expo pins per SDK (`pnpm exec expo install --check`): native modules and
       # the React it was built with. They move with the SDK, never on their own.
       - dependency-name: "react-native-*"
       - dependency-name: "expo-*"
