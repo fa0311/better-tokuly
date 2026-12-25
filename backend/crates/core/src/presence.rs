@@ -86,7 +86,12 @@ fn uncounted_key(topic: &str) -> String {
 /// Marks a user online (or refreshes the marker). Called by the gateway on
 /// connect, on foreground transitions and on every heartbeat.
 pub async fn mark_online(cache: &Cache, user_id: Uuid) -> AppResult<()> {
-    cache.set_string(&online_key(user_id), "1", Some(std::time::Duration::from_secs(ONLINE_TTL_SECONDS))).await?;
+    mark_online_for(cache, user_id, std::time::Duration::from_secs(ONLINE_TTL_SECONDS)).await
+}
+
+/// [`mark_online`] with a marker that survives this long without another: for whoever has no heartbeat (tests).
+pub async fn mark_online_for(cache: &Cache, user_id: Uuid, ttl: std::time::Duration) -> AppResult<()> {
+    cache.set_string(&online_key(user_id), "1", Some(ttl)).await?;
     cache
         .set_string(
             &last_seen_key(user_id),

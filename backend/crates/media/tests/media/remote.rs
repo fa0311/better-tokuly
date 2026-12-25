@@ -36,9 +36,10 @@ pub(crate) fn swap() {
 }
 
 /// Another server: files under a wrong type (we sniff, never believe it),
-/// honouring one byte range, and one that claims to be far too long.
+/// honouring one byte range, and one that claims to be far too long. Its files are at a path of its own: what an address
+/// turned out to be is remembered for a day in a cache that all test runs of the machine share, and ports come again.
 pub(crate) async fn other_server() -> String {
-    async fn file(Path(name): Path<String>, request: HeaderMap) -> Response {
+    async fn file(Path((_, name)): Path<(String, String)>, request: HeaderMap) -> Response {
         if name == "shapes.png" {
             let picture = png_of(&shapes(40.0));
             return ([(header::CONTENT_TYPE, "image/png")], picture).into_response();
@@ -76,9 +77,9 @@ pub(crate) async fn other_server() -> String {
         (StatusCode::PARTIAL_CONTENT, headers, body[start as usize..=end as usize].to_vec()).into_response()
     }
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-    let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
-    tokio::spawn(async move { axum::serve(listener, Router::new().route("/{name}", get(file))).await });
-    origin
+    let site = format!("http://127.0.0.1:{}/{}", listener.local_addr().unwrap().port(), uuid::Uuid::now_v7().simple());
+    tokio::spawn(async move { axum::serve(listener, Router::new().route("/{site}/{name}", get(file))).await });
+    site
 }
 
 /// Does the jobs of a file that a post brings.

@@ -524,6 +524,15 @@ impl TestApp {
         FrameListener { subscriber }
     }
 
+    /// The user opens the app: online, and connected to receive what is pushed. They stay online for as long as a test
+    /// takes: no gateway renews the marker here, and one that runs out on a slow machine is a friend who is told nothing.
+    pub async fn open_app(&self, user_id: Uuid) -> FrameListener {
+        tokuly_core::presence::mark_online_for(&self.core.cache, user_id, Duration::from_secs(3600))
+            .await
+            .expect("testkit: mark online");
+        self.listen_user(user_id).await
+    }
+
     /// Subscribes to realtime frames sent to a topic, e.g. `live:<id>`.
     pub async fn listen_topic(&self, topic: &str) -> FrameListener {
         let subscriber =

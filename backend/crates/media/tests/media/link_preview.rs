@@ -48,7 +48,12 @@ struct Site {
 
 impl Site {
     async fn start() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        // The port stays taken until the process ends: the previews of a site are remembered by its address, in a
+        // database that the tests of this module share, and another test's site must not get the same one.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        std::mem::forget(listener.try_clone().expect("a second handle"));
+        listener.set_nonblocking(true).expect("nonblocking");
+        let listener = TcpListener::from_std(listener).expect("a listener");
         let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
         let hits = Arc::new(AtomicUsize::new(0));
         let counter = hits.clone();

@@ -214,8 +214,7 @@ impl World {
     }
 
     async fn open_app(&self, user: &TestUser) -> FrameListener {
-        tokuly_core::presence::mark_online(&self.app.core.cache, user.id).await.unwrap();
-        self.app.listen_user(user.id).await
+        self.app.open_app(user.id).await
     }
 
     /// Hands every event so far, and what those lead to, to the domains that
