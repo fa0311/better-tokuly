@@ -27,7 +27,7 @@ it("makes a plan with a friend, and with nobody the plan could not invite", asyn
   const [plan, ...rest] = await adds(chat.ConversationKind.DIRECT);
   expect(rest).toEqual([]);
   plan?.onPress?.();
-  expect(router.push).toHaveBeenLastCalledWith("/plans/new?invite=aoi&handle=aoi");
+  expect(router.push).toHaveBeenLastCalledWith("/plans/new?invite=aoi");
 });
 
 it("makes a plan of a group, once the group is one's own to write in", async () => {

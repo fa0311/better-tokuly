@@ -1,6 +1,7 @@
 import type { geo } from "@tokuly/api";
 import type { FlagSubject, Happening } from "@tokuly/core/happenings";
 import type { MapPoint, PostRef } from "@tokuly/core/map";
+import type { Middle } from "@tokuly/core/meet";
 import { create } from "zustand";
 
 /** What the sheet (phones) / side panel (wide screens) is showing. */
@@ -25,6 +26,8 @@ export type Panel =
   | { kind: "recap"; thing: Happening }
   /** The plan or event a flag on the map stands for. */
   | { kind: "flag"; flag: FlagSubject }
+  /** The places around the middle of the friends who were picked, as they stood then. */
+  | { kind: "meet"; middle: Middle }
   /** The things at one pin or place of the happenings layer. */
   | { kind: "happenings"; ids: string[] };
 

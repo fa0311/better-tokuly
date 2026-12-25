@@ -8,6 +8,7 @@ mod badges;
 mod boards;
 mod common;
 mod concurrency;
+mod failing_account;
 mod farming;
 mod lifecycle;
 mod live_rules;

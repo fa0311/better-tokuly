@@ -17,6 +17,7 @@ import {
   pressedPoint,
   sosUserIds,
 } from "@tokuly/core/map";
+import type { Middle } from "@tokuly/core/meet";
 import { mapPanel } from "@tokuly/core/navigation";
 import { mayNamePlace } from "@tokuly/core/places";
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
@@ -97,6 +98,8 @@ import { GatheringPanel, LinkedPoint } from "./linked";
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
 import { MePanel, type MyPanel } from "./me-panel";
+import { MeetBar, MeetLayer, MeetPanel } from "./meet";
+import { endMeet, pickToMeet, startMeet, useMeet } from "./meet-store";
 import { endReplay, isReplaying, replayDay, useReplay, useReplaying } from "./replay-store";
 import { SharesPanel } from "./shares";
 import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
@@ -144,6 +147,8 @@ type Panel =
   | { kind: "point"; point: MapPoint }
   /** Something posted, where it happened. */
   | { kind: "post"; thing: Happening; post: PostRef }
+  /** The places around the middle of the friends who were picked, as they stood then. */
+  | { kind: "meet"; middle: Middle }
   /** My own sheet, and what it leads to. */
   | { kind: "me" }
   | { kind: MyPanel }
@@ -166,10 +171,10 @@ const ABOUT_NOW: ReadonlySet<Panel["kind"]> = new Set([
 ]);
 
 const NO_PADDING = { top: 0, right: 0, bottom: 0, left: 0 };
-/** What the replay's bar needs beside a sheet to have a place of its own there, and its widest. */
+/** What the bar of a replay, or of meeting halfway, needs beside a sheet to have a place of its own there, and its widest. */
 const MIN_BAR = 340;
 const MAX_BAR = 576;
-/** The replay's bar at the usual text size, until it is measured. */
+/** Such a bar at the usual text size, until it is measured. */
 const BAR_HEIGHT = 130;
 
 const membersOf = (crowds: readonly Crowd[]) =>
@@ -177,6 +182,7 @@ const membersOf = (crowds: readonly Crowd[]) =>
 
 /** The sheets about something on the map: its pin has room beside them. */
 const WITH_PIN: ReadonlySet<Panel["kind"]> = new Set([
+  "meet",
   "friend",
   "gathering",
   "place",
@@ -189,6 +195,7 @@ const WITH_PIN: ReadonlySet<Panel["kind"]> = new Set([
 
 /** Those whose content arrives late have their height from the start. */
 const TALL: ReadonlySet<Panel["kind"]> = new Set([
+  "meet",
   "place",
   "point",
   "me",
@@ -273,6 +280,7 @@ export function MapScreen() {
   const beforeReplay = useRef<{ view: typeof mapView; stack: readonly Panel[] } | null>(null);
   const startReplay = () => {
     Keyboard.dismiss();
+    endMeet();
     if (!isReplaying()) {
       beforeReplay.current = { view: mapView, stack: stack.filter(({ kind }) => kind !== "more") };
       replayDay(today);
@@ -293,6 +301,23 @@ export function MapScreen() {
       pitch: view.pitch,
       padding: NO_PADDING,
     });
+  };
+
+  /** Who is picked to meet halfway, while somebody is picking. */
+  const picked = useMeet((state) => state.picked);
+  const meeting = picked !== null;
+  const allPicked = (userIds: readonly string[]) =>
+    picked !== null && userIds.length > 0 && userIds.every((id) => picked.includes(id));
+  const meet = (userId?: string) => {
+    Keyboard.dismiss();
+    endReplay();
+    startMeet(userId);
+    setStack([]);
+  };
+  /** While friends are picked, a pin picks: the places found before were for others. */
+  const pick = (userIds: readonly string[]) => {
+    pickToMeet(userIds);
+    setStack([]);
   };
 
   // What is made from the map is for what it is about right now: the friend whose card is open, the
@@ -325,14 +350,15 @@ export function MapScreen() {
   }, []);
   useFocusEffect(
     useCallback(() => {
-      if (!panel && !replaying) return;
+      if (!panel && !replaying && !meeting) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
         if (panel) backPanel();
-        else leaveReplay();
+        else if (replaying) leaveReplay();
+        else endMeet();
         return true;
       });
       return () => subscription.remove();
-    }, [backPanel, panel, replaying]),
+    }, [backPanel, panel, replaying, meeting]),
   );
 
   // An address can open a panel (`/map?panel=ghost`, as on the web), once.
@@ -341,6 +367,7 @@ export function MapScreen() {
     const kind = mapPanel(asked);
     if (!kind) return;
     if (kind === "replay") startReplay();
+    else if (kind === "meet") meet();
     else setStack([{ kind }]);
     router.setParams({ panel: undefined });
   }, [asked]);
@@ -359,6 +386,12 @@ export function MapScreen() {
     endReplay();
     if (alarm) toast(t("replay.sos"));
   }, [replaying, alarm, aboutNow]);
+  // Meeting halfway is about now itself: only an SOS ends it.
+  useEffect(() => {
+    if (!meeting || !alarm) return;
+    endMeet();
+    toast(t("meet.sos"));
+  }, [meeting, alarm]);
   const together = gatheringCrowds(replaying ? [] : gatherings, pins, inSos);
   const gathered = membersOf(together);
   const crowds = crowdsAt(
@@ -440,6 +473,12 @@ export function MapScreen() {
     switch (found.kind) {
       case "friend":
         return openFriend(found.userId, found.sos);
+      case "meet": {
+        meet(found.userId);
+        const position = locations[found.userId]?.position;
+        if (position) focus(position.lng, position.lat);
+        return;
+      }
       case "reel":
         return setPanel({ kind: "reel", userId: found.userId });
       case "mySos":
@@ -492,6 +531,10 @@ export function MapScreen() {
       duration: 600,
     });
   };
+  const openMeet = (middle: Middle) => {
+    setPanel({ kind: "meet", middle });
+    showBounds(boundsOfPoints(middle.points), pinHeight);
+  };
   const openFlag = ({ flag, title, emoji, at }: Happening, open: typeof setPanel) => {
     if (!flag) return;
     open({ kind: "flag", flag, title, emoji });
@@ -521,8 +564,10 @@ export function MapScreen() {
   };
   // A stack opens by zooming until its faces part; friends in the very same place are listed instead.
   const openCrowd = (crowd: Crowd) => {
-    if (crowd.partsAt === Number.POSITIVE_INFINITY) openList(crowd);
-    else {
+    if (crowd.partsAt === Number.POSITIVE_INFINITY) {
+      if (meeting) pick(crowd.members.map(({ userId }) => userId));
+      else openList(crowd);
+    } else {
       camera.current?.fitBounds(boundsOf(crowd.members), {
         padding: { top: 160, right: 80, bottom: 320, left: 80 },
         duration: 600,
@@ -621,6 +666,7 @@ export function MapScreen() {
     safety: t("safety.title"),
     shares: t("shares.title"),
     sharing: mobile("map.sharingTitle"),
+    meet: t("meet.places"),
     more: t("controls.more"),
   };
   const listMemberIds = panel?.kind === "list" ? panel.memberIds : undefined;
@@ -631,6 +677,7 @@ export function MapScreen() {
       !listMemberIds && Object.keys(friends).length > 0
         ? t("list.count", { shown: pins.length, total: Object.keys(friends).length })
         : undefined,
+    meet: t("meet.fair"),
     reel: t("stories.subtitle"),
     gathering:
       gathering &&
@@ -677,9 +724,9 @@ export function MapScreen() {
         style={{ flex: 1 }}
         mapStyle={mapStyle}
         attribution
-        // The credit stands above the replay's bar, which is there as long as the replay.
+        // The credit stands above such a bar, which is there as long as the replay or the picking.
         attributionPosition={{
-          bottom: overlayBottom + (replaying ? barHeight + SHEET_GAP : 0),
+          bottom: overlayBottom + (replaying || meeting ? barHeight + SHEET_GAP : 0),
           left: 8,
         }}
         logo={false}
@@ -740,6 +787,7 @@ export function MapScreen() {
           onOpen={openDrawn}
         />
         {replaying ? <Travellers /> : <TripLayer />}
+        {panel?.kind === "meet" && <MeetLayer middle={panel.middle} />}
         {recap && <RecapLayer key={recap.id} thing={recap} />}
         {/* A friend in the same place is over me, unless it is me who needs help. */}
         {!sos?.mine && ownPin}
@@ -753,16 +801,20 @@ export function MapScreen() {
             <CrowdPin
               members={crowd.members.map((member) => friends[member.userId]?.user)}
               label={t("cluster.label", { count: crowd.members.length })}
+              picked={allPicked(crowd.members.map(({ userId }) => userId))}
               onPress={() => openCrowd(crowd)}
             />
           </Marker>
         ))}
-        {together.map(({ key, gathering, lng, lat }) => (
+        {together.map(({ key, gathering, members, lng, lat }) => (
           <Marker key={key} id={key} lngLat={[lng, lat]} style={{ zIndex: LAYERS.pin }}>
             <GatheringPin
               members={gathering.members.flatMap(({ user }) => (user ? [user] : []))}
               party={!gathering.atPrivatePlace}
-              onPress={() => openGathering(gathering)}
+              picked={allPicked(members.map(({ userId }) => userId))}
+              onPress={() =>
+                meeting ? pick(members.map(({ userId }) => userId)) : openGathering(gathering)
+              }
             />
           </Marker>
         ))}
@@ -784,7 +836,8 @@ export function MapScreen() {
               online={Boolean(online[location.userId])}
               now={now}
               sos={inSos.has(location.userId)}
-              onPress={() => openFriend(location.userId)}
+              picked={meeting ? allPicked([location.userId]) : undefined}
+              onPress={() => (meeting ? pick([location.userId]) : openFriend(location.userId))}
               onHeight={setPinHeight}
             />
           </Marker>
@@ -950,8 +1003,9 @@ export function MapScreen() {
           onHeight={setBarHeight}
           onClose={leaveReplay}
         />
+        {meeting && (!panel || barBeside) && <MeetBar onHeight={setBarHeight} onFind={openMeet} />}
       </View>
-      {!panel && !replaying && (
+      {!panel && !replaying && !meeting && (
         <View
           pointerEvents="box-none"
           className="absolute inset-x-0"
@@ -1002,6 +1056,10 @@ export function MapScreen() {
                   <PointBubble />
                 ) : panel.kind === "me" ? (
                   <UserFace link={false} user={me} size="md" outlined />
+                ) : panel.kind === "meet" ? (
+                  <Text allowFontScaling={false} className="text-3xl">
+                    🎯
+                  </Text>
                 ) : panel.kind === "recap" ? (
                   <UserFace link={false} user={panel.thing.user} size="md" outlined />
                 ) : panel.kind === "flag" ? (
@@ -1034,7 +1092,9 @@ export function MapScreen() {
                 )
               }
               maxHeight={
-                panel.kind === "recap" || (panel.kind === "list" && panel.group)
+                panel.kind === "recap" ||
+                panel.kind === "meet" ||
+                (panel.kind === "list" && panel.group)
                   ? severalSheetMax
                   : WITH_PIN.has(panel.kind)
                     ? pinSheetMax
@@ -1055,6 +1115,8 @@ export function MapScreen() {
                 />
               ) : panel.kind === "flag" ? (
                 <FlagCard key={panel.flag.id} flag={panel.flag} />
+              ) : panel.kind === "meet" ? (
+                <MeetPanel middle={panel.middle} onGone={closePanel} />
               ) : panel.kind === "recap" ? (
                 <RecapPanel
                   key={panel.thing.id}
@@ -1166,6 +1228,9 @@ export function MapScreen() {
                   </MoreRow>
                   <MoreRow testID="map-replay" onPress={startReplay}>
                     {t("replay.open")}
+                  </MoreRow>
+                  <MoreRow testID="map-meet" onPress={() => meet()}>
+                    {t("meet.open")}
                   </MoreRow>
                   <MoreRow testID="map-trips" onPress={() => setPanel({ kind: "trips" })}>
                     {t("trips.title")}

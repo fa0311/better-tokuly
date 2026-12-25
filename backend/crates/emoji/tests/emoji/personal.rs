@@ -146,7 +146,8 @@ async fn used_emoji_move_to_the_top_of_recently_used() {
 
 /// The only test that runs the usage worker: its counters are one set for
 /// the whole database, and a second test flushing them at the same time
-/// would make "written yet?" a race.
+/// would make "written yet?" a race. The other tests use emoji too, so what
+/// a flush wrote says nothing: each emoji's own numbers do.
 #[tokio::test]
 async fn use_is_counted_in_batches_and_popular_is_what_several_people_use() {
     let ctx = start().await;
@@ -172,9 +173,8 @@ async fn use_is_counted_in_batches_and_popular_is_what_several_people_use() {
     // Nothing is in the database until the worker runs.
     assert_eq!(use_count(&loved).await, 0);
 
-    assert!(ctx.emoji.aggregate_usage().await.unwrap() >= 4);
+    ctx.emoji.aggregate_usage().await.unwrap();
     assert_eq!((use_count(&loved).await, use_count(&liked).await), (3, 1));
-    // Not that a second round writes nothing: another test may have used an emoji meanwhile.
     ctx.emoji.aggregate_usage().await.unwrap();
     assert_eq!((use_count(&loved).await, use_count(&liked).await), (3, 1), "a batch is written once");
     // The exact count is for staff: it moves with every single use, and that
@@ -201,7 +201,7 @@ async fn use_is_counted_in_batches_and_popular_is_what_several_people_use() {
     for _ in 0..25 {
         ctx.record_use(&spammer, &[&liked]).await;
     }
-    assert_eq!(ctx.emoji.aggregate_usage().await.unwrap(), 20);
+    ctx.emoji.aggregate_usage().await.unwrap();
     assert_eq!(use_count(&liked).await, 21);
     let today: (i64, i64) = sqlx::query_as("SELECT uses, users FROM emoji_usage_daily WHERE emoji_id = $1::uuid")
         .bind(&liked_id)
@@ -269,7 +269,7 @@ async fn use_is_counted_in_batches_and_popular_is_what_several_people_use() {
     for _ in 0..25 {
         ctx.record_use(&spammer, &[&steady]).await;
     }
-    assert_eq!(ctx.emoji.aggregate_usage().await.unwrap(), 20);
+    ctx.emoji.aggregate_usage().await.unwrap();
     assert_eq!(use_count(&steady).await, 20);
     assert_eq!(popularity(&steady_id).await, crowd_only, "one account, however busy, does not move the score");
 
@@ -277,7 +277,16 @@ async fn use_is_counted_in_batches_and_popular_is_what_several_people_use() {
     // afterwards are dropped.
     ctx.record_use(&casual, &[&loved]).await;
     ctx.delete(&moderator, &loved_id).await;
-    assert_eq!(ctx.emoji.aggregate_usage().await.unwrap(), 0);
+    ctx.emoji.aggregate_usage().await.unwrap();
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM emoji_usage_daily WHERE emoji_id = $1::uuid)
+              + (SELECT count(*) FROM emoji_stats WHERE emoji_id = $1::uuid)",
+    )
+    .bind(&loved_id)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    assert_eq!(rows, 0);
     assert!(named(&popular(&ctx).await, &loved).is_none());
     ctx.emoji.prune().await.unwrap();
 }

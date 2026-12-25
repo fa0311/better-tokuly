@@ -102,6 +102,7 @@ async fn hashtag_pages_list_public_shorts_by_rank_or_by_age() {
 
     // TOP follows the ranking: the short people watch comes first.
     engagement(&ctx, &second.id, 500).await;
+    let _ranking = ranking_lock().await;
     ctx.shorts.run_ranking().await.unwrap();
     let top = tagged(&ctx, None, &tag, HashtagSort::HASHTAG_SORT_TOP, 2, "").await;
     assert_eq!(top.shorts[0].id, second.id);
@@ -182,6 +183,7 @@ async fn a_block_shows_in_no_count() {
             request.remix = buffa::MessageField::some(remix_of(&original.id));
         })
         .await;
+    let _ranking = ranking_lock().await;
     ctx.shorts.run_ranking().await.unwrap();
 
     let sound = |viewer: Option<&TestUser>| {
@@ -439,6 +441,7 @@ async fn nobody_trends_a_hashtag_alone() {
     engagement(&ctx, &two.id, 20).await;
     engagement(&ctx, &solo.id, 10_000).await;
     engagement(&ctx, &solo_again.id, 10_000).await;
+    let _ranking = ranking_lock().await;
     ctx.shorts.run_ranking().await.unwrap();
 
     let now_trending = trending(&ctx).await;
@@ -608,6 +611,7 @@ async fn a_just_locked_account_trends_nothing() {
     let two = ctx.short(&bob, &b, &format!("#{tag}")).await;
     engagement(&ctx, &one.id, 30).await;
     engagement(&ctx, &two.id, 20).await;
+    let _ranking = ranking_lock().await;
     let trends = async || {
         ctx.shorts.run_ranking().await.unwrap();
         trending(&ctx).await.iter().any(|hashtag| hashtag.tag == tag)

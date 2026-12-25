@@ -21,7 +21,7 @@
 # Mac nothing that is not the project's (`ours` in machine.sh).
 # The kernel's own counters (oom, oom_kill, max) are written to run/memory.prom (Prometheus text) and
 # logs/oom-counters.tsv when they rise, so a rise is visible; env-check.sh and the watchdog read them.
-#   tools/dev/detached tools/agent/machine/memguard.sh >> $TOKULY_DEV_HOME/logs/memguard.log 2>&1 &
+# process-compose runs it (servers.sh), its log is logs/memguard.log.
 # With --dry-run it stops nothing and says what it would have stopped.
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -u

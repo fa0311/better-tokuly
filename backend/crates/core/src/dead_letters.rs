@@ -35,10 +35,17 @@
 //!
 //! A letter keeps its payload, so it must not outlive an erased account:
 //! identity calls [`Core::erase_dead_letters_about`] when it erases one.
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
+use async_nats::jetstream::{
+    self,
+    consumer::{self, AckPolicy, DeliverPolicy, pull},
+    stream::RawMessageErrorKind,
+};
 use chrono::{DateTime, Utc};
+use futures::{StreamExt as _, TryStreamExt as _};
 use serde::{Deserialize, Serialize};
+use tokio::time::{Instant, timeout};
 use uuid::Uuid;
 
 use crate::{
@@ -46,8 +53,17 @@ use crate::{
     bus::{Bus, STREAM_DEAD},
     error::{AppError, AppResult},
     events::{self, redrive_subject},
-    jobs::failed,
+    jobs::{Turns, failed},
 };
+
+/// How many letters are read at a time.
+const PAGE: usize = 100;
+
+/// How long the bus may take to hand over a letter it has.
+const READ_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long the server keeps the place of a reader that asks for nothing: longer than a page may take to be done.
+const READER_KEPT: Duration = Duration::from_secs(600);
 
 /// The header naming the one consumer a redriven event is for.
 pub const REDRIVE_FOR: &str = "Tokuly-Redrive-For";
@@ -109,17 +125,34 @@ pub struct Found {
 /// What a redrive did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Redriven {
-    /// Messages sent round again and removed from the `DEAD` stream.
+    /// Messages sent round again and removed from the dead letters.
     pub sent: usize,
     /// Messages that could not be sent and stay buried.
     pub failed: usize,
+    /// Messages that were there at the start and that it did not get to: its
+    /// time was over, or they could not be read. The next one goes on.
+    pub left: usize,
+}
+
+impl Redriven {
+    fn tried(self) -> usize {
+        self.sent + self.failed
+    }
+}
+
+impl std::ops::Add for Redriven {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self { sent: self.sent + other.sent, failed: self.failed + other.failed, left: self.left + other.left }
+    }
 }
 
 impl Core {
     /// What was given up on, oldest first, at most `limit`; only what failed
     /// in a consumer whose name starts with `consumer_prefix` when one is given.
     pub async fn dead_letters(&self, consumer_prefix: Option<&str>, limit: usize) -> AppResult<Vec<Found>> {
-        let jobs = failed::list(&self.db, consumer_prefix, i64::try_from(limit).unwrap_or(i64::MAX)).await?;
+        let jobs = failed::list(&self.db, consumer_prefix, limit).await?;
         let jobs = jobs.into_iter().map(|(id, letter)| Found { id: format!("job-{id}"), letter });
         let buried = list(&self.bus, consumer_prefix, limit).await?;
         let mut found: Vec<Found> =
@@ -134,18 +167,63 @@ impl Core {
         Ok(count(&self.bus).await? + failed::count(&self.db).await?)
     }
 
-    /// Sends dead letters round again ([`redrive`]); jobs are tried again from
-    /// the start. At most `limit` of either.
-    pub async fn redrive_dead_letters(&self, consumer_prefix: Option<&str>, limit: usize) -> AppResult<Redriven> {
-        let mut done = redrive(&self.bus, consumer_prefix, limit).await?;
-        for (id, letter) in failed::list(&self.db, consumer_prefix, i64::try_from(limit).unwrap_or(i64::MAX)).await? {
-            let retries = self.jobs.retries_of(letter.subject.strip_prefix("job.").unwrap_or_default());
-            // Gone meanwhile (pruned, erased, redriven by another): nothing to send.
-            if failed::redrive(&self.db, id, retries.tries).await? {
-                done.sent += 1;
+    /// Sends all dead letters round again that failed in a consumer whose name
+    /// starts with `consumer_prefix` ([`redrive`]); jobs are tried again from
+    /// the start. Each that is there now has at most one turn, and none
+    /// begins later than `within` from now.
+    ///
+    /// Fails when they cannot be read and none was tried; what was done before
+    /// a failure is an answer, in which the others are `left`.
+    pub async fn redrive_dead_letters(&self, consumer_prefix: Option<&str>, within: Duration) -> AppResult<Redriven> {
+        let until = Instant::now() + within;
+        let mut turns = Turns::new("redriving dead letters");
+        // The jobs first: each that is redriven is out of the way of the next
+        // redrive, while letters that nothing can send again stay in theirs.
+        let (jobs, went) = self.redrive_jobs(consumer_prefix, until).await;
+        turns.took("jobs", went);
+        let (events, went) = redrive(&self.bus, consumer_prefix, until).await;
+        turns.took("events", went);
+        let done = jobs + events;
+        match turns.end() {
+            Err(e) if done.tried() == 0 => Err(e),
+            _ => Ok(done),
+        }
+    }
+
+    async fn redrive_jobs(&self, consumer_prefix: Option<&str>, until: Instant) -> (Redriven, AppResult<()>) {
+        let mut done = Redriven::default();
+        let went = self.redrive_jobs_into(&mut done, consumer_prefix, until).await;
+        (done, went)
+    }
+
+    async fn redrive_jobs_into(
+        &self,
+        done: &mut Redriven,
+        consumer_prefix: Option<&str>,
+        until: Instant,
+    ) -> AppResult<()> {
+        // One that is given up on again meanwhile is newer than this.
+        let before = failed::now(&self.db).await?;
+        done.left = failed::count_before(&self.db, consumer_prefix, before).await?;
+        let mut after = None;
+        loop {
+            let page = failed::page(&self.db, consumer_prefix, before, after, PAGE).await?;
+            let Some((last, letter)) = page.last() else { break };
+            after = Some((letter.died_at, *last));
+            for (id, letter) in page {
+                if Instant::now() >= until {
+                    return Ok(());
+                }
+                let retries = self.jobs.retries_of(letter.subject.strip_prefix("job.").unwrap_or_default());
+                // Gone meanwhile (pruned, erased, redriven by another): nothing to send.
+                if failed::redrive(&self.db, id, retries.tries).await? {
+                    done.sent += 1;
+                }
+                done.left = done.left.saturating_sub(1);
             }
         }
-        Ok(done)
+        done.left = 0;
+        Ok(())
     }
 
     /// Removes every dead letter that mentions one of `user_ids` (erased
@@ -191,84 +269,198 @@ pub async fn bury(
     bus.publish_durable(grave(consumer), body, None).await
 }
 
+fn unavailable(e: impl std::fmt::Display) -> AppError {
+    AppError::unavailable("BUS_UNAVAILABLE", format!("dead letters cannot be read: {e}"))
+}
+
 /// How many messages are buried on the stream.
 pub(crate) async fn count(bus: &Bus) -> AppResult<u64> {
-    let unavailable = |e: String| AppError::unavailable("BUS_UNAVAILABLE", format!("dead letters cannot be read: {e}"));
-    let mut stream = bus.js.get_stream(bus.stream_name(STREAM_DEAD)).await.map_err(|e| unavailable(e.to_string()))?;
-    Ok(stream.info().await.map_err(|e| unavailable(e.to_string()))?.state.messages)
+    let mut stream = bus.js.get_stream(bus.stream_name(STREAM_DEAD)).await.map_err(unavailable)?;
+    Ok(stream.info().await.map_err(unavailable)?.state.messages)
+}
+
+/// Goes once through the messages that are buried when it starts, oldest
+/// first, a page at a time: a consumer of the stream that acknowledges
+/// nothing, so that the server passes over the gaps between them.
+struct Reader {
+    stream: jetstream::stream::Stream,
+    /// `None` once nothing is left to read.
+    consumer: Option<consumer::Consumer<pull::Config>>,
+    /// The last message there was at the start.
+    last: u64,
+    /// How many there were.
+    matching: usize,
+}
+
+impl Reader {
+    /// Of the consumers whose name, as their [`grave`] has it, starts with
+    /// `consumer_prefix`; of all without one.
+    async fn open(bus: &Bus, consumer_prefix: Option<&str>) -> AppResult<Self> {
+        let stream = bus.js.get_stream(bus.stream_name(STREAM_DEAD)).await.map_err(unavailable)?;
+        let graves = stream.info_with_subjects(bus.subject("dead.>")).await.map_err(unavailable)?;
+        let last = graves.info.state.last_sequence;
+        let graves: Vec<(String, usize)> = graves.try_collect().await.map_err(unavailable)?;
+        // A wildcard stands for a whole token: a prefix is every grave it fits.
+        let wanted = bus.subject(&grave(consumer_prefix.unwrap_or_default()));
+        let (filter_subjects, counts): (Vec<String>, Vec<usize>) =
+            graves.into_iter().filter(|(subject, _)| subject.starts_with(&wanted)).unzip();
+        let consumer = if filter_subjects.is_empty() {
+            None
+        } else {
+            let config = pull::Config {
+                deliver_policy: DeliverPolicy::All,
+                ack_policy: AckPolicy::None,
+                filter_subjects,
+                inactive_threshold: READER_KEPT,
+                memory_storage: true,
+                ..Default::default()
+            };
+            Some(stream.create_consumer(config).await.map_err(unavailable)?)
+        };
+        Ok(Self { stream, consumer, last, matching: counts.into_iter().sum() })
+    }
+
+    /// The next messages with their sequences; none at the end.
+    async fn page(&mut self) -> AppResult<Vec<(u64, jetstream::Message)>> {
+        let mut page = Vec::new();
+        let Some(consumer) = &self.consumer else { return Ok(page) };
+        let mut messages = consumer.fetch().max_messages(PAGE).messages().await.map_err(unavailable)?;
+        let mut over = true;
+        while let Some(message) = timeout(READ_TIMEOUT, messages.next()).await.map_err(unavailable)? {
+            let message = message.map_err(unavailable)?;
+            let info = message.info().map_err(unavailable)?;
+            let (sequence, pending) = (info.stream_sequence, info.pending);
+            if sequence <= self.last {
+                page.push((sequence, message));
+            }
+            over = sequence >= self.last || pending == 0;
+            if over {
+                break;
+            }
+        }
+        if over {
+            self.close().await;
+        }
+        Ok(page)
+    }
+
+    /// Has the server forget the reader now, not after [`READER_KEPT`].
+    async fn close(&mut self) {
+        let Some(consumer) = self.consumer.take() else { return };
+        if let Err(e) = self.stream.delete_consumer(&consumer.cached_info().name).await {
+            tracing::debug!(error = %e, "a reader of the dead letters goes by itself later");
+        }
+    }
+
+    /// Removes a message; one that is gone already is no failure.
+    async fn remove(&self, sequence: u64) -> AppResult<()> {
+        let Err(e) = self.stream.delete_message(sequence).await else { return Ok(()) };
+        match self.stream.get_raw_message(sequence).await {
+            Err(gone) if gone.kind() == RawMessageErrorKind::NoMessageFound => Ok(()),
+            _ => Err(unavailable(e)),
+        }
+    }
 }
 
 /// The buried messages, oldest first, at most `limit`; only those that
 /// failed in a consumer whose name starts with `consumer_prefix` when one
 /// is given.
 pub async fn list(bus: &Bus, consumer_prefix: Option<&str>, limit: usize) -> AppResult<Vec<Buried>> {
-    let unavailable = |e: String| AppError::unavailable("BUS_UNAVAILABLE", format!("dead letters cannot be read: {e}"));
-    let mut stream = bus.js.get_stream(bus.stream_name(STREAM_DEAD)).await.map_err(|e| unavailable(e.to_string()))?;
-    let state = stream.info().await.map_err(|e| unavailable(e.to_string()))?.state.clone();
+    let mut reader = Reader::open(bus, consumer_prefix).await?;
     let mut buried = Vec::new();
-    if state.messages == 0 {
-        return Ok(buried);
-    }
-    for sequence in state.first_sequence..=state.last_sequence {
-        if buried.len() >= limit {
+    while buried.len() < limit {
+        let page = reader.page().await?;
+        if page.is_empty() {
             break;
         }
-        // Sequences of messages already redriven or expired are gone.
-        let Ok(message) = stream.get_raw_message(sequence).await else { continue };
-        let Ok(letter) = serde_json::from_slice::<DeadLetter>(&message.payload) else { continue };
-        if consumer_prefix.is_none_or(|prefix| letter.consumer.starts_with(prefix)) {
-            buried.push(Buried { sequence, letter });
-        }
+        buried.extend(page.into_iter().filter_map(|(sequence, message)| {
+            Some(Buried { sequence, letter: serde_json::from_slice(&message.payload).ok()? })
+        }));
     }
+    reader.close().await;
+    buried.truncate(limit);
     Ok(buried)
 }
 
 /// Sends buried messages round again, each to the consumer it failed in
 /// (see the module documentation), and removes the ones that were sent. Run it once the cause of the failures
-/// is fixed: a message that fails again is buried again. A job among them has no queue to go back to and stays.
-pub async fn redrive(bus: &Bus, consumer_prefix: Option<&str>, limit: usize) -> AppResult<Redriven> {
-    let stream = bus
-        .js
-        .get_stream(bus.stream_name(STREAM_DEAD))
-        .await
-        .map_err(|e| AppError::unavailable("BUS_UNAVAILABLE", format!("dead letters cannot be read: {e}")))?;
+/// is fixed: a message that fails again is buried again, and has its next turn in the next redrive. None begins
+/// after `until`. A job among them has no queue to go back to and stays.
+///
+/// What was done stands beside whether all could be read.
+pub async fn redrive(bus: &Bus, consumer_prefix: Option<&str>, until: Instant) -> (Redriven, AppResult<()>) {
     let mut done = Redriven::default();
-    for Buried { sequence, letter } in list(bus, consumer_prefix, limit).await? {
-        if events::parse_subject(&letter.subject).is_none() {
-            // Published, it would be gone: a server that had such jobs may still have their stream.
-            tracing::warn!(
-                sequence,
-                subject = %letter.subject,
-                "a job that a release before v0.3.0-rc.11 gave up on cannot be done any more; it stays until it expires"
-            );
-            done.failed += 1;
-            continue;
-        }
-        let payload = match &letter.raw {
-            Some(text) => text.clone().into_bytes(),
-            None => serde_json::to_vec(&letter.payload)
-                .map_err(|e| AppError::internal(anyhow::anyhow!("dead letter payload: {e}")))?,
+    let mut reader = match Reader::open(bus, consumer_prefix).await {
+        Ok(reader) => reader,
+        Err(e) => return (done, Err(e)),
+    };
+    let went = redrive_read(bus, &mut reader, &mut done, until).await;
+    reader.close().await;
+    (done, went)
+}
+
+async fn redrive_read(bus: &Bus, reader: &mut Reader, done: &mut Redriven, until: Instant) -> AppResult<()> {
+    done.left = reader.matching;
+    // Letters nothing can send, by what they are of.
+    let (mut lost, mut lost_of) = (0_usize, HashSet::new());
+    let went = 'all: loop {
+        let page = match reader.page().await {
+            Ok(page) => page,
+            Err(e) => break Err(e),
         };
-        // No deduplication ID: the stream may still remember the original's.
-        let mut headers = async_nats::HeaderMap::new();
-        headers.insert(REDRIVE_FOR, letter.consumer.as_str());
-        match bus
-            .publish_durable_with_headers(redrive_subject(&letter.subject, &letter.payload), headers, payload)
-            .await
-        {
-            Ok(()) => {
-                if let Err(e) = stream.delete_message(sequence).await {
-                    tracing::warn!(sequence, error = %e, "redriven message could not be removed from the dead letters");
-                }
-                done.sent += 1;
+        if page.is_empty() {
+            done.left = 0;
+            break Ok(());
+        }
+        for (sequence, message) in page {
+            if Instant::now() >= until {
+                break 'all Ok(());
             }
-            Err(e) => {
-                tracing::warn!(sequence, subject = %letter.subject, error = %e, "dead letter could not be sent again");
+            done.left = done.left.saturating_sub(1);
+            let letter = serde_json::from_slice::<DeadLetter>(&message.payload).ok();
+            // Published, a job would be gone: a server that had such jobs may still have their stream.
+            let Some(letter) = letter.filter(|letter| events::parse_subject(&letter.subject).is_some()) else {
                 done.failed += 1;
+                lost += 1;
+                lost_of.insert(message.subject.to_string());
+                continue;
+            };
+            match send_again(bus, &letter).await {
+                Ok(()) => {
+                    if let Err(e) = reader.remove(sequence).await {
+                        tracing::warn!(sequence, error = %e, "redriven message could not be removed from the dead letters");
+                    }
+                    done.sent += 1;
+                }
+                Err(e) => {
+                    tracing::warn!(sequence, subject = %letter.subject, error = %e, "dead letter could not be sent again");
+                    done.failed += 1;
+                }
             }
         }
+    };
+    if lost > 0 {
+        tracing::warn!(
+            letters = lost,
+            of = ?lost_of,
+            "jobs that a release before v0.3.0-rc.11 gave up on, and letters that cannot be read, cannot be sent \
+             again; they stay until they expire"
+        );
     }
-    Ok(done)
+    went
+}
+
+/// Publishes a letter for the consumer it failed in.
+async fn send_again(bus: &Bus, letter: &DeadLetter) -> AppResult<()> {
+    let payload = match &letter.raw {
+        Some(text) => text.clone().into_bytes(),
+        None => serde_json::to_vec(&letter.payload)
+            .map_err(|e| AppError::internal(anyhow::anyhow!("dead letter payload: {e}")))?,
+    };
+    // No deduplication ID: the stream may still remember the original's.
+    let mut headers = async_nats::HeaderMap::new();
+    headers.insert(REDRIVE_FOR, letter.consumer.as_str());
+    bus.publish_durable_with_headers(redrive_subject(&letter.subject, &letter.payload), headers, payload).await
 }
 
 /// Removes every buried message that mentions one of `user_ids` (erased
@@ -280,23 +472,21 @@ pub async fn erase_users(bus: &Bus, user_ids: &[Uuid]) -> AppResult<usize> {
     if user_ids.is_empty() {
         return Ok(0);
     }
-    let unavailable = |e: String| AppError::unavailable("BUS_UNAVAILABLE", format!("dead letters cannot be read: {e}"));
-    let mut stream = bus.js.get_stream(bus.stream_name(STREAM_DEAD)).await.map_err(|e| unavailable(e.to_string()))?;
-    let state = stream.info().await.map_err(|e| unavailable(e.to_string()))?.state.clone();
-    if state.messages == 0 {
-        return Ok(0);
-    }
     let mentions = mentions(user_ids);
+    let mut reader = Reader::open(bus, None).await?;
     let mut erased = 0;
-    for sequence in state.first_sequence..=state.last_sequence {
-        let Ok(message) = stream.get_raw_message(sequence).await else { continue };
-        if !concerns(&message.payload, &mentions) {
-            continue;
+    loop {
+        let page = reader.page().await?;
+        if page.is_empty() {
+            return Ok(erased);
         }
-        stream.delete_message(sequence).await.map_err(|e| unavailable(e.to_string()))?;
-        erased += 1;
+        for (sequence, message) in page {
+            if concerns(&message.payload, &mentions) {
+                reader.remove(sequence).await?;
+                erased += 1;
+            }
+        }
     }
-    Ok(erased)
 }
 
 /// How an ID may be written, in lower case.

@@ -11,7 +11,7 @@ const { spawnSync } = require("node:child_process");
 const devHome = process.env.TOKULY_DEV_HOME || path.join(os.homedir(), "tokuly-dev");
 if (!process.env.CI && fs.existsSync(path.join(devHome, "run"))) {
   console.error(
-    "This machine runs Metro once, for everybody: :58085 (dev.sh metro, kept up by keepalive.sh),\n" +
+    "This machine runs Metro once, for everybody: :58085 (dev.sh metro, kept up by process-compose),\n" +
       "serving the main checkout. To bundle this worktree's JavaScript, take the one extra slot:\n" +
       "  tools/agent/machine/dev.sh metro-here <name> <port>   (stop: metro-here-stop <name>)",
   );

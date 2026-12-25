@@ -103,6 +103,13 @@ pub async fn playback_lock() -> tokio::sync::MutexGuard<'static, ()> {
     LOCK.lock().await
 }
 
+/// The ranking is one for all: a test that makes one and reads it holds this. Another test's run in between moves
+/// ranks, and one beside it holds rows that this one then leaves to it.
+pub async fn ranking_lock() -> tokio::sync::MutexGuard<'static, ()> {
+    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    LOCK.lock().await
+}
+
 /// A lowercase string no other test uses, e.g. for handles and hashtags.
 pub fn unique(prefix: &str) -> String {
     format!("{prefix}{}", tokuly_core::ids::random_base62(10).to_ascii_lowercase())

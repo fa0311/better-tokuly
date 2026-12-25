@@ -8,6 +8,7 @@ use tokuly_core::{
     events,
     prelude::*,
     staff_looks::{Look, LookKind, at_nobody},
+    to_end,
 };
 use tokuly_proto::admin::*;
 
@@ -20,8 +21,9 @@ use crate::{
 
 /// Most dead letters one `ListDeadLetters` returns.
 const LIST_LIMIT: usize = 200;
-/// Most dead letters one `RedriveDeadLetters` sends round again.
-const REDRIVE_LIMIT: usize = 1_000;
+/// How long one `RedriveDeadLetters` works; what it did not get to is in its
+/// answer. Well within what a browser and a proxy wait for.
+const REDRIVE_WITHIN: Duration = Duration::from_secs(20);
 /// A consumer name is short; a longer prefix matches nothing.
 const MAX_PREFIX_CHARS: usize = 100;
 
@@ -122,13 +124,24 @@ impl SystemService for Admin {
                 .await?;
             let request = request.to_owned_message();
             let prefix = consumer_prefix(&request.consumer_prefix)?;
-            let done = self.core.redrive_dead_letters(prefix, REDRIVE_LIMIT).await?;
-            Audit::by(&staff, "dead_letters.redriven")
-                .dead_letters(prefix.unwrap_or_default())
-                .after(serde_json::json!({ "sent": done.sent, "failed": done.failed }))
-                .record(&self.core.db)
-                .await?;
-            ok(RedriveDeadLettersResponse { sent: done.sent as i64, failed: done.failed as i64, ..Default::default() })
+            let (core, prefix) = (self.core.clone(), prefix.map(str::to_owned));
+            // What was sent is in the audit log, also when nobody waits for the answer any more.
+            let done = to_end(async move {
+                let done = core.redrive_dead_letters(prefix.as_deref(), REDRIVE_WITHIN).await?;
+                Audit::by(&staff, "dead_letters.redriven")
+                    .dead_letters(prefix.as_deref().unwrap_or_default())
+                    .after(serde_json::json!({ "sent": done.sent, "failed": done.failed, "left": done.left }))
+                    .record(&core.db)
+                    .await?;
+                Ok(done)
+            })
+            .await?;
+            ok(RedriveDeadLettersResponse {
+                sent: done.sent as i64,
+                failed: done.failed as i64,
+                left: done.left as i64,
+                ..Default::default()
+            })
         })
         .await
     }

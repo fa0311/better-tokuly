@@ -311,10 +311,21 @@ const FRIEND: readonly Action<"friend">[] = [
   { id: "buzz", allowed: near(BUZZ_RADIUS_M) },
   { id: "knock", allowed: friendsOnly },
   {
-    // `PlanService/CreatePlan`. The handle finds them among more friends than one page holds.
+    // `PlanService/CreatePlan`
     id: "plan",
-    path: ({ id, handle }) => address("/plans/new", { invite: id, handle }),
+    path: ({ id }) => address("/plans/new", { invite: id }),
     allowed: friendsOnly,
+  },
+  {
+    // Picked on the map, with others, for a place in the middle (`../meet`).
+    id: "meet",
+    path: ({ id }) => address("/map", { meet: id }),
+    allowed: (said) =>
+      friendsOnly(said) === "never"
+        ? "never"
+        : said.location?.position
+          ? true
+          : { key: "map:rules.needPin" },
   },
   // `HangoutService/CreateHangout`
   { id: "hangout", allowed: friendsOnly },
@@ -410,7 +421,6 @@ const ME: readonly Action<"me">[] = [
     path: ({ here, friend, group, community }) =>
       address("/plans/new", {
         invite: friend?.id,
-        handle: friend?.handle,
         group,
         community,
         place: here?.placeId,

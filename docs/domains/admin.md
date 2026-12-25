@@ -256,7 +256,8 @@ changes right after identity committed). Nothing in the API edits or deletes a r
 taken out 30 days after the block ended, and erasing an account nulls only its
 references as the affected account, never as the actor. `SystemService.ListAuditLog` filters by an exact action or a
 prefix ending in a dot (`user.`). Role changes need the caller to still be an admin at that moment, so two admins
-demoting each other leave one of them. Redriving dead letters is recorded too (`dead_letters.redriven`; see
+demoting each other leave one of them. Redriving dead letters is recorded too (`dead_letters.redriven`, with how
+many were sent, could not be and are left; see
 [dead letters](../develop/backend/cross-domain.md#dead-letters)).
 
 **Looks of staff.** A call of a staff member that shows what one person keeps to themselves, or what is for the members

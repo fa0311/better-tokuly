@@ -24,7 +24,8 @@ import { useNameOf } from "#/components/identity";
 import { Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { noteMade } from "#/features/engagement/next-step";
-import { useFriends } from "#/features/friends/data";
+import { useAllFriends } from "#/features/map/data";
+import { endMeet } from "#/features/map/meet-store";
 import { usePlace } from "#/features/places/data";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -45,8 +46,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   const zone = usePlanZone();
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
-  // The handle finds one friend among more than a page holds.
-  const friends = useFriends(start.handle ?? "");
+  const friends = useAllFriends();
   const place = usePlace(start.placeId ?? "");
   const people = useQuery(startPeople(api, start, myId));
   const [toGroup, setToGroup] = useState(false);
@@ -55,7 +55,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   // Until the person types, the form follows the draft: an untouched form takes new default values.
   const friendUsers =
     people.data?.friends ??
-    (friends.data?.friends ?? []).flatMap((friend) => (friend.user ? [friend.user] : []));
+    (friends.data ?? []).flatMap((friend) => (friend.user ? [friend.user] : []));
   const others = people.data?.others ?? [];
   const found = place.data?.place;
   // Someone else's place for friends stays between them: whoever is asked would read it here.
@@ -100,6 +100,8 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
       if (start.group && toGroup) await tellGroup(start.group, plan.id);
       // Its screen says that it was made, with what can be done next.
       noteMade(plan.id);
+      // Whoever was picked on the map for it is asked now.
+      endMeet();
       router.replace(`/plans/${plan.id}`);
     },
   });

@@ -6,6 +6,7 @@ import {
   BatteryLow,
   BatteryMedium,
   Briefcase,
+  Check,
   GraduationCap,
   House,
   Moon,
@@ -131,11 +132,25 @@ export function usePinCaption(
   return { text: pinAge(recordedAt, now), tone: "live" };
 }
 
+/** On the face of whoever is picked to meet halfway. */
+function PickedMark() {
+  return (
+    <span
+      className="sticker-sm absolute -right-2 -bottom-2 z-10 grid size-7 place-items-center rounded-full bg-lime text-[#17122b]"
+      aria-hidden
+    >
+      <Check className="size-4" strokeWidth={4} />
+    </span>
+  );
+}
+
 export interface FriendMarkerProps {
   user: common.UserSummary;
   name: string;
   location: geo.FriendLocation;
   focused: boolean;
+  /** Picked to meet halfway. */
+  picked?: boolean;
   /** They sent an SOS that is still running. */
   sos?: boolean;
   showName: boolean;
@@ -153,6 +168,7 @@ export function FriendMarker({
   name,
   location,
   focused,
+  picked = false,
   sos,
   showName,
   offset,
@@ -185,6 +201,7 @@ export function FriendMarker({
         type="button"
         onClick={onSelect}
         aria-label={name}
+        aria-pressed={picked || undefined}
         data-testid="friend-pin"
         data-user-id={user.id}
         data-state={state}
@@ -219,6 +236,7 @@ export function FriendMarker({
               "relative block rounded-[1.25rem] bg-surface p-[3px]",
               blurred ? "border-[2.5px] border-dashed border-ink opacity-90" : "sticker",
               focused && "ring-4 ring-brand/50",
+              picked && "ring-4 ring-lime",
               sos && "ring-4 ring-danger",
               "group-focus-visible:ring-4 group-focus-visible:ring-brand",
             )}
@@ -229,6 +247,7 @@ export function FriendMarker({
               className={cn("block [&>span]:rounded-[1rem]", blurred && "blur-[1.5px]")}
             />
           </span>
+          {picked && <PickedMark />}
           {sos ? (
             <span className="sticker-sm absolute -top-3 -left-3 grid h-7 place-items-center rounded-full bg-danger px-1.5 text-[10px] font-black text-white">
               <Siren className="size-3.5" aria-hidden />
@@ -293,12 +312,15 @@ export function ClusterMarker({
   lat,
   members,
   expanded,
+  picked,
   onSelect,
 }: {
   lng: number;
   lat: number;
   members: common.UserSummary[];
   expanded: boolean;
+  /** Everybody in it is picked to meet halfway. */
+  picked: boolean;
   onSelect(): void;
 }) {
   const { t } = useTranslation("map");
@@ -346,6 +368,7 @@ export function ClusterMarker({
           <span className="sticker-sm absolute -top-2 -right-1 z-10 grid h-6 min-w-6 place-items-center rounded-full bg-brand px-1.5 text-xs font-black text-on-brand">
             {members.length}
           </span>
+          {picked && <PickedMark />}
         </span>
       </button>
     </MapPin>
@@ -359,6 +382,7 @@ export function GatheringMarker({
   lat,
   members,
   party,
+  picked,
   onSelect,
 }: {
   id: string;
@@ -366,6 +390,7 @@ export function GatheringMarker({
   lat: number;
   members: common.UserSummary[];
   party: boolean;
+  picked: boolean;
   onSelect(): void;
 }) {
   const nameOf = useNameOf();
@@ -414,6 +439,7 @@ export function GatheringMarker({
               className="block animate-pop-in [&>span]:rounded-[1rem]"
             />
           </span>
+          {picked && <PickedMark />}
           <span
             className="sticker-sm absolute -top-3 -right-3 grid h-7 min-w-7 place-items-center rounded-full bg-coral px-1.5 text-xs font-black text-white"
             aria-hidden

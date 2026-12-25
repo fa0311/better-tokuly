@@ -21,6 +21,7 @@ use std::collections::HashSet;
 use chrono::{DateTime, Utc};
 use h3o::Resolution;
 use tokuly_core::{
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -881,33 +882,41 @@ impl Geo {
     pub async fn expire_gatherings(&self) -> AppResult<u64> {
         let stale: Vec<(Uuid, Uuid, f64, f64)> = sqlx::query_as(
             "SELECT m.gathering_id, m.user_id, g.lat, g.lng FROM geo_gathering_members m JOIN geo_gatherings g ON g.id = m.gathering_id
-             WHERE m.left_at IS NULL AND m.last_seen_at < now() - make_interval(mins => $1) ORDER BY m.gathering_id LIMIT 500",
+             WHERE m.left_at IS NULL AND m.last_seen_at < now() - make_interval(mins => $1) ORDER BY m.gathering_id",
         )
         .bind(STALE_MINUTES)
         .fetch_all(&self.core.db)
         .await?;
         let mut ended = 0;
+        let mut turns = Turns::new("taking who fell silent out of a gathering");
         for (gathering_id, user_id, lat, lng) in stale {
-            let mut changes = Changes::default();
-            let mut tx = self.core.db.begin().await?;
-            lock_area(&mut tx, (lat, lng)).await?;
-            // (Under the lock: still silent?)
-            let still: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM geo_gathering_members WHERE gathering_id = $1 AND user_id = $2 AND left_at IS NULL
-                               AND last_seen_at < now() - make_interval(mins => $3))",
-            )
-            .bind(gathering_id)
-            .bind(user_id)
-            .bind(STALE_MINUTES)
-            .fetch_one(&mut *tx)
-            .await?;
-            if still {
-                leave(&mut tx, gathering_id, user_id, Utc::now(), &mut changes).await?;
-            }
-            tx.commit().await?;
-            ended += changes.ended.len() as u64;
-            self.publish_gathering_changes(changes).await?;
+            let went = self.expire_gathering_member(gathering_id, user_id, (lat, lng)).await;
+            ended += turns.took(format_args!("{user_id} in {gathering_id}"), went).unwrap_or(0);
         }
+        turns.end().map(|()| ended)
+    }
+
+    /// Takes one member out who is still silent, and says how many gatherings that ended.
+    async fn expire_gathering_member(&self, gathering_id: Uuid, user_id: Uuid, at: (f64, f64)) -> AppResult<u64> {
+        let mut changes = Changes::default();
+        let mut tx = self.core.db.begin().await?;
+        lock_area(&mut tx, at).await?;
+        // (Under the lock: still silent?)
+        let still: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM geo_gathering_members WHERE gathering_id = $1 AND user_id = $2 AND left_at IS NULL
+                           AND last_seen_at < now() - make_interval(mins => $3))",
+        )
+        .bind(gathering_id)
+        .bind(user_id)
+        .bind(STALE_MINUTES)
+        .fetch_one(&mut *tx)
+        .await?;
+        if still {
+            leave(&mut tx, gathering_id, user_id, Utc::now(), &mut changes).await?;
+        }
+        tx.commit().await?;
+        let ended = changes.ended.len() as u64;
+        self.publish_gathering_changes(changes).await?;
         Ok(ended)
     }
 

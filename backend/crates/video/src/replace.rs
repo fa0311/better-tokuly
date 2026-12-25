@@ -32,7 +32,7 @@
 use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use tokuly_core::{outbound, prelude::*, realtime::TopicGuard};
+use tokuly_core::{jobs::Turns, outbound, prelude::*, realtime::TopicGuard};
 use tokuly_media::assets::{self, AssetRow};
 use tokuly_proto::{
     common::SubjectType,
@@ -367,30 +367,36 @@ pub async fn delete_retired(core: &Core) -> AppResult<u64> {
     let due: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
         "SELECT id, owner_id, retired_asset_id FROM videos
          WHERE retired_asset_id IS NOT NULL AND retired_at < now() - make_interval(secs => $1)
-         ORDER BY retired_at LIMIT 200",
+         ORDER BY retired_at",
     )
     .bind(RETIRED_GRACE.as_secs_f64())
     .fetch_all(&core.db)
     .await?;
     let mut deleted = 0;
+    let mut turns = Turns::new("deleting a replaced file");
     for (video_id, owner_id, asset_id) in due {
-        let mut tx = core.db.begin().await?;
-        let cleared = sqlx::query(
-            "UPDATE videos SET retired_asset_id = NULL, retired_at = NULL WHERE id = $1 AND retired_asset_id = $2",
-        )
-        .bind(video_id)
-        .bind(asset_id)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        assets::detach(&mut tx, asset_id, &retired_holder(video_id)).await?;
-        tx.commit().await?;
-        if cleared > 0 {
-            delete_released(core, owner_id, [asset_id]).await;
-            deleted += 1;
-        }
+        let went = delete_retired_of(core, video_id, owner_id, asset_id).await;
+        deleted += u64::from(turns.took(video_id, went).unwrap_or(false));
     }
-    Ok(deleted)
+    turns.end().map(|()| deleted)
+}
+
+async fn delete_retired_of(core: &Core, video_id: Uuid, owner_id: Uuid, asset_id: Uuid) -> AppResult<bool> {
+    let mut tx = core.db.begin().await?;
+    let cleared = sqlx::query(
+        "UPDATE videos SET retired_asset_id = NULL, retired_at = NULL WHERE id = $1 AND retired_asset_id = $2",
+    )
+    .bind(video_id)
+    .bind(asset_id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    assets::detach(&mut tx, asset_id, &retired_holder(video_id)).await?;
+    tx.commit().await?;
+    if cleared > 0 {
+        delete_released(core, owner_id, [asset_id]).await;
+    }
+    Ok(cleared > 0)
 }
 
 /// A kept file was deleted under us: the video forgets it.
@@ -408,19 +414,21 @@ pub async fn reconcile(core: &Core) -> AppResult<u64> {
         "SELECT ",
         video_columns!(),
         " FROM videos v WHERE v.replacement_processing = 1 AND v.replacement_requested_at < now() - interval '1 minute'
-          ORDER BY v.id LIMIT 500"
+          ORDER BY v.id"
     ))
     .fetch_all(&core.db)
     .await?;
     let mut moved = 0;
+    let mut turns = Turns::new("catching a replaced file up with its upload");
     for video in stuck {
-        sync(core, &video).await?;
-        let after = videos::find_by_id(core, video.id).await?;
-        if after.is_none_or(|row| row.replacement_processing != Some(PROCESSING)) {
-            moved += 1;
-        }
+        let went = async {
+            sync(core, &video).await?;
+            let after = videos::find_by_id(core, video.id).await?;
+            Ok(after.is_none_or(|row| row.replacement_processing != Some(PROCESSING)))
+        };
+        moved += u64::from(turns.took(video.id, went.await).unwrap_or(false));
     }
-    Ok(moved)
+    turns.end().map(|()| moved)
 }
 
 /// Admits subscribers to `video:<video_id>` topics: whoever may watch the

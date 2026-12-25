@@ -536,7 +536,7 @@ async fn hot_scores_fade_with_age() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    assert!(ctx.community.refresh_hot_scores().await.unwrap() >= 2);
+    ctx.community.refresh_hot_scores().await.unwrap();
     assert_eq!(ctx.list_threads(None, &list).await.threads[0].title, "fresh");
     // …and after a month without activity it has no score at all.
     sqlx::query("UPDATE community_threads SET last_activity_at = now() - interval '40 days' WHERE id = $1")

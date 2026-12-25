@@ -398,7 +398,8 @@ async fn a_redriven_event_goes_back_to_its_partition_also_from_before_there_were
     until("the consumer is there", 10, async || stream.consumer_info("worker-p15").await.is_ok()).await;
     deployment.publish(in_partition(9), 3).await;
     seen.reaches(1, 10).await;
-    assert_eq!(dead_letters::redrive(bus, None, 10).await.unwrap().sent, 2);
+    let soon = tokio::time::Instant::now() + Duration::from_secs(60);
+    assert_eq!(dead_letters::redrive(bus, None, soon).await.0.sent, 2);
     seen.reaches(3, 10).await;
     let mut all = seen.all();
     assert_eq!(all[0], 3, "a redriven event arrives after what came later");

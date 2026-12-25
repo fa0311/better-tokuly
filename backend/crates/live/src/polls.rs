@@ -6,7 +6,7 @@
 //! worker pushes the latest numbers on its next tick ([`flush_dirty`]).
 use std::{collections::HashMap, time::Duration};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{jobs::Turns, prelude::*};
 use tokuly_proto::live::{Poll, PollOption};
 use unicode_segmentation::UnicodeSegmentation as _;
 
@@ -305,19 +305,20 @@ impl Live {
         let mut to_push = due;
 
         let dirty: Vec<String> = redis::cmd("SPOP").arg(DIRTY_KEY).arg(200).query_async(&mut core.cache.conn()).await?;
+        let mut turns = Turns::new("showing a poll as it stands");
         for poll_id in dirty.iter().filter_map(|id| Uuid::parse_str(id).ok()) {
             if to_push.iter().all(|poll| poll.id != poll_id)
-                && let Some(poll) = find(core, poll_id).await?
+                && let Some(poll) = turns.took(poll_id, find(core, poll_id).await).flatten()
             {
                 to_push.push(poll);
             }
         }
         for poll in &to_push {
-            if let Some(stream) = streams::find_by_id(core, poll.stream_id).await? {
+            if let Some(stream) = turns.took(poll.id, streams::find_by_id(core, poll.stream_id).await).flatten() {
                 self.push_poll(&stream, poll).await;
             }
         }
-        Ok(closed)
+        turns.end().map(|()| closed)
     }
 }
 

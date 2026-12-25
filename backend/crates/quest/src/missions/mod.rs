@@ -21,7 +21,7 @@ use std::collections::HashSet;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use sqlx::PgConnection;
-use tokuly_core::{analytics::AnalyticsEvent, calendar, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, calendar, jobs::Turns, prelude::*};
 use tokuly_proto::quest::{self as pb, MissionDifficulty, MissionPeriod, MissionState};
 use tokuly_social::graph;
 use tokuly_wallet::ledger;
@@ -596,33 +596,30 @@ impl Quest {
     }
 
     /// Pays the coins of claims whose payment did not happen (a process
-    /// stopped between the claim and the wallet). Returns how many were paid.
+    /// stopped between the claim and the wallet). Returns how many were paid;
+    /// the first failure is returned once every claim had its turn.
     pub async fn pay_stragglers(&self) -> AppResult<usize> {
         let missions: Vec<MissionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {MISSION_COLUMNS} FROM quest_missions WHERE claimed_at IS NOT NULL AND paid_at IS NULL AND claimed_at < now() - interval '1 minute' ORDER BY claimed_at LIMIT 200"
+            "SELECT {MISSION_COLUMNS} FROM quest_missions WHERE claimed_at IS NOT NULL AND paid_at IS NULL AND claimed_at < now() - interval '1 minute' ORDER BY claimed_at"
         )))
         .fetch_all(&self.core.db)
         .await?;
         let days: Vec<(Uuid, NaiveDate)> = sqlx::query_as(
             "SELECT user_id, day FROM quest_mission_days
-             WHERE bonus_granted_at IS NOT NULL AND bonus_paid_at IS NULL AND bonus_granted_at < now() - interval '1 minute' ORDER BY bonus_granted_at LIMIT 200",
+             WHERE bonus_granted_at IS NOT NULL AND bonus_paid_at IS NULL AND bonus_granted_at < now() - interval '1 minute' ORDER BY bonus_granted_at",
         )
         .fetch_all(&self.core.db)
         .await?;
         let mut paid = 0;
+        let mut turns = Turns::new("paying the coins of a claim");
         for mission in &missions {
-            match self.pay_mission(mission).await {
-                Ok(()) => paid += 1,
-                Err(e) => tracing::warn!(mission = %mission.id, error = %e, "quest: mission coins still unpaid"),
-            }
+            paid += usize::from(turns.took(mission.id, self.pay_mission(mission).await).is_some());
         }
         for (user_id, day) in days {
-            match self.pay_daily_bonus(user_id, day).await {
-                Ok(()) => paid += 1,
-                Err(e) => tracing::warn!(%user_id, %day, error = %e, "quest: daily bonus coins still unpaid"),
-            }
+            let went = self.pay_daily_bonus(user_id, day).await;
+            paid += usize::from(turns.took(format_args!("daily bonus of {user_id} on {day}"), went).is_some());
         }
-        Ok(paid)
+        turns.end().map(|()| paid)
     }
 
     /// Swaps an open mission of the current day or week for another one.

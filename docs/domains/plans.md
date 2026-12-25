@@ -52,6 +52,9 @@ and a calendar view of the month.
   under the poll's: two people cannot take the last place, a poll becomes one plan however often it is finalized.
   Per-account unique or limited state (the one free status, alerts, countdown pins, counters, the one couple) uses
   transaction-scoped advisory locks.
+- **A plan's place says only where.** One that was found by meeting halfway on the map
+  ([geo](geo.md#meeting-halfway)) is a place like any other: the request has no field for how it was found or for whose
+  position went into it, and none is to be added.
 - **Rate limits** are per account and refused with `RATE_LIMITED`; changes of a plan's time or place (each notifies
   everyone in it) are limited per plan. Values are in the code (`plans:*` keys).
 

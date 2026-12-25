@@ -19,7 +19,9 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
-    adults_only, events as core_events, outbound,
+    adults_only, events as core_events,
+    jobs::Turns,
+    outbound,
     prelude::*,
     takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC, Restored},
     text::clean,
@@ -54,8 +56,6 @@ use ModerationActionKind::{
 pub(crate) const TEXT_MAX_CHARS: usize = 2000;
 /// Appeals one account sends in a day, whatever it was decided about.
 const APPEALS_PER_DAY: u32 = 10;
-/// Takedowns let go of per pass of the maintenance timer.
-const FINAL_BATCH: i64 = 200;
 /// Staff looked at to find somebody else who could answer.
 const COLLEAGUES: i64 = 50;
 
@@ -731,35 +731,38 @@ impl Admin {
     /// time is over and no appeal is open. Returns how much. Safe to run from
     /// several workers at once.
     pub async fn let_go_of_final_takedowns(&self) -> AppResult<u64> {
-        takedown::forget_restored(&self.core.db, RESTORED_DAYS).await?;
+        let mut turns = Turns::new("letting go of content past appeal");
+        turns.took("takedowns given back", takedown::forget_restored(&self.core.db, RESTORED_DAYS).await);
         let due: Vec<Uuid> = sqlx::query_scalar(
             "SELECT t.action_id FROM content_takedowns t LEFT JOIN moderation_actions a ON a.id = t.action_id
              WHERE t.restored_at IS NULL AND (a.appeal_days IS NULL OR a.created_at + make_interval(days => a.appeal_days) <= now())
                AND NOT EXISTS (SELECT 1 FROM moderation_appeals p WHERE p.action_id = t.action_id AND p.answered_at IS NULL)
-             ORDER BY t.taken_at LIMIT $1",
+             ORDER BY t.taken_at",
         )
-        .bind(FINAL_BATCH)
         .fetch_all(&self.core.db)
         .await?;
         let mut gone = 0;
         for action_id in due {
-            let mut tx = self.core.db.begin().await?;
-            // An appeal is filed under this lock, and only while there is time.
-            sqlx::query("SELECT 1 FROM moderation_actions WHERE id = $1 FOR UPDATE")
-                .bind(action_id)
-                .execute(&mut *tx)
-                .await?;
-            let open: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM moderation_appeals WHERE action_id = $1 AND answered_at IS NULL)",
-            )
-            .bind(action_id)
-            .fetch_one(&mut *tx)
-            .await?;
-            if !open && self.let_go_of(&mut tx, action_id, None).await? {
-                gone += 1;
-            }
-            tx.commit().await?;
+            gone += u64::from(turns.took(action_id, self.let_go_of_final(action_id).await).unwrap_or(false));
         }
+        turns.end().map(|()| gone)
+    }
+
+    async fn let_go_of_final(&self, action_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        // An appeal is filed under this lock, and only while there is time.
+        sqlx::query("SELECT 1 FROM moderation_actions WHERE id = $1 FOR UPDATE")
+            .bind(action_id)
+            .execute(&mut *tx)
+            .await?;
+        let open: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM moderation_appeals WHERE action_id = $1 AND answered_at IS NULL)",
+        )
+        .bind(action_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let gone = !open && self.let_go_of(&mut tx, action_id, None).await?;
+        tx.commit().await?;
         Ok(gone)
     }
 }

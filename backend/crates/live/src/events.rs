@@ -3,7 +3,6 @@
 //! | Topic | Payload | When |
 //! |---|---|---|
 //! | `live.stream.started` | [`StreamEvent`] | a stream went on air |
-//! | `live.stream.ended` | [`StreamEvent`] | a stream is over (`end_reason` says why) |
 //! | `live.stream.deleted` | [`StreamEvent`] | a stream is gone |
 //! | `live.stream.viewed` | [`StreamViewed`] | a signed-in non-streamer viewer joined the audience |
 //! | `live.stream.archived` | [`StreamArchived`] | the recording became a video |
@@ -21,7 +20,6 @@ use tokuly_core::{
 use uuid::Uuid;
 
 pub const STREAM_STARTED: &str = "live.stream.started";
-pub const STREAM_ENDED: &str = "live.stream.ended";
 pub const STREAM_DELETED: &str = "live.stream.deleted";
 pub const STREAM_VIEWED: &str = "live.stream.viewed";
 pub const STREAM_ARCHIVED: &str = "live.stream.archived";

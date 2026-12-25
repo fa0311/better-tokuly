@@ -199,7 +199,7 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     "/communities": parseDiscoverSearch,
   };
   /** Said for the app, or for a screen to come; the address works without them. */
-  const HINTS = ["handle", "sos"];
+  const HINTS = ["sos"];
 
   it.each(
     leads("web").flatMap(({ path, waits, subject, action }) =>

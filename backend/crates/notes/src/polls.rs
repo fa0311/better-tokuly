@@ -16,6 +16,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     adults_only,
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -37,8 +38,6 @@ use crate::{
 const VOTES_PER_MINUTE: u32 = 60;
 /// At most one vote push per poll in this long.
 const PUSH_EVERY: Duration = Duration::from_secs(3);
-/// Polls closed per pass of the closing worker.
-const CLOSE_BATCH: i64 = 100;
 
 const ALWAYS: i32 = 1;
 const AFTER_VOTING: i32 = 2;
@@ -339,48 +338,53 @@ impl Notes {
     pub async fn close_polls(&self) -> AppResult<usize> {
         let core = &self.core;
         let sql = format!(
-            "SELECT {POLL_COLUMNS} FROM note_polls WHERE closed_at IS NULL AND ends_at <= now() ORDER BY ends_at LIMIT $1"
+            "SELECT {POLL_COLUMNS} FROM note_polls WHERE closed_at IS NULL AND ends_at <= now() ORDER BY ends_at"
         );
-        let due: Vec<PollRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(CLOSE_BATCH).fetch_all(&core.db).await?;
+        let due: Vec<PollRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(&core.db).await?;
         let mut closed = 0;
+        let mut turns = Turns::new("closing a poll");
         for poll in due {
-            let sql = format!("SELECT {} FROM notes n WHERE n.id = $1", crate::model::NOTE_COLUMNS);
-            let Some(note): Option<NoteRow> =
-                sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(poll.note_id).fetch_optional(&core.db).await?
-            else {
-                continue;
-            };
-            // Who is told: voters who may still see the note, and the author.
-            let voters: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM note_poll_votes WHERE note_id = $1")
-                .bind(poll.note_id)
-                .fetch_all(&core.db)
-                .await?;
-            let author = tokuly_identity::summary(core, note.author_id).await.ok();
-            let (mut tx, readers) = self.begin_telling(&note, &voters).await?;
-            let marked =
-                sqlx::query("UPDATE note_polls SET closed_at = now() WHERE note_id = $1 AND closed_at IS NULL")
-                    .bind(poll.note_id)
-                    .execute(&mut *tx)
-                    .await?
-                    .rows_affected();
-            if marked == 0 {
-                continue; // another worker got there first
-            }
-            // No vote is taken any more: who voted elsewhere is needed no longer.
-            sqlx::query("DELETE FROM note_poll_remote_votes WHERE note_id = $1")
-                .bind(poll.note_id)
-                .execute(&mut *tx)
-                .await?;
-            self.remote_votes().tally_changed(&mut tx, &TallyChange::ended(poll.note_id)).await?;
-            for user_id in readers.iter().copied().chain(std::iter::once(note.author_id)) {
-                outbound::notify(&mut *tx, &poll_ended(user_id, &note, author.as_ref().map(|a| a.handle.as_str())))
-                    .await?;
-            }
-            tx.commit().await?;
-            closed += 1;
-            self.push_tally(&poll, true).await;
+            let note_id = poll.note_id;
+            closed += usize::from(turns.took(note_id, self.close_poll(poll).await).unwrap_or(false));
         }
-        Ok(closed)
+        turns.end().map(|()| closed)
+    }
+
+    async fn close_poll(&self, poll: PollRow) -> AppResult<bool> {
+        let core = &self.core;
+        let sql = format!("SELECT {} FROM notes n WHERE n.id = $1", crate::model::NOTE_COLUMNS);
+        let Some(note): Option<NoteRow> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(poll.note_id).fetch_optional(&core.db).await?
+        else {
+            return Ok(false);
+        };
+        // Who is told: voters who may still see the note, and the author.
+        let voters: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM note_poll_votes WHERE note_id = $1")
+            .bind(poll.note_id)
+            .fetch_all(&core.db)
+            .await?;
+        let author = tokuly_identity::summary(core, note.author_id).await.ok();
+        let (mut tx, readers) = self.begin_telling(&note, &voters).await?;
+        let marked = sqlx::query("UPDATE note_polls SET closed_at = now() WHERE note_id = $1 AND closed_at IS NULL")
+            .bind(poll.note_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        if marked == 0 {
+            return Ok(false); // another worker got there first
+        }
+        // No vote is taken any more: who voted elsewhere is needed no longer.
+        sqlx::query("DELETE FROM note_poll_remote_votes WHERE note_id = $1")
+            .bind(poll.note_id)
+            .execute(&mut *tx)
+            .await?;
+        self.remote_votes().tally_changed(&mut tx, &TallyChange::ended(poll.note_id)).await?;
+        for user_id in readers.iter().copied().chain(std::iter::once(note.author_id)) {
+            outbound::notify(&mut *tx, &poll_ended(user_id, &note, author.as_ref().map(|a| a.handle.as_str()))).await?;
+        }
+        tx.commit().await?;
+        self.push_tally(&poll, true).await;
+        Ok(true)
     }
 
     /// Of `people`, those who may see `note` now (by its audience, without

@@ -829,15 +829,12 @@ async fn a_stream_ends_once_however_many_ask() {
     let end = EndStreamRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
     let results =
         join_all((0..6).map(|_| ctx.call::<_, EndStreamResponse>(STREAMS, "EndStream", Some(&alice), &end))).await;
-    assert!(results.iter().all(|result| result.is_ok()));
-    let ended = ctx
-        .app
-        .events("live.stream.ended")
-        .await
-        .into_iter()
-        .filter(|e| e.data["stream_id"] == card(&stream).id.as_str())
-        .count();
-    assert_eq!(ended, 1);
+    // Each ending would write its own time.
+    let first = ctx.row(&stream).await.ended_at.expect("the stream is over");
+    for result in results {
+        let answered = result.expect("asking again is no error").stream;
+        assert_eq!(card(&answered).ended_at.as_option().map(tokuly_core::time::from_ts), Some(first));
+    }
 }
 
 fn ffmpeg_available() -> bool {

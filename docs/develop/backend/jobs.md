@@ -106,6 +106,13 @@ divided by it (45 seconds is every 30, 50 minutes every 30, 5 hours every 4), an
   that fails is logged and the next one comes all the same; a minute in which every time failed is given up on, and seen,
   until the next minute's run takes its place.
 
+**A run over many things** (accounts, rooms, files that are due) gives each its turn, whether or not another's fails:
+`jobs::Turns` logs each failure with what it was about and returns the first at the end, so that the run fails and is
+counted. What fails is still due next time, so the list of what is due has no limit, or is read on by pages from behind
+the last ID; a run that takes the oldest hundred each time does nothing for the others once a hundred fail. The steps of
+a run that have nothing to do with each other are turns too. A run stops at a failure only where what follows builds on
+it, and says so.
+
 In a test, `TestApp::tick("<kind>")` does a timer's work there and then. A job queued for the kind would wait behind the
 run of the minute, which sleeps between its times.
 

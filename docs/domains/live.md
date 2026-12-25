@@ -240,8 +240,8 @@ Payload structs live in `tokuly_live::events`; written in the transaction of the
 
 Emitted:
 
-- `live.stream.started` / `live.stream.ended` (`went_live` false = cancelled before it started) / `live.stream.deleted`
-  (always after `ended`; `taken_down` when a moderator removed it or its channel) — actor the owner (or nobody).
+- `live.stream.started` / `live.stream.deleted` (of a stream that is over; `taken_down` when a moderator removed it or
+  its channel) — actor the owner (or nobody). That a stream ended is no event: the domain does what follows itself.
 - `live.stream.visibility_changed` — a stream got another audience, or (once per open stream) its owner locked or
   unlocked their account. Carries `visibility` as now in effect, `visible_to` (who besides the owner may still watch;
   `null` everyone; capped by `tokuly_core::events::MAX_VISIBLE_TO`, a longer list is narrowed to nobody, which

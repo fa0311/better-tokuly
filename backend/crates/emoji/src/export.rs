@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use tokuly_core::{
-    jobs::{self, EnqueueOptions},
+    jobs::{self, EnqueueOptions, Turns},
     prelude::*,
     storage::Bucket,
 };
@@ -326,16 +326,13 @@ impl Emoji {
     pub(crate) async fn sweep_exports(&self) -> AppResult<()> {
         let db = &self.core.db;
         let expired: Vec<(Uuid, String)> = sqlx::query_as(
-            "SELECT id, object_key FROM emoji_exports WHERE status = 3 AND expires_at < now() LIMIT 100",
+            "SELECT id, object_key FROM emoji_exports WHERE status = 3 AND expires_at < now() ORDER BY expires_at",
         )
         .fetch_all(db)
         .await?;
+        let mut turns = Turns::new("deleting an expired emoji export");
         for (export_id, object_key) in expired {
-            self.core.storage.delete(Bucket::Private, &object_key).await?;
-            sqlx::query("UPDATE emoji_exports SET status = 5 WHERE id = $1 AND status = 3")
-                .bind(export_id)
-                .execute(db)
-                .await?;
+            turns.took(export_id, self.expire_export(export_id, &object_key).await);
         }
         // An export whose job started six hours ago and never finished is
         // given up. One that only waits for a worker is left to wait.
@@ -345,6 +342,15 @@ impl Emoji {
         )
         .execute(db)
         .await?;
+        turns.end()
+    }
+
+    async fn expire_export(&self, export_id: Uuid, object_key: &str) -> AppResult<()> {
+        self.core.storage.delete(Bucket::Private, object_key).await?;
+        sqlx::query("UPDATE emoji_exports SET status = 5 WHERE id = $1 AND status = 3")
+            .bind(export_id)
+            .execute(&self.core.db)
+            .await?;
         Ok(())
     }
 }

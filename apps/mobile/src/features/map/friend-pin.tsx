@@ -1,12 +1,25 @@
 import type { common, geo, social } from "@tokuly/api";
 import { pinState } from "@tokuly/core/map";
-import { Ghost } from "lucide-react-native";
+import { Check, Ghost } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { UserFace, useNameOf } from "#/components/identity";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useFriendName } from "./data";
 import { pinLabel } from "./pin-label";
+
+/** On the face of whoever is picked to meet halfway. */
+export function PickedMark() {
+  const { colors } = useTheme();
+  return (
+    <View
+      className="absolute -right-1.5 -bottom-1.5 z-10 size-6 items-center justify-center rounded-full bg-lime"
+      style={sticker(colors, "sm")}
+    >
+      <Check size={14} strokeWidth={4} color={INK_ON_BRIGHT} />
+    </View>
+  );
+}
 
 /** A friend on the map: their face as a sticker, and a pill with how fresh the pin is. */
 export function FriendPin({
@@ -15,6 +28,7 @@ export function FriendPin({
   online,
   now,
   sos = false,
+  picked,
   onPress,
   onHeight,
 }: {
@@ -24,6 +38,8 @@ export function FriendPin({
   now: number;
   /** They have an SOS running: the pin says that and nothing else, in the same room. */
   sos?: boolean;
+  /** Whether they are picked to meet halfway, while somebody picks. */
+  picked?: boolean;
   onPress(): void;
   /** From the top of the face to the point it stands on: larger text makes the pill taller. */
   onHeight?(height: number): void;
@@ -36,12 +52,13 @@ export function FriendPin({
       testID={`friend-pin-${friend?.user?.handle ?? location.userId}`}
       accessibilityRole="button"
       accessibilityLabel={`${friendName(friend)} · ${label}`}
+      accessibilityState={{ selected: picked }}
       onPress={onPress}
       onLayout={(event) => onHeight?.(Math.round(event.nativeEvent.layout.height))}
       className="items-center"
       style={{ opacity: faded ? 0.6 : 1 }}
     >
-      <PinBody user={friend?.user} label={label} sos={sos} online={online} />
+      <PinBody user={friend?.user} label={label} sos={sos} online={online} picked={picked} />
     </Pressable>
   );
 }
@@ -52,11 +69,13 @@ function PinBody({
   label,
   sos = false,
   online = false,
+  picked = false,
 }: {
   user: common.UserSummary | undefined;
   label: string;
   sos?: boolean;
   online?: boolean;
+  picked?: boolean;
 }) {
   const { colors } = useTheme();
   return (
@@ -64,6 +83,7 @@ function PinBody({
       <View>
         {sos && <View className="absolute -inset-1.5 rounded-3xl bg-danger" />}
         <UserFace link={false} user={user} size="md" outlined online={online && !sos} />
+        {picked && <PickedMark />}
       </View>
       <View
         className={`mt-1 rounded-full px-2 py-0.5 ${sos ? "bg-danger" : "bg-surface"}`}
@@ -102,10 +122,13 @@ export function TravellerPin({ user }: { user: common.UserSummary }) {
 export function CrowdPin({
   members,
   label,
+  picked = false,
   onPress,
 }: {
   members: (common.UserSummary | undefined)[];
   label: string;
+  /** Everybody in it is picked to meet halfway. */
+  picked?: boolean;
   onPress(): void;
 }) {
   return (
@@ -117,6 +140,7 @@ export function CrowdPin({
       className="flex-row px-2 pt-2"
     >
       <Fan members={members} badge={members.length} />
+      {picked && <PickedMark />}
     </Pressable>
   );
 }
@@ -128,10 +152,12 @@ const CAPTION = 26;
 export function GatheringPin({
   members,
   party,
+  picked = false,
   onPress,
 }: {
   members: common.UserSummary[];
   party: boolean;
+  picked?: boolean;
   onPress(): void;
 }) {
   const nameOf = useNameOf();
@@ -151,6 +177,7 @@ export function GatheringPin({
       >
         <View className="flex-row px-2 pt-2">
           <Fan members={members} badge={party ? "🔥" : members.length} />
+          {picked && <PickedMark />}
         </View>
         <View className="justify-end" style={{ height: CAPTION }}>
           <View className="rounded-full bg-sun px-2.5 py-0.5" style={sticker(colors, "sm")}>

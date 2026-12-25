@@ -40,10 +40,12 @@ mod alive;
 pub(crate) mod failed;
 pub(crate) mod queued;
 mod schedule;
+mod turns;
 mod wake;
 mod worker;
 
 pub use schedule::{Schedule, Tick};
+pub use turns::Turns;
 
 /// The roles whose processes do jobs. A new role is a variant of [`Process`],
 /// an entry here and a constructor of [`JobKind`].

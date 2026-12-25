@@ -14,6 +14,7 @@ mod common;
 mod conversations;
 mod disappearing;
 mod evidence;
+mod failing_account;
 mod invites;
 mod jobs;
 mod looked_up_unsent_migration;

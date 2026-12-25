@@ -33,7 +33,7 @@ use std::{collections::HashMap, time::Duration};
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
-    jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick, Turns},
     outbound,
     prelude::*,
     takedown::{self, RESTORED_TOPIC, Restored},
@@ -256,15 +256,16 @@ impl Shorts {
     /// tooling can run it on demand.
     pub async fn run_ranking(&self) -> AppResult<()> {
         let core = &self.core;
-        ranking::refresh_scores(core, self.cfg.ranking_half_life_hours).await?;
-        hashtags::refresh_trending(core).await?;
+        let mut turns = Turns::new("ranking shorts");
+        turns.took("scores", ranking::refresh_scores(core, self.cfg.ranking_half_life_hours).await);
+        turns.took("trending hashtags", hashtags::refresh_trending(core).await);
         // Bounded: a reindex of every hashtag is spread over several runs.
         for _ in 0..10 {
-            if hashtags::refresh_search(core).await? == 0 {
+            if turns.took("hashtags in the search", hashtags::refresh_search(core).await).unwrap_or(0) == 0 {
                 break;
             }
         }
-        Ok(())
+        turns.end()
     }
 
     /// The hourly clean-up: "not interested" marks and taken-back likes
@@ -272,16 +273,23 @@ impl Shorts {
     /// period (counted from the withdrawal) is over. Returns how many
     /// withdrawn shorts were deleted for good.
     pub async fn housekeeping(&self) -> AppResult<u64> {
-        let core = &self.core;
+        let mut turns = Turns::new("shorts housekeeping");
+        turns.took("old marks of viewers", self.forget_old_marks().await);
+        let purged = shorts::purge_withdrawn(&self.core, self.cfg.reported_retention_days).await;
+        let purged = turns.took("withdrawn shorts", purged).unwrap_or(0);
+        turns.end().map(|()| purged)
+    }
+
+    async fn forget_old_marks(&self) -> AppResult<()> {
         sqlx::query("DELETE FROM short_hidden WHERE created_at < now() - make_interval(days => $1)")
             .bind(HIDDEN_RETENTION_DAYS)
-            .execute(&core.db)
+            .execute(&self.core.db)
             .await?;
         sqlx::query("DELETE FROM short_likes WHERE NOT liked AND changed_at < now() - make_interval(days => $1)")
             .bind(UNLIKE_MEMORY_DAYS)
-            .execute(&core.db)
+            .execute(&self.core.db)
             .await?;
-        shorts::purge_withdrawn(core, self.cfg.reported_retention_days).await
+        Ok(())
     }
 
     /// Dispatches a consumed event. Every reaction is idempotent and

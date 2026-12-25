@@ -60,9 +60,9 @@ tools/agent/machine/dev-api-build.sh       # builds the shared API (:58081) from
 tools/agent/machine/keepalive.sh --start   # the backing services, the shared API, web and Metro, and the guards
 ```
 
-`keepalive.sh` does here what it does on Linux ([`linux.md`](linux.md#after-the-container-is-recreated)): it starts what
-stays down again, and stops an extra Vite or Metro nobody is connected to. Run from the main checkout, it lasts until the
-machine restarts. `keepalive.sh --stop` ends it and the guards; `dev.sh stop` then stops the API and the web,
+`keepalive.sh` and process-compose do here what they do on Linux ([`linux.md`](linux.md#after-the-container-is-recreated)): they
+start what went down again, and stop an extra Vite or Metro nobody is connected to. Run from the main checkout, it lasts until the
+machine restarts. `keepalive.sh --stop` ends it and the guards; `dev.sh stop` then stops the API, the web and Metro,
 `tools/agent/android.sh stop` the emulators and `infra.sh down` the services (while keepalive runs, it starts them again).
 
 `keepalive.sh --at-login` also starts it at every login, as the launchd agent `app.tokuly.keepalive`; `--no-login` takes

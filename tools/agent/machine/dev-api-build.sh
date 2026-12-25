@@ -11,9 +11,8 @@
 # The build goes to target/dev-api, not target/main (the gate refuses agents there); the result is
 # moved to target/main/debug/tokuly, where dev.sh looks. Its mtime is set to the commit time of the
 # last backend change in it, which is what the watchdog compares; run/dev-api.sha names the commit.
-# Restart: when keepalive runs, the API is stopped with `dev.sh api-stop` and keepalive starts it
-# again on the new binary (so it is keepalive's child, not this script's); otherwise `dev.sh api`
-# does. Migrations are applied by the API's start, as for `dev.sh api`; the database is kept.
+# `dev.sh api` then starts the API again on it and waits until it answers. Its start applies the migrations;
+# the database is kept.
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 repo=$(git -C "$here" rev-parse --show-toplevel)
@@ -51,19 +50,5 @@ touch -d "$changed" "$bin.new"
 mv -f "$bin.new" "$bin"
 echo "$sha" > "$run/dev-api.sha.new" && mv -f "$run/dev-api.sha.new" "$run/dev-api.sha"
 
-healthy() { [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:58081/healthz)" = 200 ]; }
-old_pid=$(cat "$run/api.pid" 2>/dev/null || echo 0)
-if ! ( flock -n 9 ) 9>"$run/keepalive.lock"; then
-  say "keepalive runs: stopping the API, it starts it again on the new binary"
-  "$here/dev.sh" api-stop 8>&-
-  for _ in $(seq 1 48); do
-    [ "$(cat "$run/api.pid" 2>/dev/null || echo 0)" != "$old_pid" ] && healthy && break
-    sleep 5
-  done
-fi
-if ! { [ "$(cat "$run/api.pid" 2>/dev/null || echo 0)" != "$old_pid" ] && healthy; }; then
-  say "starting the API with dev.sh api"
-  "$here/dev.sh" api 8>&-
-fi
-healthy || { say "the API does not answer /healthz after the restart (logs/tokuly.log)"; exit 1; }
+"$here/dev.sh" api
 echo "dev API now runs ${sha:0:8}"

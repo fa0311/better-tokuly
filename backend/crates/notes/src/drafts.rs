@@ -16,6 +16,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -402,27 +403,35 @@ impl Notes {
         let due: Vec<DraftRow> =
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(PUBLISH_BATCH).fetch_all(&core.db).await?;
         let mut posted = 0;
+        // Claimed already, so whoever gets no turn now would get none at all.
+        let mut turns = Turns::new("posting a scheduled note");
         for row in due {
-            // A note that posts itself says nothing about where its author is.
-            match self.post_draft(&row, false).await {
-                Ok(_) => {
-                    self.forget_draft(row.id).await?;
-                    posted += 1;
-                }
-                Err(error) => {
-                    let reason = error.reason.to_string();
-                    let mut tx = core.db.begin().await?;
-                    sqlx::query("UPDATE note_drafts SET failure_reason = $2 WHERE id = $1")
-                        .bind(row.id)
-                        .bind(&reason)
-                        .execute(&mut *tx)
-                        .await?;
-                    outbound::notify(&mut *tx, &schedule_failed(row.author_id, row.id, &reason)).await?;
-                    tx.commit().await?;
-                }
+            posted += usize::from(turns.took(row.id, self.publish_due_draft(&row).await).unwrap_or(false));
+        }
+        turns.end().map(|()| posted)
+    }
+
+    /// Posts one draft; false if it could not be posted and its author was told.
+    async fn publish_due_draft(&self, row: &DraftRow) -> AppResult<bool> {
+        // A note that posts itself says nothing about where its author is.
+        match self.post_draft(row, false).await {
+            Ok(_) => {
+                self.forget_draft(row.id).await?;
+                Ok(true)
+            }
+            Err(error) => {
+                let reason = error.reason.to_string();
+                let mut tx = self.core.db.begin().await?;
+                sqlx::query("UPDATE note_drafts SET failure_reason = $2 WHERE id = $1")
+                    .bind(row.id)
+                    .bind(&reason)
+                    .execute(&mut *tx)
+                    .await?;
+                outbound::notify(&mut *tx, &schedule_failed(row.author_id, row.id, &reason)).await?;
+                tx.commit().await?;
+                Ok(false)
             }
         }
-        Ok(posted)
     }
 }
 
