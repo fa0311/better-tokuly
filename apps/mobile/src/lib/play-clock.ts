@@ -25,11 +25,22 @@ export function usePlayClock({
   useEffect(() => {
     if (!playing) return;
     let before = performance.now();
-    const timer = setInterval(() => {
-      const now = performance.now();
-      latest.current(now - before);
-      before = now;
-    }, stepMs);
-    return () => clearInterval(timer);
+    let frame = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    // The next step is timed from when this one was drawn, not from when it began: a phone that takes
+    // long over one shows fewer of them, and still hears a finger in between.
+    const rest = () => {
+      timer = setTimeout(() => {
+        const now = performance.now();
+        latest.current(now - before);
+        before = now;
+        frame = requestAnimationFrame(rest);
+      }, stepMs);
+    };
+    rest();
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+    };
   }, [playing, stepMs]);
 }
