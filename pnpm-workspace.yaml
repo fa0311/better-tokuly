@@ -100,7 +100,7 @@ catalog:
 
   # --- state / data / i18n ---
   zustand: 5.1.0
-  i18next: 27.2.13
+  i18next: 27.2.14
   react-i18next: 18.0.3
   valibot: 1.6.0
   use-debounce: 10.1.1
