@@ -586,6 +586,14 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("HideRemoteServer", Write, SignedIn),
         ("UnhideRemoteServer", Write, SignedIn),
         ("ListHiddenRemoteServers", Read, SignedIn),
+        // Moving takes every follower elsewhere, and naming another account lets
+        // that one send its own here: the person's decision alone.
+        ("GetMoveSettings", Session, SignedIn),
+        ("AddAccountAlias", Session, SignedIn),
+        ("RemoveAccountAlias", Session, SignedIn),
+        ("CheckMoveTarget", Session, SignedIn),
+        ("MoveAccount", Session, SignedIn),
+        ("UndoAccountMove", Session, SignedIn),
     ]),
     // Moderating other servers is staff work: no token does it.
     ("tokuly.federation.v1.FederationAdminService", &[

@@ -9,6 +9,7 @@ use crate::{
     accounts::{self, Announce, AnnounceJob},
     cleanup,
     delivery::{Deliver, DeliverJob},
+    leaving::{CarryFollowers, MoveJob, SendMove},
     moving::{FollowMove, FollowMoveJob},
     publishing::{self, Publish, PublishJob},
     reports,
@@ -74,6 +75,18 @@ impl Federation {
         self.core.jobs.serve(FollowMove, ServeOptions::default(), move |job: FollowMoveJob| {
             let federation = federation.clone();
             async move { federation.follow_move(&job.from, &job.to).await }
+        });
+        // Run again: the `Move` goes to each inbox once.
+        let federation = self.clone();
+        self.core.jobs.serve(SendMove, ServeOptions::default(), move |job: MoveJob| {
+            let federation = federation.clone();
+            async move { federation.send_move(job.user_id, job.move_id).await }
+        });
+        // Run again: who went along no longer follows the old account.
+        let federation = self.clone();
+        self.core.jobs.serve(CarryFollowers, ServeOptions::default(), move |job: MoveJob| {
+            let federation = federation.clone();
+            async move { federation.carry_followers(job.user_id, job.move_id).await }
         });
         // Run again: all read, or remove, what is there.
         let federation = self.clone();

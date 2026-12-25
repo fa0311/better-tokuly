@@ -1,4 +1,5 @@
-//! `FederationService`: the owner's side, thin handlers over `accounts`, `inbox` and `following`.
+//! `FederationService`: the owner's side, thin handlers over `accounts`, `inbox`, `following`,
+//! `aliases` and `leaving`.
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
@@ -257,6 +258,94 @@ impl FederationService for Federation {
             let page = Page::from_view(request.page.as_option(), 100);
             let (hosts, info) = self.hidden_hosts(user_id, &page).await?;
             ok(ListHiddenRemoteServersResponse { hosts, page: info.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn get_move_settings(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, GetMoveSettingsRequest>,
+    ) -> ServiceResult<GetMoveSettingsResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_reads(user_id).await?;
+            ok(GetMoveSettingsResponse { settings: self.move_settings(user_id).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn add_account_alias(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, AddAccountAliasRequest>,
+    ) -> ServiceResult<AddAccountAliasResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let requester = ctx.client().ip;
+            self.add_alias(user_id, request.account, Some(&requester)).await?;
+            ok(AddAccountAliasResponse { settings: self.move_settings(user_id).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn remove_account_alias(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, RemoveAccountAliasRequest>,
+    ) -> ServiceResult<RemoveAccountAliasResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.remove_alias(user_id, request.actor_url).await?;
+            ok(RemoveAccountAliasResponse { settings: self.move_settings(user_id).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn check_move_target(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, CheckMoveTargetRequest>,
+    ) -> ServiceResult<CheckMoveTargetResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let requester = ctx.client().ip;
+            let target = self.check_target(user_id, request.account, Some(&requester)).await?;
+            ok(CheckMoveTargetResponse { target: self.successor_view(&target).into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn move_account(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, MoveAccountRequest>,
+    ) -> ServiceResult<MoveAccountResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let client = ctx.client();
+            let target = self.move_away(user_id, request.account, request.current_password, Some(&client.ip)).await?;
+            let to = serde_json::json!({ "to": self.address_of(&target) });
+            self.identity.log_security_event(user_id, "ACCOUNT_MOVED", &client, "", to).await;
+            ok(MoveAccountResponse { settings: self.move_settings(user_id).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn undo_account_move(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, UndoAccountMoveRequest>,
+    ) -> ServiceResult<UndoAccountMoveResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            if self.undo_move(user_id).await? {
+                let client = ctx.client();
+                self.identity
+                    .log_security_event(user_id, "ACCOUNT_MOVE_UNDONE", &client, "", serde_json::json!({}))
+                    .await;
+            }
+            ok(UndoAccountMoveResponse { settings: self.move_settings(user_id).await?.into(), ..Default::default() })
         })
         .await
     }

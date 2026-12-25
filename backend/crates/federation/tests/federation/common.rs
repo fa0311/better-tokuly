@@ -25,7 +25,8 @@ use serde_json::{Value, json};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_federation::{
-    Federation, FederationConfig, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline,
+    Federation, FederationConfig, People, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost,
+    RemoteTimeline,
     html::Inline,
     keys::SigningKey,
     signatures::{self, SignedRequest},
@@ -197,6 +198,36 @@ impl RemoteTimeline for TimelineBridge {
     }
 }
 
+/// And the third: who here follows and blocked whom.
+struct PeopleBridge(Social);
+
+#[async_trait]
+impl People for PeopleBridge {
+    async fn followers(&self, user_id: Uuid, after: Option<Uuid>, limit: i64) -> AppResult<Vec<Uuid>> {
+        self.0.followers_after(user_id, after, limit).await
+    }
+
+    async fn follow_instead(&self, follower: Uuid, new: Uuid) -> AppResult<bool> {
+        self.0.follow_instead(follower, new).await
+    }
+
+    async fn unfollow(&self, follower: Uuid, old: Uuid) -> AppResult<()> {
+        self.0.unfollow(follower, old).await
+    }
+
+    async fn blockers(&self, user_id: Uuid) -> AppResult<Vec<Uuid>> {
+        self.0.blockers_of(user_id).await
+    }
+
+    async fn in_a_block(&self, one: Uuid, other: Uuid) -> AppResult<bool> {
+        tokuly_social::graph::is_blocked_either(&self.0.core, one, other).await
+    }
+
+    async fn block(&self, blocker: Uuid, new: Uuid) -> AppResult<()> {
+        self.0.block_moved(blocker, new).await
+    }
+}
+
 pub struct Ctx {
     pub app: TestApp,
     pub fed: Federation,
@@ -223,6 +254,7 @@ pub async fn start_with(cfg: FederationConfig) -> Ctx {
         let fed = Federation::new(core.clone(), identity.clone(), cfg).expect("federation");
         fed.set_public_notes(Arc::new(NotesBridge(notes.clone())));
         fed.set_remote_timeline(Arc::new(TimelineBridge { core: core.clone() }));
+        fed.set_people(Arc::new(PeopleBridge(social.clone())));
         let notify = Notify::new(core.clone(), identity.clone(), NotifyConfig::default()).expect("notify");
         let router = fed.register(notes.register(social.register(identity.register(notify.register(router)))));
         (domain, notifications) = (Some(fed), Some(notify));
@@ -585,6 +617,11 @@ impl Remote {
     /// From now on `name` says it is the account `actor` too.
     pub fn alias(&self, name: &str, actor: &str) {
         self.state.aliases.lock().unwrap().insert(name.to_owned(), actor.to_owned());
+    }
+
+    /// From now on `name` says it is no other account.
+    pub fn unalias(&self, name: &str) {
+        self.state.aliases.lock().unwrap().remove(name);
     }
 
     /// From now on the document of `name` has `property` (`movedTo`, `copiedTo`) naming `actor`.

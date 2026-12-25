@@ -61,6 +61,26 @@ pub struct FederationConfig {
     )]
     pub max_following: i64,
 
+    /// Days an account waits after a move to another account before it may
+    /// move again. 0: no wait.
+    #[arg(
+        id = "federation_move_cooldown_days",
+        long = "federation-move-cooldown-days",
+        env = "TOKULY_FEDERATION_MOVE_COOLDOWN_DAYS",
+        default_value_t = 30
+    )]
+    pub move_cooldown_days: u32,
+
+    /// Other accounts one account may say are its owner's too, so that they
+    /// can move to it.
+    #[arg(
+        id = "federation_max_aliases",
+        long = "federation-max-aliases",
+        env = "TOKULY_FEDERATION_MAX_ALIASES",
+        default_value_t = 10
+    )]
+    pub max_aliases: u32,
+
     /// Activities one other server may post to the inboxes per minute.
     #[arg(
         id = "federation_inbox_per_host_per_minute",
@@ -105,6 +125,8 @@ impl Default for FederationConfig {
             retry_seconds: 60,
             max_followers: 10_000,
             max_following: 1_000,
+            move_cooldown_days: 30,
+            max_aliases: 10,
             inbox_per_host_per_minute: 300,
             posts_per_actor_per_minute: 30,
             posts_per_actor_per_day: 1_000,
@@ -122,6 +144,8 @@ impl FederationConfig {
         "retry_seconds",
         "max_followers",
         "max_following",
+        "move_cooldown_days",
+        "max_aliases",
         "inbox_per_host_per_minute",
         "posts_per_actor_per_minute",
         "posts_per_actor_per_day",
@@ -137,6 +161,9 @@ impl FederationConfig {
         anyhow::ensure!(self.retry_seconds >= 1, "TOKULY_FEDERATION_RETRY_SECONDS must be at least 1");
         anyhow::ensure!(self.max_followers >= 1, "TOKULY_FEDERATION_MAX_FOLLOWERS must be at least 1");
         anyhow::ensure!(self.max_following >= 1, "TOKULY_FEDERATION_MAX_FOLLOWING must be at least 1");
+        anyhow::ensure!(self.move_cooldown_days <= 3_650, "TOKULY_FEDERATION_MOVE_COOLDOWN_DAYS must be 0-3650");
+        // Other servers keep only so many (`remote::MAX_ALIASES` here).
+        anyhow::ensure!((1..=50).contains(&self.max_aliases), "TOKULY_FEDERATION_MAX_ALIASES must be 1-50");
         anyhow::ensure!(
             self.inbox_per_host_per_minute >= 1,
             "TOKULY_FEDERATION_INBOX_PER_HOST_PER_MINUTE must be at least 1"

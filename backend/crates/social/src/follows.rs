@@ -34,7 +34,7 @@ use tokuly_core::{
     outbound::{self, NotificationRequest},
     prelude::*,
 };
-use tokuly_identity::users;
+use tokuly_identity::{moves, users};
 use tokuly_proto::{
     common::{PageInfo, SubjectType, UserSummary},
     social::{
@@ -240,6 +240,12 @@ fn mute_until(seconds: i64, now: DateTime<Utc>) -> AppResult<Option<DateTime<Utc
 impl Social {
     /// Follows `followee`, or asks to when their account is locked.
     pub(crate) async fn follow(&self, follower: Uuid, followee: Uuid) -> AppResult<FollowOutcome> {
+        self.follow_as(follower, followee, false).await
+    }
+
+    /// [`Self::follow`]; `instead`: in place of a follow the person has now (that account moved to this one), so
+    /// neither the limits of attempts nor the number of follows stands in the way. Everything else does.
+    async fn follow_as(&self, follower: Uuid, followee: Uuid, instead: bool) -> AppResult<FollowOutcome> {
         ensure!(follower != followee, invalid, "CANNOT_FOLLOW_SELF", "you cannot follow yourself");
         let core = &self.core;
         people::ensure_visible(core, follower, followee).await?;
@@ -251,12 +257,15 @@ impl Social {
         if let Some(request_id) = state.request_id {
             return Ok(FollowOutcome::Requested(self.follow_request(follower, request_id).await?));
         }
-        // Every attempt counts, a refused one too: who takes no follow is not
-        // to be found out by trying many profiles.
-        core.cache.rate_limit(&format!("follow:{follower}"), 200, HOUR).await?;
-        core.cache.rate_limit(&format!("follow-day:{follower}"), 1000, 24 * HOUR).await?;
-        // Following and unfollowing again must not become a way to ping someone.
-        core.cache.rate_limit(&format!("follow-pair:{follower}:{followee}"), 10, 24 * HOUR).await?;
+        if !instead {
+            // Every attempt counts, a refused one too: who takes no follow is not
+            // to be found out by trying many profiles.
+            core.cache.rate_limit(&format!("follow:{follower}"), 200, HOUR).await?;
+            core.cache.rate_limit(&format!("follow-day:{follower}"), 1000, 24 * HOUR).await?;
+            // Following and unfollowing again must not become a way to ping someone.
+            core.cache.rate_limit(&format!("follow-pair:{follower}:{followee}"), 10, 24 * HOUR).await?;
+        }
+        moves::ensure_not_moved(&core.db, followee).await?;
         // Their own setting. Asked before the transaction (it reads through the pool).
         let welcome = reach::may(core, Some(follower), followee, reach::Action::Follow).await?;
         ensure!(welcome, denied, "FOLLOW_NOT_ALLOWED", "this account does not take follows from you");
@@ -283,7 +292,7 @@ impl Social {
         .fetch_one(&mut *tx)
         .await?;
         ensure!(
-            used < self.cfg.max_following,
+            instead || used < self.cfg.max_following,
             precondition,
             "FOLLOW_LIMIT_REACHED",
             "you follow as many accounts as you can"
@@ -373,7 +382,7 @@ impl Social {
     }
 
     /// Stops following `followee`, or withdraws the request to them.
-    pub(crate) async fn unfollow(&self, follower: Uuid, followee: Uuid) -> AppResult<()> {
+    pub async fn unfollow(&self, follower: Uuid, followee: Uuid) -> AppResult<()> {
         let core = &self.core;
         let mut tx = core.db.begin().await?;
         graph::lock_pair(&mut tx, follower, followee).await?;
@@ -517,6 +526,7 @@ impl Social {
             tx.commit().await?;
             return Ok(None);
         }
+        moves::ensure_not_moved(&mut *tx, user_id).await?;
         approve_requests(&mut tx, &approver, &[(request_id, requester)]).await?;
         tx.commit().await?;
         idcache::follows_changed(core, &[requester], &[user_id]).await;
@@ -975,6 +985,40 @@ impl Social {
         Ok(FollowSettings { locked, ..Default::default() })
     }
 
+    /// `follower` follows `new` as they follow an account that moved there: by the same rules as any follow (blocks,
+    /// `new`'s settings, a request when it is locked), but as one follow for another. `false`: those rules refuse it.
+    pub async fn follow_instead(&self, follower: Uuid, new: Uuid) -> AppResult<bool> {
+        match self.follow_as(follower, new, true).await {
+            Ok(_) => Ok(true),
+            Err(error)
+                if matches!(
+                    error.code,
+                    connectrpc::ErrorCode::NotFound
+                        | connectrpc::ErrorCode::FailedPrecondition
+                        | connectrpc::ErrorCode::PermissionDenied
+                        | connectrpc::ErrorCode::InvalidArgument
+                ) =>
+            {
+                tracing::debug!(%follower, %new, reason = %error.reason, "a follow does not go along");
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Those who follow `user_id`, by their ID, after `after`.
+    pub async fn followers_after(&self, user_id: Uuid, after: Option<Uuid>, limit: i64) -> AppResult<Vec<Uuid>> {
+        Ok(sqlx::query_scalar(
+            "SELECT follower_id FROM follows WHERE followee_id = $1 AND ($2::uuid IS NULL OR follower_id > $2)
+             ORDER BY follower_id LIMIT $3",
+        )
+        .bind(user_id)
+        .bind(after)
+        .bind(limit)
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
     /// Approves the requests waiting for `user_id` since before they
     /// unlocked, a batch at a time; returns how many. Only those the reach
     /// policy would let through today; the others stay for their owner to
@@ -1010,7 +1054,8 @@ impl Social {
             // Exclusive, as for the setting: a block of either side waits for
             // the batch or is seen by it, and a lock cannot slip in between.
             graph::lock_follow_settings(&mut tx, user_id, true).await?;
-            if is_locked(&mut *tx, user_id).await? {
+            // An account that moved takes no new followers.
+            if is_locked(&mut *tx, user_id).await? || moves::moved_to(&mut *tx, user_id).await?.is_some() {
                 break;
             }
             // Withdrawn or answered meanwhile: no longer here.

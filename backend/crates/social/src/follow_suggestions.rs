@@ -27,7 +27,7 @@ use std::{
 
 use async_trait::async_trait;
 use tokuly_core::prelude::*;
-use tokuly_identity::users;
+use tokuly_identity::{moves, users};
 use tokuly_proto::social::FollowSuggestion;
 
 use crate::{
@@ -313,7 +313,9 @@ impl Social {
         .await?;
         // Nobody is suggested who would then refuse the follow.
         let allowed = reach::may_many(core, Some(user_id), &unrelated, Action::SuggestToFollow).await?;
-        let allowed: Vec<Uuid> = unrelated.into_iter().filter(|id| allowed.contains(id)).collect();
+        let moved = moves::moved_among(&core.db, &unrelated).await?;
+        let allowed: Vec<Uuid> =
+            unrelated.into_iter().filter(|id| allowed.contains(id) && !moved.contains(id)).collect();
         reach::may_many(core, Some(user_id), &allowed, Action::Follow).await
     }
 

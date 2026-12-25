@@ -18,6 +18,7 @@
 //!   sees a birthday; [`answers`] — whether what a person once answered (a
 //!   consent) may be gone by today;
 //! - [`bots`] — which accounts are bots and whose, and [`bots::humans_only`];
+//! - [`moves`] — whether an account moved to another one, for every domain;
 //! - [`access_blocks`] — who may not sign up or in here, by address or mail
 //!   domain, asked before every attempt;
 //! - [`settings`], `passkeys`, `totp`, `connections` (Spotify), [`moderation`],
@@ -53,6 +54,7 @@ pub mod link_check;
 mod mailer;
 pub mod maintenance;
 pub mod moderation;
+pub mod moves;
 mod passkeys;
 pub mod password;
 mod profile_svc;

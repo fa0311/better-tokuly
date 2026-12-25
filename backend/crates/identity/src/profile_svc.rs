@@ -11,7 +11,7 @@ use tokuly_proto::{
 };
 
 use crate::{
-    Identity, birthdays, extras, settings,
+    Identity, birthdays, extras, moves, settings,
     users::{self, UserRow},
 };
 
@@ -133,6 +133,9 @@ impl Identity {
                 ..Default::default()
             }
             .into();
+        }
+        if let Some(moved) = moves::moved_to(&self.core.db, user.id).await? {
+            profile.moved_to = moves::moved_account(&self.core, &moved).await?.into();
         }
         profile.bot = user.bot;
         if let Some(owner) = user.bot_owner_id {

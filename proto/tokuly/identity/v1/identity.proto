@@ -1466,7 +1466,8 @@ message SecurityEvent {
   string id = 1;
   // SIGN_IN | SIGN_IN_FAILED | SIGN_OUT | PASSWORD_CHANGED | EMAIL_CHANGED |
   // PASSKEY_ADDED | PASSKEY_REMOVED | TOTP_ENABLED | TOTP_DISABLED |
-  // SESSION_REVOKED | DEVICE_LOGIN_APPROVED | DELETION_REQUESTED | ...
+  // SESSION_REVOKED | DEVICE_LOGIN_APPROVED | DELETION_REQUESTED |
+  // ACCOUNT_MOVED | ACCOUNT_MOVE_UNDONE | ...
   string type = 2;
   string ip = 3;
   string device_name = 4;
@@ -1774,6 +1775,21 @@ message Profile {
   BirthdayView birthday = 19;
   // Whether the viewer may message and call the owner.
   tokuly.common.v1.PersonReach reach = 20;
+  // The account its owner moved to: this one is not followed anew
+  // (ACCOUNT_MOVED) and publishes nothing new for everyone. Unset when it
+  // did not move.
+  MovedAccount moved_to = 21;
+}
+
+// The account another one moved to, as its owner said.
+message MovedAccount {
+  // What FederationService.LookUpRemoteAccount takes.
+  string actor_url = 1;
+  // `@name@host`.
+  string address = 2;
+  // Its handle, when it is an account of this server; empty otherwise.
+  string handle = 3;
+  google.protobuf.Timestamp moved_at = 4;
 }
 
 // A birthday as it is shared.

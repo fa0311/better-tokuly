@@ -32,6 +32,7 @@ impl Federation {
             "DELETE FROM federation_blocked_by WHERE user_id = $1",
             "DELETE FROM federation_hidden_hosts WHERE user_id = $1",
             "DELETE FROM federation_interactions WHERE user_id = $1",
+            "DELETE FROM federation_account_aliases WHERE user_id = $1",
         ] {
             sqlx::query(sql).bind(user_id).execute(&self.core.db).await?;
         }
@@ -54,7 +55,16 @@ impl DataExporter for FederationExporter {
             let rows: Vec<serde_json::Value> = sqlx::query_scalar(sql).bind(user_id).fetch_all(db).await?;
             AppResult::Ok(serde_json::Value::Array(rows))
         };
+        let moved = tokuly_identity::moves::last_move(db, user_id).await?;
         Ok(serde_json::json!({
+            "moved": moved.map(|moved| serde_json::json!({
+                "to": moved.target_uri, "address": moved.target_address, "moved_at": moved.moved_at,
+                "undone_at": moved.undone_at,
+            })),
+            "own_other_accounts": section(
+                "SELECT jsonb_build_object('actor', actor_uri, 'address', address, 'named_at', created_at)
+                 FROM federation_account_aliases WHERE user_id = $1 ORDER BY created_at"
+            ).await?,
             // The key itself stays out: it is the server's to keep sealed.
             "account": section(
                 "SELECT jsonb_build_object('enabled', enabled, 'public_key_pem', public_key_pem, 'key_created_at', key_created_at,

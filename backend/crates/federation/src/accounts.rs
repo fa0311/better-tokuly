@@ -14,18 +14,19 @@ use std::{sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
-use sqlx::PgExecutor;
+use sqlx::{PgExecutor, Postgres, Transaction};
 use tokuly_core::{
     events::Event,
     jobs::{self, EnqueueOptions, JobKind, Kind},
     prelude::*,
 };
+use tokuly_identity::moves;
 use tokuly_proto::federation::{FederationSettings, FederationUnavailableReason};
 
 use crate::{
     Federation,
     delivery::{self, Audience, Outgoing},
-    documents::{self, Face, LocalActor},
+    documents::{self, Face, LocalActor, MovedTo},
     keys::{ACCOUNT_KEY_LABEL, INSTANCE_KEY_LABEL, SigningKey},
     standing,
 };
@@ -116,6 +117,7 @@ impl Federation {
         .await?;
         let Some(user) = user else { return Ok(None) };
         let summary = tokuly_identity::summary(&self.core, user_id).await?;
+        let moved = moves::moved_to(&self.core.db, user_id).await?;
         let avatar_url = summary.avatar.as_option().map(|image| image.url.clone()).filter(|url| !url.is_empty());
         Ok(Some(LocalActor {
             id: user_id,
@@ -126,6 +128,8 @@ impl Federation {
             avatar_url,
             public_key_pem: account.public_key_pem,
             suspended: user.suspended,
+            moved: moved.map(|moved| MovedTo { uri: moved.target_uri, at: moved.moved_at }),
+            also_known_as: self.aliases_of(user_id).await?,
         }))
     }
 
@@ -385,6 +389,11 @@ impl Federation {
         jobs::enqueue(&mut tx, Announce, &AnnounceJob { user_id }, soon).await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Has the followers' servers told, as soon as `tx` is committed, how the account reads then.
+    pub(crate) async fn announce_soon(&self, tx: &mut Transaction<'_, Postgres>, user_id: Uuid) -> AppResult<()> {
+        jobs::enqueue(tx, Announce, &AnnounceJob { user_id }, EnqueueOptions::default()).await
     }
 
     /// Sends the account's actor to its followers' servers (`Update(Person)`)

@@ -591,6 +591,19 @@ impl Federation {
         Ok((remote, document))
     }
 
+    /// The actor of the account whose page is at `page` (its actor document may be served there too, under the
+    /// actor's own ID).
+    pub(crate) async fn actor_uri_of_page(&self, page: &str, requester: Option<&str>) -> Result<String, FetchError> {
+        let url = self.check_remote_url(page)?;
+        let document = self.fetch_document(url.as_str(), requester).await?;
+        let id = document["id"].as_str().ok_or(FetchError::Invalid("no ID"))?;
+        let actor = self.check_remote_url(id)?;
+        if authority(&actor) != authority(&url) {
+            return Err(FetchError::Invalid("the page is of an account elsewhere"));
+        }
+        Ok(actor.into())
+    }
+
     /// `Update` of the account itself, signed by it: `document` is how it reads
     /// now. The same checks as when it is fetched; its key among them.
     pub(crate) async fn actor_updated(&self, signer: &RemoteActor, document: &Value) -> Result<(), FetchError> {
@@ -729,7 +742,10 @@ impl Federation {
             fields: sqlx::types::Json(fields),
             emojis: sqlx::types::Json(emojis),
             moved_at: (!successors.is_empty()).then(chrono::Utc::now),
-            moved_to: successors.into_iter().find_map(checked),
+            // It may have moved to an account of this server.
+            moved_to: successors
+                .into_iter()
+                .find_map(|to| self.urls.actor_id(to).map(|_| to.to_owned()).or_else(|| checked(to))),
             also_known_as,
             suspended_there_at: (actor["suspended"].as_bool() == Some(true)).then(chrono::Utc::now),
             fetched_at: chrono::Utc::now(),

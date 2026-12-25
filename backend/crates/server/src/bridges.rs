@@ -17,7 +17,7 @@ use tokuly_community::Community;
 use tokuly_core::{outbound::Localized, prelude::*, staff_looks::SiteRole, subject::SubjectInfo};
 use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
-use tokuly_federation::{PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
+use tokuly_federation::{People, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
 use tokuly_media::{
     Media, assets,
     shown::{holders_showing, shown_by},
@@ -55,6 +55,39 @@ pub fn connect(core: &Core, domains: &Domains) {
     domains.federation.set_public_notes(Arc::new(NotesForFederation { notes: domains.notes.clone() }));
     crate::bot_lookups::connect(core, domains);
     domains.federation.set_remote_timeline(Arc::new(PostsFromOtherServers { core: core.clone() }));
+    domains.federation.set_people(Arc::new(PeopleWhoGoAlong { social: domains.social.clone() }));
+}
+
+/// Taking follows and blocks along with an account that moved: federation decides, the social domain does it.
+struct PeopleWhoGoAlong {
+    social: tokuly_social::Social,
+}
+
+#[async_trait]
+impl People for PeopleWhoGoAlong {
+    async fn followers(&self, user_id: Uuid, after: Option<Uuid>, limit: i64) -> AppResult<Vec<Uuid>> {
+        self.social.followers_after(user_id, after, limit).await
+    }
+
+    async fn follow_instead(&self, follower: Uuid, new: Uuid) -> AppResult<bool> {
+        self.social.follow_instead(follower, new).await
+    }
+
+    async fn unfollow(&self, follower: Uuid, old: Uuid) -> AppResult<()> {
+        self.social.unfollow(follower, old).await
+    }
+
+    async fn blockers(&self, user_id: Uuid) -> AppResult<Vec<Uuid>> {
+        self.social.blockers_of(user_id).await
+    }
+
+    async fn in_a_block(&self, one: Uuid, other: Uuid) -> AppResult<bool> {
+        tokuly_social::graph::is_blocked_either(&self.social.core, one, other).await
+    }
+
+    async fn block(&self, blocker: Uuid, new: Uuid) -> AppResult<()> {
+        self.social.block_moved(blocker, new).await
+    }
 }
 
 /// Publishing notes on other servers: federation asks, the notes domain
