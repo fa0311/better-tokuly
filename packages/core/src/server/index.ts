@@ -27,12 +27,12 @@ export function serverAddress(input: string, options: { allowLocalHttp: boolean 
     return { problem: "invalid" };
   }
   // A bare local address in development is the dev server, which speaks plain http.
-  if (bare && options.allowLocalHttp && isLocal(url.hostname)) url.protocol = "http:";
+  if (bare && options.allowLocalHttp && isLocal(url)) url.protocol = "http:";
   if (!url.hostname || url.username || url.password) return { problem: "invalid" };
   const origin = originOf(url.href);
   if (url.protocol === "https:") return { origin };
   if (url.protocol !== "http:") return { problem: "invalid" };
-  return options.allowLocalHttp && isLocal(url.hostname) ? { origin } : { problem: "insecure" };
+  return options.allowLocalHttp && isLocal(url) ? { origin } : { problem: "insecure" };
 }
 
 /** The address a build was made for (`EXPO_PUBLIC_TOKULY_URL`), in the spelling a chosen one has. */
@@ -44,9 +44,10 @@ export function builtServer(address: string | undefined): string {
 export const RELEASES_URL = "https://github.com/fa0311/better-tokuly/releases";
 
 /** This machine or a private network: `localhost`, a loopback, private or link-local address. */
-function isLocal(hostname: string): boolean {
-  if (hostname === "localhost" || hostname.endsWith(".localhost")) return true;
-  const host = hostname.replace(/^\[|\]$/g, "");
+function isLocal({ hostname }: URL): boolean {
+  const name = hostname.replace(/\.$/, "");
+  if (name === "localhost" || name.endsWith(".localhost")) return true;
+  const host = name.replace(/^\[|\]$/g, "");
   if (!ipaddr.isValid(host)) return false;
   const address = ipaddr.process(host);
   return ["loopback", "private", "linkLocal", "uniqueLocal"].includes(address.range());

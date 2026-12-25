@@ -18,6 +18,11 @@ async fn deliver_balance_events(app: &TestApp, wallet: &Wallet, user: &TestUser)
     }
 }
 
+/// Where each notice goes: (inbox, push).
+fn told(notices: &[serde_json::Value]) -> Vec<(bool, bool)> {
+    notices.iter().map(|notice| (notice["inbox"] == true, notice["push"] == true)).collect()
+}
+
 async fn next_balance_push(frames: &mut FrameListener) -> BalanceChanged {
     let frame = frames.next(Duration::from_secs(2)).await.expect("a wallet frame");
     let event: WalletEvent = frame.event().expect("not a wallet frame");
@@ -80,8 +85,8 @@ async fn a_received_gift_is_pushed_and_announced_once() {
     assert_eq!(notices[0]["body"]["ja"], "ファンさんから +210コイン（ライブギフトを受け取ったよ）");
     assert_eq!(notices[0]["body"]["en"], "+210 coins from ファン (Received a live gift)");
     assert_eq!(notices[0]["data"]["coins"], 210);
-    // In the inbox alone: the live domain tells their devices of a gift, unless they are at the dashboard.
-    assert_eq!((&notices[0]["inbox"], &notices[0]["push"]), (&true.into(), &false.into()));
+    // In the inbox alone: the domain that moved the coins tells their devices.
+    assert_eq!(told(&notices), [(true, false)]);
 
     // The fan's devices see the coins leave; paying is not news to the payer.
     deliver_balance_events(&app, &wallet, &fan).await;
@@ -137,6 +142,7 @@ async fn refunds_and_staff_credits_are_announced_but_own_actions_are_not() {
         (Some("Coins refunded"), Some("300 coins are back in your wallet."))
     );
     assert!(refunds[0]["actor_id"].is_null(), "a system notice");
+    assert_eq!(told(&refunds), [(true, true)], "nobody else tells the payer");
     assert_eq!(notifications(&app, &streamer, "wallet.received").await.len(), 1, "only the gift itself was announced");
 
     // A credit from staff is announced; a debit is not.
@@ -155,6 +161,31 @@ async fn refunds_and_staff_credits_are_announced_but_own_actions_are_not() {
     assert_eq!(notices.len(), 2);
     assert_eq!(notices[1]["body"]["en"], "Tokuly staff added 500 coins to your earnings.");
     assert!(!notices[1].to_string().contains("キャンペーン賞金"), "the internal reason stays internal");
+    assert_eq!(told(&notices), [(true, false), (true, true)], "a gift is the live domain's to push, a credit ours");
+}
+
+/// Every reason a domain gives coins back for: none of them tells the payer, so the wallet does, once.
+#[tokio::test]
+async fn every_refund_is_pushed_once_by_the_wallet() {
+    let (app, wallet) = app().await;
+    let (payer, creator) = (app.user("payer").await, app.user("creator").await);
+    fund(&app, &payer, 1000).await;
+    let memo = || serde_json::json!({});
+    let mut paid = Vec::new();
+    for reason in ["live.gift", "stamp.pack"] {
+        let receipt = ledger::transfer(&app.core, payer.id, creator.id, 100, 30, reason, &key(reason), memo()).await;
+        paid.push(receipt.unwrap().entry_id);
+    }
+    let (streak, _) = ledger::spend(&app.core, payer.id, 100, "quest.streak_restore", &key("s"), memo()).await.unwrap();
+    let refunds =
+        [(paid[0], "live.gift.returned"), (paid[1], "stamp.pack.refund"), (streak, "quest.streak_restore.refund")];
+    for (n, (entry, reason)) in refunds.into_iter().enumerate() {
+        ledger::refund(&app.core, entry, reason).await.unwrap();
+        // Redelivered events included.
+        deliver_balance_events(&app, &wallet, &payer).await;
+        let notices = notifications(&app, &payer, "wallet.received").await;
+        assert_eq!(told(&notices), vec![(true, true); n + 1], "{reason}");
+    }
 }
 
 #[tokio::test]

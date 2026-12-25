@@ -316,7 +316,7 @@ User-scoped or widget topic: `chat_restriction_changed` (the restricted user), `
 | `live.gift` | the streamer | inbox + push | Only while their dashboard is closed, on every device; actor the sender; collapsed per stream. |
 | `live.moderator` | the appointed user | inbox + push | Once per appointment; collapsed per channel. |
 
-The wallet also puts its own `wallet.received` for the transfer in the inbox, without a push.
+The wallet adds `wallet.received` for the transfer to the inbox, [without a push](wallet.md#notifications).
 
 **The dashboard is open** while the web's or the app's control room or the Studio shows the stream: each reads
 `GetRealtimeStats` again and again (the Studio also behind other windows, for the stream it shows and the one whose chat

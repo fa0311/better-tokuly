@@ -134,6 +134,19 @@ describe("a link to a server with a Japanese name", () => {
     ])
       expect(mayHaveOwnLink(text, origin), text).toBe(false);
     expect(mayHaveOwnLink("https://とくりー.ゆき.com/", "https://tokuly.example")).toBe(false);
+    // However the page's own address and the link spell the name.
+    const spellings = [
+      "とくりー.example",
+      "xn--y8j6b9ett.example",
+      "XN--Y8J6B9ETT.Example",
+      "とくりー.example.",
+    ];
+    for (const own of spellings)
+      for (const link of spellings)
+        expect(
+          mayHaveOwnLink(`見て https://${link}/a`, `https://${own}`),
+          `${link} on ${own}`,
+        ).toBe(true);
     // Letters another alphabet has a capital for (`ſ`, `K`) end no name.
     for (const name of ["とくりー.ゆき.localhost", "ゆき.tokyo", "ゆき.ks"])
       expect(mayHaveOwnLink(`見てhttps://${name}/aね`, new URL(`https://${name}`).origin)).toBe(

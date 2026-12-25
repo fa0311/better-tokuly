@@ -185,13 +185,11 @@ impl Wallet {
                         format!("wallet.received:{}", entry.reason),
                     ),
                 };
+                // One event, one push: a transfer is another domain's (a gift, a sale), which tells the
+                // recipient's devices of it and knows when not to. This is the inbox's line about the money.
                 let notice = NotificationRequest::new(user_id, "wallet.received", title, body, "/wallet/earnings")
-                    .collapse(collapse);
-                let notice = if ANNOUNCED_BY_THEIR_DOMAIN.contains(&entry.reason.as_str()) {
-                    notice.inbox_only()
-                } else {
-                    notice
-                };
+                    .collapse(collapse)
+                    .inbox_only();
                 match from {
                     Some(from) => notice.actor(from),
                     None => notice,
@@ -262,19 +260,16 @@ impl Wallet {
     }
 }
 
-/// Transfers whose own domain tells the recipient's devices, and knows when
-/// not to (a streamer who has the dashboard of the stream open): the wallet
-/// only notes in the inbox what arrived.
-const ANNOUNCED_BY_THEIR_DOMAIN: [&str; 1] = ["live.gift"];
-
 /// Coins that reached a user through someone else's action — the cases worth
 /// a notification. Movements the user made themselves (purchases, the daily
 /// bonus, their own payout requests) and money leaving are not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Received {
-    /// Another user sent coins; `net` is what arrived in earnings.
+    /// Another user sent coins; `net` is what arrived in earnings. The domain
+    /// that moved them pushes, the wallet does not.
     Transfer { from: Option<Uuid>, net: i64 },
-    /// A spend or transfer was reversed and the coins came back.
+    /// A spend or transfer was reversed and the coins came back. No domain
+    /// tells the payer of it: the wallet pushes.
     Refund { coins: i64 },
     /// Staff added coins (`earnings`: to the earnings balance).
     Adjustment { coins: i64, earnings: bool },

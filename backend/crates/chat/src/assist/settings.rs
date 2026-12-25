@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use tokuly_core::{
     egress::{self, HostAllowance, Policy},
+    host::Host,
     prelude::*,
 };
 use tokuly_proto::chat::{self as pb, AiProvider};
@@ -73,8 +74,8 @@ impl ProviderSettings {
     /// API: a base URL pointing elsewhere (a proxy such as OpenRouter, a
     /// gateway) sends the text there, so that host is named instead.
     pub fn recipient(&self) -> String {
-        let host = Url::parse(&self.base_url).ok().and_then(|url| url.host_str().map(str::to_ascii_lowercase));
-        match (self.provider, host.as_deref()) {
+        let host = Url::parse(&self.base_url).ok().and_then(|url| Host::of(&url));
+        match (self.provider, host.as_ref().map(Host::as_str)) {
             (AiProvider::AI_PROVIDER_ANTHROPIC, Some(ANTHROPIC_HOST)) => "Anthropic".to_owned(),
             (AiProvider::AI_PROVIDER_OPENAI, Some(OPENAI_HOST)) => "OpenAI".to_owned(),
             (_, Some(host)) => host.to_owned(),
@@ -453,7 +454,7 @@ impl Chat {
         let sealed = initial_key.as_ref().map(|key| self.core.keys.seal(INSTANCE_KEY_SEAL, key.as_bytes()));
         let last4 = initial_key.as_deref().map(last4).unwrap_or_default();
         let private_host = if update.allow_private_host {
-            Url::parse(&update.base_url).ok().and_then(|url| url.host_str().map(str::to_owned))
+            Url::parse(&update.base_url).ok().and_then(|url| Host::of(&url)).map(|host| host.to_string())
         } else {
             None
         };
@@ -795,6 +796,26 @@ mod tests {
         assert_eq!(openai.recipient(), "OpenAI");
         openai.base_url = "https://Gateway.Example.com/openai/v1".into();
         assert_eq!(openai.recipient(), "gateway.example.com");
+    }
+
+    #[test]
+    fn a_recipient_is_one_however_its_host_is_spelled() {
+        let named = |provider, base_url: &str| {
+            let mut settings = settings(provider, true, true);
+            settings.base_url = base_url.into();
+            settings.recipient()
+        };
+        for host in ["api.anthropic.com", "API.Anthropic.COM", "api.anthropic.com.", "ａｐｉ.anthropic.com"] {
+            assert_eq!(named(ANTHROPIC, &format!("https://{host}")), "Anthropic", "{host}");
+        }
+        for host in ["api.openai.com", "API.OpenAI.com", "api.openai.com."] {
+            assert_eq!(named(OPENAI, &format!("https://{host}/v1")), "OpenAI", "{host}");
+        }
+        for host in ["とくりー.example", "xn--y8j6b9ett.example", "XN--Y8J6B9ETT.Example", "とくりー.example."]
+        {
+            assert_eq!(named(COMPAT, &format!("https://{host}/v1")), "xn--y8j6b9ett.example", "{host}");
+        }
+        assert_eq!(named(ANTHROPIC, "https://api.anthropic.com.evil.example"), "api.anthropic.com.evil.example");
     }
 
     #[test]
