@@ -7,6 +7,7 @@ import {
   STAFF_NOTE_MAX,
   staffNoteRule,
 } from "@tokuly/core/admin/rules";
+import { differenceInYears, isValid, parseISO } from "date-fns";
 import { toast } from "sonner";
 import * as v from "valibot";
 import { useHeldAccount } from "#/components/identity";
@@ -230,11 +231,8 @@ export function RevokeSessionsDialog({ account, open, onOpenChange, onDone }: Di
 
 /** Full years from `birthdate` (`YYYY-MM-DD`) to `today`; undefined for no date. */
 export function ageOn(birthdate: string, today: Date): number | undefined {
-  const [year, month, day] = birthdate.split("-").map(Number);
-  if (!year || !month || !day) return undefined;
-  const before =
-    today.getMonth() + 1 < month || (today.getMonth() + 1 === month && today.getDate() < day);
-  return today.getFullYear() - year - (before ? 1 : 0);
+  const born = parseISO(birthdate);
+  return isValid(born) ? differenceInYears(today, born) : undefined;
 }
 
 const isoDate = (date: Date) =>
