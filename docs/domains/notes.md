@@ -171,7 +171,8 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
   lists that count (search, hashtag counts), or puts them back, as its lock says; no event, since every domain hides a
   suspended account by itself.
 - Both states are read again under the author's lock for every batch of notes, never taken from the event, so of a lock,
-  a suspension and their ends in quick succession the last one holds. The timer `notes.author_standing` finds an account
+  a suspension and their ends in quick succession the last one holds. Who is told of a poll that ended, and whose
+  antennas take a new note, is decided under the same lock. The timer `notes.author_standing` finds an account
   whose event was missed or whose notes were only partly brought in line.
 - `social.user.blocked` — removes the one standing grant between the two (the chosen friends of a close-friends story);
   every read already asks social who is blocked.

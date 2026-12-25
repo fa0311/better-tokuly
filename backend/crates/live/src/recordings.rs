@@ -481,11 +481,14 @@ impl Live {
         .execute(&mut *tx)
         .await?;
         // Clips cut while the stream was on air now also belong to the video.
-        sqlx::query("UPDATE live_clips SET video_id = $2 WHERE stream_id = $1 AND video_id IS NULL")
-            .bind(stream.id)
-            .bind(video_id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE live_clips SET video_id = $2
+             WHERE id IN (SELECT id FROM live_clips WHERE stream_id = $1 AND video_id IS NULL ORDER BY id FOR UPDATE)",
+        )
+        .bind(stream.id)
+        .bind(video_id)
+        .execute(&mut *tx)
+        .await?;
         let archived =
             StreamArchived { stream_id: stream.id, video_id, channel_id: stream.channel_id, owner_id: stream.owner_id };
         core_events::emit(&mut *tx, STREAM_ARCHIVED, Key::of("stream", stream.id), None, &archived).await?;

@@ -24,7 +24,7 @@ use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_social::{
     graph::ContentAudience,
-    lock_copies::{self, Hold},
+    lock_copies::{self, Hold, Standing},
 };
 
 use crate::{
@@ -35,24 +35,11 @@ use crate::{
 /// Shorts re-checked per transaction.
 const BATCH: i64 = 100;
 
-/// What this domain copies of an account onto its shorts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Standing {
-    pub locked: bool,
-    pub suspended: bool,
-}
-
 /// Holds `owner_id` for the rest of `tx` and says how their account is now
-/// ([`lock_copies::hold`]): the first lock of a transaction that writes
+/// ([`lock_copies::hold_account`]): the first lock of a transaction that writes
 /// either copy.
 pub(crate) async fn hold_owner(tx: &mut Transaction<'_, Postgres>, owner_id: Uuid, how: Hold) -> AppResult<Standing> {
-    let locked = lock_copies::hold(tx, "shorts", owner_id, how).await?;
-    let suspended =
-        sqlx::query_scalar("SELECT COALESCE((SELECT banned_at IS NOT NULL FROM users WHERE id = $1), false)")
-            .bind(owner_id)
-            .fetch_one(&mut **tx)
-            .await?;
-    Ok(Standing { locked, suspended })
+    lock_copies::hold_account(tx, "shorts", owner_id, how).await
 }
 
 impl Shorts {
@@ -69,12 +56,7 @@ impl Shorts {
     /// Runs [`Self::sync_owner_suspension`] for every account whose shorts say
     /// something else than the account. Returns how many there were.
     pub async fn sync_owner_suspensions(&self) -> AppResult<usize> {
-        let behind: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT DISTINCT s.owner_id FROM shorts s JOIN users u ON u.id = s.owner_id
-             WHERE s.suspended <> (u.banned_at IS NOT NULL)",
-        )
-        .fetch_all(&self.core.db)
-        .await?;
+        let behind = lock_copies::owners_suspended_behind(&self.core, "shorts").await?;
         for owner_id in &behind {
             self.sync_owner_suspension(*owner_id).await?;
         }
