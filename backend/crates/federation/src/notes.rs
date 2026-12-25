@@ -35,6 +35,8 @@ pub struct PublicNote {
     pub reply_to_id: Option<Uuid>,
     /// Its pictures and videos, in order.
     pub media: Vec<PublicMedia>,
+    /// It has something other servers are not sent: a poll, a stamp, a quote or a place.
+    pub has_more: bool,
     pub created_at: Time,
     pub edited_at: Option<Time>,
 }

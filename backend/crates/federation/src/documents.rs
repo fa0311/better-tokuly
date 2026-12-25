@@ -278,7 +278,6 @@ pub fn actor(urls: &Urls, account: &LocalActor, face: Option<&Face>) -> Value {
     actor
 }
 
-/// The server's actor: an Application that only signs fetches.
 /// A report forwarded to another server (`Flag`, as Mastodon and Misskey
 /// send and take them): by this server, never by the account that
 /// reported; `objects` the account reported and its posts, `comment` what
@@ -294,6 +293,7 @@ pub fn flag(urls: &Urls, token: &str, objects: &[String], comment: &str) -> Valu
     })
 }
 
+/// The server's actor: an Application that only signs fetches and reports.
 pub fn instance_actor(urls: &Urls, public_key_pem: &str) -> Value {
     let id = urls.instance_actor();
     json!({
@@ -310,14 +310,25 @@ pub fn instance_actor(urls: &Urls, public_key_pem: &str) -> Value {
 /// The WebFinger answer (RFC 7033) for an account: its actor and profile
 /// page, only the relations asked for (`rels`, §4.3) when some are.
 pub fn webfinger(urls: &Urls, handle: &str, actor: Uuid, rels: &[Rel]) -> WebFingerResponse {
-    let actor = urls.actor(actor);
-    let profile = urls.profile_page(handle);
-    let mut answer = WebFingerResponse::builder(format!("acct:{handle}@{}", urls.host()))
-        .alias(&actor)
-        .alias(&profile)
-        .link(Link::builder("self").r#type(ACTIVITY_JSON).href(&actor))
-        .link(Link::builder("http://webfinger.net/rel/profile-page").r#type("text/html").href(&profile))
-        .build();
+    finger(urls, handle, &urls.actor(actor), Some(&urls.profile_page(handle)), rels)
+}
+
+/// The WebFinger answer for the server's own actor, named like the host as Mastodon's is.
+/// Mastodon asks for it before it believes a signature of the actor's.
+pub fn instance_webfinger(urls: &Urls, rels: &[Rel]) -> WebFingerResponse {
+    finger(urls, urls.host(), &urls.instance_actor(), None, rels)
+}
+
+fn finger(urls: &Urls, name: &str, actor: &str, profile: Option<&str>, rels: &[Rel]) -> WebFingerResponse {
+    let mut answer = WebFingerResponse::builder(format!("acct:{name}@{}", urls.host()))
+        .alias(actor)
+        .link(Link::builder("self").r#type(ACTIVITY_JSON).href(actor));
+    if let Some(profile) = profile {
+        answer = answer
+            .alias(profile)
+            .link(Link::builder("http://webfinger.net/rel/profile-page").r#type("text/html").href(profile));
+    }
+    let mut answer = answer.build();
     if !rels.is_empty() {
         answer.links.retain(|link| rels.contains(&link.rel));
     }
@@ -376,8 +387,9 @@ fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentione
             Some(document)
         })
         .collect();
-    // What cannot be sent, or a note of nothing but such things, is a link to it here.
-    if attachments.len() < note.media.len() || (written.html.is_empty() && attachments.is_empty()) {
+    // What is not sent is a link to the note here.
+    let is_empty = written.html.is_empty() && attachments.is_empty();
+    if note.has_more || attachments.len() < note.media.len() || is_empty {
         let link = rich_text::web_link(&page, rich_text::REL, &rich_text::lines(&page));
         written.html.push_str(&html! { p { @if let Some(link) = link { (link) } } }.into_string());
     }
@@ -656,6 +668,7 @@ mod tests {
             language: "ja".into(),
             reply_to_id: None,
             media: Vec::new(),
+            has_more: false,
             created_at: chrono::Utc::now(),
             edited_at: None,
         }
