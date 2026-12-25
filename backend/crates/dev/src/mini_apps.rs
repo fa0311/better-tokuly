@@ -1,11 +1,11 @@
 //! Mini apps (`dev_mini_apps`): an application's web page that people open
-//! inside Tokuly. `MiniAppService` is the owner's manifest and the person's
-//! grant; `MiniAppReviewService` is staff approving a manifest or taking a mini app down.
+//! inside Tokuly. `MiniAppService` is the owner's manifest and what a person
+//! allows it (`mini_app_consents.rs`); `MiniAppReviewService` is staff approving a manifest or taking a mini app down.
 //!
 //! What runs is the approved copy (`live_*`), taken from the draft at the
 //! moment of approval, so an edit is reviewed before anyone sees it. Only the
-//! owner opens the draft, in developer mode. The bridge itself runs in the clients (`docs/develop/miniapps.md`): the server keeps
-//! the manifest, its review and what each person granted.
+//! owner opens the draft, in developer mode. The bridge itself runs in the
+//! clients (`docs/develop/miniapps.md`).
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -18,16 +18,16 @@ use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
-use tokuly_proto::{
-    common::{Image, LocalizedText},
-    dev::*,
-};
+use tokuly_proto::{common::Image, dev::*};
 
 use crate::{
     Dev,
     apps::{AppRow, is_loopback},
     clean_name, clean_text,
     images::ImageChange,
+    mini_app_consents::{Authorized, Opened, token_scopes},
+    oauth_store::MiniAppConsents,
+    scopes,
 };
 
 const MAX_PAGE_SIZE: i64 = 100;
@@ -41,55 +41,6 @@ const MAX_QUERY_LEN: usize = 50;
 /// Decisions on one mini app that staff see beside it.
 const DECISIONS_SHOWN: i64 = 10;
 const MODERATOR: &str = "moderator";
-
-/// The mini-app scopes: what the bridge may hand a mini app, in the words
-/// people agree to. `(scope, ja, en)`.
-pub const SCOPES: &[(&str, &str, &str)] = &[
-    (
-        "profile",
-        "あなたの表示名とアイコンを見る（このアプリ専用のIDつき。ユーザー名は見えないよ）",
-        "See your display name and picture, with an ID of yours for this app only (never your username)",
-    ),
-    (
-        "friends",
-        "あなたがその都度選んだともだちの表示名とアイコンを見る（ともだちリストは見えないよ）",
-        "See the display name and picture of the friends you pick each time (never your friend list)",
-    ),
-    (
-        "account",
-        "このアプリのサーバーが、このアプリ専用のIDであなたを確認できるようにする（Tokulyのアカウントは使えないよ）",
-        "Let this app's server recognise you by your ID for this app (it cannot use your Tokuly account)",
-    ),
-];
-
-/// The scope whose sign-in the mini app's own server redeems (`StartMiniAppSignIn`).
-pub(crate) const ACCOUNT: &str = "account";
-/// Sign-ins one person starts per minute, across mini apps.
-const SIGN_INS_PER_MINUTE: u32 = 20;
-
-fn describe(scopes: &[String]) -> Vec<MiniAppScope> {
-    SCOPES
-        .iter()
-        .filter(|(scope, ..)| scopes.iter().any(|asked| asked == scope))
-        .map(|(scope, ja, en)| MiniAppScope {
-            scope: (*scope).to_owned(),
-            description: LocalizedText { ja: (*ja).to_owned(), en: (*en).to_owned(), ..Default::default() }.into(),
-            ..Default::default()
-        })
-        .collect()
-}
-
-/// Known scopes, each once, in catalogue order (`MINI_APP_SCOPE_UNKNOWN`).
-fn check_scopes(scopes: &[String]) -> AppResult<Vec<String>> {
-    if let Some(unknown) = scopes.iter().find(|asked| !SCOPES.iter().any(|(scope, ..)| scope == asked)) {
-        bail!(invalid, "MINI_APP_SCOPE_UNKNOWN", "{unknown:?} is not a mini-app scope");
-    }
-    Ok(SCOPES
-        .iter()
-        .filter(|(scope, ..)| scopes.iter().any(|asked| asked == scope))
-        .map(|(scope, ..)| (*scope).to_owned())
-        .collect())
-}
 
 /// Checks a launch URL and returns it with its origin: `https` on a domain
 /// that is not Tokuly's own (nor under it), or, with `allow_loopback`, `http`
@@ -143,26 +94,6 @@ fn icon_holder(app_id: Uuid) -> String {
 /// Keeps the approved copy's icon alive while the draft's changes.
 fn live_icon_holder(app_id: Uuid) -> String {
     format!("dev:mini-app-live-icon:{app_id}")
-}
-
-/// The copy of a mini app that is open, as far as grants are concerned.
-struct Opened {
-    app_id: Uuid,
-    /// The draft, open for its owner in developer mode; otherwise the approved copy.
-    draft: bool,
-    origin: String,
-    scopes: Vec<String>,
-}
-
-impl Opened {
-    fn is_what_was_agreed(&self, origin: &str, scopes: &[String]) -> bool {
-        let sorted = |scopes: &[String]| {
-            let mut scopes = scopes.to_vec();
-            scopes.sort();
-            scopes
-        };
-        origin == self.origin && sorted(scopes) == sorted(&self.scopes)
-    }
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -296,7 +227,7 @@ fn mini_app(app_id: Uuid, manifest: MiniAppManifest, developer: tokuly_proto::co
         icon: manifest.icon,
         launch_url: manifest.launch_url,
         origin,
-        scopes: describe(&manifest.scopes),
+        scopes: scopes::describe(&manifest.scopes),
         adults_only: manifest.adults_only,
         developer: developer.into(),
         ..Default::default()
@@ -336,7 +267,12 @@ impl Dev {
     /// The copy of a mini app `user_id` may open: the approved one, which is
     /// everybody's, or (`draft`) the draft, which is its owner's alone and
     /// theirs only in developer mode. To anybody else a draft does not exist.
-    async fn openable_mini_app(&self, app_id: &str, user_id: Uuid, draft: bool) -> AppResult<(MiniApp, Opened)> {
+    pub(crate) async fn openable_mini_app(
+        &self,
+        app_id: &str,
+        user_id: Uuid,
+        draft: bool,
+    ) -> AppResult<(MiniApp, Opened)> {
         let not_found = || AppError::not_found("MINI_APP_NOT_FOUND", "mini app not found");
         let app_id = Uuid::parse_str(app_id).map_err(|_| not_found())?;
         let app = self
@@ -362,27 +298,8 @@ impl Dev {
         let developer = tokuly_identity::summary(&self.core, app.owner_id).await?;
         let scopes = manifest.scopes.clone();
         let mini_app = mini_app(app_id, manifest, developer);
-        let opened = Opened { app_id, draft, origin: mini_app.origin.clone(), scopes };
+        let opened = Opened { app, draft, origin: mini_app.origin.clone(), scopes };
         Ok((mini_app, opened))
-    }
-
-    /// What `user_id` granted the opened copy. A grant given for another
-    /// origin or another set of scopes counts for nothing: the person is asked again.
-    async fn granted_scopes(&self, opened: &Opened, user_id: Uuid) -> AppResult<Vec<String>> {
-        let grant: Option<(Vec<String>, String, Vec<String>)> = sqlx::query_as(
-            "SELECT scopes, for_origin, for_scopes FROM dev_mini_app_grants WHERE app_id = $1 AND user_id = $2 AND draft = $3",
-        )
-        .bind(opened.app_id)
-        .bind(user_id)
-        .bind(opened.draft)
-        .fetch_optional(&self.core.db)
-        .await?;
-        let Some((granted, for_origin, for_scopes)) = grant else { return Ok(Vec::new()) };
-        if !opened.is_what_was_agreed(&for_origin, &for_scopes) {
-            return Ok(Vec::new());
-        }
-        let granted: HashSet<String> = granted.into_iter().collect();
-        Ok(opened.scopes.iter().filter(|scope| granted.contains(*scope)).cloned().collect())
     }
 
     /// The approved copies of `rows` that `user_id` comes across, in the order
@@ -474,18 +391,16 @@ impl Dev {
         Ok(MiniAppReview { decisions, ..review })
     }
 
-    /// Takes back everything `user_id` granted a mini app, both copies of it.
-    async fn withdraw_grants(&self, app_id: Uuid, user_id: Uuid) -> AppResult<()> {
-        sqlx::query("DELETE FROM dev_mini_app_grants WHERE app_id = $1 AND user_id = $2")
-            .bind(app_id)
-            .bind(user_id)
-            .execute(&self.core.db)
-            .await?;
-        // Its server's sign-in ends with it, after the grant is gone: a sign-in started
-        // meanwhile either sees the grant gone or left its code for this to remove
-        // (the store revokes by client and person:
-        // the application's other tokens for this person go too, the safe side).
-        self.revoke_sign_ins(app_id, user_id).await
+    /// The approved copy of `app` is for adults only from now on: what others
+    /// allowed it ends.
+    async fn end_for_minors(&self, tx: &mut PgConnection, app: &AppRow) -> AppResult<Vec<String>> {
+        let which = MiniAppConsents {
+            client_id: &app.id.to_string(),
+            draft: Some(false),
+            not_for: None,
+            not_adults_but: Some(&app.owner_id.to_string()),
+        };
+        self.end_mini_app_consents(tx, which).await
     }
 
     /// The members of `candidates` who are friends of `user_id`; nobody
@@ -543,7 +458,30 @@ impl MiniAppService for Dev {
             } else {
                 "DELETE FROM dev_developer_modes WHERE user_id = $1"
             };
-            sqlx::query(sql).bind(user_id).execute(&self.core.db).await?;
+            let mut tx = self.core.db.begin().await?;
+            sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
+            let mut ended = Vec::new();
+            if !request.on {
+                // A draft runs in developer mode only, and so do the tokens it got.
+                let owned: Vec<Uuid> = sqlx::query_scalar(
+                    "SELECT m.app_id FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id
+                     WHERE p.owner_id = $1 ORDER BY m.app_id",
+                )
+                .bind(user_id)
+                .fetch_all(&mut *tx)
+                .await?;
+                for app_id in owned {
+                    let which = MiniAppConsents {
+                        client_id: &app_id.to_string(),
+                        draft: Some(true),
+                        not_for: None,
+                        not_adults_but: None,
+                    };
+                    ended.extend(self.end_mini_app_consents(&mut tx, which).await?);
+                }
+            }
+            tx.commit().await?;
+            self.forget_tokens(&ended).await;
             ok(SetDeveloperModeResponse { on: request.on, ..Default::default() })
         })
         .await
@@ -554,11 +492,8 @@ impl MiniAppService for Dev {
         _ctx: RequestContext,
         _request: ServiceRequest<'_, ListMiniAppScopesRequest>,
     ) -> ServiceResult<ListMiniAppScopesResponse> {
-        handle(async {
-            let all: Vec<String> = SCOPES.iter().map(|(scope, ..)| (*scope).to_owned()).collect();
-            ok(ListMiniAppScopesResponse { scopes: describe(&all), ..Default::default() })
-        })
-        .await
+        handle(async { ok(ListMiniAppScopesResponse { scopes: scopes::mini_app_catalogue(), ..Default::default() }) })
+            .await
     }
 
     async fn get_mini_app_review(
@@ -585,19 +520,13 @@ impl MiniAppService for Dev {
             let app = self.active_owned_app(&req.app_id, owner).await?;
             let name = clean_name(&req.name, 30, "MINI_APP_NAME_INVALID", "the mini app's name")?;
             let local = self.cfg.mini_app_allow_loopback || self.developer_mode(owner).await?;
-            let (launch_url, _) = launch_url(&req.launch_url, local, &self.core.cfg.public_host())?;
-            let scopes = check_scopes(&req.scopes)?;
+            let (launch_url, origin) = launch_url(&req.launch_url, local, &self.core.cfg.public_host())?;
+            let scopes = scopes::validate_mini_app(&req.scopes)?;
             let description = req
                 .description
                 .as_deref()
                 .map(|text| clean_text(text, MAX_DESCRIPTION_LEN, "MINI_APP_DESCRIPTION_TOO_LONG", "the description"))
                 .transpose()?;
-            ensure!(
-                app.confidential || !scopes.iter().any(|scope| scope == ACCOUNT),
-                precondition,
-                "MINI_APP_SCOPE_NEEDS_SECRET",
-                "`account` needs an application with a client secret: its server redeems the sign-in"
-            );
             self.core.cache.rate_limit(&format!("dev-mini-app-update:{owner}"), 60, Duration::from_secs(3600)).await?;
             // Looked up before the transaction: it reads through the pool.
             let icon = ImageChange::resolve(self, owner, req.icon_asset_id.as_deref()).await?;
@@ -630,7 +559,16 @@ impl MiniAppService for Dev {
                     .execute(&mut *tx)
                     .await?;
             }
+            // The draft its owner allowed something is another one now.
+            let which = MiniAppConsents {
+                client_id: &app.id.to_string(),
+                draft: Some(true),
+                not_for: Some((&origin, &scopes)),
+                not_adults_but: None,
+            };
+            let ended = self.end_mini_app_consents(&mut tx, which).await?;
             tx.commit().await?;
+            self.forget_tokens(&ended).await;
             ok(SetMiniAppManifestResponse { review: self.review_for_owner(&app).await?.into(), ..Default::default() })
         })
         .await
@@ -694,7 +632,11 @@ impl MiniAppService for Dev {
                 sqlx::query("DELETE FROM dev_mini_apps WHERE app_id = $1").bind(app.id).execute(&mut *tx).await?;
             ensure!(deleted.rows_affected() == 1, not_found, "MINI_APP_NOT_FOUND", "this application has no mini app");
             self.release_mini_app_icons(&mut tx, app.id).await?;
+            let which =
+                MiniAppConsents { client_id: &app.id.to_string(), draft: None, not_for: None, not_adults_but: None };
+            let ended = self.end_mini_app_consents(&mut tx, which).await?;
             tx.commit().await?;
+            self.forget_tokens(&ended).await;
             ok(DeleteMiniAppResponse::default())
         })
         .await
@@ -710,11 +652,11 @@ impl MiniAppService for Dev {
             // Its own budget: every card in a chat asks, and that must not use up the consent screens'.
             self.limit_consent(user_id, "mini-app-view", 300).await?;
             let (mini_app, opened) = self.openable_mini_app(request.app_id, user_id, request.draft).await?;
-            let granted_scopes = self.granted_scopes(&opened, user_id).await?;
+            let granted_scopes = self.allowed_scopes(&opened, user_id).await?;
             let mine = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM dev_mini_app_uses WHERE app_id = $1 AND user_id = $2)",
             )
-            .bind(opened.app_id)
+            .bind(opened.app.id)
             .bind(user_id)
             .fetch_one(&self.core.db)
             .await?;
@@ -736,7 +678,7 @@ impl MiniAppService for Dev {
                 "INSERT INTO dev_mini_app_uses (app_id, user_id) VALUES ($1, $2)
                  ON CONFLICT (app_id, user_id) DO UPDATE SET used_at = now()",
             )
-            .bind(opened.app_id)
+            .bind(opened.app.id)
             .bind(user_id)
             .execute(&self.core.db)
             .await?;
@@ -794,59 +736,28 @@ impl MiniAppService for Dev {
                     .bind(user_id)
                     .execute(&self.core.db)
                     .await?;
-                self.withdraw_grants(app_id, user_id).await?;
+                self.revoke_authorization(app_id, user_id, "user", Some(user_id)).await?;
             }
             ok(RemoveMiniAppResponse::default())
         })
         .await
     }
 
-    async fn start_mini_app_sign_in(
+    async fn authorize_mini_app(
         &self,
         ctx: RequestContext,
-        request: ServiceRequest<'_, StartMiniAppSignInRequest>,
-    ) -> ServiceResult<StartMiniAppSignInResponse> {
+        request: ServiceRequest<'_, AuthorizeMiniAppRequest>,
+    ) -> ServiceResult<AuthorizeMiniAppResponse> {
         handle(async {
             let (user_id, session_id) = ctx.require_session().map(|auth| (auth.user_id, auth.session_id))?;
-            ensure!(
-                crate::sign_ins::is_s256_challenge(request.code_challenge),
-                invalid,
-                "CODE_CHALLENGE_INVALID",
-                "the code challenge is not an S256 challenge"
-            );
-            self.core
-                .cache
-                .rate_limit(&format!("dev-mini-app-sign-in:{user_id}"), SIGN_INS_PER_MINUTE, Duration::from_secs(60))
-                .await?;
-            let (_, opened) = self.openable_mini_app(request.app_id, user_id, request.draft).await?;
-            let granted = self.granted_scopes(&opened, user_id).await?;
-            ensure!(
-                granted.iter().any(|scope| scope == ACCOUNT),
-                denied,
-                "MINI_APP_SCOPE_NOT_GRANTED",
-                "the person has not let this mini app's server recognise them"
-            );
-            // The application may have given up its secret since the manifest was approved.
-            let app = self
-                .find_app(opened.app_id)
-                .await?
-                .ok_or_else(|| AppError::not_found("MINI_APP_NOT_FOUND", "mini app not found"))?;
-            ensure!(
-                app.confidential,
-                precondition,
-                "MINI_APP_SCOPE_NEEDS_SECRET",
-                "this mini app's application has no client secret"
-            );
-            let code = self.issue_sign_in_code(opened.app_id, user_id, session_id, request.code_challenge).await?;
-            // A withdrawal deletes the grant, then the codes. Asked again now that the code is
-            // in the store: either this sees the grant gone and takes the code back, or the code
-            // was there before the grant went and the withdrawal removes it. Never a valid code
-            // for a grant that is gone (no lock is held across the two stores).
-            if !self.granted_scopes(&opened, user_id).await?.iter().any(|scope| scope == ACCOUNT) {
-                self.withdraw_sign_in_code(&code).await?;
-                bail!(denied, "MINI_APP_SCOPE_NOT_GRANTED", "the person has just withdrawn this mini app");
-            }
-            ok(StartMiniAppSignInResponse { code, ..Default::default() })
+            let req = request.to_owned_message();
+            let (_, opened) = self.openable_mini_app(&req.app_id, user_id, req.draft).await?;
+            let authorized =
+                self.authorize_mini_app(&opened, user_id, session_id, &req.scopes, &req.code_challenge).await?;
+            ok(match authorized {
+                Authorized::Code(code) => AuthorizeMiniAppResponse { code, ..Default::default() },
+                Authorized::ToAllow(to_allow) => AuthorizeMiniAppResponse { to_allow, ..Default::default() },
+            })
         })
         .await
     }
@@ -893,31 +804,11 @@ impl MiniAppService for Dev {
             self.limit_consent(user_id, "approve", 30).await?;
             let req = request.to_owned_message();
             let (_, opened) = self.openable_mini_app(&req.app_id, user_id, req.draft).await?;
-            if let Some(extra) = req.scopes.iter().find(|scope| !opened.scopes.contains(scope)) {
-                bail!(invalid, "MINI_APP_SCOPE_UNKNOWN", "this mini app does not ask for {extra:?}");
+            let granted_scopes = self.allow_mini_app(&opened, user_id, &req.scopes).await?;
+            if !token_scopes(&req.scopes).is_empty() {
+                let attrs = serde_json::json!({ "app_id": opened.app.id, "name": opened.app.name });
+                self.identity.log_security_event(user_id, "APP_AUTHORIZED", &ctx.client(), "", attrs).await;
             }
-            // Added to an earlier grant for the same approved origin and scopes;
-            // one given for anything else is replaced.
-            sqlx::query(
-                "INSERT INTO dev_mini_app_grants (app_id, user_id, scopes, for_origin, for_scopes, draft) VALUES ($1, $2, $3, $4, $5, $6)
-                 ON CONFLICT (app_id, user_id, draft) DO UPDATE
-                    SET scopes = CASE
-                            WHEN dev_mini_app_grants.for_origin = EXCLUDED.for_origin
-                             AND dev_mini_app_grants.for_scopes @> EXCLUDED.for_scopes
-                             AND dev_mini_app_grants.for_scopes <@ EXCLUDED.for_scopes
-                            THEN (SELECT array_agg(DISTINCT s ORDER BY s) FROM unnest(dev_mini_app_grants.scopes || EXCLUDED.scopes) AS s)
-                            ELSE EXCLUDED.scopes END,
-                        for_origin = EXCLUDED.for_origin, for_scopes = EXCLUDED.for_scopes, updated_at = now()",
-            )
-            .bind(opened.app_id)
-            .bind(user_id)
-            .bind(&req.scopes)
-            .bind(&opened.origin)
-            .bind(&opened.scopes)
-            .bind(opened.draft)
-            .execute(&self.core.db)
-            .await?;
-            let granted_scopes = self.granted_scopes(&opened, user_id).await?;
             ok(GrantMiniAppResponse { granted_scopes, ..Default::default() })
         })
         .await
@@ -931,7 +822,7 @@ impl MiniAppService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             if let Ok(app_id) = Uuid::parse_str(request.app_id) {
-                self.withdraw_grants(app_id, user_id).await?;
+                self.revoke_authorization(app_id, user_id, "user", Some(user_id)).await?;
             }
             ok(RevokeMiniAppGrantResponse::default())
         })
@@ -949,11 +840,11 @@ impl MiniAppService for Dev {
             let people = parse_ids(&req.user_ids)?;
             self.core.cache.rate_limit(&format!("dev-mini-app-people:{user_id}"), 60, Duration::from_secs(60)).await?;
             let (_, opened) = self.openable_mini_app(&req.app_id, user_id, req.draft).await?;
-            let granted = self.granted_scopes(&opened, user_id).await?;
+            let granted = self.allowed_scopes(&opened, user_id).await?;
             let has = |scope: &str| granted.iter().any(|granted| granted == scope);
             let others: Vec<Uuid> = people.iter().copied().filter(|id| *id != user_id).collect();
             ensure!(
-                (others.len() == people.len() || has("profile")) && (others.is_empty() || has("friends")),
+                (others.len() == people.len() || has(scopes::PROFILE)) && (others.is_empty() || has(scopes::FRIENDS)),
                 denied,
                 "MINI_APP_SCOPE_NOT_GRANTED",
                 "the person has not granted what this needs"
@@ -974,7 +865,7 @@ impl MiniAppService for Dev {
                     let user = tokuly_identity::users::pick(&summaries, *id);
                     MiniAppPerson {
                         user_id: id.to_string(),
-                        app_user_id: self.app_user_id(opened.app_id, *id),
+                        app_user_id: self.app_user_id(opened.app.id, *id),
                         // The display name only: never the handle, even where there is no name.
                         name: user.display_name.clone(),
                         avatar_url: user.avatar.as_option().map(|image| image.url.clone()).unwrap_or_default(),
@@ -1067,7 +958,7 @@ impl MiniAppReviewService for Dev {
             self.core.cache.rate_limit(&format!("dev-mini-app-review:{app_id}"), 30, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
             // Only the revision the moderator read, and only while it waits.
-            let decided: Option<(String, String, Option<serde_json::Value>)> = sqlx::query_as(
+            let decided: Option<(String, String, Option<serde_json::Value>, Vec<String>, bool)> = sqlx::query_as(
                 "UPDATE dev_mini_apps SET review_state = CASE WHEN $3 THEN 'approved' ELSE 'rejected' END,
                         review_note = $4, reviewed_by = $5, reviewed_at = now(),
                         live_name = CASE WHEN $3 THEN name ELSE live_name END,
@@ -1078,7 +969,7 @@ impl MiniAppReviewService for Dev {
                         live_adults_only = CASE WHEN $3 THEN adults_only ELSE live_adults_only END,
                         approved_at = CASE WHEN $3 THEN now() ELSE approved_at END
                  WHERE app_id = $1 AND revision = $2 AND review_state = 'in_review'
-                 RETURNING name, launch_url, icon",
+                 RETURNING name, launch_url, icon, scopes, live_adults_only OR marked_adults_only",
             )
             .bind(app_id)
             .bind(request.revision)
@@ -1087,7 +978,7 @@ impl MiniAppReviewService for Dev {
             .bind(moderator)
             .fetch_optional(&mut *tx)
             .await?;
-            let (name, launch_url, icon) = decided.ok_or_else(|| {
+            let (name, launch_url, icon, scopes, adults_only) = decided.ok_or_else(|| {
                 AppError::precondition("REVIEW_OUTDATED", "the manifest changed or was decided since")
             })?;
             let kind = if request.approve { "approved" } else { "rejected" };
@@ -1125,7 +1016,23 @@ impl MiniAppReviewService for Dev {
             )
             .data(serde_json::json!({ "app_id": app_id, "approved": request.approve }));
             outbound::notify(&mut *tx, &notice).await?;
+            let mut ended = Vec::new();
+            if request.approve {
+                // Allowed for another origin or other scopes: the person is asked again.
+                let origin = url::Url::parse(&launch_url).map(|url| url.origin().ascii_serialization());
+                let which = MiniAppConsents {
+                    client_id: &app_id.to_string(),
+                    draft: Some(false),
+                    not_for: Some((&origin.unwrap_or_default(), &scopes)),
+                    not_adults_but: None,
+                };
+                ended.extend(self.end_mini_app_consents(&mut tx, which).await?);
+                if adults_only {
+                    ended.extend(self.end_for_minors(&mut tx, &app).await?);
+                }
+            }
             tx.commit().await?;
+            self.forget_tokens(&ended).await;
             ok(ReviewMiniAppResponse { review: self.review_for_staff(&app).await?.into(), ..Default::default() })
         })
         .await
@@ -1156,6 +1063,7 @@ impl MiniAppReviewService for Dev {
             .bind(request.adults_only)
             .fetch_optional(&mut *tx)
             .await?;
+            let mut ended = Vec::new();
             // Marked as it already is: nobody is told twice.
             if let Some((name, launch_url)) = changed {
                 let kind = if request.adults_only { "marked_adults_only" } else { "unmarked_adults_only" };
@@ -1190,8 +1098,12 @@ impl MiniAppReviewService for Dev {
                 )
                 .data(serde_json::json!({ "app_id": app_id, "adults_only": request.adults_only }));
                 outbound::notify(&mut *tx, &notice).await?;
+                if request.adults_only {
+                    ended = self.end_for_minors(&mut tx, &app).await?;
+                }
             }
             tx.commit().await?;
+            self.forget_tokens(&ended).await;
             ok(MarkMiniAppResponse { review: self.review_for_staff(&app).await?.into(), ..Default::default() })
         })
         .await
@@ -1228,11 +1140,14 @@ impl MiniAppReviewService for Dev {
             .fetch_optional(&mut *tx)
             .await?;
             let (name, launch_url) = taken.or_not_found("MINI_APP_NOT_FOUND", "no approved mini app")?;
-            // Approved again, it asks people again. Its sign-ins end with the grants (`signs_in`).
-            sqlx::query("DELETE FROM dev_mini_app_grants WHERE app_id = $1 AND NOT draft")
-                .bind(app_id)
-                .execute(&mut *tx)
-                .await?;
+            // Approved again, it asks people again.
+            let which = MiniAppConsents {
+                client_id: &app_id.to_string(),
+                draft: Some(false),
+                not_for: None,
+                not_adults_but: None,
+            };
+            let ended = self.end_mini_app_consents(&mut tx, which).await?;
             if let Ok(images) = self.images() {
                 images.release(&mut tx, &live_icon_holder(app_id)).await?;
             }
@@ -1249,6 +1164,7 @@ impl MiniAppReviewService for Dev {
             .data(serde_json::json!({ "app_id": app_id }));
             outbound::notify(&mut *tx, &notice).await?;
             tx.commit().await?;
+            self.forget_tokens(&ended).await;
             ok(TakeDownMiniAppResponse { review: self.review_for_staff(&app).await?.into(), ..Default::default() })
         })
         .await
@@ -1291,14 +1207,5 @@ mod tests {
         {
             assert_eq!(launch_url(bad, true, "localhost").unwrap_err().reason, "LAUNCH_URL_INVALID", "{bad}");
         }
-    }
-
-    #[test]
-    fn scopes_come_from_the_catalogue_once_each() {
-        let asked = ["friends", "profile", "friends"].map(str::to_owned);
-        assert_eq!(check_scopes(&asked).unwrap(), ["profile", "friends"]);
-        assert_eq!(check_scopes(&["geo:read".to_owned()]).unwrap_err().reason, "MINI_APP_SCOPE_UNKNOWN");
-        assert!(check_scopes(&[]).unwrap().is_empty());
-        assert_eq!(describe(&["friends".to_owned()]).len(), 1);
     }
 }

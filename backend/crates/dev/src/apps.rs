@@ -14,7 +14,9 @@ use crate::{
     Dev, clean_name, clean_text,
     events::AppEvent,
     images::{ImageChange, app_icon_holder},
-    lock_limit, scopes,
+    lock_limit,
+    oauth::allowed_scopes,
+    scopes,
     secrets::{self, SecretKind},
 };
 
@@ -477,14 +479,16 @@ impl AppService for Dev {
             let after: Option<(Option<Time>, Uuid)> = page.decode()?;
             let (after_used, after_id) = after.unzip();
             let mut rows: Vec<(Uuid, Uuid, Vec<String>, Time, Option<Time>)> = sqlx::query_as(
-                "SELECT listed_id AS id, subject::uuid, string_to_array(record->>'scope', ' '),
-                        to_timestamp(granted_at_ns / 1e9), last_used_at FROM dev_oauth_consents
+concat!(
+                "SELECT c.listed_id, c.subject::uuid, ",
+                allowed_scopes!("c"),
+                ", to_timestamp(c.granted_at_ns / 1e9), c.last_used_at FROM dev_oauth_consents c
                  WHERE client_id = $1::text
                    AND ($3::uuid IS NULL
                         OR (last_used_at IS NOT NULL AND $2::timestamptz IS NOT NULL AND (last_used_at, listed_id) < ($2, $3))
                         OR (last_used_at IS NULL AND ($2::timestamptz IS NOT NULL OR listed_id < $3)))
                  ORDER BY last_used_at DESC NULLS LAST, listed_id DESC LIMIT $4",
-            )
+            ))
             .bind(app.id.to_string())
             .bind(after_used.flatten())
             .bind(after_id)

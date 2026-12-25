@@ -135,7 +135,7 @@ impl Dev {
 
     /// Erases what this domain holds about a deleted account: its tokens,
     /// applications (with every user's authorization of them and their
-    /// mini apps), the authorizations and mini-app grants it gave, its
+    /// mini apps), the authorizations it gave (its mini apps' with them), its
     /// webhooks and its bots.
     pub async fn on_user_deleted(&self, user_id: Uuid) -> AppResult<()> {
         self.forget_account_tokens(user_id).await?;
@@ -166,7 +166,6 @@ impl Dev {
             .execute(&mut *tx)
             .await?;
         for table in [
-            "dev_mini_app_grants WHERE user_id",
             "dev_mini_app_uses WHERE user_id",
             "dev_developer_modes WHERE user_id",
             "dev_webhooks WHERE account_id",
@@ -291,8 +290,9 @@ impl DataExporter for DevExporter {
                  FROM dev_mini_app_decisions d JOIN dev_apps p ON p.id = d.app_id WHERE p.owner_id = $1 ORDER BY d.decided_at, d.id"
             ).await?,
             "mini_app_grants": section(
-                "SELECT jsonb_build_object('app_id', g.app_id, 'name', CASE WHEN g.draft THEN m.name ELSE COALESCE(m.live_name, m.name) END, 'draft', g.draft, 'scopes', g.scopes, 'granted_at', g.created_at)
-                 FROM dev_mini_app_grants g JOIN dev_mini_apps m ON m.app_id = g.app_id WHERE g.user_id = $1 ORDER BY g.app_id, g.draft"
+                "SELECT jsonb_build_object('app_id', m.app_id, 'name', CASE WHEN g.draft THEN m.name ELSE COALESCE(m.live_name, m.name) END, 'draft', g.draft, 'scopes', g.scopes, 'granted_at', g.created_at)
+                 FROM dev_mini_app_consents g JOIN dev_oauth_consents c ON c.consent_id = g.consent_id
+                 JOIN dev_mini_apps m ON m.app_id::text = c.client_id WHERE c.subject = $1::uuid::text ORDER BY m.app_id, g.draft"
             ).await?,
             "mini_app_uses": section(
                 "SELECT jsonb_build_object('app_id', u.app_id, 'name', COALESCE(m.live_name, m.name), 'used_at', u.used_at)

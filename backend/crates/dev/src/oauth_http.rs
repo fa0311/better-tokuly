@@ -28,10 +28,9 @@ use tokuly_core::{auth::ClientMeta, prelude::*};
 
 use crate::{
     Dev,
-    oauth::issuer,
+    mini_app_consents::SIGN_IN_SCOPE,
+    oauth::{Service, issuer},
     oauth_edge::{Endpoint, Form, outgoing},
-    oauth_store::Holder,
-    sign_ins::SIGN_IN_SCOPE,
 };
 
 /// Requests one address may make to the OAuth endpoints per minute.
@@ -105,7 +104,7 @@ fn read_form(endpoint: Endpoint, headers: &HeaderMap, body: &Bytes) -> Result<Fo
 /// Hands the request to the library's service at the path it serves
 /// `endpoint` on, and puts the credentials of a successful answer back in
 /// the frame.
-async fn serve(dev: &Dev, endpoint: Endpoint, headers: &HeaderMap, form: &Form) -> Response {
+async fn serve(dev: &Dev, service: &Service, endpoint: Endpoint, headers: &HeaderMap, form: &Form) -> Response {
     let base = issuer(&dev.core);
     let url = match endpoint {
         Endpoint::Token => format!("{base}/oauth/token"),
@@ -121,7 +120,7 @@ async fn serve(dev: &Dev, endpoint: Endpoint, headers: &HeaderMap, form: &Form) 
         }
     }
     let Ok(request) = request.body(oauth_as::http::Body::from(form.encode())) else { return server_error() };
-    let (parts, body) = dev.oauth().service.handle(request).await.into_parts();
+    let (parts, body) = service.handle(request).await.into_parts();
     let body = body.into_bytes();
     let body = if parts.status.is_success() && !body.is_empty() {
         match outgoing(&body) {
@@ -142,17 +141,6 @@ async fn serve(dev: &Dev, endpoint: Endpoint, headers: &HeaderMap, form: &Form) 
 /// What the library cannot know: the person behind the grant is suspended
 /// or gone, or the session that approved it was revoked. Answered as the
 /// RFC answers a grant that is no good, before the library spends it.
-/// A mini app's sign-in whose mini app is gone (deleted, or approved again
-/// without `account`): its code and its refresh buy nothing more.
-async fn sign_in_gone(dev: &Dev, holder: &Holder) -> AppResult<bool> {
-    if !holder.scope.contains(SIGN_IN_SCOPE) {
-        return Ok(false);
-    }
-    let Ok(app_id) = Uuid::parse_str(&holder.client_id) else { return Ok(true) };
-    let Some(Ok(person)) = holder.subject.as_deref().map(Uuid::parse_str) else { return Ok(true) };
-    Ok(!dev.signs_in(app_id, Some(person)).await?)
-}
-
 async fn refused_grant(dev: &Dev, form: &Form) -> AppResult<Option<Response>> {
     let store = dev.oauth_store();
     let bad_grant =
@@ -161,22 +149,17 @@ async fn refused_grant(dev: &Dev, form: &Form) -> AppResult<Option<Response>> {
     match form.get("grant_type") {
         Some("authorization_code") => {
             let Some(code) = form.get("code") else { return Ok(None) };
-            let Some(holder) = store.code_subject(code).await.map_err(storage)? else { return Ok(None) };
-            let Some(subject) = holder.subject.as_deref() else { return Ok(None) };
-            if dev.account_gone(subject).await?
-                || dev.approval_revoked(code).await?
-                || sign_in_gone(dev, &holder).await?
-            {
+            let Some(holder) = store.code_holder(code).await.map_err(storage)? else { return Ok(None) };
+            if dev.account_gone(&holder.subject).await? || dev.approval_revoked(code).await? {
                 return Ok(Some(bad_grant()));
             }
         }
         Some("refresh_token") => {
             let Some(refresh_token) = form.get("refresh_token") else { return Ok(None) };
-            let Some(holder) = store.refresh_subject(refresh_token).await.map_err(storage)? else {
+            let Some(subject) = store.refresh_subject(refresh_token).await.map_err(storage)? else {
                 return Ok(None);
             };
-            let Some(subject) = holder.subject.as_deref() else { return Ok(None) };
-            if dev.account_gone(subject).await? || sign_in_gone(dev, &holder).await? {
+            if dev.account_gone(&subject).await? {
                 return Ok(Some(bad_grant()));
             }
         }
@@ -214,12 +197,33 @@ async fn token(
     };
     match refused_grant(&dev, &form).await {
         Ok(Some(refused)) => refused,
-        Ok(None) => serve(&dev, Endpoint::Token, &headers, &form).await,
+        Ok(None) => match token_service(&dev, &form).await {
+            Ok(service) => serve(&dev, service, Endpoint::Token, &headers, &form).await,
+            Err(error) => {
+                tracing::error!(error = %error, "OAuth code check failed");
+                server_error()
+            }
+        },
         Err(error) => {
             tracing::error!(error = %error, "OAuth grant check failed");
             server_error()
         }
     }
+}
+
+/// Who answers a token request: a code the bridge gave the page of a public
+/// client buys an access token alone.
+async fn token_service<'a>(dev: &'a Dev, form: &Form) -> AppResult<&'a Service> {
+    let oauth = dev.oauth();
+    let code = form.get("code").filter(|_| form.get("grant_type") == Some("authorization_code"));
+    let Some(code) = code else { return Ok(&oauth.service) };
+    let holder = oauth.store.code_holder(code).await.map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
+    let Some(holder) = holder.filter(|holder| holder.through_bridge) else { return Ok(&oauth.service) };
+    let app = match Uuid::parse_str(&holder.client_id) {
+        Ok(app_id) => dev.find_app(app_id).await?,
+        Err(_) => None,
+    };
+    Ok(if app.is_some_and(|app| app.confidential) { &oauth.service } else { &oauth.without_refresh })
 }
 
 async fn revoke(
@@ -232,15 +236,15 @@ async fn revoke(
         return limited;
     }
     match read_form(Endpoint::Revocation, &headers, &body) {
-        Ok(form) => serve(&dev, Endpoint::Revocation, &headers, &form).await,
+        Ok(form) => serve(&dev, &dev.oauth().service, Endpoint::Revocation, &headers, &form).await,
         Err(refused) => refused,
     }
 }
 
 /// RFC 7662, for a mini app's server to learn who signed in. The library
 /// authenticates the client and answers only its own tokens; of those, only
-/// a sign-in (`miniapp:account`) is described, and only by what the mini app
-/// may know: `sub` is the person's ID for that mini app (the bridge's), never
+/// one with `account` (`miniapp:account`) is described, and only by what the
+/// mini app asked to know: `sub` is the person's ID for that mini app (the bridge's), never
 /// Tokuly's, and nothing else of the record goes out. Anything else is
 /// `active: false`, as for a token that does not exist.
 async fn introspect(
@@ -256,13 +260,13 @@ async fn introspect(
         Ok(form) => form,
         Err(refused) => return refused,
     };
-    let response = serve(&dev, Endpoint::Introspection, &headers, &form).await;
+    let response = serve(&dev, &dev.oauth().service, Endpoint::Introspection, &headers, &form).await;
     if !response.status().is_success() {
         return response;
     }
     let (parts, body) = response.into_parts();
     let Ok(body) = axum::body::to_bytes(body, MAX_FORM_BYTES).await else { return server_error() };
-    let answer = match sign_in_only(&dev, &body).await {
+    let answer = match sign_in_of(&dev, &body).await {
         Ok(answer) => answer,
         Err(error) => {
             tracing::error!(error = %error, "introspection could not be answered");
@@ -276,29 +280,29 @@ async fn introspect(
 }
 
 /// The library's introspection answer as a mini app may read it (see [`introspect`]).
-/// A sign-in stands only while its mini app does: deleted, or approved again
-/// without `account`, every token it gave out reads as inactive; and so does
-/// the sign-in of a person who may not act on Tokuly, for as long as that lasts.
-async fn sign_in_only(dev: &Dev, body: &[u8]) -> anyhow::Result<serde_json::Value> {
+/// The token of a person who may not act on Tokuly reads as inactive, for as
+/// long as that lasts.
+async fn sign_in_of(dev: &Dev, body: &[u8]) -> anyhow::Result<serde_json::Value> {
     let inactive = serde_json::json!({ "active": false });
     let document: serde_json::Value = serde_json::from_slice(body)?;
     let field = |name: &str| document.get(name).and_then(serde_json::Value::as_str);
-    if document.get("active") != Some(&serde_json::Value::Bool(true)) || field("scope") != Some(SIGN_IN_SCOPE) {
+    if document.get("active") != Some(&serde_json::Value::Bool(true)) {
         return Ok(inactive);
     }
+    let Some(scope) = field("scope").filter(|scope| scope.split(' ').any(|scope| scope == SIGN_IN_SCOPE)) else {
+        return Ok(inactive);
+    };
     let (Some(Ok(app_id)), Some(Ok(user_id))) =
         (field("client_id").map(Uuid::parse_str), field("sub").map(Uuid::parse_str))
     else {
         return Ok(inactive);
     };
-    if !dev.signs_in(app_id, Some(user_id)).await.map_err(|e| anyhow::anyhow!("{e}"))?
-        || !dev.may_act(user_id).await.map_err(|e| anyhow::anyhow!("{e}"))?
-    {
+    if !dev.may_act(user_id).await.map_err(|e| anyhow::anyhow!("{e}"))? {
         return Ok(inactive);
     }
     let mut answer = serde_json::json!({
         "active": true,
-        "scope": SIGN_IN_SCOPE,
+        "scope": scope,
         "client_id": app_id.to_string(),
         "sub": dev.app_user_id(app_id, user_id),
     });
@@ -323,7 +327,7 @@ async fn device_authorization(
         return limited;
     }
     match read_form(Endpoint::DeviceAuthorization, &headers, &body) {
-        Ok(form) => serve(&dev, Endpoint::DeviceAuthorization, &headers, &form).await,
+        Ok(form) => serve(&dev, &dev.oauth().service, Endpoint::DeviceAuthorization, &headers, &form).await,
         Err(refused) => refused,
     }
 }

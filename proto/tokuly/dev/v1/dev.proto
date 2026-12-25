@@ -71,8 +71,10 @@ service TokenService {
 
 // One scope, as shown on the token form and the consent screen.
 message ScopeInfo {
-  // `<domain>:read` or `<domain>:write`.
+  // `<domain>:read` or `<domain>:write`; for mini apps also `profile`,
+  // `friends` and `account`, which open no API.
   string scope = 1;
+  // Empty for those three.
   string domain = 2;
   // True for `:write` (which includes `:read`).
   bool write = 3;
@@ -1123,26 +1125,31 @@ message GetUsageResponse {
 
 // Mini apps: an application's web page that people open inside Tokuly,
 // from a card in a conversation. It runs in a sandboxed frame and talks to
-// Tokuly only through a message bridge (`docs/develop/miniapps.md`): who the
-// person is, friends they pick, a card shared back to the conversation.
+// Tokuly through a message bridge (`docs/develop/miniapps.md`): who the
+// person is, friends they pick, a card shared back to the conversation, and
+// an authorization code with which it calls this API.
 //
 // The owner writes a manifest on one of their applications and submits it;
 // staff review it (`MiniAppReviewService`). People open the approved copy,
-// so an edit is reviewed before anyone sees it. What the bridge hands over
-// is decided by mini-app scopes (`ListMiniAppScopes`), which a person grants
-// once per mini app and approved origin and scope set; they are not API
-// scopes and give the app no token. A mini app never learns Tokuly's user IDs
-// or handles: each person has an ID of their own per mini app
-// (`MiniAppPerson.app_user_id`).
+// so an edit is reviewed before anyone sees it. What it may do is decided by
+// scopes: every API scope, and three of the bridge (`ListMiniAppScopes`). A
+// person allows them as they are needed, once per approved origin and scope
+// set, in the same authorization an application gets on the consent screen
+// (`ConsentService.ListAuthorizedApps`). The bridge never tells Tokuly's user
+// IDs or handles: each person has an ID of their own per mini app
+// (`MiniAppPerson.app_user_id`). A token with an API scope sees what that
+// scope shows any application.
 //
 // Session only, except `ListMiniAppScopes`.
 service MiniAppService {
-  // The mini-app scopes, in the words people agree to.
+  // The scopes a manifest may ask for, in the words people agree to: the
+  // API's (`ListScopes`), `profile`, `friends` and `account`.
   rpc ListMiniAppScopes(ListMiniAppScopesRequest) returns (ListMiniAppScopesResponse);
   // Whether the caller has developer mode on: they may then open the drafts
   // of their own mini apps, on an address of their own machine included.
   rpc GetDeveloperMode(GetDeveloperModeRequest) returns (GetDeveloperModeResponse);
-  // Turns developer mode on or off. Drafts stay as they are.
+  // Turns developer mode on or off. Drafts stay as they are; off, what the
+  // caller allowed them ends, with the tokens given under it.
   rpc SetDeveloperMode(SetDeveloperModeRequest) returns (SetDeveloperModeResponse);
   // The manifest and review state of an application the caller owns.
   // Errors: APP_NOT_FOUND, MINI_APP_NOT_FOUND (no manifest yet).
@@ -1152,9 +1159,7 @@ service MiniAppService {
   // keeps running until the draft is approved. In developer mode the launch
   // URL may be on the developer's own machine. Errors: APP_NOT_FOUND,
   // APP_DISABLED, MINI_APP_NAME_INVALID, LAUNCH_URL_INVALID,
-  // MINI_APP_SCOPE_UNKNOWN, ICONS_UNAVAILABLE,
-  // MINI_APP_SCOPE_NEEDS_SECRET (`account` asks for an application with a
-  // client secret: its server redeems the sign-in),
+  // SCOPE_UNKNOWN, ICONS_UNAVAILABLE,
   // MINI_APP_DESCRIPTION_TOO_LONG (over 200 characters), plus the media
   // reasons for a bad icon.
   rpc SetMiniAppManifest(SetMiniAppManifestRequest) returns (SetMiniAppManifestResponse);
@@ -1190,13 +1195,14 @@ service MiniAppService {
   // Takes a mini app off the caller's own and withdraws everything they
   // granted it, its draft included. Not an error when there was nothing.
   rpc RemoveMiniApp(RemoveMiniAppRequest) returns (RemoveMiniAppResponse);
-  // The caller grants scopes the opened copy asks for (added to what they
-  // granted that copy before). Errors: MINI_APP_NOT_FOUND,
-  // DEVELOPER_MODE_OFF, MINI_APP_SCOPE_UNKNOWN (a scope that copy does not
+  // The caller allows scopes the opened copy asks for (added to what they
+  // allowed that copy before). Errors: MINI_APP_NOT_FOUND,
+  // DEVELOPER_MODE_OFF, SCOPE_NOT_REQUESTED (a scope that copy does not
   // ask for).
   rpc GrantMiniApp(GrantMiniAppRequest) returns (GrantMiniAppResponse);
-  // Withdraws everything the caller granted a mini app, its draft included. Not an error when
-  // there was nothing.
+  // Withdraws everything the caller allowed the application of a mini app
+  // (`ConsentService.RevokeAuthorizedApp`), its draft included, with every
+  // token and code given under it. Not an error when there was nothing.
   rpc RevokeMiniAppGrant(RevokeMiniAppGrantRequest) returns (RevokeMiniAppGrantResponse);
   // The people the caller hands to a mini app, as the mini app may see
   // them: the caller (needs `profile`) and friends they picked (needs
@@ -1204,19 +1210,20 @@ service MiniAppService {
   // DEVELOPER_MODE_OFF, MINI_APP_SCOPE_NOT_GRANTED, PERSON_NOT_SHAREABLE
   // (not a friend).
   rpc GetMiniAppPeople(GetMiniAppPeopleRequest) returns (GetMiniAppPeopleResponse);
-  // A one-time authorization code that signs the caller in to the mini
-  // app's server (the bridge's `requestSignIn`, see
-  // `docs/develop/miniapps.md`): the server redeems it at the token endpoint
-  // with the PKCE verifier of `code_challenge` and its client secret, for
-  // scope `miniapp:account`,
-  // and introspects the token (RFC 7662) to learn `sub`, the caller's ID
-  // for this mini app. Valid for the authorization code lifetime, once.
-  // Errors: MINI_APP_NOT_FOUND, DEVELOPER_MODE_OFF,
-  // MINI_APP_SCOPE_NOT_GRANTED (`account`),
-  // CODE_CHALLENGE_INVALID (not an S256 challenge),
-  // MINI_APP_SCOPE_NEEDS_SECRET (the application has no client secret any
-  // more).
-  rpc StartMiniAppSignIn(StartMiniAppSignInRequest) returns (StartMiniAppSignInResponse);
+  // A one-time authorization code for the opened copy (the bridge's
+  // `authorize`, see `docs/develop/miniapps.md`), redeemed at the token
+  // endpoint with the PKCE verifier of `code_challenge` and no redirect URI:
+  // by the page itself for a public client, which gets an access token and no
+  // refresh token; by the mini app's server with its client secret otherwise.
+  // `account` alone gives a token that opens no API: introspected (RFC 7662)
+  // it tells `sub`, the caller's ID for this mini app. Scopes the caller has
+  // not allowed yet come back in `to_allow` instead of a code: ask them, then
+  // `GrantMiniApp`, then call again. Errors: MINI_APP_NOT_FOUND,
+  // DEVELOPER_MODE_OFF, ADULTS_ONLY, SCOPE_NOT_REQUESTED (that copy's
+  // manifest does not ask for it), SCOPES_REQUIRED (none that a token
+  // carries: `profile` and `friends` are the bridge's own),
+  // CODE_CHALLENGE_INVALID (not an S256 challenge).
+  rpc AuthorizeMiniApp(AuthorizeMiniAppRequest) returns (AuthorizeMiniAppResponse);
 }
 
 // Reviewing mini apps. Moderators only (`FORBIDDEN`); session only.
@@ -1237,9 +1244,9 @@ service MiniAppReviewService {
   // whatever its manifest says. The owner is notified when it changes.
   // Errors: MINI_APP_NOT_FOUND, OWN_APP.
   rpc MarkMiniApp(MarkMiniAppRequest) returns (MarkMiniAppResponse);
-  // Takes the approved copy down: nobody opens it, what people granted it is
-  // withdrawn and its server's sign-ins end. The rest of the application
-  // keeps working (moderation takes down a whole application). The owner is
+  // Takes the approved copy down: nobody opens it, what people allowed it is
+  // withdrawn, and the application's tokens for those people end. The rest of
+  // the application keeps working (moderation takes down a whole application). The owner is
   // notified with the reason and may submit a changed manifest. Errors:
   // MINI_APP_NOT_FOUND (none is approved), OWN_APP, REVIEW_NOTE_REQUIRED,
   // REVIEW_NOTE_TOO_LONG.
@@ -1291,20 +1298,12 @@ message MiniAppManifest {
   // `localhost`), which is never approved.
   // Its origin is the only one the frame may show.
   string launch_url = 3;
-  // Mini-app scopes the app asks people for.
+  // The scopes the app asks people for (`ListMiniAppScopes`).
   repeated string scopes = 4;
   // What it is for, on its page in the store: at most 200 characters.
   string description = 5;
   // For adults only: not shown to people under 18, or without a birthdate.
   bool adults_only = 6;
-}
-
-// What a person can hand to a mini app; not an API scope.
-message MiniAppScope {
-  // `profile`, `friends`, `account`.
-  string scope = 1;
-  // What the person hands over, in plain words.
-  tokuly.common.v1.LocalizedText description = 2;
 }
 
 // A mini app's manifest with its review, as the owner and staff see it.
@@ -1338,7 +1337,7 @@ message MiniApp {
   string launch_url = 4;
   // `scheme://host[:port]` of `launch_url`: the only origin the frame may show.
   string origin = 5;
-  repeated MiniAppScope scopes = 6;
+  repeated ScopeInfo scopes = 6;
   // Who registered the application.
   tokuly.common.v1.UserSummary developer = 7;
   // What it is for, in its developer's words.
@@ -1364,7 +1363,7 @@ message SetDeveloperModeResponse {
 message ListMiniAppScopesRequest {}
 
 message ListMiniAppScopesResponse {
-  repeated MiniAppScope scopes = 1;
+  repeated ScopeInfo scopes = 1;
 }
 
 message GetMiniAppReviewRequest {
@@ -1442,17 +1441,21 @@ message RemoveMiniAppRequest {
 
 message RemoveMiniAppResponse {}
 
-message StartMiniAppSignInRequest {
+message AuthorizeMiniAppRequest {
   string app_id = 1;
   // `BASE64URL(SHA256(code_verifier))`, unpadded (RFC 7636 `S256`).
   string code_challenge = 2;
   // The draft instead of the approved copy: its owner's only, in developer
   // mode (`DEVELOPER_MODE_OFF`).
   bool draft = 3;
+  repeated string scopes = 4;
 }
 
-message StartMiniAppSignInResponse {
+message AuthorizeMiniAppResponse {
+  // Empty when `to_allow` is not.
   string code = 1;
+  // Of the scopes asked, those the caller has not allowed yet.
+  repeated ScopeInfo to_allow = 2;
 }
 
 message ListMiniAppsRequest {

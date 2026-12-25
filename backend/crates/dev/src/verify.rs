@@ -25,6 +25,7 @@ use oauth_as::store::Storage as _;
 
 use crate::{
     Dev,
+    mini_app_consents::SIGN_IN_SCOPE,
     secrets::{self, SecretKind},
 };
 
@@ -264,9 +265,12 @@ impl Dev {
         let record =
             self.oauth_store().get_token(access_token).await.map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
         let Some(record) = record else { return Ok(Judged::current(Verdict::Invalid)) };
-        // A mini app's sign-in says who the person is to that mini app and opens no API,
-        // not even what any token may call: it is not an API token at all.
-        if record.scope.contains(crate::sign_ins::SIGN_IN_SCOPE) {
+        // `account` says who the person is to a mini app and opens no API: a token of that alone
+        // is not an API token at all, not even for what any token may call.
+        let scopes = Scopes::new(
+            record.scope.iter().map(|scope| scope.as_str()).filter(|scope| *scope != SIGN_IN_SCOPE).map(str::to_owned),
+        );
+        if scopes.is_empty() && record.scope.contains(SIGN_IN_SCOPE) {
             return Ok(Judged::current(Verdict::Invalid));
         }
         let ids = (Uuid::parse_str(record.client_id.as_str()), record.subject.as_deref().map(Uuid::parse_str));
@@ -317,7 +321,7 @@ impl Dev {
             id: authorization_id,
             user_id,
             app_id: Some(app_id),
-            scopes: Scopes::new(record.scope.iter().map(|scope| scope.as_str().to_owned())),
+            scopes,
             expires_at: Some(expires_at),
             rate: self.cfg.rate_tier(&row.rate_tier),
         })))

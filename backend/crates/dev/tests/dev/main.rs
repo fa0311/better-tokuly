@@ -10,6 +10,8 @@ mod cleanup;
 mod common;
 mod concurrency;
 mod hardening;
+mod mini_app_authorization;
+mod mini_app_consents_migration;
 mod mini_apps;
 mod oauth;
 mod oauth_contract;
