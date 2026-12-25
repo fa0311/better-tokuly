@@ -86,8 +86,9 @@ impl DataExporter for FederationExporter {
                  WHERE n.author_id = $1 ORDER BY n.published_at, m.address"
             ).await?,
             "published_notes": section(
-                "SELECT jsonb_build_object('note_id', note_id, 'state', state, 'published_at', published_at)
-                 FROM federation_notes WHERE author_id = $1 ORDER BY published_at"
+                "SELECT jsonb_build_object('note_id', note_id, 'state', state, 'published_at', published_at,
+                        'held_at', ARRAY(SELECT inbox FROM federation_note_inboxes i WHERE i.note_id = n.note_id ORDER BY inbox))
+                 FROM federation_notes n WHERE author_id = $1 ORDER BY published_at"
             ).await?,
         }))
     }

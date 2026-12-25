@@ -5,6 +5,7 @@ mod delivery;
 mod documents;
 mod egress;
 mod following;
+mod holding;
 mod inbox;
 mod media;
 mod moderation;

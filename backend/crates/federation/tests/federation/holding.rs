@@ -1,0 +1,292 @@
+//! A note's edits and its deletion reach the servers that hold it, whoever there still follows its author.
+use serde_json::json;
+use tokuly_federation::delivery::Outcome;
+use tokuly_testkit::TestUser;
+use uuid::Uuid;
+
+use crate::common::*;
+
+/// The inboxes that hold `note`, as far as is known here.
+async fn held_at(ctx: &Ctx, note: Uuid) -> Vec<String> {
+    sqlx::query_scalar("SELECT inbox FROM federation_note_inboxes WHERE note_id = $1 ORDER BY inbox")
+        .bind(note)
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap()
+}
+
+fn shared_inbox(remote: &Remote) -> String {
+    format!("http://{}/inbox", remote.host())
+}
+
+async fn turn_off(ctx: &Ctx, user: &TestUser) {
+    ctx.rpc("UpdateFederationSettings", Some(user), json!({ "enabled": false })).await.unwrap();
+}
+
+/// `alice` of `remote` unfollows.
+async fn unfollow(ctx: &Ctx, user: &TestUser, remote: &Remote) {
+    let before = ctx.follower_count(user).await;
+    let undo = remote.activity("alice", "Undo", &remote.follow("alice", &ctx.actor_url(user).await));
+    assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &undo)).await.status, 202);
+    assert_eq!(ctx.follower_count(user).await, before - 1);
+}
+
+#[tokio::test]
+async fn whoever_got_a_note_and_left_hears_that_it_is_gone() {
+    let ctx = start().await;
+    let elsewhere = Remote::start().await;
+    for (name, how) in
+        [("yui", "unfollowed"), ("ren", "removed"), ("mio", "blocked"), ("aoi", "was blocked"), ("sora", "moved")]
+    {
+        let remote = Remote::start().await;
+        let yui = ctx.federating(name).await;
+        follower(&ctx, &yui, &remote, "alice").await;
+        follower(&ctx, &yui, &elsewhere, "carol").await;
+        let (note, sent) = published(&ctx, &yui).await;
+        assert_eq!(sent, ["create", "create"]);
+        assert_eq!(held_at(&ctx, note).await.len(), 2);
+
+        let alice = json!({ "actorUrl": remote.actor("alice") });
+        match how {
+            "unfollowed" => unfollow(&ctx, &yui, &remote).await,
+            "removed" => {
+                let listed = ctx.rpc("ListRemoteFollowers", Some(&yui), json!({})).await.unwrap();
+                let follower =
+                    listed["followers"].as_array().unwrap().iter().find(|f| f.to_string().contains("alice")).unwrap();
+                ctx.rpc("RemoveRemoteFollower", Some(&yui), json!({ "followerId": follower["id"] })).await.unwrap();
+            }
+            "blocked" => drop(ctx.rpc("BlockRemoteAccount", Some(&yui), alice).await.unwrap()),
+            "was blocked" => {
+                let block = remote.activity("alice", "Block", &json!(ctx.actor_url(&yui).await));
+                assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &block)).await.status, 202);
+            }
+            _ => {
+                // Moved, then refused on following again: its follow is gone here too.
+                remote.succeed("alice", "movedTo", &elsewhere.actor("alice"));
+                tell(&ctx, &remote, "alice").await;
+                let again = remote.follow("alice", &ctx.actor_url(&yui).await);
+                ctx.send(remote.signed("alice", "/ap/inbox", &again)).await;
+            }
+        }
+        ctx.deliver_all(&yui).await;
+        assert_eq!(ctx.follower_count(&yui).await, 1, "{how}: carol is left");
+
+        // Nothing new goes there; what becomes of the note does.
+        let (later, sent) = published(&ctx, &yui).await;
+        assert_eq!((sent.len(), held_at(&ctx, later).await), (1, vec![shared_inbox(&elsewhere)]), "{how}");
+        assert_eq!(edited(&ctx, &yui, note).await, ["update", "update"], "{how}");
+        assert_eq!(remote.last_of("Update")["object"]["type"], "Note", "{how}");
+        assert_eq!(deleted(&ctx, &yui, note).await, ["delete", "delete"], "{how}");
+        let gone = remote.last_of("Delete");
+        assert!(gone["object"]["id"].as_str().unwrap().ends_with(&note.to_string()), "{how}: {gone}");
+        assert!(held_at(&ctx, note).await.is_empty(), "{how}: told, nobody holds it");
+        let received = remote.received().len();
+        assert_eq!(deleted(&ctx, &yui, later).await, ["delete"], "{how}: never there");
+        assert_eq!(remote.received().len(), received, "{how}");
+    }
+}
+
+#[tokio::test]
+async fn one_shared_inbox_is_one_server_and_one_delivery() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    follower(&ctx, &yui, &remote, "carol").await;
+    let (note, sent) = published(&ctx, &yui).await;
+    assert_eq!(sent, ["create"]);
+    assert_eq!(edited(&ctx, &yui, note).await, ["update"]);
+    assert_eq!(held_at(&ctx, note).await, [shared_inbox(&remote)]);
+    unfollow(&ctx, &yui, &remote).await;
+    assert_eq!(deleted(&ctx, &yui, note).await, ["delete"]);
+}
+
+#[tokio::test]
+async fn an_inbox_holds_a_note_from_the_first_attempt_until_the_deletion_is_settled() {
+    let ctx = start_with(tokuly_federation::FederationConfig { max_attempts: 2, ..config() }).await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let db = &ctx.app.core.db;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let answers = |answers: bool| async move {
+        let inbox = if answers { shared_inbox(&remote) } else { "http://127.0.0.1:9/inbox".to_owned() };
+        sqlx::query("UPDATE federation_remote_actors SET shared_inbox = $2 WHERE uri = $1")
+            .bind(remote.actor("alice"))
+            .bind(inbox)
+            .execute(db)
+            .await
+            .unwrap();
+    };
+    let retry_now = || async {
+        sqlx::query("UPDATE federation_deliveries SET retry_at = now() WHERE user_id = $1 AND status = 'retrying'")
+            .bind(yui.id)
+            .execute(db)
+            .await
+            .unwrap();
+    };
+    answers(false).await;
+
+    // Withdrawn before it was tried: nobody has it.
+    let early = ctx.post(&yui, "やっぱりやめた", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(early, yui.id).await.unwrap();
+    assert!(held_at(&ctx, early).await.is_empty());
+
+    // Tried without an answer: it may have it.
+    let (note, _) = published(&ctx, &yui).await;
+    assert_eq!(held_at(&ctx, note).await, ["http://127.0.0.1:9/inbox"]);
+
+    // The deletion is tried like everything, and the inbox forgotten when that is given up.
+    ctx.notes("DeleteNote", &yui, json!({ "noteId": note })).await;
+    ctx.fed.note_deleted(note, yui.id).await.unwrap();
+    for left in [1, 0] {
+        retry_now().await;
+        for (id, kind, _) in ctx.pending(&yui).await {
+            if kind == "delete" {
+                assert!(matches!(ctx.fed.deliver(id).await.unwrap(), Some(Outcome::Retry(_))));
+            }
+        }
+        assert_eq!(held_at(&ctx, note).await.len(), left);
+    }
+}
+
+#[tokio::test]
+async fn a_note_that_is_everyones_again_is_not_deleted_by_the_withdrawal_before() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let (note, _) = published(&ctx, &yui).await;
+    let show = |visibility: &'static str| {
+        let request = json!({ "noteId": note, "visibility": visibility });
+        let (ctx, yui) = (&ctx, &yui);
+        async move {
+            ctx.notes("SetNoteVisibility", yui, request).await;
+            ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+        }
+    };
+    show("VISIBILITY_FRIENDS").await;
+    let (delete, kind, _) = ctx.pending(&yui).await.remove(0);
+    assert_eq!(kind, "delete");
+    // Its Delete has not gone out yet when everyone may see it again.
+    show("VISIBILITY_PUBLIC").await;
+    assert_eq!(ctx.fed.deliver(delete).await.unwrap(), Some(Outcome::Cancelled("the note is published again")));
+    assert_eq!(ctx.deliver_all(&yui).await, ["create"]);
+    assert_eq!(held_at(&ctx, note).await, [shared_inbox(&remote)], "it still has it");
+}
+
+#[tokio::test]
+async fn the_farewell_and_a_new_key_reach_every_server_a_note_went_to() {
+    let ctx = start().await;
+    let (first, second, never) = (Remote::start().await, Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    let mut notes = Vec::new();
+    for remote in [&first, &second] {
+        follower(&ctx, &yui, remote, "alice").await;
+        notes.push(published(&ctx, &yui).await.0);
+        unfollow(&ctx, &yui, remote).await;
+    }
+    ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor", "update_actor"]);
+    turn_off(&ctx, &yui).await;
+    assert_eq!(held_at(&ctx, notes[0]).await.len(), 1, "until it is told");
+    assert_eq!(ctx.deliver_all(&yui).await, ["delete_actor", "delete_actor"]);
+    let actor = ctx.actor_url(&yui).await;
+    for remote in [&first, &second] {
+        assert_eq!(remote.last_of("Delete")["object"], actor);
+    }
+    assert!(never.received().is_empty());
+    for note in notes {
+        assert!(held_at(&ctx, note).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn who_liked_a_note_from_a_server_it_was_not_sent_to_hears_that_it_is_gone() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let (note, sent) = published(&ctx, &yui).await;
+    assert!(sent.is_empty());
+    let mut like = remote.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{note}")));
+    like["id"] = json!(format!("{}/likes/{}", remote.actor("bob"), Uuid::now_v7()));
+    assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &like)).await.status, 202);
+    // Before anything was sent there, a new key goes there too.
+    ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
+    assert_eq!(edited(&ctx, &yui, note).await, ["update"]);
+    assert_eq!(deleted(&ctx, &yui, note).await, ["delete"]);
+    assert!(held_at(&ctx, note).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_suspended_server_is_told_only_what_is_gone() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let moderator = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let (waiting, _) = published(&ctx, &yui).await;
+    let (note, _) = published(&ctx, &yui).await;
+    let (kept, _) = published(&ctx, &yui).await;
+    // One Delete waits when the server is suspended, another is decided after.
+    ctx.notes("DeleteNote", &yui, json!({ "noteId": waiting })).await;
+    ctx.fed.note_deleted(waiting, yui.id).await.unwrap();
+    let suspend = json!({ "host": remote.host(), "policy": "INSTANCE_POLICY_SUSPEND", "reason": "違法な内容" });
+    ctx.admin("SetInstancePolicy", Some(&moderator), suspend).await.unwrap();
+    assert_eq!(deleted(&ctx, &yui, note).await, ["delete", "delete"]);
+    let gone = |remote: &Remote| remote.activities().iter().filter(|activity| activity["type"] == "Delete").count();
+    assert_eq!(gone(&remote), 2);
+    assert!(published(&ctx, &yui).await.1.is_empty());
+    let received = remote.received().len();
+    edited(&ctx, &yui, kept).await;
+    assert_eq!(remote.received().len(), received, "no edit");
+    turn_off(&ctx, &yui).await;
+    ctx.deliver_all(&yui).await;
+    assert_eq!(remote.last_of("Delete")["object"], ctx.actor_url(&yui).await);
+}
+
+#[tokio::test]
+async fn a_withdrawal_and_the_first_attempt_at_once_leave_no_note_behind() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    for _ in 0..12 {
+        let note = ctx.post(&yui, "どっちが先", "VISIBILITY_PUBLIC").await;
+        ctx.fed.note_posted(note, yui.id).await.unwrap();
+        let (create, ..) = ctx.pending(&yui).await.remove(0);
+        // Nobody follows any more: only what is written down leads there.
+        sqlx::query("DELETE FROM federation_followers WHERE user_id = $1")
+            .bind(yui.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let (sent, withdrawn) = tokio::join!(ctx.fed.deliver(create), ctx.fed.note_deleted(note, yui.id));
+        withdrawn.unwrap();
+        let told = ctx.deliver_all(&yui).await;
+        match sent.unwrap() {
+            Some(Outcome::Delivered) => assert_eq!(told, ["delete"]),
+            _ => assert!(told.is_empty(), "never sent"),
+        }
+        follower(&ctx, &yui, &remote, "alice").await;
+    }
+}
+
+#[tokio::test]
+async fn what_the_delivery_log_still_knows_is_brought_along() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let (sent, _) = published(&ctx, &yui).await;
+    let waiting = ctx.post(&yui, "まだ", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(waiting, yui.id).await.unwrap();
+    let db = &ctx.app.core.db;
+    sqlx::query("DELETE FROM federation_note_inboxes WHERE note_id = $1").bind(sent).execute(db).await.unwrap();
+    sqlx::raw_sql(include_str!("../../../../migrations/2616_federation_note_inboxes_known.sql"))
+        .execute(db)
+        .await
+        .unwrap();
+    assert_eq!(held_at(&ctx, sent).await, [shared_inbox(&remote)]);
+    assert!(held_at(&ctx, waiting).await.is_empty(), "it was not tried yet");
+}

@@ -32,8 +32,16 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   videos (MP4) with their descriptions, and whom it names (`Mention`): accounts
   here that federate, and accounts elsewhere written `@name@host`, ten at most.
   Those are looked up when the note goes out, counted against its author, and are sent
-  it with its edits and its deletion, followers or not; not when either blocked the other. An
+  it, followers or not; not when either blocked the other. An
   address that is not found stays text until an edit looks again.
+- A note's edits and its deletion reach every server that holds it, also where everyone who followed its
+  author has unfollowed, moved, or been removed or blocked. Those are the servers it was sent to and
+  those of the accounts that liked, boosted or answered it. The first are kept per note
+  (`federation_note_inboxes`), each written before the first attempt, because an inbox whose answer never came
+  may have taken the note, and forgotten once the deletion was taken there or given up on. An edit goes to a
+  blocked account's server too: it replaces words that are public and already there. The account's farewell,
+  and a new key before it, go to the servers of all its notes together, to its followers and to whom its notes
+  named. A server that fetched a note by itself and shows no sign of it is not known, and not told.
 - Other servers take a post's files once, when it arrives, so a note whose video
   is still being made goes out when the file is there, or after six hours without
   it. A video that is only a stream (over a minute) is a link to the note, as is a note
@@ -41,8 +49,7 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
 - People elsewhere follow it (accepted at once); the owner can remove or block them.
   One whose account says it moved (`movedTo`, [FEP-7628](https://codeberg.org/fediverse/fep/src/branch/main/fep/7628/fep-7628.md))
   is inactive: it is sent no new post and no change of the profile, is no longer counted or listed, and cannot follow.
-  Its server still has what it was sent before, so edits and deletions of those posts, a new key and the account's
-  farewell go there as before. Its
+  Its server still has what it was sent before, and hears what becomes of it like every server that holds a note. Its
   follow is not carried to the new account, which follows by itself if it wants to; it is a follower again if it
   stops saying so (`federation_current_followers`). Whom an activity goes to is picked in one place
   (`delivery::inboxes`).

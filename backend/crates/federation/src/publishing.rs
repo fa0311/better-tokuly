@@ -280,7 +280,8 @@ impl Federation {
         if let Some((true, actor_id)) = account {
             let delete = documents::delete(&self.urls, actor_id, note_id, generation);
             let inboxes = delivery::inboxes(&mut tx, author_id, Audience::NoteGone(note_id)).await?;
-            let out = Outgoing { user_id: author_id, kind: "delete", activity: &delete, note: None };
+            let note = Some((note_id, generation));
+            let out = Outgoing { user_id: author_id, kind: "delete", activity: &delete, note };
             delivery::queue(&mut tx, &out, &inboxes).await?;
         }
         tx.commit().await?;

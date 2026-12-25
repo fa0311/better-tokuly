@@ -113,26 +113,6 @@ async fn who_follows_or_blocked_an_account_goes_along_when_it_moves() {
     assert_eq!(found["account"]["blocked"], true, "a block goes along");
 }
 
-/// `name` follows `user`, accepted and told so.
-async fn follower(ctx: &Ctx, user: &TestUser, remote: &Remote, name: &str) {
-    let follow = remote.follow(name, &ctx.actor_url(user).await);
-    assert_eq!(ctx.send(remote.signed(name, "/ap/inbox", &follow)).await.status, 202);
-    assert_eq!(ctx.deliver_all(user).await, ["accept"]);
-}
-
-/// `name` tells the app how its account reads now.
-async fn tell(ctx: &Ctx, remote: &Remote, name: &str) {
-    let update = remote.activity(name, "Update", &remote.document(name));
-    assert_eq!(ctx.send(remote.signed(name, "/ap/inbox", &update)).await.status, 202);
-}
-
-/// A public post of `user`'s; what was sent for it.
-async fn published(ctx: &Ctx, user: &TestUser) -> (uuid::Uuid, Vec<String>) {
-    let note = ctx.post(user, "おしらせ", "VISIBILITY_PUBLIC").await;
-    ctx.fed.note_posted(note, user.id).await.unwrap();
-    (note, ctx.deliver_all(user).await)
-}
-
 /// How many followers elsewhere the owner, other servers and the owner's list say there are.
 async fn followers_shown(ctx: &Ctx, user: &TestUser) -> (u64, u64, usize) {
     let settings = ctx.rpc("GetFederationSettings", Some(user), json!({})).await.unwrap();
@@ -146,20 +126,6 @@ async fn followers_shown(ctx: &Ctx, user: &TestUser) -> (u64, u64, usize) {
         count(&collection["totalItems"]),
         listed["followers"].as_array().map_or(0, Vec::len),
     )
-}
-
-/// An edit of `note` by `user`; what was sent for it.
-async fn edited(ctx: &Ctx, user: &TestUser, note: uuid::Uuid) -> Vec<String> {
-    ctx.notes("EditNote", user, json!({ "noteId": note, "text": "直した" })).await;
-    ctx.fed.note_edited(note, user.id, Some(1)).await.unwrap();
-    ctx.deliver_all(user).await
-}
-
-/// `user` deletes `note`; what was sent for it.
-async fn deleted(ctx: &Ctx, user: &TestUser, note: uuid::Uuid) -> Vec<String> {
-    ctx.notes("DeleteNote", user, json!({ "noteId": note })).await;
-    ctx.fed.note_deleted(note, user.id).await.unwrap();
-    ctx.deliver_all(user).await
 }
 
 #[tokio::test]
