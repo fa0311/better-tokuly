@@ -105,6 +105,16 @@ like any account. The cached hidden lists of a block's two sides and of their bo
 after the commit, through the server's bridge). Clean-ups that `social.user.blocked` consumers run belong to the pair
 blocked; what a bot does after the block is refused at the time it is done.
 
+## Follower counts
+
+How many follow an account and how many it follows is stored (`follow_counts`), because every profile shows it and a
+popular account has hundreds of thousands. Only active accounts count: each row of `follows` says whether its two sides
+are (`follower_active`, `followee_active`), and its triggers keep the stored counts what the rows say, whoever writes
+them. A suspension or its end changes what the account's rows say, a batch at a time in a job (`settle_follows_of`),
+which reads the account as it is: told twice, late or in the wrong order, the counts end the same. A new follow takes
+both sides from `follow_counts.active`. For a viewer in a block with some of them, the follows of those alone are read
+and taken off (`follow_counts::seen_by`). A search in a list, the mutuals and the known followers are counted when asked.
+
 ## For other domains
 
 `tokuly_social::graph`:
@@ -233,6 +243,8 @@ Consumed (durable consumer `social`, every handler idempotent):
   requests, settings, their circles and memberships in others'), drops cached
   lists, emits `social.friend.removed` per friendship in the same transaction
   (a redelivery emits none) and pushes `friend_removed_user_id`.
+- `identity.user.banned` / `identity.user.unbanned` — queues `social.follow_states`, which takes the account off the
+  counts of whom it follows and who follows it, or puts it back ([below](#follower-counts)).
 - `identity.user.privacy_changed` — re-syncs friends' view of the online
   state with `share_online_status` (hidden: pushed as offline, no "last
   seen"); with `nearby_discoverable` off, ends the open nearby session and

@@ -566,6 +566,7 @@ async fn lists_show_followers_following_mutuals_and_known_followers() {
     assert_eq!(summary(&ctx, &star, &star).await.follower_count, 3, "the owner's own count is whole");
     // Suspended accounts drop out for everyone.
     sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1").bind(a.id).execute(&ctx.app.core.db).await.unwrap();
+    ctx.social.settle_follows_of(a.id).await.unwrap();
     assert_eq!(summary(&ctx, &star, &star).await.follower_count, 2);
 }
 

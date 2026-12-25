@@ -53,7 +53,7 @@ use crate::{
         FOLLOW_SETTINGS_CHANGED, FollowCreated, FollowEndReason, FollowPrefsChanged, FollowRemoved,
         FollowRequestWithdrawn, FollowRequested, FollowSettingsChanged,
     },
-    graph, idcache, people, reach,
+    follow_counts, graph, idcache, people, reach,
 };
 
 const HOUR: Duration = Duration::from_secs(3600);
@@ -798,16 +798,27 @@ impl Social {
             .bind(page.fetch())
             .fetch_all(&self.core.db)
             .await?;
-        let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT count(*) FROM {from} AND EXISTS (SELECT 1 FROM users u WHERE {filter})"
-        )))
-        .bind(owner)
-        .bind(viewer)
-        .bind(&hidden)
-        .bind(query.is_empty())
-        .bind(&pattern)
-        .fetch_one(&self.core.db)
-        .await?;
+        // The whole list is as long as the profile says; a part of it is counted.
+        let total: i64 = match list {
+            FollowList::FOLLOW_LIST_FOLLOWING if query.is_empty() => {
+                follow_counts::seen_by(&self.core, owner, &hidden).await?.1
+            }
+            FollowList::FOLLOW_LIST_FOLLOWERS | FollowList::FOLLOW_LIST_UNSPECIFIED if query.is_empty() => {
+                follow_counts::seen_by(&self.core, owner, &hidden).await?.0
+            }
+            _ => {
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                    "SELECT count(*) FROM {from} AND EXISTS (SELECT 1 FROM users u WHERE {filter})"
+                )))
+                .bind(owner)
+                .bind(viewer)
+                .bind(&hidden)
+                .bind(query.is_empty())
+                .bind(&pattern)
+                .fetch_one(&self.core.db)
+                .await?
+            }
+        };
         let info = page.finish(&mut rows, |r| (r.created_at, r.user_id));
         let rows = rows
             .into_iter()
@@ -830,17 +841,7 @@ impl Social {
     /// Follower and following counts of `owner` as `viewer` sees them.
     pub(crate) async fn follow_counts(&self, viewer: Uuid, owner: Uuid) -> AppResult<(i32, i32)> {
         let hidden = if viewer == owner { Vec::new() } else { graph::blocked_ids_either(&self.core, viewer).await? };
-        let (followers, following): (i64, i64) = sqlx::query_as(
-            "SELECT
-                 (SELECT count(*) FROM follows f JOIN users u ON u.id = f.follower_id
-                  WHERE f.followee_id = $1 AND u.deleted_at IS NULL AND u.banned_at IS NULL AND NOT (f.follower_id = ANY($2))),
-                 (SELECT count(*) FROM follows f JOIN users u ON u.id = f.followee_id
-                  WHERE f.follower_id = $1 AND u.deleted_at IS NULL AND u.banned_at IS NULL AND NOT (f.followee_id = ANY($2)))",
-        )
-        .bind(owner)
-        .bind(&hidden)
-        .fetch_one(&self.core.db)
-        .await?;
+        let (followers, following) = follow_counts::seen_by(&self.core, owner, &hidden).await?;
         Ok((followers as i32, following as i32))
     }
 

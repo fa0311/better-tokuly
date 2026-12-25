@@ -65,3 +65,4 @@ tower.workspace = true
 http-body-util.workspace = true
 buffa.workspace = true
 futures.workspace = true
+rand.workspace = true

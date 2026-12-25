@@ -30,6 +30,7 @@ use webfinger_rs::WebFingerRequest;
 
 use crate::{
     Federation,
+    accounts::follow_counts,
     documents::{self, OUTBOX_PAGE},
     inbox::{Delivered, MAX_ACTIVITY_BYTES},
 };
@@ -277,14 +278,12 @@ async fn followers(
         Ok(account) => account,
         Err(response) => return response,
     };
-    let count: Result<i64, _> =
-        sqlx::query_scalar("SELECT count(*) FROM federation_current_followers WHERE user_id = $1")
-            .bind(account.id)
-            .fetch_one(&federation.core.db)
-            .await;
-    match count {
-        Ok(count) => activity_json(&documents::counted_collection(federation.urls.followers(account.actor_id), count)),
-        Err(e) => failed(e.into()),
+    match follow_counts(&federation.core.db, account.id).await {
+        Ok(counts) => {
+            let id = federation.urls.followers(account.actor_id);
+            activity_json(&documents::counted_collection(id, counts.followers))
+        }
+        Err(e) => failed(e),
     }
 }
 
@@ -300,14 +299,12 @@ async fn following(
         Ok(account) => account,
         Err(response) => return response,
     };
-    let count: Result<i64, _> =
-        sqlx::query_scalar("SELECT count(*) FROM federation_following WHERE user_id = $1 AND state = 'accepted'")
-            .bind(account.id)
-            .fetch_one(&federation.core.db)
-            .await;
-    match count {
-        Ok(count) => activity_json(&documents::counted_collection(federation.urls.following(account.actor_id), count)),
-        Err(e) => failed(e.into()),
+    match follow_counts(&federation.core.db, account.id).await {
+        Ok(counts) => {
+            let id = federation.urls.following(account.actor_id);
+            activity_json(&documents::counted_collection(id, counts.following))
+        }
+        Err(e) => failed(e),
     }
 }
 

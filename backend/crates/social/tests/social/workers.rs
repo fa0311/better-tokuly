@@ -80,5 +80,25 @@ async fn workers_fan_out_presence_and_consume_identity_events() {
     }
     assert!(follows, "the job approved the request that waited");
 
+    // A suspension: its event starts the job that takes the account off what it follows.
+    let followers = async || -> i64 {
+        sqlx::query_scalar("SELECT followers FROM follow_counts WHERE user_id = $1")
+            .bind(lock.id)
+            .fetch_one(&core.db)
+            .await
+            .unwrap()
+    };
+    assert_eq!(followers().await, 1);
+    ctx.app.identity.set_banned(fan.id, Some("spam")).await.unwrap();
+    let mut left = 1;
+    for _ in 0..80 {
+        left = followers().await;
+        if left == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    assert_eq!(left, 0, "a suspended follower counts for nobody");
+
     core.shutdown.cancel();
 }

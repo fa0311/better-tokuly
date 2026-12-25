@@ -15,14 +15,16 @@ use crate::{
     events::{
         ApproveWaiting, ApproveWaitingJob, BlockChanged, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CircleDeleted,
         CircleMembersChanged, FOLLOW_CREATED, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_ACCEPTED,
-        FRIEND_PREFS_CHANGED, FRIEND_REMOVED, FollowCreated, FollowRemoved, FollowSettingsChanged, FriendAccepted,
-        FriendPrefsChanged, FriendRemoved, USER_BLOCKED, USER_UNBLOCKED,
+        FRIEND_PREFS_CHANGED, FRIEND_REMOVED, FollowCreated, FollowRemoved, FollowSettingsChanged, FollowStates,
+        FollowStatesJob, FriendAccepted, FriendPrefsChanged, FriendRemoved, USER_BLOCKED, USER_UNBLOCKED,
     },
-    idcache, map_reactions, nearby, ranking,
+    follow_counts, idcache, map_reactions, nearby, ranking,
 };
 
 const USER_CREATED: &str = "identity.user.created";
 const USER_DELETED: &str = "identity.user.deleted";
+const USER_BANNED: &str = "identity.user.banned";
+const USER_UNBANNED: &str = "identity.user.unbanned";
 const PRIVACY_CHANGED: &str = "identity.user.privacy_changed";
 const MUTE_CHANGED: &str = "notify.mute.changed";
 
@@ -67,6 +69,8 @@ impl Social {
             &[
                 USER_CREATED,
                 USER_DELETED,
+                USER_BANNED,
+                USER_UNBANNED,
                 PRIVACY_CHANGED,
                 MUTE_CHANGED,
                 FRIEND_ACCEPTED,
@@ -100,6 +104,13 @@ impl Social {
                 self.record_intro(created.user_id, &created.invite_code).await
             }
             USER_DELETED => self.forget_user(event.data::<UserRef>()?.user_id).await,
+            USER_BANNED | USER_UNBANNED => {
+                let job = FollowStatesJob { user_id: Some(event.data::<UserRef>()?.user_id) };
+                let mut tx = self.core.db.begin().await?;
+                jobs::enqueue(&mut tx, FollowStates, &job, EnqueueOptions::default()).await?;
+                tx.commit().await?;
+                Ok(())
+            }
             PRIVACY_CHANGED => {
                 let user_id = event.data::<UserRef>()?.user_id;
                 if !tokuly_identity::settings::privacy_of(&self.core, user_id).await?.nearby_discoverable {
@@ -187,6 +198,8 @@ impl Social {
     /// makes the account disappear from its former friends' apps.
     async fn forget_user(&self, user_id: Uuid) -> AppResult<()> {
         let core = &self.core;
+        // A follow that is being made right now counts for nobody.
+        follow_counts::note_state(core, user_id).await?;
         let in_a_block: Vec<Uuid> = sqlx::query_scalar(
             "SELECT blocked_id FROM user_blocks WHERE blocker_id = $1 UNION SELECT blocker_id FROM user_blocks WHERE blocked_id = $1",
         )
@@ -235,6 +248,7 @@ impl Social {
             "DELETE FROM circles WHERE owner_id = $1",
         ];
         let mut tx = core.db.begin().await?;
+        follow_counts::lock_state(&mut tx, user_id).await?;
         // Each friendship ends as an unfriend by the account would, so every
         // domain takes the two apart as it does then (the geo domain numbers
         // the removal from the map). Taken from the rows deleted, in the same

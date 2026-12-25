@@ -168,6 +168,25 @@ pub(crate) struct ApproveWaitingJob {
     pub user_id: Uuid,
 }
 
+/// The job behind a suspension and its end: counts the follows of `user_id` as
+/// the account is now; of every account that changed without `user_id`.
+pub(crate) struct FollowStates;
+
+impl Kind for FollowStates {
+    type Payload = FollowStatesJob;
+    const KIND: JobKind = JobKind::worker("social.follow_states");
+
+    fn key(job: &FollowStatesJob) -> Option<String> {
+        Some(job.user_id.map_or_else(|| "all".to_owned(), |user_id| user_id.to_string()))
+    }
+}
+
+/// Payload of [`FollowStates`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct FollowStatesJob {
+    pub user_id: Option<Uuid>,
+}
+
 /// `social.follow.settings_changed`: `user_id` locked or unlocked their account.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FollowSettingsChanged {

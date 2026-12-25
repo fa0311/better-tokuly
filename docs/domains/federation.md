@@ -51,7 +51,9 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   is inactive: it is sent no new post and no change of the profile, is no longer counted or listed, and cannot follow.
   Its server still has what it was sent before, and hears what becomes of it like every server that holds a note. Its
   follow is not carried to the new account, which follows by itself if it wants to; it is a follower again if it
-  stops saying so (`federation_current_followers`). Whom an activity goes to is picked in one place
+  stops saying so (`federation_current_followers`). How many there are, shown to the owner and as `totalItems` of the
+  collections, is stored (`federation_follow_counts`) and kept by triggers of the two follow tables; an account that
+  moves or comes back changes it through `federation_followers.moved`. Whom an activity goes to is picked in one place
   (`delivery::inboxes`).
 - It follows accounts elsewhere, found by address: their public posts reach its
   following timeline as read-only text, marked as remote and reportable, their
