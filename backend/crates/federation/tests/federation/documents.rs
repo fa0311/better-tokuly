@@ -29,6 +29,16 @@ async fn webfinger_finds_only_accounts_that_federate() {
     let shouted = format!("/.well-known/webfinger?resource=acct:{}@localhost:8080", yui.handle.to_uppercase());
     assert_eq!(ctx.get(&shouted).await.status, 200);
     assert_eq!(ctx.get(&format!("/.well-known/webfinger?resource={}", ctx.actor_url(&yui).await)).await.status, 200);
+    // The server's own actor, by the address Mastodon asks for before it believes its signature.
+    for resource in ["acct:localhost:8080@localhost:8080".to_owned(), format!("{HERE}/ap/actor")] {
+        let server = ctx.get(&format!("/.well-known/webfinger?resource={resource}")).await;
+        assert_eq!(server.status, 200, "{resource}");
+        assert_eq!(server.body["subject"], "acct:localhost:8080@localhost:8080");
+        assert_eq!(
+            server.body["links"],
+            json!([{ "rel": "self", "type": "application/activity+json", "href": format!("{HERE}/ap/actor") }])
+        );
+    }
     // Only the relations asked for (RFC 7033 §4.3); a query without a resource is refused.
     let only_self = ctx.get(&format!("{lookup}&rel=self")).await;
     assert_eq!(only_self.body["links"].as_array().unwrap().len(), 1);

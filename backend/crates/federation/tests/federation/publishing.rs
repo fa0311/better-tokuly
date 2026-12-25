@@ -143,6 +143,30 @@ async fn a_note_goes_out_with_its_pictures_and_waits_for_its_video() {
 }
 
 #[tokio::test]
+async fn a_poll_is_a_link_to_the_note_after_its_text() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = followed(&ctx, &remote).await;
+    let note = ctx
+        .notes(
+            "CreateNote",
+            &yui,
+            json!({ "text": "どっち？", "visibility": "VISIBILITY_PUBLIC",
+                    "poll": { "choices": ["海", "山"], "durationSeconds": "3600" } }),
+        )
+        .await;
+    let note: Uuid = note["note"]["id"].as_str().unwrap().parse().unwrap();
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["create"]);
+    let object = remote.last_of("Create")["object"].clone();
+    let page = object["url"].as_str().unwrap();
+    let content = object["content"].as_str().unwrap();
+    assert!(content.starts_with("<p>どっち？</p><p><a ") && content.contains(&format!("href=\"{page}\"")), "{content}");
+    // The outbox and the note's own address say the same.
+    assert_eq!(ctx.get(&format!("/ap/notes/{note}")).await.body["content"], object["content"]);
+}
+
+#[tokio::test]
 async fn who_a_note_names_elsewhere_is_told_of_it() {
     let ctx = start().await;
     let (remote, blocked) = (Remote::start().await, Remote::start().await);

@@ -35,12 +35,14 @@ pub struct ListedNote {
     pub reply_to_id: Option<Uuid>,
     /// Its pictures and videos as they are now, with their descriptions.
     pub media: Vec<(Attachment, AttachmentDetails)>,
+    /// It has more than this says: a poll, a stamp, a quote or a place.
+    pub has_more: bool,
     pub created_at: Time,
     pub edited_at: Option<Time>,
 }
 
 impl ListedNote {
-    fn from_row(row: NoteRow, reply_listed: bool, attachments: Vec<Attachment>) -> Self {
+    fn from_row(row: NoteRow, reply_listed: bool, has_poll: bool, attachments: Vec<Attachment>) -> Self {
         let mentions = row.mentions();
         let mut body = row.body();
         markup::for_each_inline(&mut body, &mut |node| {
@@ -69,6 +71,7 @@ impl ListedNote {
             media,
             language: row.language,
             reply_to_id: row.reply_to_id.filter(|_| reply_listed),
+            has_more: has_poll || row.stamp_id.is_some() || row.quote_of_id.is_some() || row.place_name.is_some(),
             created_at: row.created_at,
             edited_at: row.edited_at,
         }
@@ -80,13 +83,29 @@ impl Notes {
     pub async fn listed_note(&self, note_id: Uuid) -> AppResult<Option<ListedNote>> {
         let viewer = Viewer::anonymous();
         let Some(row) = self.find_note(&viewer, note_id).await? else { return Ok(None) };
-        let reply_listed = match row.reply_to_id {
-            Some(parent) => self.find_note(&viewer, parent).await?.is_some(),
-            None => false,
-        };
-        let mut attachments = row.attachments();
-        assets::refresh_attachments(&self.core, &mut attachments).await?;
-        Ok(Some(ListedNote::from_row(row, reply_listed, attachments)))
+        Ok(self.listed(&viewer, vec![row]).await?.pop())
+    }
+
+    /// The rows `viewer` (anyone) sees, as they are listed.
+    async fn listed(&self, viewer: &Viewer, rows: Vec<NoteRow>) -> AppResult<Vec<ListedNote>> {
+        let parents: Vec<Uuid> = rows.iter().filter_map(|row| row.reply_to_id).collect();
+        let listed_parents = self.visible_notes(viewer, &parents).await?;
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+        let with_poll: Vec<Uuid> = sqlx::query_scalar("SELECT note_id FROM note_polls WHERE note_id = ANY($1)")
+            .bind(&ids)
+            .fetch_all(&self.core.db)
+            .await?;
+        let mut attachments: Vec<Vec<Attachment>> = rows.iter().map(NoteRow::attachments).collect();
+        assets::refresh_attachments(&self.core, attachments.iter_mut().flatten()).await?;
+        Ok(rows
+            .into_iter()
+            .zip(attachments)
+            .map(|(row, attachments)| {
+                let reply_listed = row.reply_to_id.is_some_and(|parent| listed_parents.contains_key(&parent));
+                let has_poll = with_poll.contains(&row.id);
+                ListedNote::from_row(row, reply_listed, has_poll, attachments)
+            })
+            .collect())
     }
 
     /// The author of a note everyone could see but for its author's suspension: public,
@@ -131,18 +150,7 @@ impl Notes {
             .fetch_all(&self.core.db)
             .await?;
         viewer.drop_newly_locked(&self.core, &mut rows, |row| row).await?;
-        let parents: Vec<Uuid> = rows.iter().filter_map(|row| row.reply_to_id).collect();
-        let listed_parents = self.visible_notes(&viewer, &parents).await?;
-        let mut attachments: Vec<Vec<Attachment>> = rows.iter().map(NoteRow::attachments).collect();
-        assets::refresh_attachments(&self.core, attachments.iter_mut().flatten()).await?;
-        Ok(rows
-            .into_iter()
-            .zip(attachments)
-            .map(|(row, attachments)| {
-                let reply_listed = row.reply_to_id.is_some_and(|parent| listed_parents.contains_key(&parent));
-                ListedNote::from_row(row, reply_listed, attachments)
-            })
-            .collect())
+        self.listed(&viewer, rows).await
     }
 
     /// How many notes of the author everyone may see.
