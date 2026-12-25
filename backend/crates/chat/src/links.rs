@@ -7,7 +7,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions},
     prelude::*,
 };
-use tokuly_media::Looked;
+use tokuly_media::{Looked, Looks};
 use tokuly_proto::chat as pb;
 
 use crate::{
@@ -17,7 +17,7 @@ use crate::{
 };
 
 /// Link previews one user's messages may trigger per minute; links beyond
-/// that get the plain one, which asks nobody.
+/// that get the plain one for now, which asks nobody, and wait for their turn.
 const PREVIEWS_PER_MINUTE: u32 = 30;
 
 impl Chat {
@@ -29,24 +29,25 @@ impl Chat {
     /// What a later look finds, if anything, is stored without telling the open chats: the
     /// messages would move under whoever reads them, minutes after they came.
     pub async fn resolve_link_preview(&self, job: LinkPreviewJob) -> AppResult<()> {
-        let LinkPreviewJob { message_id, looks } = job;
+        let LinkPreviewJob { message_id, before } = job;
         let core = &self.core;
         let Some(row) = access::find_message(core, message_id).await? else { return Ok(()) };
         let Some(url) =
-            row.link_url.clone().filter(|_| !row.is_deleted() && (looks > 0 || row.link_checked_at.is_none()))
+            row.link_url.clone().filter(|_| !row.is_deleted() && (!before.is_first() || row.link_checked_at.is_none()))
         else {
             return Ok(());
         };
-        let within_limit = match row.sender_id {
-            Some(sender) => core
-                .cache
-                .rate_limit(&format!("chat-link:{sender}"), PREVIEWS_PER_MINUTE, Duration::from_secs(60))
-                .await
-                .is_ok(),
-            None => true,
+        let wait = match row.sender_id {
+            Some(sender) => {
+                let (key, minute) = (format!("chat-link:{sender}"), Duration::from_secs(60));
+                core.cache.allowance(&key, PREVIEWS_PER_MINUTE, minute).await.unwrap_or(Some(minute))
+            }
+            None => None,
         };
-        let nothing = Looked { preview: None, passing: false };
-        let looked = if within_limit {
+        let nothing = Looked { preview: None, later: None };
+        let looked = if let Some(wait) = wait {
+            tokuly_media::link_preview::plain_unasked(core, &url, wait).unwrap_or(nothing)
+        } else {
             match tokuly_media::link_preview(core, &url).await {
                 Ok(looked) => looked,
                 // A link the fetcher will not touch has no preview; anything
@@ -54,11 +55,9 @@ impl Chat {
                 Err(e) if e.reason == "URL_INVALID" => nothing,
                 Err(e) => return Err(e),
             }
-        } else {
-            tokuly_media::link_preview::plain_unasked(core, &url).unwrap_or(nothing)
         };
-        let again = looked.again(looks);
-        let replaces = looks > 0 && looked.replaces(looks);
+        let again = looked.again(before);
+        let replaces = !before.is_first() && looked.replaces(before);
         let preview = looked
             .preview
             .map(|preview| serde_json::to_value(&preview))
@@ -79,12 +78,12 @@ impl Chat {
         .bind(replaces)
         .fetch_optional(&mut *tx)
         .await?;
-        if let Some(after) = again {
-            let next = LinkPreviewJob { message_id, looks: looks + 1 };
+        if let Some((before, after)) = again {
+            let next = LinkPreviewJob { message_id, before };
             jobs::enqueue(&mut tx, LinkPreview, &next, EnqueueOptions { run_at: Some(now() + after) }).await?;
         }
         tx.commit().await?;
-        if let Some(updated) = updated.filter(|updated| looks == 0 && updated.link_preview.is_some()) {
+        if let Some(updated) = updated.filter(|updated| before.is_first() && updated.link_preview.is_some()) {
             self.push_message_updated(&updated, pb::MessageUpdateReason::MESSAGE_UPDATE_REASON_LINK_PREVIEW).await;
         }
         Ok(())
@@ -108,7 +107,7 @@ impl Chat {
         .fetch_all(&core.db)
         .await?;
         let lookups: Vec<LinkPreviewJob> =
-            pending.into_iter().map(|message_id| LinkPreviewJob { message_id, looks: 0 }).collect();
+            pending.into_iter().map(|message_id| LinkPreviewJob { message_id, before: Looks::default() }).collect();
         let mut tx = core.db.begin().await?;
         jobs::enqueue_all(&mut tx, LinkPreview, &lookups, EnqueueOptions::default()).await?;
         tx.commit().await?;

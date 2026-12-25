@@ -3,6 +3,7 @@
 use crate::common;
 
 use common::*;
+use tokuly_media::Looks;
 use tokuly_proto::{
     chat::{chat_event::Event as Push, list_messages_request::Position, *},
     common::{LatLng, PageRequest},
@@ -232,7 +233,10 @@ async fn text_carries_mentions_links_and_big_emoji() {
         sent(&ctx, &owner, &text_request(&group.id, "これ見て！http://localhost:8080/watch/dQw4w9WgXcQ。すごい")).await;
     assert!(linking.link_preview.is_unset(), "the preview arrives later");
     ctx.chat
-        .resolve_link_preview(tokuly_chat::LinkPreviewJob { message_id: linking.id.parse().unwrap(), looks: 0 })
+        .resolve_link_preview(tokuly_chat::LinkPreviewJob {
+            message_id: linking.id.parse().unwrap(),
+            before: Looks::default(),
+        })
         .await
         .unwrap();
     let updates = updated_messages(&ctx.events(&mut jiro_events).await);
@@ -245,7 +249,10 @@ async fn text_carries_mentions_links_and_big_emoji() {
     // Running the job again changes nothing.
     let mut jiro_events = ctx.listen(jiro).await;
     ctx.chat
-        .resolve_link_preview(tokuly_chat::LinkPreviewJob { message_id: linking.id.parse().unwrap(), looks: 0 })
+        .resolve_link_preview(tokuly_chat::LinkPreviewJob {
+            message_id: linking.id.parse().unwrap(),
+            before: Looks::default(),
+        })
         .await
         .unwrap();
     assert!(ctx.events(&mut jiro_events).await.is_empty());
@@ -253,7 +260,10 @@ async fn text_carries_mentions_links_and_big_emoji() {
     // A page no preview can be made of: the link's host, and nothing else.
     let unreachable = sent(&ctx, &owner, &text_request(&group.id, "http://127.0.0.1:9/internal")).await;
     ctx.chat
-        .resolve_link_preview(tokuly_chat::LinkPreviewJob { message_id: unreachable.id.parse().unwrap(), looks: 0 })
+        .resolve_link_preview(tokuly_chat::LinkPreviewJob {
+            message_id: unreachable.id.parse().unwrap(),
+            before: Looks::default(),
+        })
         .await
         .unwrap();
     let plain = ctx.message(jiro, &unreachable.id).await.link_preview.as_option().cloned().expect("a plain preview");
@@ -532,7 +542,10 @@ async fn own_messages_can_be_edited_for_a_while() {
     assert_eq!(updates[0].0.text, edited.message.text);
     // The new link gets its preview.
     ctx.chat
-        .resolve_link_preview(tokuly_chat::LinkPreviewJob { message_id: message.id.parse().unwrap(), looks: 0 })
+        .resolve_link_preview(tokuly_chat::LinkPreviewJob {
+            message_id: message.id.parse().unwrap(),
+            before: Looks::default(),
+        })
         .await
         .unwrap();
     assert_eq!(ctx.message(&hanako, &message.id).await.link_preview.embed_id, "note/abc123");
@@ -865,7 +878,10 @@ async fn messages_are_forwarded_into_other_conversations() {
 
     let text = ctx.text(&hanako, &source.id, "来週のライブ行く？ http://localhost:8080/live/abc123").await;
     ctx.chat
-        .resolve_link_preview(tokuly_chat::LinkPreviewJob { message_id: text.id.parse().unwrap(), looks: 0 })
+        .resolve_link_preview(tokuly_chat::LinkPreviewJob {
+            message_id: text.id.parse().unwrap(),
+            before: Looks::default(),
+        })
         .await
         .unwrap();
     let photo_id = ctx.photo(&hanako).await;

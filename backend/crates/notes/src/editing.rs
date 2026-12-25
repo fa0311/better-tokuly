@@ -204,7 +204,7 @@ impl Notes {
         )
         .await?;
         if link_changed && updated.link_url.is_some() {
-            let job = LinkPreviewJob { note_id: updated.id, looks: 0 };
+            let job = LinkPreviewJob { note_id: updated.id, before: tokuly_media::Looks::default() };
             jobs::enqueue(&mut tx, LinkPreview, &job, EnqueueOptions::default()).await?;
         }
         tx.commit().await?;

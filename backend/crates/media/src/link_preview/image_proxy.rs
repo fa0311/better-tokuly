@@ -342,15 +342,22 @@ impl Previews {
         if let Some(wait) = pauses::left_alone(&core.cache, url).await {
             return Err(NoPicture::Unreachable(wait));
         }
-        let page =
-            match fetch::fetch_limited(&self.client, self.policy, url.clone(), IMAGE_ACCEPT, MAX_IMAGE_BYTES).await {
-                Ok(page) => page,
-                Err(failed) => {
-                    super::log_failure(url, &failed.error);
-                    let wait = failed.pause(&core.cache, url).await;
-                    return Err(wait.map_or(NoPicture::Nothing, NoPicture::Unreachable));
-                }
-            };
+        let page = match fetch::fetch_limited(
+            &self.asker.client,
+            self.asker.policy,
+            url.clone(),
+            IMAGE_ACCEPT,
+            MAX_IMAGE_BYTES,
+        )
+        .await
+        {
+            Ok(page) => page,
+            Err(failed) => {
+                super::log_failure(url, &failed.error);
+                let wait = failed.pause(&core.cache, url).await;
+                return Err(wait.map_or(NoPicture::Nothing, NoPicture::Unreachable));
+            }
+        };
         pauses::answered(&core.cache, url).await;
         if page.truncated || !is_raster_type(&page.content_type) {
             tracing::debug!(host = url.host_str().unwrap_or_default(), content_type = %page.content_type, truncated = page.truncated, "link image refused");

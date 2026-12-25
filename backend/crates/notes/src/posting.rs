@@ -22,7 +22,7 @@ use tokuly_core::{
     wheres::NamedPlace,
 };
 use tokuly_identity::settings;
-use tokuly_media::assets;
+use tokuly_media::{Looks, assets};
 use tokuly_proto::{
     common::{SubjectType, UserSummary, Visibility},
     media::{AssetKind, AssetPurpose, Attachment},
@@ -113,9 +113,8 @@ pub struct AntennaMatchJob {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LinkPreviewJob {
     pub note_id: Uuid,
-    /// How often the link was looked at before, for a reason that may have passed.
-    #[serde(default)]
-    pub looks: u8,
+    #[serde(flatten)]
+    pub before: Looks,
 }
 
 /// What a user asks to post.
@@ -849,7 +848,13 @@ impl Notes {
         }
         let at_once = EnqueueOptions::default();
         if note.link_url.is_some() {
-            jobs::enqueue(&mut tx, LinkPreview, &LinkPreviewJob { note_id: note.id, looks: 0 }, at_once).await?;
+            jobs::enqueue(
+                &mut tx,
+                LinkPreview,
+                &LinkPreviewJob { note_id: note.id, before: Looks::default() },
+                at_once,
+            )
+            .await?;
         }
         // Followers who asked to hear of every post are told in the background.
         if note.reply_to_id.is_none() && note.visibility != visibility::PRIVATE {
@@ -1239,17 +1244,17 @@ impl Notes {
     /// What a later look finds, if anything, is stored without telling the clients: the
     /// timeline would move under whoever reads it.
     pub async fn resolve_link_preview(&self, job: LinkPreviewJob) -> AppResult<()> {
-        let LinkPreviewJob { note_id, looks } = job;
+        let LinkPreviewJob { note_id, before } = job;
         let pending: Option<(Uuid, String, bool)> =
             sqlx::query_as("SELECT author_id, link_url, listed FROM notes WHERE id = $1 AND link_url IS NOT NULL AND (link_preview IS NULL OR $2)")
                 .bind(note_id)
-                .bind(looks > 0)
+                .bind(!before.is_first())
                 .fetch_optional(&self.core.db)
                 .await?;
         let Some((author_id, url, listed)) = pending else { return Ok(()) };
         let looked = tokuly_media::link_preview(&self.core, &url).await?;
-        let again = looked.again(looks);
-        let replaces = looks > 0 && looked.replaces(looks);
+        let again = looked.again(before);
+        let replaces = !before.is_first() && looked.replaces(before);
         let Some(preview) = looked.preview else { return Ok(()) };
         let mut tx = self.core.db.begin().await?;
         // Only if the link is still the one that was looked up.
@@ -1263,12 +1268,12 @@ impl Notes {
         .bind(replaces)
         .execute(&mut *tx)
         .await?;
-        if let Some(after) = again {
-            let next = LinkPreviewJob { note_id, looks: looks + 1 };
+        if let Some((before, after)) = again {
+            let next = LinkPreviewJob { note_id, before };
             jobs::enqueue(&mut tx, LinkPreview, &next, EnqueueOptions { run_at: Some(now() + after) }).await?;
         }
         tx.commit().await?;
-        if looks > 0 || stored.rows_affected() == 0 {
+        if !before.is_first() || stored.rows_affected() == 0 {
             return Ok(()); // nothing to tell, deleted meanwhile, or another worker was faster
         }
         let event = || {

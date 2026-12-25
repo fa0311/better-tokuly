@@ -442,17 +442,26 @@ sent anywhere.
   Five seconds for the first try and ten for the second (some shops let an
   unknown client wait for just over five), one megabyte and five redirects
   per try, every hop through the egress guard. A link without a preview is logged with its reason and
-  its host (`no link preview`), never its path, and remembered for half an
-  hour. Its preview is then the plain link: the address and its host
+  its host (`no link preview`), never its path. That a page has none is
+  remembered for half an hour, a card for a week. The preview is then the plain link: the address and its host
   (`site_name`), nothing else, for clients to show as such. It is the same
-  whatever the reason, a refused address included, and what is over a
-  sender's limit gets it without anyone being asked.
-- A failure that may pass (no answer in time, a dropped connection, 408, 425,
-  429, 5xx, too many links this minute to ask) is no answer about the page. It
-  is remembered for a minute, and `Looked::again` tells whoever keeps the
-  preview to look again, after 2 and then 30 minutes: the jobs
-  `chat.link_preview` and `notes.link_preview` queue themselves once more. The
-  first look is pushed to the clients; what a later one finds is only stored,
+  whatever the reason, a refused address included.
+- What a page has may be not known yet (`Looked::later`). That is no answer
+  about the page and is not remembered as one; `Looked::again` tells whoever
+  keeps the preview when to look again, and the jobs `chat.link_preview` and
+  `notes.link_preview` queue themselves for then.
+  - The site [could not be asked](#sites-that-cannot-be-asked): two more looks,
+    after 2 and then 30 minutes, or when the site is no longer left alone if
+    that is later. A site that answers with `Retry-After` is not asked as a
+    browser either. After the last look the link stays plain, and the next
+    person who posts it asks again.
+  - A limit of ours is used up: 30 requests a minute to one server from everyone
+    together (nobody's site is to be flooded through us), or 30 links a minute
+    from one sender in chat. The link waits for the next minute with a free
+    place, which costs it no look; after 60 such waits each counts as a look.
+- One caller at a time asks for an address, whichever process it is in; the
+  others wait and take what it found.
+- The first look is pushed to the clients; what a later one finds is only stored,
   and seen when the chat or the note is opened next, because a card that grows
   minutes later would move what is being read.
 - What is read of a page, in this order: its Open Graph tags, its Twitter card
@@ -469,7 +478,7 @@ sent anywhere.
     per preview, and not when it is the page itself or this instance.
   - An endpoint that cannot be asked or does not answer with an oEmbed
     document leaves the gap. When the reason may pass, the preview is looked
-    at again as above; otherwise it stands without it. A later look that brings
+    at again as above, and what was found is remembered for a minute; otherwise it stands without it. A later look that brings
     nothing leaves the preview that was found.
   - Never taken: `html` (which player is embedded is `embed::recognise`'s
     list), any other field, the XML form, and the registry of endpoints
@@ -567,8 +576,8 @@ connection, 408, 425, 429, 5xx), nothing is known of the file, and nothing is re
 that asking again at once is of no use, in `tokuly_core::egress::pauses`: a minute, twice as long after each further
 failure, at most an hour, longer when `Retry-After` asks for it (within the hour). It is the site that is left alone when
 it was not reached or answers 429 or 503, and only the one address after any other failure, so that a file its server
-stumbles over does not keep the others away. Any answer ends it. Pictures and videos of other servers, pictures of
-link previews and the check of profile links share it.
+stumbles over does not keep the others away. Any answer ends it. Pictures and videos of other servers, link
+previews and their pictures, and the check of profile links share it.
 
 ## For other domains
 
