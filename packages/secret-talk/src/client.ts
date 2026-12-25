@@ -6,7 +6,8 @@
 import type { chat } from "@tokuly/api";
 import { type OutgoingMessage, personId } from "@tokuly/core/chat";
 import type { Payload } from "./payload";
-import type { SecretState } from "./state";
+import type { SafetyNumber } from "./safety";
+import type { SafetyComparison, SecretState } from "./state";
 import type { SecretTalks } from "./talks";
 
 export interface SecretClientOptions {
@@ -63,6 +64,19 @@ export class SecretClient {
   ): Promise<chat.Message> {
     const talks = await this.talks(myId);
     return talks.send(conversation.id, membersOf(conversation), clientId, payload);
+  }
+
+  /**
+   * The talk's safety number, for a client whose code does not come from the server. It is handed to
+   * the screen that asked and kept nowhere.
+   */
+  async safety(conversationId: string, myId: string): Promise<SafetyNumber | undefined> {
+    return (await this.talks(myId)).safety(conversationId);
+  }
+
+  /** Compares the code of the other person's phone with this one's (`SafetyComparison`). */
+  async compare(conversationId: string, myId: string, scanned: string): Promise<SafetyComparison> {
+    return (await this.talks(myId)).compare(conversationId, scanned);
   }
 
   /** Lets go of the account's store, so it can be deleted. */

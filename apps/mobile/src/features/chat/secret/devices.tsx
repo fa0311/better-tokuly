@@ -18,6 +18,7 @@ import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
+import { SafetySection } from "./safety";
 import { secretTalks, useTalkDevices } from "./talk";
 
 const secretClient = () => api().service(chat.SecretTalkService);
@@ -65,7 +66,8 @@ function DeviceRow({
 /**
  * The devices a secret talk is encrypted to, as on the web: the viewer's own by name, each to be
  * signed out, and the other person's by when they came only. Which they are comes from the group's
- * keys on this phone; the server adds the names and dates.
+ * keys on this phone; the server adds the names and dates. Under them, which the web does not have, the
+ * number to compare with the other person's phone.
  */
 export function SecretDevicesSheet({
   visible,
@@ -148,12 +150,16 @@ export function SecretDevicesSheet({
         {inGroup.length === 0 ? (
           <Text className="py-4 text-center text-sm text-ink-soft">{t("secret.devices.none")}</Text>
         ) : listed.isLoadingError ? (
-          <LoadFailed
-            compact
-            error={listed.error}
-            namespace="chat"
-            retry={() => void listed.refetch()}
-          />
+          // The number is the phone's own: it can be compared without the server too.
+          <ScrollView className="px-3" contentContainerClassName="gap-4 pb-4">
+            <LoadFailed
+              compact
+              error={listed.error}
+              namespace="chat"
+              retry={() => void listed.refetch()}
+            />
+            <SafetySection conversation={conversation} myId={myId} />
+          </ScrollView>
         ) : listed.isPending ? (
           <Spinner />
         ) : (
@@ -209,6 +215,7 @@ export function SecretDevicesSheet({
                 ))
               )}
             </View>
+            <SafetySection conversation={conversation} myId={myId} />
           </ScrollView>
         )}
       </View>
