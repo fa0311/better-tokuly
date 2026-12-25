@@ -686,6 +686,19 @@ impl TestApp {
         tokio::time::timeout(Duration::from_secs(60), both).await.expect("testkit: the work and the change end")
     }
 
+    /// From now on every change of a row of `table` whose `column` is `account` fails, so that work on one
+    /// account does while that on others goes on.
+    pub async fn refuse_changes(&self, table: &str, column: &str, account: Uuid) {
+        let name = format!("refuse_{}", Uuid::now_v7().simple());
+        let sql = format!(
+            "CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS
+                 $$ BEGIN RAISE EXCEPTION 'testkit: refused'; END $$;
+             CREATE TRIGGER {name} BEFORE UPDATE ON {table}
+                 FOR EACH ROW WHEN (OLD.{column} = '{account}') EXECUTE FUNCTION {name}()"
+        );
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&self.core.db).await.expect("testkit: refuse changes");
+    }
+
     /// Suspends an account or ends its suspension as identity does it, without the event.
     pub async fn set_suspended(&self, user: &TestUser, suspended: bool) {
         sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")

@@ -316,7 +316,7 @@ players that show only what a playlist names. It is empty for a video without su
   likes with a half-life, and prunes old hourly stats.
 - Timer `video.owner_locks`, hourly — finds accounts whose videos or playlists say something else of their lock, or whose
   channels or videos say something else of their suspension, than the account (a missed event, a pass that broke off)
-  and applies it.
+  and applies it. One account's failure keeps no other from its turn; the job fails at its end.
 - Timer `video.parties`, every 10 seconds — drops members without a heartbeat (hosting is handed over),
   ends parties past their lifetime, deletes ended parties after a day.
 

@@ -16,7 +16,8 @@
 //! - a row, its document and its event change in one transaction, so a row
 //!   whose copy disagrees with the account is exactly one that a missed event
 //!   or a broken-off pass left behind. An hourly job of the domain finds the
-//!   owners of such rows ([`owners_behind`]) and runs the pass for them.
+//!   owners of such rows ([`owners_behind`]) and runs the pass for each of them,
+//!   whether or not another's fails ([`bring_in_line`]).
 //!
 //! A suspension is copied the same way (`suspended`), under the same hold:
 //! [`hold_account`] answers both, and [`owners_suspended_behind`] finds whom it
@@ -83,6 +84,30 @@ pub async fn is_suspended_in(conn: &mut PgConnection, owner: Uuid) -> AppResult<
         .bind(owner)
         .fetch_one(conn)
         .await?)
+}
+
+/// Runs `pass` for each of `owners` once, and says how many there were. One that
+/// fails keeps no other from its turn: it is logged, and the first failure is
+/// returned at the end, so that the job fails and is seen.
+pub async fn bring_in_line<P, T>(mut owners: Vec<Uuid>, mut pass: impl FnMut(Uuid) -> P) -> AppResult<usize>
+where
+    P: Future<Output = AppResult<T>>,
+{
+    owners.sort_unstable();
+    owners.dedup();
+    let mut failures = 0;
+    let mut failed = Ok(());
+    for owner in &owners {
+        if let Err(e) = pass(*owner).await {
+            tracing::error!(%owner, error = %e, "an account could not be brought in line with its lock or suspension");
+            failures += 1;
+            failed = failed.and(Err(e));
+        }
+    }
+    if failures > 0 {
+        tracing::error!(failures, accounts = owners.len(), "accounts are not in line with their lock or suspension");
+    }
+    failed.map(|()| owners.len())
 }
 
 /// The owners in `rows` whose copy of a suspension says something else than

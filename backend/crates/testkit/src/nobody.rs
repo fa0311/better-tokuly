@@ -1,18 +1,25 @@
 //! An address where nobody listens.
-use std::{net::SocketAddr, sync::OnceLock};
+use std::{
+    net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
+    sync::OnceLock,
+};
 
-/// An address of this machine that refuses every connection at once. A port
-/// picked by hand does not: Windows answers nothing at its low ones to a
-/// program under WSL, which then waits until its own limit, and a port that
-/// was free a moment ago may be somebody's by now. This one is taken for as
-/// long as the process lives, by a socket that does not listen.
+/// An address of this machine that refuses every connection at once: the port
+/// from which a connection that stays open for as long as the process lives was
+/// made. It is taken, so nobody else gets it, and a connection to it belongs to no
+/// socket, which every system answers with a reset (RFC 9293, 3.10.7.1).
+///
+/// Others do not do: one that is bound and does not listen is refused by Linux,
+/// while macOS answers nothing; one that was bound and closed again may be somebody's
+/// by now; and Windows answers nothing at its low ones to a program under WSL.
 pub fn nobody_listens() -> SocketAddr {
-    static TAKEN: OnceLock<(tokio::net::TcpSocket, SocketAddr)> = OnceLock::new();
-    let (_, address) = TAKEN.get_or_init(|| {
-        let socket = tokio::net::TcpSocket::new_v4().expect("testkit: a socket");
-        socket.bind(SocketAddr::from(([127, 0, 0, 1], 0))).expect("testkit: a free port");
-        let address = socket.local_addr().expect("testkit: the port it got");
-        (socket, address)
+    static TAKEN: OnceLock<(TcpStream, TcpStream, SocketAddr)> = OnceLock::new();
+    let (.., address) = TAKEN.get_or_init(|| {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("testkit: a free port");
+        let made = TcpStream::connect(listener.local_addr().expect("testkit: the port it got"))
+            .expect("testkit: a connection to itself");
+        let (accepted, address) = listener.accept().expect("testkit: the connection to itself");
+        (made, accepted, address)
     });
     *address
 }

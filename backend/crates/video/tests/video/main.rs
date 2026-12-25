@@ -6,6 +6,7 @@ mod captioned;
 mod channels;
 mod common;
 mod drafts;
+mod failing_account;
 mod feeds;
 mod owner_locks;
 mod parties;

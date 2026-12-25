@@ -149,11 +149,14 @@ impl Live {
         self.core.jobs.every(OwnerLocks, Schedule::HourlyAt(51), move || {
             let live = live.clone();
             async move {
-                match live.sync_owner_locks().await? {
+                // Each whether or not the other works.
+                let locks = live.sync_owner_locks().await;
+                let suspensions = live.sync_owner_suspensions().await;
+                match locks? {
                     0 => {}
                     accounts => tracing::info!(accounts, "streams brought in line with their owners' lock"),
                 }
-                match live.sync_owner_suspensions().await? {
+                match suspensions? {
                     0 => {}
                     accounts => tracing::info!(accounts, "streams brought in line with their owners' suspension"),
                 }
@@ -534,12 +537,7 @@ impl Live {
         let kept = "(SELECT owner_id, owner_locked FROM live_streams WHERE deleted_at IS NULL)";
         let mut behind = lock_copies::owners_behind(&self.core, kept).await?;
         behind.extend(lock_copies::owners_behind(&self.core, "live_clips").await?);
-        behind.sort_unstable();
-        behind.dedup();
-        for owner_id in &behind {
-            self.sync_owner_lock(*owner_id).await?;
-        }
-        Ok(behind.len())
+        lock_copies::bring_in_line(behind, |owner_id| self.sync_owner_lock(owner_id)).await
     }
 
     /// Runs [`Self::sync_owner_suspension`] for every account whose streams or
@@ -547,12 +545,7 @@ impl Live {
     pub async fn sync_owner_suspensions(&self) -> AppResult<usize> {
         let mut behind = lock_copies::owners_suspended_behind(&self.core, "live_streams").await?;
         behind.extend(lock_copies::owners_suspended_behind(&self.core, "live_clips").await?);
-        behind.sort_unstable();
-        behind.dedup();
-        for owner_id in &behind {
-            self.sync_owner_suspension(*owner_id).await?;
-        }
-        Ok(behind.len())
+        lock_copies::bring_in_line(behind, |owner_id| self.sync_owner_suspension(owner_id)).await
     }
 
     /// An account was suspended or reinstated: its streams and the clips cut
