@@ -254,7 +254,11 @@ async function walk(Server) {
         const post = await arrives(bob, word);
         expect((await bob.votes(post.id)).join() === "0,0", "a poll there", post);
         await bob.vote(post.id, 1);
-        await yui.notes("VotePoll", { noteId: own.id, choices: [0] });
+        await yui.notes("VotePoll", {
+          noteId: own.id,
+          choices: [0],
+          choicesVersion: own.poll.choicesVersion,
+        });
         const counted = await until(async () => {
           const note = await yui.note(own.id);
           return note.poll.voterCount === "2" && note;
@@ -274,7 +278,11 @@ async function walk(Server) {
           },
         });
         const post = await arrives(bob, word);
-        await yui.notes("VotePoll", { noteId: own.id, choices: [0] });
+        await yui.notes("VotePoll", {
+          noteId: own.id,
+          choices: [0],
+          choicesVersion: own.poll.choicesVersion,
+        });
         // Longer than counts everybody may see would take; then the poll ends.
         await new Promise((after) => setTimeout(after, 200_000));
         expect((await bob.votes(post.id)).join() === "0,0", "no counts before the end");
@@ -287,7 +295,11 @@ async function walk(Server) {
         const post = await arrives(yui, word);
         const choices = post.poll.choices.map((choice) => choice.text);
         expect(choices.join() === "あ,い 🌇" && !post.poll.closed, "the choices", post.poll);
-        const { poll } = await yui.notes("VotePoll", { noteId: post.id, choices: [1] });
+        const { poll } = await yui.notes("VotePoll", {
+          noteId: post.id,
+          choices: [1],
+          choicesVersion: post.poll.choicesVersion,
+        });
         expect(poll.choices[1].votes === "1", "the vote shows at once", poll);
         await until(async () => (await bob.votes(asked.id)).join() === "0,1");
         expect(

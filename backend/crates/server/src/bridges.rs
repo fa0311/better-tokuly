@@ -270,19 +270,12 @@ impl RemoteTimeline for PostsFromOtherServers {
         })
     }
 
-    async fn vote_stands(&self, user_id: Uuid, actor_uri: &str, post_uri: &str, name: &str) -> AppResult<bool> {
-        tokuly_notes::remote_polls::vote_stands(&self.core, user_id, actor_uri, post_uri, name).await
+    async fn vote_stands(&self, id: Uuid) -> AppResult<bool> {
+        tokuly_notes::remote_polls::vote_stands(&self.core, id).await
     }
 
-    async fn vote_failed(
-        &self,
-        tx: &mut PgConnection,
-        user_id: Uuid,
-        actor_uri: &str,
-        post_uri: &str,
-        name: &str,
-    ) -> AppResult<()> {
-        tokuly_notes::remote_polls::vote_failed(tx, user_id, actor_uri, post_uri, name).await
+    async fn vote_failed(&self, tx: &mut PgConnection, id: Uuid) -> AppResult<()> {
+        tokuly_notes::remote_polls::vote_failed(tx, id).await
     }
 
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()> {
@@ -330,6 +323,7 @@ impl RemoteVotes for VotesElsewhere {
         vote: &tokuly_notes::remote_polls::RemoteVote,
     ) -> AppResult<()> {
         let vote = RemoteVote {
+            id: vote.id,
             user_id: vote.user_id,
             actor_uri: vote.actor_uri.clone(),
             post_uri: vote.post_uri.clone(),

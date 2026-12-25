@@ -10,7 +10,7 @@
 //! Meanwhile nothing of the account goes out but what takes something back (the `Delete` of a note, the `Undo` of a
 //! follow, the `Reject` of a follower). What was to go out waits here and goes out afterwards: deliveries already queued
 //! (`held`), and notes that were not (`federation_held_notes`). Each looks again then at whether it is still wanted, and
-//! a note whether that server is still to be sent it. A suspension may never end, so notes wait [`KEPT_DAYS`] at most.
+//! a note whether that server is still to be sent it. A suspension may never end, so notes and votes wait [`KEPT_DAYS`] at most.
 //!
 //! What other servers were told is kept with the account (`told_suspended`). [`Federation::sync_standing`] compares
 //! it with how the account stands now, under the row's lock, so events that come twice, late or in the other order
@@ -35,7 +35,7 @@ use crate::{
 pub(crate) const AFTER_THE_UPDATE: chrono::Duration = chrono::Duration::minutes(10);
 /// How long after a note an edit of it follows, where both waited.
 const EDITS_AFTER_NOTES: chrono::Duration = chrono::Duration::minutes(1);
-/// How many days a note waits for the end of a suspension. Mastodon deletes what it has of an account after as many
+/// How many days a note or a vote waits for the end of a suspension. Mastodon deletes what it has of an account after as many
 /// days of suspension.
 const KEPT_DAYS: i32 = 30;
 
@@ -212,6 +212,16 @@ impl Federation {
             "DELETE FROM federation_held_notes WHERE created_at < now() - make_interval(days => $1)",
         ] {
             sqlx::query(sql).bind(KEPT_DAYS).execute(&mut *tx).await?;
+        }
+        let votes: Vec<Value> = sqlx::query_scalar(
+            "DELETE FROM federation_deliveries WHERE status = 'held' AND kind = 'vote'
+             AND created_at < now() - make_interval(days => $1) RETURNING activity",
+        )
+        .bind(KEPT_DAYS)
+        .fetch_all(&mut *tx)
+        .await?;
+        for vote in votes {
+            self.vote_failed(&mut tx, &vote).await?;
         }
         sqlx::query(
             "DELETE FROM federation_deliveries d WHERE d.status = 'held' AND d.kind = 'accept' AND NOT EXISTS (

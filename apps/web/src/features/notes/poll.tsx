@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type notes, toMillis } from "@tokuly/api";
-import { patchNote, pollFacts } from "@tokuly/core/notes";
+import { castVote, NO_PICKS, patchNote, picksIn, pollFacts, togglePick } from "@tokuly/core/notes";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -34,7 +34,8 @@ export function NotePoll({
   const queryClient = useQueryClient();
   const me = useMe();
   useClock();
-  const [picked, setPicked] = useState<number[]>([]);
+  const [picks, setPicks] = useState(NO_PICKS);
+  const picked = picksIn(poll, picks);
   const [sending, setSending] = useState(false);
   const voted = poll.myChoices.length > 0;
   const canVote = Boolean(me?.user) && !voted && !poll.closed && !disabled;
@@ -52,16 +53,11 @@ export function NotePoll({
 
   const send = async (choices: number[]) => {
     setSending(true);
-    try {
-      const response = await noteClient().votePoll({ noteId: note.id, choices });
-      const updated = response.poll;
-      if (updated) patchNote(queryClient, note.id, (current) => ({ ...current, poll: updated }));
-      toast.success(t("poll.voted"));
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "notes" }));
-    } finally {
-      setSending(false);
-    }
+    const { poll: now, refused } = await castVote(noteClient(), note.id, poll, choices);
+    if (now) patchNote(queryClient, note.id, (current) => ({ ...current, poll: now }));
+    if (refused) toast.error(errorMessage(refused, { namespace: "notes" }));
+    else toast.success(t("poll.voted"));
+    setSending(false);
   };
 
   return (
@@ -79,7 +75,7 @@ export function NotePoll({
               aria-pressed={poll.multiple ? selected : undefined}
               onClick={() => {
                 if (!poll.multiple) void send([index]);
-                else setPicked(selected ? picked.filter((i) => i !== index) : [...picked, index]);
+                else setPicks(togglePick(poll, picks, index));
               }}
               className={cn(
                 "flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-left text-sm font-bold transition-colors",
@@ -128,7 +124,7 @@ export function NotePoll({
           className="w-fit"
           disabled={picked.length === 0}
           loading={sending}
-          onClick={() => void send([...picked].sort((a, b) => a - b))}
+          onClick={() => void send(picked)}
         >
           {t("poll.vote")}
         </Button>

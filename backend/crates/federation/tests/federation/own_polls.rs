@@ -169,7 +169,9 @@ async fn votes_from_elsewhere_count_with_those_from_here_and_are_told_together()
     let (yui, remote) = asking(&ctx).await;
     let mio = ctx.member("mio").await;
     let note = asked(&ctx, &yui, false, ALWAYS).await;
-    let vote = json!({ "noteId": note, "choices": [0] });
+    let get = json!({ "noteId": note });
+    let read: Value = ctx.app.call("tokuly.notes.v1.NoteService/GetPoll", Some(&mio), &get).await.unwrap();
+    let vote = json!({ "noteId": note, "choices": [0], "choicesVersion": read["poll"]["choicesVersion"] });
     let _: Value = ctx.app.call("tokuly.notes.v1.NoteService/VotePoll", Some(&mio), &vote).await.unwrap();
     for (name, choice) in [("bob", "山"), ("carol", "山"), ("dave", "海")] {
         assert_eq!(voted(&ctx, &remote, name, &yui, note, choice).await, 202);

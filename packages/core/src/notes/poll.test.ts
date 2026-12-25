@@ -1,13 +1,18 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { create, fromDate, notes } from "@tokuly/api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   canVote,
+  castVote,
+  NO_PICKS,
   newPoll,
+  picksIn,
   pollFacts,
   pollInput,
   pollReady,
   pollRemaining,
   pollShares,
+  togglePick,
 } from "./poll";
 
 describe("a poll being written", () => {
@@ -55,5 +60,49 @@ describe("a poll being read", () => {
     expect(canVote({ ...poll, myChoices: [0] }, true)).toBe(false);
     expect(canVote({ ...poll, closed: true }, true)).toBe(false);
     expect(canVote(poll, false)).toBe(false);
+  });
+});
+
+describe("a vote", () => {
+  const poll = (version: string, ...choices: string[]) =>
+    create(notes.PollSchema, {
+      choices: choices.map((text) => ({ text })),
+      choicesVersion: version,
+    });
+  const refusal = (reason: string) =>
+    new ConnectError("no", Code.FailedPrecondition, { "x-tokuly-error": reason });
+
+  it("keeps what is ticked only while the choices are the same", () => {
+    const read = poll("1", "a", "b", "c");
+    const picks = togglePick(read, togglePick(read, NO_PICKS, 2), 0);
+    expect(picksIn(read, picks)).toEqual([0, 2]);
+    expect(picksIn(read, togglePick(read, picks, 2))).toEqual([0]);
+    const changed = poll("2", "c", "b", "a");
+    expect(picksIn(changed, picks)).toEqual([]);
+    expect(picksIn(changed, togglePick(changed, picks, 1))).toEqual([1]);
+  });
+
+  it("says which choices were read, and brings the poll as it is when they changed", async () => {
+    const [read, now] = [poll("1", "a", "b"), poll("2", "c", "b")];
+    const client = { votePoll: vi.fn(), getPoll: vi.fn() };
+    client.votePoll.mockResolvedValueOnce({ poll: now });
+    expect(await castVote(client, "n", read, [0])).toEqual({ poll: now });
+    expect(client.votePoll).toHaveBeenCalledWith({
+      noteId: "n",
+      choices: [0],
+      choicesVersion: "1",
+    });
+
+    const ended = refusal("POLL_CLOSED");
+    client.votePoll.mockRejectedValueOnce(ended);
+    expect(await castVote(client, "n", read, [0])).toEqual({ refused: ended });
+    expect(client.getPoll).not.toHaveBeenCalled();
+
+    const changed = refusal("POLL_CHANGED");
+    client.votePoll.mockRejectedValue(changed);
+    client.getPoll.mockResolvedValueOnce({ poll: now });
+    expect(await castVote(client, "n", read, [0])).toEqual({ poll: now, refused: changed });
+    client.getPoll.mockRejectedValueOnce(new Error("offline"));
+    expect(await castVote(client, "n", read, [0])).toEqual({ poll: undefined, refused: changed });
   });
 });

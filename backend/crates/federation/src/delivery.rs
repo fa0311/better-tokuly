@@ -669,11 +669,8 @@ impl Federation {
         if next.is_none() && !matches!(outcome, Outcome::Cancelled(_)) {
             forget_inbox(&mut tx, delivery).await?;
         }
-        if let Some(user_id) = delivery.user_id.filter(|_| delivery.kind == VOTE)
-            && next.is_none()
-            && *outcome != Outcome::Delivered
-        {
-            self.vote_failed(&mut tx, user_id, &delivery.activity).await?;
+        if delivery.kind == VOTE && next.is_none() && *outcome != Outcome::Delivered {
+            self.vote_failed(&mut tx, &delivery.activity).await?;
         }
         if let Some(key) = key {
             handover::settle(&mut tx, delivery, outcome, next.is_none(), &key).await?;

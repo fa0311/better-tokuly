@@ -348,7 +348,7 @@ impl Federation {
         }
         delivery::forget_notes(tx, user_id, None).await?;
         for vote in standing::drop_held(tx, user_id).await? {
-            self.vote_failed(tx, user_id, &vote).await?;
+            self.vote_failed(tx, &vote).await?;
         }
         // The notes went with the actor; turned on again, they are not sent again.
         sqlx::query("UPDATE federation_notes SET state = 'withdrawn' WHERE author_id = $1 AND state = 'published'")

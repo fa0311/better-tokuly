@@ -23,8 +23,10 @@ Posts and stories:
   server drafts and scheduled notes, pinned notes, per-author analytics, a first-use rules agreement (raising
   `RULES_VERSION` in `tokuly_notes::rules` asks everyone to agree again before their next note).
 - Polls: votes are final and private, never shown to anyone including the author. Counts show per
-  `results_visibility` and never move when a voter's account is deleted. Accounts of other servers vote in public ones by the
-  same rules ([federation.md](federation.md#polls)); who did is kept until the poll ends (`note_poll_remote_votes`).
+  `results_visibility` and never move when a voter's account is deleted. A vote says which choices it was picked from
+  (`choices_version`, a digest of them); one for others than the poll has is refused (`POLL_CHANGED`), whoever's poll it is.
+  Accounts of other servers vote in public ones by the same rules, naming the choice itself
+  ([federation.md](federation.md#polls)); who did is kept until the poll ends (`note_poll_remote_votes`).
 - Stories: a title and items, visible to friends (or a chosen subset, close friends) while live, then the owner's
   archive by day; viewer list, reactions (replies are DMs), highlights on the profile.
 - Timelines: friends, following, global, per user, per hashtag, mentions, lists, antennas, channels, clips. Trends
@@ -73,7 +75,7 @@ Listed notes:
   (a taken-down post stays, emptied, so it is never taken again). An author whose own server suspended them keeps their posts here, shown to
   nobody until that ends (`note_remote_authors.suspended`). Likes, boosts and replies elsewhere are handed
   over as counts and added to the counters; the likers and renoters lists show people here only.
-- Polls of those posts (`tokuly_notes::remote_polls`) take votes by the rules of our own (`polls::decide`) and are the same
+- Polls of those posts (`tokuly_notes::remote_polls`) take votes by the rules of our own (`polls::Asked`) and are the same
   `Poll` to clients. Their server counts, so they are shown as it last told them (`counted_at`); a vote goes out through
   `RemoteVotes`, which federation answers, in the transaction that records it ([federation.md](federation.md#polls)). No
   realtime event tells of newer counts: a timeline has them when it is next read.

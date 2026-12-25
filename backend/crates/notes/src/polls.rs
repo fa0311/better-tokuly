@@ -69,6 +69,10 @@ impl PollRow {
         self.closed_at.is_some() || self.ends_at <= Utc::now()
     }
 
+    fn asked(&self) -> Asked<'_> {
+        Asked { choices: &self.choices, multiple: self.multiple, closed: self.closed() }
+    }
+
     /// The poll as `viewer` sees it, with their own choices.
     pub fn view(&self, viewer: &Viewer, author: Uuid, mine: Option<&Vec<i32>>) -> Poll {
         let closed = self.closed();
@@ -98,6 +102,7 @@ impl PollRow {
             results_visible,
             voter_count: if results_visible { self.voter_count } else { 0 },
             my_choices: mine.cloned().unwrap_or_default(),
+            choices_version: self.asked().version(),
             ..Default::default()
         }
     }
@@ -139,11 +144,35 @@ async fn count(tx: &mut PgConnection, note_id: Uuid, picked: &[i32], first: bool
         .await?)
 }
 
-/// The one place that decides a vote, whoever's poll it is and wherever the voter: the poll still runs, and the
-/// picks (all of that voter's) are fine. The choices in order. That it is their first is for the row of the vote to say.
-pub(crate) fn decide(closed: bool, available: usize, multiple: bool, choices: &[i32]) -> AppResult<Vec<i32>> {
-    ensure!(!closed, precondition, "POLL_CLOSED", "this poll has ended");
-    check_choices(choices, available, multiple)
+/// What a poll asks, whoever's it is.
+pub(crate) struct Asked<'a> {
+    pub choices: &'a [String],
+    pub multiple: bool,
+    pub closed: bool,
+}
+
+/// The picks of a vote, and the [`Asked::version`] of the choices they were picked from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Picks<'a> {
+    pub choices: &'a [i32],
+    pub version: &'a str,
+}
+
+impl Asked<'_> {
+    /// Which choices these are (`Poll.choices_version`).
+    pub fn version(&self) -> String {
+        let asked = serde_json::json!([self.multiple, self.choices]).to_string();
+        tokuly_core::keys::sha256_hex(asked.as_bytes())[..32].to_owned()
+    }
+
+    /// The one place that decides a vote, whoever's poll it is and wherever the voter: the poll still runs, it asks
+    /// what the voter read, and the picks (all of that voter's) are fine. The choices in order. That it is their first is for the row of the
+    /// vote to say. Asked while the poll is locked: what is decided is what is recorded.
+    pub fn decide(&self, picks: Picks<'_>) -> AppResult<Vec<i32>> {
+        ensure!(!self.closed, precondition, "POLL_CLOSED", "this poll has ended");
+        ensure!(self.version() == picks.version, precondition, "POLL_CHANGED", "this poll asks something else now");
+        check_choices(picks.choices, self.choices.len(), self.multiple)
+    }
 }
 
 /// SQL: `votes` with `by` added to each of `choices` (parameters, or SQL).
@@ -200,18 +229,33 @@ impl Notes {
             .collect())
     }
 
+    /// The poll of a note `viewer` can see, or of a post from another server they read, as it is now.
+    pub(crate) async fn poll(&self, viewer: &Viewer, note_id: Uuid) -> AppResult<Poll> {
+        let poll = match self.find_remote(viewer.id, note_id, false).await? {
+            Some(_) => match viewer.id {
+                Some(user_id) => self.remote_poll_views(user_id, &[note_id]).await?.remove(&note_id),
+                None => None,
+            },
+            None => {
+                let note = self.require_note(viewer, note_id).await?;
+                self.poll_views(viewer, &[&note]).await?.remove(&note_id)
+            }
+        };
+        poll.or_not_found("POLL_NOT_FOUND", "this note has no poll")
+    }
+
     /// Records `user_id`'s vote in the poll of a note they can see, or of a post from another server they read.
-    pub(crate) async fn vote(&self, user_id: Uuid, note_id: Uuid, choices: &[i32]) -> AppResult<Poll> {
+    pub(crate) async fn vote(&self, user_id: Uuid, note_id: Uuid, picks: Picks<'_>) -> AppResult<Poll> {
         let core = &self.core;
         core.cache.rate_limit(&format!("notes:vote:{user_id}"), VOTES_PER_MINUTE, Duration::from_secs(60)).await?;
         if let Some(origin) = crate::remote::origin(core, note_id).await? {
-            return self.vote_elsewhere(user_id, note_id, origin, choices).await;
+            return self.vote_elsewhere(user_id, note_id, origin, picks).await;
         }
         let viewer = Viewer::load(core, Some(user_id)).await?;
         let note = self.require_note(&viewer, note_id).await?;
         let mut tx = core.db.begin().await?;
         let poll = lock(&mut tx, note.id).await?.or_not_found("POLL_NOT_FOUND", "this note has no poll")?;
-        let picked = decide(poll.closed(), poll.choices.len(), poll.multiple, choices)?;
+        let picked = poll.asked().decide(picks)?;
         let voted = sqlx::query(
             "INSERT INTO note_poll_votes (note_id, user_id, choices) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
         )
@@ -249,7 +293,9 @@ impl Notes {
                 .unwrap_or_default();
         let first = picks.is_empty();
         picks.push(pick);
-        let Ok(picks) = decide(poll.closed(), poll.choices.len(), poll.multiple, &picks) else { return Ok(false) };
+        // It says what it read by naming the choice, which was found under the lock.
+        let asked = poll.asked();
+        let Ok(picks) = asked.decide(Picks { choices: &picks, version: &asked.version() }) else { return Ok(false) };
         sqlx::query(
             "INSERT INTO note_poll_remote_votes (note_id, actor_uri, choices) VALUES ($1, $2, $3)
              ON CONFLICT (note_id, actor_uri) DO UPDATE SET choices = EXCLUDED.choices",
@@ -421,6 +467,26 @@ mod tests {
         assert!(poll(AFTER_VOTING, -1).view(&viewer, author, None).results_visible);
         assert!(!poll(AFTER_END, 60).view(&viewer, author, Some(&vec![1])).results_visible);
         assert!(poll(AFTER_END, -1).view(&viewer, reader, None).closed);
+    }
+
+    #[test]
+    fn a_version_names_the_choices_in_their_order_and_nothing_else() {
+        let of = |choices: &[&str], multiple| {
+            let choices: Vec<String> = choices.iter().map(|&choice| choice.to_owned()).collect();
+            Asked { choices: &choices, multiple, closed: false }.version()
+        };
+        let version = of(&["a", "b"], false);
+        assert_eq!(version, of(&["a", "b"], false));
+        for other in
+            [of(&["c", "b"], false), of(&["b", "a"], false), of(&["a", "b"], true), of(&["a", "b", "c"], false)]
+        {
+            assert_ne!(version, other);
+        }
+        assert_ne!(of(&["a\",\"b"], false), version, "no choice reads as two");
+        let (counted, author) = (poll(ALWAYS, 60), Uuid::now_v7());
+        let later = PollRow { votes: vec![9, 9], voter_count: 18, ..poll(AFTER_END, -1) };
+        let shown = |poll: &PollRow| poll.view(&Viewer::default(), author, None).choices_version;
+        assert_eq!(shown(&counted), shown(&later));
     }
 
     #[test]
