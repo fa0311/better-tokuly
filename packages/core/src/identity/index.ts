@@ -10,7 +10,7 @@ import type { common } from "@tokuly/api";
 export type PersonLike = Partial<
   Pick<
     common.UserSummary,
-    "id" | "handle" | "displayName" | "avatar" | "verified" | "bot" | "deleted"
+    "id" | "handle" | "displayName" | "avatar" | "verified" | "bot" | "deleted" | "persona"
   >
 >;
 
@@ -39,6 +39,8 @@ export interface Identity {
   bot: boolean;
   /** A deleted account: no name, no picture, no page. */
   deleted: boolean;
+  /** Who somebody is in an anonymous group: this emoji on this colour, no handle and no page. */
+  persona?: { emoji: string; color: number };
 }
 
 export function identityOf({ user, channel, author }: IdentityProps): Identity | undefined {
@@ -66,7 +68,32 @@ export function identityOf({ user, channel, author }: IdentityProps): Identity |
     verified: !deleted && Boolean(person.verified),
     bot: !deleted && Boolean(person.bot),
     deleted,
+    persona:
+      deleted || !person.persona
+        ? undefined
+        : { emoji: person.persona.emoji, color: person.persona.color },
   };
+}
+
+/** The colours a persona can have, by `Persona.color`; the emoji on them needs no contrast. */
+export const PERSONA_COLORS = [
+  "#ffd6e0",
+  "#ffc9a8",
+  "#ffe08a",
+  "#dff29a",
+  "#b5ecc0",
+  "#a5e8de",
+  "#a8dcfa",
+  "#b9c8ff",
+  "#d5c1ff",
+  "#f3bdf2",
+  "#e3d5c4",
+  "#cfd6e2",
+] as const;
+
+/** The colour behind a persona's emoji. */
+export function personaColor(color: number): string {
+  return PERSONA_COLORS[color] ?? PERSONA_COLORS[0];
 }
 
 /** Whether two authors are the same public identity: the same channel, or the same person as themselves. */

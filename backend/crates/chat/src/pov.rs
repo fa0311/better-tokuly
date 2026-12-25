@@ -147,6 +147,7 @@ impl Chat {
         let core = &self.core;
         let access = self.access(user_id, conversation_id).await?;
         access::ensure_not_secret(&access.conv)?;
+        crate::shown::ensure_not_anonymous(&access.conv)?;
         let group = access.conv.is_group();
         let note = note.trim();
         ensure!(

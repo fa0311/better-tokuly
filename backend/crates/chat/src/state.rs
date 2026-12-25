@@ -2,14 +2,13 @@
 //! archive), hiding, message requests, and the read state: the read cursor,
 //! what is unread, and the member's own unread mark.
 use tokuly_core::prelude::*;
-use tokuly_identity::users;
 use tokuly_proto::chat as pb;
 
 use crate::{
     Chat,
     access::{self, Access, conversation_not_found, message_not_found},
     conversations::{LISTED, MAX_PINNED_CONVERSATIONS},
-    model::{MEMBER, MemberRow, muted_now, request, unread_now},
+    model::{ConversationRow, MEMBER, MemberRow, muted_now, request, unread_now},
     view_once,
 };
 
@@ -404,7 +403,7 @@ impl Chat {
         }
         // Looking at a message request must not tell its sender.
         if row.read_seq > read_before && access.me.is_accepted() {
-            self.push_read_receipt(conversation_id, user_id, row.read_seq, row.read_at).await;
+            self.push_read_receipt(&access.conv, user_id, read_before, row.read_seq, row.read_at).await;
         }
         Ok(state)
     }
@@ -438,10 +437,10 @@ impl Chat {
 
     /// Who has read a message: every accepted member other than its sender
     /// whose cursor is at or past it, most recent reader first, and how many
-    /// have not.
+    /// have not. In an anonymous group only the latter.
     pub(crate) async fn read_receipts(
         &self,
-        conversation_id: Uuid,
+        conv: &ConversationRow,
         seq: i64,
         sender_id: Option<Uuid>,
     ) -> AppResult<(Vec<pb::ReadReceipt>, i32)> {
@@ -450,20 +449,21 @@ impl Chat {
              WHERE m.conversation_id = $1 AND m.request_state = $2 AND m.user_id IS DISTINCT FROM $3
              ORDER BY m.read_at DESC NULLS LAST, m.user_id"
         )))
-        .bind(conversation_id)
+        .bind(conv.id)
         .bind(request::ACCEPTED)
         .bind(sender_id)
         .fetch_all(&self.core.db)
         .await?;
         let (readers, others): (Vec<&MemberRow>, Vec<&MemberRow>) =
             members.iter().partition(|member| member.read_seq >= seq);
-        let summaries =
-            tokuly_identity::summaries(&self.core, &readers.iter().map(|member| member.user_id).collect::<Vec<_>>())
-                .await?;
+        if conv.is_anonymous() {
+            return Ok((Vec::new(), others.len() as i32));
+        }
+        let shown = self.shown_in(conv.id, &readers.iter().map(|member| member.user_id).collect::<Vec<_>>()).await?;
         let receipts = readers
             .into_iter()
             .map(|member| pb::ReadReceipt {
-                user: users::pick(&summaries, member.user_id).into(),
+                user: shown.person(conv.id, member.user_id).into(),
                 read_at: opt_ts(member.read_at),
                 ..Default::default()
             })

@@ -26,6 +26,8 @@ two versions drift apart and the difference is what people notice.
   `MiniAppLink` and `PlanLink`. A name with no page (a place nobody put on the map) is plain text, never a
   chip.
 - A deleted account is plain text with the deleted look, never a link.
+- A persona of an [anonymous group](../domains/chat.md#anonymous-groups) is an emoji on a colour and a name, never a link, and has no menu that
+  leads to a person. The same components draw it.
 - The components, under the same names in both apps: `UserFace` (the picture), `UserName` (the name with its
   custom emoji, then `VerifiedMark`, then `BotMark`), `UserHandle`, `UserRow` (face, name, handle, a detail
   and a note, then the row's controls; with `onClick` the whole row is one button, `checked` when it is a

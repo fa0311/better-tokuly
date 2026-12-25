@@ -80,6 +80,7 @@ describe("sending", () => {
       myId: "me",
       role: undefined,
       writable: true,
+      open: true,
       accepted: true,
       editWindowSeconds: 1e12,
     });

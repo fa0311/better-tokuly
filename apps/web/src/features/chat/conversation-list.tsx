@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type chat, toMillis } from "@tokuly/api";
-import { isGroup, isMuted, isSecret, isUnread, peerOf } from "@tokuly/core/chat";
+import { isGroup, isMuted, isSecret, isUnread, peerOf, viewerIdIn } from "@tokuly/core/chat";
 import { HEADER_MENUS } from "@tokuly/core/navigation";
 import {
   ArrowUpToLine,
@@ -28,6 +28,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useConversationActions } from "./actions";
+import { AnonymousMark } from "./anonymous";
 import type { ListFilter } from "./api";
 import { ConversationAvatar } from "./conversation-avatar";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
@@ -126,7 +127,7 @@ export function ConversationList({
               <li key={conversation.id}>
                 <ConversationRow
                   conversation={conversation}
-                  myId={myId}
+                  accountId={myId}
                   active={conversation.id === activeId}
                   request={filter === "requests"}
                   onDialog={setDialog}
@@ -176,13 +177,13 @@ function ConversationsSkeleton() {
 
 function ConversationRow({
   conversation,
-  myId,
+  accountId,
   active,
   request,
   onDialog,
 }: {
   conversation: chat.Conversation;
-  myId: string;
+  accountId: string;
   active: boolean;
   request: boolean;
   onDialog(dialog: ConversationDialog): void;
@@ -190,6 +191,7 @@ function ConversationRow({
   const { t } = useTranslation("chat");
   const actions = useConversationActions();
   const menu = useConversationMenu(conversation, onDialog, { inList: true });
+  const myId = viewerIdIn(conversation, accountId);
   const typing = useTyping(conversation.id, myId);
   const link = useNamedLink(conversation.lastMessage?.text, conversation);
   const viewer = conversation.viewer;
@@ -231,6 +233,7 @@ function ConversationRow({
                   {conversation.memberCount}
                 </span>
               )}
+              <AnonymousMark conversation={conversation} />
               {isSecret(conversation) && (
                 <Lock className="size-3.5 shrink-0 text-ink-faint" aria-label={t("secret.badge")} />
               )}

@@ -185,7 +185,10 @@ impl Chat {
             // Decided before the lock is taken: the policy reads through
             // connections of its own.
             let members = self.people_in(conversation_id).await?;
+            // A refusal in an anonymous group would say something about who is
+            // in it. They came by their own act and see what is set.
             if after_seconds != 0
+                && !access.conv.is_anonymous()
                 && reach::kept_from_members(&self.core, user_id, reach::Action::Disappearing, &members).await?
             {
                 return Err(not_agreed());
@@ -274,6 +277,10 @@ impl Chat {
             return Ok(StaysOn::Whoever);
         }
         let conv = access::find_conversation(&self.core, conversation_id).await?;
+        // Going off as somebody joins would tell what they set for themselves.
+        if conv.as_ref().is_some_and(ConversationRow::is_anonymous) {
+            return Ok(StaysOn::Whoever);
+        }
         let Some(set_by) = conv.filter(|conv| conv.disappear_after_seconds != 0).and_then(|conv| conv.disappear_set_by)
         else {
             return Ok(StaysOn::No);

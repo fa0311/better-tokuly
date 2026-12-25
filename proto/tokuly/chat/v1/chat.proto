@@ -9,8 +9,15 @@ syntax = "proto3";
 //   role).
 // - A conversation is either DIRECT (exactly two people, unique per pair), a
 //   GROUP (up to `Capabilities.max_group_members` members with
-//   owner/admin/member roles), or a SECRET talk (two friends, end-to-end
+//   owner/admin/member roles), an ANONYMOUS_GROUP (a group whose members are
+//   personas to each other), or a SECRET talk (two friends, end-to-end
 //   encrypted; see SecretTalkService).
+// - Everyone in an ANONYMOUS_GROUP is shown as their persona, the caller
+//   included: every UserSummary there has `persona` set, and every user ID
+//   in answers, events and requests about it is a persona's ID. Which one is
+//   the caller's is `ViewerState.shown_as`. An account's ID is answered like
+//   an unknown one. Blocks change nothing there: whatever they changed would
+//   tell who a persona is.
 // - Every message has a per-conversation sequence number (`seq`). Read
 //   cursors, unread counts and pagination are all expressed in `seq`.
 // - Everything that changes is pushed as a `ChatEvent` to every device of
@@ -61,11 +68,12 @@ service ConversationService {
   // DM_NOT_ALLOWED (the other user's privacy), RATE_LIMITED.
   rpc OpenDirect(OpenDirectRequest) returns (OpenDirectResponse);
   // Creates a group with the caller as owner. Every initial member must be a
-  // friend of the caller.
+  // friend of the caller. An anonymous group starts with the caller alone:
+  // everyone else joins by an invite.
   // Errors: GROUP_NAME_INVALID (empty, longer than 50 characters or containing
   // control characters), NO_MEMBERS, TOO_MANY_MEMBERS, NOT_FRIENDS,
   // ASSET_NOT_FOUND / ASSET_WRONG_PURPOSE / ASSET_NOT_READY / ASSET_NOT_IMAGE
-  // (the icon), RATE_LIMITED.
+  // (the icon), NOT_IN_ANONYMOUS_GROUP (`member_ids` in one), RATE_LIMITED.
   rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse);
   // One conversation with the extras a chat screen needs when it opens: read
   // cursors, who has it open right now, the open POV request and the live call.
@@ -78,7 +86,8 @@ service ConversationService {
   // Renames a group, changes its icon, who may make invites and whether
   // joiners by invite wait for a manager's approval. Owner and admins only.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED,
-  // GROUP_NAME_INVALID, ASSET_* (the icon).
+  // GROUP_NAME_INVALID, ASSET_* (the icon), NOT_ANONYMOUS_GROUP (a setting
+  // only those have), NOT_IN_ANONYMOUS_GROUP (`members_can_invite`).
   rpc UpdateGroup(UpdateGroupRequest) returns (UpdateGroupResponse);
   // Turns disappearing messages on, to another time, or off
   // (`Conversation.disappear_after_seconds`). Either person of a direct
@@ -86,13 +95,17 @@ service ConversationService {
   // see (DISAPPEARING_CHANGED) and holds for what is sent from then on: a
   // message keeps the time it was sent with. Turning it on needs everyone
   // else here to allow it (`PrivacySettings.disappearing_messages_from`); the
-  // refusal does not say who does not. Turning it off is always possible.
+  // refusal does not say who does not. In an anonymous group nobody is asked
+  // for: a refusal would tell something about who is in it. Turning it off is
+  // always possible.
   // Errors: CONVERSATION_NOT_FOUND, NOT_IN_SECRET_TALK, REQUEST_PENDING,
   // CONVERSATION_READ_ONLY, NOT_ALLOWED, DISAPPEARING_TIME_INVALID,
   // DISAPPEARING_NOT_ALLOWED.
   rpc SetDisappearing(SetDisappearingRequest) returns (SetDisappearingResponse);
-  // Members of a conversation: owner first, then admins, then by join time.
-  // Errors: CONVERSATION_NOT_FOUND.
+  // Members of a conversation: owner first, then admins, then by join time
+  // (in an anonymous group in an order that means nothing).
+  // Errors: CONVERSATION_NOT_FOUND, MEMBERS_HIDDEN (an anonymous group that
+  // shows only how many they are, to anyone but the owner and admins).
   rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
   // Adds friends of the caller to a group. Any member may add their own
   // friends, and Tokuly Bot (AssistService.OpenBotConversation); users who
@@ -100,7 +113,8 @@ service ConversationService {
   // moment they join.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NO_MEMBERS, NOT_FRIENDS,
   // TOO_MANY_MEMBERS, REMOVED_BY_MANAGER (a manager removed one of them; only
-  // the owner and admins add them back); for Tokuly Bot AI_DISABLED, BOT_TURNED_OFF (the
+  // the owner and admins add them back), NOT_IN_ANONYMOUS_GROUP (people join
+  // those themselves); for Tokuly Bot AI_DISABLED, BOT_TURNED_OFF (the
   // caller's switch) and BOT_BLOCKED.
   rpc AddMembers(AddMembersRequest) returns (AddMembersResponse);
   // Removes a member from a group. The owner may remove anyone; admins may
@@ -119,6 +133,13 @@ service ConversationService {
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP (direct conversations are
   // hidden, not left).
   rpc LeaveConversation(LeaveConversationRequest) returns (LeaveConversationResponse);
+  // Changes who the caller is in an anonymous group: the name, the emoji, the
+  // colour. It stays the same persona, on what was said before too.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_ANONYMOUS_GROUP, PERSONA_NAME_INVALID
+  // (empty, longer than 20 characters, or with a space, an `@` or a control
+  // character in it), PERSONA_NAME_TAKEN (also by somebody who left),
+  // EMOJI_INVALID, PERSONA_COLOR_INVALID, RATE_LIMITED.
+  rpc UpdatePersona(UpdatePersonaRequest) returns (UpdatePersonaResponse);
 
   // Changes the caller's private preferences for a conversation: pin to the
   // top, mute notifications (optionally until a time), archive.
@@ -162,6 +183,11 @@ enum ConversationKind {
   // A secret talk (シークレットトーク): two friends, end-to-end encrypted on
   // MLS, unique per pair. Its messages are ENCRYPTED; see SecretTalkService.
   CONVERSATION_KIND_SECRET = 3;
+  // A group whose members are personas to each other (`UserSummary.persona`),
+  // to its owner and admins too. Joined by an invite only. Calls, POV
+  // requests, VIEW_ONCE messages, Tokuly Bot and the AI assistant on other
+  // people's messages are refused in it (NOT_IN_ANONYMOUS_GROUP).
+  CONVERSATION_KIND_ANONYMOUS_GROUP = 4;
 }
 
 enum MemberRole {
@@ -197,7 +223,8 @@ message Conversation {
   tokuly.common.v1.Image icon = 4;
   int32 member_count = 5;
   // Direct: both members. Group: up to four members (longest standing first)
-  // for an avatar collage; the full list comes from ListMembers.
+  // for an avatar collage; the full list comes from ListMembers. Empty in an
+  // anonymous group that hides its members.
   repeated tokuly.common.v1.UserSummary members = 6;
   // Latest message the viewer may see. Unset when there is none.
   Message last_message = 7;
@@ -223,6 +250,11 @@ message Conversation {
   // Tokuly Bot is a member: it answers here (AssistService), and the members
   // may give it instructions (GetBotInstructions).
   bool bot_member = 17;
+  // Anonymous group only: nobody but the owner and admins posts.
+  bool only_managers_post = 18;
+  // Anonymous group only: members see how many they are, not who. The owner
+  // and admins see the list, and nobody is told who joins or leaves.
+  bool members_hidden = 19;
 }
 
 // What only the viewing member knows about a conversation.
@@ -264,6 +296,9 @@ message ViewerState {
   int64 version = 16;
   // Direct only: whether the viewer may write to and call the other member.
   tokuly.common.v1.PersonReach reach = 17;
+  // Anonymous group only: the persona the viewer is there. Its `id` is the
+  // viewer's in everything about this conversation.
+  tokuly.common.v1.UserSummary shown_as = 18;
 }
 
 // How far one user has read one conversation, what is unread in it for them,
@@ -293,9 +328,10 @@ message ReadState {
 message Member {
   tokuly.common.v1.UserSummary user = 1;
   MemberRole role = 2;
+  // Unset in an anonymous group.
   google.protobuf.Timestamp joined_at = 3;
   // Who added the member; empty for the creator, for members who joined by
-  // an invite, and in direct conversations.
+  // an invite, in direct conversations and in anonymous groups.
   string added_by_id = 4;
 }
 
@@ -364,6 +400,8 @@ message CreateGroupRequest {
   repeated string member_ids = 2;
   // Optional icon: an image uploaded with ASSET_PURPOSE_AVATAR.
   string icon_asset_id = 3;
+  // An anonymous group (CONVERSATION_KIND_ANONYMOUS_GROUP). It stays one.
+  bool anonymous = 4;
 }
 
 message CreateGroupResponse {
@@ -377,9 +415,10 @@ message GetConversationRequest {
 message GetConversationResponse {
   Conversation conversation = 1;
   // Read cursors of the members who accepted the conversation (at most 100),
-  // the viewer's own included.
+  // the viewer's own included; in an anonymous group the viewer's own alone.
   repeated ReadCursor read_cursors = 2;
-  // Members who have the conversation open right now.
+  // Members who have the conversation open right now. Never told in an
+  // anonymous group.
   repeated string present_user_ids = 3;
   // The POV request currently waiting for an answer, if any.
   PovRequest open_pov_request = 4;
@@ -419,6 +458,9 @@ message UpdateGroupRequest {
   // Whether every member may make invites. Turning it off ends the invites of
   // everyone who is neither owner nor admin.
   optional bool members_can_invite = 5;
+  // Anonymous groups: `Conversation.only_managers_post`, `.members_hidden`.
+  optional bool only_managers_post = 6;
+  optional bool members_hidden = 7;
 }
 
 message UpdateGroupResponse {
@@ -494,6 +536,28 @@ message LeaveConversationRequest {
 }
 
 message LeaveConversationResponse {}
+
+message UpdatePersonaRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  optional string name = 2;
+  // One emoji.
+  optional string emoji = 3;
+  optional int32 color = 4 [
+    (buf.validate.field).int32 = {
+      gte: 0
+      lte: 11
+    },
+    (tokuly.common.v1.reason) = "PERSONA_COLOR_INVALID"
+  ];
+}
+
+message UpdatePersonaResponse {
+  // With the caller's new `ViewerState.shown_as`.
+  Conversation conversation = 1;
+}
 
 message UpdatePreferencesRequest {
   string conversation_id = 1;
@@ -579,7 +643,8 @@ service MessageService {
   // ASSET_WRONG_PURPOSE, ASSET_NOT_READY (only videos may still be
   // processing), ASSET_FAILED, STAMP_NOT_USABLE, LOCATION_INVALID,
   // REPLY_NOT_FOUND, VIEW_ONCE_CONTENT (anything but one photo or video),
-  // RATE_LIMITED.
+  // ONLY_MANAGERS_POST (`Conversation.only_managers_post`),
+  // NOT_IN_ANONYMOUS_GROUP (a VIEW_ONCE message), RATE_LIMITED.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   // "First hello": waves at a user the caller never exchanged a message
   // with, opening the direct conversation if needed (same rules as
@@ -683,7 +748,8 @@ service MessageService {
   rpc ListPinnedMessages(ListPinnedMessagesRequest) returns (ListPinnedMessagesResponse);
 
   // Which members have read a message (everyone except its sender whose read
-  // cursor is at or past it), most recent reader first.
+  // cursor is at or past it), most recent reader first. In an anonymous group
+  // only how many: `receipts` is empty.
   // Errors: MESSAGE_NOT_FOUND.
   rpc ListReadReceipts(ListReadReceiptsRequest) returns (ListReadReceiptsResponse);
   // The photos, videos, voice messages and files shared in a conversation,
@@ -728,10 +794,12 @@ message Message {
   tokuly.common.v1.UserSummary sender = 4;
   MessageKind kind = 5;
   // The idempotency key the sender chose; lets the sender's devices match
-  // the stored message with their optimistic copy.
+  // the stored message with their optimistic copy. A forwarded copy has one of
+  // its own that tells nothing about the copies in other conversations.
   string client_id = 6;
   string text = 7;
-  // Members mentioned in `text` as `@handle`.
+  // Members mentioned in `text` as `@handle`, in an anonymous group as `@`
+  // and the persona's name.
   repeated Mention mentions = 8;
   // `text` contains `@all` (groups only): every member is mentioned.
   bool mentions_everyone = 9;
@@ -823,7 +891,7 @@ message EncryptedContent {
 
 message Mention {
   tokuly.common.v1.UserSummary user = 1;
-  // The handle as written in the text, without the `@`.
+  // The handle (or persona's name) as written in the text, without the `@`.
   string handle = 2;
 }
 
@@ -1271,7 +1339,8 @@ service PovService {
   // other member of a group, for a POV. Appears in the conversation as a
   // POV_REQUEST message.
   // Errors: CONVERSATION_NOT_FOUND, NOT_FRIENDS (direct only),
-  // CONVERSATION_READ_ONLY, POV_ALREADY_OPEN, NOTE_TOO_LONG, RATE_LIMITED.
+  // CONVERSATION_READ_ONLY, POV_ALREADY_OPEN, NOTE_TOO_LONG,
+  // NOT_IN_ANONYMOUS_GROUP, RATE_LIMITED.
   rpc RequestPov(RequestPovRequest) returns (RequestPovResponse);
   // Answers a request with one to four photos/videos uploaded after the
   // request was made (the server cannot verify more than that they are new).
@@ -1448,7 +1517,8 @@ service CallService {
   // REQUEST_PENDING (a message request that was not accepted),
   // CALL_NOT_ALLOWED (the callee's privacy), CALL_IN_PROGRESS (the
   // conversation already has a live call: JoinCall it), CALL_UNAVAILABLE (the
-  // media server cannot be reached; retry later), RATE_LIMITED.
+  // media server cannot be reached; retry later), NOT_IN_ANONYMOUS_GROUP (a
+  // call would show faces and voices), RATE_LIMITED.
   rpc StartCall(StartCallRequest) returns (StartCallResponse);
   // Accepts a ringing call or joins a running group call, and returns the
   // credentials to connect. Joining again (another device, a reconnect)
@@ -1671,13 +1741,15 @@ service AssistService {
   // Up to three short replies the caller could send next, in the language of
   // the conversation. Empty when there is no recent text to reply to (from
   // people who allow AI use of their messages).
-  // Errors: CONVERSATION_NOT_FOUND, AI_RECIPIENT_NOT_AGREED.
+  // Errors: CONVERSATION_NOT_FOUND, AI_RECIPIENT_NOT_AGREED,
+  // NOT_IN_ANONYMOUS_GROUP.
   rpc SuggestReplies(SuggestRepliesRequest) returns (SuggestRepliesResponse);
   // Translates the text of a message. Results are cached for a while (per
   // provider and model).
   // Errors: MESSAGE_NOT_FOUND, AI_RECIPIENT_NOT_AGREED,
   // NOTHING_TO_TRANSLATE (no text), LANGUAGE_INVALID, SENDER_DISALLOWS_AI (the author did not allow AI use
-  // of their messages).
+  // of their messages), NOT_IN_ANONYMOUS_GROUP (somebody else's message in
+  // one: the answer would depend on whose it is).
   rpc TranslateMessage(TranslateMessageRequest) returns (TranslateMessageResponse);
 
   // The caller's assistant settings: the providers they can choose, their
@@ -2709,9 +2781,13 @@ message ReadStateChanged {
 // Another member read up to `read_seq`.
 message ReadReceiptChanged {
   string conversation_id = 1;
+  // Empty in an anonymous group: one member more, never which one, has read
+  // the messages of others after `from_seq` up to `read_seq`.
   string user_id = 2;
   int64 read_seq = 3;
   google.protobuf.Timestamp read_at = 4;
+  // Only without `user_id`: up to where that member had read before.
+  int64 from_seq = 5;
 }
 
 // Someone started or stopped typing. Clients drop a typing indicator that

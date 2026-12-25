@@ -1,4 +1,4 @@
-import { faceTint, type IdentityProps, identityOf } from "@tokuly/core/identity";
+import { faceTint, type IdentityProps, identityOf, personaColor } from "@tokuly/core/identity";
 import { useState } from "react";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
@@ -36,11 +36,12 @@ export interface AvatarProps extends IdentityProps {
 /**
  * A person's or a channel's face, never a link: a rounded square, like the original Tokuly map
  * marker. Falls back to their initial on a colour derived from their ID, also when the picture
- * does not load. Features show people with `UserFace` (`#/components/identity`), which links it.
+ * does not load; a persona of an anonymous group is an emoji on its colour. Features show people with `UserFace` (`#/components/identity`), which links it.
  */
 export function Avatar({ size = "md", outlined, online, className, ...who }: AvatarProps) {
   const user = identityOf(who);
   const name = user?.name || "?";
+  const persona = user?.persona;
   const [failed, setFailed] = useState<string>();
   // The smallest stored variant that covers the face on a 2x screen.
   const picked = user?.deleted ? undefined : pictureUrl(user?.image, PIXELS[size]);
@@ -54,12 +55,17 @@ export function Avatar({ size = "md", outlined, online, className, ...who }: Ava
           SIZES[size],
           outlined && "sticker-sm",
           !url &&
+            !persona &&
             (user?.deleted
               ? "bg-surface-3 text-ink-faint"
               : TINTS[faceTint(user?.id ?? name, TINTS.length)]),
         )}
         style={
-          url && user?.image?.dominantColor ? { background: user.image.dominantColor } : undefined
+          persona
+            ? { background: personaColor(persona.color) }
+            : url && user?.image?.dominantColor
+              ? { background: user.image.dominantColor }
+              : undefined
         }
       >
         {url ? (
@@ -73,7 +79,9 @@ export function Avatar({ size = "md", outlined, online, className, ...who }: Ava
             onError={() => setFailed(url)}
           />
         ) : (
-          <span aria-hidden>{user?.deleted ? "?" : Array.from(name)[0]?.toUpperCase()}</span>
+          <span aria-hidden className={persona && "scale-125"}>
+            {persona?.emoji ?? (user?.deleted ? "?" : Array.from(name)[0]?.toUpperCase())}
+          </span>
         )}
       </span>
       {online && (

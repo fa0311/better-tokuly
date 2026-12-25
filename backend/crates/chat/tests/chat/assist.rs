@@ -1130,6 +1130,52 @@ async fn a_forward_of_a_forward_whose_author_is_unknown_stays_unknown() {
     assert_eq!(stub.count(), 0);
 }
 
+#[tokio::test]
+async fn the_ai_does_not_tell_who_a_persona_is() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (owner, asker) = ctx.friends("owner", "asker").await;
+    let made: serde_json::Value = ctx
+        .call("Conversation", "CreateGroup", &owner, &serde_json::json!({ "name": "ひみつ", "anonymous": true }))
+        .await
+        .unwrap();
+    let group = made["conversation"]["id"].as_str().unwrap().to_owned();
+    let invite: serde_json::Value = ctx
+        .call("GroupInvite", "CreateGroupInvite", &owner, &serde_json::json!({ "conversationId": group }))
+        .await
+        .unwrap();
+    let code = serde_json::json!({ "code": invite["invite"]["code"] });
+    let _: serde_json::Value = ctx.call("GroupInvite", "JoinGroupByInvite", &asker, &code).await.unwrap();
+    let line = ctx.text(&owner, &group, "だれにも言わないで").await;
+    let direct = ctx.direct(&asker, &owner).await;
+    let copy_of = async |who: &TestUser, message_id: String| {
+        let request = ForwardMessagesRequest {
+            message_ids: vec![message_id],
+            conversation_ids: vec![direct.id.clone()],
+            client_id: client_id(),
+            ..Default::default()
+        };
+        let sent: ForwardMessagesResponse = ctx.call("Message", "ForwardMessages", who, &request).await.unwrap();
+        sent.messages.into_iter().next().expect("copy").id
+    };
+    let taken = copy_of(&asker, line.id.clone()).await;
+    // A copy of the copy, and the author's own, which would otherwise pass for theirs.
+    let again = copy_of(&asker, taken.clone()).await;
+    let own = copy_of(&owner, line.id).await;
+
+    // The same answer whatever the author's account says, or a block with it.
+    for allowed in [true, false] {
+        consent(&ctx, &owner, allowed).await;
+        for id in [&taken, &again, &own] {
+            let answer = ctx.reason("Assist", "TranslateMessage", &asker, &translate(id, "en")).await;
+            assert_eq!(answer, "SENDER_DISALLOWS_AI", "with consent {allowed}");
+        }
+    }
+    consent(&ctx, &owner, true).await;
+    ctx.block(&asker, &owner).await;
+    assert_eq!(ctx.reason("Assist", "TranslateMessage", &asker, &translate(&taken, "en")).await, "SENDER_DISALLOWS_AI");
+    assert_eq!(stub.count(), 0);
+}
+
 fn event(topic: &str, user: &TestUser, data: serde_json::Value) -> tokuly_core::events::Event {
     tokuly_core::events::Event {
         id: Uuid::now_v7(),

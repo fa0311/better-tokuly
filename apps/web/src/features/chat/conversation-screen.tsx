@@ -6,6 +6,7 @@ import {
   canWrite,
   goneRowsAfter,
   goneRowsNear,
+  isAnonymous,
   isGone,
   isGroup,
   isSecret,
@@ -14,6 +15,7 @@ import {
   opensBehind,
   peerOf,
   reachedSeq,
+  viewerIn,
 } from "@tokuly/core/chat";
 import { showSecret } from "@tokuly/secret-talk/view";
 import {
@@ -168,7 +170,13 @@ export function ConversationScreen({
       </ScreenFrame>
     );
   }
-  return <OpenConversation conversation={conversation.data} me={me} opening={opening} />;
+  return (
+    <OpenConversation
+      conversation={conversation.data}
+      me={viewerIn(conversation.data, me)}
+      opening={opening}
+    />
+  );
 }
 
 function ScreenFrame({
@@ -190,6 +198,7 @@ function OpenConversation({
   opening = {},
 }: {
   conversation: chat.Conversation;
+  /** Who the viewer is here: their account, or their persona. */
   me: common.UserSummary;
   opening?: Opening;
 }) {
@@ -217,9 +226,11 @@ function OpenConversation({
   });
   const friends = useFriendsById();
   useCreateSubject(() =>
-    isGroup(conversation)
-      ? { group: conversationId }
-      : { friend: friends[peerOf(conversation, me.id)?.id ?? ""]?.user },
+    isAnonymous(conversation)
+      ? {}
+      : isGroup(conversation)
+        ? { group: conversationId }
+        : { friend: friends[peerOf(conversation, me.id)?.id ?? ""]?.user },
   );
   const [atEnd, setAtEnd] = useState(true);
   const [arrived, setArrived] = useState(0);
@@ -505,9 +516,10 @@ function OpenConversation({
     myId: me.id,
   });
   const empty = loaded !== undefined && rows.length === 0;
-  // A POV is asked of a friend in a direct conversation or of everyone in a group, never in a secret talk;
+  // A POV is asked of a friend in a direct conversation or of everyone in a group, never in a secret talk
+  // or among personas;
   // the server has the last word.
-  const canAskPov = !secret && writable && accepted;
+  const canAskPov = !secret && !isAnonymous(conversation) && writable && accepted;
   const requestPov = canAskPov ? () => setAskingPov(true) : undefined;
 
   const onDrop = (event: DragEvent) => {
@@ -546,7 +558,7 @@ function OpenConversation({
                   <EmptyState
                     emoji="🎉"
                     title={t("empty.group.title")}
-                    body={t("empty.group.body")}
+                    body={writable ? t("empty.group.body") : t("composer.onlyManagers")}
                   />
                 ) : (
                   <EmptyState

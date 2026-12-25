@@ -87,7 +87,7 @@ export function UserRow({
       <View className="min-w-0 flex-1">
         <UserName {...who} link={false} />
         <UserHandle {...who} suffix={detail} />
-        {identity.deleted && detail ? (
+        {(identity.deleted || identity.persona) && detail ? (
           <Text numberOfLines={1} className="text-sm text-ink-soft">
             {detail}
           </Text>

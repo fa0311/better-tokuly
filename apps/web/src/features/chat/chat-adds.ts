@@ -1,5 +1,5 @@
 import { chatAdds } from "@tokuly/core/actions";
-import { isGroup, peerOf } from "@tokuly/core/chat";
+import { isAnonymous, isGroup, peerOf } from "@tokuly/core/chat";
 import type { MenuAction } from "#/components/ui/menu";
 import { useSlotMenu } from "#/features/engagement";
 import { useFriendsById } from "#/features/map/data";
@@ -13,10 +13,12 @@ export function useChatAdds(): MenuAction[] {
   const { conversation, me, writable, accepted } = useConversationContext();
   const peer = peerOf(conversation, me.id);
   const friend = useFriendsById()[peer?.id ?? ""];
-  const slots = isGroup(conversation)
-    ? chatAdds({ conversationId: conversation.id, open: writable && accepted }, "web")
-    : friend?.user
-      ? chatAdds({ friend: friend.user }, "web")
-      : [];
+  const slots = isAnonymous(conversation)
+    ? []
+    : isGroup(conversation)
+      ? chatAdds({ conversationId: conversation.id, open: writable && accepted }, "web")
+      : friend?.user
+        ? chatAdds({ friend: friend.user }, "web")
+        : [];
   return useSlotMenu(slots, {});
 }

@@ -107,13 +107,17 @@ impl Chat {
         Ok(accepted)
     }
 
-    /// The members shown as present to `viewer`: as
-    /// [`Self::visible_present_users`], without anyone in a block with the
-    /// viewer (like typing).
-    pub(crate) async fn present_users_for(&self, conversation_id: Uuid, viewer: Uuid) -> AppResult<Vec<Uuid>> {
-        let mut present = self.visible_present_users(conversation_id).await?;
+    /// The members shown as present to the caller: as
+    /// [`Self::visible_present_users`], without anyone in a block with them
+    /// (like typing); nobody in an anonymous group, where who is there right
+    /// now could be held against who is online.
+    pub(crate) async fn present_users_for(&self, access: &access::Access) -> AppResult<Vec<Uuid>> {
+        if access.conv.is_anonymous() {
+            return Ok(Vec::new());
+        }
+        let mut present = self.visible_present_users(access.conv.id).await?;
         if !present.is_empty() {
-            let hidden = graph::blocked_ids_either(&self.core, viewer).await?;
+            let hidden = graph::blocked_ids_either(&self.core, access.me.user_id).await?;
             present.retain(|user_id| !hidden.contains(user_id));
         }
         Ok(present)
@@ -124,6 +128,11 @@ impl Chat {
     /// A member in a block with everyone in `changed` is not told anything:
     /// even an unchanged set would say that something happened.
     async fn push_presence(&self, conversation_id: Uuid, changed: &[Uuid]) -> AppResult<()> {
+        // Told to nobody in an anonymous group (`present_users_for`).
+        let conv = access::find_conversation(&self.core, conversation_id).await?;
+        if conv.is_none_or(|conv| conv.is_anonymous()) {
+            return Ok(());
+        }
         let present = self.visible_present_users(conversation_id).await?;
         let mut hidden_from: Vec<(Uuid, Vec<Uuid>)> = Vec::with_capacity(present.len());
         for user_id in &present {
@@ -297,16 +306,18 @@ impl Chat {
             return Ok(());
         }
         let Ok(access) = self.access(user_id, conversation_id).await else { return Ok(()) };
-        if !access.me.is_accepted() || access.conv.read_only {
+        if !access.me.is_accepted() || access.conv.read_only || self.ensure_may_post(&access).is_err() {
             return Ok(());
         }
         let mut recipients = access::member_ids(core, conversation_id, Audience::Accepted).await?;
-        // People in a block with the typist hear nothing from them.
-        let hidden = graph::blocked_ids_either(core, user_id).await?;
+        // People in a block with the typist hear nothing from them, except in
+        // an anonymous group: a persona that never types would be theirs.
+        let hidden =
+            if access.conv.is_anonymous() { Vec::new() } else { graph::blocked_ids_either(core, user_id).await? };
         recipients.retain(|recipient| *recipient != user_id && !hidden.contains(recipient));
         let event = pb::TypingChanged {
             conversation_id: conversation_id.to_string(),
-            user_id: user_id.to_string(),
+            user_id: self.shown_in(conversation_id, &[user_id]).await?.id(conversation_id, user_id),
             typing,
             ..Default::default()
         };

@@ -156,6 +156,23 @@ export default {
     home: "Go to Tokuly",
     welcome: "You joined the group!",
   },
+  anonymous: {
+    badge: "Anonymous group",
+    createTitle: "New anonymous group",
+    createLead: "Talk without showing your account!",
+    inviteLater: "Once it is made, send its invite link to bring people in!",
+    notice: {
+      title: "You go by another name here",
+      members:
+        "Other members only see a name and an emoji made for this group. The owner and admins can’t tell your account either.",
+      operator:
+        "You aren’t hidden from the people who run Tokuly. When something is reported, they can see who wrote what.",
+    },
+    shownAs: "You are “{{name}}” here",
+    message: "A few words to the owner and admins",
+    messageHint: "They only see your name here and these words",
+    membersHidden: "Only the owner and admins can see the list of members",
+  },
   menu: {
     conversation: "Chat options",
     more: "Options for {{name}}",
@@ -402,6 +419,7 @@ export default {
     mentions: "Mention suggestions",
     everyone: "Everyone",
     readOnly: "You can't send messages in this chat",
+    onlyManagers: "Only the owner and admins can post in this group",
     requestLeft: "{{count}} more messages until they accept (text and stamps only)",
     requestWaiting: "Waiting for them to accept. You can keep going once they do!",
     requestTextOnly: "Only text and stamps until they accept",

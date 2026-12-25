@@ -33,6 +33,9 @@ clap.workspace = true
 tracing.workspace = true
 anyhow.workspace = true
 unicode-segmentation.workspace = true
+# Personas of anonymous groups: names drawn at random, compared as they read.
+rand.workspace = true
+unicode-normalization.workspace = true
 # LiveKit access tokens (HS256 JWT) and its Twirp API; the Anthropic Messages API.
 reqwest.workspace = true
 sha2.workspace = true
@@ -55,3 +58,5 @@ axum.workspace = true
 schemars.workspace = true
 # The LiveKit room service stub speaks protobuf, as LiveKit does.
 prost.workspace = true
+# What a cursor says to whoever reads it (tests/chat/anonymous.rs).
+base64.workspace = true

@@ -1,6 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common, media } from "@tokuly/api";
-import { draftsOf, isGroup, isSecret, mayShowOnce } from "@tokuly/core/chat";
+import {
+  draftsOf,
+  isAnonymous,
+  isGroup,
+  isOpen,
+  isSecret,
+  mayShowOnce,
+  mentionNameOf,
+} from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import {
@@ -41,6 +49,7 @@ import { realtime } from "#/lib/realtime";
 import { takeShared } from "#/lib/shared-in";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { AssistButton, SuggestedReplies } from "./assist";
 import { describeFile, type OutgoingFile, releaseFiles } from "./attachments";
 import { BotMentionHint } from "./bot";
@@ -98,6 +107,8 @@ export function Composer({
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me, capabilities, writable } = useConversationContext();
+  // Drafts are the account's, whoever it is shown as here.
+  const accountId = useMe()?.user?.id ?? "";
   const actions = useMessageActions();
   const adds = useChatAdds();
   const hover = useHover();
@@ -105,7 +116,7 @@ export function Composer({
   const typedAt = useRef(0);
   /** Where the caret belongs once an inserted mention or emoji is in the field. */
   const caretAfterInsert = useRef<number | null>(null);
-  const [text, setText] = useState(() => loadDraft(me.id, conversation.id));
+  const [text, setText] = useState(() => loadDraft(accountId, conversation.id));
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   useHoldPage(files.length > 0);
@@ -151,14 +162,14 @@ export function Composer({
 
   useEffect(() => {
     if (editing) return;
-    const timer = setTimeout(() => saveDraft(me.id, conversation.id, text), 400);
+    const timer = setTimeout(() => saveDraft(accountId, conversation.id, text), 400);
     return () => clearTimeout(timer);
-  }, [text, editing, me.id, conversation.id]);
+  }, [text, editing, accountId, conversation.id]);
 
   // Editing takes over the field; the draft comes back afterwards.
   const editingId = editing?.id;
   useEffect(() => {
-    setText(editing ? editing.text : loadDraft(me.id, conversation.id));
+    setText(editing ? editing.text : loadDraft(accountId, conversation.id));
     if (editingId) input.current?.focus({ preventScroll: true });
     // Only switching into or out of editing resets the field.
   }, [editingId]);
@@ -187,7 +198,7 @@ export function Composer({
   };
 
   // ── Mentions ──
-  const mention = group && !mentionsOff ? mentionAt(text, caret) : null;
+  const mention = group && !mentionsOff ? mentionAt(text, caret, isAnonymous(conversation)) : null;
   const members = useMembers(conversation.id, mention !== null);
   const choices: MentionChoice[] = mention
     ? [
@@ -199,10 +210,10 @@ export function Composer({
           )
           .filter(
             (user) =>
-              user.handle.toLowerCase().startsWith(mention.query.toLowerCase()) ||
+              mentionNameOf(user).toLowerCase().startsWith(mention.query.toLowerCase()) ||
               nameOf({ user }).toLowerCase().includes(mention.query.toLowerCase()),
           )
-          .map((user) => ({ key: user.id, handle: user.handle, user })),
+          .map((user) => ({ key: user.id, handle: mentionNameOf(user), user })),
       ].slice(0, 6)
     : [];
   const activeChoice = Math.min(mentionIndex, Math.max(0, choices.length - 1));
@@ -319,7 +330,7 @@ export function Composer({
     held.current = [];
     setFiles([]);
     setText("");
-    saveDraft(me.id, conversation.id, "");
+    saveDraft(accountId, conversation.id, "");
     typedAt.current = 0;
     input.current?.focus({ preventScroll: true });
   };
@@ -370,7 +381,7 @@ export function Composer({
   if (!writable) {
     return (
       <p className="border-t-2 border-line bg-surface px-4 pt-3 pb-safe text-center text-sm font-bold text-ink-soft">
-        {t("composer.readOnly")}
+        {isOpen(conversation) ? t("composer.onlyManagers") : t("composer.readOnly")}
       </p>
     );
   }
@@ -559,6 +570,7 @@ export function Composer({
             />
             {capabilities.assistEnabled && !secret && (
               <AssistButton
+                suggests={!isAnonymous(conversation)}
                 conversationId={conversation.id}
                 draft={text}
                 lastSeq={conversation.lastSeq}

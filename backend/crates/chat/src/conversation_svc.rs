@@ -5,7 +5,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::{chat::*, common::PageRequestView};
 
-use crate::{Chat, content, conversations::Joining, reactions::MAX_PINNED_MESSAGES, state::PreferenceChange};
+use crate::{Chat, content, conversations::Settings, reactions::MAX_PINNED_MESSAGES, state::PreferenceChange};
 
 /// A page request with this RPC's default and maximum size.
 pub(crate) fn page_of(page: Option<&PageRequestView<'_>>, default: i64, max: i64) -> Page {
@@ -71,8 +71,8 @@ impl ConversationService for Chat {
         handle(async {
             let user_id = ctx.user_id()?;
             let req = request.to_owned_message();
-            let access =
-                self.create_group(user_id, &req.name, &parse_ids(&req.member_ids)?, &req.icon_asset_id).await?;
+            let members = parse_ids(&req.member_ids)?;
+            let access = self.create_group(user_id, &req.name, &members, &req.icon_asset_id, req.anonymous).await?;
             ok(CreateGroupResponse { conversation: self.conversation_for(&access).await?.into(), ..Default::default() })
         })
         .await
@@ -93,13 +93,8 @@ impl ConversationService for Chat {
             };
             ok(GetConversationResponse {
                 conversation: self.conversation_for(&access).await?.into(),
-                read_cursors: self.read_cursors(conversation_id).await?,
-                present_user_ids: self
-                    .present_users_for(conversation_id, access.me.user_id)
-                    .await?
-                    .iter()
-                    .map(Uuid::to_string)
-                    .collect(),
+                read_cursors: self.read_cursors(&access).await?,
+                present_user_ids: self.present_users_for(&access).await?.iter().map(Uuid::to_string).collect(),
                 open_pov_request: open_pov_request.into(),
                 active_call: active_call.into(),
                 ..Default::default()
@@ -137,7 +132,12 @@ impl ConversationService for Chat {
                     parse_id(&req.conversation_id)?,
                     req.name.as_deref(),
                     req.icon_asset_id.as_deref(),
-                    Joining { approval: req.join_approval, members_can_invite: req.members_can_invite },
+                    Settings {
+                        approval: req.join_approval,
+                        members_can_invite: req.members_can_invite,
+                        only_managers_post: req.only_managers_post,
+                        members_hidden: req.members_hidden,
+                    },
                 )
                 .await?;
             ok(UpdateGroupResponse { conversation: self.conversation_for(&access).await?.into(), ..Default::default() })
@@ -234,6 +234,31 @@ impl ConversationService for Chat {
         handle(async {
             Chat::leave_conversation(self, ctx.user_id()?, parse_id(request.conversation_id)?).await?;
             ok(LeaveConversationResponse::default())
+        })
+        .await
+    }
+
+    async fn update_persona(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, UpdatePersonaRequest>,
+    ) -> ServiceResult<UpdatePersonaResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let req = request.to_owned_message();
+            let access = Chat::update_persona(
+                self,
+                user_id,
+                parse_id(&req.conversation_id)?,
+                req.name.as_deref(),
+                req.emoji.as_deref(),
+                req.color,
+            )
+            .await?;
+            ok(UpdatePersonaResponse {
+                conversation: self.conversation_for(&access).await?.into(),
+                ..Default::default()
+            })
         })
         .await
     }

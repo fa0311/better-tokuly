@@ -213,7 +213,7 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
             >
               <ConversationRow
                 conversation={item.conversation}
-                myId={myId}
+                accountId={myId}
                 onLongPress={() => setMenuFor(item.conversation)}
               />
             </SwipeableRow>

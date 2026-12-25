@@ -341,7 +341,7 @@ pub const RULES: &[Rule] = &[
         .towards_friend()
         .text("1分以上通話する", "Talk on a call for a minute or more"),
     // ── stamps ──
-    Rule::tracked("stamps.sent", "stamp.send", payloads::actor)
+    Rule::tracked("stamps.sent", "stamp.send", payloads::stamp_sent)
         .earns(S::Stamps, 2)
         .counts(&[One(M::StampsSent)])
         .text("スタンプを送る", "Send a stamp"),

@@ -1,6 +1,7 @@
 import { chat, errorReason } from "@tokuly/api";
 import type { AttachmentKind } from "./attachments";
 import { isGroup, isSecret, peerOf } from "./model";
+import { isAnonymous } from "./shown";
 
 /**
  * Photos and videos that each person opens once: which files may go like
@@ -39,6 +40,8 @@ export function mayShowOnce(
   myId: string,
   files: { kind: AttachmentKind }[],
 ): boolean {
+  // Who opened it is told by name.
+  if (isAnonymous(conversation)) return false;
   if (isSecret(conversation) || (conversation.viewer?.requestMessagesLeft ?? -1) >= 0) return false;
   if (!isGroup(conversation) && peerOf(conversation, myId)?.bot) return false;
   return files.length > 0 && files.every(({ kind }) => kind === "image" || kind === "video");

@@ -1,3 +1,4 @@
+import { personaColor } from "@tokuly/core/identity";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
@@ -35,7 +36,8 @@ export interface UserFaceProps extends IdentityProps {
 
 /**
  * A person's or a channel's face: a rounded square, like the original Tokuly map marker, falling
- * back to the initial on a colour derived from the ID. A tap opens the profile or the channel.
+ * back to the initial on a colour derived from the ID. A tap opens the profile or the channel. A
+ * persona of an anonymous group is an emoji on its colour, and nothing opens.
  */
 export function UserFace({
   size = "md",
@@ -55,6 +57,7 @@ export function UserFace({
   const pixels = PIXELS[size];
   const deleted = identity?.deleted ?? false;
   const name = identity?.name || "?";
+  const persona = identity?.persona;
   // The smallest stored variant that covers the face on a 3x screen; the initial when the
   // picture does not load, as on the web.
   const picked = pictureUrl(identity?.image, pixels);
@@ -66,7 +69,7 @@ export function UserFace({
     <View style={{ width: pixels, height: pixels }} testID={link ? undefined : testID}>
       <View
         className={`items-center justify-center overflow-hidden ${
-          url ? "bg-surface-2" : deleted ? "bg-surface-3" : ""
+          persona ? "" : url ? "bg-surface-2" : deleted ? "bg-surface-3" : ""
         }`}
         style={[
           { width: pixels, height: pixels, borderRadius: radius },
@@ -74,7 +77,8 @@ export function UserFace({
           url && identity?.image?.dominantColor
             ? { backgroundColor: identity.image.dominantColor }
             : null,
-          url || deleted ? null : { backgroundColor: tint.fill },
+          persona ? { backgroundColor: personaColor(persona.color) } : null,
+          persona || url || deleted ? null : { backgroundColor: tint.fill },
           outlined ? sticker(colors, "sm") : null,
         ]}
       >
@@ -92,11 +96,11 @@ export function UserFace({
           <Text
             className="font-black"
             style={{
-              fontSize: Math.round(pixels * 0.42),
+              fontSize: Math.round(pixels * (persona ? 0.55 : 0.42)),
               color: deleted ? colors["ink-faint"] : tint.ink,
             }}
           >
-            {deleted ? "?" : initialOf(name)}
+            {persona?.emoji ?? (deleted ? "?" : initialOf(name))}
           </Text>
         )}
         {over}

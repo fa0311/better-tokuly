@@ -1,4 +1,5 @@
 import { type chat, toMillis } from "@tokuly/api";
+import { viewerIdIn } from "@tokuly/core/chat";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useNamedLink } from "./named-link";
@@ -13,6 +14,7 @@ export function MessageSummary({
 }: {
   message: chat.Message;
   conversation: chat.Conversation;
+  /** The viewer's account, or who they are in the conversation. */
   myId: string;
 }) {
   const link = useNamedLink(message.text, conversation);
@@ -29,7 +31,7 @@ export function MessageSummary({
           </span>
         </span>
         <span className="line-clamp-2 text-sm text-ink-soft [overflow-wrap:anywhere]">
-          {contentText(message, myId, link)}
+          {contentText(message, viewerIdIn(conversation, myId), link)}
         </span>
       </span>
     </>

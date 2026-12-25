@@ -108,5 +108,6 @@ test("a group without a name or members is not made: each field says so", async 
     name: "放課後",
     memberIds: ["aoi", "ren"],
     iconAssetId: "",
+    anonymous: false,
   });
 });

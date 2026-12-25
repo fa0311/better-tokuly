@@ -2,8 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { errorReason, groupInvites } from "@tokuly/api";
 import { groupInviteHref, groupInviteQueries } from "@tokuly/core/chat";
+import { JOIN_MESSAGE_MAX } from "@tokuly/core/chat/rules";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { TextArea } from "#/components/ui/field";
 import { Logo } from "#/components/ui/logo";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -11,6 +14,7 @@ import { EmojiText } from "#/features/emoji";
 import { OpenInApp } from "#/features/pwa";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
+import { AnonymousNotice } from "./anonymous";
 import { chatKeys } from "./api";
 import { errorMessage } from "./errors";
 import { inviteClient } from "./invite-client";
@@ -39,8 +43,9 @@ export function GroupInviteScreen({ code }: { code: string }) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: chatKeys.invitePreview(code) });
   const open = (conversationId: string) =>
     void navigate({ to: "/chat/$conversationId", params: { conversationId } });
+  const [message, setMessage] = useState("");
   const join = useMutation({
-    mutationFn: () => inviteClient().joinGroupByInvite({ code }),
+    mutationFn: () => inviteClient().joinGroupByInvite({ code, message: message.trim() }),
     onSuccess: ({ standing, conversation }) => {
       if (standing === Standing.MEMBER && conversation) {
         void queryClient.invalidateQueries({ queryKey: chatKeys.lists });
@@ -116,6 +121,7 @@ export function GroupInviteScreen({ code }: { code: string }) {
             <p className="-mt-1 text-sm font-bold text-ink-soft">
               {t("invite.members", { count: group.memberCount })}
             </p>
+            {group.anonymous && group.standing !== Standing.MEMBER && <AnonymousNotice />}
             <div className="mt-3 flex w-full flex-col gap-2">
               {status !== "signedIn" ? (
                 <>
@@ -153,6 +159,17 @@ export function GroupInviteScreen({ code }: { code: string }) {
                   <p className="text-sm text-ink-soft">
                     {group.joinApproval ? t("invite.needsApproval") : t("invite.history")}
                   </p>
+                  {group.anonymous && group.joinApproval && (
+                    <TextArea
+                      className="text-start"
+                      label={t("anonymous.message")}
+                      hint={t("anonymous.messageHint")}
+                      value={message}
+                      onChange={(event) => setMessage(event.target.value)}
+                      maxLength={JOIN_MESSAGE_MAX}
+                      rows={3}
+                    />
+                  )}
                   <Button block size="lg" loading={join.isPending} onClick={() => join.mutate()}>
                     {group.joinApproval ? t("invite.request") : t("invite.join")}
                   </Button>

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import { type Offers, offers, type Slot, type Surface } from "@tokuly/core/actions";
-import { canWrite, isGroup } from "@tokuly/core/chat";
+import { canWrite, isAnonymous, isGroup } from "@tokuly/core/chat";
 import { Phone, Video } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -34,7 +34,8 @@ export function useGroupActions(conversation: chat.Conversation): {
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
   const call = (video: boolean) => () => void startCall(queryClient, conversation.id, video);
   const offersOn = (surface: Surface) =>
-    isGroup(conversation)
+    // Nothing here is made with personas: a call shows who is in it, a plan whose it is.
+    isGroup(conversation) && !isAnonymous(conversation)
       ? offers(
           "group",
           { conversationId: conversation.id },

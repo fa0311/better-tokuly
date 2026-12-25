@@ -1,4 +1,4 @@
-import type { IdentityProps } from "@tokuly/core/identity";
+import { type IdentityProps, identityOf } from "@tokuly/core/identity";
 import type { ReactNode } from "react";
 import type { AvatarProps } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
@@ -85,7 +85,7 @@ export function UserRow({
         ) : (
           name
         )}
-        {hideHandle ? (
+        {hideHandle || identityOf(who)?.persona ? (
           detail && <span className="min-w-0 truncate text-sm text-ink-soft">{detail}</span>
         ) : (
           <UserHandle {...who} suffix={detail} className="text-sm text-ink-soft" />

@@ -405,6 +405,7 @@ impl Chat {
         let livekit = self.require_livekit()?;
         let access = self.access(user_id, conversation_id).await?;
         access::ensure_not_secret(&access.conv)?;
+        crate::shown::ensure_not_anonymous(&access.conv)?;
         if access.conv.is_direct() {
             self.ensure_may_call(&access).await?;
         } else {

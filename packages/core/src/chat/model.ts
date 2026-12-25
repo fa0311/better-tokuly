@@ -4,8 +4,12 @@ import type { Timeline } from "./timeline";
 
 /** Pure reading helpers for the chat messages of the API. No state, no I/O. */
 
+/** A group, anonymous (`./shown`) or not. */
 export function isGroup(conversation: Pick<chat.Conversation, "kind">): boolean {
-  return conversation.kind === chat.ConversationKind.GROUP;
+  return (
+    conversation.kind === chat.ConversationKind.GROUP ||
+    conversation.kind === chat.ConversationKind.ANONYMOUS_GROUP
+  );
 }
 
 /** A secret talk: end-to-end encrypted, between two friends. */
@@ -89,9 +93,16 @@ export function reachedSeq(timeline: Pick<Timeline, "messages" | "reachedSeq">):
   return laterSeq(timeline.messages.at(-1)?.seq ?? 0n, timeline.reachedSeq ?? 0n);
 }
 
+/** Whether the conversation takes anything from the viewer: a reaction, if not a message. */
+export function isOpen(conversation: chat.Conversation): boolean {
+  return !conversation.readOnly && conversation.viewer?.requestState !== chat.RequestState.DECLINED;
+}
+
 /** Whether the viewer may write here at all. */
 export function canWrite(conversation: chat.Conversation): boolean {
-  return !conversation.readOnly && conversation.viewer?.requestState !== chat.RequestState.DECLINED;
+  return (
+    isOpen(conversation) && (!conversation.onlyManagersPost || manages(conversation.viewer?.role))
+  );
 }
 
 /** Owner or admin of a group. */
@@ -149,12 +160,16 @@ export function abilitiesOf(
     myId: string;
     role: chat.MemberRole | undefined;
     writable: boolean;
+    /** The conversation takes something from the viewer at all, though it may not be a message. */
+    open: boolean;
     accepted: boolean;
     editWindowSeconds: number;
     nowMs?: number;
   },
 ): MessageAbilities {
   const mine = message.sender?.id === context.myId;
+  // The AI is not given what another persona wrote: whether it may is a setting of their account.
+  const anothers = message.sender?.persona !== undefined && !(mine && !message.forwarded);
   const content = isUserContent(message) && !message.deleted;
   const active = context.writable && context.accepted;
   const isPovReply = Boolean(message.povReply);
@@ -172,13 +187,13 @@ export function abilitiesOf(
     (context.nowMs ?? Date.now()) - toMillis(message.createdAt) < context.editWindowSeconds * 1000;
   return {
     reply: content && context.writable,
-    react: content && active,
+    react: content && context.open && context.accepted,
     copy: content && message.text.length > 0,
     edit: editable,
     forward: content && !secret && !once && message.kind !== chat.MessageKind.HELLO && !isPovReply,
     pin: content && active && !secret && !once,
     delete: (content || (secret && !message.deleted)) && (mine || manages(context.role)),
-    translate: content && !secret && message.text.trim().length > 0,
+    translate: content && !secret && !anothers && message.text.trim().length > 0,
   };
 }
 

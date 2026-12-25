@@ -27,7 +27,7 @@ friend also records the doer's part of the streak day with that friend.
   event counts for the day it happened. Deleted and banned accounts earn nothing.
 - What is hidden earns nothing: XP, counters, badges and streaks are seen by other people, so an event whose producer
   hides who did it, or from whom, is not counted: private notes, close-friends stories, answers only the asker may
-  read, comments written as a channel, non-public videos, and activity entries recorded as private (a check-in in
+  read, comments written as a channel, non-public videos, messages and stamps in anonymous groups, and activity entries recorded as private (a check-in in
   ghost mode, a new region while footprints are hidden). Study counts only through the activity entry school records
   for players who show it, never through `school.study.session_ended`.
 - A number is about the player and the same for every reader, a friend since yesterday included: it says how much they

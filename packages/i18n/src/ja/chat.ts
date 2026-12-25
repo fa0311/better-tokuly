@@ -158,6 +158,23 @@ export default {
     home: "Tokulyのトップへ",
     welcome: "グループに参加したよ！",
   },
+  anonymous: {
+    badge: "匿名グループ",
+    createTitle: "匿名グループをつくる",
+    createLead: "アカウントを見せずに話せるよ！",
+    inviteLater: "つくったあと、招待リンクを送ってみんなを呼んでね！",
+    notice: {
+      title: "ここでは、べつの名前になるよ",
+      members:
+        "ほかのメンバーに見えるのは、このグループだけの名前と絵文字だよ。オーナーと管理者にも、あなたのアカウントはわからないよ。",
+      operator:
+        "運営からは隠れないよ。通報があったときは、だれが何を書いたかを運営が確認できるよ。",
+    },
+    shownAs: "ここでは「{{name}}」だよ",
+    message: "オーナーと管理者へのひとこと",
+    messageHint: "見えるのは、ここでの名前と、このひとことだけだよ",
+    membersHidden: "メンバーの一覧を見られるのは、オーナーと管理者だけだよ",
+  },
   menu: {
     conversation: "トークのメニュー",
     more: "{{name}}のメニュー",
@@ -398,6 +415,7 @@ export default {
     mentions: "メンション候補",
     everyone: "みんな",
     readOnly: "このトークではメッセージを送れないよ",
+    onlyManagers: "このグループで送れるのは、オーナーと管理者だけだよ",
     requestLeft: "承認されるまで、あと{{count}}通送れるよ（テキストとスタンプのみ）",
     requestWaiting: "相手の承認待ちだよ。承認されるとつづきを送れるよ！",
     requestTextOnly: "承認されるまではテキストとスタンプだけ送れるよ",

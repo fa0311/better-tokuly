@@ -1,0 +1,15 @@
+// The app's engine (Hermes) has not all of what the type check's `lib` (ES2024) knows: `toSorted` is
+// not there, and calling it ends in an error on the phone that no unit test shows, since those run
+// in Node. `[...list].sort()` does the same everywhere.
+language js
+
+or {
+  `$list.toSorted($...)`,
+  `$list.toReversed($...)`,
+  `$list.toSpliced($...)`,
+  `Object.groupBy($...)`,
+  `Map.groupBy($...)`,
+  `Array.fromAsync($...)`
+} as $call where {
+  register_diagnostic(span=$call, message="The app's engine does not have this method. Copy the list and use `sort`, `reverse` or `splice`, or a loop.", severity="error")
+}

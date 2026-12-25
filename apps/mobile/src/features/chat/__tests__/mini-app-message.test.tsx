@@ -81,7 +81,7 @@ async function listRow(text: string) {
     lastMessage: messageOf(text),
   });
   await renderWithQueries(
-    <ConversationRow conversation={conversation} myId="me" onLongPress={() => {}} />,
+    <ConversationRow conversation={conversation} accountId="me" onLongPress={() => {}} />,
   );
 }
 

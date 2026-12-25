@@ -1,3 +1,4 @@
+import type { chat } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { durationClock } from "../format";
 import { shownAddress } from "../hosts";
@@ -13,22 +14,36 @@ export type Token =
   | { type: "link"; text: string; href: string }
   /** `@handle` of a member the server recognised. */
   | { type: "mention"; text: string; handle: string }
+  /** `@name` of a persona the server recognised: nobody's page. */
+  | { type: "persona"; text: string }
   /** `@all`. */
   | { type: "everyone"; text: string };
 
-const MENTION = /@([A-Za-z0-9_-]+)/g;
+const HANDLE = "[A-Za-z0-9_-]+";
+
+/** What may be a mention: a name of `personas` (the longest that fits), else a handle. */
+function mentionPattern(personas: string[]): RegExp {
+  // Not `toSorted`: the app's engine has none.
+  const names = [...personas]
+    .sort((a, b) => b.length - a.length)
+    .map((name) => name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
+  return new RegExp(`@(${[...names, HANDLE].join("|")})`, "gi");
+}
 
 /**
  * Splits message text into plain text, links and mentions. Links come from
  * `findLinks`; only handles the server reported as mentions are marked
  * (`@someone` written about a stranger stays text), and `@all` only when it
- * reached everyone.
+ * reached everyone. `personas` are the names mentioned in an anonymous group.
  */
 export function tokenize(
   text: string,
   mentionedHandles: string[],
   mentionsEveryone: boolean,
+  personas: string[] = [],
 ): Token[] {
+  const names = new Set(personas.map((name) => name.toLowerCase()));
+  const pattern = mentionPattern(personas);
   const handles = new Set(mentionedHandles.map((handle) => handle.toLowerCase()));
   const tokens: Token[] = [];
   const pushText = (value: string) => {
@@ -40,18 +55,24 @@ export function tokenize(
   /** The mentions in `text.slice(from, to)`, a run without links. */
   const pushRun = (from: number, to: number) => {
     let position = from;
-    for (const match of text.slice(from, to).matchAll(MENTION)) {
+    for (const match of text.slice(from, to).matchAll(pattern)) {
       const start = from + match.index;
       const handle = match[1]!;
       // A mention starts a word: "mail@example" is not one.
-      const startsWord = start === 0 || /[\s(（「、。]/.test(text[start - 1]!);
-      const token: Token | undefined = !startsWord
-        ? undefined
-        : mentionsEveryone && handle.toLowerCase() === "all"
-          ? { type: "everyone", text: match[0] }
-          : handles.has(handle.toLowerCase())
-            ? { type: "mention", text: match[0], handle }
-            : undefined;
+      // A persona's may follow right on Japanese text, which has no spaces.
+      const before = start === 0 ? "" : text[start - 1]!;
+      const startsWord = before === "" || /[\s(（「、。]/.test(before);
+      const token: Token | undefined = names.has(handle.toLowerCase())
+        ? /[A-Za-z0-9]/.test(before)
+          ? undefined
+          : { type: "persona", text: match[0] }
+        : !startsWord
+          ? undefined
+          : mentionsEveryone && handle.toLowerCase() === "all"
+            ? { type: "everyone", text: match[0] }
+            : handles.has(handle.toLowerCase())
+              ? { type: "mention", text: match[0], handle }
+              : undefined;
       if (!token) continue;
       pushText(text.slice(position, start));
       tokens.push(token);
@@ -71,11 +92,36 @@ export function tokenize(
 }
 
 /**
+ * `tokenize` of a message: its mentions are of accounts or of personas, as the server says. A name of
+ * somebody whose account is gone is text: another may go by it by now.
+ */
+export function tokenizeMessage(
+  message: Pick<chat.Message, "text" | "mentions" | "mentionsEveryone">,
+): Token[] {
+  const names = (personas: boolean) =>
+    message.mentions
+      .filter(({ user }) => !user?.deleted && Boolean(user?.persona) === personas)
+      .map((mention) => mention.handle);
+  return tokenize(message.text, names(false), message.mentionsEveryone, names(true));
+}
+
+/**
  * The `@…` being typed at the caret, for the mention suggestions: the text
  * after the `@` and where the `@` is. `null` when the caret is not in one.
+ * `personas`: names are mentioned here, not handles.
  */
-export function mentionAt(text: string, caret: number): { query: string; start: number } | null {
+export function mentionAt(
+  text: string,
+  caret: number,
+  personas = false,
+): { query: string; start: number } | null {
   const before = text.slice(0, caret);
+  if (personas) {
+    const start = before.lastIndexOf("@");
+    const query = before.slice(start + 1);
+    const inAddress = /[A-Za-z0-9]/.test(before[start - 1] ?? "");
+    return start < 0 || inAddress || /\s/.test(query) ? null : { query, start };
+  }
   const match = before.match(/(^|[\s(（「、。])@([A-Za-z0-9_-]*)$/);
   if (!match) return null;
   return { query: match[2]!, start: caret - match[2]!.length - 1 };

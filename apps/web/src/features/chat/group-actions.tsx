@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type Offers, offers, type Slot, type Surface } from "@tokuly/core/actions";
-import { isGroup } from "@tokuly/core/chat";
+import { isAnonymous, isGroup } from "@tokuly/core/chat";
 import { Phone, Video } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { ActionRuns } from "#/features/engagement";
@@ -29,7 +29,8 @@ export function useGroupActions(): {
   const { conversation, capabilities, writable, accepted } = useConversationContext();
   const callsUnknown = useCallsUnknown();
   const [adding, setAdding] = useState(false);
-  const group = isGroup(conversation);
+  // Nothing here is made with personas: a call shows who is in it, a plan whose it is.
+  const group = isGroup(conversation) && !isAnonymous(conversation);
   const call = (video: boolean) => () => void startCall(queryClient, conversation.id, video);
   const offersOn = (surface: Surface) =>
     group

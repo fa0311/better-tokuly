@@ -20,7 +20,7 @@ import { FileRow, isVisual, VisualTile, VoicePlayer } from "./media-parts";
 
 import { useNamedLink } from "./named-link";
 import { replyText } from "./preview";
-import { tokenize } from "./text";
+import { tokenize, tokenizeMessage } from "./text";
 
 // The map library is big: it loads with the first location a conversation shows.
 const StaticMapPreview = onDemand(() =>
@@ -38,11 +38,7 @@ const withModifier = (event: MouseEvent) =>
 /** Message text with links and mentions made tappable. */
 export function MessageText({ message, tone }: { message: chat.Message; tone: Tone }) {
   const open = useOpenTargetPath();
-  const tokens = tokenize(
-    message.text,
-    message.mentions.map((mention) => mention.handle),
-    message.mentionsEveryone,
-  );
+  const tokens = tokenizeMessage(message);
   const mark =
     tone === "own"
       ? "rounded bg-on-brand/20 px-0.5 font-bold"
@@ -78,6 +74,7 @@ export function MessageText({ message, tone }: { message: chat.Message; tone: To
                 {token.text}
               </UserLink>
             );
+          case "persona":
           case "everyone":
             return (
               <span key={index} className={mark}>

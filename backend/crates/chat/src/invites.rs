@@ -5,13 +5,16 @@
 //!   group (its managers, and every member where the group says so). That is
 //!   checked on every use ([`usable`]), and what takes the right away ends
 //!   the invite for good ([`end_unentitled_tx`]), so it does not come back
-//!   with the role.
+//!   with the role. In an anonymous group an invite is the group's: its
+//!   managers alone make them, nobody is told who did, and it lasts when they
+//!   go (that it ended would tell).
 //! - Who may come in is decided once, in [`Chat::may_join`]: nobody in
 //!   a block with one of the group's managers or with the invite's creator,
 //!   and nobody a member's own `group_joins_from` keeps out (the reach
 //!   policy, `Action::JoinGroup`).
 //!   Blocks with ordinary members do not count, as when a friend adds
-//!   someone: a group is not touched by blocks.
+//!   someone: a group is not touched by blocks. An anonymous group keeps
+//!   nobody out: the refusal would tell that a certain person is in it.
 //! - The preview and joining refuse alike: a full group (`TOO_MANY_MEMBERS`,
 //!   or `TOO_MANY_JOIN_REQUESTS` where joiners wait for a manager) and a
 //!   removal (`REMOVED_FROM_GROUP`) are said as such. `INVITE_INVALID` is the
@@ -32,7 +35,10 @@ use sqlx::{Postgres, Transaction};
 use tokuly_core::{events, ids::random_base62, outbound, prelude::*};
 use tokuly_identity::users;
 use tokuly_media::assets;
-use tokuly_proto::{chat as pb, common::PageInfo};
+use tokuly_proto::{
+    chat as pb,
+    common::{PageInfo, UserSummary},
+};
 use tokuly_social::{graph, reach};
 
 use crate::{
@@ -41,9 +47,10 @@ use crate::{
     conversations::{ensure_group, icon_holder, not_allowed},
     disappearing::StaysOn,
     events::{MEMBER_JOINED, MemberJoined},
-    model::{ConversationRow, MEMBER, MemberRow, SystemPayload, role},
+    model::{ConversationRow, MEMBER, MemberRow, SystemPayload, kind, role},
     notices,
     send::{Draft, Posted},
+    shown,
 };
 
 /// Usable invites one group may have at a time.
@@ -75,13 +82,24 @@ const ASKS_PER_DAY: u32 = 3;
 const INVITE: &str =
     "i.id, i.conversation_id, i.code, i.created_by, i.max_uses, i.use_count, i.expires_at, i.created_at";
 
-/// SQL: the creator of an invite (aliased `i`) may invite to its group.
+/// SQL: an invite (aliased `i`) leads to an anonymous group.
+fn anonymous() -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM chat_conversations ac WHERE ac.id = i.conversation_id AND ac.kind = {})",
+        kind::ANONYMOUS
+    )
+}
+
+/// SQL: the creator of an invite (aliased `i`) may invite to its group, or the
+/// invite is the group's own.
 fn entitled() -> String {
     format!(
-        "EXISTS (SELECT 1 FROM chat_members cm JOIN chat_conversations cc ON cc.id = cm.conversation_id
-                 WHERE cm.conversation_id = i.conversation_id AND cm.user_id = i.created_by
-                   AND (cm.role >= {} OR cc.members_can_invite))",
-        role::ADMIN
+        "(EXISTS (SELECT 1 FROM chat_members cm JOIN chat_conversations cc ON cc.id = cm.conversation_id
+                  WHERE cm.conversation_id = i.conversation_id AND cm.user_id = i.created_by
+                    AND (cm.role >= {} OR cc.members_can_invite))
+          OR {})",
+        role::ADMIN,
+        anonymous()
     )
 }
 
@@ -91,9 +109,10 @@ fn usable() -> String {
     format!(
         "(i.revoked_at IS NULL AND (i.expires_at IS NULL OR i.expires_at > now())
           AND (i.max_uses = 0 OR i.use_count < i.max_uses) AND {}
-          AND EXISTS (SELECT 1 FROM users cu WHERE cu.id = i.created_by
-                      AND cu.deleted_at IS NULL AND cu.banned_at IS NULL))",
-        entitled()
+          AND (EXISTS (SELECT 1 FROM users cu WHERE cu.id = i.created_by
+                       AND cu.deleted_at IS NULL AND cu.banned_at IS NULL) OR {}))",
+        entitled(),
+        anonymous()
     )
 }
 
@@ -197,20 +216,31 @@ struct Admitted {
 }
 
 impl Chat {
-    fn invite_proto(&self, invite: &InviteRow, creator: tokuly_proto::common::UserSummary) -> pb::GroupInvite {
+    /// `creator`: `None` in an anonymous group, where nobody is told.
+    fn invite_proto(&self, invite: &InviteRow, creator: Option<UserSummary>) -> pb::GroupInvite {
         pb::GroupInvite {
             id: invite.id.to_string(),
             conversation_id: invite.conversation_id.to_string(),
             code: invite.code.clone(),
             url: self.core.web_url(&path_of(&invite.code)),
-            creator: creator.into(),
             expires_at: opt_ts(invite.expires_at),
             max_uses: invite.max_uses,
-            use_count: invite.use_count,
+            // Only in an anonymous group is no maker told: there a link given to
+            // one person would tell by its count which persona is theirs.
+            use_count: if creator.is_some() { invite.use_count } else { 0 },
+            creator: creator.into(),
             created_at: ts(invite.created_at),
             active: invite.active,
             ..Default::default()
         }
+    }
+
+    /// Who made an invite, as the managers see it.
+    async fn maker_shown(&self, conv: &ConversationRow, maker: Uuid) -> AppResult<Option<UserSummary>> {
+        if conv.is_anonymous() {
+            return Ok(None);
+        }
+        Ok(Some(tokuly_identity::summary(&self.core, maker).await?))
     }
 
     /// The caller's access to a group they manage.
@@ -242,7 +272,7 @@ impl Chat {
         expires_in_seconds: i32,
         max_uses: i32,
     ) -> AppResult<pb::GroupInvite> {
-        self.invitable_group(user_id, conversation_id).await?;
+        let access = self.invitable_group(user_id, conversation_id).await?;
         ensure!(
             (0..=MAX_INVITE_SECONDS).contains(&expires_in_seconds),
             invalid,
@@ -255,8 +285,12 @@ impl Chat {
             "MAX_USES_INVALID",
             "an invite can be used up to {MAX_INVITE_USES} times, or without limit (0)"
         );
+        // A link for one person that has stopped working says who came in just then.
+        if max_uses > 0 {
+            shown::ensure_not_anonymous(&access.conv)?;
+        }
         self.limit_making(user_id).await?;
-        let creator = tokuly_identity::summary(&self.core, user_id).await?;
+        let creator = self.maker_shown(&access.conv, user_id).await?;
         assets::admit_held_by(&self.core, &icon_holder(conversation_id), &[], assets::Audience::OPEN).await?;
         let mut tx = self.core.db.begin().await?;
         self.lock_to_invite(&mut tx, conversation_id, user_id).await?;
@@ -310,9 +344,9 @@ impl Chat {
         conversation_id: Uuid,
         invite_id: Uuid,
     ) -> AppResult<pb::GroupInvite> {
-        self.invitable_group(user_id, conversation_id).await?;
+        let access = self.invitable_group(user_id, conversation_id).await?;
         self.limit_making(user_id).await?;
-        let creator = tokuly_identity::summary(&self.core, user_id).await?;
+        let creator = self.maker_shown(&access.conv, user_id).await?;
         assets::admit_held_by(&self.core, &icon_holder(conversation_id), &[], assets::Audience::OPEN).await?;
         let mut tx = self.core.db.begin().await?;
         let me = self.lock_to_invite(&mut tx, conversation_id, user_id).await?;
@@ -335,13 +369,15 @@ impl Chat {
     }
 
     /// The invites that work, then those that ended after someone used them;
-    /// a member who does not manage the group sees their own working ones.
+    /// a member who does not manage the group sees their own working ones. In an
+    /// anonymous group the ended ones are left out: that one is there says it was used.
     pub(crate) async fn list_group_invites(
         &self,
         user_id: Uuid,
         conversation_id: Uuid,
     ) -> AppResult<Vec<pb::GroupInvite>> {
         let access = self.invitable_group(user_id, conversation_id).await?;
+        let told = !access.conv.is_anonymous();
         let rows: Vec<InviteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "WITH known AS (
                  SELECT {} FROM chat_invites i WHERE i.conversation_id = $1 AND ($2 OR i.created_by = $3)),
@@ -356,12 +392,13 @@ impl Chat {
         .bind(conversation_id)
         .bind(access.me.manages())
         .bind(user_id)
-        .bind(MAX_ENDED_INVITES)
+        .bind(if told { MAX_ENDED_INVITES } else { 0 })
         .fetch_all(&self.core.db)
         .await?;
         let creators: Vec<Uuid> = rows.iter().map(|row| row.created_by).collect();
         let summaries = tokuly_identity::summaries(&self.core, &creators).await?;
-        Ok(rows.iter().map(|row| self.invite_proto(row, users::pick(&summaries, row.created_by))).collect())
+        let creator = |row: &InviteRow| told.then(|| users::pick(&summaries, row.created_by));
+        Ok(rows.iter().map(|row| self.invite_proto(row, creator(row))).collect())
     }
 
     pub(crate) async fn revoke_group_invite(
@@ -394,7 +431,9 @@ impl Chat {
         invite_id: Uuid,
         page: &Page,
     ) -> AppResult<(Vec<pb::GroupInviteUse>, PageInfo)> {
-        self.managed_group(user_id, conversation_id).await?;
+        let access = self.managed_group(user_id, conversation_id).await?;
+        // A link sent to one person would tell which persona is theirs.
+        shown::ensure_not_anonymous(&access.conv)?;
         let known: bool =
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM chat_invites WHERE id = $1 AND conversation_id = $2)")
                 .bind(invite_id)
@@ -440,11 +479,14 @@ impl Chat {
         page: &Page,
     ) -> AppResult<(Vec<pb::RemovedMember>, PageInfo)> {
         self.managed_group(user_id, conversation_id).await?;
+        // The client can read the cursor: it has the ID the person is shown with.
         let after: Option<(Time, Uuid)> = page.decode()?;
-        let mut rows: Vec<(Uuid, Time)> = sqlx::query_as(
-            "SELECT user_id, removed_at FROM chat_removed_members
-             WHERE conversation_id = $1 AND ($2::timestamptz IS NULL OR (removed_at, user_id) < ($2, $3))
-             ORDER BY removed_at DESC, user_id DESC LIMIT $4",
+        let mut rows: Vec<(Uuid, Time, Uuid)> = sqlx::query_as(
+            "SELECT r.user_id, r.removed_at, COALESCE(p.id, r.user_id) AS shown_id FROM chat_removed_members r
+             LEFT JOIN chat_personas p ON p.conversation_id = r.conversation_id AND p.user_id = r.user_id
+             WHERE r.conversation_id = $1
+               AND ($2::timestamptz IS NULL OR (r.removed_at, COALESCE(p.id, r.user_id)) < ($2, $3))
+             ORDER BY r.removed_at DESC, shown_id DESC LIMIT $4",
         )
         .bind(conversation_id)
         .bind(after.map(|(at, _)| at))
@@ -452,13 +494,12 @@ impl Chat {
         .bind(page.fetch())
         .fetch_all(&self.core.db)
         .await?;
-        let info = page.finish(&mut rows, |(id, at)| (*at, *id));
-        let ids: Vec<Uuid> = rows.iter().map(|(id, _)| *id).collect();
-        let summaries = tokuly_identity::summaries(&self.core, &ids).await?;
+        let info = page.finish(&mut rows, |(_, at, shown_id)| (*at, *shown_id));
+        let shown = self.shown_in(conversation_id, &rows.iter().map(|(id, ..)| *id).collect::<Vec<_>>()).await?;
         let members = rows
             .into_iter()
-            .map(|(id, at)| pb::RemovedMember {
-                user: users::pick(&summaries, id).into(),
+            .map(|(id, at, _)| pb::RemovedMember {
+                user: shown.person(conversation_id, id).into(),
                 removed_at: ts(at),
                 ..Default::default()
             })
@@ -473,7 +514,8 @@ impl Chat {
         conversation_id: Uuid,
         target: Uuid,
     ) -> AppResult<()> {
-        self.managed_group(user_id, conversation_id).await?;
+        let access = self.managed_group(user_id, conversation_id).await?;
+        let target = self.account_of(&access.conv, target).await?;
         sqlx::query("DELETE FROM chat_removed_members WHERE conversation_id = $1 AND user_id = $2")
             .bind(conversation_id)
             .bind(target)
@@ -520,9 +562,19 @@ impl Chat {
 
     /// Whether `user_id` may come to share the group with `members` by
     /// `invite`: no block with the people who answer for the group or for the
-    /// invite, and the reach policy with every member.
-    async fn may_join(&self, user_id: Uuid, invite: &InviteRow, members: &[Uuid]) -> AppResult<bool> {
+    /// invite, and the reach policy with every member. An anonymous group
+    /// admits everyone: a refusal would say who is there.
+    async fn may_join(
+        &self,
+        user_id: Uuid,
+        conv: &ConversationRow,
+        invite: &InviteRow,
+        members: &[Uuid],
+    ) -> AppResult<bool> {
         let core = &self.core;
+        if conv.is_anonymous() {
+            return Ok(true);
+        }
         let mut answering: Vec<Uuid> =
             sqlx::query_scalar("SELECT user_id FROM chat_members WHERE conversation_id = $1 AND role >= $2")
                 .bind(invite.conversation_id)
@@ -621,7 +673,7 @@ impl Chat {
             if members.contains(&viewer) {
                 return Ok((invite.id, conv, GROUP_INVITE_STANDING_MEMBER));
             }
-            if !self.may_join(viewer, &invite, &members.into_iter().collect::<Vec<_>>()).await? {
+            if !self.may_join(viewer, &conv, &invite, &members.into_iter().collect::<Vec<_>>()).await? {
                 return Err(invite_invalid());
             }
             let mut conn = self.core.db.acquire().await?;
@@ -650,6 +702,7 @@ impl Chat {
             icon: assets::image_from_json(conv.icon.as_ref()).into(),
             member_count: conv.member_count,
             join_approval: conv.join_approval,
+            anonymous: conv.is_anonymous(),
             standing: standing.into(),
             conversation_id: if member { conv.id.to_string() } else { String::new() },
             ..Default::default()
@@ -671,6 +724,9 @@ impl Chat {
         stays_on: &StaysOn,
     ) -> AppResult<Admitted> {
         self.ensure_seat(conv)?;
+        if conv.is_anonymous() {
+            shown::ensure_persona_tx(tx, conv.id, user_id).await?;
+        }
         // They see the conversation from here on, like anyone who is added.
         let member: MemberRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "INSERT INTO chat_members AS m (conversation_id, user_id, role, added_by, read_seq, history_from_seq)
@@ -701,7 +757,10 @@ impl Chat {
                 .targets([user_id]),
             None => SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_MEMBER_JOINED, Some(user_id)),
         };
-        let mut posted = vec![self.post(tx, conv, Draft::system(payload)).await?];
+        let mut posted = Vec::new();
+        if conv.tells_of_members() {
+            posted.push(self.post(tx, conv, Draft::system(payload)).await?);
+        }
         posted.extend(self.turn_off_for_tx(tx, conv, stays_on).await?);
         events::emit(
             &mut **tx,
@@ -724,7 +783,9 @@ impl Chat {
         }
     }
 
-    pub(crate) async fn join_by_invite(&self, user_id: Uuid, ip: &str, code: &str) -> AppResult<Joined> {
+    /// `message` is what they say to whoever approves them, where somebody does.
+    pub(crate) async fn join_by_invite(&self, user_id: Uuid, ip: &str, code: &str, message: &str) -> AppResult<Joined> {
+        let message = message.trim().to_owned();
         self.limit_tries("join", Some(user_id), ip, JOINS_PER_HOUR, Duration::from_secs(3600)).await?;
         let invite = self.find_invite(Some(user_id), code).await?;
         // Those that join this group right now take turns, so that a class
@@ -732,19 +793,19 @@ impl Chat {
         // other. Only a courtesy: the lock and the comparison under it decide,
         // and whoever waited too long goes ahead.
         let turn = format!("chat-join-turn:{}", invite.conversation_id);
-        let (chat, theirs) = (self.clone(), invite.clone());
+        let (chat, theirs, words) = (self.clone(), invite.clone(), message.clone());
         let joined = self
             .core
             .cache
-            .locked(turn, TURN, TURN_WAIT, move |_| async move { chat.join_with(user_id, &theirs).await })
+            .locked(turn, TURN, TURN_WAIT, move |_| async move { chat.join_with(user_id, &theirs, &words).await })
             .await?;
         match joined {
             Some(joined) => Ok(joined),
-            None => self.join_with(user_id, &invite).await,
+            None => self.join_with(user_id, &invite, &message).await,
         }
     }
 
-    async fn join_with(&self, user_id: Uuid, invite: &InviteRow) -> AppResult<Joined> {
+    async fn join_with(&self, user_id: Uuid, invite: &InviteRow, message: &str) -> AppResult<Joined> {
         let core = &self.core;
         let conversation_id = invite.conversation_id;
         let mut asking = false;
@@ -756,11 +817,11 @@ impl Chat {
                 return Ok(Joined::Member(Box::new(self.access(user_id, conversation_id).await?)));
             }
             let new: Vec<Uuid> = members.difference(&decided).copied().collect();
-            if !self.may_join(user_id, invite, &new).await? {
+            let group = access::find_conversation(core, conversation_id).await?.ok_or_else(invite_invalid)?;
+            if !self.may_join(user_id, &group, invite, &new).await? {
                 return Err(invite_invalid());
             }
             decided.extend(new);
-            let group = access::find_conversation(core, conversation_id).await?.ok_or_else(invite_invalid)?;
             if group.join_approval
                 && !asking
                 && !has_request(&mut *core.db.acquire().await?, conversation_id, user_id).await?
@@ -808,13 +869,20 @@ impl Chat {
                 return Err(invite_invalid());
             }
             if conv.join_approval {
-                sqlx::query("INSERT INTO chat_join_requests (conversation_id, user_id, invite_id) VALUES ($1, $2, $3)")
-                    .bind(conversation_id)
-                    .bind(user_id)
-                    .bind(invite.id)
-                    .execute(&mut *tx)
-                    .await?;
-                let requester = access::summary_in_tx(&mut tx, user_id).await?;
+                if conv.is_anonymous() {
+                    // The managers answer the persona.
+                    shown::ensure_persona_tx(&mut tx, conversation_id, user_id).await?;
+                }
+                sqlx::query(
+                    "INSERT INTO chat_join_requests (conversation_id, user_id, invite_id, message) VALUES ($1, $2, $3, $4)",
+                )
+                .bind(conversation_id)
+                .bind(user_id)
+                .bind(invite.id)
+                .bind(if conv.is_anonymous() { message } else { "" })
+                .execute(&mut *tx)
+                .await?;
+                let requester = shown::person_in_tx(&mut tx, &conv, user_id).await?;
                 let managers: Vec<Uuid> =
                     sqlx::query_scalar("SELECT user_id FROM chat_members WHERE conversation_id = $1 AND role >= $2")
                         .bind(conversation_id)
@@ -853,7 +921,7 @@ impl Chat {
     /// withdrawing does not end: it only stops reading as waiting to them.
     async fn end_request(&self, conversation_id: Uuid, user_id: Uuid, declined: bool) -> AppResult<bool> {
         let change = if declined {
-            "UPDATE chat_join_requests SET declined_at = now()"
+            "UPDATE chat_join_requests SET declined_at = now(), message = ''"
         } else {
             "DELETE FROM chat_join_requests"
         };
@@ -886,8 +954,8 @@ impl Chat {
         conversation_id: Uuid,
     ) -> AppResult<Vec<pb::GroupJoinRequest>> {
         self.managed_group(user_id, conversation_id).await?;
-        let rows: Vec<(Uuid, Time)> = sqlx::query_as(
-            "SELECT q.user_id, q.created_at FROM chat_join_requests q
+        let rows: Vec<(Uuid, Time, String)> = sqlx::query_as(
+            "SELECT q.user_id, q.created_at, q.message FROM chat_join_requests q
              JOIN users u ON u.id = q.user_id AND u.deleted_at IS NULL AND u.banned_at IS NULL
              WHERE q.conversation_id = $1 AND q.declined_at IS NULL ORDER BY q.created_at, q.user_id LIMIT $2",
         )
@@ -895,12 +963,12 @@ impl Chat {
         .bind(MAX_WAITING_REQUESTS)
         .fetch_all(&self.core.db)
         .await?;
-        let ids: Vec<Uuid> = rows.iter().map(|(id, _)| *id).collect();
-        let summaries = tokuly_identity::summaries(&self.core, &ids).await?;
+        let shown = self.shown_in(conversation_id, &rows.iter().map(|(id, ..)| *id).collect::<Vec<_>>()).await?;
         Ok(rows
             .into_iter()
-            .map(|(id, created_at)| pb::GroupJoinRequest {
-                user: users::pick(&summaries, id).into(),
+            .map(|(id, created_at, message)| pb::GroupJoinRequest {
+                user: shown.person(conversation_id, id).into(),
+                message,
                 created_at: ts(created_at),
                 ..Default::default()
             })
@@ -916,7 +984,8 @@ impl Chat {
         approve: bool,
     ) -> AppResult<Option<pb::Member>> {
         let core = &self.core;
-        self.managed_group(user_id, conversation_id).await?;
+        let access = self.managed_group(user_id, conversation_id).await?;
+        let target = self.account_of(&access.conv, target).await?;
         // Letting someone in adds a line to the conversation and notifies them.
         core.cache.rate_limit(&format!("chat-join-respond:{user_id}"), 200, Duration::from_secs(3600)).await?;
         if !approve {
@@ -926,7 +995,7 @@ impl Chat {
                 Err(request_not_found())
             };
         }
-        let approver = tokuly_identity::summary(core, user_id).await?;
+        let approver = self.shown_person(conversation_id, user_id).await?;
         let mut decided: HashSet<Uuid> = HashSet::new();
         for _ in 0..JOIN_ATTEMPTS {
             let invite: Option<InviteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -948,7 +1017,7 @@ impl Chat {
             // The rules hold at approval as at joining. The manager is not
             // told that one refused, or which: the request is gone, as if it
             // had been withdrawn.
-            if !self.may_join(target, &invite, &new).await? {
+            if !self.may_join(target, &access.conv, &invite, &new).await? {
                 self.end_request(conversation_id, target, false).await?;
                 return Err(request_not_found());
             }
@@ -983,7 +1052,7 @@ impl Chat {
             outbound::notify(&mut *tx, &notices::added_to_group(target, &approver, user_id, &conv)).await?;
             tx.commit().await?;
             self.after_admitted(&admitted).await;
-            return Ok(self.members_to_proto(std::slice::from_ref(&admitted.member)).await?.pop());
+            return Ok(self.members_to_proto(&conv, std::slice::from_ref(&admitted.member)).await?.pop());
         }
         Err(AppError::unavailable("GROUP_BUSY", "the group's members are changing; try again"))
     }

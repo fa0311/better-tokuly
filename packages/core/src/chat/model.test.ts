@@ -117,6 +117,7 @@ describe("messages", () => {
     myId: "me",
     role: chat.MemberRole.MEMBER,
     writable: true,
+    open: true,
     accepted: true,
     editWindowSeconds: 900,
     nowMs: now,
@@ -180,7 +181,7 @@ describe("messages", () => {
     };
     expect(abilitiesOf(text("me", { deleted: true }), context)).toEqual(none);
     expect(abilitiesOf(text("me", { kind: chat.MessageKind.SYSTEM }), context)).toEqual(none);
-    expect(abilitiesOf(text("aoi"), { ...context, writable: false })).toMatchObject({
+    expect(abilitiesOf(text("aoi"), { ...context, writable: false, open: false })).toMatchObject({
       reply: false,
       react: false,
       pin: false,

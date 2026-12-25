@@ -4,6 +4,7 @@ import {
   classifyAttachment,
   draftsOf,
   mentionAt,
+  mentionNameOf,
   needsConversion,
   playTime,
 } from "@tokuly/core/chat";
@@ -99,6 +100,7 @@ export function Composer({
   requestLeft,
   group,
   secret,
+  anonymous = false,
   onRequestPov,
   mayShowOnce,
   adds,
@@ -121,6 +123,8 @@ export function Composer({
   adds: SheetAction[];
   /** A group: an `@` lists its members, and a mention of Tokuly Bot it will not answer gets a hint. */
   group: boolean;
+  /** Its members are personas: an `@` takes their names, and the AI gets nothing they wrote. */
+  anonymous?: boolean;
 }) {
   const { t, i18n } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
@@ -220,6 +224,7 @@ export function Composer({
 
   const assistant = useAssistant({
     conversationId,
+    suggests: !anonymous,
     field: editing?.id ?? "draft",
     text,
     onText: (next) => {
@@ -312,7 +317,7 @@ export function Composer({
   };
 
   // ── Mentions ──
-  const mention = group ? mentionAt(text, Math.min(caret, text.length)) : null;
+  const mention = group ? mentionAt(text, Math.min(caret, text.length), anonymous) : null;
   const members = useMembers(conversationId, mention !== null);
   const asked = mention?.query.toLowerCase() ?? "";
   const choices: MentionChoice[] = mention
@@ -325,10 +330,10 @@ export function Composer({
           )
           .filter(
             (user) =>
-              user.handle.toLowerCase().startsWith(asked) ||
+              mentionNameOf(user).toLowerCase().startsWith(asked) ||
               nameOf({ user }).toLowerCase().includes(asked),
           )
-          .map((user) => ({ key: user.id, handle: user.handle, user })),
+          .map((user) => ({ key: user.id, handle: mentionNameOf(user), user })),
       ].slice(0, MENTION_CHOICES)
     : [];
   const pickMention = (choice: MentionChoice) => {
@@ -392,7 +397,7 @@ export function Composer({
 
   return (
     <View className="gap-2 border-t border-line bg-surface px-3 pt-2 pb-2">
-      {group && <BotMentionHint text={text} />}
+      {group && !anonymous && <BotMentionHint text={text} />}
       {assistant.ideas}
       <EmojiSuggestBar
         text={text}

@@ -1,8 +1,9 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { chat } from "@tokuly/api";
 import { type ClientSource, pushAfter, pushTo } from "../query";
-import { patchConversation } from "./conversation-cache";
+import { patchConversation, readConversation } from "./conversation-cache";
 import { chatKeys } from "./keys";
+import { viewerIdIn } from "./shown";
 import { leavesGap, type Timeline, withCreated, withReaction, withUpdated } from "./timeline";
 
 /**
@@ -139,6 +140,37 @@ export function storeReaction(
   change: { emoji: string; added: boolean; count: number; byMe: boolean },
 ): void {
   writeTimeline(queryClient, conversationId, (current) => withReaction(current, messageId, change));
+}
+
+/**
+ * One member more has read the viewer's messages after `fromSeq` up to `readSeq`: counted on them,
+ * never past everybody else in the group. A count cannot be pushed to a read in flight as other
+ * changes are (`writeTimeline`): its answer may have this reader in it already.
+ */
+export function storeRead(
+  queryClient: QueryClient,
+  read: Pick<chat.ReadReceiptChanged, "conversationId" | "fromSeq" | "readSeq">,
+  accountId: string,
+): void {
+  const conversation = readConversation(queryClient, read.conversationId);
+  if (!conversation) return;
+  const myId = viewerIdIn(conversation, accountId);
+  const others = conversation.memberCount - 1;
+  queryClient.setQueryData<Timeline>(
+    chatKeys.timeline(read.conversationId),
+    (timeline) =>
+      timeline && {
+        ...timeline,
+        messages: timeline.messages.map((held) =>
+          held.sender?.id === myId &&
+          held.seq > read.fromSeq &&
+          held.seq <= read.readSeq &&
+          held.readCount < others
+            ? { ...held, readCount: held.readCount + 1 }
+            : held,
+        ),
+      },
+  );
 }
 
 /** Adds or removes the viewer's reaction, showing it at once and settling on the server's answer. */

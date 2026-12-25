@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { faceTint, identityOf, sameAuthor } from "./index";
+import { faceTint, identityOf, PERSONA_COLORS, personaColor, sameAuthor } from "./index";
 
 const user = { id: "u1", handle: "aoi", displayName: "あおい", verified: true, bot: false };
 const channel = { id: "c1", handle: "aoi_ch", name: "あおいch", verified: false };
@@ -34,6 +34,25 @@ describe("identityOf", () => {
     });
     expect(gone).toMatchObject({ name: "", verified: false, bot: false, deleted: true });
     expect(gone?.image).toBeUndefined();
+  });
+});
+
+describe("a persona", () => {
+  const persona = {
+    id: "p1",
+    handle: "",
+    displayName: "のんびりギツネ",
+    verified: false,
+    bot: false,
+  };
+
+  it("is an emoji on one of the colours, and a gone one is neither", () => {
+    const shown = { ...persona, persona: { emoji: "🦊", color: 3 } as never };
+    expect(identityOf({ user: shown })?.persona).toEqual({ emoji: "🦊", color: 3 });
+    expect(identityOf({ user: { ...shown, deleted: true } })?.persona).toBeUndefined();
+    expect(identityOf({ user })?.persona).toBeUndefined();
+    expect(personaColor(3)).toBe(PERSONA_COLORS[3]);
+    expect(personaColor(99)).toBe(PERSONA_COLORS[0]);
   });
 });
 

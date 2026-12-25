@@ -41,11 +41,14 @@ export interface Assistant {
  */
 export function useAssistant({
   conversationId,
+  suggests = true,
   field,
   text,
   onText,
 }: {
   conversationId: string;
+  /** Reply ideas can be asked for here: the AI is given what the others wrote. */
+  suggests?: boolean;
   field: string;
   text: string;
   onText(text: string): void;
@@ -113,9 +116,9 @@ export function useAssistant({
   return {
     action: {
       key: "assist",
-      label: typed ? t("assist.rewrite") : t("assist.suggest"),
+      label: typed || !suggests ? t("assist.rewrite") : t("assist.suggest"),
       icon: <Sparkles size={20} color={colors.brand} />,
-      disabled: rewriting.isPending || suggesting.isPending,
+      disabled: rewriting.isPending || suggesting.isPending || (!typed && !suggests),
       onPress: () => (typed ? setChoosing(true) : suggesting.mutate()),
     },
     busy: rewriting.isPending,

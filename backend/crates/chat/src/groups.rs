@@ -1,6 +1,7 @@
 //! What other domains may ask about group chats: who is in one, and since
 //! when. For what is shared with a group outside its messages (a 2-second
-//! vlog). Direct conversations and secret talks are no groups here.
+//! vlog). Direct conversations and secret talks are no groups here, and neither
+//! are anonymous groups: what is shared outside the chat shows an account.
 use std::collections::HashMap;
 
 use tokuly_core::prelude::*;

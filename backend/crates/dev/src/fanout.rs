@@ -119,7 +119,8 @@ fn notification_data(request: &NotificationRequest) -> serde_json::Value {
         tells.map_or((&request.title, &request.body, &request.path), |tells| (&tells.title, &nothing, &tells.path));
     serde_json::json!({
         "kind": request.kind,
-        "actor_id": request.actor_id,
+        // Named to a webhook as to the person it is for.
+        "actor_id": request.actor_id.filter(|_| !request.actor_unnamed),
         "title": { "ja": title.ja, "en": title.en },
         "body": { "ja": body.ja, "en": body.en },
         "path": path,
@@ -275,6 +276,16 @@ mod tests {
         assert_eq!(accounts_in(&data, &["user_id", "friend_id"]), [a, b]);
         assert_eq!(accounts_in(&data, &["user_ids", "user_id"]), [a, c], "lists are read and duplicates dropped");
         assert!(accounts_in(&data, &["missing", "nothing"]).is_empty());
+    }
+
+    #[test]
+    fn a_webhook_is_not_told_who_the_text_does_not_name() {
+        let (recipient, actor) = (Uuid::now_v7(), Uuid::now_v7());
+        let words = || Localized { ja: "だれかが".into(), en: "Somebody".into() };
+        let request = || NotificationRequest::new(recipient, "chat.message", words(), words(), "/chat/x");
+        assert_eq!(notification_data(&request().actor(actor))["actor_id"], serde_json::json!(actor));
+        let unnamed = notification_data(&request().unnamed_actor(actor));
+        assert!(!unnamed.to_string().contains(&actor.to_string()), "{unnamed}");
     }
 
     #[test]

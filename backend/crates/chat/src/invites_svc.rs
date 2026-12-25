@@ -144,7 +144,7 @@ impl GroupInviteService for Chat {
         request: ServiceRequest<'_, JoinGroupByInviteRequest>,
     ) -> ServiceResult<JoinGroupByInviteResponse> {
         handle(async {
-            ok(match self.join_by_invite(ctx.user_id()?, &ctx.client().ip, request.code).await? {
+            ok(match self.join_by_invite(ctx.user_id()?, &ctx.client().ip, request.code, request.message).await? {
                 Joined::Member(access) => JoinGroupByInviteResponse {
                     standing: GroupInviteStanding::GROUP_INVITE_STANDING_MEMBER.into(),
                     conversation: self.conversation_for(&access).await?.into(),

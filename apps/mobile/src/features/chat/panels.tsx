@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, media, toMillis } from "@tokuly/api";
-import { chatKeys, isPassing } from "@tokuly/core/chat";
+import { chatKeys, isPassing, viewerIdIn } from "@tokuly/core/chat";
 import { Image } from "expo-image";
 import { FileText, Mic, PinOff, Play } from "lucide-react-native";
 import { useState } from "react";
@@ -43,7 +43,8 @@ export function ChatSearchScreen({
   find?: string;
 }) {
   const { t } = useTranslation("chat");
-  const myId = useMe()?.user?.id ?? "";
+  const accountId = useMe()?.user?.id ?? "";
+  const myId = viewerIdIn(useConversation(conversationId).data, accountId);
   const open = useOpenInChat(conversationId);
   const [query, setQuery] = useState(find);
   // The request follows the typing a moment later.
@@ -106,8 +107,9 @@ export function ChatPinsScreen({ conversationId }: { conversationId: string }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const myId = useMe()?.user?.id ?? "";
+  const accountId = useMe()?.user?.id ?? "";
   const conversation = useConversation(conversationId);
+  const myId = viewerIdIn(conversation.data, accountId);
   const open = useOpenInChat(conversationId);
   const accepted = conversation.data?.viewer?.requestState === chat.RequestState.ACCEPTED;
   const pinned = useInfiniteQuery({
@@ -202,7 +204,8 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
   const { colors } = useTheme();
   const conversation = useConversation(conversationId);
   const open = useOpenInChat(conversationId);
-  const myId = useMe()?.user?.id ?? "";
+  const accountId = useMe()?.user?.id ?? "";
+  const myId = viewerIdIn(conversation.data, accountId);
   /** The photo the viewer opened at, by its place among the photos; the video playing. */
   const [viewing, setViewing] = useState<number>();
   const [playing, setPlaying] = useState<SharedVisual>();

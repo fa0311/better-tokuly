@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { GROUP_NAME_MAX, groupMembersRule, groupNameRule } from "@tokuly/core/chat/rules";
-import { ChevronRight, UsersRound } from "lucide-react";
+import { ChevronRight, type LucideIcon, UsersRound, VenetianMask } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
@@ -13,8 +13,10 @@ import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { BackButton, EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
+import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
+import { AnonymousNotice } from "./anonymous";
 import { conversationClient, useCapabilities } from "./api";
 import { TalkToBotRow } from "./bot";
 import { putConversation } from "./conversations";
@@ -38,7 +40,7 @@ export function NewChatDialog({
   onOpen(conversationId: string): void;
 }) {
   const { t } = useTranslation("chat");
-  const [mode, setMode] = useState<"direct" | "group">("direct");
+  const [mode, setMode] = useState<"direct" | "group" | "anonymous">("direct");
   // Each opening starts from the friend list again.
   useEffect(() => {
     if (open) setMode("direct");
@@ -53,10 +55,10 @@ export function NewChatDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={
-        mode === "group" ? (
+        mode !== "direct" ? (
           <span className="flex items-center gap-1">
             <BackButton onBack={() => setMode("direct")} className="-my-2 -ms-2" />
-            {t("group.createTitle")}
+            {t(mode === "group" ? "group.createTitle" : "anonymous.createTitle")}
           </span>
         ) : (
           t("new.title")
@@ -65,9 +67,9 @@ export function NewChatDialog({
       className="sm:h-[min(42rem,calc(100dvh-4rem))]"
     >
       {mode === "direct" ? (
-        <StartDirect onGroup={() => setMode("group")} onDone={done} />
+        <StartDirect onGroup={setMode} onDone={done} />
       ) : (
-        <CreateGroup onDone={done} />
+        <CreateGroup anonymous={mode === "anonymous"} onDone={done} />
       )}
     </Dialog>
   );
@@ -77,7 +79,7 @@ function StartDirect({
   onGroup,
   onDone,
 }: {
-  onGroup(): void;
+  onGroup(kind: "group" | "anonymous"): void;
   onDone(conversationId: string): void;
 }) {
   const { t } = useTranslation("chat");
@@ -123,20 +125,22 @@ function StartDirect({
     <div className="flex flex-col gap-3">
       <SearchField value={query} onChange={setQuery} placeholder={t("new.search")} />
       {!debounced && (
-        <button
-          type="button"
-          onClick={onGroup}
-          className="pressable sticker flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5 text-left"
-        >
-          <span className="sticker-sm grid size-11 shrink-0 place-items-center rounded-[0.85rem] bg-lime text-[#17122b]">
-            <UsersRound className="size-5" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-black">{t("group.createTitle")}</span>
-            <span className="block truncate text-sm text-ink-soft">{t("group.createLead")}</span>
-          </span>
-          <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-        </button>
+        <>
+          <KindButton
+            icon={UsersRound}
+            tint="bg-lime"
+            title={t("group.createTitle")}
+            lead={t("group.createLead")}
+            onClick={() => onGroup("group")}
+          />
+          <KindButton
+            icon={VenetianMask}
+            tint="bg-sky"
+            title={t("anonymous.createTitle")}
+            lead={t("anonymous.createLead")}
+            onClick={() => onGroup("anonymous")}
+          />
+        </>
       )}
       {!debounced && <TalkToBotRow onOpen={onDone} />}
       {friends.isPending ? (
@@ -191,6 +195,43 @@ function StartDirect({
   );
 }
 
+/** The way to making a kind of group. */
+function KindButton({
+  icon: Icon,
+  tint,
+  title,
+  lead,
+  onClick,
+}: {
+  icon: LucideIcon;
+  tint: string;
+  title: string;
+  lead: string;
+  onClick(): void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="pressable sticker flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5 text-left"
+    >
+      <span
+        className={cn(
+          "sticker-sm grid size-11 shrink-0 place-items-center rounded-[0.85rem] text-[#17122b]",
+          tint,
+        )}
+      >
+        <Icon className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-black">{title}</span>
+        <span className="block truncate text-sm text-ink-soft">{lead}</span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-ink-faint" />
+    </button>
+  );
+}
+
 /** Which field a refusal of the server belongs under. */
 const GROUP_FIELD_OF_REASON = {
   GROUP_NAME_INVALID: "name",
@@ -198,8 +239,17 @@ const GROUP_FIELD_OF_REASON = {
   TOO_MANY_MEMBERS: "members",
 } as const;
 
-/** A new group, by the rules of `@tokuly/core/chat/rules`; a refusal lands under its field. */
-function CreateGroup({ onDone }: { onDone(conversationId: string): void }) {
+/**
+ * A new group, by the rules of `@tokuly/core/chat/rules`; a refusal lands under its field. Into an
+ * anonymous one nobody is put: whoever comes joins by its link.
+ */
+function CreateGroup({
+  anonymous,
+  onDone,
+}: {
+  anonymous: boolean;
+  onDone(conversationId: string): void;
+}) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const capabilities = useCapabilities();
@@ -216,6 +266,7 @@ function CreateGroup({ onDone }: { onDone(conversationId: string): void }) {
           name: v.parse(groupNameRule, value.name),
           memberIds: value.members.map((member) => member.id),
           iconAssetId: icon?.assetId ?? "",
+          anonymous,
         });
         if (!conversation) return;
         putConversation(queryClient, conversation);
@@ -247,29 +298,38 @@ function CreateGroup({ onDone }: { onDone(conversationId: string): void }) {
             )}
           </form.AppField>
         </FieldRow>
-        <form.AppField
-          name="members"
-          validators={{ onChange: groupMembersRule<common.UserSummary>(room) }}
-        >
-          {(field) => (
-            <div>
-              <field.Control>
-                {(members: common.UserSummary[], change) => (
-                  <>
-                    <p className="px-1 pb-2 text-sm font-bold text-ink-soft">
-                      {t("group.members", { count: members.length })}
-                    </p>
-                    <FriendPicker selected={members} onChange={change} limit={room} />
-                  </>
-                )}
-              </field.Control>
-              <field.Errors namespace="chat" />
-            </div>
-          )}
-        </form.AppField>
+        {anonymous ? (
+          <>
+            <AnonymousNotice />
+            <p className="px-1 text-sm text-ink-soft">{t("anonymous.inviteLater")}</p>
+          </>
+        ) : (
+          <form.AppField
+            name="members"
+            validators={{ onChange: groupMembersRule<common.UserSummary>(room) }}
+          >
+            {(field) => (
+              <div>
+                <field.Control>
+                  {(members: common.UserSummary[], change) => (
+                    <>
+                      <p className="px-1 pb-2 text-sm font-bold text-ink-soft">
+                        {t("group.members", { count: members.length })}
+                      </p>
+                      <FriendPicker selected={members} onChange={change} limit={room} />
+                    </>
+                  )}
+                </field.Control>
+                <field.Errors namespace="chat" />
+              </div>
+            )}
+          </form.AppField>
+        )}
         <FormError error={error} />
         <div className="sticky bottom-0 -mx-6 -mb-5 bg-surface px-6 pt-2 pb-5">
-          <form.SubmitButton block>{t("group.create")}</form.SubmitButton>
+          <form.SubmitButton block>
+            {t(anonymous ? "anonymous.createTitle" : "group.create")}
+          </form.SubmitButton>
         </div>
       </form.Form>
     </form.AppForm>

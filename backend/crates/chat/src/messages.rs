@@ -2,6 +2,7 @@
 //! paging through a conversation in both directions, forwarding and the shared-media gallery.
 use std::time::Duration;
 
+use sha2::{Digest as _, Sha256};
 use sqlx::QueryBuilder;
 use tokuly_core::{events, outbound, page, prelude::*};
 use tokuly_media::assets::{self, AssetRow};
@@ -20,7 +21,7 @@ use crate::{
     render::View,
     secret,
     send::{Draft, queue_link_preview, release_uploads},
-    subjects,
+    shown, subjects,
 };
 
 /// Uploads a chat message may carry.
@@ -102,7 +103,9 @@ impl Chat {
     }
 
     /// Members mentioned by `@handle` in `text`, in order of appearance, and
-    /// whether `@all` addresses everyone (groups only).
+    /// whether `@all` addresses everyone (groups only). In an anonymous group
+    /// a persona's name takes the handle's place, and a handle means nobody:
+    /// that it did would say its owner is there.
     pub(crate) async fn resolve_mentions(
         &self,
         conv: &ConversationRow,
@@ -110,6 +113,11 @@ impl Chat {
     ) -> AppResult<(Vec<MentionRef>, bool)> {
         let found = content::parse_mentions(text);
         let everyone = found.everyone && conv.is_group();
+        if conv.is_anonymous() {
+            let named = self.mentioned_personas(conv.id, text, content::MAX_MENTIONS).await?;
+            let mentions = named.into_iter().map(|(user_id, handle)| MentionRef { user_id, handle }).collect();
+            return Ok((mentions, everyone));
+        }
         if found.handles.is_empty() {
             return Ok((Vec::new(), everyone));
         }
@@ -169,6 +177,8 @@ impl Chat {
         ensure!(extras == 1 || !text.is_empty(), invalid, "MESSAGE_EMPTY", "the message is empty");
 
         let mut draft = if req.view_once {
+            // Who opened it is shown by name.
+            shown::ensure_not_anonymous(&access.conv)?;
             self.compose_view_once(user_id, req).await?
         } else if has_stamp {
             let stamp_id = parse_id(&req.stamp_id)?;
@@ -304,6 +314,7 @@ impl Chat {
         let text = content::normalize_text(text)?;
         ensure!(!text.is_empty() || row.kind == msg::MEDIA, invalid, "MESSAGE_EMPTY", "the message is empty");
         self.ensure_writable(&access).await?;
+        self.ensure_may_post(&access)?;
         if text == row.text {
             return Ok((access, row));
         }
@@ -639,6 +650,8 @@ impl Chat {
         let mut rows: Vec<MediaRow> = query.build_query_as().fetch_all(&self.core.db).await?;
         let info = page.finish(&mut rows, |row| (row.seq, row.position));
 
+        let shown =
+            self.shown_in(access.conv.id, &rows.iter().filter_map(|row| row.sender_id).collect::<Vec<_>>()).await?;
         let mut items: Vec<pb::SharedMedia> = Vec::with_capacity(rows.len());
         let mut ends = Vec::with_capacity(rows.len());
         for row in rows {
@@ -652,16 +665,16 @@ impl Chat {
             items.push(pb::SharedMedia {
                 message_id: row.message_id.to_string(),
                 seq: row.seq,
-                sender_id: row.sender_id.map(|id| id.to_string()).unwrap_or_default(),
+                sender_id: row.sender_id.map(|id| shown.id(access.conv.id, id)).unwrap_or_default(),
                 attachment: attachment.into(),
                 created_at: ts(row.created_at),
                 expires_at: opt_ts(row.expires_at),
                 ..Default::default()
             });
         }
-        let shown = items.iter_mut().zip(ends);
+        let ending = items.iter_mut().zip(ends);
         let attachments: Vec<_> =
-            shown.filter_map(|(item, end)| Some((item.attachment.as_option_mut()?, end))).collect();
+            ending.filter_map(|(item, end)| Some((item.attachment.as_option_mut()?, end))).collect();
         assets::refresh_attachments_until(&self.core, attachments).await?;
         Ok((items, info))
     }
@@ -694,20 +707,26 @@ impl Chat {
         // The copies, in the order the originals were sent.
         let mut originals: Vec<MessageRow> = Vec::with_capacity(sources.len());
         for message_id in &sources {
-            let (access, original) = self.message_access(user_id, *message_id).await?;
+            let (access, mut original) = self.message_access(user_id, *message_id).await?;
             access::ensure_not_secret(&access.conv)?;
+            if access.conv.is_anonymous() {
+                // Whether the AI may read a copy follows its author's consent and blocks: whoever
+                // forwards a persona's words would learn by it which account wrote them. A copy out
+                // of there has no known author, the forwarder's own words too.
+                original.forwarded = true;
+                original.forwarded_sender_id = None;
+            }
             originals.push(original);
         }
         originals.sort_by_key(|row| (row.created_at, row.seq));
         let mut drafts: Vec<Draft> = Vec::with_capacity(originals.len());
         let mut rich = false;
-        for (index, original) in originals.iter().enumerate() {
+        for original in &originals {
             let forwardable = !original.is_deleted()
                 && !original.is_pov_reply()
                 && matches!(original.kind, msg::TEXT | msg::STAMP | msg::MEDIA | msg::LOCATION);
             ensure!(forwardable, precondition, "MESSAGE_NOT_FORWARDABLE", "this message cannot be forwarded");
             let mut draft = Draft {
-                client_id: Some(format!("fwd:{client_id}:{index}")),
                 text: original.text.clone(),
                 forwarded: true,
                 // A copy of a copy keeps its author; one whose author was never
@@ -768,8 +787,9 @@ impl Chat {
         for (access, is_request) in destinations {
             // One look at who is to be notified in this conversation serves every copy.
             let mut copies: Vec<Draft> = Vec::with_capacity(drafts.len());
-            for draft in &drafts {
-                let copy = Draft { is_request, ..draft.clone() };
+            for (index, draft) in drafts.iter().enumerate() {
+                let client_id = Some(copy_id(client_id, access.conv.id, index));
+                let copy = Draft { client_id, is_request, ..draft.clone() };
                 copies.push(match copies.first() {
                     Some(first) => Draft { notify: first.notify.clone(), ..copy },
                     None => self.with_notifications(&access.conv, copy).await?,
@@ -794,6 +814,14 @@ impl Chat {
     pub(crate) async fn render_for(&self, access: &Access, rows: &[MessageRow]) -> AppResult<Vec<pb::Message>> {
         self.render_messages(rows, &View::member(&access.me)).await
     }
+}
+
+/// The `client_id` of one copy of a forward. The members of a conversation see
+/// it, so it is not the same in two: somebody in both would know the persona in
+/// one by the account in the other.
+fn copy_id(client_id: &str, conversation_id: Uuid, index: usize) -> String {
+    let digest = Sha256::digest(format!("{client_id}:{conversation_id}:{index}"));
+    format!("fwd:{}", hex::encode(&digest[..16]))
 }
 
 /// Validates a location share and trims its labels.
