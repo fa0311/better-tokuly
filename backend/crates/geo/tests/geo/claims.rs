@@ -315,7 +315,12 @@ impl World {
                 fields
                     .iter()
                     .filter(|(key, _)| !SERVER_CLOCK.contains(&key.as_str()))
-                    .map(|(key, value)| (key.clone(), self.normalize(value, ids)))
+                    .map(|(key, value)| match value {
+                        Value::String(version) if key == "version" => {
+                            (key.clone(), version_token(fields, version, ids))
+                        }
+                        _ => (key.clone(), self.normalize(value, ids)),
+                    })
                     .collect(),
             ),
             Value::Array(items) => Value::Array(items.iter().map(|item| self.normalize(item, ids)).collect()),
@@ -395,4 +400,12 @@ async fn nobody_learns_how_far_off_a_refused_claim_was() {
     for (seed, friends) in [(5, false), (6, true)] {
         others_learn_nothing_from_the_true_position(seed, friends, false).await;
     }
+}
+
+/// A summary's version starts at a random number in each world: numbered per
+/// account by first appearance, so the worlds agree and a change still shows.
+fn version_token(fields: &serde_json::Map<String, Value>, version: &str, ids: &mut HashMap<String, String>) -> Value {
+    let owner = format!("version of {} ", fields.get("id").and_then(Value::as_str).unwrap_or_default());
+    let next = format!("<version {}>", ids.keys().filter(|key| key.starts_with(&owner)).count() + 1);
+    Value::String(ids.entry(format!("{owner}{version}")).or_insert(next).clone())
 }
