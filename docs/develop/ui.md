@@ -507,23 +507,27 @@ more menu.
 
 ### Sharing
 
-- **"Share" is the same sheet on every thing, in both apps**: send to a chat, write in a note, post to a
+- **"Share" is the same sheet on every thing, in both apps**: send to a chat, write in a note, put in a story, post to a
   community, copy the link, copy the embed code (a video, a short, a stream), another app (the device's share
   sheet). A menu that has its own share entries lists the same ones.
 - **Which kinds go where is one table**, `shareSurfaces` in `@tokuly/core/engagement` (`share.ts`): a plan,
-  a space or a study room goes to people only; a story, a moment or a comment to a chat or as a link; a
+  a space or a study room goes to people only (a chat, a story to one's friends); a story, a moment or a comment to a chat or as a link; a
   note is not offered into a note (that is a quote) nor a thread into a thread. A new kind or a new place
   is a row or a column there, not a menu of its own.
 - **What arrives is the thing's link**, which the place draws as the thing's card (below): the receiver
-  sees what they may see, whoever sent it. The note and the thread open their composer with the link, so
+  sees what they may see, whoever sent it. The note, the story and the thread open their composer with the link, so
   the person adds their words and posts as usual.
+- **A thing in a story is its card on the story's own ground**, in the size every card has, for as long as a photo
+  stays; its time starts once the card is there. A tap on it opens the thing and closes the story, a tap beside it or
+  on "not available" turns the page. The composer says under its audience that the card shows only to who may see the
+  thing: nothing is asked or refused when the audiences differ. A tile for a story without a picture shows that ground.
 - **The embed code is the server's** (`embedCode` asks `/oembed`), so its size and address are decided in one
   place; for a thing not everybody may watch there is none, and the press says so.
 - Every share is counted for the thing, by where it went (`RecordShare`); an embed code counts as its link copied.
 
 On the web the entries are `useShareEntries` (`features/engagement/sharing.tsx`), which `ShareAction` and
 `useSubjectMenu` list; in the app `useShareSheet` (`features/engagement/share-sheet.tsx`), with the
-screens `/share-chat` and `/share-thread` for picking where.
+screens `/share-chat` and `/share-thread` for picking where, and `/stories/new?thing=` for a story.
 
 ## Links to things
 
