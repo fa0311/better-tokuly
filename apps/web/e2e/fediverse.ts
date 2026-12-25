@@ -236,6 +236,31 @@ export function options(choices: Record<string, number>) {
   }));
 }
 
+/** `name`'s vote for `choice` in the poll `question` of `author`, as Mastodon sends it: to the author alone. */
+export function vote(
+  fediverse: Fediverse,
+  name: string,
+  asked: { question: string; author: string },
+  choice: string,
+) {
+  const id = `${fediverse.actor(name)}#votes/${randomUUID()}`;
+  return {
+    "@context": "https://www.w3.org/ns/activitystreams",
+    id: `${id}/activity`,
+    type: "Create",
+    actor: fediverse.actor(name),
+    to: asked.author,
+    object: {
+      id,
+      type: "Note",
+      name: choice,
+      attributedTo: fediverse.actor(name),
+      inReplyTo: asked.question,
+      to: asked.author,
+    },
+  };
+}
+
 /** The stand-in's photo as a post's attachment, described by `alt`. */
 export function photo(fediverse: Fediverse, alt: string) {
   return {

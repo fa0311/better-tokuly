@@ -12,7 +12,8 @@
 //! delivery of it is open ([`Federation::deliver_batch`]).
 //!
 //! Every attempt asks again whether it may still go: a note's Create or
-//! Update only while that publication of the note stands, its Delete only while the note is withdrawn, a Follow only
+//! Update only while that publication of the note stands (an Update only while there is no newer one, which it would
+//! undo), its Delete only while the note is withdrawn, a Follow only
 //! while that follow stands, a vote only while the poll runs and still asks what was answered and neither of the two blocked the other, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
 //! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
@@ -446,22 +447,26 @@ impl Federation {
         if let (Some(note_id), Some(generation)) = (delivery.note_id, delivery.generation) {
             // Written down before it is sent, under the lock a withdrawal takes:
             // either that finds the inbox here, or this finds the note withdrawn.
-            let standing: bool = sqlx::query_scalar(
+            let update = (delivery.kind == "update").then(|| delivery.activity["id"].as_str().unwrap_or_default());
+            let newest: Option<bool> = sqlx::query_scalar(
                 "WITH standing AS (
-                     SELECT note_id FROM federation_notes
+                     SELECT note_id, COALESCE($4 = newest_update, true) AS newest FROM federation_notes
                      WHERE note_id = $1 AND state = 'published' AND generation = $2 FOR SHARE),
                  held AS (
-                     INSERT INTO federation_note_inboxes (note_id, inbox) SELECT note_id, $3 FROM standing
+                     INSERT INTO federation_note_inboxes (note_id, inbox) SELECT note_id, $3 FROM standing WHERE newest
                      ON CONFLICT DO NOTHING)
-                 SELECT EXISTS (SELECT 1 FROM standing)",
+                 SELECT newest FROM standing",
             )
             .bind(note_id)
             .bind(generation)
             .bind(&delivery.inbox)
-            .fetch_one(&self.core.db)
+            .bind(update)
+            .fetch_optional(&self.core.db)
             .await?;
-            if !standing {
-                return Ok(Wanted::No("the note was withdrawn"));
+            match newest {
+                Some(true) => {}
+                Some(false) => return Ok(Wanted::No("a newer update took its place")),
+                None => return Ok(Wanted::No("the note was withdrawn")),
             }
         }
         Ok(Wanted::Yes)

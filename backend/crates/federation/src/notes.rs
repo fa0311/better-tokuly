@@ -14,7 +14,7 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_proto::{
     media::{AssetStatus, Attachment},
-    notes::{AttachmentDetails, RichText},
+    notes::{AttachmentDetails, Poll, RichText},
 };
 
 use crate::html::Inline;
@@ -35,7 +35,9 @@ pub struct PublicNote {
     pub reply_to_id: Option<Uuid>,
     /// Its pictures and videos, in order.
     pub media: Vec<PublicMedia>,
-    /// It has something other servers are not sent: a poll, a stamp, a quote or a place.
+    /// Its poll, with the counts everyone may see now (`results_visible`).
+    pub poll: Option<Poll>,
+    /// It has something other servers are not sent: a stamp, a quote or a place.
     pub has_more: bool,
     pub created_at: Time,
     pub edited_at: Option<Time>,
@@ -108,6 +110,9 @@ pub trait PublicNotes: Send + Sync + 'static {
     async fn notes_by(&self, author_id: Uuid, before: Option<Uuid>, limit: i64) -> AppResult<Vec<PublicNote>>;
     /// How many there are.
     async fn count_by(&self, author_id: Uuid) -> AppResult<i64>;
+    /// Counts the vote of the account `actor_uri` elsewhere for `choice` in the note's poll. False: it does not count
+    /// (no such choice, the poll is over, or it was cast already).
+    async fn vote(&self, note_id: Uuid, actor_uri: &str, choice: &str) -> AppResult<bool>;
 }
 
 /// Until the server connects the notes domain: no notes at all.
@@ -129,6 +134,10 @@ impl PublicNotes for NoNotes {
 
     async fn count_by(&self, _: Uuid) -> AppResult<i64> {
         Ok(0)
+    }
+
+    async fn vote(&self, _: Uuid, _: &str, _: &str) -> AppResult<bool> {
+        Ok(false)
     }
 }
 
@@ -241,6 +250,18 @@ pub struct RemoteChoice {
     pub votes: Option<i64>,
 }
 
+/// The counts of a poll of ours changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TallyChange {
+    pub note_id: Uuid,
+    /// The account elsewhere that voted.
+    pub voter: Option<String>,
+    /// Everybody may see the counts.
+    pub public: bool,
+    /// The poll is over.
+    pub ended: bool,
+}
+
 /// A vote of someone here in a poll of another server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteVote {
@@ -283,6 +304,8 @@ pub trait RemoteTimeline: Send + Sync + 'static {
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()>;
     /// The author is gone, with its posts.
     async fn forget_author(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()>;
+    /// The account deleted itself: which polls of ours it voted in is forgotten, and its votes stay counted.
+    async fn forget_voter(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()>;
     /// What accounts elsewhere did to a note of ours, counted here now.
     async fn set_counts(
         &self,
@@ -333,6 +356,10 @@ impl RemoteTimeline for NoTimeline {
     }
 
     async fn forget_author(&self, _: &mut PgConnection, _: &str) -> AppResult<()> {
+        Ok(())
+    }
+
+    async fn forget_voter(&self, _: &mut PgConnection, _: &str) -> AppResult<()> {
         Ok(())
     }
 

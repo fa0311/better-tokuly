@@ -24,6 +24,7 @@
 //!   count; more are acknowledged, dropped and counted in
 //!   `tokuly.federation.posts_dropped`), and `Delete` of such a post, always
 //!   honoured. An `Update` that only tells a poll's new counts is neither an edit nor a post of the cap;
+//! - `Create` of a vote in a poll of ours (a `Note` with a `name` and no `content`, [`crate::polls`]);
 //! - `Block` of an account here, and its `Undo` (`following`);
 //! - `Delete` of the actor itself (its follows and posts go);
 //! - `Update` of the actor itself: also how its server says that it suspended it, or no longer does
@@ -374,6 +375,7 @@ impl Federation {
                 // The account is gone on its server: so are its follows and posts.
                 let mut tx = self.core.db.begin().await?;
                 self.timeline().forget_author(&mut tx, &signer.uri).await?;
+                self.timeline().forget_voter(&mut tx, &signer.uri).await?;
                 self.forget_interactions(&mut tx, std::slice::from_ref(&signer.uri)).await?;
                 remote::let_go_of_pictures(&mut tx, std::slice::from_ref(&signer.uri)).await?;
                 sqlx::query("DELETE FROM federation_remote_actors WHERE uri = $1")
@@ -411,6 +413,17 @@ impl Federation {
         let by_signer = ids_of(&object["attributedTo"]).contains(&signer.uri.as_str());
         if !on_host || !by_signer {
             return Ok((StatusCode::BAD_REQUEST, "not the signer's post"));
+        }
+        // A vote is addressed to the poll's author alone, and is never a reply. It is final: no edit of one is taken.
+        // What names itself and answers no note of ours (a picture with a title, say) is a post like any other.
+        if let Some(choice) = polls::vote_of(object)
+            && let Some(note_id) = id_of(&object["inReplyTo"]).and_then(|parent| self.our_note(parent))
+        {
+            if !edit && self.voted(signer, note_id, choice).await? == polls::Voted::TooOften {
+                return Ok((StatusCode::TOO_MANY_REQUESTS, "slow down"));
+            }
+            // The same whether it counts or not: why it does not (a block, say) is not told.
+            return Ok((StatusCode::ACCEPTED, "taken"));
         }
         // Followers-only and direct posts are not public: nothing of them is
         // taken. One narrowed afterwards (its Update) goes as its Delete

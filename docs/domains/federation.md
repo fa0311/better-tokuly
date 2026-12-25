@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2629_federation_deliveries_batch_checked.sql`, API `tokuly.federation.v1`
+`2630_federation_poll_results.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -45,7 +45,7 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   named. A server that fetched a note by itself and shows no sign of it is not known, and not told.
 - Other servers take a post's files once, when it arrives, so a note whose video
   is still being made goes out when the file is there, or after six hours without
-  it. A video that is only a stream (over a minute), a quote, a stamp, a poll and a place are not sent:
+  it. A video that is only a stream (over a minute), a quote, a stamp and a place are not sent:
   the note ends with a link to itself here instead.
 - People elsewhere follow it, and the owner can remove or block them. Whether a `Follow` stands at once is the social
   domain's rule, the same as for a follow of this server (`tokuly_social::admission`): a locked account is
@@ -116,6 +116,44 @@ arrived; one still on its way is not sent any more. An account that moved may vo
 Of a settled delivery of a vote only the ID and the type are kept. While the voter is suspended a vote waits, for 30 days
 at most, like their notes; after that it did not arrive. Several choices are several activities, and the vote is one: if
 any of them is refused for good, the whole of it is said not to have arrived.
+
+**Polls of notes here** go out as part of the note, which is then a `Question`: `oneOf` or `anyOf`, `endTime`, `closed` once it is
+over, and `votersCount`. The note's own address and the outbox say the same. A poll that went out before this was built
+went as a link, and stays one on the servers that have it unless its author edits the note.
+
+**Votes from elsewhere** (`Federation::voted`) are counted with those from here by the same function
+(`tokuly_notes::polls`, reached through `PublicNotes::vote`): once an account and choice, one choice of a `oneOf`, a
+name that is a choice letter for letter, while the poll runs. A vote is never a reply, and nobody is told of it. These do not count, and are
+answered like one that does (202, the same words): one of an account in a block with the author, either way; of a
+limited or suspended server, as its follows are refused (a silenced one votes); in a poll whose author is suspended or whose note is no longer
+everyone's; and an `Undo`, `Update` or `Delete` of a vote, which is final. An account that votes more than 60 times a minute
+gets 429, so that its server sends the vote again instead of its being lost.
+
+**Results** go out as an `Update` of the note. The first vote queues one for three minutes later (Mastodon's interval) and
+the votes until then are in it, so a poll sends at most one every three minutes, and one more when it ends (`close_polls`).
+No vote makes a delivery of its own. They go where an edit of the note goes, and to the servers of those who voted. `updated` is
+only there if the note was edited: Mastodon takes a newer one for an edit. An older `Update` of a note still on its way to a
+server that was down is dropped when there is a newer one (`federation_notes.newest_update`), so old counts never
+arrive after the results.
+
+**Who sees the results when** holds on other servers as far as they can keep to it:
+
+| Chosen here | Sent before the end | Sent at the end |
+|---|---|---|
+| Always | the counts | the counts, and `closed` |
+| After voting | choices without `totalItems`, no `votersCount`, no `Update` for a vote | the same |
+| After the end | the same as after voting | the same |
+
+Nothing in ActivityPub shows counts to those who voted alone, and a server that had them would show them to everybody, so
+"after voting" is hidden until the end elsewhere; the composer says so where it is picked. A choice without a number
+reads as 0 votes on Mastodon and Misskey, which do not say that results are kept back. What someone there voted
+is added to the count they see by their own server.
+
+**Who voted is told to nobody**, the author included. `note_poll_remote_votes` has the account and its choices only so that it
+counts once. A row goes when the poll ends, or before that with the note, or when the account is deleted on its server. The vote
+stays counted, as one of an erased account of this server does: a count that moves would say who voted. The row of an
+account that is suspended here, or whose server is, stays until the end too: let back in, it cannot vote again. That a server holds the note only because
+somebody there voted (`federation_note_inboxes.by_vote`) is left out of the author's data export.
 
 ## Moving an account
 
@@ -256,11 +294,11 @@ does not federate.
 
 Nothing calls in, and of the social domain it asks what becomes of a follow (`tokuly_social::admission`) and who is
 locked (`audience::locked_among`). The server bridges three traits, `tokuly_federation::PublicNotes`
-(the notes everyone may see, and whether only a suspension hides one, to `tokuly_notes::listed`) and `RemoteTimeline`
+(the notes everyone may see, and whether only a suspension hides one, to `tokuly_notes::listed`; votes from elsewhere in their polls, to `tokuly_notes::polls`), `RemoteTimeline`
 (posts of accounts elsewhere that people here follow, to
 `tokuly_notes::remote`, in the same transaction), and `People` (followers, follows and blocks here, to `tokuly_social`).
-The other way, votes in their polls leave through `tokuly_notes::remote_polls::RemoteVotes`, answered by
-`may_vote_elsewhere` and `send_vote`. Counts of likes, boosts and
+The other way, votes in their polls leave, and changed counts of ours are told, through
+`tokuly_notes::remote_polls::RemoteVotes`, answered by `may_vote_elsewhere`, `send_vote` and `tally_changed`. Counts of likes, boosts and
 replies from elsewhere are handed to notes through
 `tokuly_notes::remote::set_counts`. Moderation reaches it through
 `admin.content.removed` and `engagement.report.created` below.
@@ -403,6 +441,9 @@ hidden.
 - Job `federation.publish_note` (`{ note_id, author_id, publication, until }`), one a
   note — looks every 20 seconds whether the note's video has its file, then sends it; also sends what waited for the
   end of a suspension.
+- Job `federation.tell_counts` (`{ note_id, author_id, ended }`), one a note — sends the counts of its poll
+  ([polls](#polls)), three minutes after the first vote since the last time, and at once when the poll ended. While
+  its author is suspended the results wait with their notes.
 - Job `federation.follow_move` (`{ from, to }`), one a moved account — blocks and follows
   of the old account become ones of the new.
 - Jobs `federation.send_move` and `federation.carry_followers` (`{ user_id, move_id }`), one each an account that moves — see

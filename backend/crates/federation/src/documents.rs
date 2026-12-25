@@ -9,7 +9,7 @@
 //! What an actor shows is what someone signed out sees of the profile: handle,
 //! name, avatar, header, bio, links and the day it was made. A note carries its
 //! text ([`crate::rich_text`]) with its hashtags and mentions, its pictures and
-//! videos, content warning, language and the note it answers. A stamp, a poll, a
+//! videos, content warning, language, its poll and the note it answers. A stamp, a
 //! place or a quoted note is not sent.
 use std::collections::HashMap;
 
@@ -20,6 +20,7 @@ use webfinger_rs::{Link, Rel, WebFingerResponse};
 
 use crate::{
     notes::{PublicFile, PublicNote},
+    polls,
     remote::{authority, authority_named},
     rich_text,
 };
@@ -240,7 +241,12 @@ fn actor_context() -> Value {
 
 /// `@context` of a document that holds a note.
 fn note_context() -> Value {
-    json!([ACTIVITY_STREAMS, { "Hashtag": "as:Hashtag", "sensitive": "as:sensitive" }])
+    json!([ACTIVITY_STREAMS, {
+        "Hashtag": "as:Hashtag",
+        "sensitive": "as:sensitive",
+        "toot": MASTODON,
+        "votersCount": "toot:votersCount",
+    }])
 }
 
 /// The media type of one of this server's own pictures, by its name: they are
@@ -369,7 +375,7 @@ fn finger(urls: &Urls, name: &str, actor: &str, profile: Option<&str>, rels: &[R
     answer
 }
 
-fn rfc3339(time: Time) -> String {
+pub(crate) fn rfc3339(time: Time) -> String {
     time.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
@@ -457,6 +463,9 @@ fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentione
     }
     if let Some(edited) = note.edited_at {
         object["updated"] = json!(rfc3339(edited));
+    }
+    if let Some(poll) = &note.poll {
+        polls::describe(poll, &mut object);
     }
     object
 }
@@ -737,6 +746,7 @@ mod tests {
             language: "ja".into(),
             reply_to_id: None,
             media: Vec::new(),
+            poll: None,
             has_more: false,
             created_at: chrono::Utc::now(),
             edited_at: None,

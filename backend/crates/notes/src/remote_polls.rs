@@ -81,13 +81,38 @@ pub struct RemoteVote {
     pub names: Vec<String>,
 }
 
-/// How votes leave this server.
+/// The counts of a poll of ours changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TallyChange {
+    pub note_id: Uuid,
+    /// The account of another server that voted. It is told to nobody.
+    pub voter: Option<String>,
+    /// Everybody may see the counts. Until the poll ends that is its author's choice.
+    pub public: bool,
+    /// The poll is over, and these are its results.
+    pub ended: bool,
+}
+
+impl TallyChange {
+    pub(crate) fn voted(poll: &crate::polls::PollRow, voter: Option<&str>) -> Self {
+        let (note_id, voter) = (poll.note_id, voter.map(str::to_owned));
+        Self { note_id, voter, public: poll.counts_are_public(), ended: false }
+    }
+
+    pub(crate) fn ended(note_id: Uuid) -> Self {
+        Self { note_id, voter: None, public: true, ended: true }
+    }
+}
+
+/// How votes, and the results of our polls, leave this server.
 #[async_trait]
 pub trait RemoteVotes: Send + Sync + 'static {
     /// Whether `user_id` may vote in a poll of `actor_uri`, refused with the reason. Asked before the transaction opens.
     async fn may_vote(&self, user_id: Uuid, actor_uri: &str) -> AppResult<()>;
     /// Sends the vote to the author's server, and to nobody else, once `tx` commits.
     async fn send(&self, tx: &mut Transaction<'_, Postgres>, vote: &RemoteVote) -> AppResult<()>;
+    /// The counts of a poll of ours changed in `tx`: told to the servers that have the note.
+    async fn tally_changed(&self, tx: &mut Transaction<'_, Postgres>, change: &TallyChange) -> AppResult<()>;
 }
 
 /// Until the server connects the federation domain.
@@ -100,6 +125,10 @@ impl RemoteVotes for NoVotes {
     }
 
     async fn send(&self, _: &mut Transaction<'_, Postgres>, _: &RemoteVote) -> AppResult<()> {
+        Ok(())
+    }
+
+    async fn tally_changed(&self, _: &mut Transaction<'_, Postgres>, _: &TallyChange) -> AppResult<()> {
         Ok(())
     }
 }

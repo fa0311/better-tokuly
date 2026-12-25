@@ -691,7 +691,12 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
           )}
 
           {poll && (
-            <PollEditor poll={poll} onChange={setPoll} onRemove={() => setPoll(undefined)} />
+            <PollEditor
+              poll={poll}
+              forEveryone={(inChannel || audience.key === "public") && !adultsOnly}
+              onChange={setPoll}
+              onRemove={() => setPoll(undefined)}
+            />
           )}
           {scheduleOpen && (
             <ScheduleField

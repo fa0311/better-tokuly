@@ -17,6 +17,7 @@ mod leaving;
 mod media;
 mod moderation;
 mod moving;
+mod own_polls;
 mod polls;
 mod publishing;
 mod settings;

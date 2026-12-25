@@ -1,8 +1,18 @@
-import { activity, clip, options, photo, publicNote, question, startFediverse } from "./fediverse";
+import {
+  activity,
+  clip,
+  options,
+  photo,
+  publicNote,
+  question,
+  startFediverse,
+  vote,
+} from "./fediverse";
 import {
   adminAccount,
   expect as baseExpect,
   createAccount,
+  make,
   PASSWORD,
   rpc,
   signInAs,
@@ -17,6 +27,7 @@ import {
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 const FEDERATION = "tokuly.federation.v1.FederationService";
+const NOTES = "tokuly.notes.v1.NoteService";
 const API_URL = process.env.TOKULY_E2E_API_URL;
 
 test("an account elsewhere is found, followed, and its post reaches the following timeline", async ({
@@ -152,6 +163,76 @@ async function needsFederation(request: Parameters<typeof rpc>[0], me: Parameter
     "the server does not federate",
   );
 }
+
+test("a poll of ours goes to other servers, whose votes count, and says when they show its results", async ({
+  page,
+  request,
+  me,
+  baseURL,
+}) => {
+  await needsFederation(request, me);
+  const { settings } = await rpc<{ settings: { actorUrl: string } }>(
+    request,
+    `${FEDERATION}/UpdateFederationSettings`,
+    { enabled: true },
+    me,
+  );
+  const { version } = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, me);
+  await rpc(request, `${NOTES}/AgreeToNoteRules`, { version }, me);
+  const fediverse = await startFediverse(API_URL ?? "", new URL(baseURL ?? "").host);
+  const created = () => fediverse.received.find(({ type }) => type === "Create");
+  try {
+    const follow = activity(fediverse, "bob", "Follow", settings.actorUrl);
+    expect(await fediverse.post("bob", follow)).toBe(202);
+
+    await signInAs(page, me);
+    await page.goto("/notes?tab=home");
+    await make(page, "ノートを書く");
+    const composer = page.getByRole("dialog");
+    await composer.getByRole("textbox", { name: "今何してる？" }).fill("どっちにする？");
+    await composer.getByRole("button", { name: "アンケート" }).click();
+    await composer.getByRole("textbox", { name: "選択肢1" }).fill("うみ");
+    await composer.getByRole("textbox", { name: "選択肢2" }).fill("やま");
+    const line = composer.getByText("ほかのサーバーの人には、終わるまで結果は見えないよ");
+    await composer
+      .getByRole("combobox", { name: "結果を見られるのは" })
+      .selectOption("投票したあと");
+    // Said where the note would go to them.
+    for (const [audience, lines] of [
+      [/^フォロワー/, 0],
+      [/^みんな/, 1],
+    ] as const) {
+      await composer.getByRole("button", { name: "公開範囲" }).click();
+      const audiences = page.getByRole("dialog", { name: "公開範囲" });
+      await audiences.getByRole("radio", { name: audience }).click();
+      await audiences.getByRole("button", { name: "これでOK" }).click();
+      await expect(line).toHaveCount(lines);
+    }
+    await composer.getByRole("button", { name: "ノートする", exact: true }).click();
+
+    await expect.poll(created).toBeTruthy();
+    const asked = created()?.object as { id: string };
+    expect(asked).toMatchObject({
+      type: "Question",
+      oneOf: ["うみ", "やま"].map((name) => ({
+        type: "Note",
+        name,
+        replies: { type: "Collection" },
+      })),
+    });
+    expect(JSON.stringify(asked)).not.toContain("totalItems");
+    const poll = { question: asked.id, author: settings.actorUrl };
+    expect(await fediverse.post("bob", vote(fediverse, "bob", poll, "やま"))).toBe(202);
+    await page.reload();
+    const shown = page.getByTestId("note").first().getByTestId("poll");
+    await expect(shown).toContainText("1人が投票");
+    await shown.getByRole("button", { name: "うみ" }).click();
+    await expect(shown).toContainText("2人が投票");
+    await expect(shown).toContainText("50%");
+  } finally {
+    await fediverse.close();
+  }
+});
 
 test("a poll elsewhere is voted in from here, and says how old its counts are and what did not arrive", async ({
   page,
