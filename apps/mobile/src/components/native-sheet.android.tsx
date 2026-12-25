@@ -60,32 +60,40 @@ export function NativeSheet({
   }));
 
   return (
-    // Fills its parent, so that a zero-height host is not detached (`removeClippedSubviews`).
-    <Host
+    // Over the whole window, so that a zero-height host is not detached (`removeClippedSubviews`), and
+    // still there while the sheet is away: no touch may land on it. The view says so, since `Host`
+    // takes `pointerEvents` on Android and does nothing with it (#2672).
+    <View
       style={{ position: "absolute", top: 0, bottom: 0, width: place.window }}
       pointerEvents="none"
     >
-      <AnimatedVisibility visible={open} enterTransition={AT_ONCE_IN} exitTransition={AT_ONCE_OUT}>
-        <ModalBottomSheet
-          ref={native}
-          onDismissRequest={closed}
-          skipPartiallyExpanded
-          sheetGesturesEnabled={dismissible}
-          containerColor={color}
-          properties={{
-            shouldDismissOnBackPress: dismissible,
-            shouldDismissOnClickOutside: dismissible,
-          }}
+      <Host style={{ flex: 1 }}>
+        <AnimatedVisibility
+          visible={open}
+          enterTransition={AT_ONCE_IN}
+          exitTransition={AT_ONCE_OUT}
         >
-          <RNHostView matchContents>
-            <View style={{ width: place.sheet, paddingLeft: place.left }}>
-              <View style={{ width: place.width }}>
-                <Room width={place.width}>{children}</Room>
+          <ModalBottomSheet
+            ref={native}
+            onDismissRequest={closed}
+            skipPartiallyExpanded
+            sheetGesturesEnabled={dismissible}
+            containerColor={color}
+            properties={{
+              shouldDismissOnBackPress: dismissible,
+              shouldDismissOnClickOutside: dismissible,
+            }}
+          >
+            <RNHostView matchContents>
+              <View style={{ width: place.sheet, paddingLeft: place.left }}>
+                <View style={{ width: place.width }}>
+                  <Room width={place.width}>{children}</Room>
+                </View>
               </View>
-            </View>
-          </RNHostView>
-        </ModalBottomSheet>
-      </AnimatedVisibility>
-    </Host>
+            </RNHostView>
+          </ModalBottomSheet>
+        </AnimatedVisibility>
+      </Host>
+    </View>
   );
 }
