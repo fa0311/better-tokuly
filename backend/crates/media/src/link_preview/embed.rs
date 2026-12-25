@@ -3,7 +3,14 @@
 use tokuly_core::host::{Host, Site};
 use url::Url;
 
+/// The provider of this instance's own pages.
+pub const OWN: &str = "tokuly";
+
 /// A recognised embeddable link.
+///
+/// The clients recognise the players themselves too, for the frame of a link
+/// the server has not seen (`embedOf` of `@tokuly/core/link-cards`): both are
+/// tested with `packages/core/src/link-cards/embeds.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Embed {
     /// `youtube`, `spotify` or `tokuly`.
@@ -103,7 +110,7 @@ fn tokuly(url: &Url) -> Option<Embed> {
         ["g", handle, ..] => ("community", handle.trim_start_matches('+')),
         _ => return None,
     };
-    is_slug(id).then(|| Embed::new("tokuly", format!("{kind}/{id}")))
+    is_slug(id).then(|| Embed::new(OWN, format!("{kind}/{id}")))
 }
 
 /// Whether `url` points at this instance.
@@ -137,71 +144,35 @@ mod tests {
         recognise(&Url::parse(url).unwrap(), OWN).map(|e| (e.provider, e.id))
     }
 
+    /// The apps draw the frame of a link before the server has seen it: both read the same addresses.
     #[test]
-    fn youtube_links_in_all_their_shapes() {
-        let expected = Some(("youtube", "dQw4w9WgXcQ".to_owned()));
-        for url in [
-            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-            "https://youtube.com/watch?feature=share&v=dQw4w9WgXcQ&t=42s",
-            "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
-            "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
-            "https://youtu.be/dQw4w9WgXcQ?si=abc",
-            "https://www.youtube.com/shorts/dQw4w9WgXcQ",
-            "https://www.youtube.com/embed/dQw4w9WgXcQ",
-            "https://www.youtube.com/live/dQw4w9WgXcQ?feature=share",
-            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
-        ] {
-            assert_eq!(embed(url), expected, "{url}");
+    fn players_are_known_by_the_address_as_the_apps_know_them() {
+        #[derive(serde::Deserialize)]
+        struct Case {
+            url: String,
+            embed: Option<(String, String)>,
         }
-        for url in [
-            "https://www.youtube.com/watch?v=short",
-            "https://www.youtube.com/@channel",
-            "https://www.youtube.com/playlist?list=PL123",
-            "https://youtu.be/",
-            "https://notyoutube.com/watch?v=dQw4w9WgXcQ",
-            "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ",
-        ] {
-            assert_eq!(embed(url), None, "{url}");
+        #[derive(serde::Deserialize)]
+        struct Cases {
+            cases: Vec<Case>,
+        }
+        let read: Cases =
+            serde_json::from_str(include_str!("../../../../../packages/core/src/link-cards/embeds.json")).unwrap();
+        assert!(!read.cases.is_empty());
+        for Case { url, embed: expected } in read.cases {
+            let found = embed(&url).map(|(provider, id)| (provider.to_owned(), id));
+            assert_eq!(found, expected, "{url}");
         }
     }
 
     #[test]
-    fn a_site_is_recognised_however_its_name_is_spelled() {
-        for host in ["www.youtube.com", "WWW.YouTube.COM", "www.youtube.com.", "ｙｏｕｔｕｂｅ。com"] {
-            let link = format!("https://{host}/watch?v=dQw4w9WgXcQ");
-            assert_eq!(embed(&link), Some(("youtube", "dQw4w9WgXcQ".into())), "{link}");
-        }
-        for host in ["open.spotify.com", "Open.Spotify.com", "open.spotify.com."] {
-            let link = format!("https://{host}/track/6rqhFgbbKwnb9MLmUQDhG6");
-            assert_eq!(embed(&link), Some(("spotify", "track/6rqhFgbbKwnb9MLmUQDhG6".into())), "{link}");
-        }
+    fn this_instance_is_recognised_however_its_name_is_spelled() {
         let spellings = ["とくりー.example", "xn--y8j6b9ett.example", "XN--Y8J6B9ETT.Example", "とくりー.example."];
         for (own, host) in spellings.iter().flat_map(|own| spellings.map(|host| (own, host))) {
             let link = Url::parse(&format!("https://{host}/video/abc")).unwrap();
             let found = recognise(&link, &format!("https://{own}"));
             assert_eq!(found, Some(Embed::new("tokuly", "video/abc")), "{host} on {own}");
         }
-        // Another name that only looks like it.
-        assert_eq!(embed("https://yоutube.com/watch?v=dQw4w9WgXcQ"), None);
-    }
-
-    #[test]
-    fn spotify_links_keep_their_type() {
-        assert_eq!(
-            embed("https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6?si=x"),
-            Some(("spotify", "track/6rqhFgbbKwnb9MLmUQDhG6".into()))
-        );
-        assert_eq!(
-            embed("https://open.spotify.com/intl-ja/album/1DFixLWuPkv3KT3TnV35m3"),
-            Some(("spotify", "album/1DFixLWuPkv3KT3TnV35m3".into()))
-        );
-        assert_eq!(
-            embed("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"),
-            Some(("spotify", "playlist/37i9dQZF1DXcBWIGoYBM5M".into()))
-        );
-        assert_eq!(embed("https://open.spotify.com/user/someone"), None);
-        assert_eq!(embed("https://open.spotify.com/track/tooshort"), None);
-        assert_eq!(embed("https://spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6"), None);
     }
 
     #[test]

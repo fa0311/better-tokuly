@@ -11,7 +11,6 @@ export { type MediaFile, mediaFile } from "./file";
 export { imageUrl } from "./image";
 export { learnRecordingLimit, onRecordingLimits, recordingLimit } from "./limits";
 export { linkPreviewImage } from "./link-image";
-export { type PlainLink, plainLink } from "./link-preview";
 export {
   type Connection,
   largestRendition,

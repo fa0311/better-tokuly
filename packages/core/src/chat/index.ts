@@ -119,7 +119,6 @@ export {
   type OutgoingMessage,
   type OutgoingPlace,
   placeOf,
-  previewMessage,
   SEND_TRIES,
   SendQueue,
   sendChangesViewer,
@@ -128,6 +127,7 @@ export {
 } from "./outgoing";
 export { type FetchPage, MessagePager, type Position } from "./pager";
 export { isPassing } from "./passing";
+export { previewMessage } from "./pending";
 export {
   afterPosting,
   groupAsSender,

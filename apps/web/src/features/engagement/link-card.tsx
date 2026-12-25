@@ -10,6 +10,7 @@ import { LINK_ACTIONS } from "#/seams/link-actions";
 import { linkCardOf, useLinkCardLive, useLinkTarget } from "./link-target";
 import { useOpenPath } from "./open-path";
 import { useShowOnMap } from "./show-on-map";
+import { OwnPageCard } from "./site-card";
 import { LinkCardPending } from "./text-link-card";
 
 /** What a link to this app names, as the viewer may see it. */
@@ -21,8 +22,6 @@ export function useLinkCard(url: string | undefined): NamedCard | undefined {
 export interface LinkCardProps {
   /** An address of this app, as written in a text. */
   url: string;
-  /** Shown when the link names no thing (the preview of any link). */
-  fallback?: ReactNode;
   /** Shown until it is known what the link names (default: the room of a card). */
   pending?: ReactNode;
   /** Opens the page (default: this app's router). */
@@ -43,11 +42,13 @@ const FRAME =
  * is going on with it. It follows the viewer's access, not the sender's: a
  * thing the viewer may not see, or that is gone, says only that.
  *
- *   <LinkCard url="https://…/notes/…" fallback={<Preview />} />
+ * An address that names none (a page of the app) has its own card, in the same room.
+ *
+ *   <LinkCard url="https://…/notes/…" />
  */
 export function LinkCard({ actions, className, ...props }: LinkCardProps) {
   const card = useLinkCard(props.url);
-  const acted = actions && card?.status !== "plain" ? actedLink(props.url) : undefined;
+  const acted = actions ? actedLink(props.url) : undefined;
   if (!acted || !card) return <Card {...props} className={className} />;
   const Actions = card.status === "available" ? LINK_ACTIONS[acted] : undefined;
   return (
@@ -67,7 +68,6 @@ export function LinkCard({ actions, className, ...props }: LinkCardProps) {
 function Card({
   url,
   className,
-  fallback = null,
   pending = <LinkCardPending className={className} />,
   onOpen,
 }: Omit<LinkCardProps, "actions">) {
@@ -77,7 +77,8 @@ function Card({
   useLinkCardLive(url, card);
   const [imageFailed, setImageFailed] = useState(false);
   if (!card) return pending;
-  if (card.status === "plain") return fallback;
+  if (card.status === "plain")
+    return <OwnPageCard url={url} className={className} onOpen={onOpen} />;
 
   if (card.status === "unavailable") {
     return (
@@ -199,8 +200,9 @@ function StateBadge({ card }: { card: Extract<NamedCard, { status: "available" }
 /** `LinkCard` of the first link in `text` that is an address of this app (`TextLinkCard` loads it). */
 export function FirstLinkCard({
   text,
+  fallback = null,
   ...card
-}: { text: string } & Omit<LinkCardProps, "url">): ReactNode {
+}: { text: string; fallback?: ReactNode } & Omit<LinkCardProps, "url">): ReactNode {
   const url = firstOwnLink(text, window.location.origin);
-  return url ? <LinkCard url={url} {...card} /> : (card.fallback ?? null);
+  return url ? <LinkCard url={url} {...card} /> : fallback;
 }

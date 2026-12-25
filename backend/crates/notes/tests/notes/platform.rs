@@ -10,6 +10,7 @@ use tokuly_notes::{NotesConfig, posting::LinkPreviewJob};
 use tokuly_proto::{
     common::{SubjectType, Visibility},
     identity::{GetProfileRequest, GetProfileResponse, get_profile_request::By},
+    media::LinkPreviewState,
     notes::{notes_event::Event as Push, *},
 };
 use tokuly_testkit::TestUser;
@@ -523,7 +524,7 @@ async fn link_previews_are_resolved_in_the_background_and_pushed() {
     let link = format!("http://localhost:8080/notes/{}", other.id);
 
     let note = ctx.post(&alice, &format!("見て {link} すごい")).await;
-    assert!(note.link_preview.as_option().is_none(), "the preview arrives later");
+    assert_eq!(note.link_preview.embed_provider, "tokuly", "known by its address");
     let mut author_feed = ctx.app.listen_user(alice.id).await;
     let mut watching = ctx.app.listen_topic(&format!("subject:3:{}", note.id)).await;
     ctx.notes.resolve_link_preview(LinkPreviewJob { note_id: id(&note.id), before: Looks::default() }).await.unwrap();
@@ -555,6 +556,7 @@ async fn link_previews_are_resolved_in_the_background_and_pushed() {
 
     // A link no preview can be made of shows its host and nothing else.
     let unreachable = ctx.post(&alice, "http://127.0.0.1:9/internal").await;
+    assert_eq!(unreachable.link_preview.state, LinkPreviewState::LINK_PREVIEW_STATE_PENDING);
     ctx.notes
         .resolve_link_preview(LinkPreviewJob { note_id: id(&unreachable.id), before: Looks::default() })
         .await
@@ -562,13 +564,14 @@ async fn link_previews_are_resolved_in_the_background_and_pushed() {
     let plain =
         ctx.get_note(None, &unreachable.id).await.unwrap().link_preview.as_option().cloned().expect("a plain one");
     assert_eq!((plain.site_name.as_str(), plain.title.as_str()), ("127.0.0.1", ""));
+    assert_eq!(plain.state, LinkPreviewState::LINK_PREVIEW_STATE_NONE);
     // A note without a link, a note that is gone: nothing to do.
     ctx.notes.resolve_link_preview(LinkPreviewJob { note_id: id(&other.id), before: Looks::default() }).await.unwrap();
     ctx.notes.resolve_link_preview(LinkPreviewJob { note_id: Uuid::now_v7(), before: Looks::default() }).await.unwrap();
 }
 
 /// A site nobody was allowed to ask this minute: the link is plain for now, is looked at again, and
-/// what the later look finds is stored without moving what is on the screens.
+/// what the later look finds is told to who has it on the screen.
 #[tokio::test]
 async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
     let ctx = start().await;
@@ -621,7 +624,10 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
         ctx.get_note(None, &item.id).await.unwrap().link_preview.as_option().cloned().expect("a preview").title,
         "Read at last"
     );
-    assert!(pushes(&mut feed, QUIET).await.is_empty());
+    let told = pushes(&mut feed, QUIET).await;
+    let [Push::LinkPreviewResolved(resolved)] = told.as_slice() else { panic!("expected one preview, got {told:?}") };
+    assert_eq!(resolved.link_preview.title, "Read at last");
+    assert_eq!(resolved.link_preview.state, LinkPreviewState::LINK_PREVIEW_STATE_CARD);
     // Queued by the release before, which did not count its looks.
     let job: LinkPreviewJob = serde_json::from_value(serde_json::json!({ "note_id": item.id })).unwrap();
     assert_eq!(job.before, Looks::default());

@@ -42,7 +42,6 @@ export default {
     sensitive: "This may be sensitive",
     reveal: "Show",
     quoteUnavailable: "This note isn't available",
-    playEmbed: "Play {{title}}",
   },
   actions: {
     reply: "Reply",

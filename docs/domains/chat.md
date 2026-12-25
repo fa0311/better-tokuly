@@ -583,7 +583,8 @@ Analytics events `chat.message.send` (`kind`, `group`, `anonymous`, `forwarded`)
 ## Background work
 
 - Job `chat.link_preview` — queued with the message or its edit; fetches a message's first link through `tokuly_media::link_preview` and pushes
-  `message_updated`; `chat.links` (every five minutes) queues again those that were given up on, for a day.
+  `message_updated` at every look that changes the preview. A forwarded message takes the preview along when there is
+  something in it, and is looked at like a new one otherwise; `chat.links` (every five minutes) queues again those that were given up on, for a day.
 - Job `chat.bot_reply` — queued with a message that addresses Tokuly Bot, and answers it; claims the message first so
   that a job that runs twice answers nothing twice, then writes the answer or posts a fixed text (limit reached, assistant off, AI failed). A process that stops gives an answer
   three seconds to end by itself, then ends it as interrupted.

@@ -1,4 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { linkedSite } from "./links";
+import { discPicture } from "./pictures";
 import {
   type Account,
   expect as baseExpect,
@@ -196,6 +198,153 @@ test("the card of an audio room follows it from its announcement to its end, in 
   expect((await card.boundingBox())?.height).toBe(height);
 });
 
+/** Where `neighbour` and the card are, once the card is in `state`. */
+async function places(page: Page, neighbour: string, state: string) {
+  const card = page.getByTestId("site-card");
+  await expect(card).toHaveAttribute("data-state", state);
+  const beside = await page.getByText(neighbour, { exact: true }).last().boundingBox();
+  const box = await card.boundingBox();
+  return { beside: beside?.y, top: box?.y, height: box?.height, width: box?.width };
+}
+
+/** The pictures of cards, from this server as every one of them; `false`: none of them loads. */
+async function pictures(page: Page, load: boolean): Promise<string[]> {
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    if (request.resourceType() === "image") asked.push(request.url());
+  });
+  await page.route("**/api/media/link-image/**", (route) =>
+    load
+      ? route.fulfill({
+          contentType: "image/png",
+          body: discPicture("cover.png", [255, 92, 157], 200).buffer,
+        })
+      : route.fulfill({ status: 504 }),
+  );
+  return asked;
+}
+
+for (const load of [true, false]) {
+  test(`a link's card in a conversation moves nothing, whatever becomes of it (picture ${load ? "loads" : "fails"})`, async ({
+    page,
+    request,
+  }) => {
+    const [alice, bob] = await Promise.all([
+      createAccount(request, "roomyalice"),
+      createAccount(request, "roomybob"),
+    ]);
+    await befriend(request, alice, bob);
+    const { conversation } = await rpc<{ conversation: { id: string } }>(
+      request,
+      "tokuly.chat.v1.ConversationService/OpenDirect",
+      { userId: bob.userId },
+      alice,
+    );
+    const send = async (text: string) =>
+      (
+        await rpc<{ message: { id: string } }>(
+          request,
+          "tokuly.chat.v1.MessageService/SendMessage",
+          { conversationId: conversation.id, text, clientId: crypto.randomUUID() },
+          alice,
+        )
+      ).message.id;
+    // More than a screen of them: the newest is held at the bottom, and a card that grew would push the rest up.
+    for (let line = 0; line < 20; line++) await send(`${line}`);
+    await send("まえのメッセージ");
+    const linked = linkedSite();
+    const id = await send(`見て ${linked.url}`);
+    await linked.notAsked("chat_messages", id);
+
+    const asked = await pictures(page, load);
+    await signInAs(page, bob);
+    await openConversation(page, conversation.id);
+    await page.getByRole("button", { name: "最新のメッセージへ" }).click();
+    const pending = await places(page, "まえのメッセージ", "pending");
+    expect(pending.height).toBe(80);
+
+    linked.look("chat_messages", id);
+    expect(await places(page, "まえのメッセージ", "none")).toEqual(pending);
+
+    linked.answers();
+    linked.look("chat_messages", id);
+    await expect(page.getByTestId("site-card")).toContainText("Example News");
+    expect(await places(page, "まえのメッセージ", "card")).toEqual(pending);
+    const picture = page.getByTestId("site-card").locator("img");
+    await expect(picture).toHaveCount(load ? 1 : 0);
+    expect(await places(page, "まえのメッセージ", "card")).toEqual(pending);
+    // Never from the other site: that would tell it who looks.
+    expect(asked.filter((url) => url.includes(".invalid"))).toEqual([]);
+  });
+}
+
+test("a link one sends has its card before the server has the message", async ({
+  page,
+  request,
+}) => {
+  const [alice, bob] = await Promise.all([
+    createAccount(request, "sendalice"),
+    createAccount(request, "sendbob"),
+  ]);
+  await befriend(request, alice, bob);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: bob.userId },
+    alice,
+  );
+  await rpc(
+    request,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    { conversationId: conversation.id, text: "まえのメッセージ", clientId: crypto.randomUUID() },
+    bob,
+  );
+  await signInAs(page, alice);
+  await openConversation(page, conversation.id);
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/tokuly.chat.v1.MessageService/SendMessage", async (route) => {
+    await answered;
+    await route.continue();
+  });
+  const composer = page.getByRole("textbox", { name: "メッセージを入力" });
+  await composer.fill(`見て ${linkedSite().url}`);
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  const sending = await places(page, "まえのメッセージ", "pending");
+  answer();
+  expect(await places(page, "まえのメッセージ", "none")).toEqual(sending);
+});
+
+test("a link's card in a timeline moves nothing, whatever becomes of it", async ({
+  page,
+  request,
+}) => {
+  const [alice, bob] = await Promise.all([
+    createAccount(request, "linealice"),
+    createAccount(request, "linebob"),
+  ]);
+  await befriend(request, alice, bob);
+  await post(request, alice, "したのノート", "VISIBILITY_PUBLIC");
+  const linked = linkedSite();
+  const id = await post(request, alice, `見て ${linked.url}`, "VISIBILITY_PUBLIC");
+  await linked.notAsked("notes", id);
+
+  await pictures(page, true);
+  await signInAs(page, bob);
+  await page.goto("/notes");
+  const pending = await places(page, "したのノート", "pending");
+  expect(pending.height).toBe(80);
+  linked.look("notes", id);
+  expect(await places(page, "したのノート", "none")).toEqual(pending);
+  linked.answers();
+  linked.look("notes", id);
+  expect(await places(page, "したのノート", "card")).toEqual(pending);
+  await expect(page.getByTestId("site-card").locator("img")).toBeVisible();
+  expect(await places(page, "したのノート", "card")).toEqual(pending);
+});
+
 test("a link to a page that cannot be read shows where it leads", async ({ page, request }) => {
   const [alice, bob] = await Promise.all([
     createAccount(request, "plainalice"),
@@ -220,8 +369,8 @@ test("a link to a page that cannot be read shows where it leads", async ({ page,
   );
   await signInAs(page, bob);
   await openConversation(page, conversation.id);
-  const plain = page.getByTestId("link-preview");
+  const plain = page.getByTestId("site-card");
   await expect(plain).toHaveAttribute("href", "https://www.nothing-here.invalid/some/page");
   await expect(plain.getByText("nothing-here.invalid", { exact: true })).toBeVisible();
-  await expect(plain.getByText("www.nothing-here.invalid/some/page")).toBeVisible();
+  await expect(plain.getByText("/some/page", { exact: true })).toBeVisible();
 });

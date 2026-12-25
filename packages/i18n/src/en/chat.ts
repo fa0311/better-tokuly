@@ -495,7 +495,6 @@ export default {
       files: "No files yet",
     },
   },
-  link: { playHere: "Tap to play", play: "Play {{title}}" },
   location: {
     why: "To put the pin where you are now.",
     shareTitle: "Share a location",

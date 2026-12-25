@@ -1,12 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { chat, common } from "@tokuly/api";
 import {
   afterPosting,
   isSecret,
   type OutgoingMessage,
-  type PendingState,
   placeOf,
-  previewMessage as preview,
   SendQueue,
   sendChangesViewer,
 } from "@tokuly/core/chat";
@@ -16,7 +13,7 @@ import { holdPage } from "#/lib/page-held";
 import { realtime } from "#/lib/realtime";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
 import { messageClient, povClient } from "./api";
-import { localAttachment, type OutgoingFile, PURPOSE, releaseFiles } from "./attachments";
+import { type OutgoingFile, PURPOSE, releaseFiles } from "./attachments";
 import { fetchConversation, patchConversation, readConversation } from "./conversations";
 import { errorMessage } from "./errors";
 import { storeCreated, storeUpdated } from "./messages";
@@ -87,15 +84,6 @@ export function settle(conversationId: string, clientId: string): void {
   remove(conversationId, clientId);
   // The stored message's pictures replace the local previews; give them a moment to load first.
   setTimeout(() => releaseFiles(item.files), 30_000);
-}
-
-/** How a message being sent is drawn: as the message it will become. */
-export function previewMessage(
-  item: Outgoing,
-  me: common.UserSummary,
-  secret: boolean,
-): { message: chat.Message; state: PendingState } {
-  return preview(item, item.files.map(localAttachment), me, secret);
 }
 
 const queue = new SendQueue();

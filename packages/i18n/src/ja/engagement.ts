@@ -126,6 +126,7 @@ export default {
     unavailable: "ここからは見られないよ",
     unavailableHint: "削除されたか、見られる人が限られているみたい",
     open: "{{title}}をひらく",
+    play: "{{title}}を再生",
     line: "{{kind}}: {{title}}",
     loading: "リンク",
     state: {

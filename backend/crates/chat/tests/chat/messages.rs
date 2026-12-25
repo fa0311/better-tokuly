@@ -7,7 +7,7 @@ use tokuly_media::Looks;
 use tokuly_proto::{
     chat::{chat_event::Event as Push, list_messages_request::Position, *},
     common::{LatLng, PageRequest},
-    media::{AssetKind, AssetPurpose, AssetStatus},
+    media::{AssetKind, AssetPurpose, AssetStatus, LinkPreviewState},
 };
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
@@ -231,7 +231,7 @@ async fn text_carries_mentions_links_and_big_emoji() {
     let mut jiro_events = ctx.listen(jiro).await;
     let linking =
         sent(&ctx, &owner, &text_request(&group.id, "これ見て！http://localhost:8080/watch/dQw4w9WgXcQ。すごい")).await;
-    assert!(linking.link_preview.is_unset(), "the preview arrives later");
+    assert_eq!(linking.link_preview.embed_id, "video/dQw4w9WgXcQ", "known by its address");
     ctx.chat
         .resolve_link_preview(tokuly_chat::LinkPreviewJob {
             message_id: linking.id.parse().unwrap(),
@@ -257,8 +257,14 @@ async fn text_carries_mentions_links_and_big_emoji() {
         .unwrap();
     assert!(ctx.events(&mut jiro_events).await.is_empty());
 
-    // A page no preview can be made of: the link's host, and nothing else.
+    // A page no preview can be made of: the link's host, and nothing else, from the first moment.
     let unreachable = sent(&ctx, &owner, &text_request(&group.id, "http://127.0.0.1:9/internal")).await;
+    assert_eq!(unreachable.link_preview.state, LinkPreviewState::LINK_PREVIEW_STATE_PENDING);
+    assert_eq!(unreachable.link_preview.site_name, "127.0.0.1");
+    let player = sent(&ctx, &owner, &text_request(&group.id, "https://youtu.be/dQw4w9WgXcQ")).await;
+    assert_eq!(player.link_preview.state, LinkPreviewState::LINK_PREVIEW_STATE_PENDING);
+    assert_eq!(player.link_preview.embed_id, "dQw4w9WgXcQ");
+    let mut jiro_events = ctx.listen(jiro).await;
     ctx.chat
         .resolve_link_preview(tokuly_chat::LinkPreviewJob {
             message_id: unreachable.id.parse().unwrap(),
@@ -268,6 +274,10 @@ async fn text_carries_mentions_links_and_big_emoji() {
         .unwrap();
     let plain = ctx.message(jiro, &unreachable.id).await.link_preview.as_option().cloned().expect("a plain preview");
     assert_eq!((plain.site_name.as_str(), plain.title.as_str()), ("127.0.0.1", ""));
+    assert_eq!(plain.state, LinkPreviewState::LINK_PREVIEW_STATE_NONE);
+    let told = updated_messages(&ctx.events(&mut jiro_events).await);
+    assert_eq!(told.len(), 1, "that there is no card is told too");
+    assert_eq!(told[0].0.link_preview.state, LinkPreviewState::LINK_PREVIEW_STATE_NONE);
 
     // Nothing but a few emoji: drawn large.
     assert_eq!(sent(&ctx, &owner, &text_request(&group.id, "🎉🎉")).await.big_emoji_count, 2);
@@ -864,6 +874,44 @@ async fn search_finds_text_within_one_conversation() {
     let outsider = ctx.app.user("outsider").await;
     assert_eq!(ctx.reason("Message", "SearchMessages", &outsider, &search("渋谷")).await, "CONVERSATION_NOT_FOUND");
     assert_eq!(ctx.anonymous_reason("Message", "SearchMessages", &search("渋谷")).await, "SIGN_IN_REQUIRED");
+}
+
+/// Forwarded before its link was looked at, or with a link nothing was found of: the copy has a look
+/// of its own.
+#[tokio::test]
+async fn a_forwarded_link_that_is_not_known_is_looked_at() {
+    let ctx = start().await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let source = ctx.direct(&taro, &hanako).await;
+    let jiro = ctx.app.user("jiro").await;
+    ctx.befriend(&taro, &jiro).await;
+    let direct = ctx.direct(&taro, &jiro).await;
+    for looked in [false, true] {
+        let url = format!("https://{}.invalid/x", Uuid::now_v7().simple());
+        let early = ctx.text(&hanako, &source.id, &url).await;
+        if looked {
+            let message_id = early.id.parse().unwrap();
+            ctx.chat
+                .resolve_link_preview(tokuly_chat::LinkPreviewJob { message_id, before: Looks::default() })
+                .await
+                .unwrap();
+        }
+        let forward = ForwardMessagesRequest {
+            message_ids: vec![early.id.clone()],
+            conversation_ids: vec![direct.id.clone()],
+            client_id: client_id(),
+            ..Default::default()
+        };
+        let copied: ForwardMessagesResponse = ctx.call("Message", "ForwardMessages", &taro, &forward).await.unwrap();
+        let copy = &copied.messages[0];
+        assert_eq!(copy.link_preview.state, LinkPreviewState::LINK_PREVIEW_STATE_PENDING, "{looked}");
+        let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM graphile_worker._private_jobs WHERE key = $1")
+            .bind(format!("chat.link_preview:{}", copy.id))
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert_eq!(queued, 1);
+    }
 }
 
 #[tokio::test]
