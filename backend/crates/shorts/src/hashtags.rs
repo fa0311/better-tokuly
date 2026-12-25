@@ -3,9 +3,10 @@
 //! A hashtag row exists once a short has carried the tag; `use_count`
 //! counts the public shorts carrying it right now (kept exact by
 //! [`crate::listing`]), and a hashtag with a count of zero is not shown
-//! anywhere. `adults_only_count` is how many of those are for adults only; the
-//! mark of a short moves it ([`follow_mark`]). Trending is computed by the ranking worker
-//! ([`refresh_trending`]).
+//! anywhere. `adults_only_count` is how many of those are for adults only, and
+//! `adults_only_view_count` how many of its views are theirs; the mark of a
+//! short moves both ([`follow_mark`]). Trending is computed by the ranking
+//! worker ([`refresh_trending`]).
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -43,28 +44,11 @@ pub struct HashtagRow {
     pub use_count: i64,
     /// Those of `use_count` that are for adults only.
     pub adults_only_count: i64,
-    pub view_count: i64,
-    pub trend_score: f64,
-    pub trend_rank: i32,
 }
 
-const HASHTAG_COLUMNS: &str =
-    "h.id, h.tag, h.use_count, h.adults_only_count, h.view_count, h.trend_score, h.trend_rank";
+const HASHTAG_COLUMNS: &str = "h.id, h.tag, h.use_count, h.adults_only_count";
 
 impl HashtagRow {
-    /// The hashtag as a viewer sees it. `hidden` is what they do not get to
-    /// see of it ([`hidden_uses`]): `(shorts, views of those shorts)`.
-    pub fn to_proto(&self, hidden: Option<&(i64, i64)>) -> Hashtag {
-        let (hidden_shorts, hidden_views) = hidden.copied().unwrap_or((0, 0));
-        Hashtag {
-            tag: self.tag.clone(),
-            short_count: (self.use_count - hidden_shorts).max(0),
-            view_count: (self.view_count - hidden_views).max(0),
-            trending_rank: self.trend_rank,
-            ..Default::default()
-        }
-    }
-
     /// The public shorts everybody may see.
     fn open_count(&self) -> i64 {
         (self.use_count - self.adults_only_count).max(0)
@@ -76,83 +60,70 @@ impl HashtagRow {
     }
 }
 
-/// How many of the public shorts of each hashtag are hidden from `viewer`:
-/// those whose owner is in a block with them, and those for adults only if they
-/// may not see such. Search asks this for hundreds of hashtags at a time, so it
-/// reads the shorts of the accounts the viewer is in a block with and their
-/// own, never all those of a hashtag: how many are marked is stored.
-async fn hidden_shorts(core: &Core, viewer: &Viewer, hashtags: &[HashtagRow]) -> AppResult<HashMap<Uuid, i64>> {
-    let mut hidden: HashMap<Uuid, i64> = hashtags
-        .iter()
-        .filter(|row| !viewer.adult && row.adults_only_count > 0)
-        .map(|row| (row.id, row.adults_only_count))
-        .collect();
-    // Without a block only marked shorts are hidden, and the viewer's own are not.
-    let (ids, owners): (Vec<Uuid>, Vec<Uuid>) = if viewer.blocked.is_empty() {
-        (hidden.keys().copied().collect(), viewer.user_id.into_iter().collect())
-    } else {
-        (hashtags.iter().map(|row| row.id).collect(), viewer.blocked.iter().copied().chain(viewer.user_id).collect())
-    };
-    if ids.is_empty() || owners.is_empty() {
-        return Ok(hidden);
-    }
-    let otherwise: Vec<(Uuid, i64)> = sqlx::query_as(
-        "SELECT u.hashtag_id,
-                count(*) FILTER (WHERE s.owner_id IS DISTINCT FROM $3 AND ($4 OR NOT s.adults_only))
-                    - count(*) FILTER (WHERE s.owner_id = $3 AND s.adults_only AND NOT $4)
-         FROM shorts s JOIN short_hashtag_uses u ON u.short_id = s.id
-         WHERE s.owner_id = ANY($2) AND s.listed AND u.hashtag_id = ANY($1)
-         GROUP BY u.hashtag_id",
-    )
-    .bind(ids)
-    .bind(owners)
-    .bind(viewer.user_id)
-    .bind(viewer.adult)
-    .fetch_all(&core.db)
-    .await?;
-    for (id, shorts) in otherwise {
-        *hidden.entry(id).or_default() += shorts;
-    }
-    Ok(hidden)
+/// A hashtag as one viewer sees it.
+#[derive(Debug, sqlx::FromRow)]
+pub struct SeenHashtag {
+    id: Uuid,
+    tag: String,
+    /// The public shorts that are there for the viewer, and their views.
+    shorts: i64,
+    views: i64,
+    trend_rank: i32,
 }
 
-/// What of each hashtag is hidden from `viewer`, as `(shorts, their views)`:
-/// [`hidden_shorts`] with the views, for a page that shows those too.
-/// Taken off the counts a viewer is shown, so that a count never
-/// disagrees with the page behind it and gives away what was left out.
-pub async fn hidden_uses(
-    core: &Core,
+impl SeenHashtag {
+    pub fn to_proto(&self) -> Hashtag {
+        Hashtag {
+            tag: self.tag.clone(),
+            short_count: self.shorts,
+            view_count: self.views,
+            trending_rank: self.trend_rank,
+            ..Default::default()
+        }
+    }
+}
+
+/// SQL: the hashtags of `rest` (conditions on `h`, whose first own parameter is
+/// `$4`) of which a viewer may see a short ([`seen_by`]).
+///
+/// Their counts leave out what is hidden from the viewer: the shorts of who is
+/// in a block with them, and those for adults only if they may not see such, but
+/// for their own. So a count never disagrees with the page behind it and gives
+/// away what was left out, and since it is there before a limit, a list is never
+/// shorter than what there is. Search asks this for hundreds of hashtags at a
+/// time: how many are marked, with how many views, is stored, and otherwise only
+/// the shorts of the blocked and the viewer's own are read, never all those of a
+/// hashtag.
+fn seen(rest: &str) -> String {
+    format!(
+        "WITH otherwise AS (
+             SELECT u.hashtag_id, sum(hides.sign) AS shorts, sum(hides.sign * s.view_count) AS views
+             FROM shorts s JOIN short_hashtag_uses u ON u.short_id = s.id
+             CROSS JOIN LATERAL (
+                 SELECT CASE WHEN s.owner_id IS DISTINCT FROM $1 THEN 1 ELSE -1 END AS sign
+             ) hides
+             WHERE s.owner_id = ANY($3) AND s.listed
+               AND CASE WHEN s.owner_id IS DISTINCT FROM $1 THEN $2 OR NOT s.adults_only ELSE s.adults_only AND NOT $2 END
+             GROUP BY u.hashtag_id
+         ), h AS (
+             SELECT t.id, t.tag, t.trend_rank,
+                    (t.use_count - CASE WHEN $2 THEN 0 ELSE t.adults_only_count END
+                        - COALESCE(o.shorts, 0))::bigint AS shorts,
+                    GREATEST(t.view_count - CASE WHEN $2 THEN 0 ELSE t.adults_only_view_count END
+                        - COALESCE(o.views, 0), 0)::bigint AS views
+             FROM short_hashtags t LEFT JOIN otherwise o ON o.hashtag_id = t.id
+         ) SELECT h.* FROM h WHERE h.shorts > 0 AND {rest}"
+    )
+}
+
+/// [`seen`] with what it asks of the viewer.
+fn seen_by<'q>(
     viewer: &Viewer,
-    hashtags: &[HashtagRow],
-) -> AppResult<HashMap<Uuid, (i64, i64)>> {
-    let shorts = hidden_shorts(core, viewer, hashtags).await?;
-    let hashtag_ids: Vec<Uuid> = shorts.iter().filter(|(_, count)| **count > 0).map(|(id, _)| *id).collect();
-    if hashtag_ids.is_empty() {
-        return Ok(Default::default());
-    }
-    let views: HashMap<Uuid, i64> = sqlx::query_as::<_, (Uuid, i64)>(
-        "SELECT u.hashtag_id, COALESCE(sum(s.view_count), 0)::bigint
-         FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id
-         WHERE u.hashtag_id = ANY($1)
-           AND (s.owner_id = ANY($2) OR (s.adults_only AND NOT $3 AND s.owner_id IS DISTINCT FROM $4))
-         GROUP BY u.hashtag_id",
-    )
-    .bind(hashtag_ids)
-    .bind(&viewer.blocked)
-    .bind(viewer.adult)
-    .bind(viewer.user_id)
-    .fetch_all(&core.db)
-    .await?
-    .into_iter()
-    .collect();
-    Ok(shorts.into_iter().map(|(id, count)| (id, (count, views.get(&id).copied().unwrap_or(0)))).collect())
-}
-
-/// The hashtags in `rows` as `viewer` sees them, leaving out those of which
-/// nothing is left for them to see.
-pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[HashtagRow]) -> AppResult<Vec<Hashtag>> {
-    let hidden = hidden_uses(core, viewer, rows).await?;
-    Ok(rows.iter().map(|row| row.to_proto(hidden.get(&row.id))).filter(|hashtag| hashtag.short_count > 0).collect())
+    rest: &str,
+) -> sqlx::query::QueryAs<'q, sqlx::Postgres, SeenHashtag, sqlx::postgres::PgArguments> {
+    // Whose shorts may count otherwise for this viewer than for everybody.
+    let owners: Vec<Uuid> = viewer.blocked.iter().copied().chain(viewer.user_id).collect();
+    sqlx::query_as(sqlx::AssertSqlSafe(seen(rest))).bind(viewer.user_id).bind(viewer.adult).bind(owners)
 }
 
 /// The hashtags of shorts, for search ([`tokuly_core::hashtags`]).
@@ -161,20 +132,12 @@ pub(crate) struct FoundHashtags(pub Core);
 #[async_trait]
 impl HashtagSource for FoundHashtags {
     async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Extra>> {
-        let rows: Vec<HashtagRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {HASHTAG_COLUMNS} FROM short_hashtags h WHERE h.id = ANY($1) AND h.use_count > 0"
-        )))
-        .bind(ids)
-        .fetch_all(&self.0.db)
-        .await?;
-        if rows.is_empty() {
-            return Ok(HashMap::new());
-        }
         let viewer = Viewer::load(&self.0, viewer).await?;
-        let hidden = hidden_shorts(&self.0, &viewer, &rows).await?;
-        let counted = rows.iter().map(|row| (row.id, row.use_count - hidden.get(&row.id).copied().unwrap_or(0)));
-        let there = counted.filter(|(_, count)| *count > 0);
-        Ok(there.map(|(id, count)| (id, Extra::from_iter([("short_count".to_owned(), count.into())]))).collect())
+        let rows = seen_by(&viewer, "h.id = ANY($4)").bind(ids).fetch_all(&self.0.db).await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.id, Extra::from_iter([("short_count".to_owned(), row.shorts.into())])))
+            .collect())
     }
 }
 
@@ -194,14 +157,23 @@ pub(crate) fn follow_mark(conn: &mut PgConnection, short_id: Uuid, adults_only: 
         .bind(short_id)
         .fetch_all(&mut *conn)
         .await?;
+        let views: i64 = sqlx::query_scalar("SELECT view_count FROM shorts WHERE id = $1")
+            .bind(short_id)
+            .fetch_one(&mut *conn)
+            .await?;
+        let by = if adults_only { 1 } else { -1 };
         for mut hashtag in touched {
             let before = hashtag.open_count();
-            hashtag.adults_only_count = (hashtag.adults_only_count + if adults_only { 1 } else { -1 }).max(0);
-            sqlx::query("UPDATE short_hashtags SET adults_only_count = $2 WHERE id = $1")
-                .bind(hashtag.id)
-                .bind(hashtag.adults_only_count)
-                .execute(&mut *conn)
-                .await?;
+            hashtag.adults_only_count = (hashtag.adults_only_count + by).max(0);
+            sqlx::query(
+                "UPDATE short_hashtags SET adults_only_count = $2,
+                        adults_only_view_count = GREATEST(adults_only_view_count + $3, 0) WHERE id = $1",
+            )
+            .bind(hashtag.id)
+            .bind(hashtag.adults_only_count)
+            .bind(by * views)
+            .execute(&mut *conn)
+            .await?;
             if (before == 0) != (hashtag.open_count() == 0) {
                 index(conn, &hashtag).await?;
             }
@@ -225,27 +197,23 @@ pub async fn find(core: &Core, tag: &str) -> AppResult<Option<HashtagRow>> {
     .await?)
 }
 
+/// The hashtag `tag` (normalized), if any public short that `viewer` may see carries it.
+pub async fn page_of(core: &Core, viewer: &Viewer, tag: &str) -> AppResult<Option<SeenHashtag>> {
+    Ok(seen_by(viewer, "h.tag = $4").bind(tag).fetch_optional(&core.db).await?)
+}
+
 /// The trending hashtags, the strongest first.
-pub async fn trending(core: &Core, limit: i64) -> AppResult<Vec<HashtagRow>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {HASHTAG_COLUMNS} FROM short_hashtags h WHERE h.trend_rank > 0 AND h.use_count > 0
-         ORDER BY h.trend_rank LIMIT $1"
-    )))
-    .bind(limit)
-    .fetch_all(&core.db)
-    .await?)
+pub async fn trending(core: &Core, viewer: &Viewer, limit: i64) -> AppResult<Vec<SeenHashtag>> {
+    Ok(seen_by(viewer, "h.trend_rank > 0 ORDER BY h.trend_rank LIMIT $4").bind(limit).fetch_all(&core.db).await?)
 }
 
 /// Hashtags starting with `prefix` (normalized), the most used first.
-pub async fn suggest(core: &Core, prefix: &str, limit: i64) -> AppResult<Vec<HashtagRow>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {HASHTAG_COLUMNS} FROM short_hashtags h WHERE h.tag LIKE $1 AND h.use_count > 0
-         ORDER BY h.use_count DESC, h.tag LIMIT $2"
-    )))
-    .bind(db::like_prefix(prefix))
-    .bind(limit)
-    .fetch_all(&core.db)
-    .await?)
+pub async fn suggest(core: &Core, viewer: &Viewer, prefix: &str, limit: i64) -> AppResult<Vec<SeenHashtag>> {
+    Ok(seen_by(viewer, "h.tag LIKE $4 ORDER BY h.shorts DESC, h.tag LIMIT $5")
+        .bind(db::like_prefix(prefix))
+        .bind(limit)
+        .fetch_all(&core.db)
+        .await?)
 }
 
 /// Public shorts carrying a hashtag: the best ranked first (TOP) or the
@@ -307,8 +275,9 @@ pub fn top_key(hashtag_id: Uuid) -> String {
 /// `trending` (decayed recent engagement) of the public shorts carrying it
 /// that are not for adults only (everybody sees the same ranking);
 /// the top [`TRENDING_SIZE`] carried by at least [`TREND_MIN_CHANNELS`]
-/// channels are ranked. `view_count` is refreshed for every hashtag with
-/// active shorts. Returns how many hashtags trend.
+/// channels are ranked. `view_count`, and the part of it that is for adults
+/// only, are refreshed for every hashtag with active shorts. Returns how many
+/// hashtags trend.
 ///
 /// The hashtags it rewrites are locked first, in tag order: the order in
 /// which a short being published or edited locks its hashtags (see
@@ -356,9 +325,11 @@ pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
              UPDATE short_hashtags h
              SET trend_score = r.trend,
                  trend_rank = CASE WHEN r.position BETWEEN 1 AND $2 THEN r.position ELSE 0 END,
-                 view_count = (SELECT COALESCE(sum(s.view_count), 0)::bigint
-                               FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id
-                               WHERE u.hashtag_id = h.id)
+                 (view_count, adults_only_view_count) =
+                     (SELECT COALESCE(sum(s.view_count), 0)::bigint,
+                             COALESCE(sum(s.view_count) FILTER (WHERE s.adults_only), 0)::bigint
+                      FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id
+                      WHERE u.hashtag_id = h.id)
              FROM ranked r WHERE r.hashtag_id = h.id AND h.id = ANY($3)
              RETURNING h.trend_rank
          )
@@ -454,15 +425,7 @@ mod tests {
 
     #[test]
     fn a_hashtag_without_public_shorts_leaves_the_index() {
-        let mut hashtag = HashtagRow {
-            id: Uuid::now_v7(),
-            tag: "dance".into(),
-            use_count: 3,
-            adults_only_count: 1,
-            view_count: 0,
-            trend_score: 0.0,
-            trend_rank: 0,
-        };
+        let mut hashtag = HashtagRow { id: Uuid::now_v7(), tag: "dance".into(), use_count: 3, adults_only_count: 1 };
         let doc = search_doc(&hashtag);
         assert!(doc.public);
         assert_eq!((doc.title.as_str(), doc.path.as_str(), doc.score), ("#dance", "/shorts/tags/dance", 2.0));

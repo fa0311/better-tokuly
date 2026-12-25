@@ -345,12 +345,10 @@ impl Notes {
         page: &Page,
     ) -> AppResult<(Hashtag, Vec<TimelineEntry>, PageInfo)> {
         let tag = text::normalize_hashtag(tag).ok_or_else(|| AppError::invalid("INVALID_HASHTAG", "not a hashtag"))?;
-        let Some(hashtag) = hashtags::find(&self.core, &tag).await? else {
+        let Some(hashtag) = hashtags::find(&self.core, viewer.id, &tag).await? else {
             page.decode::<Uuid>()?;
             return Ok((Hashtag { tag, ..Default::default() }, Vec::new(), PageInfo::default()));
         };
-        let hashtag_id = hashtag.id;
-        let counted = hashtags::counted_for(&self.core, viewer.id, vec![hashtag]).await?;
         let sql = format!(
             "SELECT {columns} FROM note_hashtags nh JOIN notes n ON n.id = nh.note_id
              WHERE nh.hashtag_id = $7 AND ($8::uuid IS NULL OR nh.note_id < $8) AND {visible}
@@ -358,10 +356,9 @@ impl Notes {
             columns = plain(),
             visible = sees_note("n"),
         );
-        let rows = self.fetch_entries(viewer, page, sql, hashtag_id).await?;
+        let rows = self.fetch_entries(viewer, page, sql, hashtag.id).await?;
         let (entries, info) = self.page_of(viewer, page, rows).await?;
-        let hashtag = counted.first().map(hashtags::HashtagRow::to_proto).unwrap_or_default();
-        Ok((hashtag, entries, info))
+        Ok((hashtag.to_proto(), entries, info))
     }
 
     /// Notes by other people that mention `user_id`, answer one of their notes or are addressed to them.

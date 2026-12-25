@@ -128,15 +128,8 @@ impl LiveGiftService for Live {
             let viewer = Viewer::load(core, ctx.maybe_user_id()?).await?;
             let stream = streams::find_watchable(core, &viewer, request.stream_id).await?;
             let limit = if request.limit <= 0 { 10 } else { request.limit.min(50) };
-            let mut supporters = gifts::top_supporters(core, stream.id, i64::from(limit)).await?;
             // People in a block relation with the caller are not shown to them.
-            supporters.retain(|supporter| {
-                supporter
-                    .user
-                    .as_option()
-                    .and_then(|user| Uuid::parse_str(&user.id).ok())
-                    .is_none_or(|id| !viewer.hides(id))
-            });
+            let supporters = gifts::top_supporters(core, stream.id, &viewer.blocked, i64::from(limit)).await?;
             ok(ListTopSupportersResponse { supporters, ..Default::default() })
         })
         .await

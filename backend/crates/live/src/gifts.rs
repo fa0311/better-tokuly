@@ -275,15 +275,16 @@ pub async fn received_totals(core: &Core, channel_id: Uuid, stream_id: Option<Uu
     .await?)
 }
 
-/// Who gave the most on a stream.
-pub async fn top_supporters(core: &Core, stream_id: Uuid, limit: i64) -> AppResult<Vec<Supporter>> {
+/// Who gave the most on a stream, without those of `hidden`.
+pub async fn top_supporters(core: &Core, stream_id: Uuid, hidden: &[Uuid], limit: i64) -> AppResult<Vec<Supporter>> {
     let rows: Vec<(Uuid, i64, i64)> = sqlx::query_as(
         "SELECT sender_id, sum(coins)::bigint AS coins, count(*) AS gifts FROM live_gifts
-         WHERE stream_id = $1 AND status = 2 AND sender_id IS NOT NULL
+         WHERE stream_id = $1 AND status = 2 AND sender_id IS NOT NULL AND NOT (sender_id = ANY($3))
          GROUP BY sender_id ORDER BY coins DESC, min(created_at), sender_id LIMIT $2",
     )
     .bind(stream_id)
     .bind(limit)
+    .bind(hidden)
     .fetch_all(&core.db)
     .await?;
     let ids: Vec<Uuid> = rows.iter().map(|(id, _, _)| *id).collect();

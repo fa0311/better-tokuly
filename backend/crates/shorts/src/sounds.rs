@@ -340,17 +340,24 @@ pub(crate) async fn drop_if_orphaned_in(tx: &mut Tx<'_>, sound_id: Uuid) -> AppR
 pub async fn suggest(domain: &Shorts, viewer: &Viewer, query: &str, limit: i64) -> AppResult<Vec<SoundRow>> {
     let query = text::clean_line(query);
     let pattern = db::like_contains(&query);
-    // Over-fetch: sounds the viewer may not use are dropped afterwards.
-    let rows: Vec<SoundRow> = sqlx::query_as(concat!(
-        sound_select!(),
-        " WHERE d.use_count > 0 AND ($1 = '' OR d.title ILIKE $2 OR d.artist ILIKE $2)
-          ORDER BY d.use_count DESC, d.id DESC LIMIT $3"
-    ))
-    .bind(&query)
-    .bind(&pattern)
-    .bind(limit * 3)
-    .fetch_all(&domain.core.db)
-    .await?;
+    let rows: Vec<SoundRow> = viewer
+        .query_as(concat!(
+            sound_select!(),
+            " WHERE d.use_count > 0 AND ($7 = '' OR d.title ILIKE $8 OR d.artist ILIKE $8)
+                AND (d.kind = 2 OR EXISTS (
+                    SELECT 1 FROM shorts s
+                    WHERE s.id = d.origin_short_id AND (s.allow_remix OR s.owner_id = $1) AND ",
+            access::watchable!(),
+            "))
+              ORDER BY d.use_count DESC, d.id DESC LIMIT $9"
+        ))
+        .bind(&query)
+        .bind(&pattern)
+        // The query asks what `reusable_by` does. More than asked for, since two things are only known after it: that
+        // an owner locked their account a moment ago, and what became of the stream a clip is of.
+        .bind(limit * 3)
+        .fetch_all(&domain.core.db)
+        .await?;
     let rows = settle_locked(domain, viewer, rows).await?;
     Ok(rows.into_iter().filter(|sound| sound.reusable_by(viewer)).take(limit as usize).collect())
 }

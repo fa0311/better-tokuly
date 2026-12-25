@@ -263,6 +263,29 @@ async fn a_gift_moves_coins_once_and_shows_up_highlighted() {
     assert_eq!((top.supporters[0].coins, top.supporters[0].gift_count), (510, 2));
 }
 
+/// Who is in a block with the viewer takes no place in the list.
+#[tokio::test]
+async fn the_top_supporters_are_as_many_as_there_are_for_the_viewer() {
+    let ctx = start().await;
+    let streamer = ctx.app.user_aged("streamer", Some(30)).await;
+    let channel = ctx.channel(&streamer, "ギフトch").await;
+    let stream = ctx.on_air(&streamer, &channel, "ギフトの配信").await;
+    let viewer = ctx.app.user("viewer").await;
+    let mut givers = Vec::new();
+    for (n, coins) in [300, 200, 100].into_iter().enumerate() {
+        let giver = ctx.app.user("giver").await;
+        ctx.coins(&giver, 1_000).await;
+        ctx.gift(&giver, &stream, coins, "", &format!("gift-top-{n:04}")).await.unwrap();
+        givers.push(giver);
+    }
+    ctx.block(&viewer, &givers[0]).await;
+    let request = ListTopSupportersRequest { stream_id: card(&stream).id.clone(), limit: 2, ..Default::default() };
+    for (who, coins) in [(None, [300, 200]), (Some(&viewer), [200, 100])] {
+        let top: ListTopSupportersResponse = ctx.call(GIFTS, "ListTopSupporters", who, &request).await.unwrap();
+        assert_eq!(top.supporters.iter().map(|supporter| supporter.coins).collect::<Vec<_>>(), coins);
+    }
+}
+
 /// Gifts are for streamers of 18 and over (#138), by their age today: a
 /// younger streamer's stream takes none, and says so in the same words as a
 /// stream with gifts turned off (checklist 3); no birthdate counts as

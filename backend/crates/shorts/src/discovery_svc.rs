@@ -167,13 +167,11 @@ impl ShortDiscoveryService for Shorts {
         handle(async {
             let viewer = self.viewer(&ctx).await?;
             let tag = hashtags::normalize(request.tag)?;
-            let found: Vec<_> = hashtags::find(&self.core, &tag).await?.into_iter().collect();
             // A hashtag of which the caller may see nothing is no hashtag to them.
-            let hashtag = hashtags::to_protos(&self.core, &viewer, &found)
+            let hashtag = hashtags::page_of(&self.core, &viewer, &tag)
                 .await?
-                .pop()
                 .or_not_found("HASHTAG_NOT_FOUND", "no public short carries this hashtag")?;
-            ok(GetHashtagResponse { hashtag: hashtag.into(), ..Default::default() })
+            ok(GetHashtagResponse { hashtag: hashtag.to_proto().into(), ..Default::default() })
         })
         .await
     }
@@ -215,9 +213,9 @@ impl ShortDiscoveryService for Shorts {
         handle(async {
             let viewer = self.viewer(&ctx).await?;
             let limit = bounded(request.limit, 20, hashtags::TRENDING_SIZE);
-            let trending = hashtags::trending(&self.core, limit).await?;
+            let trending = hashtags::trending(&self.core, &viewer, limit).await?;
             ok(ListTrendingHashtagsResponse {
-                hashtags: hashtags::to_protos(&self.core, &viewer, &trending).await?,
+                hashtags: trending.iter().map(hashtags::SeenHashtag::to_proto).collect(),
                 ..Default::default()
             })
         })
@@ -242,14 +240,14 @@ impl ShortDiscoveryService for Shorts {
             let usable = !prefix.is_empty()
                 && text::char_count(&prefix) <= text::MAX_HASHTAG_CHARS
                 && prefix.chars().all(|c| c.is_alphanumeric() || c == '_');
+            let viewer = self.viewer(&ctx).await?;
             let found = if usable {
-                hashtags::suggest(&self.core, &prefix, bounded(request.limit, 10, 20)).await?
+                hashtags::suggest(&self.core, &viewer, &prefix, bounded(request.limit, 10, 20)).await?
             } else {
                 Vec::new()
             };
-            let viewer = self.viewer(&ctx).await?;
             ok(SuggestHashtagsResponse {
-                hashtags: hashtags::to_protos(&self.core, &viewer, &found).await?,
+                hashtags: found.iter().map(hashtags::SeenHashtag::to_proto).collect(),
                 ..Default::default()
             })
         })

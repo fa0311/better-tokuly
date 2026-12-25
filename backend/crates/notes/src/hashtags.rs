@@ -6,7 +6,7 @@
 //! every note to its tags, so a friends-only note still shows up for its
 //! author's friends in the hashtag timeline. `hashtags.adults_only_count` is how
 //! many of the public ones are for adults only: whoever may not see those is
-//! shown the rest ([`counted_for`]), and the mark of a note moves it
+//! shown the rest ([`seen`]), and the mark of a note moves it
 //! ([`follow_mark`]).
 //!
 //! A hashtag is in the search index (`kind: "hashtag"`) for as long as at
@@ -42,7 +42,7 @@ const REINDEX_BATCH: i64 = 500;
 pub(crate) struct HashtagRow {
     pub id: Uuid,
     pub tag: String,
-    /// Public notes; of a row from [`counted_for`], those its viewer may see.
+    /// Public notes.
     pub note_count: i64,
     /// Those of `note_count` that are for adults only.
     pub adults_only_count: i64,
@@ -50,10 +50,6 @@ pub(crate) struct HashtagRow {
 }
 
 impl HashtagRow {
-    pub fn to_proto(&self) -> Hashtag {
-        Hashtag { tag: self.tag.clone(), note_count: self.note_count, ..Default::default() }
-    }
-
     /// The public notes everybody may see.
     fn open_count(&self) -> i64 {
         (self.note_count - self.adults_only_count).max(0)
@@ -254,46 +250,48 @@ async fn index(conn: &mut PgConnection, row: &HashtagRow) -> AppResult<()> {
     Ok(())
 }
 
-/// The hashtag with this (normalized) tag, if any note ever used it.
-pub(crate) async fn find(core: &Core, tag: &str) -> AppResult<Option<HashtagRow>> {
-    Ok(sqlx::query_as("SELECT id, tag, note_count, adults_only_count, created_at FROM hashtags WHERE tag = $1")
+/// A hashtag as one viewer sees it.
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct SeenHashtag {
+    pub id: Uuid,
+    tag: String,
+    /// The public notes that are there for the viewer.
+    note_count: i64,
+}
+
+impl SeenHashtag {
+    pub fn to_proto(&self) -> Hashtag {
+        Hashtag { tag: self.tag.clone(), note_count: self.note_count, ..Default::default() }
+    }
+}
+
+/// SQL: a query of `rest` on `h`, the hashtags with the `note_count` their viewer sees: without
+/// the notes for adults only that are kept from them, so that a count never disagrees with the page
+/// behind it. What is shown is chosen by that count, before a limit: chosen by another, a list
+/// would come out shorter than what there is. `$1` is the viewer, `$2` whether they
+/// [may see](adults_only::may_see) those; their own they do see: a moderator may mark a note of anybody.
+fn seen(rest: &str) -> String {
+    format!(
+        "WITH own AS (
+             SELECT nh.hashtag_id, count(*) AS notes FROM notes n JOIN note_hashtags nh ON nh.note_id = n.id
+             WHERE n.author_id = $1 AND n.listed AND n.adults_only AND NOT $2
+             GROUP BY nh.hashtag_id
+         ), h AS (
+             SELECT t.id, t.tag, CASE WHEN $2 THEN t.note_count
+                    ELSE GREATEST(t.note_count - t.adults_only_count, 0) + COALESCE(own.notes, 0) END AS note_count
+             FROM hashtags t LEFT JOIN own ON own.hashtag_id = t.id
+         ) {rest}"
+    )
+}
+
+/// The hashtag with this (normalized) tag as `viewer` sees it, if any note ever used it.
+pub(crate) async fn find(core: &Core, viewer: Option<Uuid>, tag: &str) -> AppResult<Option<SeenHashtag>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(seen("SELECT h.id, h.tag, h.note_count FROM h WHERE h.tag = $3")))
+        .bind(viewer)
+        .bind(adults_only::may_see(core, viewer).await?)
         .bind(tag)
         .fetch_optional(&core.db)
         .await?)
-}
-
-/// The counts of `rows` as `viewer` sees them: without the notes for adults
-/// only that are kept from them, so that a count never disagrees with the page
-/// behind it.
-pub(crate) async fn counted_for(
-    core: &Core,
-    viewer: Option<Uuid>,
-    mut rows: Vec<HashtagRow>,
-) -> AppResult<Vec<HashtagRow>> {
-    let marked: Vec<Uuid> = rows.iter().filter(|row| row.adults_only_count > 0).map(|row| row.id).collect();
-    if marked.is_empty() || adults_only::may_see(core, viewer).await? {
-        return Ok(rows);
-    }
-    // Their own they do see: a moderator may mark a note of anybody.
-    let own: HashMap<Uuid, i64> = match viewer {
-        Some(viewer) => sqlx::query_as::<_, (Uuid, i64)>(
-            "SELECT nh.hashtag_id, count(*) FROM notes n JOIN note_hashtags nh ON nh.note_id = n.id
-             WHERE n.author_id = $2 AND n.listed AND n.adults_only AND nh.hashtag_id = ANY($1)
-             GROUP BY nh.hashtag_id",
-        )
-        .bind(marked)
-        .bind(viewer)
-        .fetch_all(&core.db)
-        .await?
-        .into_iter()
-        .collect(),
-        None => HashMap::new(),
-    };
-    for row in &mut rows {
-        let own = own.get(&row.id).copied().unwrap_or(0);
-        (row.note_count, row.adults_only_count) = (row.open_count() + own, own);
-    }
-    Ok(rows)
 }
 
 /// The hashtags of notes, for search ([`tokuly_core::hashtags`]).
@@ -302,35 +300,36 @@ pub(crate) struct FoundHashtags(pub Core);
 #[async_trait]
 impl HashtagSource for FoundHashtags {
     async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Extra>> {
-        let rows: Vec<HashtagRow> = sqlx::query_as(
-            "SELECT id, tag, note_count, adults_only_count, created_at FROM hashtags
-             WHERE id = ANY($1) AND note_count > 0",
-        )
+        let rows: Vec<SeenHashtag> = sqlx::query_as(sqlx::AssertSqlSafe(seen(
+            "SELECT h.id, h.tag, h.note_count FROM h WHERE h.id = ANY($3) AND h.note_count > 0",
+        )))
+        .bind(viewer)
+        .bind(adults_only::may_see(&self.0, viewer).await?)
         .bind(ids)
         .fetch_all(&self.0.db)
         .await?;
-        let rows = counted_for(&self.0, viewer, rows).await?;
-        let there = rows.into_iter().filter(|row| row.note_count > 0);
-        Ok(there.map(|row| (row.id, Extra::from_iter([("note_count".to_owned(), row.note_count.into())]))).collect())
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.id, Extra::from_iter([("note_count".to_owned(), row.note_count.into())])))
+            .collect())
     }
 }
 
-/// Hashtags starting with `prefix` that public notes carry, most used first,
-/// without those of which nothing is left for `viewer` to see.
+/// Hashtags starting with `prefix` that public notes carry which `viewer` may see, those with
+/// the most of them first.
 pub(crate) async fn complete(core: &Core, viewer: Option<Uuid>, prefix: &str, limit: i64) -> AppResult<Vec<Hashtag>> {
+    let rows: Vec<SeenHashtag> = sqlx::query_as(sqlx::AssertSqlSafe(seen(
+        "SELECT h.id, h.tag, h.note_count FROM h WHERE h.tag LIKE $3 AND h.note_count > 0
+         ORDER BY h.note_count DESC, h.tag LIMIT $4",
+    )))
+    .bind(viewer)
+    .bind(adults_only::may_see(core, viewer).await?)
     // `%` and `_` in what the user typed are literal characters, not wildcards.
-    let pattern = db::like_prefix(prefix);
-    let rows: Vec<HashtagRow> = sqlx::query_as(
-        "SELECT id, tag, note_count, adults_only_count, created_at FROM hashtags
-         WHERE tag LIKE $1 AND note_count > 0
-         ORDER BY note_count DESC, tag LIMIT $2",
-    )
-    .bind(pattern)
+    .bind(db::like_prefix(prefix))
     .bind(limit)
     .fetch_all(&core.db)
     .await?;
-    let rows = counted_for(core, viewer, rows).await?;
-    Ok(rows.iter().filter(|row| row.note_count > 0).map(HashtagRow::to_proto).collect())
+    Ok(rows.iter().map(SeenHashtag::to_proto).collect())
 }
 
 /// SQL: who a use is counted as, for the account in alias `u`: itself, or —
@@ -364,29 +363,28 @@ pub(crate) async fn trending(
     #[derive(sqlx::FromRow)]
     struct Trend {
         #[sqlx(flatten)]
-        hashtag: HashtagRow,
+        hashtag: SeenHashtag,
         rank: i32,
         recent_note_count: i64,
         computed_at: DateTime<Utc>,
     }
-    let rows: Vec<Trend> = sqlx::query_as(
-        "SELECT h.id, h.tag, h.note_count, h.adults_only_count, h.created_at, t.rank, t.recent_note_count, t.computed_at
-         FROM hashtag_trends t JOIN hashtags h ON h.id = t.hashtag_id
-         WHERE h.note_count > 0 AND t.language = $2
-         ORDER BY t.rank LIMIT $1",
-    )
-    .bind(limit)
+    let rows: Vec<Trend> = sqlx::query_as(sqlx::AssertSqlSafe(seen(
+        "SELECT h.id, h.tag, h.note_count, r.rank, r.recent_note_count, r.computed_at
+         FROM hashtag_trends r JOIN h ON h.id = r.hashtag_id
+         WHERE h.note_count > 0 AND r.language = $3
+         ORDER BY r.rank LIMIT $4",
+    )))
+    .bind(viewer)
+    .bind(adults_only::may_see(core, viewer).await?)
     .bind(language)
+    .bind(limit)
     .fetch_all(&core.db)
     .await?;
     let computed_at = rows.first().map(|row| row.computed_at);
-    let counted = counted_for(core, viewer, rows.iter().map(|row| row.hashtag.clone()).collect()).await?;
     let hashtags = rows
         .iter()
-        .zip(&counted)
-        .filter(|(_, hashtag)| hashtag.note_count > 0)
-        .map(|(row, hashtag)| TrendingHashtag {
-            hashtag: hashtag.to_proto().into(),
+        .map(|row| TrendingHashtag {
+            hashtag: row.hashtag.to_proto().into(),
             rank: row.rank,
             recent_note_count: row.recent_note_count,
             ..Default::default()
