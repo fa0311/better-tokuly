@@ -201,17 +201,6 @@ export function HistoryCalendar() {
   );
 }
 
-function _MapLink({ label }: { label: string }) {
-  return (
-    <Link
-      to="/map"
-      className="pressable sticker-sm inline-flex h-11 items-center rounded-full bg-lime px-5 font-black text-[#17122b]"
-    >
-      {label}
-    </Link>
-  );
-}
-
 function MonthTotals({ days }: { days: geo.DaySummary[] }) {
   const formatDistance = useFormatDistance();
   const { t } = useTranslation("history");

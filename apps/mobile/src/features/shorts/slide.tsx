@@ -49,37 +49,6 @@ export const useShortsSound = create<{ muted: boolean; toggle(): void }>((set) =
   toggle: () => set((state) => ({ muted: !state.muted })),
 }));
 
-function _Action({
-  testID,
-  label,
-  icon,
-  count,
-  onPress,
-}: {
-  testID: string;
-  label: string;
-  icon: React.ReactNode;
-  count?: string;
-  onPress(): void;
-}) {
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      className="items-center gap-1"
-    >
-      <View className="rounded-full bg-black/30 p-2.5">{icon}</View>
-      {count !== undefined && (
-        <Text testID={`${testID}-count`} className="text-xs font-black text-white">
-          {count}
-        </Text>
-      )}
-    </Pressable>
-  );
-}
-
 /**
  * Where a label at the top of a slide starts, below the safe area: under the
  * shorts tab's top bar (its 40 px glass buttons, 4 px from the safe area)

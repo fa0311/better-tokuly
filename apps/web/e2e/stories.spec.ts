@@ -404,6 +404,10 @@ test("the archive keeps stories by day, and a story is deleted from the viewer",
 }) => {
   const title = `e2e アーカイブの記憶 ${tag()}`;
   await postStory(request, me, title);
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  const theirs = `e2e そのあとの記憶 ${tag()}`;
+  await postStory(request, friend, theirs);
 
   await page.goto("/stories/archive");
   const tile = page.locator('[data-testid="archived-story"]', { hasText: title });
@@ -428,6 +432,11 @@ test("the archive keeps stories by day, and a story is deleted from the viewer",
   await expect(viewer).toHaveCount(0);
   await expect(tile).toHaveCount(0);
   await expect(page.getByText("記憶はまだないよ")).toBeVisible();
+
+  // The next one opens, on the same page load.
+  await page.locator('a[href^="/notes"]:visible').first().click();
+  await page.getByTestId("story-reel").filter({ hasText: friend.displayName }).click();
+  await expect(viewer.getByText(theirs)).toBeVisible();
 });
 
 test("the keyboard moves through a story, wherever the focus is in the viewer", async ({

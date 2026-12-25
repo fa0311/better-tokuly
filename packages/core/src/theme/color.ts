@@ -26,7 +26,9 @@ const linear = {
   alpha: interpolatorLinear,
 };
 // `@types/culori` types `useMode` for culori's own definitions only.
+// biome-ignore lint/correctness/useHookAtTopLevel: culori's, which registers a colour space; not a hook
 useMode({ mode: "rgb", channels, interpolate: linear, parse: [] } as never);
+// biome-ignore lint/correctness/useHookAtTopLevel: as above
 useMode({
   mode: "lrgb",
   channels,
