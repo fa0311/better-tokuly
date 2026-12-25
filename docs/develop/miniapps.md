@@ -15,6 +15,113 @@ OAuth; with the access token it then calls the same API as every other applicati
 | Sample (割り勘, split the bill), development only | `apps/miniapp-sample` |
 | Samples built the way an outside developer builds: 日程調整 (find a date) and ぴったり5秒 (a small game) | `apps/miniapp-dates`, `apps/miniapp-five` |
 
+## Making one
+
+From an empty folder to a page inside Tokuly that calls its API. Here Tokuly is `https://tokuly.example`; put the
+address of the one you use in its place. You need an account there and Node.
+
+### Installing the SDK
+
+The SDK is one package, attached to each [release](https://github.com/fa0311/better-tokuly/releases) of Tokuly.
+Take it from the release your Tokuly runs: `<tag>` is that release, `<file>` the
+`tokuly-miniapp-….tgz` among its files. It will be on npm later.
+
+```sh
+mkdir my-mini-app && cd my-mini-app && npm init -y
+npm install --save-dev vite
+npm pkg set scripts.dev="vite" scripts.build="vite build"
+npm install https://github.com/fa0311/better-tokuly/releases/download/<tag>/<file>
+# with pnpm: pnpm add https://github.com/fa0311/better-tokuly/releases/download/<tag>/<file>
+```
+
+### The page
+
+`vite.config.mjs`. Tokuly frames the page without an origin of its own, so its server lets every origin load it:
+
+```js
+export default { server: { host: "127.0.0.1", port: 5173, cors: { origin: "*" } } };
+```
+
+`index.html`:
+
+```html
+<!doctype html>
+<meta charset="utf-8" />
+<p id="hello"></p>
+<button id="load">My plans</button>
+<ul id="plans"></ul>
+<script type="module" src="/main.js"></script>
+```
+
+`main.js`:
+
+```js
+import { connect, reasonOf } from "@tokuly/miniapp";
+import { PlanService } from "@tokuly/miniapp/api/plans";
+
+const hello = document.getElementById("hello");
+const tokuly = await connect({ hostOrigins: ["https://tokuly.example"] });
+
+document.getElementById("load").addEventListener("click", async () => {
+  try {
+    const session = await tokuly.authorize(["plans:read"]); // the person is asked, the first time
+    const { plans } = await session.client(PlanService).listPlans({});
+    document.getElementById("plans").replaceChildren(
+      ...plans.map((plan) => Object.assign(document.createElement("li"), { textContent: plan.title })),
+    );
+  } catch (error) {
+    hello.textContent = `${reasonOf(error)}: ${error.message}`;
+  }
+});
+
+const me = await tokuly.getProfile();
+hello.textContent = `Hello, ${me.name}!`;
+```
+
+Start it with `npm run dev`.
+
+### Opening it in Tokuly
+
+1. On `https://tokuly.example/developers/apps`, register an application. As 「アプリの種類」 (Kind of app) choose
+   「端末で動くアプリ」 (Runs on the device): it has no client secret, and this page has no server to keep one. The form also wants a
+   redirect URI and a permission. A mini app uses neither: `https://example.com/callback` and `identity` 「読む」 (Read) will do.
+2. On its page, under 「ミニアプリ」 (Mini app), turn on [developer mode](#developer-mode), enter the launch URL
+   `http://127.0.0.1:5173/`, tick `profile`, set `plans` to 「読む」 (Read), and save.
+3. Open the draft. Tokuly asks for your name and picture, then, when you press the button, for your plans.
+
+To publish it, put the built page (`npm run build`, in `dist`) on an `https` address whose server sends
+`Access-Control-Allow-Origin: *`, make that the launch URL and submit it for [review](#review).
+
+Every service of the API has a client under `@tokuly/miniapp/api/<domain>`; the RPCs, their scopes and their errors are in the
+reference at `https://tokuly.example/docs/api`. Without the SDK, a page speaks the [bridge messages](#bridge-messages)
+and [redeems the code](#authorising) itself.
+
+### When a call is refused
+
+`reasonOf(error)` is one of these, another reason of the [bridge](#bridge-messages), or an error the RPC's reference names.
+
+| Reason | What it means, and what to do |
+| --- | --- |
+| `NOT_IN_TOKULY` | The page is not inside Tokuly, or `hostOrigins` does not list the Tokuly it is in. |
+| `PROTOCOL_MISMATCH`, `CLIENT_OUTDATED` | The SDK is older than this Tokuly. Install the one of its release and build again. |
+| `SERVER_OUTDATED` | The SDK is newer than this Tokuly. Install the one of its release. |
+| `SCOPE_NOT_REQUESTED` | The manifest does not name the scope. Add it and save; an approved mini app needs a new review. |
+| `CONSENT_DENIED` | The person said no. Go on without it, and ask again only when they press the button again. |
+| `CANCELLED` | The person closed a picker or the share sheet. Nothing to tell them. |
+| `NOT_IN_CONVERSATION` | `shareCard` needs a chat: the page was opened outside one, as a draft is. |
+| `BUSY` | Another sheet is open, or the person said no a moment ago. |
+| `TOKEN_REFUSED` | The code was not redeemed: its 60 seconds ran out, or the application has a client secret and its server has to redeem it. The message says which. |
+| `INSUFFICIENT_SCOPE` | The token lacks the RPC's scope: name it in `authorize`. |
+| `SESSION_REQUIRED` | No token may do this, only the person in Tokuly ([what stays closed](#scopes-and-consent)). |
+| `TOKEN_INVALID` | The token ran out, or [the consent it came from ended](#scopes-and-consent) or lost a scope it carries. A typed client authorises again by itself; after `session.fetch`, call `authorize`. |
+| `RATE_LIMITED` | Too many calls in a short time. Wait, then try again. |
+
+The browser's console names two more:
+
+- **"blocked by CORS policy" for your own files**: your server does not send `Access-Control-Allow-Origin: *`.
+- **The same for Tokuly's API**: the request asked for credentials. Call it without cookies (`credentials: "omit"`); the
+  token says who it is.
+
 ## Review
 
 ```
@@ -261,7 +368,7 @@ origin.
   site's cookies). The web views' data is emptied before one opens and after the last closes, as
   for web screens.
 
-## Developing one
+## Trying the samples
 
 Turn on [developer mode](#developer-mode), save the address of the development server as the
 launch URL and open the draft. The frame's origin is opaque, so the server sends
@@ -281,14 +388,12 @@ server.
 ### The samples and the SDK as a package
 
 `apps/miniapp-dates` and `apps/miniapp-five` import nothing but the SDK, and are built with Vite. Neither has a
-server: what a card has to remember is in its path. `pnpm --filter @tokuly/miniapp-dates dev` serves one (ports 5181
+server: what a card has to remember is in its path, and 日程調整 makes the day a plan through the API as a client without a secret. `pnpm --filter @tokuly/miniapp-dates dev` serves one (ports 5181
 and 5182); `VITE_TOKULY_ORIGINS` names the Tokuly it opens in, the local dev servers by default.
 
 Inside the workspace `@tokuly/miniapp` is its source. What npm gets is built on packing (`dist`, through
 `publishConfig`), and `packages/miniapp/scripts/outside.ts` packs it and builds the samples against the result in a
 folder of their own: the package's own test does that, and `apps/web/e2e/miniapps-samples.spec.ts` opens them in
-Tokuly. Publishing a version, with an npm account that may publish under `@tokuly`:
-
-```sh
-pnpm --filter @tokuly/miniapp publish
-```
+Tokuly. A release carries the same package ([`docs/agents/release.md`](../agents/release.md#what-a-release-carries)); a
+change to the SDK's own code raises `version` in `packages/miniapp/package.json`. The API's clients inside it are those of the
+release, so the files of two releases may differ under one version: an install names the release.

@@ -1,8 +1,11 @@
 /**
  * 日程調整: pick a few days, send them to the chat, and everybody who opens the
  * card adds what they can make and sends it on. The newest card has them all.
+ * The day is then written into Tokuly as a plan, through its API: there is no
+ * server here, so the page itself gets the token (`authorize`).
  */
-import { BridgeError, connect, type MiniApp } from "@tokuly/miniapp";
+import { connect, type MiniApp, reasonOf } from "@tokuly/miniapp";
+import { PlanService } from "@tokuly/miniapp/api/plans";
 import {
   answerKey,
   bestDays,
@@ -29,7 +32,9 @@ const WORDS = {
     best: "いちばん集まれる日",
     sent: "チャットに送ったよ！",
     full: "これ以上は入らないよ。新しくつくってね",
-    denied: "名前を使えないと答えられないよ",
+    make: "この日で予定をつくる",
+    made: "予定をつくったよ！",
+    denied: "許可してくれないとできないよ",
     failed: "うまくいかなかったよ。もう一度ためしてね",
     chat: "チャットから開くと送れるよ",
     outside: "Tokulyのチャットから開いてね",
@@ -48,7 +53,9 @@ const WORDS = {
     best: "Most can make it",
     sent: "Sent to the chat!",
     full: "No more fits in here. Start a new one",
-    denied: "An answer needs your name",
+    make: "Make it a plan",
+    made: "It is in your plans!",
+    denied: "That needs your permission",
     failed: "That did not work. Try again",
     chat: "Open this from a chat to send it",
     outside: "Open this from a chat in Tokuly",
@@ -93,9 +100,9 @@ status.setAttribute("role", "status");
 
 /** A refusal in words; the person closing a sheet is no news. */
 function explain(error: unknown): void {
-  if (error instanceof BridgeError && error.code === "CANCELLED") return;
-  const denied = error instanceof BridgeError && error.code === "CONSENT_DENIED";
-  status.textContent = denied ? words.denied : words.failed;
+  const reason = reasonOf(error);
+  if (reason === "CANCELLED") return;
+  status.textContent = reason === "CONSENT_DENIED" ? words.denied : words.failed;
 }
 
 /** The button that sends a card, off outside a conversation and while a sheet is open. */
@@ -127,6 +134,17 @@ function sendButton(tokuly: MiniApp, label: string, card: () => Promise<Plan>) {
     }
   });
   return button;
+}
+
+/** Puts the day on the person's own plans. The first time, Tokuly asks them whether this page may. */
+async function makePlan(tokuly: MiniApp, title: string, day: number): Promise<void> {
+  const session = await tokuly.authorize(["plans:write"]);
+  const startDate = new Date(day * DAY_MS).toISOString().slice(0, 10);
+  await session.client(PlanService).createPlan({
+    title,
+    emoji: "📅",
+    time: { start: { case: "startDate", value: startDate } },
+  });
 }
 
 function ask(tokuly: MiniApp): void {
@@ -166,7 +184,21 @@ function answer(tokuly: MiniApp, opened: Plan): void {
   const marks: Mark[] = plan.days.map(() => 0);
   const best = element("p", { id: "best" });
   const table = element("div", { id: "answers" });
+  const make = element("button", { type: "button", id: "make" }, words.make);
+  make.addEventListener("click", async () => {
+    const [day] = bestDays(plan);
+    if (day === undefined) return;
+    make.disabled = true;
+    try {
+      await makePlan(tokuly, plan.title, day);
+      status.textContent = words.made;
+    } catch (error) {
+      explain(error);
+      make.disabled = false;
+    }
+  });
   const show = () => {
+    make.disabled = bestDays(plan).length === 0;
     best.textContent = bestDays(plan).map(dayName).join(" ") || "–";
     table.replaceChildren(
       ...(plan.answers.length === 0 ? [element("p", { className: "label" }, words.nobody)] : []),
@@ -196,7 +228,7 @@ function answer(tokuly: MiniApp, opened: Plan): void {
   show();
   app.replaceChildren(
     element("h1", {}, `📅 ${plan.title}`),
-    element("section", {}, element("p", { className: "label" }, words.best), best),
+    element("section", {}, element("p", { className: "label" }, words.best), best, make),
     element("section", {}, element("p", { className: "label" }, words.everyone), table),
     element("section", {}, element("p", { className: "label" }, words.you), own),
     sendButton(tokuly, words.answer, async () => {

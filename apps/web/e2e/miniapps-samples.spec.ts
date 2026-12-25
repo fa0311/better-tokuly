@@ -1,6 +1,6 @@
 import { type Outside, outside } from "@tokuly/miniapp/outside";
 import { approvedMiniApp, directWith, frameOf, frameTakesInput } from "./mini-apps";
-import { befriend, createAccount, expect, signInAs, test } from "./support";
+import { befriend, createAccount, expect, rpc, signInAs, test } from "./support";
 
 /**
  * The samples an outside developer starts from, built against the SDK as npm
@@ -24,7 +24,7 @@ test.describe("sample mini apps", () => {
     try {
       const appId = await approvedMiniApp(request, site, {
         path: "/",
-        scopes: ["profile"],
+        scopes: ["profile", "plans:write"],
         name: "日程調整",
       });
       const yui = await createAccount(request, "yui");
@@ -69,6 +69,20 @@ test.describe("sample mini apps", () => {
       await page.getByTestId("mini-app-card").last().click();
       await expect(mine.locator("#answers")).toContainText("yui");
       await expect(mine.locator("#answers")).toContainText("○ ×");
+
+      // The page has no server: it gets a token itself and writes the plan through the API.
+      await frameTakesInput(page);
+      await mine.getByRole("button", { name: "この日で予定をつくる" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "許可する" }).click();
+      await expect(mine.locator("#status")).toHaveText("予定をつくったよ！");
+      await page.screenshot({ path: testInfo.outputPath("planned.png") });
+      const { plans = [] } = await rpc<{ plans?: { title: string }[] }>(
+        request,
+        "tokuly.plans.v1.PlanService/ListPlans",
+        {},
+        me,
+      );
+      expect(plans.map(({ title }) => title)).toEqual(["カラオケ"]);
     } finally {
       await site.close();
     }
