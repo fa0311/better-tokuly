@@ -1,0 +1,26 @@
+export default {
+  tile: "Bytt konto",
+  title: "Bytt konto",
+  listTitle: "Kontoer på denne enheten",
+  lead: "Hovedkonto, alternativ konto, skaperkonto… bytt mellom kontoene du bruker her med ett trykk!",
+  active: "I bruk",
+  switch: "Bytt",
+  switched: "Byttet til {{name}}!",
+  remove: "Logg @{{handle}} ut av denne enheten",
+  removeConfirm: "Logg @{{handle}} ut av denne enheten? De andre kontoene dine forblir innlogget.",
+  removed: "Logget ut av denne enheten",
+  needsCode: "Bytte krever en tofaktorkode",
+  add: "Legg til en konto",
+  create: "Opprett en ny konto",
+  full: "En enhet kan ha opptil {{count}} kontoer",
+  privacyNote:
+    "Kontoene dine kobles aldri sammen: ingen andre, og ingen av kontoene, kan se at de tilhører samme person.",
+  codeTitle: "Kode for @{{handle}}",
+  codeLead:
+    "Denne kontoen har tofaktorautentisering aktivert. Skriv inn koden fra autentiseringsappen din (eller en gjenopprettingskode).",
+  code: "Kode",
+  codeSubmit: "Bytt",
+  onDevice: "Fortsett med en konto på denne enheten",
+  addTitle: "Legg til en konto",
+  addLead: "Kontoen du bruker forblir innlogget; bytt tilbake når som helst!",
+} as const;

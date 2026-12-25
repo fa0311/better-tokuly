@@ -1,0 +1,26 @@
+export default {
+  tile: "Veisautaka na akaude",
+  title: "Veisautaka na akaude",
+  listTitle: "Na akaude ena misini oqo",
+  lead: "Na levu, na ikarua, na dautukuna… veisautaka na akaude o vakayagataka eke ena dua ga na tabaki!",
+  active: "E vakayagataki tiko",
+  switch: "Veisautaka",
+  switched: "Sa veisautaki ki na {{name}}!",
+  remove: "Saini tani mai na @{{handle}} ena misini oqo",
+  removeConfirm: "Saini tani mai na @{{handle}} ena misini oqo? Na nomu akaude tale eso era sa saini tiko ga.",
+  removed: "Sa saini tani mai na misini oqo",
+  needsCode: "Na veisau e kerea e dua na kode ni veivakadeitaki vakarua",
+  add: "Kuria e dua na akaude",
+  create: "Tauyavutaka e dua na akaude vou",
+  full: "E rawa ni taura e dua na misini me yacova na {{count}} na akaude",
+  privacyNote:
+    "Era sega ni semati na nomu akaude: e sega ni dua tale, se dua vei ira na akaude, e rawa ni kila ni o koya vata.",
+  codeTitle: "Kode me baleta na @{{handle}}",
+  codeLead:
+    "Na akaude oqo e vakayagataka na veivakadeitaki vakarua. Vakalewena na kode mai na nomu app ni veivakadeitaki (se dua na kode ni vakalesui).",
+  code: "Kode",
+  codeSubmit: "Veisautaka",
+  onDevice: "Tomana ena dua na akaude ena misini oqo",
+  addTitle: "Kuria e dua na akaude",
+  addLead: "Na akaude o vakayagataka tiko ena saini tiko ga; lesu tale ena gauna cava ga!",
+} as const;

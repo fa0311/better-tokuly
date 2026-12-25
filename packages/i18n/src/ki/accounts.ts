@@ -1,0 +1,26 @@
+export default {
+  tile: "Gũcẹnania akaũnti",
+  title: "Gũcẹnania akaũnti",
+  listTitle: "Akaũnti cia kĩndũ gĩkĩ",
+  lead: "Nene, ingĩ, ya mũthondeki… cẹnania akaũnti iria wĩhũthagĩra haha na gũkũnia rĩmwe!",
+  active: "Ĩrahũthĩrwo",
+  switch: "Cẹnania",
+  switched: "Nĩ wacenia ũthiĩ kũrĩ {{name}}!",
+  remove: "Ruta @{{handle}} kũu kĩndũ gĩkĩ",
+  removeConfirm: "Ruta @{{handle}} kũu kĩndũ gĩkĩ? Akaũnti ciaku ingĩ nĩikũikara nyingĩtwo.",
+  removed: "Nĩyarutwo kũu kĩndũ gĩkĩ",
+  needsCode: "Gũcẹnania nĩkwendaga koodi ya kũmenya atĩ nĩwe na njĩra igĩrĩ",
+  add: "Ongerera akaũnti",
+  create: "Thondeka akaũnti ngĩ",
+  full: "Kĩndũ gĩmwe gĩngĩkorwo na akaũnti nginya {{count}}",
+  privacyNote:
+    "Akaũnti ciaku itiumanagĩrio: gũtirĩ mũndũ ũngĩ, kana akaũnti iria ingĩ, ingĩmenya atĩ nĩ cia mũndũ ũmwe.",
+  codeTitle: "Koodi ya @{{handle}}",
+  codeLead:
+    "Akaũnti ĩno nĩ ĩrĩ na kũmenya atĩ nĩwe na njĩra igĩrĩ. Andĩka koodi kuuma kũrĩ app yaku ya kũmenya atĩ nĩwe (kana koodi ya gũcookia).",
+  code: "Koodi",
+  codeSubmit: "Cẹnania",
+  onDevice: "Thiĩ na mbere na akaũnti ĩrĩ kĩndũ-inĩ gĩkĩ",
+  addTitle: "Ongerera akaũnti",
+  addLead: "Akaũnti ĩrĩa wĩhũthagĩra nĩĩgũikara nyingĩte; ũngĩcookaga rĩrĩa wenda!",
+} as const;

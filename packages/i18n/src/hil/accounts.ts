@@ -1,0 +1,26 @@
+export default {
+  tile: "Magbalhin sang account",
+  title: "Magbalhin sang account",
+  listTitle: "Mga account sa sini nga device",
+  lead: "Panguna, alternatibo, creator… balhin sa mga account nga ginagamit mo diri sa isa lang ka tap!",
+  active: "Ginagamit",
+  switch: "Balhin",
+  switched: "Nagbalhin sa {{name}}!",
+  remove: "I-sign out ang @{{handle}} sa sini nga device",
+  removeConfirm: "I-sign out ang @{{handle}} sa sini nga device? Ang iban mo nga account magapabilin nga naka-sign in.",
+  removed: "Na-sign out sa sini nga device",
+  needsCode: "Kinahanglan sang two-factor code sa pagbalhin",
+  add: "Magdugang sang account",
+  create: "Maghimo sang bag-o nga account",
+  full: "Makabutang sang tubtob {{count}} ka account sa isa ka device",
+  privacyNote:
+    "Indi gid magkonektar ang imo mga account: wala sing iban nga tawo ukon account nga makahibalo nga isa lang ka tawo ang tag-iya.",
+  codeTitle: "Code para sa @{{handle}}",
+  codeLead:
+    "Naka-on ang two-factor authentication sa sini nga account. Isulod ang code halin sa imo authenticator app (ukon recovery code).",
+  code: "Code",
+  codeSubmit: "Balhin",
+  onDevice: "Magpadayon gamit ang account sa sini nga device",
+  addTitle: "Magdugang sang account",
+  addLead: "Ang account nga ginagamit mo magapabilin nga naka-sign in; makabalhin ka balik bisan san-o!",
+} as const;

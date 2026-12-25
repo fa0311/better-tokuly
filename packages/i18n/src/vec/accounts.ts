@@ -1,0 +1,26 @@
+export default {
+  tile: "Canbia account",
+  title: "Canbia account",
+  listTitle: "Account su sto dispositivo",
+  lead: "Principałe, secondario, creator… pasa da un account a chel'altro co un toco!",
+  active: "In uzo",
+  switch: "Canbia",
+  switched: "Pasà a {{name}}!",
+  remove: "Desconeti @{{handle}} da sto dispositivo",
+  removeConfirm: "Desconetar @{{handle}} da sto dispositivo? I altri account resta conesi.",
+  removed: "Desconetesto da sto dispositivo",
+  needsCode: "Par canbiar account serve un còdexe a do fatori",
+  add: "Zonta un account",
+  create: "Crea un account novo",
+  full: "Un dispositivo pol tegnir fin a {{count}} account",
+  privacyNote:
+    "I tò account no i xe mai colegadi: nissun altro e nissun dei account pol saver che i xe de ła stesa persona.",
+  codeTitle: "Còdexe par @{{handle}}",
+  codeLead:
+    "Sto account el ga l'autenticassion a do fatori ativa. Meti el còdexe de ła tò app de autenticassion (o un còdexe de recùparo).",
+  code: "Còdexe",
+  codeSubmit: "Canbia",
+  onDevice: "Continua co un account su sto dispositivo",
+  addTitle: "Zonta un account",
+  addLead: "L'account che te stai doparando el resta coneso; te pol tornarghé quando che te vol!",
+} as const;

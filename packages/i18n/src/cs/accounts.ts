@@ -1,0 +1,26 @@
+export default {
+  tile: "Přepnout účty",
+  title: "Přepnout účty",
+  listTitle: "Účty na tomto zařízení",
+  lead: "Hlavní, další, tvůrčí… přepínejte mezi svými účty jedním klepnutím!",
+  active: "Používá se",
+  switch: "Přepnout",
+  switched: "Přepnuto na {{name}}!",
+  remove: "Odhlásit @{{handle}} z tohoto zařízení",
+  removeConfirm: "Odhlásit @{{handle}} z tohoto zařízení? Ostatní účty zůstanou přihlášené.",
+  removed: "Odhlášeno z tohoto zařízení",
+  needsCode: "Přepnutí vyžaduje dvoufázový ověřovací kód",
+  add: "Přidat účet",
+  create: "Vytvořit nový účet",
+  full: "Na zařízení může být až {{count}} účtů",
+  privacyNote:
+    "Vaše účty nejsou nikdy propojené: nikdo jiný ani žádný z účtů nepozná, že patří stejné osobě.",
+  codeTitle: "Kód pro @{{handle}}",
+  codeLead:
+    "Tento účet má zapnuté dvoufázové ověření. Zadejte kód ze své ověřovací aplikace (nebo obnovovací kód).",
+  code: "Kód",
+  codeSubmit: "Přepnout",
+  onDevice: "Pokračovat s účtem na tomto zařízení",
+  addTitle: "Přidat účet",
+  addLead: "Účet, který používáte, zůstane přihlášený; kdykoli se můžete přepnout zpět!",
+} as const;

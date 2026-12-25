@@ -1,0 +1,26 @@
+export default {
+  tile: "Hindura akaunti",
+  title: "Hindura akaunti",
+  listTitle: "Akaunti eziri aha kyuma eki",
+  lead: "Enkuru, endiijo, ey'omuhangi… hindura akaunti ezi orikukoresa aha n'okukoma rumwe!",
+  active: "Nekoresibwa",
+  switch: "Hindura",
+  switched: "Wahindura waija aha {{name}}!",
+  remove: "Ihaho @{{handle}} aha kyuma eki",
+  removeConfirm: "Ihaho @{{handle}} aha kyuma eki? Akaunti zaawe ezindi nizija kugumaho.",
+  removed: "Waihwaho aha kyuma eki",
+  needsCode: "Okuhindura nikyetaagisa koodi y'okuhamya emirundi ebiri",
+  add: "Yongyeraho akaunti",
+  create: "Hanga akaunti ensya",
+  full: "Ekyuma nikibaasa kubaho akaunti {{count}} zonka",
+  privacyNote:
+    "Akaunti zaawe tizirikwatanisibwa: tihariho muntu ondiijo, nari akaunti yoona, orikumanya ngu n'omuntu omwe.",
+  codeTitle: "Koodi ya @{{handle}}",
+  codeLead:
+    "Akaunti egi eine okuhamya emirundi ebiri. Taamu koodi kuruga omu app yaawe y'okuhamya (nari koodi y'okugaruza).",
+  code: "Koodi",
+  codeSubmit: "Hindura",
+  onDevice: "Gumizamu n'akaunti eri aha kyuma eki",
+  addTitle: "Yongyeraho akaunti",
+  addLead: "Akaunti ei orikukoresa neija kugumaho; noobaasa kugarukaho obwire bwona!",
+} as const;

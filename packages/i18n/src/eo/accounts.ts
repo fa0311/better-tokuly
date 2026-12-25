@@ -1,0 +1,26 @@
+export default {
+  tile: "Ŝanĝi kontojn",
+  title: "Ŝanĝi kontojn",
+  listTitle: "Kontoj en ĉi tiu aparato",
+  lead: "Ĉefa, alternativa, kreinto… ŝanĝu per unu tuŝeto inter la kontoj, kiujn vi uzas ĉi tie!",
+  active: "Uzata",
+  switch: "Ŝanĝi",
+  switched: "Ŝanĝite al {{name}}!",
+  remove: "Elsaluti @{{handle}} el ĉi tiu aparato",
+  removeConfirm: "Ĉu elsaluti @{{handle}} el ĉi tiu aparato? Viaj aliaj kontoj restos ensalutintaj.",
+  removed: "Elsalutita el ĉi tiu aparato",
+  needsCode: "Ŝanĝado postulas dufaktoran kodon",
+  add: "Aldoni konton",
+  create: "Krei novan konton",
+  full: "Aparato povas enteni ĝis {{count}} kontojn",
+  privacyNote:
+    "Viaj kontoj neniam estas ligitaj: neniu alia, kaj neniu el la kontoj, povas scii, ke ili estas la sama persono.",
+  codeTitle: "Kodo por @{{handle}}",
+  codeLead:
+    "Ĉi tiu konto havas dufaktoran aŭtentikigon. Enigu la kodon el via aŭtentikiga aplikaĵo (aŭ rehavan kodon).",
+  code: "Kodo",
+  codeSubmit: "Ŝanĝi",
+  onDevice: "Daŭrigi per konto en ĉi tiu aparato",
+  addTitle: "Aldoni konton",
+  addLead: "La konto, kiun vi uzas, restos ensalutinta; revenu iam ajn!",
+} as const;

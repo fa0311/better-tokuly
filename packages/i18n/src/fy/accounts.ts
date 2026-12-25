@@ -1,0 +1,26 @@
+export default {
+  tile: "Wikselje fan akkount",
+  title: "Wikselje fan akkount",
+  listTitle: "Akkounts op dit apparaat",
+  lead: "Haadakkount, twadde akkount, makker… wikselje mei ien tik tusken de akkounts dy'tst hjir brûkst!",
+  active: "Yn gebrûk",
+  switch: "Wikselje",
+  switched: "Wiksele nei {{name}}!",
+  remove: "Meld @{{handle}} ôf op dit apparaat",
+  removeConfirm: "Meld @{{handle}} ôf op dit apparaat? Dyn oare akkounts bliuwe oanmeld.",
+  removed: "Ofmeld op dit apparaat",
+  needsCode: "Foar it wikseljen is in twa-faktor-koade nedich",
+  add: "Foegje in akkount ta",
+  create: "Meitsje in nij akkount",
+  full: "Op in apparaat kinne maksimaal {{count}} akkounts",
+  privacyNote:
+    "Dyn akkounts wurde nea keppele: gjinien oars, en gjin fan de akkounts, kin sjen dat se fan deselde persoan binne.",
+  codeTitle: "Koade foar @{{handle}}",
+  codeLead:
+    "Foar dit akkount stiet twa-faktor-autentikaasje oan. Fier de koade út dyn autentikaasje-app yn (of in herstelkoade).",
+  code: "Koade",
+  codeSubmit: "Wikselje",
+  onDevice: "Gean fierder mei in akkount op dit apparaat",
+  addTitle: "Foegje in akkount ta",
+  addLead: "It akkount datst brûkst bliuwt oanmeld; wikselje op elk momint werom!",
+} as const;

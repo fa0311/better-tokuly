@@ -1,0 +1,26 @@
+export default {
+  tile: "Fetola liakhaonto",
+  title: "Fetola liakhaonto",
+  listTitle: "Liakhaonto tse sesebelisoeng sena",
+  lead: "Ea sehlooho, e 'ngoe, ea moetsi… fetola liakhaonto tseo u li sebelisang mona ka ho tobetsa hang!",
+  active: "E ntse e sebelisoa",
+  switch: "Fetola",
+  switched: "U fetohile ho {{name}}!",
+  remove: "Ntša @{{handle}} sesebelisoeng sena",
+  removeConfirm: "Ntša @{{handle}} sesebelisoeng sena? Liakhaonto tsa hau tse ling li tla lula li kene.",
+  removed: "E ntšitsoe sesebelisoeng sena",
+  needsCode: "Ho fetola ho hloka khoutu ea netefatso ea mehato e 'meli",
+  add: "Kenya akhaonto",
+  create: "Theha akhaonto e ncha",
+  full: "Sesebelisoa se ka boloka liakhaonto tse fihlang ho {{count}}",
+  privacyNote:
+    "Liakhaonto tsa hau ha li hokahantsoe: ha ho motho e mong, leha e le akhaonto efe kapa efe, ea ka tsebang hore ke motho a le mong.",
+  codeTitle: "Khoutu ea @{{handle}}",
+  codeLead:
+    "Akhaonto ena e na le netefatso ea mehato e 'meli. Kenya khoutu e tsoang ho app ea hau ea netefatso (kapa khoutu ea ho khutlisa).",
+  code: "Khoutu",
+  codeSubmit: "Fetola",
+  onDevice: "Tsoela pele ka akhaonto e sesebelisoeng sena",
+  addTitle: "Kenya akhaonto",
+  addLead: "Akhaonto eo u e sebelisang e lula e kene; u ka khutlela ho eona neng kapa neng!",
+} as const;

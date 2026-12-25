@@ -1,0 +1,26 @@
+export default {
+  tile: "Alinganisa akawntu",
+  title: "Alinganisa akawntu",
+  listTitle: "Akawntu a ciyengwa nyi",
+  lead: "Wa nene, wa kwosse, wa mpolo… alinganisa akawntu wove wakala hano nge wumba kumwe!",
+  active: "Weleswa",
+  switch: "Alinganisa",
+  switched: "Alinganisa ku {{name}}!",
+  remove: "Tunda @{{handle}} mu ciyengwa nyi",
+  removeConfirm: "Tunda @{{handle}} mu ciyengwa nyi? Akawntu ave akwosse alakala mw'ocili.",
+  removed: "Atundwa mu ciyengwa nyi",
+  needsCode: "Oku alinganisa kwa pula ikodi ya nkolela mbali",
+  add: "Welesa akawntu",
+  create: "Linga akawntu yoku cili",
+  full: "Ciyengwa nyi ci tenda akawntu nda ku {{count}}",
+  privacyNote:
+    "Akawntu ave ka a kwatani ndu: ka muna umwe, katela n'akawntu, wa tenda okuti omunu umwe owoko.",
+  codeTitle: "Ikodi ya @{{handle}}",
+  codeLead:
+    "Akawntu nyi yali la okuvinga k'ekolela livelifile mbali. Twa ikodi ya apilikaciw'ya kutendela (pamwe ikodi y'okuwabuka).",
+  code: "Ikodi",
+  codeSubmit: "Alinganisa",
+  onDevice: "Tutwalela la akawntu yali mu ciyengwa nyi",
+  addTitle: "Welesa akawntu",
+  addLead: "Akawntu wove u wakala okuwelesa wakala mw'ocili; wabuka oku alinganisa ndu!",
+} as const;

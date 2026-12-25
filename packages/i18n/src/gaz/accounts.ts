@@ -1,0 +1,26 @@
+export default {
+  tile: "Herregoota jijjiiri",
+  title: "Herregoota jijjiiri",
+  listTitle: "Herregoota meeshaa kana irratti",
+  lead: "Herrega ijoo, kan biraa, kan uumataa… herregoota asitti fayyadamtu tuqaa tokkoon jijjiiri!",
+  active: "Fayyadamaa jira",
+  switch: "Jijjiiri",
+  switched: "Gara {{name}}tti jijjiirameera!",
+  remove: "@{{handle}} meeshaa kana keessaa baasi",
+  removeConfirm: "@{{handle}} meeshaa kana keessaa baasuu? Herregoonni kee kanneen biroo seensanii turu.",
+  removed: "Meeshaa kana keessaa baafameera",
+  needsCode: "Jijjiiruun koodii mirkaneessa sadarkaa lamaa gaafata",
+  add: "Herrega dabali",
+  create: "Herrega haaraa uumi",
+  full: "Meeshaan tokko hanga herregoota {{count}} qabachuu danda'a",
+  privacyNote:
+    "Herregoonni kee walitti hin hidhaman: namni biraas ta'e herregoonni sun nama tokko kan ta'an ta'uu isaanii beekuu hin danda'an.",
+  codeTitle: "Koodii @{{handle}}",
+  codeLead:
+    "Herregni kun mirkaneessa sadarkaa lamaa qaba. Koodii appii mirkaneessaa keetii (yookaan koodii deebisanii argachuu) galchi.",
+  code: "Koodii",
+  codeSubmit: "Jijjiiri",
+  onDevice: "Herrega meeshaa kana irra jiruutiin itti fufi",
+  addTitle: "Herrega dabali",
+  addLead: "Herregni ati fayyadamaa jirtu seenee tura; yeroo barbaaddetti gara isaatti deebi'i!",
+} as const;

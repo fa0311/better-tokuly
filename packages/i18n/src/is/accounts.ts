@@ -1,0 +1,26 @@
+export default {
+  tile: "Skipta um reikning",
+  title: "Skipta um reikning",
+  listTitle: "Reikningar á þessu tæki",
+  lead: "Aðalreikningur, aukareikningur, höfundarreikningur… skiptu á milli reikninganna sem þú notar hér með einu ýti!",
+  active: "Í notkun",
+  switch: "Skipta",
+  switched: "Skipt yfir í {{name}}!",
+  remove: "Skrá @{{handle}} út af þessu tæki",
+  removeConfirm: "Skrá @{{handle}} út af þessu tæki? Aðrir reikningar þínir haldast innskráðir.",
+  removed: "Skráð út af þessu tæki",
+  needsCode: "Til að skipta þarf tveggja þátta kóða",
+  add: "Bæta við reikningi",
+  create: "Búa til nýjan reikning",
+  full: "Tæki getur haft allt að {{count}} reikninga",
+  privacyNote:
+    "Reikningarnir þínir eru aldrei tengdir: enginn annar, og enginn reikninganna, getur séð að þeir tilheyri sama aðila.",
+  codeTitle: "Kóði fyrir @{{handle}}",
+  codeLead:
+    "Þessi reikningur er með tveggja þátta auðkenningu. Sláðu inn kóðann úr auðkenningarappinu þínu (eða endurheimtarkóða).",
+  code: "Kóði",
+  codeSubmit: "Skipta",
+  onDevice: "Halda áfram með reikningi á þessu tæki",
+  addTitle: "Bæta við reikningi",
+  addLead: "Reikningurinn sem þú ert að nota helst innskráður; þú getur skipt til baka hvenær sem er!",
+} as const;

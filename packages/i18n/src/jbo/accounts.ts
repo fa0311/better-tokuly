@@ -1,0 +1,26 @@
+export default {
+  tile: "lo ka galfi lo jaspu",
+  title: "lo ka galfi lo jaspu",
+  listTitle: "lo jaspu poi se pilno ti poi samtcise",
+  lead: "lo ralju .e lo drata .e lo finti... ko galfi lo jaspu poi do pilno ti ku'o lo pa te prina!",
+  active: "ca'o se pilno",
+  switch: "galfi",
+  switched: "mo'u galfi fi la'o gy. {{name}} .gy.",
+  remove: "co'u jaspu la'o gy. @{{handle}} .gy. ti poi samtcise",
+  removeConfirm: "xu do djica lo nu co'u jaspu la'o gy. @{{handle}} .gy. ti poi samtcise .i lo drata jaspu cu za'o se pilno",
+  removed: "mo'u co'u jaspu ti poi samtcise",
+  needsCode: "lo nu galfi cu nitcu lo sinxa poi se pilno re roi",
+  add: "jmina lo jaspu",
+  create: "finti lo cnino jaspu",
+  full: "lo pa samtcise cu ka'e vasru lo {{count}} jaspu",
+  privacyNote:
+    "lo do jaspu cu noroi se jorne .i no drata .e no jaspu cu ka'e djuno lo du'u do du makau",
+  codeTitle: "lo sinxa be la'o gy. @{{handle}} .gy.",
+  codeLead:
+    "ti poi jaspu cu pilno lo nu sinxa re roi .i ko ciska lo sinxa poi se cpacu lo do sinxa tutci ja lo sinxa poi se xruti",
+  code: "sinxa",
+  codeSubmit: "galfi",
+  onDevice: "za'o pilno lo jaspu poi se vasru ti poi samtcise",
+  addTitle: "jmina lo jaspu",
+  addLead: "lo jaspu poi do ca pilno cu za'o se pilno .i do ka'e xruti fi ri ro da!",
+} as const;

@@ -1,0 +1,26 @@
+export default {
+  tile: "Agsukat ti account",
+  title: "Agsukat ti account",
+  listTitle: "Dagiti account iti daytoy a aparato",
+  lead: "Kangrunaan, sabali, wenno account ti creator… agsukat kadagiti account nga us-usarem ditoy iti maysa a pindot!",
+  active: "Us-usaren",
+  switch: "Agsukat",
+  switched: "Nagsukatkan iti {{name}}!",
+  remove: "I-sign out ni @{{handle}} iti daytoy a aparato",
+  removeConfirm: "I-sign out ni @{{handle}} iti daytoy a aparato? Agbati a naka-sign in dagiti sabali nga account mo.",
+  removed: "Naka-sign out iti daytoy a aparato",
+  needsCode: "Kasapulan ti two-factor code tapno agsukat",
+  add: "Manginayon ti account",
+  create: "Mangaramid ti baro nga account",
+  full: "Mabalin nga aglaon ti aparato agingga iti {{count}} nga account",
+  privacyNote:
+    "Saan a pulos a naisilpo dagiti account mo: awan ti sabali a tao, wenno ti aniaman kadagiti account, a makaammo a maymaysa ti akin-kukua kadagitoy.",
+  codeTitle: "Code para ken @{{handle}}",
+  codeLead:
+    "Naka-on ti two-factor authentication iti daytoy nga account. Isurat ti code manipud iti authenticator app mo (wenno recovery code).",
+  code: "Code",
+  codeSubmit: "Agsukat",
+  onDevice: "Ituloy babaen iti account iti daytoy a aparato",
+  addTitle: "Manginayon ti account",
+  addLead: "Agbati a naka-sign in ti account nga us-usarem; mabalinka nga agsublit no kaano man!",
+} as const;

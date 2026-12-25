@@ -1,0 +1,26 @@
+export default {
+  tile: "Gbanwee akaụntụ",
+  title: "Gbanwee akaụntụ",
+  listTitle: "Akaụntụ dị na ngwaọrụ a",
+  lead: "Nke bụ isi, nke ọzọ, nke onye okike… were otu mmetụ gbanwee n'etiti akaụntụ ị na-eji ebe a!",
+  active: "A na-eji ya",
+  switch: "Gbanwee",
+  switched: "Agbanweela gaa na {{name}}!",
+  remove: "Wepụ @{{handle}} na ngwaọrụ a",
+  removeConfirm: "Wepụ @{{handle}} na ngwaọrụ a? Akaụntụ gị ndị ọzọ ga-anọgide na-abanye.",
+  removed: "Ewepụla akaụntụ ahụ na ngwaọrụ a",
+  needsCode: "Ịgbanwe chọrọ koodu nkwenye nzọụkwụ abụọ",
+  add: "Tinye akaụntụ",
+  create: "Mepụta akaụntụ ọhụrụ",
+  full: "Ngwaọrụ nwere ike ịnwe ihe ruru akaụntụ {{count}}",
+  privacyNote:
+    "A naghị ejikọta akaụntụ gị: ọ dịghị onye ọzọ, ma ọ bụ akaụntụ ọ bụla, nwere ike ịmata na ọ bụ otu onye nwe ha.",
+  codeTitle: "Koodu maka @{{handle}}",
+  codeLead:
+    "Akaụntụ a na-eji nkwenye nzọụkwụ abụọ. Tinye koodu sitere na ngwa nkwenye gị (ma ọ bụ koodu mgbake).",
+  code: "Koodu",
+  codeSubmit: "Gbanwee",
+  onDevice: "Jiri akaụntụ dị na ngwaọrụ a gaa n'ihu",
+  addTitle: "Tinye akaụntụ",
+  addLead: "Akaụntụ ị na-eji ga-anọgide na-abanye; ị nwere ike ịlaghachi na ya mgbe ọ bụla!",
+} as const;

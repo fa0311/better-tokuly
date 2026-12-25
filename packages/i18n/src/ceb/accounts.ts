@@ -1,0 +1,26 @@
+export default {
+  tile: "Ilis og account",
+  title: "Ilis og account",
+  listTitle: "Mga account niini nga device",
+  lead: "Panguna, alternatibo, creator… ilisi ang mga account nga imong gigamit dinhi sa usa lang ka tap!",
+  active: "Gigamit",
+  switch: "Ilis",
+  switched: "Nabalhin ngadto kang {{name}}!",
+  remove: "I-sign out si @{{handle}} niini nga device",
+  removeConfirm: "I-sign out si @{{handle}} niini nga device? Magpabiling naka-sign in ang imong ubang account.",
+  removed: "Na-sign out niini nga device",
+  needsCode: "Ang pag-ilis nanginahanglan og two-factor code",
+  add: "Pagdugang og account",
+  create: "Paghimo og bag-ong account",
+  full: "Hangtod sa {{count}} ka account ang mahimong ibutang sa usa ka device",
+  privacyNote:
+    "Dili gayod magkonektar ang imong mga account: walay lain, ug walay bisan usa sa mga account, nga makasulti nga usa ra ka tawo ang tag-iya niini.",
+  codeTitle: "Code para kang @{{handle}}",
+  codeLead:
+    "Naka-on ang two-factor authentication niini nga account. Isulod ang code gikan sa imong authenticator app (o recovery code).",
+  code: "Code",
+  codeSubmit: "Ilis",
+  onDevice: "Padayon gamit ang account niini nga device",
+  addTitle: "Pagdugang og account",
+  addLead: "Magpabiling naka-sign in ang account nga imong gigamit; makabalik ka bisan kanus-a!",
+} as const;

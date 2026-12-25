@@ -1,0 +1,26 @@
+export default {
+  tile: "Latem akumä akountit",
+  title: "Latem akumä akountit",
+  listTitle: "Akountit fìtìkemtsengmì",
+  lead: "Nawma, aylahe, ngopyu… latem akountit nga tsun sivar fa 'awa tìftang!",
+  active: "Fìtsengmì hasey si",
+  switch: "Latem",
+  switched: "Slolu latemne {{name}}!",
+  remove: "Fpxäkìm @{{handle}} fìtìkemtsengta",
+  removeConfirm: "Fpxäkìm @{{handle}} fìtìkemtsengta srak? Aylahe akountit ngeyä zene livu fpxäkìm nìteng.",
+  removed: "Fpxäkìm fìtìkemtsengta",
+  needsCode: "Tìlatem kin kìngä tìfkeytok",
+  add: "Sung akountit",
+  create: "Ngop akountit amip",
+  full: "Tìkemtseng tsun livu hu {{count}} akountit nì'aw",
+  privacyNote:
+    "Ayakountit ngeyä ke lu txeleltem: kawtu alahe, ulte kea akount lu tsun tsive'a futa nga lu tsenge poe.",
+  codeTitle: "Kìngä tìfkeytok fpi @{{handle}}",
+  codeLead:
+    "Fìakountìl tok tìfkeytokit amuve. Pamtseo kìngä tìfkeytokit ta ayeyktanä eltu lefngap (fu kìngä tìzeyko).",
+  code: "Kìngä tìfkeytok",
+  codeSubmit: "Latem",
+  onDevice: "Sivar hu akountit fìtìkemtsengmì",
+  addTitle: "Sung akountit",
+  addLead: "Akountit nga tsun sivar fìtsengmì, zene livu fpxäkìm nìteng; latem tätxaw nì'aw krr a nga new!",
+} as const;

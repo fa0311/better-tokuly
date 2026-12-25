@@ -1,0 +1,26 @@
+export default {
+  tile: "Cambia account",
+  title: "Cambia account",
+  listTitle: "Account su sto dispositiv",
+  lead: "Principal, alternativ, creator… passa tra i account che te dòvret chì con un tocch!",
+  active: "In duvra",
+  switch: "Cambia",
+  switched: "Passaa a {{name}}!",
+  remove: "Sèrt da @{{handle}} su sto dispositiv",
+  removeConfirm: "Vöret sèrta da @{{handle}} su sto dispositiv? I alter account resten collegaa.",
+  removed: "Sessión serada su sto dispositiv",
+  needsCode: "Per cambià ghe vör un còdes a dò fattor",
+  add: "Gionta un account",
+  create: "Crea un account növ",
+  full: "Un dispositiv el pò tegnì fina a {{count}} account",
+  privacyNote:
+    "I tò account hinn mai collegaa: nissun, e gnanca i account, pò savé che hinn de la stessa persona.",
+  codeTitle: "Còdes per @{{handle}}",
+  codeLead:
+    "Sto account el gh'ha l'autenticazión a dò fattor ativada. Insèress el còdes de la tò app de autenticazión (o un còdes de recuper).",
+  code: "Còdes",
+  codeSubmit: "Cambia",
+  onDevice: "Continua con un account su sto dispositiv",
+  addTitle: "Gionta un account",
+  addLead: "L'account che te dòvret el resta collegaa; te pödet tornà indrée quand te vöret!",
+} as const;

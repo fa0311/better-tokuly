@@ -1,0 +1,26 @@
+export default {
+  tile: "Soppi kont",
+  title: "Soppi kont",
+  listTitle: "Kont yi ci aparey bii",
+  lead: "Kont bu njëkk, beneen kont, kont bu soskat… soppi kont yi ngay jëfandikoo fii ci benn laal!",
+  active: "Mungi dox",
+  switch: "Soppi",
+  switched: "Soppiku nga ci {{name}}!",
+  remove: "Génne @{{handle}} ci aparey bii",
+  removeConfirm: "Ndax bëgg nga génne @{{handle}} ci aparey bii? Sa yeneen kont yi dinañu des ci seen biir.",
+  removed: "Génn nga ci aparey bii",
+  needsCode: "Soppi kont dafay laaj kod bu ñaari matuwaay",
+  add: "Yokk kont",
+  create: "Sos kont bu bees",
+  full: "Aparey man na am ba ci {{count}} kont",
+  privacyNote:
+    "Sa kont yi duñu bokkal mukk: kenn, te benn ci kont yi itam, du xam ne nit ku benn moo leen moom.",
+  codeTitle: "Kod bu @{{handle}}",
+  codeLead:
+    "Kont bii dafay jëfandikoo dëggal bu ñaari matuwaay. Dugal kod bi ci sa aplikasiõŋu dëggal (walla kodu delloo).",
+  code: "Kod",
+  codeSubmit: "Soppi",
+  onDevice: "Kontine ak kont bu nekk ci aparey bii",
+  addTitle: "Yokk kont",
+  addLead: "Kont bi ngay jëfandikoo dina des ci biir; man nga dellusi ci saa yu nekk!",
+} as const;

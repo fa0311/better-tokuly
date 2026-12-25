@@ -1,0 +1,26 @@
+export default {
+  tile: "Cambiar de conta",
+  title: "Cambiar de conta",
+  listTitle: "Contas neste dispositivo",
+  lead: "Principal, alternativa, de creador… cambia entre as contas que usas aquí cun toque!",
+  active: "En uso",
+  switch: "Cambiar",
+  switched: "Cambiaches a {{name}}!",
+  remove: "Pechar a sesión de @{{handle}} neste dispositivo",
+  removeConfirm: "Queres pechar a sesión de @{{handle}} neste dispositivo? As outras contas seguirán conectadas.",
+  removed: "Sesión pechada neste dispositivo",
+  needsCode: "Para cambiar fai falta un código de dous factores",
+  add: "Engadir unha conta",
+  create: "Crear unha conta nova",
+  full: "Un dispositivo pode ter ata {{count}} contas",
+  privacyNote:
+    "As túas contas nunca se vinculan: ninguén máis, nin ningunha das contas, pode saber que son da mesma persoa.",
+  codeTitle: "Código para @{{handle}}",
+  codeLead:
+    "Esta conta ten activada a autenticación de dous factores. Introduce o código da túa aplicación de autenticación (ou un código de recuperación).",
+  code: "Código",
+  codeSubmit: "Cambiar",
+  onDevice: "Continuar cunha conta deste dispositivo",
+  addTitle: "Engadir unha conta",
+  addLead: "A conta que estás a usar seguirá conectada; podes volver a ela cando queiras!",
+} as const;

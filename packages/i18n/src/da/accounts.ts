@@ -1,0 +1,26 @@
+export default {
+  tile: "Skift konto",
+  title: "Skift konto",
+  listTitle: "Konti på denne enhed",
+  lead: "Primær, ekstra, skaber… skift mellem dine konti her med ét tryk!",
+  active: "I brug",
+  switch: "Skift",
+  switched: "Skiftede til {{name}}!",
+  remove: "Log @{{handle}} ud af denne enhed",
+  removeConfirm: "Log @{{handle}} ud af denne enhed? Dine andre konti forbliver logget ind.",
+  removed: "Logget ud af denne enhed",
+  needsCode: "Der kræves en tofaktorkode for at skifte",
+  add: "Tilføj en konto",
+  create: "Opret en ny konto",
+  full: "En enhed kan have op til {{count}} konti",
+  privacyNote:
+    "Dine konti bliver aldrig knyttet sammen: hverken andre eller nogen af kontiene kan se, at de tilhører samme person.",
+  codeTitle: "Kode til @{{handle}}",
+  codeLead:
+    "Denne konto har tofaktorgodkendelse slået til. Indtast koden fra din godkendelsesapp (eller en gendannelseskode).",
+  code: "Kode",
+  codeSubmit: "Skift",
+  onDevice: "Fortsæt med en konto på denne enhed",
+  addTitle: "Tilføj en konto",
+  addLead: "Den konto, du bruger, forbliver logget ind; du kan altid skifte tilbage!",
+} as const;

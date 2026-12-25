@@ -1,0 +1,26 @@
+export default {
+  tile: "Vaņtļõ kontõd",
+  title: "Vaņtļõ kontõd",
+  listTitle: "Sīe sīļmõ kontõd",
+  lead: "Pǟkontõ, abbõntõ, lūoji… vaņtļõ īd patsõks īdkõrd kontõdõ, kīed sa tǟl kātõd!",
+  active: "Kȭlbatõs",
+  switch: "Vaņtļõ",
+  switched: "Vaņtlõdõn {{name}} pǟlõ!",
+  remove: "Lǟ {{handle}} sīest sīļmõst ulzõ",
+  removeConfirm: "Lǟ @{{handle}} sīest sīļmõst ulzõ? Sin muud kontõd jūvadõd sizzõl lǟndtõd.",
+  removed: "Ulzõ lǟndtõd sīest sīļmõst",
+  needsCode: "Vaņtlimizõks tarbõb kaksikfaktor-kōdõ",
+  add: "Lissõ kontõ",
+  create: "Lūo ūž kontõ",
+  full: "Sīļmõ võib pidāõ až {{count}} kontõ",
+  privacyNote:
+    "Sin kontõd ātõ mittõkõks sidtõd: äbkī mingi tuņšļi ja ka äbkī mingī kontõ ei või tīedõ, ku näntõd āt īti inīm.",
+  codeTitle: "Kōd kontõlõ @{{handle}}",
+  codeLead:
+    "Sīe kontõ pǟl um kaksikfaktor-autentimišimi pǟlõ. Kīetõ kōdõ um autentimišimi-rakāndõst (agā taasta-kōdõ).",
+  code: "Kōd",
+  codeSubmit: "Vaņtļõ",
+  onDevice: "Jätkõ kontõks sīe sīļmõ pǟl",
+  addTitle: "Lissõ kontõ",
+  addLead: "Kontõ, kīed sa praegõst kātõd, jūob sizzõl lǟndtõd; vaņtļõ tagān, ku sa tȭd!",
+} as const;

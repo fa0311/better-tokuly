@@ -1,0 +1,26 @@
+export default {
+  tile: "Ganti akun",
+  title: "Ganti akun",
+  listTitle: "Akun di paranti ini",
+  lead: "Akun utama, akun lain, kreator… ganti akun nang pian pakai di sini lawan sakali tap!",
+  active: "Lagi dipakai",
+  switch: "Ganti",
+  switched: "Sudah baganti ka {{name}}!",
+  remove: "Kaluarkan @{{handle}} dari paranti ini",
+  removeConfirm: "Kaluarkan @{{handle}} dari paranti ini? Akun pian nang lain tetap masuk.",
+  removed: "Sudah kaluar dari paranti ini",
+  needsCode: "Baganti akun mamarluakan kode dua faktor",
+  add: "Tambah akun",
+  create: "Gawi akun hanyar",
+  full: "Sabuah paranti kawa manyimpan sampai {{count}} akun",
+  privacyNote:
+    "Akun-akun pian kada pernah tahubung: kada saurang pun, atawa akun mana pun, nang kawa tahu lamun itu urang nang sama.",
+  codeTitle: "Kode gasan @{{handle}}",
+  codeLead:
+    "Akun ini memakai autentikasi dua faktor. Masukkan kode dari aplikasi autentikator pian (atawa kode pamulihan).",
+  code: "Kode",
+  codeSubmit: "Ganti",
+  onDevice: "Tarusakan lawan akun di paranti ini",
+  addTitle: "Tambah akun",
+  addLead: "Akun nang pian pakai tetap masuk; pian kawa baganti pulang bila haja!",
+} as const;

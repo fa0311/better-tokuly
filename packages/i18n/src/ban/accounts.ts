@@ -1,0 +1,26 @@
+export default {
+  tile: "Gentos akun",
+  title: "Gentos akun",
+  listTitle: "Akun ring piranti puniki",
+  lead: "Utama, alternatif, kreator… gentos akun sane ragane anggen ditu antuk asiki ketukan!",
+  active: "Kanggen",
+  switch: "Gentos",
+  switched: "Sampun gentos ka {{name}}!",
+  remove: "Medal antuk @{{handle}} saking piranti puniki",
+  removeConfirm: "Medal antuk @{{handle}} saking piranti puniki? Akun ragane sane tios tetep masuk.",
+  removed: "Sampun medal saking piranti puniki",
+  needsCode: "Ngelih akun maperluang kode verifikasi kalih faktor",
+  add: "Tambah akun",
+  create: "Gaé akun anyar",
+  full: "Piranti asiki dados ngemu paling akeh {{count}} akun",
+  privacyNote:
+    "Akun-akun ragane nénten nate kasambung: anak lianan miwah akun-akun punika nénten uning yening punika anak sane pateh.",
+  codeTitle: "Kode antuk @{{handle}}",
+  codeLead:
+    "Akun puniki nganggen verifikasi kalih faktor. Lebetang kode saking aplikasi autentikator ragane (utawi kode pamulihan).",
+  code: "Kode",
+  codeSubmit: "Gentos",
+  onDevice: "Terusang antuk akun ring piranti puniki",
+  addTitle: "Tambah akun",
+  addLead: "Akun sane ragane anggen tetep masuk; dados gentos malih sawayah-wayah!",
+} as const;

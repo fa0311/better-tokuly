@@ -1,0 +1,26 @@
+export default {
+  tile: "Kyusa akawunti",
+  title: "Kyusa akawunti",
+  listTitle: "Akawunti ku kyuma kino",
+  lead: "Enkulu, endala, ey'omutondawo… kyusa wakati wa akawunti z'okozesa wano ng'onyize omulundi gumu!",
+  active: "Ekozesebwa",
+  switch: "Kyusa",
+  switched: "Okyuse n'ogenda ku {{name}}!",
+  remove: "Fulumya @{{handle}} ku kyuma kino",
+  removeConfirm: "Fulumya @{{handle}} ku kyuma kino? Akawunti zo endala zijja kusigala nga ziyingiziddwamu.",
+  removed: "Ofulumiziddwa ku kyuma kino",
+  needsCode: "Okukyusa kyetaagisa koodi ey'okukakasa mu mitendera ebiri",
+  add: "Yongerako akawunti",
+  create: "Tondawo akawunti empya",
+  full: "Ekyuma kisobola okubeerako akawunti ezitakka ku {{count}}",
+  privacyNote:
+    "Akawunti zo tezikwataganyizibwa: tewali mulala, era tewali ku akawunti ezo, ayinza kumanya nti za muntu omu.",
+  codeTitle: "Koodi ya @{{handle}}",
+  codeLead:
+    "Akawunti eno erina okukakasa mu mitendera ebiri. Yingiza koodi okuva mu app yo ey'okukakasa (oba koodi ey'okuzzaawo).",
+  code: "Koodi",
+  codeSubmit: "Kyusa",
+  onDevice: "Weeyongere ne akawunti eri ku kyuma kino",
+  addTitle: "Yongerako akawunti",
+  addLead: "Akawunti gy'okozesa esigala ng'oyingiziddwamu; osobola okuddamu okugikyusako ekiseera kyonna!",
+} as const;

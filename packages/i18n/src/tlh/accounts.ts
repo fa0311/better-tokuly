@@ -1,0 +1,26 @@
+export default {
+  tile: "taHmey choH",
+  title: "taHmey choH",
+  listTitle: "naDev taHmey",
+  lead: "nIqHom, latlh taH, chenmoHwI'… wa' 'uy' neH lo'meH naDev taHmeylIj choH!",
+  active: "DaH lo'",
+  switch: "choH",
+  switched: "{{name}} DaH Dalo'!",
+  remove: "naDev @{{handle}} mejmoH",
+  removeConfirm: "naDev @{{handle}} DamejmoH'a'? latlh taHmeylIj lurur.",
+  removed: "naDev mejta'",
+  needsCode: "choHmeH cha'logh 'ol ngoq poQlu'",
+  add: "taH chel",
+  create: "taH chu' chenmoH",
+  full: "naDev {{count}} taHmey neH tu'lu'",
+  privacyNote:
+    "taHmeylIj rarlu'be'lu': pagh latlh, pagh taHmey, rap ghot 'e' tu'laHbe'.",
+  codeTitle: "@{{handle}} ngoq",
+  codeLead:
+    "taHvam cha'logh 'ol 'uch. 'olmeH janlIj ngoq yIghItlh (pagh choqmeH ngoq).",
+  code: "ngoq",
+  codeSubmit: "choH",
+  onDevice: "naDev taH lo'meH yItaH",
+  addTitle: "taH chel",
+  addLead: "DaH Dalo'bogh taH lurur; reH DacheghlaH!",
+} as const;

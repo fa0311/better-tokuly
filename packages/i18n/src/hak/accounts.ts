@@ -1,0 +1,26 @@
+export default {
+  tile: "切換帳號",
+  title: "切換帳號",
+  listTitle: "這臺裝置頂个帳號",
+  lead: "主要帳號、分身、創作者帳號…一下就做得切換你在這使用个帳號!",
+  active: "使用中",
+  switch: "切換",
+  switched: "已切換做 {{name}}!",
+  remove: "在這臺裝置登出 @{{handle}}",
+  removeConfirm: "在這臺裝置登出 @{{handle}}? 你其他个帳號會繼續登入。",
+  removed: "已在這臺裝置登出",
+  needsCode: "切換時愛輸入雙重驗證碼",
+  add: "加帳號",
+  create: "建立新帳號",
+  full: "一臺裝置至多做得放 {{count}} 隻帳號",
+  privacyNote:
+    "你个帳號絕對毋會連結: 別儕人同這兜帳號都毋會知係共一個人。",
+  codeTitle: "@{{handle}} 个驗證碼",
+  codeLead:
+    "這隻帳號有開雙重驗證。請輸入驗證器應用程式个驗證碼 (抑係復原碼)。",
+  code: "驗證碼",
+  codeSubmit: "切換",
+  onDevice: "用這臺裝置頂个帳號繼續",
+  addTitle: "加帳號",
+  addLead: "你這下使用个帳號會繼續登入; 隨時做得切換轉來!",
+} as const;

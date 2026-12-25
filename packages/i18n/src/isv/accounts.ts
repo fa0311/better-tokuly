@@ -1,0 +1,26 @@
+export default {
+  tile: "Prěključiti konta",
+  title: "Prěključiti konta",
+  listTitle: "Konta na tutom ustrojstvu",
+  lead: "Glavno, alternativno, tvorec… prěključaj medžu kontami, ktore tu koristaješ, jedným dotykom!",
+  active: "V upotrěbě",
+  switch: "Prěključiti",
+  switched: "Prěključeno na {{name}}!",
+  remove: "Izpisati @{{handle}} iz tutogo ustrojstva",
+  removeConfirm: "Izpisati @{{handle}} iz tutogo ustrojstva? Tvoje ine konta ostanut vpisane.",
+  removed: "Izpisano iz tutogo ustrojstva",
+  needsCode: "Prěključenje potrěbuje kod dvufaktornoj avtentifikacije",
+  add: "Dodati konto",
+  create: "Stvoriti novo konto",
+  full: "Ustrojstvo može imati najvyše {{count}} kont",
+  privacyNote:
+    "Tvoje konta nikogda ne sut svezane: nikto iny, i nijedno iz kont, ne može uznati, že sut ta sama osoba.",
+  codeTitle: "Kod za @{{handle}}",
+  codeLead:
+    "Tuto konto imaje vključenu dvufaktornu avtentifikaciju. Vpiši kod iz svojej aplikacije avtentifikatora (abo kod za odnovjenje).",
+  code: "Kod",
+  codeSubmit: "Prěključiti",
+  onDevice: "Prodolžiti s kontom na tutom ustrojstvu",
+  addTitle: "Dodati konto",
+  addLead: "Konto, ktoro koristaješ, ostane vpisano; vrati se k njemu kogda-koli hočeš!",
+} as const;

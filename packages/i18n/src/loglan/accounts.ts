@@ -1,0 +1,26 @@
+export default {
+  tile: "Plovo kontua",
+  title: "Plovo kontua",
+  listTitle: "Le kontua vi lemi ditca",
+  lead: "Mutce, la drata, la facki... plovo le kontua poi do pilno vi ti pa clike!",
+  active: "Pilno",
+  switch: "Plovo",
+  switched: "Plovo fa {{name}}!",
+  remove: "Sicta @{{handle}} ze lemi ditca",
+  removeConfirm: "Sicta @{{handle}} ze lemi ditca? Le drata kontua do ba stali sicta.",
+  removed: "Sicta ze lemi ditca",
+  needsCode: "Le plovo nitcuo pa kamtoi kodca",
+  add: "Jmina pa kontua",
+  create: "Facki pa cninu kontua",
+  full: "Pa ditca ka kinji lo {{count}} kontua",
+  privacyNote:
+    "Lemi kontua no cnanei: no drata, no pa kontua, ka djuno ledu do dunli prenu.",
+  codeTitle: "Kodca mu @{{handle}}",
+  codeLead:
+    "Ti kontua cu pilno le redu kamtoi. Nitcuo le kodca ze ledo kamtoi programa (a pa kanfua kodca).",
+  code: "Kodca",
+  codeSubmit: "Plovo",
+  onDevice: "Ganco lo kontua vi lemi ditca",
+  addTitle: "Jmina pa kontua",
+  addLead: "Le kontua poi do pilno ca ba stali sicta; plovo fa le ri ro nu!",
+} as const;

@@ -1,0 +1,26 @@
+export default {
+  tile: "Prepnúť účet",
+  title: "Prepnúť účet",
+  listTitle: "Účty v tomto zariadení",
+  lead: "Hlavný, ďalší, tvorcovský… medzi účtami, ktoré tu používaš, môžeš prepínať jedným ťuknutím!",
+  active: "Používa sa",
+  switch: "Prepnúť",
+  switched: "Preplo sa na {{name}}!",
+  remove: "Odhlásiť @{{handle}} z tohto zariadenia",
+  removeConfirm: "Odhlásiť @{{handle}} z tohto zariadenia? Ostatné účty zostanú prihlásené.",
+  removed: "Odhlásené z tohto zariadenia",
+  needsCode: "Pri prepnutí sa vyžaduje dvojfaktorový kód",
+  add: "Pridať účet",
+  create: "Vytvoriť nový účet",
+  full: "V zariadení môže byť najviac {{count}} účtov",
+  privacyNote:
+    "Tvoje účty nikdy nie sú prepojené: nikto iný ani žiadny z účtov nemôže zistiť, že patria tej istej osobe.",
+  codeTitle: "Kód pre @{{handle}}",
+  codeLead:
+    "Tento účet má zapnuté dvojfaktorové overenie. Zadaj kód z overovacej aplikácie (alebo obnovovací kód).",
+  code: "Kód",
+  codeSubmit: "Prepnúť",
+  onDevice: "Pokračovať s účtom v tomto zariadení",
+  addTitle: "Pridať účet",
+  addLead: "Účet, ktorý používaš, zostane prihlásený; kedykoľvek sa môžeš prepnúť späť!",
+} as const;

@@ -1,0 +1,26 @@
+export default {
+  tile: "Hasaplary çalyş",
+  title: "Hasaplary çalyş",
+  listTitle: "Bu enjamdaky hasaplar",
+  lead: "Esasy, goşmaça, dörediji… şu ýerde ulanýan hasaplaryňy bir gezek basyp çalyş!",
+  active: "Ulanylýar",
+  switch: "Çalyş",
+  switched: "{{name}} hasabyna geçildi!",
+  remove: "@{{handle}} hasabyndan bu enjamda çyk",
+  removeConfirm: "@{{handle}} hasabyndan bu enjamda çykmalymy? Beýleki hasaplaryň açyk galar.",
+  removed: "Bu enjamdaky hasapdan çykdyň",
+  needsCode: "Hasap çalyşmak üçin iki basgançakly tassyklama kody gerek",
+  add: "Hasap goş",
+  create: "Täze hasap döret",
+  full: "Bir enjamda iň köp {{count}} hasap bolup biler",
+  privacyNote:
+    "Hasaplaryň hiç haçan baglanyşdyrylmaýar: olaryň bir adama degişlidigini başga hiç kim we hasaplaryň hiç biri bilip bilmez.",
+  codeTitle: "@{{handle}} üçin kod",
+  codeLead:
+    "Bu hasapda iki basgançakly tassyklama açyk. Tassyklama programmaňdaky kody (ýa-da dikeldiş koduny) giriz.",
+  code: "Kod",
+  codeSubmit: "Çalyş",
+  onDevice: "Bu enjamdaky hasap bilen dowam et",
+  addTitle: "Hasap goş",
+  addLead: "Häzirki ulanýan hasabyň açyk galar; islän wagtyň yzyna geçip bilersiň!",
+} as const;

@@ -1,0 +1,26 @@
+export default {
+  tile: "Chanje kont",
+  title: "Chanje kont",
+  listTitle: "Kont sou aparèy sa a",
+  lead: "Kont prensipal, lòt kont, kont kreyatè… chanje ant kont ou itilize isit la ak yon sèl manyen!",
+  active: "An itilizasyon",
+  switch: "Chanje",
+  switched: "Ou chanje pou {{name}}!",
+  remove: "Dekonekte @{{handle}} sou aparèy sa a",
+  removeConfirm: "Dekonekte @{{handle}} sou aparèy sa a? Lòt kont ou yo ap rete konekte.",
+  removed: "Dekonekte sou aparèy sa a",
+  needsCode: "Pou chanje kont, ou bezwen yon kòd otantifikasyon an de etap",
+  add: "Ajoute yon kont",
+  create: "Kreye yon nouvo kont",
+  full: "Yon aparèy ka kenbe jiska {{count}} kont",
+  privacyNote:
+    "Kont ou yo pa janm lye: ni lòt moun, ni okenn nan kont yo pa ka konnen se menm moun nan.",
+  codeTitle: "Kòd pou @{{handle}}",
+  codeLead:
+    "Kont sa a gen otantifikasyon an de etap aktive. Antre kòd ki nan aplikasyon otantifikasyon ou a (oswa yon kòd rekiperasyon).",
+  code: "Kòd",
+  codeSubmit: "Chanje",
+  onDevice: "Kontinye ak yon kont sou aparèy sa a",
+  addTitle: "Ajoute yon kont",
+  addLead: "Kont w ap itilize a ap rete konekte; ou ka retounen sou li nenpòt lè!",
+} as const;

@@ -1,0 +1,26 @@
+export default {
+  tile: "Sesa akawnt",
+  title: "Sesa akawnt",
+  listTitle: "Akawnt a ɛwɔ afiri yi so",
+  lead: "Akawnt titiriw, foforo, anaa adebɔfo de… fa mia baako sesa akawnt a wode di dwuma wɔ ha!",
+  active: "Wode redi dwuma",
+  switch: "Sesa",
+  switched: "Woasesa akɔ {{name}} so!",
+  remove: "Yi @{{handle}} fi afiri yi so",
+  removeConfirm: "Yi @{{handle}} fi afiri yi so? Wo akawnt afoforo bɛkɔ so atra mu.",
+  removed: "Woayi afi afiri yi so",
+  needsCode: "Sɛ woresesa a, ɛhwehwɛ ahobammɔ koodu",
+  add: "Fa akawnt ka ho",
+  create: "Bɔ akawnt foforo",
+  full: "Afiri baako betumi akura akawnt {{count}}",
+  privacyNote:
+    "Yɛmmata wo akawnt ahorow no ho da: obiara anaa akawnt no mu biara rentumi nhu sɛ ɛyɛ onipa baako de.",
+  codeTitle: "@{{handle}} ne koodu",
+  codeLead:
+    "Akawnt yi de ahobammɔ a ɛwɔ anammɔn abien di dwuma. Kyerɛw koodu a ɛwɔ wo ahobammɔ app no mu (anaa koodu a wode san nya akawnt no).",
+  code: "Koodu",
+  codeSubmit: "Sesa",
+  onDevice: "Fa akawnt a ɛwɔ afiri yi so toa so",
+  addTitle: "Fa akawnt ka ho",
+  addLead: "Akawnt a wode redi dwuma no bɛkɔ so atra mu; wubetumi asan akɔ so bere biara!",
+} as const;

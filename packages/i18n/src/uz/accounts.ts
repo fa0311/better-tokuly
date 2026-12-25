@@ -1,0 +1,26 @@
+export default {
+  tile: "Hisoblarni almashtirish",
+  title: "Hisoblarni almashtirish",
+  listTitle: "Ushbu qurilmadagi hisoblar",
+  lead: "Asosiy, qo‘shimcha, ijodkor… Bu yerdagi hisoblaringiz o‘rtasida bir tegish bilan o‘ting!",
+  active: "Foydalanilmoqda",
+  switch: "Almashtirish",
+  switched: "{{name}} hisobiga o‘tildi!",
+  remove: "@{{handle}} hisobidan ushbu qurilmada chiqish",
+  removeConfirm: "@{{handle}} hisobidan ushbu qurilmada chiqilsinmi? Boshqa hisoblaringiz ochiq qoladi.",
+  removed: "Ushbu qurilmadagi hisobdan chiqildi",
+  needsCode: "Almashtirish uchun ikki bosqichli tasdiqlash kodi talab qilinadi",
+  add: "Hisob qo‘shish",
+  create: "Yangi hisob yaratish",
+  full: "Qurilmada ko‘pi bilan {{count}} ta hisob bo‘lishi mumkin",
+  privacyNote:
+    "Hisoblaringiz hech qachon bog‘lanmaydi: boshqa hech kim ham, hisoblarning hech biri ham ularning egasi bir kishi ekanini bila olmaydi.",
+  codeTitle: "@{{handle}} uchun kod",
+  codeLead:
+    "Bu hisobda ikki bosqichli tasdiqlash yoqilgan. Tasdiqlash ilovangizdagi kodni (yoki tiklash kodini) kiriting.",
+  code: "Kod",
+  codeSubmit: "Almashtirish",
+  onDevice: "Ushbu qurilmadagi hisob bilan davom etish",
+  addTitle: "Hisob qo‘shish",
+  addLead: "Hozirgi hisobingiz ochiq qoladi; unga istalgan vaqtda qaytishingiz mumkin!",
+} as const;

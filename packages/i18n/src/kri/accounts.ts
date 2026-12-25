@@ -1,0 +1,26 @@
+export default {
+  tile: "Chenj akaunt",
+  title: "Chenj akaunt",
+  listTitle: "Akaunt dɛn pan dis divays",
+  lead: "Mɛn akaunt, ɔda akaunt, krieta akaunt… chenj bitwin di akaunt dɛn we yu de yuz ya wit wan tap!",
+  active: "Na dis yu de yuz",
+  switch: "Chenj",
+  switched: "Yu don chenj go na {{name}}!",
+  remove: "Sayn @{{handle}} awt pan dis divays",
+  removeConfirm: "Sayn @{{handle}} awt pan dis divays? Yu ɔda akaunt dɛn go stil de sayn in.",
+  removed: "Yu don sayn awt pan dis divays",
+  needsCode: "Fɔ chenj yu nid tu-fakta kod",
+  add: "Ad akaunt",
+  create: "Mek nyu akaunt",
+  full: "Wan divays kin ol ɔp to {{count}} akaunt",
+  privacyNote:
+    "Yu akaunt dɛn nɔ de link wit wan anɔda: nɔbɔdi ɛls, ɛn nɔ wan pan di akaunt dɛn, kin no se na di sem pɔsin get dɛn.",
+  codeTitle: "Kod fɔ @{{handle}}",
+  codeLead:
+    "Dis akaunt get tu-fakta otɛntikeshɔn. Put di kod frɔm yu otɛntiketa ap (ɔ wan rikɔvɛri kod).",
+  code: "Kod",
+  codeSubmit: "Chenj",
+  onDevice: "Kɔntinyu wit akaunt we de pan dis divays",
+  addTitle: "Ad akaunt",
+  addLead: "Di akaunt we yu de yuz go stil de sayn in; yu kin chenj bak ɛnitɛm!",
+} as const;

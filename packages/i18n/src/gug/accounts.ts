@@ -1,0 +1,26 @@
+export default {
+  tile: "Moambue kuentakuéra",
+  title: "Moambue kuentakuéra",
+  listTitle: "Kuentakuéra oĩva ko tembiporúpe",
+  lead: "Kuenta tenondegua, ambue kuenta, apohára… ehasa peteĩ kuéntagui ambuépe peteĩ ñemboguejýpe!",
+  active: "Ojeporu hína",
+  switch: "Moambue",
+  switched: "Rehasa {{name}}-pe!",
+  remove: "Emboty @{{handle}} rembiapo ko tembiporúpe",
+  removeConfirm: "¿Embota @{{handle}} rembiapo ko tembiporúpe? Ne kuentakuéra ambue opytáta ijurujápe.",
+  removed: "Tembiapo oñemboty ko tembiporúpe",
+  needsCode: "Emoambue hag̃ua kuenta tekotevẽ peteĩ código mokõi jeýpe jehechajeyrã",
+  add: "Embojoapy peteĩ kuenta",
+  create: "Ejapo peteĩ kuenta pyahu",
+  full: "Peteĩ tembiporúpe ikatu oĩ {{count}} kuenta peve",
+  privacyNote:
+    "Ne kuentakuéra noñembojoajúi arakaʼeve: avave, ni umi kuenta, ndaikatúi oikuaa peteĩchanteha ijára.",
+  codeTitle: "@{{handle}} código",
+  codeLead:
+    "Ko kuéntape oĩ myendýpe pe mokõi jeýpe jehechajey. Emoinge pe código oĩva ne aplicación jehechajeyhápe (térã peteĩ código ñemboguejeyrã).",
+  code: "Código",
+  codeSubmit: "Moambue",
+  onDevice: "Ekuʼe peteĩ kuenta oĩvandi ko tembiporúpe",
+  addTitle: "Embojoapy peteĩ kuenta",
+  addLead: "Pe kuenta reiporúva opytáta ijurujápe; ikatu rejevy hese oimeraẽ aravo!",
+} as const;

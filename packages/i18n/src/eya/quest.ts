@@ -1,0 +1,63 @@
+export default {
+  title: "K'uXdilahdah-dah",
+  points: "pts",
+  rarity: {
+    common: "Xah lah",
+    uncommon: "K'utl'ah xah lah",
+    rare: "Xah lah k'uXudli'lahsish",
+    legendary: "Xah lah tla' k'uXudli'lahsish",
+  },
+  tabs: {
+    now: "Xah lah",
+    badges: "Badges",
+    collection: "K'uXdilaXdah",
+    ranking: "Ranking",
+  },
+  now: {
+    today: "Xah lah day missions",
+    reset: "K'udAGa'lah {{time}}-ch'",
+    dailyBonus: "Xah lah day gift",
+    dailyBonusHint: "Tap k'uXdilah 'uX coins k'uXdilah",
+    dailyBonusClaimed: "Xah lah day gift k'uXdilahdah!",
+    weekly: "Dii week",
+    weekReset: "{{day}}-ch' k'udAGa'lah",
+    events: "K'uXdilahdah-dah",
+  },
+  progress: {
+    claimed: "K'uXdilahdah!",
+    claim: "K'uXdilah",
+    done: "Xah lah! {{reward}}",
+    of: "{{current}} / {{target}}",
+  },
+  badges: {
+    empty: "Badges k'uXudli'lahsish. Xah lah missions xah lah k'uXdilah 'uX guwah k'uXdilah!",
+    reward: "{{reward}} pts k'uXdilahdah lah",
+    achievedAt: "{{date}}-ch' k'uXdilahdah",
+  },
+  collection: {
+    all: "Xah lah",
+    owned: "Si'-ch' {{count}}",
+    seen: "K'uXdilahdah {{count}}",
+    empty: "Xah lah k'uXudli'lahsish. Missions xah lah k'uXdilah 'uX k'uXdilahdah!",
+  },
+  ranking: {
+    week: "Dii week",
+    month: "Dii month",
+    all: "Xah lah time",
+    you: "Si'",
+    empty: "Xah ranking k'uXudli'lahsish. Xah lah guwah k'uXdilah!",
+  },
+  profile: {
+    points: "{{count}} pts",
+    recent: "Saah badges",
+  },
+  mission: {
+    create_note: "K'uXlehseh k'uXdilah",
+    reply: "Reply k'uXdiyah",
+    react: "K'uXlehseh-ch' react k'uXdilah",
+    read_news: "News article k'uXdilahdah",
+    create_note_5: "5 k'uXlehseh k'uXdilah",
+    react_20: "20 reactions k'uXdilah",
+    login_7: "7 days-ch' login k'uXdilah",
+  },
+} as const;

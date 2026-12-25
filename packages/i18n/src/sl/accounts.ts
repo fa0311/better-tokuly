@@ -1,0 +1,26 @@
+export default {
+  tile: "Zamenjaj račun",
+  title: "Zamenjaj račun",
+  listTitle: "Računi v tej napravi",
+  lead: "Glavni račun, dodatni račun, račun ustvarjalca… z enim dotikom preklapljaj med računi, ki jih uporabljaš tukaj!",
+  active: "V uporabi",
+  switch: "Zamenjaj",
+  switched: "Preklop na {{name}} je uspel!",
+  remove: "Odjavi @{{handle}} iz te naprave",
+  removeConfirm: "Odjavim @{{handle}} iz te naprave? Drugi računi bodo ostali prijavljeni.",
+  removed: "Odjava iz te naprave je uspela",
+  needsCode: "Za preklop je potrebna koda za dvostopenjsko preverjanje",
+  add: "Dodaj račun",
+  create: "Ustvari nov račun",
+  full: "V napravi je lahko največ {{count}} računov",
+  privacyNote:
+    "Tvoji računi nikoli niso povezani: nihče drug in nobeden od računov ne more ugotoviti, da pripadajo isti osebi.",
+  codeTitle: "Koda za @{{handle}}",
+  codeLead:
+    "Ta račun uporablja dvostopenjsko preverjanje. Vnesi kodo iz aplikacije za preverjanje pristnosti (ali obnovitveno kodo).",
+  code: "Koda",
+  codeSubmit: "Zamenjaj",
+  onDevice: "Nadaljuj z računom v tej napravi",
+  addTitle: "Dodaj račun",
+  addLead: "Račun, ki ga uporabljaš, ostane prijavljen; kadar koli lahko preklopiš nazaj!",
+} as const;

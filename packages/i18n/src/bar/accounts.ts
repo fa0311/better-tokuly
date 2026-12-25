@@ -1,0 +1,26 @@
+export default {
+  tile: "Konten wechseln",
+  title: "Konten wechseln",
+  listTitle: "Konten auf dem Gerät",
+  lead: "Hauptkonto, Zweitkonto, Creator-Konto… wechsel mit am Tipp zwischen de Konten, de du da benutzt!",
+  active: "In Gebrauch",
+  switch: "Wechseln",
+  switched: "Zu {{name}} gwechselt!",
+  remove: "@{{handle}} auf dem Gerät abmelden",
+  removeConfirm: "@{{handle}} auf dem Gerät abmelden? Deine andern Konten bleibn angmeldt.",
+  removed: "Auf dem Gerät abgmeldt",
+  needsCode: "Zum Wechseln brauchst an Zwei-Faktor-Code",
+  add: "Konto hinzufügen",
+  create: "Neis Konto erstellen",
+  full: "Auf am Gerät ham bis zu {{count}} Konten Platz",
+  privacyNote:
+    "Deine Konten wern nia miteinander verbunden: Weder andere Leut no de Konten selber kinnan erkennen, dass dahinter dieselbe Person steckt.",
+  codeTitle: "Code für @{{handle}}",
+  codeLead:
+    "Für des Konto is de Zwei-Faktor-Authentifizierung eingschalt. Gib den Code aus deiner Authenticator-App (oder an Wiederherstellungscode) ei.",
+  code: "Code",
+  codeSubmit: "Wechseln",
+  onDevice: "Mit am Konto auf dem Gerät weitermachen",
+  addTitle: "Konto hinzufügen",
+  addLead: "Dei derzeitigs Konto bleibt angmeldt; du kannst jederzeit zurückwechseln!",
+} as const;
