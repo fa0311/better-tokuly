@@ -39,6 +39,7 @@ export type IconName =
   | "SmilePlus"
   | "Sparkles"
   | "Star"
+  | "Target"
   | "StickyNote"
   | "AtSign"
   | "Bot"

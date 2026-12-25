@@ -134,7 +134,7 @@ describe("the actions of each subject", () => {
     );
     expect(order).toEqual({
       friend:
-        "message call wayThere react bump buzz knock plan hangout reel showOnMap alert profile share ghost report",
+        "message call wayThere react bump buzz knock plan meet hangout reel showOnMap alert profile share ghost report",
       place: "happened checkIn note plan wayThere save share showOnMap",
       point: "note plan wayThere share addPlace showOnMap",
       me: "note story short live moment vlog checkIn plan hangout video",
@@ -246,7 +246,17 @@ describe("offers", () => {
       const ids = all("friend", surface, "web", { subject: friend, said: stranger }).slots.map(
         (slot) => slot.id,
       );
-      for (const id of ["wayThere", "react", "bump", "buzz", "knock", "plan", "ghost", "alert"])
+      for (const id of [
+        "wayThere",
+        "react",
+        "bump",
+        "buzz",
+        "knock",
+        "plan",
+        "meet",
+        "ghost",
+        "alert",
+      ])
         expect(ids, `${id} ${surface}`).not.toContain(id);
     }
   });
@@ -257,6 +267,7 @@ describe("offers", () => {
       "call",
       "wayThere",
       "plan",
+      "meet",
       "hangout",
       "reel",
       "alert",
@@ -293,6 +304,9 @@ describe("offers", () => {
     });
     expect(friendSlot("bump", { ghost: hidden })?.dimmed).toEqual({ key: "map:rules.needPrecise" });
     expect(friendSlot("bump", { own: null })?.dimmed).toEqual({ key: "map:rules.needLocation" });
+    expect(friendSlot("meet", { location: undefined })?.dimmed).toEqual({
+      key: "map:rules.needPin",
+    });
     expect(friendSlot("reel", { reel: false })?.dimmed).toEqual({ key: "map:stories.empty" });
   });
 
@@ -428,7 +442,7 @@ describe("offers", () => {
     for (const client of CLIENTS) {
       const paths = (talk: Parameters<typeof chatAdds>[0]) =>
         chatAdds(talk, client).map(({ path }) => path);
-      expect(paths({ friend })).toEqual(["/plans/new?invite=u1&handle=aoi"]);
+      expect(paths({ friend })).toEqual(["/plans/new?invite=u1"]);
       expect(paths({ conversationId: "c1", open: true })).toEqual(["/plans/new?group=c1"]);
       expect(paths({ conversationId: "c1", open: false })).toEqual([]);
     }
@@ -558,7 +572,7 @@ describe("offers", () => {
     expect(plan({})).toBe("/plans/new");
     expect(plan({ here: HERE })).toBe("/plans/new?at=35.68%2C139.76");
     expect(plan({ here: { ...HERE, name: "駅", placeId: "s1" } })).toBe("/plans/new?place=s1");
-    expect(plan({ friend: { id: "u1", handle: "aoi" } })).toBe("/plans/new?invite=u1&handle=aoi");
+    expect(plan({ friend: { id: "u1", handle: "aoi" } })).toBe("/plans/new?invite=u1");
     expect(plan({ group: "c1" })).toBe("/plans/new?group=c1");
     expect(plan({ community: "cats" })).toBe("/plans/new?community=cats");
   });

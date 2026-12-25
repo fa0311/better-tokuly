@@ -383,6 +383,31 @@ moment. Nothing is marked as new, and nothing the viewer looks at or opens in a 
 leads somewhere on the map. Closed by hand, it gives the map back as it was, camera and open sheet. With reduced motion
 or the calm switch it goes from thing to thing instead of gliding.
 
+### Meeting halfway
+
+Two to eight friends are picked on the live map, from its menu, a friend's card (`/map?meet=<user id>`) or
+`/map?panel=meet`; the places around the fair middle are proposed, and the one chosen fills in the form of a new plan with
+those friends asked along (`@tokuly/core/meet`; the apps draw it). Nothing exists until that form is sent.
+
+**The middle is reckoned on the viewer's device, from what their map shows them**: the friends' pins as given, coarse and
+frozen ones too, and their own position where the device knows it. No request names people and is answered with a point,
+so a pin that is not the truth stays exactly as untrue as it was: the proposals say nothing the map did not. A friend
+without a pin cannot be picked, and the sheet closes when somebody in it loses theirs. The server is asked for the places
+near a point (`SearchPlaces`, with its rate limit), and hears of nobody.
+
+**Fair is the shortest way for whoever comes from furthest**: the centre of the smallest circle around everybody. The
+point with the least way in all would leave two neighbours at home and send the third all the way. Places come nearest to
+the middle first, in steps of 100 m, then by the shorter way for the furthest person. Distances are straight lines, not
+travel times.
+
+**Whoever is asked gets an ordinary plan**: its place and its people. The middle, a mark that the plan came from one and
+whose position went into it are neither sent nor stored. So the middle itself is never offered as the place: of two
+people, each knows their own position, and would read the other's off it. Without a place nearby the plan starts
+without one. A place somebody chose says roughly where the middle was to whoever guesses that there was one; that is as
+much as any plan says.
+
+An SOS ends the picking.
+
 ### Places: who may know one
 
 A place is public, for friends or private (home, work and school always private). `known_to_sql`
