@@ -137,16 +137,17 @@ impl Context {
     }
 
     /// Of `user_ids`, those besides the owner who may be told about `row` as
-    /// it is now: they can open it (what [`shorts::can_watch_now`] answers
-    /// them). Whoever is told about a short is asked about here.
+    /// it is now, its owner's account being `locked` or not: they can open it
+    /// (what [`shorts::can_watch_now`] answers them). Whoever is told about a short is asked about here.
     pub async fn reached_among(
         &self,
         conn: &mut sqlx::PgConnection,
         row: &ShortRow,
+        locked: bool,
         user_ids: &[Uuid],
     ) -> AppResult<HashSet<Uuid>> {
         let mut reached: HashSet<Uuid> =
-            user_ids.iter().copied().filter(|id| *id != row.owner_id && self.opens_for(row, *id)).collect();
+            user_ids.iter().copied().filter(|id| *id != row.owner_id && self.opens_for(row, locked, *id)).collect();
         if (self.clip.adults_only || row.adults_only) && !reached.is_empty() {
             let asked: Vec<Uuid> = reached.iter().copied().collect();
             reached = adults_only::who_may_see(conn, &asked).await?.into_iter().collect();
@@ -154,7 +155,7 @@ impl Context {
         Ok(reached)
     }
 
-    fn opens_for(&self, row: &ShortRow, user_id: Uuid) -> bool {
+    fn opens_for(&self, row: &ShortRow, locked: bool, user_id: Uuid) -> bool {
         if self.clip.hidden.contains(&user_id)
             || self.clip.only.as_ref().is_some_and(|reached| !reached.contains(&user_id))
         {
@@ -163,7 +164,7 @@ impl Context {
         if row.status != access::PUBLISHED || row.suspended || self.hidden.contains(&user_id) {
             return false;
         }
-        match self.members(row.audience(self.locked)) {
+        match self.members(row.audience(locked)) {
             None => true,
             Some(members) => members.binary_search(&user_id).is_ok(),
         }
@@ -477,7 +478,9 @@ async fn notify_mentions_in(
     let mut told: Vec<Uuid> = Vec::new();
     let mentioned: Vec<Uuid> = row.mentions().iter().map(|mention| mention.user_id).collect();
     // A block made after the caption was written still counts.
-    let reached = context.reached_among(tx, row, &mentioned).await?;
+    // A pass may have locked the row since `context` was read.
+    let locked = context.locked || row.owner_locked;
+    let reached = context.reached_among(tx, row, locked, &mentioned).await?;
     for recipient in mentioned {
         let already = row.mentions_told.contains(&recipient) || told.contains(&recipient);
         if already || !reached.contains(&recipient) {

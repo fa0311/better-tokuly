@@ -636,7 +636,7 @@ impl Shorts {
         let shown = assets::admit(core, &uploads, viewers).await?;
         let spot = core.wheres.here(owner_id, now(), new.on_map).await?;
         let mut tx = core.db.begin().await?;
-        let owner_locked = locks::hold_owner(&mut tx, owner_id, Hold::Row).await?;
+        let owner = locks::hold_owner(&mut tx, owner_id, Hold::Row).await?;
         sqlx::query(
             "INSERT INTO shorts (id, short_id, channel_id, owner_id, asset_id, owns_asset, caption, hashtags, mentions,
                                  cover, cover_kind, cover_asset_id, cover_offset_ms, visibility, comments_enabled,
@@ -667,9 +667,9 @@ impl Shorts {
         .bind(remix.map(|(_, kind)| kind).unwrap_or(0))
         .bind(media.source.map(|(subject_type, _)| subject_type).unwrap_or(0))
         .bind(media.source.map(|(_, id)| id))
-        .bind(new.channel.suspended)
+        .bind(owner.suspended)
         .bind(circle_id)
-        .bind(owner_locked)
+        .bind(owner.locked)
         .bind(new.adults_only)
         .execute(&mut *tx)
         .await

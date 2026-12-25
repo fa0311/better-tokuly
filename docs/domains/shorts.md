@@ -234,7 +234,7 @@ moved).
   scores shorts, trending hashtags and hashtag search documents.
 - `shorts.catch_up` (every five minutes) — missed processing results.
 - `shorts.owner_locks` (hourly) — finds accounts whose shorts say something else of
-  their lock than the account (a missed event) and applies it.
+  their lock or suspension than the account (a missed event) and applies it.
 - `shorts.housekeeping` (hourly) — prunes old marks and taken-back likes and
   purges withdrawn shorts.
 
