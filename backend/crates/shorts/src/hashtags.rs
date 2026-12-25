@@ -28,6 +28,7 @@ use tokuly_social::sight;
 
 use crate::{
     access::{self, Viewer},
+    counts::Apart,
     shorts::{ShortRow, short_columns},
     snapshot, text,
 };
@@ -92,7 +93,7 @@ impl SeenHashtag {
 ///
 /// Their counts leave out what is hidden from the viewer: the listed shorts of
 /// who is in a block with them or was locked or suspended a moment ago
-/// ([`sight::maybe_miscounted`]), and those for adults only if they may not see
+/// ([`Apart`]), and those for adults only if they may not see
 /// such, but for their own. So a count never disagrees with the page behind it and gives
 /// away what was left out, and since it is there before a limit, a list is never
 /// shorter than what there is. Search asks this for hundreds of hashtags at a
@@ -110,7 +111,7 @@ fn seen(asked: &str, order: &str) -> String {
                  SELECT CASE WHEN s.owner_id IS DISTINCT FROM $1 THEN 1 ELSE -1 END AS sign
              ) hides
              WHERE s.owner_id = ANY($3) AND s.listed
-               AND CASE WHEN s.owner_id IS DISTINCT FROM $1 THEN $2 OR NOT s.adults_only ELSE s.adults_only AND NOT $2 END
+               AND CASE WHEN s.owner_id IS DISTINCT FROM $1 THEN $2 OR NOT s.adults_only ELSE s.adults_only END
              GROUP BY u.hashtag_id
          ), h AS (
              SELECT t.id, t.tag, t.trend_rank,
@@ -130,10 +131,8 @@ async fn seen_by<'q>(
     asked: &str,
     order: &str,
 ) -> AppResult<sqlx::query::QueryAs<'q, sqlx::Postgres, SeenHashtag, sqlx::postgres::PgArguments>> {
-    // Whose shorts may count otherwise for this viewer than for everybody.
-    let mut owners = sight::maybe_miscounted(core, viewer.user_id).await?;
-    owners.extend(viewer.user_id);
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(seen(asked, order))).bind(viewer.user_id).bind(viewer.adult).bind(owners))
+    let apart = Apart::load(core, viewer).await?;
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(seen(asked, order))).bind(apart.own).bind(apart.adult).bind(apart.owners))
 }
 
 /// The hashtags of shorts, for search ([`tokuly_core::hashtags`]).
@@ -321,7 +320,9 @@ pub fn top_key(hashtag_id: Uuid) -> String {
 
 /// Recomputes which hashtags trend. A hashtag's trend is the summed
 /// `trending` (decayed recent engagement) of the public shorts carrying it
-/// that are not for adults only (everybody sees the same ranking);
+/// that are not for adults only (everybody sees the same ranking), without
+/// those of who was locked or suspended a moment ago, which still look listed:
+/// the order cannot be worked out again for each reader, as the counts are;
 /// the top [`TRENDING_SIZE`] carried by at least [`TREND_MIN_CHANNELS`]
 /// channels are ranked. Returns how many hashtags trend.
 ///
@@ -330,6 +331,7 @@ pub fn top_key(hashtag_id: Uuid) -> String {
 /// `listing::sync_hashtags_in`), so the two wait for each other instead of
 /// deadlocking.
 pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
+    let gone = sight::maybe_miscounted(core, None).await?;
     let mut tx = core.db.begin().await?;
     // One refresh at a time (several instances, or a run that overlaps the next).
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('shorts:trending', 0))").execute(&mut *tx).await?;
@@ -350,16 +352,18 @@ pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
          WHERE h.id = ANY($1)
            AND (h.trend_rank > 0 OR h.trend_score > 0)
            AND NOT EXISTS (SELECT 1 FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id
-                           WHERE u.hashtag_id = h.id AND s.listed AND NOT s.adults_only AND s.trending > 0)",
+                           WHERE u.hashtag_id = h.id AND s.listed AND NOT s.adults_only AND s.trending > 0
+                             AND s.owner_id <> ALL($2))",
     )
     .bind(&rewritten)
+    .bind(&gone)
     .execute(&mut *tx)
     .await?;
     let ranked: i64 = sqlx::query_scalar(
         "WITH active AS (
              SELECT u.hashtag_id, sum(s.trending) AS trend, count(DISTINCT s.channel_id) AS channels
              FROM shorts s JOIN short_hashtag_uses u ON u.short_id = s.id
-             WHERE s.listed AND NOT s.adults_only AND s.trending > 0
+             WHERE s.listed AND NOT s.adults_only AND s.trending > 0 AND s.owner_id <> ALL($4)
              GROUP BY u.hashtag_id
          ), ranked AS (
              SELECT hashtag_id, trend,
@@ -379,6 +383,7 @@ pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
     .bind(TREND_MIN_CHANNELS)
     .bind(TRENDING_SIZE)
     .bind(&rewritten)
+    .bind(&gone)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

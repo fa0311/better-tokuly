@@ -447,3 +447,10 @@ pub async fn next_push(listener: &mut FrameListener) -> Option<Push> {
 pub async fn pushes(listener: &mut FrameListener, window: Duration) -> Vec<Push> {
     listener.events::<NotesEvent>(window).await.into_iter().filter_map(|event| event.event).collect()
 }
+
+/// The ranking of trends is one for all: a test that makes one and reads it holds this, so that no other test's
+/// comes in between.
+pub async fn trends_lock() -> tokio::sync::MutexGuard<'static, ()> {
+    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    LOCK.lock().await
+}

@@ -584,6 +584,7 @@ async fn hashtags_trend_when_several_people_use_them_and_complete_while_typing()
         ctx.post_visible_to(author, &format!("#{quiet}"), Visibility::VISIBILITY_FRIENDS).await; // not public
     }
 
+    let _ranking = trends_lock().await;
     assert!(ctx.notes.refresh_trends().await.unwrap() >= 2);
     let trending: ListTrendingHashtagsResponse = ctx
         .note("ListTrendingHashtags", None, &ListTrendingHashtagsRequest { limit: 50, ..Default::default() })
@@ -629,4 +630,69 @@ async fn hashtags_trend_when_several_people_use_them_and_complete_while_typing()
     assert_eq!(search(format!("{stem}h")).await, vec![(hot.clone(), 3)]);
     assert!(search(format!("{stem}%")).await.is_empty(), "wildcards in what was typed are not wildcards");
     assert!(search("not a tag!".to_owned()).await.is_empty());
+}
+
+/// The ranking is made every few minutes; whose notes it counts for a reader is asked when they read it.
+#[tokio::test]
+async fn a_trends_number_leaves_a_just_locked_or_suspended_account_out() {
+    let ctx = start().await;
+    let (author, bob, carol) = (ctx.member("author").await, ctx.member("bob").await, ctx.member("carol").await);
+    let (follower, stranger) = (ctx.member("follower").await, ctx.member("stranger").await);
+    for person in [&author, &bob, &carol] {
+        ctx.age_account(person, 60).await;
+    }
+    ctx.follow(&follower, &author).await;
+    let stem = unique("just");
+    let (hot, warm) = (format!("{stem}hot"), format!("{stem}warm"));
+    for person in [&author, &bob, &carol] {
+        ctx.post(person, &format!("#{hot}")).await;
+    }
+    for person in [&author, &author, &bob] {
+        ctx.post(person, &format!("#{warm}")).await;
+    }
+    let told = async |viewer: Option<&TestUser>| {
+        let request = ListTrendingHashtagsRequest { limit: 50, ..Default::default() };
+        let trending: ListTrendingHashtagsResponse = ctx.note("ListTrendingHashtags", viewer, &request).await.unwrap();
+        [&hot, &warm].map(|tag| {
+            let trend = trending.hashtags.iter().find(|trend| trend.hashtag.tag == *tag);
+            trend.map_or(0, |trend| trend.recent_note_count)
+        })
+    };
+    let _ranking = trends_lock().await;
+    ctx.notes.refresh_trends().await.unwrap();
+    assert_eq!(told(None).await, [3, 3]);
+
+    // The worker has heard of nothing yet, and the ranking is from before.
+    ctx.set_locked(&author, true).await;
+    for viewer in [Some(&stranger), None] {
+        assert_eq!(told(viewer).await, [2, 1], "locked");
+    }
+    for viewer in [&follower, &author] {
+        assert_eq!(told(Some(viewer)).await, [3, 3], "who sees the notes");
+    }
+    // The next ranking comes before the pass over the notes: one person alone is no trend.
+    ctx.notes.refresh_trends().await.unwrap();
+    assert_eq!(told(None).await, [2, 0], "ranked while the notes still look listed");
+    ctx.set_locked(&author, false).await;
+    ctx.notes.refresh_trends().await.unwrap();
+    assert_eq!(told(None).await, [3, 3], "unlocked");
+
+    // The pass is over, the next ranking still to come.
+    ctx.set_locked(&author, true).await;
+    ctx.deliver_lock_change(&author).await;
+    assert_eq!(told(None).await, [2, 1], "after the pass");
+    ctx.set_locked(&author, false).await;
+    ctx.deliver_lock_change(&author).await;
+    assert_eq!(told(None).await, [3, 3], "and back");
+
+    ctx.block(&author, &stranger).await;
+    assert_eq!(told(Some(&stranger)).await, [2, 1], "blocked");
+    ctx.block(&bob, &stranger).await;
+    assert_eq!(told(Some(&stranger)).await, [1, 0], "nobody left whose notes are there");
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
+        .bind(author.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(told(None).await, [2, 1], "suspended");
 }

@@ -2,16 +2,18 @@
 //! of a sound, the remixes of a short.
 //!
 //! A count never disagrees with the list behind it: it leaves out the shorts of
-//! who is in a block with the viewer, and those for adults only if they may not
+//! who is in a block with the viewer or was locked or suspended a moment ago
+//! ([`Apart`]), and those for adults only if they may not
 //! see such, but for their own. How many there are and how many of them are
 //! marked is stored and moved by [`crate::listing`]; beyond that only the
-//! shorts of the blocked and the viewer's own are read ([`otherwise`]), never
-//! all those behind the count, since every feed shows it for every short.
+//! shorts of those accounts and the viewer's own are read ([`Apart::otherwise`]),
+//! never all those behind the count, since every feed shows it for every short.
 //! (Hashtags count views as well: [`crate::hashtags`].)
 use std::collections::HashMap;
 
 use sqlx::PgConnection;
 use tokuly_core::{adults_only::Following, prelude::*};
+use tokuly_social::sight;
 
 use crate::{access::Viewer, hashtags};
 
@@ -32,38 +34,59 @@ impl Behind {
     }
 }
 
-/// Of the public shorts behind each of `ids`, how many fewer there are for
-/// `viewer` than for everybody of their age. Below zero where their own,
-/// marked before they are of age, are there for them alone.
-pub(crate) async fn otherwise(
-    core: &Core,
-    viewer: &Viewer,
-    behind: Behind,
-    ids: &[Uuid],
-) -> AppResult<HashMap<Uuid, i64>> {
-    let owners: Vec<Uuid> = viewer.blocked.iter().copied().chain(viewer.user_id.filter(|_| !viewer.adult)).collect();
-    if owners.is_empty() || ids.is_empty() {
-        return Ok(HashMap::new());
+/// Whose listed shorts count otherwise for one viewer than for everybody of
+/// their age. Read once for all the counts of an answer.
+#[derive(Debug)]
+pub(crate) struct Apart {
+    /// Everybody whose listed shorts may not be there for the viewer, and
+    /// `own`.
+    pub owners: Vec<Uuid>,
+    /// The viewer, where their own marked shorts are there for them alone:
+    /// they are not of age.
+    pub own: Option<Uuid>,
+    /// Whether they may see what is for adults only.
+    pub adult: bool,
+}
+
+impl Apart {
+    /// The lists behind the counts are the same for everybody: a locked
+    /// account's shorts leave them for its followers, its friends and itself
+    /// as well ([`tokuly_video::access::keep_for_everyone`]). So whoever was
+    /// locked a moment ago is asked about as for a visitor.
+    pub async fn load(core: &Core, viewer: &Viewer) -> AppResult<Self> {
+        let mut owners = sight::maybe_miscounted(core, None).await?;
+        let own = viewer.user_id.filter(|id| !viewer.adult && !owners.contains(id));
+        owners.extend(viewer.blocked.iter().copied().chain(own));
+        Ok(Self { owners, own, adult: viewer.adult })
     }
-    let column = behind.column();
-    let sql = format!(
-        "SELECT s.{column}, sum(CASE WHEN s.owner_id IS DISTINCT FROM $1 THEN 1 ELSE -1 END)::bigint FROM shorts s
-         WHERE s.owner_id = ANY($3) AND s.listed AND s.{column} = ANY($4)
-           AND CASE WHEN s.owner_id IS DISTINCT FROM $1 THEN $2 OR NOT s.adults_only ELSE s.adults_only AND NOT $2 END
-         GROUP BY s.{column}"
-    );
-    let rows: Vec<(Uuid, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(viewer.user_id)
-        .bind(viewer.adult)
-        .bind(owners)
-        .bind(ids)
-        .fetch_all(&core.db)
-        .await?;
-    Ok(rows.into_iter().collect())
+
+    /// Of the public shorts behind each of `ids`, how many fewer there are for
+    /// the viewer than for everybody of their age. Below zero where their own,
+    /// marked before they are of age, are there for them alone.
+    pub async fn otherwise(&self, core: &Core, behind: Behind, ids: &[Uuid]) -> AppResult<HashMap<Uuid, i64>> {
+        if self.owners.is_empty() || ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let column = behind.column();
+        let sql = format!(
+            "SELECT s.{column}, sum(CASE WHEN s.owner_id IS DISTINCT FROM $1 THEN 1 ELSE -1 END)::bigint FROM shorts s
+             WHERE s.owner_id = ANY($3) AND s.listed AND s.{column} = ANY($4)
+               AND CASE WHEN s.owner_id IS DISTINCT FROM $1 THEN $2 OR NOT s.adults_only ELSE s.adults_only END
+             GROUP BY s.{column}"
+        );
+        let rows: Vec<(Uuid, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(self.own)
+            .bind(self.adult)
+            .bind(&self.owners)
+            .bind(ids)
+            .fetch_all(&core.db)
+            .await?;
+        Ok(rows.into_iter().collect())
+    }
 }
 
 /// The count `viewer` sees of `all`, of which `adults_only` are marked.
-/// `otherwise`: what [`otherwise`] says of it.
+/// `otherwise`: what [`Apart::otherwise`] says of it.
 pub(crate) fn seen(viewer: &Viewer, all: i64, adults_only: i64, otherwise: i64) -> i64 {
     (all - if viewer.adult { 0 } else { adults_only } - otherwise).max(0)
 }

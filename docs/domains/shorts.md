@@ -98,7 +98,8 @@ Vertical videos on the channels of [video](video.md).
   factors. Lists ordered by a moving value (hashtag top, channel grid) page on
   a short-lived snapshot of the order.
 - Trending hashtags are the summed `trending` of their public shorts, those
-  carried by at least two channels.
+  carried by at least two channels. Each run leaves out who was locked or
+  suspended a moment ago; the order is one for everybody.
 - The counts of a hashtag (shorts, views) are the viewer's: without marked
   shorts they may not see, those of who is in a block with them and those of
   who was locked or suspended a moment ago. How many
@@ -259,10 +260,12 @@ moved).
 - Exporter `shorts`: own shorts (withdrawn included), saved and liked shorts
   the user may still open, "not interested" marks, followed channels.
 - Counts (`use_count`, `short_count`, `remix_count`) are adjusted per viewer for
-  blocks and for what is for adults only, so a number matches the list behind
-  it. How many are marked is stored beside each; only the shorts of the blocked
+  blocks, for what is for adults only and for who was locked or suspended a
+  moment ago, so a number matches the list behind it. The lists behind them are
+  one for everybody: a locked account's shorts leave them for its followers too.
+  How many are marked is stored beside each; only the shorts of those accounts
   and the viewer's own are read on a request (`counts`), never every short that
-  uses a sound.
+  uses a sound. A sound nobody's short is left for is not suggested.
 
 ## Settings
 

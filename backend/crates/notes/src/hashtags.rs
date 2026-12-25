@@ -388,8 +388,11 @@ fn counts(u: &str, min_age_hours: i64) -> String {
 }
 
 /// The current trending ranking, best first, and when it was computed. The
-/// ranking is everybody's, the counts are what `viewer` may see; a hashtag whose
-/// notes were all marked since the ranking was made is there for those who see them.
+/// order is everybody's, the counts are what `viewer` may see: of the recent
+/// notes, too, those of who was locked or suspended since the ranking was made
+/// or is in a block with them are taken off (`hashtag_trend_authors`), and a
+/// hashtag that trended by nothing else is not there. One whose
+/// notes were all marked since is there for those who see them.
 pub(crate) async fn trending(
     core: &Core,
     viewer: Option<Uuid>,
@@ -408,9 +411,14 @@ pub(crate) async fn trending(
         core,
         viewer,
         "t.id IN (SELECT hashtag_id FROM hashtag_trends WHERE language = $4)",
-        "SELECT h.id, h.tag, h.note_count, r.rank, r.recent_note_count, r.computed_at
+        "SELECT h.id, h.tag, h.note_count, r.rank, recent.notes AS recent_note_count, r.computed_at
          FROM hashtag_trends r JOIN h ON h.id = r.hashtag_id
-         WHERE h.note_count > 0 AND r.language = $4
+         CROSS JOIN LATERAL (
+             SELECT r.recent_note_count - COALESCE(sum(a.notes), 0)::bigint AS notes FROM hashtag_trend_authors a
+             WHERE a.language = r.language AND a.hashtag_id = r.hashtag_id
+               AND a.author_id = ANY($3) AND a.author_id IS DISTINCT FROM $1
+         ) recent
+         WHERE h.note_count > 0 AND recent.notes > 0 AND r.language = $4
          ORDER BY r.rank LIMIT $5",
     )
     .await?
@@ -444,8 +452,14 @@ impl Notes {
     /// `trend_min_account_age_hours` do not count, and all accounts younger
     /// than `trend_new_account_days` that joined on the same day count as
     /// one person. Rankings exist for all notes and per language.
+    ///
+    /// The notes of an account locked or suspended a moment ago still look
+    /// listed: they are left out here, since the order cannot be worked out
+    /// again for each reader. What was counted of whom is kept for the number
+    /// readers are told ([`trending`]).
     pub async fn refresh_trends(&self) -> AppResult<usize> {
         let since = Utc::now() - chrono::Duration::hours(self.cfg.trend_window_hours);
+        let gone = sight::maybe_miscounted(&self.core, None).await?;
         let mut tx = self.core.db.begin().await?;
         // One refresh at a time, whichever worker process gets there first.
         let free: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtextextended('notes:trends', 0))")
@@ -459,30 +473,39 @@ impl Notes {
         let floor = id_floor(since - chrono::Duration::hours(1));
         // What is for adults only stays out: everybody gets the same trends.
         // Who counts (see `who_counts`): each use is counted for all notes
-        // ('') and for its language, by person; a person's heat is their
-        // latest use, halved every TREND_HALF_LIFE_HOURS.
+        // ('') and for its language, by author and then by person; a person's
+        // heat is their latest use, halved every TREND_HALF_LIFE_HOURS.
         let sql = format!(
             "WITH uses AS (
-                 SELECT nh.hashtag_id, l.language, {who} AS who, count(*) AS notes, max(n.created_at) AS latest
+                 SELECT nh.hashtag_id, l.language, n.author_id, {who} AS who, count(*) AS notes, max(n.created_at) AS latest
                  FROM note_hashtags nh
                  JOIN notes n ON n.id = nh.note_id
                  JOIN users u ON u.id = n.author_id
                  CROSS JOIN LATERAL (SELECT DISTINCT unnest(ARRAY['', n.language]) AS language) l
                  WHERE nh.note_id >= $1 AND n.created_at > $2 AND n.listed AND NOT n.adults_only AND {counts}
-                 GROUP BY 1, 2, 3
+                   AND n.author_id <> ALL($7)
+                 GROUP BY 1, 2, 3, 4
+             ), people AS (
+                 SELECT hashtag_id, language, who, sum(notes) AS notes, max(latest) AS latest FROM uses GROUP BY 1, 2, 3
              ), scored AS (
                  SELECT hashtag_id, language, sum(notes)::bigint AS notes,
                         sum(power(0.5, extract(epoch FROM (now() - latest)) / 3600.0 / $3)) AS score
-                 FROM uses GROUP BY hashtag_id, language HAVING count(*) >= $4
+                 FROM people GROUP BY hashtag_id, language HAVING count(*) >= $4
              ), ranked AS (
                  SELECT *, row_number() OVER (PARTITION BY language ORDER BY score DESC, notes DESC, hashtag_id) AS rank FROM scored
+             ), trends AS (
+                 INSERT INTO hashtag_trends (language, hashtag_id, rank, score, recent_note_count, computed_at)
+                 SELECT language, hashtag_id, rank::int, score, notes, now() FROM ranked WHERE rank <= $5
+                 RETURNING language, hashtag_id
+             ), counted AS (
+                 INSERT INTO hashtag_trend_authors (language, hashtag_id, author_id, notes)
+                 SELECT language, hashtag_id, author_id, notes FROM uses JOIN trends USING (language, hashtag_id)
              )
-             INSERT INTO hashtag_trends (language, hashtag_id, rank, score, recent_note_count, computed_at)
-             SELECT language, hashtag_id, rank::int, score, notes, now() FROM ranked WHERE rank <= $5",
+             SELECT count(*) FROM trends",
             who = who_counts("u"),
             counts = counts("u", self.cfg.trend_min_account_age_hours),
         );
-        let trending = sqlx::query(sqlx::AssertSqlSafe(sql))
+        let trending: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             // Note IDs are time-ordered: the index on them narrows the scan
             // to recent links (with an hour of slack for clock differences).
             .bind(floor)
@@ -491,9 +514,9 @@ impl Notes {
             .bind(self.cfg.trend_min_authors)
             .bind(TREND_SIZE)
             .bind(self.cfg.trend_new_account_days)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
+            .bind(&gone)
+            .fetch_one(&mut *tx)
+            .await?;
 
         // Notes: likes, renotes, replies and quotes of listed top-level
         // notes within the window, by people other than the author, counted
@@ -508,6 +531,7 @@ impl Notes {
                  SELECT a.note_id, l.language, {who} AS who, max(a.created_at) AS latest
                  FROM acts a
                  JOIN notes t ON t.id = a.note_id AND t.listed AND NOT t.adults_only AND t.reply_to_id IS NULL AND t.author_id <> a.user_id
+                      AND t.author_id <> ALL($7)
                  JOIN users u ON u.id = a.user_id
                  CROSS JOIN LATERAL (SELECT DISTINCT unnest(ARRAY['', t.language]) AS language) l
                  WHERE {counts}
@@ -531,6 +555,7 @@ impl Notes {
             .bind(self.cfg.trend_min_authors)
             .bind(TREND_SIZE)
             .bind(self.cfg.trend_new_account_days)
+            .bind(&gone)
             .execute(&mut *tx)
             .await?;
 

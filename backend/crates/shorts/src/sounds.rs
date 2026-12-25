@@ -32,7 +32,8 @@ use tokuly_proto::{
 use crate::{
     Shorts,
     access::{self, ShortFacts, Viewer},
-    counts, hydrate,
+    counts::{self, Apart, Behind},
+    hydrate,
     shorts::{ShortRow, Tx, short_columns},
     text,
 };
@@ -318,8 +319,11 @@ pub(crate) async fn drop_if_orphaned_in(tx: &mut Tx<'_>, sound_id: Uuid) -> AppR
 }
 
 /// Sounds a creator could set a short to: those whose title or artist
-/// contains `query` (all of them when it is empty), the most used first.
-pub async fn suggest(domain: &Shorts, viewer: &Viewer, query: &str, limit: i64) -> AppResult<Vec<SoundRow>> {
+/// contains `query` (all of them when it is empty), the most used first, of
+/// those a short the viewer finds is set to. With each what
+/// [`Apart::otherwise`] says of its uses.
+pub async fn suggest(domain: &Shorts, viewer: &Viewer, query: &str, limit: i64) -> AppResult<Vec<(SoundRow, i64)>> {
+    let core = &domain.core;
     let query = text::clean_line(query);
     let pattern = db::like_contains(&query);
     let rows: Vec<SoundRow> = viewer
@@ -335,13 +339,25 @@ pub async fn suggest(domain: &Shorts, viewer: &Viewer, query: &str, limit: i64) 
         ))
         .bind(&query)
         .bind(&pattern)
-        // The query asks what `reusable_by` does. More than asked for, since two things are only known after it: that
-        // an owner locked their account a moment ago, and what became of the stream a clip is of.
+        // The query asks what `reusable_by` does. More than asked for, since three things are only known after
+        // it: that an owner locked their account a moment ago, what became of the stream a clip is of, and that every
+        // use is one the viewer does not find.
         .bind(limit * 3)
-        .fetch_all(&domain.core.db)
+        .fetch_all(&core.db)
         .await?;
-    let rows = settle_locked(domain, viewer, rows).await?;
-    Ok(rows.into_iter().filter(|sound| sound.reusable_by(viewer)).take(limit as usize).collect())
+    let mut rows = settle_locked(domain, viewer, rows).await?;
+    rows.retain(|sound| sound.reusable_by(viewer));
+    let ids: Vec<Uuid> = rows.iter().map(|sound| sound.id).collect();
+    let otherwise = Apart::load(core, viewer).await?.otherwise(core, Behind::Sound, &ids).await?;
+    Ok(rows
+        .into_iter()
+        .map(|sound| {
+            let otherwise = otherwise.get(&sound.id).copied().unwrap_or(0);
+            (sound, otherwise)
+        })
+        .filter(|(sound, otherwise)| counts::seen(viewer, sound.use_count, sound.adults_only_count, *otherwise) > 0)
+        .take(limit as usize)
+        .collect())
 }
 
 /// Public shorts using a sound, newest first.

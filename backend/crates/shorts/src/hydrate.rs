@@ -8,7 +8,8 @@
 //!
 //! Counts of other shorts (`remix_count`, a sound's `use_count`) are
 //! counts of what the viewer could list: public shorts whose owner is in a
-//! block with them are taken off, so that a number never disagrees with
+//! block with them, or was locked or suspended a moment ago, are taken off
+//! ([`counts`]), so that a number never disagrees with
 //! the list behind it and gives a block away.
 use std::collections::{HashMap, HashSet};
 
@@ -23,7 +24,7 @@ use tokuly_video::channels;
 use crate::{
     ClipDirectory, Shorts,
     access::{self, Viewer},
-    counts::{self, Behind},
+    counts::{self, Apart, Behind},
     shorts::{self, COVER_FRAME, ShortRow},
     signals, sounds,
 };
@@ -99,9 +100,12 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
     sound_ids.sort_unstable();
     sound_ids.dedup();
     let sound_rows = sounds::find_many(domain, viewer, &sound_ids).await?;
-    let other_uses = counts::otherwise(core, viewer, Behind::Sound, &sound_ids).await?;
     let remixed: Vec<Uuid> = rows.iter().filter(|row| row.remix_count > 0).map(|row| row.id).collect();
-    let other_remixes = counts::otherwise(core, viewer, Behind::Original, &remixed).await?;
+    let apart = Apart::load(core, viewer).await?;
+    let (other_uses, other_remixes) = tokio::try_join!(
+        apart.otherwise(core, Behind::Sound, &sound_ids),
+        apart.otherwise(core, Behind::Original, &remixed),
+    )?;
 
     let mut original_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.remix_of_id).collect();
     original_ids.sort_unstable();
