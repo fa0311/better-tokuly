@@ -331,15 +331,16 @@ async fn an_avatar_goes_with_its_account() {
 
     // Nobody needs it any more.
     let idle = "https://files.idle.example/z.png";
+    // Together: another test's purge does not come in between.
+    let mut tx = db.begin().await.unwrap();
     sqlx::query(
         "INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem, avatar_url, fetched_at)
          VALUES ('https://idle.example/users/a', 'idle.example', 'https://idle.example/inbox', 'https://idle.example/users/a#key', '', $1, now() - interval '8 days')",
     )
     .bind(idle)
-    .execute(db)
+    .execute(&mut *tx)
     .await
     .unwrap();
-    let mut tx = db.begin().await.unwrap();
     take(&mut tx, &[(Kind::Icon, idle.to_owned())]).await.unwrap();
     tx.commit().await.unwrap();
     ctx.fed.purge().await.unwrap();
