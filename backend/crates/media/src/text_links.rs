@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, Postgres, Transaction};
 use tokuly_core::{
     host::server,
-    jobs::{self, EnqueueOptions, JobKind, Kind, Retries, Tick},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries, Tick, Turns},
     links,
     prelude::*,
     text_tables::TextTable,
@@ -229,29 +229,35 @@ pub async fn look(core: &Core, previews: &Previews, job: LookUpJob) -> AppResult
 /// and gives up on those older than a day. Returns how many were queued.
 pub async fn sweep(core: &Core) -> AppResult<usize> {
     let mut queued = 0;
-    for TextTable { table, rows, live, .. } in core.text_tables.all() {
-        sqlx::query(AssertSqlSafe(format!(
-            "UPDATE {table} SET link_checked_at = now()
-             WHERE link_url IS NOT NULL AND link_checked_at IS NULL AND link_preview IS NULL AND link_set_at <= now() - interval '1 day'"
-        )))
-        .execute(&core.db)
-        .await?;
-        let pending: Vec<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!(
-            "SELECT id FROM {rows}
-             WHERE link_url IS NOT NULL AND link_checked_at IS NULL AND link_preview IS NULL AND link_set_at <= now() - interval '2 minutes' AND {live}
-             ORDER BY link_set_at LIMIT $1"
-        )))
-        .bind(SWEEP_BATCH)
-        .fetch_all(&core.db)
-        .await?;
-        let lookups: Vec<LookUpJob> =
-            pending.into_iter().map(|id| LookUpJob { table: table.to_owned(), id, before: Looks::default() }).collect();
-        let mut tx = core.db.begin().await?;
-        jobs::enqueue_all(&mut tx, LookUp, &lookups, EnqueueOptions::default()).await?;
-        tx.commit().await?;
-        queued += lookups.len();
+    let mut turns = Turns::new("queueing lookups that were given up on");
+    for table in core.text_tables.all() {
+        queued += turns.took(table.table, sweep_table(core, &table).await).unwrap_or(0);
     }
-    Ok(queued)
+    turns.end().map(|()| queued)
+}
+
+async fn sweep_table(core: &Core, table: &TextTable) -> AppResult<usize> {
+    let TextTable { table, rows, live, .. } = table;
+    sqlx::query(AssertSqlSafe(format!(
+        "UPDATE {table} SET link_checked_at = now()
+         WHERE link_url IS NOT NULL AND link_checked_at IS NULL AND link_preview IS NULL AND link_set_at <= now() - interval '1 day'"
+    )))
+    .execute(&core.db)
+    .await?;
+    let pending: Vec<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT id FROM {rows}
+         WHERE link_url IS NOT NULL AND link_checked_at IS NULL AND link_preview IS NULL AND link_set_at <= now() - interval '2 minutes' AND {live}
+         ORDER BY link_set_at LIMIT $1"
+    )))
+    .bind(SWEEP_BATCH)
+    .fetch_all(&core.db)
+    .await?;
+    let lookups: Vec<LookUpJob> =
+        pending.into_iter().map(|id| LookUpJob { table: (*table).to_owned(), id, before: Looks::default() }).collect();
+    let mut tx = core.db.begin().await?;
+    jobs::enqueue_all(&mut tx, LookUp, &lookups, EnqueueOptions::default()).await?;
+    tx.commit().await?;
+    Ok(lookups.len())
 }
 
 /// What is left of a minute for the texts written earlier.
@@ -274,10 +280,12 @@ struct Earlier {
 /// were looked up.
 pub async fn walk(core: &Core, previews: &Previews) -> AppResult<usize> {
     let mut left = Left { texts: WALK_TEXTS, links: WALK_LINKS };
+    let mut turns = Turns::new("looking at links written earlier");
     for table in core.text_tables.all().into_iter().filter(|table| table.walked) {
-        walk_table(core, previews, &table, &mut left).await?;
+        let went = walk_table(core, previews, &table, &mut left).await;
+        turns.took(table.table, went);
     }
-    Ok(WALK_LINKS - left.links)
+    turns.end().map(|()| WALK_LINKS - left.links)
 }
 
 async fn walk_table(core: &Core, previews: &Previews, table: &TextTable, left: &mut Left) -> AppResult<()> {
