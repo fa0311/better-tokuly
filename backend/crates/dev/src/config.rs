@@ -181,6 +181,32 @@ pub struct DevConfig {
     )]
     pub webhook_log_days: i64,
 
+    /// Whether a person can pay an application's owner in coins from inside
+    /// the application (`AppPaymentService`). Coins spent at somebody other
+    /// than the operator may fall under another law than coins spent with the
+    /// operator: whoever runs the server reads theirs and turns this off if
+    /// it must.
+    #[arg(id = "dev_app_payments", long = "dev-app-payments", env = "TOKULY_DEV_APP_PAYMENTS", default_value_t = true, action = clap::ArgAction::Set)]
+    pub app_payments: bool,
+
+    /// The most coins one payment to an application may be.
+    #[arg(
+        id = "dev_max_app_payment",
+        long = "dev-max-app-payment",
+        env = "TOKULY_DEV_MAX_APP_PAYMENT",
+        default_value_t = 10_000
+    )]
+    pub max_app_payment: i64,
+
+    /// Percent of a payment to an application that the platform keeps.
+    #[arg(
+        id = "dev_app_payment_fee_percent",
+        long = "dev-app-payment-fee-percent",
+        env = "TOKULY_DEV_APP_PAYMENT_FEE_PERCENT",
+        default_value_t = 30
+    )]
+    pub app_payment_fee_percent: u32,
+
     /// Development and tests: let webhooks use `http://` and reach private,
     /// loopback and link-local addresses. Refused in production.
     #[arg(id = "dev_webhook_allow_private", long = "dev-webhook-allow-private", env = "TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE", default_value_t = false, action = clap::ArgAction::Set)]
@@ -247,6 +273,9 @@ impl Default for DevConfig {
             webhook_rate_per_minute: 120,
             bot_record_days: 180,
             webhook_log_days: 30,
+            app_payments: true,
+            max_app_payment: 10_000,
+            app_payment_fee_percent: 30,
             webhook_allow_private: false,
             mini_app_allow_loopback: false,
             demo_operators: Vec::new(),
@@ -274,6 +303,8 @@ impl DevConfig {
         anyhow::ensure!(self.auth_code_seconds >= 10, "TOKULY_DEV_AUTH_CODE_SECONDS must be at least 10");
         anyhow::ensure!(self.webhook_max_attempts >= 1, "TOKULY_DEV_WEBHOOK_MAX_ATTEMPTS must be at least 1");
         anyhow::ensure!(self.webhook_timeout_seconds >= 1, "TOKULY_DEV_WEBHOOK_TIMEOUT_SECONDS must be at least 1");
+        anyhow::ensure!(self.max_app_payment >= 1, "TOKULY_DEV_MAX_APP_PAYMENT must be at least 1");
+        anyhow::ensure!(self.app_payment_fee_percent <= 100, "TOKULY_DEV_APP_PAYMENT_FEE_PERCENT must be 0-100");
         Ok(())
     }
 

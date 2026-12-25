@@ -247,6 +247,7 @@ fit their order; "new" is an entity the transaction creates.
 | `dev.app.created`, `dev.app.deleted`, `dev.app.disabled`, `dev.app.updated` | `app` | the application |
 | `dev.authorization.granted`, `dev.authorization.revoked` | `user` | nothing: the consent changes in a transaction before |
 | `dev.bot.created`, `dev.bot.deleted`, `dev.bot.transferred`, `dev.bot.updated` | `bot` | the bot's account |
+| `dev.payment.paid`, `dev.payment.refunded` | `app` | the payment, so its refund never comes before it |
 | `dev.token.created`, `dev.token.revoked` | `token` | the token |
 | `dev.webhook.disabled` | `webhook` | the webhook |
 | `emoji.emoji.added`, `emoji.emoji.rejected`, `emoji.emoji.removed`, `emoji.emoji.submitted`, `emoji.emoji.updated` | `emoji` | the emoji |

@@ -165,6 +165,20 @@ pub const EVENT_TYPES: &[EventType] = &[
         source: Source::Topic { topic: "wallet.balance.changed", accounts: &["user_id"] },
     },
     EventType {
+        name: "app_payment.paid",
+        scopes: &["wallet:read"],
+        ja: "あなたのアプリに支払いがあった",
+        en: "Someone paid in one of your applications",
+        source: Source::Topic { topic: "dev.payment.paid", accounts: &["owner_id"] },
+    },
+    EventType {
+        name: "app_payment.refunded",
+        scopes: &["wallet:read"],
+        ja: "アプリへの支払いを返金した",
+        en: "A payment in one of your applications was given back",
+        source: Source::Topic { topic: "dev.payment.refunded", accounts: &["owner_id"] },
+    },
+    EventType {
         name: "account.updated",
         scopes: &["identity:read"],
         ja: "プロフィールが更新された",

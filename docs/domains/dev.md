@@ -1,9 +1,10 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2413` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+Crate `tokuly-dev`, migrations `2400`–`2414` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
-`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
-`ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`). Depends on `identity`.
+`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+`ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`, `AppPaymentService`). Depends on `identity`
+and `wallet`.
 
 The whole API is open to the people who use it: personal access tokens, OAuth 2.1 applications (authorization code
 with PKCE; device code for CLIs) with a consent screen, bots, signed webhooks, an API reference generated from the
@@ -121,6 +122,48 @@ or declines (`CancelBotTransfer`, which also withdraws an offer).
 **Analytics** `dev.api.request`: one per request made with an API token (subject token, app or bot; `value` the
 milliseconds; `props = { procedure, error }`; no owner). `UsageService.GetUsage` reads it.
 
+## Payments
+
+A person pays an application's owner in coins (`AppPaymentService`, `payments.rs`, `dev_app_payments`).
+
+- **What is sold is the developer's business.** A payment is a title the person reads (1 to 80 characters), an
+  amount (1 to `max_app_payment` coins) and a reference of the developer's own. Tokuly keeps no catalogue and no
+  record of what was bought. This is the shape of
+  [Telegram's payments for digital goods](https://core.telegram.org/bots/payments-stars) (an invoice with a
+  payload, delivered on `successful_payment`), not a catalogue of products with entitlements as
+  [Discord's](https://docs.discord.com/developers/monetization/one-time-purchases): that would be a second store to
+  build and to moderate. No standard covers a platform's own currency paid to an embedded application (the W3C
+  Payment Request API hands a payment method to a merchant and needs a payment processor).
+- **The application asks, the person pays.** `RequestAppPayment` moves nothing: it is called with the person's
+  OAuth token of the application (`wallet:write`), or by Tokuly's own client for a mini app the person has open and
+  granted `wallet:write`. `ConfirmAppPayment` and `DeclineAppPayment` are session only, so no token of any kind
+  moves coins to its own developer: the person confirms in Tokuly's sheet, outside the application's frame. Each
+  payment is one confirmation; nothing lets an application charge again, and there are no subscriptions. A request
+  can be confirmed for 15 minutes; one nobody confirmed is deleted a day later by the hourly job.
+- **The coins** move through the wallet's ledger in the transaction that marks the row paid
+  ([wallet](wallet.md#for-other-domains): `ledger_tx::transfer`, reason `dev.payment`, key `dev.payment:<id>`): from
+  the person's coins to the owner's earnings, minus `app_payment_fee_percent`. So the person's own monthly limit
+  holds (`SPENDING_LIMIT_REACHED`, passed on unchanged), a bot neither pays nor is paid, and the owner is paid out
+  as for every other earning. Nothing is added for any age.
+- **The owner is not told who paid.** Their side of the ledger hides the payer (`Hides::Payer`), and a payment
+  names the payer as the application knows them (`app_user_id`, the pairwise ID of a mini app's person). The payer
+  sees whom they paid: a mini app names its developer.
+- **Giving back** is the owner's, whole: `RefundAppPayment`, signed in or with a personal token (an application
+  acting for its owner is not its owner). The ledger's `refund` does it and refuses when the earnings were paid out
+  since or an account of the payment is gone (`REFUND_IMPOSSIBLE`). A person does not refund themselves, and staff
+  have no call of their own for it: they take an application down and adjust balances as for every other transfer.
+- **Refused, with nothing moved:** the owner in their own application (`OWN_APPLICATION`); an application that is
+  disabled, or whose owner is suspended, gone, under the minimum age or held for its address, also when that
+  happened after the request (`APP_SUSPENDED`, read again under a lock on the application in the paying
+  transaction); a payment that ran out, was declined or given back; a server with `app_payments` off
+  (`PAYMENTS_OFF`).
+- **The developer delivers** on `GetAppPayment` saying `PAID` (with the payer's token of the application, or as
+  the owner) or on the webhook `app_payment.paid`, never on the word of the page in the frame.
+- **Account deletion and export:** what an erased account was asked for and did not pay is deleted; what it paid
+  or was paid stays as bookkeeping without the account, as in the wallet. A deleted application's payments keep
+  its name, the title and the amount, for the payer. The export has what the person paid, and what their
+  applications were paid without who paid.
+
 ## For other domains
 
 ```rust
@@ -164,6 +207,10 @@ Emitted:
   creator.
 - `dev.token.revoked` — carries `reason`: `owner`, `password_changed`, `banned`, `bot_deleted`, `bot_transferred`,
   `operator` (`tokuly sessions revoke-all`). Actor: the owner, or none.
+- `dev.payment.paid` / `.refunded` — a person paid an application's owner, or the owner gave it back
+  (`PaymentEvent`: the payment, the application, its owner, the payer as the application knows them, amount, what
+  reached the owner, title, reference). No actor: the payload goes to the owner's webhooks as it is
+  (`app_payment.paid`, `app_payment.refunded`).
 - `dev.app.created` / `.updated` / `.deleted` — an OAuth application was registered, edited or deleted (deletion also
   when its owner's account is deleted; then without actor). `dev.app.disabled` — moderation took it down.
 - `dev.authorization.granted` — a user approved an application (consent screen, device page or mini app), with the scopes just
@@ -223,7 +270,7 @@ System notices (no actor, inbox + push):
 Two consumers; job `dev.webhook.deliver` (`DeliverJob { delivery_id }`, one attempt at a
 delivery, claimed in the database first so it is idempotent), queued in the transaction that stores the delivery or
 records the attempt before it, at the time the retry is due; hourly job `dev.housekeeping` (delivery log past its retention, OAuth token pairs that are used up, the
-ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners). Attempts at one webhook are settled one at a time (row lock), so
+ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out). Attempts at one webhook are settled one at a time (row lock), so
 a webhook is disabled and its owner told exactly once and an attempt in flight meanwhile is recorded but not retried.
 
 ## Registrations
@@ -236,6 +283,7 @@ a webhook is disabled and its owner told exactly once and an attempt in flight m
 `TOKULY_DEV_*`: per-account caps (tokens, applications, bots, bot tokens, webhooks), the request rate tiers
 (`standard`, `elevated`), OAuth lifetimes (access token, refresh token, authorization code, device code and poll
 pause), the rotated-secret overlap, the webhook delivery numbers (timeout, attempts, retry pause, disabling thresholds,
-per-host rate, log retention), the retention of bot ownership records, and two development-only switches that make
+per-host rate, log retention), the retention of bot ownership records, payments to applications (`app_payments`,
+`max_app_payment`, `app_payment_fee_percent`; [for operators](../operate/configuration.md#selling-coins-and-paying-out)), and two development-only switches that make
 startup fail in production (`TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE`, `TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK`). Keys and
 defaults are in `tokuly.example.toml`.

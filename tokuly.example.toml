@@ -2139,6 +2139,21 @@
 # (TOKULY_DEV_WEBHOOK_LOG_DAYS; console; restart: api, worker)
 # webhook_log_days = 30
 
+# Whether a person can pay an application's owner in coins from inside the application
+# (`AppPaymentService`). Coins spent at somebody other than the operator may fall under another law
+# than coins spent with the operator: whoever runs the server reads theirs and turns this off if it
+# must.
+# (TOKULY_DEV_APP_PAYMENTS; restart: api, worker)
+# app_payments = true
+
+# The most coins one payment to an application may be.
+# (TOKULY_DEV_MAX_APP_PAYMENT; restart: api, worker)
+# max_app_payment = 10000
+
+# Percent of a payment to an application that the platform keeps.
+# (TOKULY_DEV_APP_PAYMENT_FEE_PERCENT; restart: api, worker)
+# app_payment_fee_percent = 30
+
 # Development and tests: let webhooks use `http://` and reach private, loopback and link-local
 # addresses. Refused in production.
 # (TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE; restart: api, worker)

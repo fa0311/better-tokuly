@@ -340,6 +340,8 @@ const BRIDGE: &[(&str, &str, &str)] = &[
 ];
 pub(crate) const PROFILE: &str = "profile";
 pub(crate) const FRIENDS: &str = "friends";
+/// What asking a person for a payment takes (`payments.rs`).
+pub(crate) const WALLET_WRITE: &str = "wallet:write";
 pub(crate) const ACCOUNT: &str = "account";
 
 /// Every scope a mini app's manifest may ask for: the bridge's, then the API's.
