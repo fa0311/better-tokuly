@@ -58,7 +58,7 @@ macro_rules! select_apps {
     () => {
         "SELECT p.id, p.owner_id, p.name, p.description, p.icon, p.homepage_url, p.privacy_policy_url, p.redirect_uris, p.scopes, p.confidential, p.device_flow, \
          p.secret_hash, p.secret_hint, p.previous_secret_hash, p.previous_secret_expires_at, p.status, p.disabled_reason, p.created_at, p.updated_at, \
-         (SELECT count(*) FROM dev_oauth_consents a WHERE a.client_id = p.id::text) AS user_count, \
+         (SELECT count(DISTINCT a.subject) FROM dev_oauth_consents a WHERE a.client_id = p.id::text) AS user_count, \
          COALESCE(w.banned_at IS NULL AND w.deleted_at IS NULL, false) AS owner_active, \
          w.birthdate AS owner_birthdate, COALESCE(w.time_zone, 'UTC') AS owner_time_zone, \
          w.email_verified_at IS NOT NULL AS owner_confirmed \
@@ -482,8 +482,14 @@ impl AppService for Dev {
 concat!(
                 "SELECT c.listed_id, c.subject::uuid, ",
                 allowed_scopes!("c"),
-                ", to_timestamp(c.granted_at_ns / 1e9), c.last_used_at FROM dev_oauth_consents c
+                // A person once, by the consent that was used last.
+                ", to_timestamp((SELECT min(o.granted_at_ns) FROM dev_oauth_consents o
+                                 WHERE o.client_id = c.client_id AND o.subject = c.subject) / 1e9), c.last_used_at
+                 FROM dev_oauth_consents c
                  WHERE client_id = $1::text
+                   AND NOT EXISTS (SELECT 1 FROM dev_oauth_consents o WHERE o.client_id = c.client_id AND o.subject = c.subject
+                                   AND (COALESCE(o.last_used_at, '-infinity'), o.listed_id)
+                                       > (COALESCE(c.last_used_at, '-infinity'), c.listed_id))
                    AND ($3::uuid IS NULL
                         OR (last_used_at IS NOT NULL AND $2::timestamptz IS NOT NULL AND (last_used_at, listed_id) < ($2, $3))
                         OR (last_used_at IS NULL AND ($2::timestamptz IS NOT NULL OR listed_id < $3)))

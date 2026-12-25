@@ -468,7 +468,6 @@ export default {
   MINI_APP_SCOPE_NOT_GRANTED: "You have not allowed this mini app that yet",
   SCOPE_NOT_REQUESTED: "The mini app never said it would use that permission",
   CODE_CHALLENGE_INVALID: "The mini app's authorization request is malformed",
-  SCOPE_NOT_ALLOWED: "This permission can't be granted on an app's consent screen",
   MINI_APP_UNCHANGED: "Change something before submitting it again",
   OWN_APP: "You cannot review your own app",
   PERSON_NOT_SHAREABLE: "Someone you picked is not your friend",

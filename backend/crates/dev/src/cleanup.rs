@@ -97,7 +97,7 @@ impl Dev {
         self.revoke_tokens_of(user_id, "banned", Some(banned_at)).await?;
         let apps: Vec<Uuid> =
             sqlx::query_scalar(
-                "SELECT client_id::uuid FROM dev_oauth_consents WHERE subject = $1::text AND to_timestamp(granted_at_ns / 1e9) <= $2",
+                "SELECT DISTINCT client_id::uuid FROM dev_oauth_consents WHERE subject = $1::text AND to_timestamp(granted_at_ns / 1e9) <= $2",
             )
             .bind(user_id.to_string())
             .bind(banned_at)
@@ -277,7 +277,7 @@ impl DataExporter for DevExporter {
             "authorized_applications": section(
                 "SELECT jsonb_build_object('app_id', p.id, 'app_name', p.name, 'scopes', string_to_array(a.record->>'scope', ' '),
                         'authorized_at', to_timestamp(a.granted_at_ns / 1e9), 'last_used_at', a.last_used_at)
-                 FROM dev_oauth_consents a JOIN dev_apps p ON p.id::text = a.client_id WHERE a.subject = $1::uuid::text ORDER BY a.listed_id"
+                 FROM dev_oauth_consents a JOIN dev_apps p ON p.id::text = a.client_id WHERE a.subject = $1::uuid::text AND a.kind = 'screen' ORDER BY a.listed_id"
             ).await?,
             "mini_apps": section(
                 "SELECT jsonb_build_object('app_id', m.app_id, 'name', m.name, 'description', m.description, 'launch_url', m.launch_url, 'scopes', m.scopes, 'adults_only', m.adults_only OR m.marked_adults_only, 'review_state', m.review_state,
@@ -290,9 +290,11 @@ impl DataExporter for DevExporter {
                  FROM dev_mini_app_decisions d JOIN dev_apps p ON p.id = d.app_id WHERE p.owner_id = $1 ORDER BY d.decided_at, d.id"
             ).await?,
             "mini_app_grants": section(
-                "SELECT jsonb_build_object('app_id', m.app_id, 'name', CASE WHEN g.draft THEN m.name ELSE COALESCE(m.live_name, m.name) END, 'draft', g.draft, 'scopes', g.scopes, 'granted_at', g.created_at)
-                 FROM dev_mini_app_consents g JOIN dev_oauth_consents c ON c.consent_id = g.consent_id
-                 JOIN dev_mini_apps m ON m.app_id::text = c.client_id WHERE c.subject = $1::uuid::text ORDER BY m.app_id, g.draft"
+                "SELECT jsonb_build_object('app_id', m.app_id, 'name', CASE WHEN c.kind = 'mini_app' THEN COALESCE(m.live_name, m.name) ELSE m.name END,
+                        'draft', c.kind = 'mini_app_draft', 'scopes', string_to_array(c.record->>'scope', ' '),
+                        'granted_at', to_timestamp(c.granted_at_ns / 1e9), 'last_used_at', c.last_used_at)
+                 FROM dev_oauth_consents c JOIN dev_mini_apps m ON m.app_id::text = c.client_id
+                 WHERE c.subject = $1::uuid::text AND c.kind <> 'screen' ORDER BY m.app_id, c.kind"
             ).await?,
             "mini_app_uses": section(
                 "SELECT jsonb_build_object('app_id', u.app_id, 'name', COALESCE(m.live_name, m.name), 'used_at', u.used_at)

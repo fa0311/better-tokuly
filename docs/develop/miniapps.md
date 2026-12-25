@@ -39,9 +39,9 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
   sensitive scopes and any scope an update adds, and has the last ten decisions with who made them. The owner reads each
   reason, not who decided.
 - A moderator takes one mini app down (`TakeDownMiniApp`), with a reason. Nobody opens it, an update
-  under review is abandoned, what people granted it is withdrawn and its tokens end. The
+  under review is abandoned, and what people allowed it ends with [its tokens](#scopes-and-consent). The
   owner is notified (`dev.mini_app_taken_down`) and may submit a changed manifest; approved again, it
-  asks people again, and no token from before works. A page that is open at that moment
+  asks people again, and no token of the mini app from before works. A page that is open at that moment
   stays until it is closed, and the server hands it nothing more. The application's other uses go on: taking down all of it is moderation's
   (`SUBJECT_TYPE_APP`).
 - Decisions stay with the application (`dev_mini_app_decisions`): taking the mini app out and putting
@@ -113,8 +113,9 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
 - For them it is not in the store, the picker or their own list. Its address, its card and every
   call that opens it (a grant, handing over people, an authorization) answer `ADULTS_ONLY`; the
   screens say it in one line, without the name.
-- Its owner always has it. What the others allowed it before the mark ends with their tokens, as a
-  withdrawal does; the mini app is told nothing about anybody's age.
+- Its owner always has it. Marking it (staff, or an approved update) ends what people under 18 and without a
+  birthdate allowed it, and the tokens it holds for them, at once: a token given out before does not go on
+  working. The mini app is told nothing about anybody's age.
 
 ## Security model
 
@@ -195,12 +196,22 @@ have, and three of the mini app's own.
   sensitive ones marked. A scope the approved manifest does not name is `SCOPE_NOT_REQUESTED`.
 - What stays closed to every token stays closed here: account and password settings, sessions, buying
   coins, payouts, the spending limit, moderation (`SESSION_REQUIRED`; the table is `tokuly_core::api_access`).
-- **One record.** What a person allowed an application, on the consent screen or in its mini app, is one
-  consent (`dev_oauth_consents`; the mini app's part in `dev_mini_app_consents`). The mini app is
-  listed under `/developers/authorized` like every application. Withdrawing there, in the mini app's menu or by removing
-  it from the person's list ends the whole consent, and every token and code of it, at once.
-- The mini app's part holds for the origin and the scopes the copy had when the person agreed: an approved update that changes the
-  origin or the scopes ends it, with the application's tokens of those people, and asks again. What the consent screen gave stays.
+- **Two consents, one table.** What a person allowed an application on the consent screen (its website, say) and what
+  they allowed inside its mini app are two rows of `dev_oauth_consents`, told apart by `kind`; what the owner allowed the
+  [draft](#developer-mode) is a third. Every token and code names the one it came from, and a consent ends with exactly what was
+  issued from it, in one transaction. Only the scopes of its own consent count: an application asks on the consent
+  screen for what it registered, and in its mini app for what the manifest names.
+- **One place to end it.** An application is listed once under `/developers/authorized`, with all it may do. Withdrawing
+  there, in the mini app's menu or by removing it from the person's list ends every consent they gave the application.
+
+| What happens | What ends |
+| --- | --- |
+| the person withdraws the application | everything they allowed it, and every token and code |
+| the mini app is taken down or deleted, or an approved update moves it to another origin (another party) | what people allowed the mini app, and what was issued from that; the website stays signed in |
+| it is [marked adults only](#adults-only) | the same, for people under 18 and without a birthdate |
+| an approved update no longer asks for a scope | that scope, in every consent for the mini app, and the tokens and codes that carry it (reading stays when only writing went); a consent with nothing left |
+| an approved update asks for another scope | nothing: the person is asked for it when the mini app first needs it |
+| developer mode is turned off | what the owner allowed the draft |
 
 ## Authorising
 

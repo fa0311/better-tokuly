@@ -2,7 +2,7 @@
 
 Crate `tokuly-dev`, migrations `2400`–`2412` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
-`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` one consent for an application and its mini app), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`). Depends on `identity`.
 
 The whole API is open to the people who use it: personal access tokens, OAuth 2.1 applications (authorization code

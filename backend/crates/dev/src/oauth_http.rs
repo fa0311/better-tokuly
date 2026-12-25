@@ -31,6 +31,7 @@ use crate::{
     mini_app_consents::SIGN_IN_SCOPE,
     oauth::{Service, issuer},
     oauth_edge::{Endpoint, Form, outgoing},
+    oauth_store::ConsentKind,
 };
 
 /// Requests one address may make to the OAuth endpoints per minute.
@@ -156,10 +157,10 @@ async fn refused_grant(dev: &Dev, form: &Form) -> AppResult<Option<Response>> {
         }
         Some("refresh_token") => {
             let Some(refresh_token) = form.get("refresh_token") else { return Ok(None) };
-            let Some(subject) = store.refresh_subject(refresh_token).await.map_err(storage)? else {
+            let Some(holder) = store.refresh_holder(refresh_token).await.map_err(storage)? else {
                 return Ok(None);
             };
-            if dev.account_gone(&subject).await? {
+            if dev.account_gone(&holder.subject).await? {
                 return Ok(Some(bad_grant()));
             }
         }
@@ -211,19 +212,22 @@ async fn token(
     }
 }
 
-/// Who answers a token request: a code the bridge gave the page of a public
-/// client buys an access token alone.
+/// Who answers a token request: the server of the consent that the code or the
+/// refresh token came from.
 async fn token_service<'a>(dev: &'a Dev, form: &Form) -> AppResult<&'a Service> {
     let oauth = dev.oauth();
-    let code = form.get("code").filter(|_| form.get("grant_type") == Some("authorization_code"));
-    let Some(code) = code else { return Ok(&oauth.service) };
-    let holder = oauth.store.code_holder(code).await.map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
-    let Some(holder) = holder.filter(|holder| holder.through_bridge) else { return Ok(&oauth.service) };
+    let holder = match (form.get("grant_type"), form.get("code"), form.get("refresh_token")) {
+        (Some("authorization_code"), Some(code), _) => oauth.store.code_holder(code).await,
+        (Some("refresh_token"), _, Some(refresh_token)) => oauth.store.refresh_holder(refresh_token).await,
+        _ => Ok(None),
+    };
+    let holder = holder.map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
+    let Some(holder) = holder.filter(|holder| holder.kind != ConsentKind::Screen) else { return Ok(&oauth.service) };
     let app = match Uuid::parse_str(&holder.client_id) {
         Ok(app_id) => dev.find_app(app_id).await?,
         Err(_) => None,
     };
-    Ok(if app.is_some_and(|app| app.confidential) { &oauth.service } else { &oauth.without_refresh })
+    Ok(oauth.tokens_of(holder.kind, !app.is_some_and(|app| app.confidential)))
 }
 
 async fn revoke(

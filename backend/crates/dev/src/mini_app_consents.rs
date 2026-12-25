@@ -1,25 +1,31 @@
 //! What a person allowed a mini app, and the authorization code it gets for
 //! it (`docs/develop/miniapps.md`).
 //!
-//! One record holds it all: the application's OAuth consent
-//! (`dev_oauth_consents`), with a row per copy of the mini app hanging on it
-//! (`dev_mini_app_consents`: the approved copy, or the draft its owner
-//! tries). Such a row holds for the origin and the scopes the copy had when
-//! the person agreed. Whatever ends one ends the application's tokens and
-//! codes for that person in the same transaction
-//! ([`OAuthStore::end_mini_app_consents`](crate::oauth_store::OAuthStore::end_mini_app_consents)),
-//! so no check has to ask later which copy a token came from.
+//! It is a consent of the application like the one of the consent screen, in
+//! the same table (`dev_oauth_consents`) and apart from it: a kind for the
+//! approved copy of the mini app and one for the draft its owner tries
+//! ([`ConsentKind`]). Its scopes are the manifest's, and it holds for the
+//! origin the copy was served from. Every token and code says which consent
+//! it came from, so whatever ends one ends exactly what was issued from it,
+//! in the same transaction.
 //!
 //! The code is the authorization server's own (`oauth-as`): it is bound to
 //! the application, the PKCE challenge and the session that asked, and is
 //! redeemed at the token endpoint. The bridge hands it over, so it names no
-//! redirect URI, and that is how the token endpoint knows it.
+//! redirect URI.
 use std::time::Duration;
 
+use oauth_as::ClientId;
 use tokuly_core::prelude::*;
 use tokuly_proto::dev::ScopeInfo;
 
-use crate::{Dev, apps::AppRow, oauth_store::MiniAppConsents, scopes};
+use crate::{
+    Dev,
+    apps::AppRow,
+    oauth::{scope_set, storage},
+    oauth_store::{ConsentKind, MiniAppConsents},
+    scopes,
+};
 
 /// What `account` is called in a token. It opens no API (the API token
 /// verifier looks past it); introspected, it says who the person is to this
@@ -48,6 +54,16 @@ pub(crate) fn token_scopes(asked: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// The kind of consent a copy of a mini app has.
+pub(crate) fn kind_of(draft: bool) -> ConsentKind {
+    if draft { ConsentKind::MiniAppDraft } else { ConsentKind::MiniApp }
+}
+
+/// The origin a launch URL serves its page from (empty for one that has none).
+pub(crate) fn origin_of(launch_url: &str) -> String {
+    url::Url::parse(launch_url).map(|url| url.origin().ascii_serialization()).unwrap_or_default()
+}
+
 /// The copy of a mini app that is open.
 pub(crate) struct Opened {
     pub app: AppRow,
@@ -59,21 +75,20 @@ pub(crate) struct Opened {
 }
 
 impl Opened {
-    fn is_what_was_agreed(&self, origin: &str, scopes: &[String]) -> bool {
-        let sorted = |scopes: &[String]| {
-            let mut scopes = scopes.to_vec();
-            scopes.sort();
-            scopes
-        };
-        origin == self.origin && sorted(scopes) == sorted(&self.scopes)
+    pub(crate) fn kind(&self) -> ConsentKind {
+        kind_of(self.draft)
     }
 
     fn check_requested(&self, scopes: &[String]) -> AppResult<()> {
-        if let Some(extra) = scopes.iter().find(|scope| !scopes::includes(&self.scopes, scope)) {
-            bail!(invalid, "SCOPE_NOT_REQUESTED", "the manifest does not ask for {extra:?}");
-        }
-        Ok(())
+        check_requested(&self.scopes, scopes)
     }
+}
+
+fn check_requested(asked: &[String], scopes: &[String]) -> AppResult<()> {
+    if let Some(extra) = scopes.iter().find(|scope| !scopes::includes(asked, scope)) {
+        bail!(invalid, "SCOPE_NOT_REQUESTED", "the manifest does not ask for {extra:?}");
+    }
+    Ok(())
 }
 
 /// What an authorization comes to.
@@ -84,26 +99,25 @@ pub(crate) enum Authorized {
 }
 
 impl Dev {
-    /// What `user_id` allowed the opened copy. Given for another origin or
-    /// another set of scopes it counts for nothing: the person is asked again.
+    /// What `user_id` allowed the opened copy, of what it asks for. Given for
+    /// another origin it counts for nothing: the person is asked again.
     pub(crate) async fn allowed_scopes(&self, opened: &Opened, user_id: Uuid) -> AppResult<Vec<String>> {
-        let row: Option<(Vec<String>, String, Vec<String>)> = sqlx::query_as(
-            "SELECT m.scopes, m.for_origin, m.for_scopes FROM dev_mini_app_consents m
-             JOIN dev_oauth_consents c ON c.consent_id = m.consent_id
-             WHERE c.client_id = $1::text AND c.subject = $2::text AND m.draft = $3",
+        let allowed: Option<Vec<String>> = sqlx::query_scalar(
+            "SELECT string_to_array(record->>'scope', ' ') FROM dev_oauth_consents
+             WHERE client_id = $1 AND subject = $2 AND kind = $3 AND for_origin = $4",
         )
         .bind(opened.app.id.to_string())
         .bind(user_id.to_string())
-        .bind(opened.draft)
+        .bind(opened.kind().as_str())
+        .bind(&opened.origin)
         .fetch_optional(&self.core.db)
         .await?;
-        let Some((allowed, origin, scopes)) = row else { return Ok(Vec::new()) };
-        Ok(if opened.is_what_was_agreed(&origin, &scopes) { allowed } else { Vec::new() })
+        let allowed = allowed.unwrap_or_default();
+        Ok(allowed.into_iter().filter(|scope| scopes::includes(&opened.scopes, scope)).collect())
     }
 
     /// Records that `user_id` allows the opened copy `scopes`, beside what
-    /// they allowed it before; what they allowed it for another origin or
-    /// set of scopes is replaced. Returns all they allow it now.
+    /// they allowed it before. Returns all they allow it now.
     pub(crate) async fn allow_mini_app(
         &self,
         opened: &Opened,
@@ -111,35 +125,43 @@ impl Dev {
         scopes: &[String],
     ) -> AppResult<Vec<String>> {
         opened.check_requested(scopes)?;
-        // The consent it hangs on: with no scope of the consent screen when there was none.
-        let consent = self.record_consent(opened.app.id, user_id, &[]).await?;
-        let written = sqlx::query(
-            "INSERT INTO dev_mini_app_consents AS held (consent_id, draft, scopes, for_origin, for_scopes)
-             VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (consent_id, draft) DO UPDATE
-                SET scopes = CASE
-                        WHEN held.for_origin = EXCLUDED.for_origin
-                         AND held.for_scopes @> EXCLUDED.for_scopes AND held.for_scopes <@ EXCLUDED.for_scopes
-                        THEN ARRAY(SELECT DISTINCT s FROM unnest(held.scopes || EXCLUDED.scopes) AS s ORDER BY s)
-                        ELSE EXCLUDED.scopes END,
-                    for_origin = EXCLUDED.for_origin, for_scopes = EXCLUDED.for_scopes, updated_at = now()",
-        )
-        .bind(consent.consent_id.as_ref())
-        .bind(opened.draft)
-        .bind(scopes)
-        .bind(&opened.origin)
-        .bind(&opened.scopes)
-        .execute(&self.core.db)
-        .await;
-        match written {
-            Ok(_) => {}
-            // Withdrawn between the two statements: that is the later decision.
-            Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => return Ok(Vec::new()),
-            Err(e) => return Err(e.into()),
+        if scopes.is_empty() {
+            return self.allowed_scopes(opened, user_id).await;
         }
-        let on_the_account = token_scopes(scopes);
-        if !on_the_account.is_empty() {
-            self.announce_consent(&opened.app, user_id, &consent.consent_id, scopes).await?;
+        let mut tx = self.core.db.begin().await?;
+        // The copy as it is now, held until the consent is written: a decision about it (a review,
+        // a take-down) either is seen here or finds this consent and ends or narrows it.
+        let now: Option<(Option<String>, Option<Vec<String>>)> = sqlx::query_as(
+            "SELECT CASE WHEN $2 THEN launch_url ELSE live_launch_url END, CASE WHEN $2 THEN scopes ELSE live_scopes END
+             FROM dev_mini_apps WHERE app_id = $1 FOR SHARE",
+        )
+        .bind(opened.app.id)
+        .bind(opened.draft)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((Some(launch_url), Some(asked))) = now else {
+            bail!(not_found, "MINI_APP_NOT_FOUND", "mini app not found")
+        };
+        // Moved while the person was reading: they allowed another party.
+        if origin_of(&launch_url) != opened.origin {
+            return Ok(Vec::new());
+        }
+        check_requested(&asked, scopes)?;
+        self.oauth_store()
+            .of(opened.kind())
+            .allow_mini_app(
+                &mut tx,
+                &ClientId::new(opened.app.id.to_string()),
+                &user_id.to_string(),
+                &opened.origin,
+                &scope_set(scopes),
+                self.revocation_window(),
+            )
+            .await
+            .map_err(storage)?;
+        tx.commit().await?;
+        if !token_scopes(scopes).is_empty() {
+            self.announce_consent(&opened.app, user_id, scopes).await?;
         }
         self.allowed_scopes(opened, user_id).await
     }
@@ -178,7 +200,7 @@ impl Dev {
         if !to_allow.is_empty() {
             return Ok(Authorized::ToAllow(scopes::describe(&to_allow)));
         }
-        let code = self.issue_bridge_code(opened.app.id, user_id, session_id, &carried, code_challenge).await?;
+        let code = self.issue_bridge_code(opened, user_id, session_id, &carried, code_challenge).await?;
         // A withdrawal removes the consent and the codes together. Asked again now that the code is
         // in the store: either this sees the consent gone and takes the code back, or the code was
         // there before and went with it. Never a valid code for a consent that is gone, nor for a
@@ -197,35 +219,67 @@ impl Dev {
         }
     }
 
-    /// The scopes a token of the mini app of `app_id` may carry: what its
-    /// approved copy asks for, and its draft while its owner is in developer mode.
-    pub(crate) async fn mini_app_token_scopes(&self, app_id: Uuid) -> AppResult<Vec<String>> {
+    /// The scopes a token of a consent of `kind` may carry for the mini app of
+    /// `app_id`: what its approved copy asks for, or its draft while its owner
+    /// is in developer mode.
+    pub(crate) async fn mini_app_token_scopes(&self, app_id: Uuid, kind: ConsentKind) -> AppResult<Vec<String>> {
         let asked: Option<Vec<String>> = sqlx::query_scalar(
-            "SELECT COALESCE(m.live_scopes, '{}') || CASE WHEN d.user_id IS NULL THEN '{}' ELSE m.scopes END
+            "SELECT CASE WHEN NOT $2 THEN COALESCE(m.live_scopes, '{}') WHEN d.user_id IS NULL THEN '{}' ELSE m.scopes END
              FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id
              LEFT JOIN dev_developer_modes d ON d.user_id = p.owner_id
              WHERE m.app_id = $1",
         )
         .bind(app_id)
+        .bind(kind == ConsentKind::MiniAppDraft)
         .fetch_optional(&self.core.db)
         .await?;
         Ok(token_scopes(&asked.unwrap_or_default()))
     }
 
-    /// Ends, on the caller's transaction, what `which` names, with the tokens
-    /// and codes of those people. Hand the result to [`Self::forget_tokens`]
-    /// once it has committed.
+    /// Ends, on the caller's transaction, what `which` names and what was
+    /// issued from it. Hand the result to [`Self::forget_tokens`] once it has
+    /// committed.
     pub(crate) async fn end_mini_app_consents(
         &self,
         tx: &mut sqlx::PgConnection,
         which: MiniAppConsents<'_>,
     ) -> AppResult<Vec<String>> {
-        let removed = self
-            .oauth_store()
-            .end_mini_app_consents(tx, which, self.revocation_window())
-            .await
-            .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
+        let removed =
+            self.oauth_store().end_mini_app_consents(tx, which, self.revocation_window()).await.map_err(storage)?;
         Ok(removed.access_tokens)
+    }
+
+    /// A copy of the mini app of `app_id` is served from `launch_url` and asks
+    /// for `asked` from now on, on the caller's transaction. Another origin is
+    /// another party: what people allowed the one before ends. A scope it no
+    /// longer asks for is taken out of what they allowed, and the tokens that
+    /// carry it end; a scope it did not ask for before is asked of them when it
+    /// is needed. The result as for [`Self::end_mini_app_consents`].
+    pub(crate) async fn mini_app_changed(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        app_id: Uuid,
+        kind: ConsentKind,
+        launch_url: &str,
+        asked: &[String],
+    ) -> AppResult<Vec<String>> {
+        let client_id = app_id.to_string();
+        let which = MiniAppConsents {
+            client_id: &client_id,
+            kinds: &[kind],
+            not_for_origin: Some(&origin_of(launch_url)),
+            not_adults_but: None,
+        };
+        let mut ended = self.end_mini_app_consents(tx, which).await?;
+        let allowed = scopes::with_implied(asked);
+        let carried = token_scopes(&allowed);
+        let narrowed = self
+            .oauth_store()
+            .narrow_mini_app_consents(tx, &client_id, kind, &allowed, &carried, self.revocation_window())
+            .await
+            .map_err(storage)?;
+        ended.extend(narrowed.access_tokens);
+        Ok(ended)
     }
 }
 

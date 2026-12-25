@@ -324,13 +324,11 @@ async fn deleting_takes_the_mini_app_and_its_grants() {
     let request = DeleteMiniAppRequest { app_id: app_id.clone(), ..Default::default() };
     call::<_, DeleteMiniAppResponse>(&ctx, "DeleteMiniApp", &dana, &request).await.unwrap();
     assert_eq!(open(&ctx, &eve, &app_id).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
-    let kept: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM dev_mini_app_consents m JOIN dev_oauth_consents c USING (consent_id) WHERE c.client_id = $1",
-    )
-    .bind(&app_id)
-    .fetch_one(&ctx.app.core.db)
-    .await
-    .unwrap();
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_oauth_consents WHERE client_id = $1")
+        .bind(&app_id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
     assert_eq!(kept, 0);
     assert_eq!(
         call::<_, DeleteMiniAppResponse>(&ctx, "DeleteMiniApp", &dana, &request).await.unwrap_err().reason,
@@ -425,7 +423,7 @@ async fn a_mini_app_sees_its_own_ids_and_friends_only() {
 }
 
 #[tokio::test]
-async fn a_new_origin_or_scope_set_asks_again() {
+async fn a_new_origin_asks_again_and_a_new_scope_only_for_itself() {
     let ctx = start().await;
     let (dana, mod_, eve) =
         (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
@@ -448,14 +446,17 @@ async fn a_new_origin_or_scope_set_asks_again() {
     assert!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes.is_empty());
     grant(&ctx, &eve, &app_id, &["profile"]).await.unwrap();
     assert_eq!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes, ["profile"]);
-    // A scope added: asked again, for the whole set.
+    // A scope added: asked for by itself.
     approve("https://warikan.example.net/", &["profile", "friends"]).await;
-    assert!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes.is_empty());
-    assert_eq!(people(&ctx, &eve, &app_id, &[&eve]).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
-    // A scope taken away again: still a different set than the one agreed to.
+    assert_eq!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes, ["profile"]);
+    assert_eq!(people(&ctx, &eve, &app_id, &[&eve, &dana]).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
+    // A scope taken away again: the rest stays.
     grant(&ctx, &eve, &app_id, &["friends"]).await.unwrap();
     approve("https://warikan.example.net/", &["friends"]).await;
-    assert!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes.is_empty());
+    assert_eq!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes, ["friends"]);
+    // And asked for again, it is asked of them again.
+    approve("https://warikan.example.net/", &["profile", "friends"]).await;
+    assert_eq!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes, ["friends"]);
 }
 
 /// An approved mini app named `name`.
@@ -711,8 +712,7 @@ async fn the_regular_flows_never_grant_the_sign_in_scope_nor_describe_their_toke
     };
     let refused: Result<ApproveAuthorizationResponse, RpcError> =
         ctx.app.call(&format!("{AUTHORIZATION_SERVICE}/ApproveAuthorization"), Some(&eve), &request).await;
-    let refused = refused.unwrap_err();
-    assert_eq!(refused.reason, "SCOPE_NOT_ALLOWED");
+    assert_eq!(refused.unwrap_err().reason, "AUTHORIZATION_REQUEST_INVALID");
 
     // A token of the regular flow is not described: its subject is a Tokuly user.
     let (code, verifier) = authorize(&ctx, &eve, &app, "notes:read").await;
@@ -829,12 +829,9 @@ async fn a_redemption_racing_a_withdrawal_leaves_its_server_no_one_signed_in() {
 
 #[tokio::test]
 async fn the_device_flow_never_grants_the_sign_in_scope() {
-    // The only guard on this path: the library does not compare scopes again when it redeems.
-    let ctx = start_with(tokuly_dev::DevConfig { device_poll_seconds: 0, ..config() }).await;
-    let (dana, mod_, eve) =
-        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
-    // A confidential application that may use the device flow, whose approved mini app signs people in:
-    // the one client the library lets ask for `miniapp:account`.
+    let ctx = start().await;
+    let (dana, mod_) = (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await);
+    // A confidential application that may use the device flow, whose approved mini app signs people in.
     let request = CreateAppRequest {
         device_flow: true,
         ..app_request("Sign-in CLI", &["notes:read"], AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL)
@@ -851,40 +848,8 @@ async fn the_device_flow_never_grants_the_sign_in_scope() {
         // A confidential client says who it is once, in the Basic header (RFC 6749 section 2.3).
         .form("/oauth/device_authorization", app.basic(), &[("scope", "miniapp:account")])
         .await;
-    assert_eq!(started.status, 200, "{}", String::from_utf8_lossy(&started.body));
-    let device = started.json();
-    let (device_code, user_code) =
-        (device["device_code"].as_str().unwrap().to_owned(), device["user_code"].as_str().unwrap().to_owned());
-
-    // The device page neither shows nor approves it.
-    let shown: Result<GetDeviceConsentResponse, RpcError> = ctx
-        .app
-        .call(
-            &format!("{AUTHORIZATION_SERVICE}/GetDeviceConsent"),
-            Some(&eve),
-            &GetDeviceConsentRequest { user_code: user_code.clone(), ..Default::default() },
-        )
-        .await;
-    assert_eq!(shown.unwrap_err().reason, "SCOPE_NOT_ALLOWED");
-    let approved: Result<ApproveDeviceResponse, RpcError> = ctx
-        .app
-        .call(
-            &format!("{AUTHORIZATION_SERVICE}/ApproveDevice"),
-            Some(&eve),
-            &ApproveDeviceRequest { user_code, ..Default::default() },
-        )
-        .await;
-    assert_eq!(approved.unwrap_err().reason, "SCOPE_NOT_ALLOWED");
-
-    // So the device never gets a token, with eve or anyone as its subject.
-    let poll = ctx
-        .form(
-            "/oauth/token",
-            app.basic(),
-            &[("grant_type", "urn:ietf:params:oauth:grant-type:device_code"), ("device_code", &device_code)],
-        )
-        .await;
-    assert_eq!((poll.status, poll.error().as_str()), (400, "authorization_pending"));
+    // What the mini app may ask for is not the application's to ask for elsewhere.
+    assert_eq!((started.status, started.error().as_str()), (400, "invalid_scope"));
 }
 
 pub(crate) const LOCAL_URL: &str = "http://127.0.0.1:5173/";
@@ -991,7 +956,7 @@ async fn a_grant_to_a_draft_and_one_to_the_approved_copy_are_two() {
     };
     assert_eq!(handed(true).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
     let granted = grant_draft(&ctx, &dana, &app_id, &["profile", "friends"]).await.unwrap();
-    assert_eq!(granted.granted_scopes, ["profile", "friends"]);
+    assert_eq!(granted.granted_scopes, ["friends", "profile"]);
     assert_eq!(handed(true).await.unwrap().people.len(), 1);
     // What the draft may have, the approved copy may not.
     assert_eq!(open(&ctx, &dana, &app_id).await.unwrap().granted_scopes, ["profile"]);

@@ -25,8 +25,8 @@ use crate::{
     apps::{AppRow, is_loopback},
     clean_name, clean_text,
     images::ImageChange,
-    mini_app_consents::{Authorized, Opened, token_scopes},
-    oauth_store::MiniAppConsents,
+    mini_app_consents::{Authorized, Opened, origin_of, token_scopes},
+    oauth_store::{ConsentKind, MiniAppConsents},
     scopes,
 };
 
@@ -218,8 +218,7 @@ struct DecisionRow {
 
 /// The copy `manifest` of application `app_id`'s mini app, as it is opened.
 fn mini_app(app_id: Uuid, manifest: MiniAppManifest, developer: tokuly_proto::common::UserSummary) -> MiniApp {
-    let origin =
-        url::Url::parse(&manifest.launch_url).map(|url| url.origin().ascii_serialization()).unwrap_or_default();
+    let origin = origin_of(&manifest.launch_url);
     MiniApp {
         app_id: app_id.to_string(),
         name: manifest.name,
@@ -396,8 +395,8 @@ impl Dev {
     async fn end_for_minors(&self, tx: &mut PgConnection, app: &AppRow) -> AppResult<Vec<String>> {
         let which = MiniAppConsents {
             client_id: &app.id.to_string(),
-            draft: Some(false),
-            not_for: None,
+            kinds: &[ConsentKind::MiniApp],
+            not_for_origin: None,
             not_adults_but: Some(&app.owner_id.to_string()),
         };
         self.end_mini_app_consents(tx, which).await
@@ -473,8 +472,8 @@ impl MiniAppService for Dev {
                 for app_id in owned {
                     let which = MiniAppConsents {
                         client_id: &app_id.to_string(),
-                        draft: Some(true),
-                        not_for: None,
+                        kinds: &[ConsentKind::MiniAppDraft],
+                        not_for_origin: None,
                         not_adults_but: None,
                     };
                     ended.extend(self.end_mini_app_consents(&mut tx, which).await?);
@@ -520,7 +519,7 @@ impl MiniAppService for Dev {
             let app = self.active_owned_app(&req.app_id, owner).await?;
             let name = clean_name(&req.name, 30, "MINI_APP_NAME_INVALID", "the mini app's name")?;
             let local = self.cfg.mini_app_allow_loopback || self.developer_mode(owner).await?;
-            let (launch_url, origin) = launch_url(&req.launch_url, local, &self.core.cfg.public_host())?;
+            let (launch_url, _) = launch_url(&req.launch_url, local, &self.core.cfg.public_host())?;
             let scopes = scopes::validate_mini_app(&req.scopes)?;
             let description = req
                 .description
@@ -559,14 +558,8 @@ impl MiniAppService for Dev {
                     .execute(&mut *tx)
                     .await?;
             }
-            // The draft its owner allowed something is another one now.
-            let which = MiniAppConsents {
-                client_id: &app.id.to_string(),
-                draft: Some(true),
-                not_for: Some((&origin, &scopes)),
-                not_adults_but: None,
-            };
-            let ended = self.end_mini_app_consents(&mut tx, which).await?;
+            let kind = ConsentKind::MiniAppDraft;
+            let ended = self.mini_app_changed(&mut tx, app.id, kind, &launch_url, &scopes).await?;
             tx.commit().await?;
             self.forget_tokens(&ended).await;
             ok(SetMiniAppManifestResponse { review: self.review_for_owner(&app).await?.into(), ..Default::default() })
@@ -632,8 +625,12 @@ impl MiniAppService for Dev {
                 sqlx::query("DELETE FROM dev_mini_apps WHERE app_id = $1").bind(app.id).execute(&mut *tx).await?;
             ensure!(deleted.rows_affected() == 1, not_found, "MINI_APP_NOT_FOUND", "this application has no mini app");
             self.release_mini_app_icons(&mut tx, app.id).await?;
-            let which =
-                MiniAppConsents { client_id: &app.id.to_string(), draft: None, not_for: None, not_adults_but: None };
+            let which = MiniAppConsents {
+                client_id: &app.id.to_string(),
+                kinds: &ConsentKind::MINI_APP,
+                not_for_origin: None,
+                not_adults_but: None,
+            };
             let ended = self.end_mini_app_consents(&mut tx, which).await?;
             tx.commit().await?;
             self.forget_tokens(&ended).await;
@@ -1018,15 +1015,8 @@ impl MiniAppReviewService for Dev {
             outbound::notify(&mut *tx, &notice).await?;
             let mut ended = Vec::new();
             if request.approve {
-                // Allowed for another origin or other scopes: the person is asked again.
-                let origin = url::Url::parse(&launch_url).map(|url| url.origin().ascii_serialization());
-                let which = MiniAppConsents {
-                    client_id: &app_id.to_string(),
-                    draft: Some(false),
-                    not_for: Some((&origin.unwrap_or_default(), &scopes)),
-                    not_adults_but: None,
-                };
-                ended.extend(self.end_mini_app_consents(&mut tx, which).await?);
+                let kind = ConsentKind::MiniApp;
+                ended.extend(self.mini_app_changed(&mut tx, app_id, kind, &launch_url, &scopes).await?);
                 if adults_only {
                     ended.extend(self.end_for_minors(&mut tx, &app).await?);
                 }
@@ -1143,8 +1133,8 @@ impl MiniAppReviewService for Dev {
             // Approved again, it asks people again.
             let which = MiniAppConsents {
                 client_id: &app_id.to_string(),
-                draft: Some(false),
-                not_for: None,
+                kinds: &[ConsentKind::MiniApp],
+                not_for_origin: None,
                 not_adults_but: None,
             };
             let ended = self.end_mini_app_consents(&mut tx, which).await?;

@@ -1,43 +1,70 @@
--- One record of what a person allowed an application: `dev_oauth_consents`.
--- What they allowed its mini app hangs on it and goes with it. The library's
--- record keeps the scopes of the consent screen; a row here keeps those
--- allowed inside the mini app, which hold for one copy of it (the approved
--- one, or the draft its owner tries) as it was then: its origin and the
--- scopes it asked for.
-CREATE TABLE dev_mini_app_consents (
-    consent_id text        NOT NULL REFERENCES dev_oauth_consents (consent_id) ON DELETE CASCADE,
-    draft      boolean     NOT NULL,
-    scopes     text[]      NOT NULL,
-    for_origin text        NOT NULL,
-    for_scopes text[]      NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (consent_id, draft)
-);
+-- What a person allowed an application is one table, `dev_oauth_consents`,
+-- with a row per kind: what they allowed on the consent screen (or the
+-- device page), what they allowed inside its mini app, and what its owner
+-- allowed the draft of that mini app. Each ends by itself, so everything
+-- issued (tokens, codes) says which of them it came from.
 
--- A person whose only authorization was a mini app's gets the record the
--- library would have written, with no scope of the consent screen.
-INSERT INTO dev_oauth_consents (consent_id, client_id, subject, granted_at_ns, record)
-SELECT g.consent_id, g.client_id, g.subject,
+ALTER TABLE dev_oauth_consents
+    ADD COLUMN kind text NOT NULL DEFAULT 'screen' CHECK (kind IN ('screen', 'mini_app', 'mini_app_draft')),
+    -- The origin of the mini app the person allowed: another one is another party.
+    ADD COLUMN for_origin text,
+    ADD CONSTRAINT dev_oauth_consents_origin CHECK ((kind = 'screen') = (for_origin IS NULL));
+ALTER TABLE dev_oauth_consents ALTER COLUMN kind DROP DEFAULT;
+DROP INDEX dev_oauth_consents_one_per_pair;
+CREATE UNIQUE INDEX dev_oauth_consents_one_per_kind ON dev_oauth_consents (client_id, subject, kind);
+
+-- Every grant to a mini app, as the record the library would have written.
+-- A scope the manifest no longer asks for is not carried.
+INSERT INTO dev_oauth_consents (consent_id, client_id, subject, kind, for_origin, granted_at_ns, record)
+SELECT g.consent_id, g.client_id, g.subject, g.kind, g.for_origin,
        (floor(extract(epoch FROM g.since)) * 1000000000 + extract(microseconds FROM g.since)::bigint % 1000000 * 1000)::bigint,
        jsonb_build_object(
            'consent_id', g.consent_id,
            'client_id', g.client_id,
            'subject', g.subject,
-           'scope', '',
+           'scope', g.scope,
            'resource', '[]'::jsonb,
            'granted_at', jsonb_build_object(
                'secs_since_epoch', floor(extract(epoch FROM g.since))::bigint,
                'nanos_since_epoch', extract(microseconds FROM g.since)::bigint % 1000000 * 1000),
            'authentication', NULL)
-FROM (SELECT replace(gen_random_uuid()::text, '-', '') AS consent_id, app_id::text AS client_id, user_id::text AS subject,
-             min(created_at) AS since
-      FROM dev_mini_app_grants GROUP BY app_id, user_id) g
-ON CONFLICT (client_id, subject) DO NOTHING;
-
-INSERT INTO dev_mini_app_consents (consent_id, draft, scopes, for_origin, for_scopes, created_at, updated_at)
-SELECT c.consent_id, g.draft, g.scopes, g.for_origin, g.for_scopes, g.created_at, g.updated_at
-FROM dev_mini_app_grants g
-JOIN dev_oauth_consents c ON c.client_id = g.app_id::text AND c.subject = g.user_id::text;
+FROM (SELECT replace(gen_random_uuid()::text, '-', '') AS consent_id, g.app_id::text AS client_id, g.user_id::text AS subject,
+             CASE WHEN g.draft THEN 'mini_app_draft' ELSE 'mini_app' END AS kind, g.for_origin, g.created_at AS since,
+             (SELECT string_agg(DISTINCT s, ' ') FROM unnest(g.scopes) AS s
+              WHERE s = ANY (CASE WHEN g.draft THEN m.scopes ELSE COALESCE(m.live_scopes, g.scopes) END)) AS scope
+      FROM dev_mini_app_grants g JOIN dev_mini_apps m ON m.app_id = g.app_id) g
+WHERE g.scope IS NOT NULL;
 
 DROP TABLE dev_mini_app_grants;
+
+-- The consent a row was issued from is (client_id, subject, consent_kind).
+-- A device grant is always the consent screen's. `scopes` is what the row
+-- carries, so that a scope that is withdrawn ends it; NULL until the server
+-- has read it out of a record sealed before this migration
+-- (`OAuthStore::read_earlier_records`, which also sets the kind of those).
+ALTER TABLE dev_oauth_codes
+    ADD COLUMN consent_kind text NOT NULL DEFAULT 'screen' CHECK (consent_kind IN ('screen', 'mini_app', 'mini_app_draft')),
+    ADD COLUMN scopes text[];
+ALTER TABLE dev_oauth_codes ALTER COLUMN consent_kind DROP DEFAULT;
+ALTER TABLE dev_oauth_access_tokens
+    ADD COLUMN consent_kind text NOT NULL DEFAULT 'screen' CHECK (consent_kind IN ('screen', 'mini_app', 'mini_app_draft')),
+    ADD COLUMN scopes text[];
+ALTER TABLE dev_oauth_access_tokens ALTER COLUMN consent_kind DROP DEFAULT;
+ALTER TABLE dev_oauth_refresh_tokens
+    ADD COLUMN consent_kind text NOT NULL DEFAULT 'screen' CHECK (consent_kind IN ('screen', 'mini_app', 'mini_app_draft')),
+    ADD COLUMN scopes text[];
+ALTER TABLE dev_oauth_refresh_tokens ALTER COLUMN consent_kind DROP DEFAULT;
+
+-- A consent's barrier is that of one kind. Those so far ended everything the
+-- person had allowed the application, so each stands for all three.
+ALTER TABLE dev_oauth_revocation_barriers
+    ADD COLUMN consent_kind text NOT NULL DEFAULT '' CHECK (consent_kind IN ('', 'screen', 'mini_app', 'mini_app_draft')),
+    DROP CONSTRAINT dev_oauth_revocation_barriers_scope_client_id_family_id_sub_key,
+    ADD UNIQUE (scope, client_id, family_id, subject, consent_kind);
+INSERT INTO dev_oauth_revocation_barriers (scope, client_id, family_id, subject, consent_kind, recorded_at_ns, expires_at_ns)
+SELECT b.scope, b.client_id, b.family_id, b.subject, k.kind, b.recorded_at_ns, b.expires_at_ns
+FROM dev_oauth_revocation_barriers b CROSS JOIN (VALUES ('mini_app'), ('mini_app_draft')) AS k (kind)
+WHERE b.scope = 'consent';
+UPDATE dev_oauth_revocation_barriers SET consent_kind = 'screen' WHERE scope = 'consent' AND consent_kind = '';
+ALTER TABLE dev_oauth_revocation_barriers
+    ADD CONSTRAINT dev_oauth_revocation_barriers_kind CHECK ((scope = 'consent') = (consent_kind <> ''));

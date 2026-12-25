@@ -466,7 +466,6 @@ export default {
   MINI_APP_SCOPE_NOT_GRANTED: "このミニアプリには、まだそれを許可していないよ",
   SCOPE_NOT_REQUESTED: "このミニアプリが使うと言っていない権限だよ",
   CODE_CHALLENGE_INVALID: "ミニアプリの許可のもとめ方の形がちがうよ",
-  SCOPE_NOT_ALLOWED: "この権限はアプリの許可画面ではえらべないよ",
   MINI_APP_UNCHANGED: "審査に出しなおす前に、内容を変えてね",
   OWN_APP: "自分のアプリは審査できないよ",
   PERSON_NOT_SHAREABLE: "ともだちじゃない人がふくまれているよ",

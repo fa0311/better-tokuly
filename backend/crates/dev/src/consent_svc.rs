@@ -172,8 +172,14 @@ impl AuthorizationService for Dev {
 concat!(
                 "SELECT c.listed_id, c.client_id::uuid, ",
                 allowed_scopes!("c"),
-                ", to_timestamp(c.granted_at_ns / 1e9), c.last_used_at FROM dev_oauth_consents c
-                 WHERE c.subject = $1::text AND ($2::uuid IS NULL OR c.listed_id < $2) ORDER BY c.listed_id DESC LIMIT $3",
+                // An application once, by the first consent it was given.
+                ", to_timestamp(c.granted_at_ns / 1e9),
+                   (SELECT max(o.last_used_at) FROM dev_oauth_consents o WHERE o.client_id = c.client_id AND o.subject = c.subject)
+                 FROM dev_oauth_consents c
+                 WHERE c.subject = $1::text AND ($2::uuid IS NULL OR c.listed_id < $2)
+                   AND NOT EXISTS (SELECT 1 FROM dev_oauth_consents o WHERE o.client_id = c.client_id AND o.subject = c.subject
+                                   AND o.listed_id < c.listed_id)
+                 ORDER BY c.listed_id DESC LIMIT $3",
             ))
             .bind(user_id.to_string())
             .bind(after)

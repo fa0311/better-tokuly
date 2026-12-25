@@ -12,14 +12,14 @@ use crate::{common::*, mini_apps::*};
 const GET_ME: &str = "tokuly.identity.v1.AccountService/GetMe";
 const UPDATE_PROFILE: &str = "tokuly.identity.v1.AccountService/UpdateProfile";
 
-struct World {
-    ctx: Ctx,
-    dana: TestUser,
-    mod_: TestUser,
-    eve: TestUser,
+pub(crate) struct World {
+    pub ctx: Ctx,
+    pub dana: TestUser,
+    pub mod_: TestUser,
+    pub eve: TestUser,
 }
 
-async fn world() -> World {
+pub(crate) async fn world() -> World {
     let ctx = start().await;
     let (dana, mod_, eve) =
         (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
@@ -29,13 +29,13 @@ async fn world() -> World {
 impl World {
     /// An application of `kind` whose approved mini app asks for `scopes`.
     /// Its own consent screen asks for none of them.
-    async fn mini_app(&self, scopes: &[&str], kind: AppClientType) -> OAuthApp {
+    pub async fn mini_app(&self, scopes: &[&str], kind: AppClientType) -> OAuthApp {
         let app = create_app(&self.ctx, &self.dana, &["notes:read"], kind).await;
         self.approve(&manifest(&app.id, LAUNCH_URL, scopes)).await;
         app
     }
 
-    async fn approve(&self, manifest: &SetMiniAppManifestRequest) {
+    pub async fn approve(&self, manifest: &SetMiniAppManifestRequest) {
         let draft = set(&self.ctx, &self.dana, manifest).await;
         submit(&self.ctx, &self.dana, &manifest.app_id).await.expect("submitted");
         review(&self.ctx, &self.mod_, &manifest.app_id, draft.revision, true, "").await.expect("approved");
@@ -49,11 +49,11 @@ impl World {
         access(&redeem_public(&self.ctx, app, &code, &verifier).await)
     }
 
-    async fn me(&self, person: &TestUser, token: &str) -> Result<GetMeResponse, RpcError> {
+    pub async fn me(&self, person: &TestUser, token: &str) -> Result<GetMeResponse, RpcError> {
         self.ctx.app.call(GET_ME, Some(&with_token(person, token)), &GetMeRequest::default()).await
     }
 
-    async fn is_over(&self, person: &TestUser, token: &str, why: &str) {
+    pub async fn is_over(&self, person: &TestUser, token: &str, why: &str) {
         assert_eq!(self.me(person, token).await.expect_err(why).reason, "TOKEN_INVALID", "{why}");
     }
 }
@@ -65,13 +65,13 @@ async fn redeem_public(ctx: &Ctx, app: &OAuthApp, code: &str, verifier: &str) ->
     ctx.form("/oauth/token", None, &params).await
 }
 
-fn access(reply: &HttpReply) -> String {
+pub(crate) fn access(reply: &HttpReply) -> String {
     assert_eq!(reply.status, 200, "{}", String::from_utf8_lossy(&reply.body));
     reply.json()["access_token"].as_str().unwrap().to_owned()
 }
 
-const PUBLIC: AppClientType = AppClientType::APP_CLIENT_TYPE_PUBLIC;
-const CONFIDENTIAL: AppClientType = AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL;
+pub(crate) const PUBLIC: AppClientType = AppClientType::APP_CLIENT_TYPE_PUBLIC;
+pub(crate) const CONFIDENTIAL: AppClientType = AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL;
 
 #[tokio::test]
 async fn a_page_redeems_its_code_and_calls_the_api_with_what_was_allowed() {
@@ -240,7 +240,7 @@ async fn the_authorised_applications_show_a_mini_app_and_what_it_may_do() {
 #[tokio::test]
 async fn a_mini_app_that_is_gone_has_no_tokens() {
     let w = world().await;
-    for end in ["taken down", "deleted", "disabled", "moved", "asks for more"] {
+    for end in ["taken down", "deleted", "disabled", "moved"] {
         let app = w.mini_app(&["identity:read"], PUBLIC).await;
         let token = w.token(&w.eve, &app, &["identity:read"]).await;
         let (verifier, challenge) = pkce();
@@ -253,9 +253,8 @@ async fn a_mini_app_that_is_gone_has_no_tokens() {
                 let _: DeleteMiniAppResponse = call(&w.ctx, "DeleteMiniApp", &w.dana, &request).await.unwrap();
             }
             "disabled" => w.ctx.dev.disable_app(app.id.parse().unwrap(), "spam").await.unwrap(),
-            // Another page is another party, and more scopes are another question.
-            "moved" => w.approve(&manifest(&app.id, "https://elsewhere.example/", &["identity:read"])).await,
-            _ => w.approve(&manifest(&app.id, LAUNCH_URL, &["identity:read", "chat:read"])).await,
+            // Another page is another party.
+            _ => w.approve(&manifest(&app.id, "https://elsewhere.example/", &["identity:read"])).await,
         }
         if end == "disabled" {
             assert_eq!(w.me(&w.eve, &token).await.unwrap_err().reason, "APP_SUSPENDED");
@@ -264,7 +263,7 @@ async fn a_mini_app_that_is_gone_has_no_tokens() {
         }
         assert_ne!(redeem_public(&w.ctx, &app, &pending, &verifier).await.status, 200, "{end}");
         match end {
-            "moved" | "asks for more" => {
+            "moved" => {
                 assert_eq!(to_allow(&w.ctx, &w.eve, &app.id, &["identity:read"]).await, ["identity:read"], "{end}");
             }
             _ => {

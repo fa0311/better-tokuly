@@ -21,8 +21,6 @@ use tokuly_core::{
     prelude::*,
 };
 
-use oauth_as::store::Storage as _;
-
 use crate::{
     Dev,
     mini_app_consents::SIGN_IN_SCOPE,
@@ -263,8 +261,8 @@ impl Dev {
     /// not stored again.
     async fn judge_access_token(&self, access_token: &str) -> AppResult<Judged> {
         let record =
-            self.oauth_store().get_token(access_token).await.map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
-        let Some(record) = record else { return Ok(Judged::current(Verdict::Invalid)) };
+            self.oauth_store().token_of_kind(access_token).await.map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
+        let Some((record, kind)) = record else { return Ok(Judged::current(Verdict::Invalid)) };
         // `account` says who the person is to a mini app and opens no API: a token of that alone
         // is not an API token at all, not even for what any token may call.
         let scopes = Scopes::new(
@@ -286,11 +284,12 @@ impl Dev {
              FROM dev_apps p
              JOIN users u ON u.id = $2
              JOIN users w ON w.id = p.owner_id
-             LEFT JOIN dev_oauth_consents a ON a.client_id = p.id::text AND a.subject = u.id::text
+             LEFT JOIN dev_oauth_consents a ON a.client_id = p.id::text AND a.subject = u.id::text AND a.kind = $3
              WHERE p.id = $1",
         )
         .bind(app_id)
         .bind(user_id)
+        .bind(kind.as_str())
         .fetch_optional(&self.core.db)
         .await?;
         let Some(row) = row else { return Ok(Judged::current(Verdict::Revoked)) };

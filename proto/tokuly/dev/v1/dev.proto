@@ -1133,9 +1133,11 @@ message GetUsageResponse {
 // staff review it (`MiniAppReviewService`). People open the approved copy,
 // so an edit is reviewed before anyone sees it. What it may do is decided by
 // scopes: every API scope, and three of the bridge (`ListMiniAppScopes`). A
-// person allows them as they are needed, once per approved origin and scope
-// set, in the same authorization an application gets on the consent screen
-// (`ConsentService.ListAuthorizedApps`). The bridge never tells Tokuly's user
+// person allows them as they are needed, once for the origin it is served
+// from. That is a consent of its own beside the one of the application's
+// consent screen: each ends with what was issued from it, and the person
+// sees and withdraws them together
+// (`AuthorizationService.ListAuthorizedApps`). The bridge never tells Tokuly's user
 // IDs or handles: each person has an ID of their own per mini app
 // (`MiniAppPerson.app_user_id`). A token with an API scope sees what that
 // scope shows any application.
@@ -1192,8 +1194,8 @@ service MiniAppService {
   // The mini apps the caller opened and has not removed, last opened first.
   // A page may hold fewer than asked for, as in `ListMiniApps`.
   rpc ListMyMiniApps(ListMyMiniAppsRequest) returns (ListMyMiniAppsResponse);
-  // Takes a mini app off the caller's own and withdraws everything they
-  // granted it, its draft included. Not an error when there was nothing.
+  // Takes a mini app off the caller's own and withdraws its application as
+  // `RevokeMiniAppGrant` does. Not an error when there was nothing.
   rpc RemoveMiniApp(RemoveMiniAppRequest) returns (RemoveMiniAppResponse);
   // The caller allows scopes the opened copy asks for (added to what they
   // allowed that copy before). Errors: MINI_APP_NOT_FOUND,
@@ -1201,7 +1203,7 @@ service MiniAppService {
   // ask for).
   rpc GrantMiniApp(GrantMiniAppRequest) returns (GrantMiniAppResponse);
   // Withdraws everything the caller allowed the application of a mini app
-  // (`ConsentService.RevokeAuthorizedApp`), its draft included, with every
+  // (`AuthorizationService.RevokeAuthorizedApp`), its draft included, with every
   // token and code given under it. Not an error when there was nothing.
   rpc RevokeMiniAppGrant(RevokeMiniAppGrantRequest) returns (RevokeMiniAppGrantResponse);
   // The people the caller hands to a mini app, as the mini app may see
@@ -1245,7 +1247,7 @@ service MiniAppReviewService {
   // Errors: MINI_APP_NOT_FOUND, OWN_APP.
   rpc MarkMiniApp(MarkMiniAppRequest) returns (MarkMiniAppResponse);
   // Takes the approved copy down: nobody opens it, what people allowed it is
-  // withdrawn, and the application's tokens for those people end. The rest of
+  // withdrawn and the tokens issued from it end. The rest of
   // the application keeps working (moderation takes down a whole application). The owner is
   // notified with the reason and may submit a changed manifest. Errors:
   // MINI_APP_NOT_FOUND (none is approved), OWN_APP, REVIEW_NOTE_REQUIRED,

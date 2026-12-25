@@ -14,6 +14,12 @@
 //!   RETURNING`, so the database picks the one winner; every
 //!   compare-and-swap reads the row `FOR UPDATE` and writes it in the same
 //!   transaction.
+//! - **Everything issued belongs to one consent.** A person's consents for an
+//!   application differ by [`ConsentKind`] and end one by one, so every code
+//!   and token carries the kind it came from. The library knows one consent
+//!   per client and person: a store is a view of one kind ([`OAuthStore::of`]),
+//!   which finds and writes consents of that kind only and stamps it on what
+//!   it writes.
 //! - **A revocation cannot be undone by a write in flight.** Revocations
 //!   record a barrier in the transaction that removes the records; every
 //!   write a barrier could refuse checks for one in its own transaction.
@@ -21,7 +27,9 @@
 //!   names: writers take them shared, revocations exclusive, always in the
 //!   order client, family, consent (the scheme of the unpublished
 //!   `oauth-as-postgres`, whose store keeps credentials in the clear and so
-//!   is not used as such).
+//!   is not used as such). Rows come after the advisory locks, and in one
+//!   order too: consents, then access tokens, refresh tokens, codes and
+//!   device grants, each table by its key.
 //!
 //! Nothing here may panic: the library catches no unwind, and a panic
 //! between a take and its write-back disarms replay and reuse detection.
@@ -35,15 +43,18 @@ use oauth_as::{
     authorization::{AuthorizationCodeRecord, AuthorizationCodeState},
     consent::ConsentRecord,
     device::normalize_user_code,
+    scope::ScopeSet,
     store::{RevocationWindow, Storage, StorageError, WriteOutcome},
     token::{IssuedToken, RefreshTokenRecord},
 };
 use serde::{Serialize, de::DeserializeOwned};
-use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder, Transaction};
 use tokuly_core::{
     keys::Keys,
     rekey::{Hashed, Sealed},
 };
+
+use crate::{mini_app_consents, scopes};
 
 /// The tables of sealed records, each with its seal label.
 const DEVICE_GRANTS: (&str, &str) = ("dev_oauth_device_grants", "oauth/device-grant");
@@ -71,15 +82,6 @@ pub(crate) const SEALED: [Sealed; 4] = [
         .hashed_by(&[Hashed { column: "token_hash", credential: |record| member(record, "refresh_token") }]),
 ];
 
-/// What an application holds for a person: each table with the column that
-/// names them, in the order every revocation goes through them.
-const PAIR_TABLES: [(&str, &str); 4] = [
-    (ACCESS_TOKENS.0, "subject"),
-    (REFRESH_TOKENS.0, "subject"),
-    (CODES.0, "subject"),
-    (DEVICE_GRANTS.0, "approved_subject"),
-];
-
 /// A string member of a record as the store seals it (JSON).
 fn member(record: &[u8], name: &str) -> Option<String> {
     let record: serde_json::Value = serde_json::from_slice(record).ok()?;
@@ -89,18 +91,58 @@ fn member(record: &[u8], name: &str) -> Option<String> {
 /// Rows one sweep statement removes at a time, so that a large backlog never
 /// holds one long lock.
 const SWEEP_BATCH: i64 = 1000;
-/// The index that holds one consent record per application and person (migration 2405).
-const ONE_CONSENT_PER_PAIR: &str = "dev_oauth_consents_one_per_pair";
+/// The index that holds one consent record of a kind per application and person (migration 2412).
+const ONE_CONSENT_PER_KIND: &str = "dev_oauth_consents_one_per_kind";
+
+/// Where a person allowed an application what a consent holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConsentKind {
+    /// On the consent screen or the device page.
+    Screen,
+    /// Inside its approved mini app. The scopes are the manifest's.
+    MiniApp,
+    /// Inside the draft of its mini app, which only its owner opens.
+    MiniAppDraft,
+}
+
+impl ConsentKind {
+    pub const ALL: [Self; 3] = [Self::Screen, Self::MiniApp, Self::MiniAppDraft];
+    pub const MINI_APP: [Self; 2] = [Self::MiniApp, Self::MiniAppDraft];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Screen => "screen",
+            Self::MiniApp => "mini_app",
+            Self::MiniAppDraft => "mini_app_draft",
+        }
+    }
+
+    fn read(kind: &str) -> Result<Self, StorageError> {
+        let known = Self::ALL.into_iter().find(|known| known.as_str() == kind);
+        known.ok_or_else(|| StorageError::new("consent: unknown kind"))
+    }
+}
 
 #[derive(Clone)]
 pub struct OAuthStore {
     db: PgPool,
     keys: Keys,
+    kind: ConsentKind,
 }
 
 impl OAuthStore {
+    /// The store as the consent screen's consents see it.
     pub fn new(db: PgPool, keys: Keys) -> Self {
-        Self { db, keys }
+        Self { db, keys, kind: ConsentKind::Screen }
+    }
+
+    /// The same store for the consents of `kind` and what is issued from them.
+    pub fn of(&self, kind: ConsentKind) -> Self {
+        Self { kind, ..self.clone() }
+    }
+
+    pub fn kind(&self) -> ConsentKind {
+        self.kind
     }
 
     /// The keyed hashes a credential may be stored under: the current
@@ -175,8 +217,8 @@ impl OAuthStore {
             .await
             .map_err(db)?;
         sqlx::query(
-            "INSERT INTO dev_oauth_access_tokens (token_hash, client_id, subject, family_id, expires_at_ns, granted_at_ns, sealed)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO dev_oauth_access_tokens (token_hash, client_id, subject, family_id, expires_at_ns, granted_at_ns, sealed, consent_kind, scopes)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(&hashes[0])
         .bind(token.client_id.as_str())
@@ -185,6 +227,8 @@ impl OAuthStore {
         .bind(nanos(token.expires_at))
         .bind(nanos(token.grant_established_at))
         .bind(self.seal(ACCESS_TOKENS, token)?)
+        .bind(self.kind.as_str())
+        .bind(words(&token.scope))
         .execute(&mut *tx)
         .await
         .map_err(db)?;
@@ -199,8 +243,8 @@ impl OAuthStore {
             .await
             .map_err(db)?;
         sqlx::query(
-            "INSERT INTO dev_oauth_refresh_tokens (token_hash, client_id, subject, family_id, expires_at_ns, granted_at_ns, sealed)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO dev_oauth_refresh_tokens (token_hash, client_id, subject, family_id, expires_at_ns, granted_at_ns, sealed, consent_kind, scopes)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(&hashes[0])
         .bind(record.client_id.as_str())
@@ -209,6 +253,8 @@ impl OAuthStore {
         .bind(record.expires_at.map(nanos))
         .bind(nanos(record.grant_established_at))
         .bind(self.seal(REFRESH_TOKENS, record)?)
+        .bind(self.kind.as_str())
+        .bind(words(&record.scope))
         .execute(&mut *tx)
         .await
         .map_err(db)?;
@@ -257,13 +303,16 @@ impl OAuthStore {
             .await
             .map_err(db)?;
         sqlx::query(
-            "INSERT INTO dev_oauth_codes (code_hash, client_id, subject, expires_at_ns, sealed) VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO dev_oauth_codes (code_hash, client_id, subject, expires_at_ns, sealed, consent_kind, scopes)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(&hashes[0])
         .bind(record.client_id.as_str())
         .bind(&record.subject)
         .bind(nanos(record.expires_at))
         .bind(self.seal(CODES, record)?)
+        .bind(self.kind.as_str())
+        .bind(words(&record.scope))
         .execute(&mut *tx)
         .await
         .map_err(db)?;
@@ -288,59 +337,151 @@ impl Removed {
     }
 }
 
-/// Deletes `table`'s rows matching `condition` (over `$1`, `$2`) on `tx`.
-async fn remove_where(
-    tx: &mut PgConnection,
-    table: &str,
-    condition: &str,
-    first: &str,
-    second: Option<&str>,
-) -> Result<Removed, StorageError> {
-    let statement = format!("DELETE FROM {table} WHERE {condition} RETURNING {}", key_column(table));
-    let mut query = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(statement)).bind(first);
-    if let Some(second) = second {
-        query = query.bind(second);
-    }
-    let keys = query.fetch_all(&mut *tx).await.map_err(db)?;
-    let records = keys.len() as u64;
-    let access_tokens = if table == ACCESS_TOKENS.0 { keys } else { Vec::new() };
-    Ok(Removed { records, access_tokens, existed: false })
+/// The tables of what is issued, in the order their rows are locked: the key
+/// and the person's column of each.
+const ISSUED: [(&str, &str, &str); 4] = [
+    (ACCESS_TOKENS.0, "token_hash", "subject"),
+    (REFRESH_TOKENS.0, "token_hash", "subject"),
+    (CODES.0, "code_hash", "subject"),
+    (DEVICE_GRANTS.0, "code_hash", "approved_subject"),
+];
+
+/// Which issued records go: those that match everything that is set.
+#[derive(Default, Clone, Copy)]
+struct Issued<'a> {
+    client_id: Option<&'a str>,
+    subjects: Option<&'a [String]>,
+    kinds: Option<&'a [ConsentKind]>,
+    family_id: Option<&'a str>,
+    /// Those that carry any other scope than these.
+    beyond: Option<&'a [String]>,
 }
 
-/// Under the pair's lock, the consent-scope barrier for a client and a
-/// person, then their tokens, codes and approved device grants: what a
-/// withdrawal removes.
-async fn remove_pair(
-    tx: &mut PgConnection,
-    client_id: &str,
-    subject: &str,
-    window: RevocationWindow,
-) -> Result<Removed, StorageError> {
-    lock_exclusive(tx, &scope_key("consent", client_id, subject)).await?;
-    record_barrier(tx, "consent", client_id, "", subject, window).await?;
+impl<'a> Issued<'a> {
+    /// Whether `table` can hold any: a code is of no family yet, and a
+    /// device grant is the consent screen's.
+    fn may_be_in(&self, table: &str) -> bool {
+        let screen = self.kinds.is_none_or(|kinds| kinds.contains(&ConsentKind::Screen));
+        match table {
+            table if table == DEVICE_GRANTS.0 => screen && self.family_id.is_none() && self.beyond.is_none(),
+            table if table == CODES.0 => self.family_id.is_none(),
+            _ => true,
+        }
+    }
+
+    fn push_condition(&self, query: &mut QueryBuilder<Postgres>, table: &str, subject: &str) {
+        let mut all = query.separated(" AND ");
+        if let Some(client_id) = self.client_id {
+            all.push("client_id = ").push_bind_unseparated(client_id);
+        }
+        if let Some(subjects) = self.subjects {
+            all.push(format!("{subject} = ANY(")).push_bind_unseparated(subjects).push_unseparated(")");
+        }
+        if let Some(kinds) = self.kinds.filter(|_| table != DEVICE_GRANTS.0) {
+            let kinds: Vec<&str> = kinds.iter().map(|kind| kind.as_str()).collect();
+            all.push("consent_kind = ANY(").push_bind_unseparated(kinds).push_unseparated(")");
+        }
+        if let Some(family_id) = self.family_id {
+            all.push("family_id = ").push_bind_unseparated(family_id);
+        }
+        if let Some(carried) = self.beyond {
+            all.push("(scopes <@ ").push_bind_unseparated(carried).push_unseparated(") IS NOT TRUE");
+        }
+    }
+}
+
+/// Removes what `which` names on `tx`. The rows are locked in one order
+/// first, so that two removals that meet in some of them wait for one another
+/// instead of closing a cycle.
+async fn remove_issued(tx: &mut PgConnection, which: Issued<'_>) -> Result<Removed, StorageError> {
     let mut removed = Removed::default();
-    for (table, column) in PAIR_TABLES {
-        let condition = format!("client_id = $1 AND {column} = $2");
-        removed.add(remove_where(tx, table, &condition, client_id, Some(subject)).await?);
+    for (table, key, subject) in ISSUED {
+        if !which.may_be_in(table) {
+            continue;
+        }
+        let mut lock = QueryBuilder::new(format!("SELECT count(*) FROM (SELECT 1 FROM {table} WHERE "));
+        which.push_condition(&mut lock, table, subject);
+        lock.push(format!(" ORDER BY {key} FOR UPDATE) AS held"));
+        lock.build().execute(&mut *tx).await.map_err(db)?;
+        let mut delete = QueryBuilder::new(format!("DELETE FROM {table} WHERE "));
+        which.push_condition(&mut delete, table, subject);
+        delete.push(format!(" RETURNING {key}"));
+        let keys: Vec<String> = delete.build_query_scalar().fetch_all(&mut *tx).await.map_err(db)?;
+        removed.records += keys.len() as u64;
+        if table == ACCESS_TOKENS.0 {
+            removed.access_tokens = keys;
+        }
     }
     Ok(removed)
+}
+
+/// Removes the consents `condition` (over `$1`) names on `tx`, locked in the
+/// order every removal locks them; returns the people they were of.
+async fn remove_consents(tx: &mut PgConnection, condition: &str, of: &str) -> Result<Vec<String>, StorageError> {
+    let lock = format!("SELECT consent_id FROM dev_oauth_consents WHERE {condition} ORDER BY consent_id FOR UPDATE");
+    let ids: Vec<String> =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(lock)).bind(of).fetch_all(&mut *tx).await.map_err(db)?;
+    delete_consents(tx, &ids).await
+}
+
+async fn delete_consents(tx: &mut PgConnection, consent_ids: &[String]) -> Result<Vec<String>, StorageError> {
+    sqlx::query_scalar("DELETE FROM dev_oauth_consents WHERE consent_id = ANY($1) RETURNING subject")
+        .bind(consent_ids)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)
+}
+
+/// Ends what was issued from the consents of `kinds` that `subjects` gave
+/// `client_id`: a barrier each, so that nothing made before
+/// `window.recorded_at` mints anything more, and the records. The caller
+/// holds the locks that stand for those consents and has removed them.
+async fn end_issued(
+    tx: &mut PgConnection,
+    client_id: &str,
+    subjects: &[String],
+    kinds: &[ConsentKind],
+    window: RevocationWindow,
+) -> Result<Removed, StorageError> {
+    let names: Vec<&str> = kinds.iter().map(|kind| kind.as_str()).collect();
+    sqlx::query(
+        "INSERT INTO dev_oauth_revocation_barriers
+             (scope, client_id, family_id, subject, consent_kind, recorded_at_ns, expires_at_ns)
+         SELECT DISTINCT 'consent', $1, '', subject, kind, $4::bigint, $5::bigint
+         FROM unnest($2::text[]) AS subject CROSS JOIN unnest($3::text[]) AS kind ORDER BY subject, kind
+         ON CONFLICT (scope, client_id, family_id, subject, consent_kind) DO UPDATE SET
+             recorded_at_ns = GREATEST(dev_oauth_revocation_barriers.recorded_at_ns, EXCLUDED.recorded_at_ns),
+             expires_at_ns = GREATEST(dev_oauth_revocation_barriers.expires_at_ns, EXCLUDED.expires_at_ns)",
+    )
+    .bind(client_id)
+    .bind(subjects)
+    .bind(names)
+    .bind(nanos(window.recorded_at))
+    .bind(nanos(window.until))
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    let which =
+        Issued { client_id: Some(client_id), subjects: Some(subjects), kinds: Some(kinds), ..Issued::default() };
+    remove_issued(tx, which).await
 }
 
 /// Which of the consents for an application's mini app
 /// ([`OAuthStore::end_mini_app_consents`]).
 pub struct MiniAppConsents<'a> {
     pub client_id: &'a str,
-    /// The draft's or the approved copy's; both when `None`.
-    pub draft: Option<bool>,
-    /// Only those given for something else than this origin and these scopes.
-    pub not_for: Option<(&'a str, &'a [String])>,
+    /// The approved copy's, the draft's or both.
+    pub kinds: &'a [ConsentKind],
+    /// Only those given for another origin than this.
+    pub not_for_origin: Option<&'a str>,
     /// Only those of people who may not see what is for adults only, this
     /// person (the owner) aside.
     pub not_adults_but: Option<&'a str>,
 }
 
-fn key_column(table: &str) -> &'static str {
-    if table == ACCESS_TOKENS.0 || table == REFRESH_TOKENS.0 { "token_hash" } else { "code_hash" }
+/// A scope set as its column holds it.
+fn words(scope: &ScopeSet) -> Vec<String> {
+    scope.iter().map(|scope| scope.as_str().to_owned()).collect()
 }
 
 impl OAuthStore {
@@ -349,11 +490,8 @@ impl OAuthStore {
         reject_empty("family_id", family_id)?;
         let mut tx = self.begin().await?;
         lock_exclusive(&mut tx, &scope_key("family", family_id, "")).await?;
-        record_barrier(&mut tx, "family", "", family_id, "", window).await?;
-        let mut removed = Removed::default();
-        for table in [ACCESS_TOKENS.0, REFRESH_TOKENS.0] {
-            removed.add(remove_where(&mut tx, table, "family_id = $1", family_id, None).await?);
-        }
+        record_barrier(&mut tx, "family", "", family_id, window).await?;
+        let removed = remove_issued(&mut tx, Issued { family_id: Some(family_id), ..Issued::default() }).await?;
         tx.commit().await.map_err(db)?;
         Ok(removed)
     }
@@ -365,17 +503,10 @@ impl OAuthStore {
         lock_exclusive(&mut tx, &scope_key("client", client_id, "")).await?;
         // Recorded whether or not the client is still there: an issuance in
         // flight holds a `Client` it read before either deletion.
-        record_barrier(&mut tx, "client", client_id, "", "", window).await?;
-        let mut removed = Removed::default();
-        for table in [ACCESS_TOKENS.0, REFRESH_TOKENS.0, CODES.0, DEVICE_GRANTS.0] {
-            removed.add(remove_where(&mut tx, table, "client_id = $1", client_id, None).await?);
-        }
+        record_barrier(&mut tx, "client", client_id, "", window).await?;
         // Its consents too: a client provisioned again under the same ID asks again.
-        sqlx::query("DELETE FROM dev_oauth_consents WHERE client_id = $1")
-            .bind(client_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db)?;
+        remove_consents(&mut tx, "client_id = $1", client_id).await?;
+        let mut removed = remove_issued(&mut tx, Issued { client_id: Some(client_id), ..Issued::default() }).await?;
         removed.existed = sqlx::query("DELETE FROM dev_oauth_clients WHERE client_id = $1")
             .bind(client_id)
             .execute(&mut *tx)
@@ -389,40 +520,73 @@ impl OAuthStore {
 
     /// [`Storage::revoke_consent`]: the consent record goes, with the
     /// consent-scope barrier, so that a grant made before `window.recorded_at`
-    /// mints nothing more, and every token, code and approved device grant of
-    /// its application for its person. `existed`: whether there was a record
-    /// (a second withdrawal finds none and records nothing).
+    /// mints nothing more, and every token, code and approved device grant
+    /// issued from it (RFC 7009 section 2.1 for a whole consent). `existed`:
+    /// whether there was a record (a second withdrawal finds none and records
+    /// nothing).
     pub async fn withdraw(&self, consent_id: &str, window: RevocationWindow) -> Result<Removed, StorageError> {
-        let mut tx = self.begin().await?;
-        let pair: Option<(String, String)> =
-            sqlx::query_as("SELECT client_id, subject FROM dev_oauth_consents WHERE consent_id = $1 FOR UPDATE")
+        // Whose it is never changes, so it can be read before the locks that need it.
+        let whose: Option<(String, String, String)> =
+            sqlx::query_as("SELECT client_id, subject, kind FROM dev_oauth_consents WHERE consent_id = $1")
                 .bind(consent_id)
-                .fetch_optional(&mut *tx)
+                .fetch_optional(&self.db)
                 .await
                 .map_err(db)?;
-        let Some((client_id, subject)) = pair else { return Ok(Removed::default()) };
-        // Refused before anything goes: the barrier names the pair.
-        reject_empty("client_id", &client_id)?;
-        reject_empty("subject", &subject)?;
-        sqlx::query("DELETE FROM dev_oauth_consents WHERE consent_id = $1")
-            .bind(consent_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db)?;
-        let mut removed = remove_pair(&mut tx, &client_id, &subject, window).await?;
+        let Some((client_id, subject, kind)) = whose else { return Ok(Removed::default()) };
+        self.withdraw_kinds(&client_id, &subject, &[ConsentKind::read(&kind)?], window).await
+    }
+
+    /// A person's withdrawal of an application: every consent they gave it,
+    /// whatever the kind, as [`Self::withdraw`] ends one.
+    pub async fn withdraw_all(
+        &self,
+        client_id: &str,
+        subject: &str,
+        window: RevocationWindow,
+    ) -> Result<Removed, StorageError> {
+        self.withdraw_kinds(client_id, subject, &ConsentKind::ALL, window).await
+    }
+
+    async fn withdraw_kinds(
+        &self,
+        client_id: &str,
+        subject: &str,
+        kinds: &[ConsentKind],
+        window: RevocationWindow,
+    ) -> Result<Removed, StorageError> {
+        // Refused before anything goes: the barriers name them.
+        reject_empty("client_id", client_id)?;
+        reject_empty("subject", subject)?;
+        let mut tx = self.begin().await?;
+        lock_consents(&mut tx, client_id, subject, kinds).await?;
+        let names: Vec<&str> = kinds.iter().map(|kind| kind.as_str()).collect();
+        let held: Vec<String> = sqlx::query_scalar(
+            "SELECT consent_id FROM dev_oauth_consents WHERE client_id = $1 AND subject = $2 AND kind = ANY($3)
+             ORDER BY consent_id FOR UPDATE",
+        )
+        .bind(client_id)
+        .bind(subject)
+        .bind(names)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)?;
+        if held.is_empty() {
+            return Ok(Removed::default());
+        }
+        let subjects = delete_consents(&mut tx, &held).await?;
+        let mut removed = end_issued(&mut tx, client_id, &subjects, kinds, window).await?;
         removed.existed = true;
         tx.commit().await.map_err(db)?;
         Ok(removed)
     }
 
-    /// Ends what people allowed an application's mini app (`which`), on the
-    /// caller's transaction: those rows go, a consent with nothing of the
-    /// consent screen left goes too, and the people's tokens, codes and
-    /// approved device grants of this application with a consent-scope
-    /// barrier each, as [`Self::withdraw`] does for one of them.
+    /// Ends the consents people gave an application's mini app that `which`
+    /// names, on the caller's transaction, with everything issued from them.
+    /// What the same people allowed on the consent screen stays, and so do
+    /// its tokens.
     ///
     /// The number of statements does not grow with the people. The client's
-    /// lock taken exclusive stands for the locks of all its pairs: every
+    /// lock taken exclusive stands for the locks of all its consents: every
     /// guarded write takes it shared first.
     pub async fn end_mini_app_consents(
         &self,
@@ -432,96 +596,152 @@ impl OAuthStore {
     ) -> Result<Removed, StorageError> {
         reject_empty("client_id", which.client_id)?;
         lock_exclusive(tx, &scope_key("client", which.client_id, "")).await?;
-        let (not_for_origin, not_for_scopes) = which.not_for.unzip();
-        // The consents first, as a withdrawal locks them before anything else.
-        let found: Vec<(String, String, bool)> = sqlx::query_as(
-            "SELECT c.consent_id, c.subject, m.draft FROM dev_oauth_consents c
-             JOIN dev_mini_app_consents m ON m.consent_id = c.consent_id
-             WHERE c.client_id = $1 AND ($2::boolean IS NULL OR m.draft = $2)
-               AND ($3::text IS NULL OR m.for_origin <> $3 OR NOT (m.for_scopes @> $4 AND m.for_scopes <@ $4))
-               AND ($5::text IS NULL OR (c.subject <> $5 AND NOT is_adult(c.subject::uuid)))
-             ORDER BY c.consent_id FOR UPDATE",
-        )
-        .bind(which.client_id)
-        .bind(which.draft)
-        .bind(not_for_origin)
-        .bind(not_for_scopes)
-        .bind(which.not_adults_but)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(db)?;
-        if found.is_empty() {
-            return Ok(Removed::default());
-        }
-        let mut consents = Vec::with_capacity(found.len());
-        let mut subjects = Vec::with_capacity(found.len());
-        let mut drafts = Vec::with_capacity(found.len());
-        for (consent, subject, draft) in found {
-            consents.push(consent);
-            subjects.push(subject);
-            drafts.push(draft);
-        }
-        sqlx::query(
-            "DELETE FROM dev_mini_app_consents m USING unnest($1::text[], $2::boolean[]) AS gone (consent_id, draft)
-             WHERE m.consent_id = gone.consent_id AND m.draft = gone.draft",
-        )
-        .bind(&consents)
-        .bind(&drafts)
-        .execute(&mut *tx)
-        .await
-        .map_err(db)?;
-        sqlx::query(
-            "DELETE FROM dev_oauth_consents c WHERE c.consent_id = ANY($1) AND c.record->>'scope' = ''
-               AND NOT EXISTS (SELECT 1 FROM dev_mini_app_consents m WHERE m.consent_id = c.consent_id)",
-        )
-        .bind(&consents)
-        .execute(&mut *tx)
-        .await
-        .map_err(db)?;
-        subjects.sort();
-        subjects.dedup();
-        sqlx::query(
-            "INSERT INTO dev_oauth_revocation_barriers (scope, client_id, family_id, subject, recorded_at_ns, expires_at_ns)
-             SELECT 'consent', $1, '', subject, $3, $4 FROM unnest($2::text[]) AS subject ORDER BY subject
-             ON CONFLICT (scope, client_id, family_id, subject) DO UPDATE SET
-                 recorded_at_ns = GREATEST(dev_oauth_revocation_barriers.recorded_at_ns, EXCLUDED.recorded_at_ns),
-                 expires_at_ns = GREATEST(dev_oauth_revocation_barriers.expires_at_ns, EXCLUDED.expires_at_ns)",
-        )
-        .bind(which.client_id)
-        .bind(&subjects)
-        .bind(nanos(window.recorded_at))
-        .bind(nanos(window.until))
-        .execute(&mut *tx)
-        .await
-        .map_err(db)?;
-        let mut removed = Removed { existed: true, ..Removed::default() };
-        for (table, column) in PAIR_TABLES {
-            let statement = format!(
-                "DELETE FROM {table} WHERE client_id = $1 AND {column} = ANY($2) RETURNING {}",
-                key_column(table)
-            );
-            let keys: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(statement))
-                .bind(which.client_id)
-                .bind(&subjects)
-                .fetch_all(&mut *tx)
-                .await
-                .map_err(db)?;
-            removed.records += keys.len() as u64;
-            if table == ACCESS_TOKENS.0 {
-                removed.access_tokens = keys;
+        let mut removed = Removed::default();
+        for kind in which.kinds {
+            let held: Vec<String> = sqlx::query_scalar(
+                "SELECT consent_id FROM dev_oauth_consents
+                 WHERE client_id = $1 AND kind = $2 AND ($3::text IS NULL OR for_origin <> $3)
+                   AND ($4::text IS NULL OR (subject <> $4 AND NOT is_adult(subject::uuid)))
+                 ORDER BY consent_id FOR UPDATE",
+            )
+            .bind(which.client_id)
+            .bind(kind.as_str())
+            .bind(which.not_for_origin)
+            .bind(which.not_adults_but)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(db)?;
+            if held.is_empty() {
+                continue;
             }
+            let subjects = delete_consents(tx, &held).await?;
+            removed.add(end_issued(tx, which.client_id, &subjects, &[*kind], window).await?);
         }
         Ok(removed)
     }
 
-    /// Writes a consent record under its ID, keeping Tokuly's columns of a
-    /// record that is widened. `false` when the pair holds another record
-    /// (`dev_oauth_consents_one_per_pair`): nothing is written, and `tx` is
-    /// done for.
-    async fn write_consent(&self, tx: &mut PgConnection, record: &ConsentRecord) -> Result<bool, StorageError> {
+    /// The mini app of `client_id` asks for `allowed` and nothing else from
+    /// now on, on the caller's transaction: any other scope is taken out of
+    /// the consents of `kind` (writing leaves reading, where that is still
+    /// asked for), and what was issued with one, as `carried` names them in a
+    /// token, ends. A consent left with nothing goes. A write in flight finds
+    /// the consent without the scope ([`Self::guard`]).
+    pub async fn narrow_mini_app_consents(
+        &self,
+        tx: &mut PgConnection,
+        client_id: &str,
+        kind: ConsentKind,
+        allowed: &[String],
+        carried: &[String],
+        window: RevocationWindow,
+    ) -> Result<Removed, StorageError> {
+        reject_empty("client_id", client_id)?;
+        lock_exclusive(tx, &scope_key("client", client_id, "")).await?;
+        let held: Vec<String> = sqlx::query_scalar(
+            "SELECT consent_id FROM dev_oauth_consents
+             WHERE client_id = $1 AND kind = $2 AND NOT string_to_array(record->>'scope', ' ') <@ $3
+             ORDER BY consent_id FOR UPDATE",
+        )
+        .bind(client_id)
+        .bind(kind.as_str())
+        .bind(allowed)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)?;
+        let mut removed = Removed::default();
+        if !held.is_empty() {
+            let left: Vec<(String, bool)> = sqlx::query_as(
+                r#"UPDATE dev_oauth_consents c SET record = jsonb_set(c.record, '{scope}', to_jsonb(COALESCE(
+                       (SELECT string_agg(s, ' ' ORDER BY s COLLATE "C") FROM (
+                            SELECT s FROM unnest(string_to_array(c.record->>'scope', ' ')) AS s
+                            UNION SELECT regexp_replace(s, ':write$', ':read')
+                                  FROM unnest(string_to_array(c.record->>'scope', ' ')) AS s) AS kept
+                        WHERE s = ANY($2) AND (s = ANY(string_to_array(c.record->>'scope', ' '))
+                                               OR NOT regexp_replace(s, ':read$', ':write') = ANY($2))), '')))
+                   WHERE c.consent_id = ANY($1) RETURNING c.consent_id, c.record->>'scope' = ''"#,
+            )
+            .bind(&held)
+            .bind(allowed)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(db)?;
+            let empty: Vec<String> = left.into_iter().filter(|(_, empty)| *empty).map(|(id, _)| id).collect();
+            if !empty.is_empty() {
+                let subjects = delete_consents(tx, &empty).await?;
+                removed.add(end_issued(tx, client_id, &subjects, &[kind], window).await?);
+            }
+        }
+        let which =
+            Issued { client_id: Some(client_id), kinds: Some(&[kind]), beyond: Some(carried), ..Issued::default() };
+        removed.add(remove_issued(tx, which).await?);
+        Ok(removed)
+    }
+
+    /// Records, on the caller's transaction, that `subject` allows the mini
+    /// app of `client_id` (this view's copy of it) `scopes`, served from
+    /// `origin`: the consent of this kind, widened when there is one. One
+    /// given for another origin was for another party: it ends.
+    pub async fn allow_mini_app(
+        &self,
+        tx: &mut PgConnection,
+        client_id: &ClientId,
+        subject: &str,
+        origin: &str,
+        scopes: &ScopeSet,
+        window: RevocationWindow,
+    ) -> Result<(), StorageError> {
+        let client = client_id.as_str();
+        lock_consents(tx, client, subject, &[self.kind]).await?;
+        let held: Option<(serde_json::Value, String)> = sqlx::query_as(
+            "SELECT record, for_origin FROM dev_oauth_consents
+             WHERE client_id = $1 AND subject = $2 AND kind = $3 FOR UPDATE",
+        )
+        .bind(client)
+        .bind(subject)
+        .bind(self.kind.as_str())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db)?;
+        let mut record = None;
+        if let Some((held, held_for)) = held {
+            let held = decode_consent(held)?;
+            if held_for == origin {
+                record = Some(held);
+            } else {
+                delete_consents(tx, &[held.consent_id.to_string()]).await?;
+                end_issued(tx, client, &[subject.to_owned()], &[self.kind], window).await?;
+            }
+        }
+        let mut record = record.unwrap_or_else(|| ConsentRecord {
+            consent_id: hex::encode(rand::random::<[u8; 16]>()).into(),
+            client_id: client_id.clone(),
+            subject: subject.into(),
+            scope: ScopeSet::empty(),
+            resource: Vec::new(),
+            granted_at: window.recorded_at,
+            authentication: None,
+        });
+        record.extend(scopes, &[]);
+        if !self.write_consent(tx, &record, Some(origin)).await? {
+            return Err(StorageError::new("consent: the person holds another record"));
+        }
+        Ok(())
+    }
+
+    /// Writes a consent record of this kind under its ID, keeping Tokuly's
+    /// columns of a record that is widened. `false` when the pair holds
+    /// another record of the kind (`dev_oauth_consents_one_per_kind`): nothing
+    /// is written, and `tx` is done for.
+    async fn write_consent(
+        &self,
+        tx: &mut PgConnection,
+        record: &ConsentRecord,
+        for_origin: Option<&str>,
+    ) -> Result<bool, StorageError> {
         let json = serde_json::to_value(record).map_err(|_| StorageError::new("consent: cannot encode"))?;
         let written = sqlx::query(
-            "INSERT INTO dev_oauth_consents (consent_id, client_id, subject, granted_at_ns, record) VALUES ($1, $2, $3, $4, $5)
+            "INSERT INTO dev_oauth_consents (consent_id, client_id, subject, granted_at_ns, record, kind, for_origin)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
              ON CONFLICT (consent_id) DO UPDATE SET
                  client_id = EXCLUDED.client_id, subject = EXCLUDED.subject,
                  granted_at_ns = EXCLUDED.granted_at_ns, record = EXCLUDED.record",
@@ -531,16 +751,18 @@ impl OAuthStore {
         .bind(record.subject.as_ref())
         .bind(nanos(record.granted_at))
         .bind(json)
+        .bind(self.kind.as_str())
+        .bind(for_origin)
         .execute(&mut *tx)
         .await;
         match written {
             Ok(_) => Ok(true),
-            Err(sqlx::Error::Database(e)) if e.constraint() == Some(ONE_CONSENT_PER_PAIR) => Ok(false),
+            Err(sqlx::Error::Database(e)) if e.constraint() == Some(ONE_CONSENT_PER_KIND) => Ok(false),
             Err(e) => Err(db(e)),
         }
     }
 
-    /// The live consent of a pair: the latest granted.
+    /// The consent of this kind of a pair.
     async fn live_consent(
         &self,
         tx: &mut PgConnection,
@@ -549,13 +771,13 @@ impl OAuthStore {
         lock: bool,
     ) -> Result<Option<ConsentRecord>, StorageError> {
         let statement = format!(
-            "SELECT record FROM dev_oauth_consents WHERE client_id = $1 AND subject = $2
-             ORDER BY granted_at_ns DESC, consent_id DESC LIMIT 1{}",
+            "SELECT record FROM dev_oauth_consents WHERE client_id = $1 AND subject = $2 AND kind = $3{}",
             if lock { " FOR UPDATE" } else { "" }
         );
         let record: Option<serde_json::Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(statement))
             .bind(client_id)
             .bind(subject)
+            .bind(self.kind.as_str())
             .fetch_optional(&mut *tx)
             .await
             .map_err(db)?;
@@ -568,15 +790,9 @@ impl OAuthStore {
     pub async fn remove_subject(&self, subject: &str) -> Result<Removed, StorageError> {
         reject_empty("subject", subject)?;
         let mut tx = self.begin().await?;
-        let mut removed = Removed::default();
-        for (table, column) in PAIR_TABLES {
-            removed.add(remove_where(&mut tx, table, &format!("{column} = $1"), subject, None).await?);
-        }
-        sqlx::query("DELETE FROM dev_oauth_consents WHERE subject = $1")
-            .bind(subject)
-            .execute(&mut *tx)
-            .await
-            .map_err(db)?;
+        remove_consents(&mut tx, "subject = $1", subject).await?;
+        let subjects = [subject.to_owned()];
+        let removed = remove_issued(&mut tx, Issued { subjects: Some(&subjects), ..Issued::default() }).await?;
         tx.commit().await.map_err(db)?;
         Ok(removed)
     }
@@ -629,31 +845,106 @@ impl OAuthStore {
         .map_err(db)
     }
 
-    /// The person a refresh token acts for, without touching it: what the
-    /// HTTP edge checks before the library redeems it.
-    pub async fn refresh_subject(&self, refresh_token: &str) -> Result<Option<String>, StorageError> {
-        let record: Option<RefreshTokenRecord> = self.get(REFRESH_TOKENS, "token_hash", refresh_token).await?;
-        Ok(record.and_then(|record| record.subject))
+    /// Who a refresh token acts for and which consent it came from, without
+    /// touching it: what the HTTP edge checks before the library redeems it.
+    pub async fn refresh_holder(&self, refresh_token: &str) -> Result<Option<Holder>, StorageError> {
+        let found = self.get_of_kind::<RefreshTokenRecord>(REFRESH_TOKENS, "token_hash", refresh_token).await?;
+        Ok(found.and_then(|(record, kind)| {
+            Some(Holder { client_id: record.client_id.as_str().to_owned(), subject: record.subject?, kind })
+        }))
     }
 
-    /// Who is behind an authorization code, without touching it.
-    pub async fn code_holder(&self, code: &str) -> Result<Option<CodeHolder>, StorageError> {
-        let record: Option<AuthorizationCodeRecord> = self.get(CODES, "code_hash", code).await?;
-        Ok(record.map(|record| CodeHolder {
+    /// The same for an authorization code.
+    pub async fn code_holder(&self, code: &str) -> Result<Option<Holder>, StorageError> {
+        let found = self.get_of_kind::<AuthorizationCodeRecord>(CODES, "code_hash", code).await?;
+        Ok(found.map(|(record, kind)| Holder {
             client_id: record.client_id.as_str().to_owned(),
             subject: record.subject,
-            // A code that came by a redirect names where to; the bridge has nothing to name.
-            through_bridge: record.redirect_uri.is_empty(),
+            kind,
         }))
+    }
+
+    /// An access token with the kind of the consent it came from.
+    pub async fn token_of_kind(&self, access_token: &str) -> Result<Option<(IssuedToken, ConsentKind)>, StorageError> {
+        self.get_of_kind(ACCESS_TOKENS, "token_hash", access_token).await
+    }
+
+    async fn get_of_kind<T: DeserializeOwned>(
+        &self,
+        table: (&str, &str),
+        key: &str,
+        secret: &str,
+    ) -> Result<Option<(T, ConsentKind)>, StorageError> {
+        let statement = format!("SELECT sealed, consent_kind FROM {} WHERE {key} = ANY($1)", table.0);
+        let row: Option<(Vec<u8>, String)> = sqlx::query_as(sqlx::AssertSqlSafe(statement))
+            .bind(self.hashes(secret))
+            .fetch_optional(&self.db)
+            .await
+            .map_err(db)?;
+        row.map(|(sealed, kind)| Ok((self.open(table, &sealed)?, ConsentKind::read(&kind)?))).transpose()
+    }
+
+    /// Reads what migration 2412 could not: the scopes of the tokens and codes
+    /// sealed before it, and which of them a mini app's sign-in had led to
+    /// (alone in carrying `sign_in_scope`). Run once after the migrations;
+    /// a row that opens under neither secret can be used by nobody and is
+    /// left. Returns how many were read.
+    pub async fn read_earlier_records(&self, sign_in_scope: &str) -> Result<u64, StorageError> {
+        #[derive(serde::Deserialize)]
+        struct Carries {
+            scope: ScopeSet,
+        }
+        let mut read = 0;
+        for (table, key) in [(ACCESS_TOKENS, "token_hash"), (REFRESH_TOKENS, "token_hash"), (CODES, "code_hash")] {
+            let mut after = String::new();
+            loop {
+                let batch: Vec<(String, Vec<u8>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                    "SELECT {key}, sealed FROM {} WHERE scopes IS NULL AND {key} > $1 ORDER BY {key} LIMIT $2",
+                    table.0
+                )))
+                .bind(&after)
+                .bind(SWEEP_BATCH)
+                .fetch_all(&self.db)
+                .await
+                .map_err(db)?;
+                let Some((last, _)) = batch.last() else { break };
+                after = last.clone();
+                let (keys, scopes): (Vec<&str>, Vec<String>) = batch
+                    .iter()
+                    .filter_map(|(key, sealed)| {
+                        let record: Carries = self.open(table, sealed).ok()?;
+                        Some((key.as_str(), record.scope.to_string()))
+                    })
+                    .unzip();
+                read += sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "UPDATE {} AS t SET scopes = string_to_array(r.scope, ' '), consent_kind = CASE
+                         WHEN NOT $3 = ANY(string_to_array(r.scope, ' ')) THEN 'screen'
+                         WHEN EXISTS (SELECT 1 FROM dev_oauth_consents c WHERE c.client_id = t.client_id
+                                      AND c.subject = t.subject AND c.kind = 'mini_app_draft')
+                          AND NOT EXISTS (SELECT 1 FROM dev_oauth_consents c WHERE c.client_id = t.client_id
+                                          AND c.subject = t.subject AND c.kind = 'mini_app') THEN 'mini_app_draft'
+                         ELSE 'mini_app' END
+                     FROM unnest($1::text[], $2::text[]) AS r (key, scope) WHERE t.{key} = r.key AND t.scopes IS NULL",
+                    table.0
+                )))
+                .bind(keys)
+                .bind(scopes)
+                .bind(sign_in_scope)
+                .execute(&self.db)
+                .await
+                .map_err(db)?
+                .rows_affected();
+            }
+        }
+        Ok(read)
     }
 }
 
-/// Who an authorization code acts for, and how the application got it.
-pub struct CodeHolder {
+/// Who a code or a refresh token acts for, and which consent it came from.
+pub struct Holder {
     pub client_id: String,
     pub subject: String,
-    /// Handed to an open mini app by the bridge, not by a redirect.
-    pub through_bridge: bool,
+    pub kind: ConsentKind,
 }
 
 // ───────────────────────────── revocation barriers ─────────────────────────────
@@ -667,11 +958,31 @@ fn scope_key(scope: &str, first: &str, second: &str) -> String {
 /// The identities a barrier could refuse a record by, client first: a writer
 /// holding the family or consent lock while it waits for the client one
 /// would close a cycle with `delete_client` and a consent withdrawal.
-fn barrier_keys(client_id: &str, family_id: Option<&str>, subject: Option<&str>) -> Vec<String> {
+fn barrier_keys(client_id: &str, family_id: Option<&str>, subject: Option<&str>, kind: ConsentKind) -> Vec<String> {
     let mut keys = vec![scope_key("client", client_id, "")];
     keys.extend(family_id.map(|family| scope_key("family", family, "")));
-    keys.extend(subject.map(|subject| scope_key("consent", client_id, subject)));
+    keys.extend(subject.map(|subject| consent_key(client_id, subject, kind)));
     keys
+}
+
+/// The advisory-lock name of one consent.
+fn consent_key(client_id: &str, subject: &str, kind: ConsentKind) -> String {
+    scope_key(&format!("consent-{}", kind.as_str()), client_id, subject)
+}
+
+/// Taken before one person's consents of `kinds` (in the order of
+/// [`ConsentKind::ALL`]) are changed or ended.
+async fn lock_consents(
+    tx: &mut PgConnection,
+    client_id: &str,
+    subject: &str,
+    kinds: &[ConsentKind],
+) -> Result<(), StorageError> {
+    lock_shared(tx, &[scope_key("client", client_id, "")]).await?;
+    for kind in kinds {
+        lock_exclusive(tx, &consent_key(client_id, subject, *kind)).await?;
+    }
+    Ok(())
 }
 
 /// Held by a guarded write until its transaction ends; one statement per
@@ -697,27 +1008,26 @@ async fn lock_exclusive(tx: &mut PgConnection, key: &str) -> Result<(), StorageE
     Ok(())
 }
 
-/// Records a barrier on the revocation's own transaction, so that it commits
-/// with the removals. A second revocation of the same identity widens it.
+/// Records a client's or a family's barrier on the revocation's own
+/// transaction, so that it commits with the removals ([`end_issued`] records
+/// a consent's). A second revocation of the same identity widens it.
 async fn record_barrier(
     tx: &mut PgConnection,
     scope: &str,
     client_id: &str,
     family_id: &str,
-    subject: &str,
     window: RevocationWindow,
 ) -> Result<(), StorageError> {
     sqlx::query(
         "INSERT INTO dev_oauth_revocation_barriers (scope, client_id, family_id, subject, recorded_at_ns, expires_at_ns)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (scope, client_id, family_id, subject) DO UPDATE SET
+         VALUES ($1, $2, $3, '', $4, $5)
+         ON CONFLICT (scope, client_id, family_id, subject, consent_kind) DO UPDATE SET
              recorded_at_ns = GREATEST(dev_oauth_revocation_barriers.recorded_at_ns, EXCLUDED.recorded_at_ns),
              expires_at_ns = GREATEST(dev_oauth_revocation_barriers.expires_at_ns, EXCLUDED.expires_at_ns)",
     )
     .bind(scope)
     .bind(client_id)
     .bind(family_id)
-    .bind(subject)
     .bind(nanos(window.recorded_at))
     .bind(nanos(window.until))
     .execute(&mut *tx)
@@ -737,6 +1047,7 @@ async fn barrier_covers(
     client_id: &str,
     family_id: Option<&str>,
     subject: Option<&str>,
+    kind: ConsentKind,
     established: SystemTime,
 ) -> Result<bool, StorageError> {
     sqlx::query_scalar(
@@ -745,7 +1056,8 @@ async fn barrier_covers(
                  (scope = 'client' AND client_id = $1 AND family_id = '' AND subject = ''
                      AND (recorded_at_ns >= $4 OR NOT EXISTS (SELECT 1 FROM dev_oauth_clients WHERE client_id = $1)))
               OR (scope = 'family' AND client_id = '' AND family_id = $2 AND subject = '')
-              OR (scope = 'consent' AND client_id = $1 AND family_id = '' AND subject = $3 AND recorded_at_ns >= $4)
+              OR (scope = 'consent' AND client_id = $1 AND family_id = '' AND subject = $3 AND consent_kind = $5
+                     AND recorded_at_ns >= $4)
          )",
     )
     .bind(client_id)
@@ -753,21 +1065,39 @@ async fn barrier_covers(
     .bind(family_id.unwrap_or(""))
     .bind(subject.unwrap_or(""))
     .bind(nanos(established))
+    .bind(kind.as_str())
     .fetch_one(&mut *tx)
     .await
     .map_err(db)
 }
 
-/// Takes the shared locks for a record and tells whether a barrier refuses it.
-async fn guard(
-    tx: &mut PgConnection,
-    client_id: &str,
-    family_id: Option<&str>,
-    subject: Option<&str>,
-    established: SystemTime,
-) -> Result<bool, StorageError> {
-    lock_shared(tx, &barrier_keys(client_id, family_id, subject)).await?;
-    barrier_covers(tx, client_id, family_id, subject, established).await
+impl OAuthStore {
+    /// Takes the shared locks for a token about to be written and tells
+    /// whether it is refused: by a barrier, or, for a mini app's, because the
+    /// consent does not stand or no longer holds a scope the token carries. (A
+    /// device's approval comes before the consent screen's consent is
+    /// recorded, so of that kind only the API token verifier asks for it.)
+    async fn guard(
+        &self,
+        tx: &mut PgConnection,
+        client_id: &str,
+        family_id: Option<&str>,
+        subject: Option<&str>,
+        scope: &ScopeSet,
+        established: SystemTime,
+    ) -> Result<bool, StorageError> {
+        lock_shared(tx, &barrier_keys(client_id, family_id, subject, self.kind)).await?;
+        if barrier_covers(tx, client_id, family_id, subject, self.kind, established).await? {
+            return Ok(true);
+        }
+        if self.kind == ConsentKind::Screen {
+            return Ok(false);
+        }
+        let consent = self.live_consent(tx, client_id, subject.unwrap_or(""), false).await?;
+        let Some(consent) = consent else { return Ok(true) };
+        let carried = mini_app_consents::token_scopes(&words(&consent.scope));
+        Ok(!words(scope).iter().all(|scope| scopes::includes(&carried, scope)))
+    }
 }
 
 fn reject_empty(what: &str, value: &str) -> Result<(), StorageError> {
@@ -897,7 +1227,7 @@ impl Storage for OAuthStore {
         let mut tx = self.begin().await?;
         let (client, family, subject) =
             (token.client_id.as_str(), token.family_id.as_deref(), token.subject.as_deref());
-        if guard(&mut tx, client, family, subject, token.grant_established_at).await? {
+        if self.guard(&mut tx, client, family, subject, &token.scope, token.grant_established_at).await? {
             return Ok(WriteOutcome::RefusedRevoked);
         }
         self.write_token(&mut tx, &token).await?;
@@ -921,7 +1251,10 @@ impl Storage for OAuthStore {
     async fn put_refresh_token(&self, record: RefreshTokenRecord) -> Result<WriteOutcome, StorageError> {
         let mut tx = self.begin().await?;
         let (client, subject) = (record.client_id.as_str(), record.subject.as_deref());
-        if guard(&mut tx, client, Some(&record.family_id), subject, record.grant_established_at).await? {
+        if self
+            .guard(&mut tx, client, Some(&record.family_id), subject, &record.scope, record.grant_established_at)
+            .await?
+        {
             return Ok(WriteOutcome::RefusedRevoked);
         }
         self.write_refresh(&mut tx, &record).await?;
@@ -942,7 +1275,10 @@ impl Storage for OAuthStore {
     ) -> Result<bool, StorageError> {
         let mut tx = self.begin().await?;
         let (client, subject) = (expected.client_id.as_str(), expected.subject.as_deref());
-        if guard(&mut tx, client, Some(&expected.family_id), subject, expected.grant_established_at).await? {
+        if self
+            .guard(&mut tx, client, Some(&expected.family_id), subject, &expected.scope, expected.grant_established_at)
+            .await?
+        {
             return Ok(false);
         }
         let current: Option<Vec<u8>> =
@@ -974,7 +1310,7 @@ impl Storage for OAuthStore {
 
     async fn put_consent(&self, record: ConsentRecord) -> Result<(), StorageError> {
         let mut tx = self.begin().await?;
-        if !self.write_consent(&mut tx, &record).await? {
+        if !self.write_consent(&mut tx, &record, None).await? {
             return Err(StorageError::new("consent: the pair holds another record"));
         }
         tx.commit().await.map_err(db)
@@ -996,7 +1332,7 @@ impl Storage for OAuthStore {
         // Under the lock nobody else creates the pair's record; should a
         // writer that does not take it (`put_consent`) have done so since
         // the read, the comparison is lost like any other.
-        if !self.write_consent(&mut tx, &updated).await? {
+        if !self.write_consent(&mut tx, &updated, None).await? {
             return Ok(false);
         }
         tx.commit().await.map_err(db)?;
@@ -1023,12 +1359,14 @@ impl Storage for OAuthStore {
     }
 
     async fn consents_for_subject(&self, subject: &str) -> Result<Vec<Arc<ConsentRecord>>, StorageError> {
-        let records: Vec<serde_json::Value> =
-            sqlx::query_scalar("SELECT record FROM dev_oauth_consents WHERE subject = $1 ORDER BY listed_id")
-                .bind(subject)
-                .fetch_all(&self.db)
-                .await
-                .map_err(db)?;
+        let records: Vec<serde_json::Value> = sqlx::query_scalar(
+            "SELECT record FROM dev_oauth_consents WHERE subject = $1 AND kind = $2 ORDER BY listed_id",
+        )
+        .bind(subject)
+        .bind(self.kind.as_str())
+        .fetch_all(&self.db)
+        .await
+        .map_err(db)?;
         records.into_iter().map(|record| decode_consent(record).map(Arc::new)).collect()
     }
 
@@ -1096,9 +1434,9 @@ mod tests {
     #[test]
     fn the_client_lock_is_taken_first() {
         for (family, subject) in [(None, None), (Some("f"), None), (None, Some("s")), (Some("f"), Some("s"))] {
-            assert_eq!(barrier_keys("c", family, subject)[0], scope_key("client", "c", ""));
+            assert_eq!(barrier_keys("c", family, subject, ConsentKind::Screen)[0], scope_key("client", "c", ""));
         }
-        assert_eq!(barrier_keys("c", Some("f"), Some("s")).len(), 3);
+        assert_eq!(barrier_keys("c", Some("f"), Some("s"), ConsentKind::Screen).len(), 3);
     }
 
     #[test]

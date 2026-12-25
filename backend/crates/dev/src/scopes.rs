@@ -371,6 +371,12 @@ pub fn includes(held: &[String], scope: &str) -> bool {
     })
 }
 
+/// `scopes` with the reads their writes include.
+pub(crate) fn with_implied(scopes: &[String]) -> Vec<String> {
+    let implied = scopes.iter().filter_map(|scope| scope.strip_suffix(":write").map(|domain| format!("{domain}:read")));
+    scopes.iter().cloned().chain(implied).collect()
+}
+
 /// The catalogue entry of one scope.
 pub fn find(scope: &str) -> Option<ScopeInfo> {
     let (domain, level) = scope.split_once(':')?;
