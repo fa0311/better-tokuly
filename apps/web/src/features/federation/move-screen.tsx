@@ -77,12 +77,16 @@ function MoveSettings({ settings }: { settings: federation.MoveSettings }) {
     );
   return (
     <>
-      {settings.movedTo && <Moved settings={settings} movedTo={settings.movedTo} />}
       <Group title={t("move.address")} lead={t("move.addressHint")}>
         <AddressRow address={settings.address} />
       </Group>
+      {/* Where the form was, so that who has just moved sees what became of it. */}
+      {settings.movedTo ? (
+        <Moved settings={settings} movedTo={settings.movedTo} />
+      ) : (
+        <MoveAway settings={settings} />
+      )}
       <MoveHere settings={settings} />
-      {!settings.movedTo && <MoveAway settings={settings} />}
     </>
   );
 }
@@ -163,7 +167,7 @@ function MoveHere({ settings }: { settings: federation.MoveSettings }) {
   return (
     <Group title={t("move.in.title")} lead={t("move.in.lead")}>
       <form.AppForm>
-        <form.Form className="flex flex-col gap-2">
+        <form.Form className="flex flex-col gap-3">
           <form.AppField name="account" validators={{ onChange: remoteAccountRule }}>
             {(field) => <field.TextField label={t("move.in.label")} {...ACCOUNT_FIELD(t)} />}
           </form.AppField>
@@ -263,7 +267,7 @@ function MoveAway({ settings }: { settings: federation.MoveSettings }) {
         </p>
       ) : (
         <form.AppForm>
-          <form.Form className="mt-4 flex flex-col gap-2">
+          <form.Form className="mt-4 flex flex-col gap-3">
             <form.AppField name="account" validators={{ onChange: remoteAccountRule }}>
               {(field) => <field.TextField label={t("move.out.label")} {...ACCOUNT_FIELD(t)} />}
             </form.AppField>
@@ -352,7 +356,7 @@ function ConfirmMove({
           <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
             {() => (
               <FormPasswordField
-                namespace="federation"
+                namespace="settings"
                 label={t("move.confirm.password")}
                 autoComplete="current-password"
               />

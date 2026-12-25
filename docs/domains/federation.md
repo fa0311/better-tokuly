@@ -1,12 +1,13 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2619_federation_suspension.sql`, API `tokuly.federation.v1`
+`2622_federation_account_moves.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
 bridges to `tokuly_notes::listed`; the posts of accounts elsewhere that people
-here follow go out through `RemoteTimeline`, bridged to `tokuly_notes::remote`.
+here follow go out through `RemoteTimeline`, bridged to `tokuly_notes::remote`; who here follows and blocks whom
+is `People`, bridged to `tokuly_social`.
 
 ActivityPub, so accounts and their public notes reach Misskey, Mastodon and the
 rest of the fediverse. What is allowed, what is checked and what is limited is
@@ -72,6 +73,39 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
 - Likes, boosts, public replies and mentions from elsewhere count on our notes and
   are notified. Staff silence, limit or suspend whole servers; anyone can hide a
   server for themselves.
+
+## Moving an account
+
+An account moves to another one, here or elsewhere, as [FEP-7628](https://codeberg.org/fediverse/fep/src/branch/main/fep/7628/fep-7628.md)
+describes it (`/settings/move` on the web and in the app; `aliases.rs`, `leaving.rs`, `successor.rs`).
+
+**Coming here.** The owner names the other accounts that are theirs, by address or by the URL of the profile
+(`TOKULY_FEDERATION_MAX_ALIASES`, 10 by default). The actor lists them (`alsoKnownAs`) and the followers' servers get an `Update`. The rest is
+the old server's: it sends the `Move`, and every server that has followers of the old account, this one too, checks the alias
+and follows the new one. Taking one off the list is always possible, with federation off too.
+
+**Leaving.** The owner names the new account and confirms with the password. Its document is read then, never taken from
+the cache, and refused with a reason: it is the account itself (`MOVE_TARGET_IS_SELF`), does not name this account
+(`MOVE_TARGET_NOT_LINKED`), moved itself (`MOVE_TARGET_MOVED`), is suspended, or the last move is less than
+`TOKULY_FEDERATION_MOVE_COOLDOWN_DAYS` ago (30 by default, `MOVE_TOO_SOON`). Then:
+
+1. The move is recorded and the actor says `movedTo`; an `Update` goes to the followers' servers.
+2. `federation.send_move` reads the new account again. If it still confirms, the `Move` goes to the same servers. A server that does not answer is
+   asked again every five minutes for a day. If it no longer confirms, or the account was suspended or turned federation off meanwhile, the move
+   is taken back as if it had not been (no waiting either), an `Update` says so and the owner is told.
+3. `federation.carry_followers` takes the followers here along, a page at a time: each follows the new account by the
+   rules of any follow (blocks, a locked account, who may follow) and then no longer the old one. Where those rules refuse it, the old
+   follow stays and the person is told where the account went. Who blocked the old account has the new one blocked too.
+
+**Afterwards** the account can sign in, read, export and use everything between friends. Nobody newly follows it (a `Follow` from
+elsewhere gets a `Reject`; followers it has stay), it follows nobody elsewhere (their servers would drop it) and it publishes no new note for everyone
+(`ACCOUNT_MOVED`). Edits and deletions of what it published still go out. Its profile leads to the new account with a button to follow
+that one.
+
+**Undone**, it says `movedTo` no more and an `Update` tells it. Followers who went along do not come back, and the time until the next move counts
+from the last one, undone or not.
+
+Whether an account moved is one row, read through `tokuly_identity::moves` by everything that publishes for an account or gives it a follower.
 
 ## A suspended account
 
@@ -154,10 +188,10 @@ does not federate.
 
 ## For other domains
 
-Nothing calls in. The server bridges two traits, `tokuly_federation::PublicNotes`
+Nothing calls in. The server bridges three traits, `tokuly_federation::PublicNotes`
 (the notes everyone may see, and whether only a suspension hides one, to `tokuly_notes::listed`) and `RemoteTimeline`
 (posts of accounts elsewhere that people here follow, to
-`tokuly_notes::remote`, in the same transaction). Counts of likes, boosts and
+`tokuly_notes::remote`, in the same transaction), and `People` (followers, follows and blocks here, to `tokuly_social`). Counts of likes, boosts and
 replies from elsewhere are handed to notes through
 `tokuly_notes::remote::set_counts`. Moderation reaches it through
 `admin.content.removed` and `engagement.report.created` below.
@@ -225,6 +259,7 @@ served by this server; a push keeps their `:name:`, as Mastodon's and Misskey's 
 | `note.remote_reply` | the note's author | an account elsewhere replied publicly; quoted, a content warning quoted instead of the text |
 | `note.remote_mention` | the account | a public post elsewhere mentioned it; quoted like a reply |
 | `note.remote_moved` | who follows it here | an account elsewhere moved; one entry an account, and once a move. In the inbox alone when the follow went along to the new account. With a push when it could not, unless they hide the old one's server |
+| `federation.move_failed` | the account | its own move was taken back, because the new account no longer confirmed it; opens `/settings/move`, with a push |
 
 A move opens the new account's profile, or the old one's when the new one is suspended or a block stands between them:
 nobody is led there, and the entry does not name it.
@@ -254,6 +289,8 @@ hidden.
   end of a suspension.
 - Job `federation.follow_move` (`{ from, to }`), one a moved account — blocks and follows
   of the old account become ones of the new.
+- Jobs `federation.send_move` and `federation.carry_followers` (`{ user_id, move_id }`), one each an account that moves — see
+  [moving an account](#moving-an-account).
 - Job `federation.announce_profile` (`{ user_id }`), one an account — sends the actor to
   its followers' servers if it changed.
 - Timer `federation.measure`, every minute — how many deliveries wait to be sent; not those held for a suspended account.
@@ -271,8 +308,8 @@ hidden.
 
 - Subject `SUBJECT_TYPE_REMOTE_ACCOUNT` (by an ID of its own here, owned by
   nobody) for reports.
-- `UpdateFederationSettings` and `RotateFederationKey` are session-only: API
-  tokens cannot take an account onto other servers or change its key
+- `UpdateFederationSettings`, `RotateFederationKey` and everything about moving the account are session-only: API
+  tokens cannot take an account onto other servers, change its key or move it
   (`crates/core/src/api_access.rs`); the staff service is session-only too.
 - Private keys (`federation_accounts.private_key`,
   `federation_instance_key.private_key`) are sealed with the server secret and
@@ -281,6 +318,6 @@ hidden.
 ## Settings
 
 `TOKULY_FEDERATION_*`: the switch, request timeout, delivery attempts and retry
-delay, follower and following limits, per-server and per-account inbox caps,
+delay, follower and following limits, the days between two moves and how many other accounts one may name, per-server and per-account inbox caps,
 and loopback for development only (refused in production). Defaults are in
 `tokuly.example.toml`.

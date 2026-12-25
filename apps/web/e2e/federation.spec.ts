@@ -379,7 +379,7 @@ test("an account names another one of its owner's, moves to it, and comes back",
     await target.fill(`@yui@${fediverse.host}`);
     const check = page.getByRole("button", { name: "確かめる" });
     await check.click();
-    await expect(page.getByText(/このアカウントがまだ登録されていないよ/)).toBeVisible();
+    await expect(page.getByText(/このアカウントが登録されていないよ/)).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     fediverse.alias("yui", settings.actorUrl);
     await check.click();

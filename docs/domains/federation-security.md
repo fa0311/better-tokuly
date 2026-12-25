@@ -238,6 +238,11 @@ Ed25519; `Content-Digest` of B.2).
   as any lookup, names the old one and is not suspended here, nor its server. Otherwise the new address is not shown at all: it is one
   account's word about another, and people would be sent to someone who has nothing to do with it, or to who pretends
   to be the old one. A list of followed accounts asks no server; only looking one up does.
+- An account here moves only with its owner's session and password (one that has none is asked for none, as everywhere), never through an application's token, and only to an account that names
+  it, read from its server at the request and again right before the `Move` goes. So neither a
+  stolen session alone nor a new account whose owner changed their mind takes the followers. Moves are limited to ten tries a day, checks of a target to
+  30 an hour and changes of the named accounts to 30 an hour, since each makes this server ask another one. A move and its undoing are in the
+  security log (`ACCOUNT_MOVED`, `ACCOUNT_MOVE_UNDONE`). A suspended account cannot move.
 - A signed request is taken once: its key and what it signed (inbox, date,
   digest) are remembered for as long as its date can be accepted, and a repeat is
   refused.

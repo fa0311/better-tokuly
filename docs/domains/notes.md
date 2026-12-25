@@ -17,6 +17,8 @@ Posts and stories:
   video, an optional stamp, place tag, poll and content warning.
 - A note and a story can be marked [for adults only](../develop/backend/cross-domain.md#content-for-adults-only). A marked
   note does not leave the server, and one that is marked later is withdrawn from other servers.
+- An account that [moved to another one](federation.md#moving-an-account) publishes no new note for everyone (`ACCOUNT_MOVED`): `settle_audience`, which every note and
+  every change of audience passes, asks. A scheduled one goes back to the drafts and its author is told.
 - Replies (threads), likes, renotes, quote notes, edits within a window with readable history, delete and redraft,
   server drafts and scheduled notes, pinned notes, per-author analytics, a first-use rules agreement (raising
   `RULES_VERSION` in `tokuly_notes::rules` asks everyone to agree again before their next note).

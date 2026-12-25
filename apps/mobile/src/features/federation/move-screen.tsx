@@ -70,7 +70,6 @@ export function MoveScreen() {
     );
   return (
     <Page testID="move-screen">
-      {settings.movedTo && <Moved settings={settings} movedTo={settings.movedTo} />}
       <Section title={t("move.address")} lead={t("move.addressHint")}>
         <Text selectable className="px-4 pt-3 font-mono text-base font-bold text-ink">
           {ownAccount(settings.address)}
@@ -82,8 +81,13 @@ export function MoveScreen() {
           onPress={() => void Share.share({ message: settings.address })}
         />
       </Section>
+      {/* Where the form was, so that who has just moved sees what became of it. */}
+      {settings.movedTo ? (
+        <Moved settings={settings} movedTo={settings.movedTo} />
+      ) : (
+        <MoveAway settings={settings} />
+      )}
       <MoveHere settings={settings} />
-      {!settings.movedTo && <MoveAway settings={settings} />}
     </Page>
   );
 }
@@ -386,7 +390,7 @@ function ConfirmMove({
           <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
             {(field) => (
               <field.TextField
-                namespace="federation"
+                namespace="settings"
                 testID="move-password"
                 label={t("federation:move.confirm.password")}
                 secureTextEntry

@@ -86,6 +86,7 @@ describe("moving the account", () => {
     moveAccount.mockRejectedValueOnce(refused("INVALID_CREDENTIALS"));
     await press("move-submit");
     await waitFor(() => expect(moveAccount).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("いまのパスワードがちがうよ")).toBeOnTheScreen();
     expect(screen.queryByTestId("move-moved")).toBeNull();
 
     moveAccount.mockResolvedValueOnce(settings({ movedTo: NEW }));

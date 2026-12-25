@@ -213,6 +213,11 @@ beside rotating refresh tokens.
   as a whole, while each field has its own audience. Domains that want to react
   follow `identity.profile.updated` and read the field under its audience.
 
+### An account that moved
+
+`tokuly_identity::moves` holds the last move of an account (`account_moves`): where to, when, and whether it was undone. The federation domain writes it
+([moving an account](federation.md#moving-an-account)); `Profile.moved_to` shows it, and follows and notes ask `ensure_not_moved`.
+
 ### Changing a birthdate
 
 One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one transaction with the record and the events.

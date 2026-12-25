@@ -1159,11 +1159,10 @@ export default {
   REMOTE_ACCOUNT_MOVED: "This account moved, so it can't be followed any more",
   ACCOUNT_MOVED: "An account that moved can't be followed anew or post to everyone",
   ALIAS_IS_SELF: "That's the account you're using. Enter another one",
-  ALIAS_LIMIT_REACHED: "That's as many other accounts as you can add. Remove one you don't use",
+  ALIAS_LIMIT_REACHED: "That's as many as you can add. Remove one you don't use",
   MOVE_TOO_SOON: "It's too soon after your last move. Wait a little longer",
   MOVE_TARGET_IS_SELF: "That's the account you're using. Enter the one you're moving to",
-  MOVE_TARGET_NOT_LINKED:
-    "The new account doesn't name this one yet. First add your address as another account (alias) in the new account's settings",
+  MOVE_TARGET_NOT_LINKED: "The new account doesn't name this one yet. Add it there first",
   MOVE_TARGET_MOVED: "That account has moved too. Enter the one that's in use",
   REMOTE_UNAVAILABLE: "That file could not be fetched from its server",
   REMOTE_UNREACHABLE: "The server that file is on cannot be reached right now",
