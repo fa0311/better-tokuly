@@ -113,12 +113,7 @@ function EditForm({ stream, onDone }: { stream: live.Stream; onDone(): void }) {
             thumbnail={stream.summary?.thumbnail}
             onUploading={setUploading}
           />
-          <DeliveryFields
-            form={form}
-            onChange={change}
-            started={!upcoming}
-            giftsAgeRestricted={Boolean(stream.studio?.giftsAgeRestricted)}
-          />
+          <DeliveryFields form={form} onChange={change} started={!upcoming} />
         </>
       )}
       <footer className="flex justify-end">

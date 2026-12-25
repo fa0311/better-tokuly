@@ -811,21 +811,6 @@ test("the encoder details come even when the first try to read them fails", asyn
   baseExpect(tries).toBeGreaterThan(1);
 });
 
-test("a streamer under 18 is told that gifts come from 18 on", async ({ page, request }) => {
-  const streamer = await createAccount(request, "teen", { birthdate: "2010-05-01" });
-  await createChannel(request, streamer);
-  const stream = await createStream(request, streamer);
-  await signInAs(page, streamer);
-
-  await page.goto(`/live/${stream.shortId}`);
-  await expect(page.getByTestId("gifts-age-restricted")).toContainText(
-    "投げ銭・ギフトは18歳から受け取れるよ！",
-  );
-  await page.goto("/studio/live/new");
-  await page.getByRole("button", { name: "設定", exact: true }).click();
-  await expect(page.getByText("投げ銭・ギフトは18歳から受け取れるよ！")).toBeVisible();
-});
-
 // ───────────────────────────── Overlays ─────────────────────────────
 
 test("a widget with unsaved changes asks before another one opens in its place", async ({

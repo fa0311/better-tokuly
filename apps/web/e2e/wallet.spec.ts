@@ -508,6 +508,22 @@ test.describe("earnings", () => {
     await expect(page.getByText("この期間の収益はまだないよ", { exact: true })).toBeVisible();
   });
 
+  test("under 18 the earnings are kept, and the page says from when they are paid out", async ({
+    page,
+    request,
+  }) => {
+    const teen = await createAccount(request, "teen", { birthdate: "2010-05-01" });
+    await grantEarnings(request, teen, 2500);
+    await signInAs(page, teen);
+    await page.goto("/wallet/earnings");
+    const available = page.getByRole("region", { name: "出金できる収益" });
+    await expect(available.getByText(coins(2500))).toBeVisible();
+    await expect(available.getByRole("button", { name: "出金を申請する" })).toBeDisabled();
+    await expect(available.getByTestId("payout-under-age")).toContainText("出金は18歳から");
+    await expect(requestPayout(request, teen, 1500)).rejects.toThrow(/PAYOUT_UNDER_AGE/);
+    expect((await balanceOf(request, teen)).earnings).toBe("2500");
+  });
+
   // Earnings by period come from transfers between users (stamp sales, live
   // gifts), which only other domains can make. The summary is simulated here
   // to show the period view with numbers in it.

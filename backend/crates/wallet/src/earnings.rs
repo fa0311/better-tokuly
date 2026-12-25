@@ -141,6 +141,7 @@ impl Wallet {
             by_reason,
             series: self.earnings_series(user_id, period, time_zone).await?,
             payout_terms: self.payout_terms().into(),
+            payout_age_restricted: tokuly_identity::age::is_minor(&self.core, user_id).await?,
             ..Default::default()
         })
     }

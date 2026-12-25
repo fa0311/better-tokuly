@@ -12,11 +12,21 @@
 //! requesting takes a payout hold on the earnings, rejecting or cancelling
 //! releases it, paying settles it (see [`crate::ledger_tx`]). The status
 //! column is therefore always the truth about where the coins are.
+//!
+//! # From the age of 18
+//!
+//! Anyone earns, whatever their age; a payout is asked for from 18 on
+//! ([`tokuly_identity::age::is_minor`], on the day of the request). Being
+//! paid is an agreement a minor needs a guardian's consent for (Civil Code,
+//! article 5), and nothing here takes a guardian's consent. Until then the
+//! earnings stay where they are. The rule is about opening a request: one
+//! that is open is reviewed and paid whatever the age.
 use tokuly_core::{
     keys::Keys,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
+use tokuly_identity::age;
 use tokuly_proto::{
     common::PageInfo,
     wallet::{PayoutMethod, PayoutRequest, PayoutStatus, wallet_event::Event},
@@ -206,6 +216,13 @@ impl Wallet {
         if let Some(existing) = self.payout_by_key(&self.core.db, user_id, &input.idempotency_key).await? {
             return self.retry_of(existing, input);
         }
+        // Asked on the pool, so before the transaction below holds a connection.
+        ensure!(
+            !age::is_minor(&self.core, user_id).await?,
+            precondition,
+            "PAYOUT_UNDER_AGE",
+            "payouts are for accounts of 18 and over; the earnings stay until then"
+        );
         self.core
             .cache
             .rate_limit(&format!("wallet:payout-request:{user_id}"), 10, std::time::Duration::from_secs(24 * 3600))

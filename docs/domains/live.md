@@ -179,10 +179,8 @@ as bookkeeping without a chat line.
 
 The transfer hides its recipient (`hide_recipient`): a channel does not tell which account
 runs it, so the sender's wallet history and a later refund show the entry with `counterpart_hidden` and no counterpart;
-clients label it from `reason` and `memo_json`. The streamer sees the sender. Gifts are for streamers of 18 and over by
-their age today (a bot goes by its owner): a younger streamer's stream answers as one with gifts turned off
-(`GIFTS_DISABLED`) before anything is written or paid, with nothing that tells the two apart; the owner sees why in
-`StreamStudioInfo.gifts_age_restricted`. Only settled gifts (status 2) count anywhere. Gift messages obey chat rules (banned
+clients label it from `reason` and `memo_json`. The streamer sees the sender. A streamer receives gifts at every age;
+what age decides is when earnings are [paid out](wallet.md#payouts-and-age). Only settled gifts (status 2) count anywhere. Gift messages obey chat rules (banned
 words, restrictions, link policy).
 
 ### Realtime topics

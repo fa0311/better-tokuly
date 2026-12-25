@@ -16,7 +16,7 @@ use crate::{
     audience::{self, ViewerKey},
     chat::{self, NewMessage},
     events::{STREAM_VIEWED, StreamViewed},
-    gifts, polls, raids,
+    polls, raids,
     streams::{self, StreamEdit, StreamRow, stream_columns},
 };
 
@@ -102,9 +102,6 @@ impl Live {
                 })
             }
         };
-        // Viewers see a stream of a streamer who may not receive gifts as one
-        // that takes none; the owner sees their setting and why.
-        let gifts_age_restricted = !gifts::may_receive(core, row.owner_id).await?;
         let studio = is_owner.then(|| StreamStudioInfo {
             encoder_connected: row.encoder_connected,
             encoder_protocol: row.encoder_protocol.clone(),
@@ -116,7 +113,6 @@ impl Live {
             archive_error: row.archive_error.clone(),
             end_reason: row.end_reason.into(),
             circle_id: row.circle_id.map(|id| id.to_string()).unwrap_or_default(),
-            gifts_age_restricted,
             ..Default::default()
         });
         let playback = if playable { self.playback_for(row, viewer.user_id, session).await? } else { None };
@@ -130,7 +126,7 @@ impl Live {
             tags: row.tags.clone(),
             dvr_enabled: row.dvr_enabled,
             auto_archive: row.auto_archive,
-            gifts_enabled: row.gifts_enabled && (is_owner || !gifts_age_restricted),
+            gifts_enabled: row.gifts_enabled,
             chat: Some(settings).into(),
             playback: playback.into(),
             pinned_message: pinned.into(),

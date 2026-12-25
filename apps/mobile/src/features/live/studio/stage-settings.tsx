@@ -160,14 +160,11 @@ function Group({ title, lead, children }: { title: string; lead?: string; childr
  */
 export function StageSettings({
   chat,
-  giftsAgeRestricted,
   zone,
   channels,
   ...props
 }: StageSheetProps & {
   chat: live.ChatSettings;
-  /** Gifts are for streamers of 18 and over: a younger one sees why viewers cannot send any. */
-  giftsAgeRestricted: boolean;
   zone: string;
   /** The choice of channel for a new stream, for someone with several. */
   channels?: ReactNode;
@@ -319,7 +316,7 @@ export function StageSettings({
               <SwitchRow
                 testID="form-gifts"
                 label={t("form.gifts")}
-                hint={t(giftsAgeRestricted ? "gift.ageRestricted" : "form.giftsHint")}
+                hint={t("form.giftsHint")}
                 value={draft.giftsEnabled}
                 onChange={(giftsEnabled) => set({ giftsEnabled })}
               />

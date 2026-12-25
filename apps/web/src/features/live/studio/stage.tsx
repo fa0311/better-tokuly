@@ -60,7 +60,6 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { chatClient, liveKeys, refreshStream, storeStream, streamClient } from "../api";
 import { END_REASON_KEYS, visibilityOf } from "../labels";
 import { imageUrl } from "../parts";
@@ -113,7 +112,6 @@ export function Stage({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const zone = useAccountTimeZone();
-  const me = useMe();
   const summary = stream?.summary;
   const streamId = summary?.id ?? "";
   const status = summary?.status ?? StreamStatus.UPCOMING;
@@ -572,9 +570,6 @@ export function Stage({
         chat={chat}
         zone={zone}
         broadcast={broadcast}
-        giftsAgeRestricted={
-          stream ? Boolean(stream.studio?.giftsAgeRestricted) : Boolean(me?.minor)
-        }
         channels={stream ? undefined : fresh.channels}
         onDone={save}
       />

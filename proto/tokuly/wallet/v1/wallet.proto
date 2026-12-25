@@ -415,8 +415,9 @@ service EarningsService {
   rpc GetEarningsSummary(GetEarningsSummaryRequest) returns (GetEarningsSummaryResponse);
   // Asks for earnings to be paid out. The coins leave the earnings balance
   // immediately and stay locked while staff reviews the request; a rejected
-  // or cancelled request returns them. One open request per user.
-  // Errors: AMOUNT_INVALID, PAYOUT_BELOW_MINIMUM, INSUFFICIENT_EARNINGS,
+  // or cancelled request returns them. One open request per user, from the
+  // age of 18: a younger account keeps its earnings until then.
+  // Errors: PAYOUT_UNDER_AGE (under 18, or no birthdate), AMOUNT_INVALID, PAYOUT_BELOW_MINIMUM, INSUFFICIENT_EARNINGS,
   // PAYOUT_ALREADY_OPEN, PAYOUT_METHOD_INVALID, PAYOUT_DESTINATION_INVALID,
   // PAYOUT_NOTE_TOO_LONG, IDEMPOTENCY_KEY_REUSED (same key, different amount,
   // method or destination), RATE_LIMITED.
@@ -501,6 +502,10 @@ message GetEarningsSummaryResponse {
   // The period over time; buckets without earnings are included as zeros.
   repeated EarningsPoint series = 7;
   PayoutTerms payout_terms = 8;
+  // The caller cannot ask for a payout yet: they are under 18, or have not
+  // given a birthdate. It lifts by itself on the 18th birthday; what was
+  // earned before stays, and a request already open goes on.
+  bool payout_age_restricted = 9;
 }
 
 enum PayoutStatus {

@@ -29,19 +29,31 @@ export function earningsPeriod(
   };
 }
 
-/** What stands between the person and a payout: a request still open, too few coins, or nothing. */
+/**
+ * What stands between the person and a payout: their age (which no coins and no waiting for a
+ * request change), a request still open, too few coins, or nothing.
+ */
 export function payoutBlock(
-  summary: Pick<wallet.GetEarningsSummaryResponse, "available" | "payoutTerms">,
+  summary: Pick<
+    wallet.GetEarningsSummaryResponse,
+    "available" | "payoutTerms" | "payoutAgeRestricted"
+  >,
   payouts: readonly wallet.PayoutRequest[],
-): { open: boolean; short: bigint; canRequest: boolean } {
+): { underAge: boolean; open: boolean; short: bigint; canRequest: boolean } {
+  const underAge = summary.payoutAgeRestricted;
   const open = payouts.some(isOpenPayout);
   const minimum = summary.payoutTerms?.minCoins ?? 0n;
   const short = minimum > summary.available ? minimum - summary.available : 0n;
   return {
+    underAge,
     open,
     short,
     canRequest:
-      summary.payoutTerms !== undefined && short === 0n && summary.available > 0n && !open,
+      summary.payoutTerms !== undefined &&
+      !underAge &&
+      short === 0n &&
+      summary.available > 0n &&
+      !open,
   };
 }
 

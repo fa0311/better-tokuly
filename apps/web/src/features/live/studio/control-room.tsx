@@ -203,15 +203,10 @@ function SidePane({ pane, stream }: { pane: Pane; stream: live.Stream }) {
       ) : pane === "polls" ? (
         <PollsPane stream={stream} />
       ) : (
-        <>
-          {stream.studio?.giftsAgeRestricted && (
-            <p className="pb-3 text-sm font-bold text-ink-soft">🎁 {t("gift.ageRestricted")}</p>
-          )}
-          <ReceivedGifts
-            channelId={stream.summary?.channel?.id ?? ""}
-            streamId={stream.summary?.id ?? ""}
-          />
-        </>
+        <ReceivedGifts
+          channelId={stream.summary?.channel?.id ?? ""}
+          streamId={stream.summary?.id ?? ""}
+        />
       )}
     </Scroller>
   );

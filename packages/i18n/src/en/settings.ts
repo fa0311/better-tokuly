@@ -723,7 +723,7 @@ export default {
     submit: "That's it!",
     later: "Later",
     laterHint:
-      "Until you answer, things for adults are hidden and what you can spend in a month is limited",
+      "Until you answer, things for adults are hidden, what you can spend in a month is limited and earnings cannot be paid out",
     change: {
       title: "Date of birth",
       linkHint: "See and change the date on your account",
@@ -744,7 +744,7 @@ export default {
         asked: "It changes once the team has checked it. You hear the answer in your notifications",
         unchanged: "Your settings and what you can use do not change by themselves",
         under18:
-          "From now on, also while you wait, things for adults are hidden and what you can spend in a month is limited",
+          "From now on, also while you wait, things for adults are hidden, what you can spend in a month is limited and earnings cannot be paid out",
         tooYoung:
           "This makes you younger than 13: you can no longer use Tokuly, also while you wait",
         private: "Nobody else is told that you changed it",

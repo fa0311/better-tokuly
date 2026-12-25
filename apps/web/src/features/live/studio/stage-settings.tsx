@@ -175,15 +175,12 @@ function Group({ title, lead, children }: { title: string; lead?: string; childr
  */
 export function StageSettings({
   chat,
-  giftsAgeRestricted,
   zone,
   broadcast,
   channels,
   ...props
 }: StageDialogProps & {
   chat: live.ChatSettings;
-  /** Gifts are for streamers of 18 and over: a younger one sees why viewers cannot send any. */
-  giftsAgeRestricted: boolean;
   zone: string;
   broadcast: Broadcast;
   /** The choice of channel for a new stream, for someone with several. */
@@ -378,7 +375,7 @@ export function StageSettings({
                   />
                   <SwitchRow
                     label={t("form.gifts")}
-                    hint={giftsAgeRestricted ? t("gift.ageRestricted") : t("form.giftsHint")}
+                    hint={t("form.giftsHint")}
                     checked={draft.giftsEnabled}
                     onChange={(giftsEnabled) => set({ giftsEnabled })}
                   />
