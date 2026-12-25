@@ -271,6 +271,8 @@ export function isBubble(message: chat.Message): boolean {
 /** What the rows around a message need to know of it: who sent it, when, and how it is drawn. */
 export interface RowPlace {
   senderId: string | undefined;
+  /** Posted as the group: a run of its own among the sender's messages. */
+  asGroup: boolean;
   at: number;
   bubble: boolean;
   /** A line of the conversation itself, sent by nobody. */
@@ -279,6 +281,7 @@ export interface RowPlace {
 
 export const placeOf = (message: chat.Message): RowPlace => ({
   senderId: message.sender?.id,
+  asGroup: message.asGroup,
   at: toMillis(message.createdAt),
   bubble: isBubble(message),
   system: message.kind === chat.MessageKind.SYSTEM,
@@ -289,6 +292,7 @@ function sameRun(a: RowPlace, b: RowPlace): boolean {
     a.bubble &&
     b.bubble &&
     a.senderId === b.senderId &&
+    a.asGroup === b.asGroup &&
     Math.abs(b.at - a.at) < RUN_GAP_MS &&
     dayOf(a.at) === dayOf(b.at)
   );

@@ -1,7 +1,14 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { type chat, type common, identity, toMillis } from "@tokuly/api";
 import type { Told } from "@tokuly/core/actions";
-import { isAnonymous, isGroup, isSecret, joinedParticipants, peerOf } from "@tokuly/core/chat";
+import {
+  isAnonymous,
+  isGroup,
+  isSecret,
+  joinedParticipants,
+  peerOf,
+  shownSender,
+} from "@tokuly/core/chat";
 import {
   Camera,
   ChevronDown,
@@ -394,7 +401,7 @@ function PinnedBar({ onOpen }: { onOpen(): void }) {
       <Pin className="size-4 shrink-0 text-brand" />
       <span className="min-w-0 flex-1 truncate text-sm">
         <span className="font-black">
-          <UserName user={latest.sender} link={false} />
+          <UserName user={shownSender(latest, conversation)} link={false} />
         </span>{" "}
         <span className="text-ink-soft">{contentText(latest, me.id, link)}</span>
       </span>

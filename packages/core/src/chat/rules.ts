@@ -18,6 +18,16 @@ export const groupNameRule = textRule({
   pattern: NO_CONTROLS,
 });
 
+export const PERSONA_NAME_MAX = 20;
+
+/** Who somebody is in an anonymous group (`shown.rs`): one word, as others mention it after an `@`. */
+export const personaNameRule = textRule({
+  max: PERSONA_NAME_MAX,
+  reason: "PERSONA_NAME_INVALID",
+  required: true,
+  pattern: /^[^\s\p{Cc}@＠]*$/u,
+});
+
 /** What somebody writes to whoever lets them into an anonymous group (`invites.rs`). */
 export const JOIN_MESSAGE_MAX = 200;
 

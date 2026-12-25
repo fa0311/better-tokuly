@@ -753,7 +753,7 @@ impl Chat {
         .execute(&mut **tx)
         .await?;
         let payload = match added_by {
-            Some(manager) => SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_MEMBERS_ADDED, Some(manager))
+            Some(manager) => SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_JOIN_APPROVED, Some(manager))
                 .targets([user_id]),
             None => SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_MEMBER_JOINED, Some(user_id)),
         };
@@ -1052,7 +1052,7 @@ impl Chat {
             outbound::notify(&mut *tx, &notices::added_to_group(target, &approver, user_id, &conv)).await?;
             tx.commit().await?;
             self.after_admitted(&admitted).await;
-            return Ok(self.members_to_proto(&conv, std::slice::from_ref(&admitted.member)).await?.pop());
+            return Ok(self.members_to_proto(&conv, &me, std::slice::from_ref(&admitted.member)).await?.pop());
         }
         Err(AppError::unavailable("GROUP_BUSY", "the group's members are changing; try again"))
     }

@@ -44,6 +44,7 @@ import {
   LocationCard,
   MediaContent,
   MessageText,
+  PostedAsGroupLabel,
   ReplyQuote,
   TextMessage,
 } from "./message-content";
@@ -415,7 +416,11 @@ function Bubble({
     last && (own ? "rounded-br-md" : "rounded-bl-md"),
   );
   const quote = message.replyTo && <ReplyQuote reply={message.replyTo} tone={tone} />;
-  const forwarded = message.forwarded && <ForwardedLabel tone={tone} />;
+  const label = message.forwarded ? (
+    <ForwardedLabel tone={tone} />
+  ) : (
+    own && message.asGroup && <PostedAsGroupLabel />
+  );
 
   if (message.deleted)
     return (
@@ -439,9 +444,9 @@ function Bubble({
     case chat.MessageKind.STAMP:
       return (
         <div className={cn("flex flex-col", own ? "items-end" : "items-start")}>
-          {(quote || forwarded) && (
+          {(quote || label) && (
             <div className={cn(shape, "mb-1")}>
-              {forwarded}
+              {label}
               {quote}
             </div>
           )}
@@ -488,9 +493,9 @@ function Bubble({
     case chat.MessageKind.LOCATION:
       return message.location ? (
         <div>
-          {(quote || forwarded) && (
+          {(quote || label) && (
             <div className={cn(shape, "mb-1")}>
-              {forwarded}
+              {label}
               {quote}
             </div>
           )}
@@ -519,13 +524,13 @@ function Bubble({
       const framed = Boolean(
         message.text ||
           quote ||
-          forwarded ||
+          label ||
           message.povReply ||
           message.attachments.some((attachment) => !isVisual(attachment)),
       );
       const content = (
         <>
-          {forwarded}
+          {label}
           {quote}
           <div className={cn("flex flex-col gap-1.5", own ? "items-end" : "items-start")}>
             <MediaContent message={message} tone={tone} />
@@ -543,7 +548,7 @@ function Bubble({
     }
 
     default: {
-      const big = message.bigEmojiCount > 0 && !message.replyTo && !message.forwarded;
+      const big = message.bigEmojiCount > 0 && !message.replyTo && !label;
       if (big)
         return (
           <p className={cn("leading-none", message.bigEmojiCount === 1 ? "text-6xl" : "text-5xl")}>
@@ -552,7 +557,7 @@ function Bubble({
         );
       return (
         <div className={shape}>
-          {forwarded}
+          {label}
           {quote}
           {/* No link cards in a secret talk: fetching one would tell the server what was said. */}
           {message.encrypted ? (

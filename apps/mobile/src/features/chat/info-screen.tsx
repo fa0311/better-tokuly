@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { chat, type common, errorReason, media } from "@tokuly/api";
+import { chat, type common, errorReason, fromDate, media } from "@tokuly/api";
 import {
   canInvite,
   chatKeys,
@@ -8,6 +8,7 @@ import {
   isGroup,
   isMuted,
   isSecret,
+  isSilenced,
   manages,
   mentionNameOf,
   peerOf,
@@ -26,6 +27,8 @@ import {
   Images,
   Link2,
   LogOut,
+  MessageCircle,
+  MessageCircleOff,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -74,6 +77,7 @@ import { errorMessage, notThere, reasonText } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { useAddMembers } from "./add-members";
+import { AnonymousGroupSettings, ShownAs, SilenceSheet } from "./anonymous-group";
 import { InviteBotButton } from "./bot";
 import { BotInstructionsSection } from "./bot-instructions";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
@@ -178,6 +182,8 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
       {accepted && !isAnonymous(conversation) && (
         <BotInstructionsSection conversation={conversation} />
       )}
+
+      <AnonymousGroupSettings conversation={conversation} />
 
       {group && <GroupDoor conversation={conversation} />}
 
@@ -433,14 +439,7 @@ function GroupIdentity({
       <Text className="text-sm font-bold text-ink-soft">
         {t("group.memberCount", { count: conversation.memberCount })}
       </Text>
-      {isAnonymous(conversation) && (
-        <View testID="shown-as" className="max-w-full flex-row items-center gap-2">
-          <UserFace user={me} size="xs" link={false} />
-          <Text className="shrink text-sm font-bold text-ink">
-            {t("anonymous.shownAs", { name: nameOf({ user: me }) })}
-          </Text>
-        </View>
-      )}
+      {isAnonymous(conversation) && <ShownAs conversation={conversation} me={me} />}
       {canEdit && conversation.icon?.url && (
         <Button
           center
@@ -518,6 +517,7 @@ function Members({
   const members = useMembers(conversation.id, visible);
   const adding = useAddMembers(conversation);
   const [menuFor, setMenuFor] = useState<chat.Member | null>(null);
+  const [silencing, setSilencing] = useState<common.UserSummary>();
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
   const memberIds = rows.flatMap((member) => (member.user ? [member.user.id] : []));
   const myRole = conversation.viewer?.role;
@@ -555,11 +555,40 @@ function Members({
       t("toast.memberRemoved"),
     );
 
+  const silence = (user: common.UserSummary, silenced: boolean, forMs: number | null = null) =>
+    run(
+      () =>
+        conversationClient().silenceMember({
+          conversationId: conversation.id,
+          userId: user.id,
+          silenced,
+          silencedUntil: forMs === null ? undefined : fromDate(new Date(Date.now() + forMs)),
+        }),
+      silenced ? t("toast.silenced") : t("toast.unsilenced"),
+    );
+
   const menuOf = (member: chat.Member): SheetAction[] => {
     const user = member.user;
     if (!user || user.id === me.id) return [];
     const name = nameOf({ user });
     const entries: SheetAction[] = [];
+    // A silence holds for no manager.
+    if (isAnonymous(conversation) && manages(myRole) && !manages(member.role))
+      entries.push(
+        isSilenced(member)
+          ? {
+              key: "unsilence",
+              label: t("anonymous.unsilence"),
+              icon: <MessageCircle size={20} color={colors.ink} />,
+              onPress: () => void silence(user, false),
+            }
+          : {
+              key: "silence",
+              label: t("anonymous.silence"),
+              icon: <MessageCircleOff size={20} color={colors.ink} />,
+              onPress: () => setSilencing(user),
+            },
+      );
     if (myRole === chat.MemberRole.OWNER)
       entries.push(
         member.role === chat.MemberRole.ADMIN
@@ -657,6 +686,9 @@ function Members({
                 detail={member.user.id === me.id ? t("people.you") : undefined}
                 onLongPress={menu.length > 0 ? () => setMenuFor(member) : undefined}
               >
+                {isSilenced(member) && !manages(member.role) && (
+                  <Chip>{t("anonymous.silenced")}</Chip>
+                )}
                 {member.role === chat.MemberRole.OWNER && <Chip>{t("members.owner")}</Chip>}
                 {member.role === chat.MemberRole.ADMIN && <Chip>{t("members.admin")}</Chip>}
                 {menu.length > 0 && (
@@ -678,6 +710,11 @@ function Members({
         title={menuFor ? nameOf({ user: menuFor.user }) : undefined}
         actions={menuFor ? menuOf(menuFor) : []}
         onClose={() => setMenuFor(null)}
+      />
+      <SilenceSheet
+        member={silencing}
+        onPick={(user, forMs) => void silence(user, true, forMs)}
+        onClose={() => setSilencing(undefined)}
       />
       {adding.sheet}
     </View>

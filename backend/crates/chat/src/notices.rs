@@ -131,17 +131,17 @@ pub(crate) fn secret_invitation(
 ///
 /// `kind` is `chat.message`, `chat.mention` or `chat.request`. Direct
 /// conversations are titled with the sender, groups with their name (the
-/// sender then leads the body).
+/// sender then leads the body). No `sender` is the group itself.
 pub(crate) fn message(
     recipient: Uuid,
     kind: &str,
-    sender: &UserSummary,
+    sender: Option<&UserSummary>,
     sender_id: Uuid,
     conv: &ConversationRow,
     row: &MessageRow,
     image_url: Option<String>,
 ) -> NotificationRequest {
-    let sender_name = name_of(sender);
+    let sender_name = sender.map_or_else(|| conv.name.clone(), name_of);
     let (title, lead) = match kind {
         // A request is kept in the inbox, which outlives the message (an
         // unsend, a takedown) and is shown before the recipient chose to
@@ -157,6 +157,7 @@ pub(crate) fn message(
                 format!("{sender_name} mentioned you: "),
             ),
         ),
+        _ if sender.is_none() => (Localized::same(sender_name), Localized::same("")),
         _ if conv.is_group() => (Localized::same(conv.name.clone()), Localized::same(format!("{sender_name}: "))),
         _ => (Localized::same(sender_name), Localized::same("")),
     };
@@ -453,6 +454,7 @@ mod tests {
             mls_ciphertext: None,
             mls_control: false,
             expires_at: None,
+            as_group: false,
         }
     }
 
@@ -476,6 +478,7 @@ mod tests {
             disappear_set_by: None,
             only_managers_post: false,
             members_hidden: false,
+            slow_mode_seconds: 0,
             created_at: now(),
         }
     }
@@ -513,18 +516,19 @@ mod tests {
         let recipient = new_id();
         let text = row(msg::TEXT, "やっほー", vec![]);
 
-        let direct = message(recipient, KIND_MESSAGE, &sender, sender_id, &conversation(kind::DIRECT, ""), &text, None);
+        let direct =
+            message(recipient, KIND_MESSAGE, Some(&sender), sender_id, &conversation(kind::DIRECT, ""), &text, None);
         assert_eq!((direct.title.ja.as_str(), direct.body.ja.as_str()), ("たろう", "やっほー"));
         assert!(direct.push && !direct.inbox, "messages do not fill the notification inbox");
         assert_eq!(direct.actor_id, Some(sender_id));
 
         let group = conversation(kind::GROUP, "放課後");
-        let in_group = message(recipient, KIND_MESSAGE, &sender, sender_id, &group, &text, None);
+        let in_group = message(recipient, KIND_MESSAGE, Some(&sender), sender_id, &group, &text, None);
         assert_eq!((in_group.title.ja.as_str(), in_group.body.ja.as_str()), ("放課後", "たろう: やっほー"));
         assert_eq!(in_group.collapse_key.as_deref(), Some(format!("chat:{}", group.id).as_str()));
 
         let request =
-            message(recipient, KIND_REQUEST, &sender, sender_id, &conversation(kind::DIRECT, ""), &text, None);
+            message(recipient, KIND_REQUEST, Some(&sender), sender_id, &conversation(kind::DIRECT, ""), &text, None);
         assert!(request.inbox && request.push);
         assert!(request.body.en.starts_with("Message request"));
         assert!(!request.body.ja.contains("やっほー"), "a request does not quote the stranger");
@@ -538,7 +542,7 @@ mod tests {
         let group = conversation(kind::GROUP, "放課後");
         let picture = Some("https://media.example/img/a.webp".to_owned());
         for kind in [KIND_MESSAGE, KIND_MENTION] {
-            let request = message(new_id(), kind, &sender, new_id(), &group, &row, picture.clone());
+            let request = message(new_id(), kind, Some(&sender), new_id(), &group, &row, picture.clone());
             let stored = serde_json::to_string(&request).unwrap();
             assert!(!stored.contains("ひみつ") && !stored.contains("media.example"), "{stored}");
             assert!(request.quoting.unwrap().ja.contains("たろう"));

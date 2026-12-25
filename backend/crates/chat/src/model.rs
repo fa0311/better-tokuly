@@ -85,7 +85,7 @@ pub(crate) mod removed {
 
 pub(crate) const CONV: &str = "c.id, c.kind, c.user_lo, c.user_hi, c.name, c.icon, c.icon_asset_id, \
      c.member_count, c.last_seq, c.last_message_id, c.last_activity_at, c.read_only, c.join_approval, c.members_can_invite, \
-     c.disappear_after_seconds, c.disappear_set_by, c.only_managers_post, c.members_hidden, c.created_at";
+     c.disappear_after_seconds, c.disappear_set_by, c.only_managers_post, c.members_hidden, c.slow_mode_seconds, c.created_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ConversationRow {
@@ -113,6 +113,8 @@ pub(crate) struct ConversationRow {
     pub only_managers_post: bool,
     /// Anonymous groups: members see how many they are, not who.
     pub members_hidden: bool,
+    /// Anonymous groups: how long a member waits between two messages; 0 = not at all.
+    pub slow_mode_seconds: i32,
     pub created_at: Time,
 }
 
@@ -233,7 +235,7 @@ pub(crate) fn muted_now(muted: bool, muted_until: Option<Time>) -> bool {
 pub(crate) const MSG: &str = "x.id, x.conversation_id, x.seq, x.sender_id, x.kind, x.client_id, x.text, x.mentions, \
      x.mention_all, x.stamp_id, x.attachments, x.location, x.link_url, x.link_preview, x.link_checked_at, x.reply_to_id, \
      x.forwarded, x.forwarded_sender_id, x.system, x.call_id, x.pov_request_id, x.edited_at, x.deleted_at, x.created_at, \
-     x.mls_epoch, x.mls_device_id, x.mls_ciphertext, x.mls_control, x.expires_at";
+     x.mls_epoch, x.mls_device_id, x.mls_ciphertext, x.mls_control, x.expires_at, x.as_group";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct MessageRow {
@@ -270,6 +272,8 @@ pub(crate) struct MessageRow {
     pub mls_control: bool,
     /// When it disappears; fixed when it was sent.
     pub expires_at: Option<Time>,
+    /// Posted as the anonymous group it is in: only the sender's own copies name them.
+    pub as_group: bool,
 }
 
 impl MessageRow {

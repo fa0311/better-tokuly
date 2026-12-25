@@ -306,7 +306,7 @@ impl Chat {
             return Ok(());
         }
         let Ok(access) = self.access(user_id, conversation_id).await else { return Ok(()) };
-        if !access.me.is_accepted() || access.conv.read_only || self.ensure_may_post(&access).is_err() {
+        if !access.me.is_accepted() || access.conv.read_only || self.ensure_may_post(&access).await.is_err() {
             return Ok(());
         }
         let mut recipients = access::member_ids(core, conversation_id, Audience::Accepted).await?;

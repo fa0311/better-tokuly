@@ -143,6 +143,7 @@ export function SearchItemRow({
       return (
         <MessageResult
           message={item.message}
+          conversation={item.conversation}
           myId={viewerIdIn(item.conversation, myId)}
           onOpen={() => void open(item.message.conversationId, item.message.id)}
         />

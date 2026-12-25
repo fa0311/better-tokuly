@@ -4,7 +4,7 @@ import { isBubble, isPassing, type PendingState, tokenizeMessage } from "@tokuly
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
 import * as WebBrowser from "expo-web-browser";
-import { CornerUpRight, Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
+import { CornerUpRight, Megaphone, Phone, PhoneMissed, PhoneOff, Video } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -288,6 +288,7 @@ export function MessageBubble({
     !stamp &&
     !message.replyTo &&
     !message.povReply &&
+    !(mine && message.asGroup) &&
     message.attachments.length > 0 &&
     message.attachments.every(isVisual);
   const onBrand = mine && !stamp;
@@ -337,6 +338,17 @@ export function MessageBubble({
                 className={`text-xs font-bold ${onBrand ? "text-on-brand" : "text-ink-soft"}`}
               >
                 {t("message.forwarded")}
+              </Text>
+            </View>
+          )}
+          {mine && message.asGroup && !message.deleted && (
+            <View className="flex-row items-center gap-1">
+              <Megaphone size={12} color={onBrand ? colors["on-brand"] : colors["ink-soft"]} />
+              <Text
+                testID="message-as-group"
+                className={`text-xs font-bold ${onBrand ? "text-on-brand" : "text-ink-soft"}`}
+              >
+                {t("anonymous.postedAsGroup")}
               </Text>
             </View>
           )}

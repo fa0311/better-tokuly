@@ -49,6 +49,15 @@ export function isMuted(viewer: chat.ViewerState | undefined, nowMs = Date.now()
   return !viewer.mutedUntil || toMillis(viewer.mutedUntil) > nowMs;
 }
 
+/** Whether somebody is silenced right now (a timed silence ends by itself). */
+export function isSilenced(
+  state: Pick<chat.ViewerState | chat.Member, "silenced" | "silencedUntil"> | undefined,
+  nowMs = Date.now(),
+): boolean {
+  if (!state?.silenced) return false;
+  return !state.silencedUntil || toMillis(state.silencedUntil) > nowMs;
+}
+
 /** Whether any list shows it: a direct conversation only once somebody wrote in it. */
 export function isListed(conversation: Pick<chat.Conversation, "kind" | "lastSeq">): boolean {
   return isGroup(conversation) || isSecret(conversation) || conversation.lastSeq > 0n;
@@ -98,11 +107,22 @@ export function isOpen(conversation: chat.Conversation): boolean {
   return !conversation.readOnly && conversation.viewer?.requestState !== chat.RequestState.DECLINED;
 }
 
+export type WhyNotWrite = "readOnly" | "onlyManagers" | "silenced";
+
+/** Why the viewer may not write here; undefined when they may. */
+export function whyNotWrite(
+  conversation: chat.Conversation,
+  nowMs = Date.now(),
+): WhyNotWrite | undefined {
+  if (!isOpen(conversation)) return "readOnly";
+  if (manages(conversation.viewer?.role)) return undefined;
+  if (conversation.onlyManagersPost) return "onlyManagers";
+  return isSilenced(conversation.viewer, nowMs) ? "silenced" : undefined;
+}
+
 /** Whether the viewer may write here at all. */
 export function canWrite(conversation: chat.Conversation): boolean {
-  return (
-    isOpen(conversation) && (!conversation.onlyManagersPost || manages(conversation.viewer?.role))
-  );
+  return whyNotWrite(conversation) === undefined;
 }
 
 /** Owner or admin of a group. */
@@ -113,7 +133,7 @@ export function manages(role: chat.MemberRole | undefined): boolean {
 /** Whether a message adds to other members' unread counts (as the server counts). */
 export function countsAsUnread(message: chat.Message): boolean {
   return (
-    Boolean(message.sender) &&
+    (Boolean(message.sender) || message.asGroup) &&
     message.kind !== chat.MessageKind.SYSTEM &&
     !message.deleted &&
     !message.encrypted?.control
@@ -169,7 +189,8 @@ export function abilitiesOf(
 ): MessageAbilities {
   const mine = message.sender?.id === context.myId;
   // The AI is not given what another persona wrote: whether it may is a setting of their account.
-  const anothers = message.sender?.persona !== undefined && !(mine && !message.forwarded);
+  const anothers =
+    (message.asGroup || message.sender?.persona !== undefined) && !(mine && !message.forwarded);
   const content = isUserContent(message) && !message.deleted;
   const active = context.writable && context.accepted;
   const isPovReply = Boolean(message.povReply);

@@ -22,6 +22,12 @@ jest.mock("../keep", () => ({
 jest.mock("#/features/chat/conversation-row", () => ({ ConversationAvatar: () => null }));
 const mockConversations = [
   create(chat.ConversationSchema, { id: "c1", kind: chat.ConversationKind.GROUP, name: "部活" }),
+  create(chat.ConversationSchema, {
+    id: "c3",
+    kind: chat.ConversationKind.ANONYMOUS_GROUP,
+    name: "よるの相談",
+    viewer: { shownAs: { id: "p1", displayName: "わくわくカメ", persona: { emoji: "🐢" } } },
+  }),
 ];
 jest.mock("#/features/chat/data", () => ({
   useConversationList: () => ({
@@ -72,6 +78,13 @@ describe("the share chooser", () => {
     const handed = useHanded.getState().take("chat:c1");
     expect(handed?.text).toBe("見て！");
     expect(handed?.files.map((file) => file.uri)).toEqual(["kept:file:///cache/a.png"]);
+  });
+
+  it("says who an anonymous group sees it from", async () => {
+    incoming([text]);
+    await render(<ShareScreen />);
+    expect(await screen.findByText("わくわくカメとして送るよ")).toBeTruthy();
+    expect(screen.getAllByText(/として送るよ/)).toHaveLength(2);
   });
 
   it("offers a story only for a picture or a video", async () => {

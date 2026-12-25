@@ -15,6 +15,7 @@ import { NewGroupScreen } from "../new-group-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/session/store", () => ({
+  useSessionStore: { getState: () => ({ generation: 1 }) },
   useMe: () => ({ user: { id: "me", handle: "me", displayName: "わたし" } }),
 }));
 jest.mock("expo-router", () => ({
@@ -159,6 +160,85 @@ it("makes an anonymous group by its name alone", async () => {
   await waitFor(() =>
     expect(sent).toEqual([
       ["createGroup", { name: "そうだん室", memberIds: [], iconAssetId: "", anonymous: true }],
+    ]),
+  );
+});
+
+const info = async (role: chat.MemberRole, answers: object = {}, extra: object = {}) => {
+  const conversation = group(role, extra);
+  const sent = server({
+    getConversation: { conversation, readCursors: [] },
+    updateGroup: { conversation },
+    updatePersona: { conversation },
+    ...answers,
+  });
+  await show(<ConversationInfoScreen conversationId="g1" />);
+  await screen.findByTestId("shown-as");
+  return sent;
+};
+
+it("gives a manager the group's settings, and a member none of them", async () => {
+  const sent = await info(chat.MemberRole.OWNER);
+  await fireEvent(screen.getByTestId("group-only-managers"), "valueChange", true);
+  await waitFor(() =>
+    expect(sent).toEqual([["updateGroup", { conversationId: "g1", onlyManagersPost: true }]]),
+  );
+});
+
+it("offers a member no settings and no silencing", async () => {
+  await info(chat.MemberRole.MEMBER);
+  await screen.findByTestId("member-きらきらペンギン");
+  expect(screen.queryByTestId("group-only-managers")).toBeNull();
+  expect(screen.queryByTestId("member-menu-きらきらペンギン")).toBeNull();
+});
+
+it("silences a member for a time", async () => {
+  const sent = await info(chat.MemberRole.OWNER);
+  await fireEvent.press(await screen.findByTestId("member-menu-きらきらペンギン"));
+  await fireEvent.press(screen.getByTestId("sheet-silence"));
+  await fireEvent.press(await screen.findByTestId("sheet-silence-hour"));
+  await waitFor(() =>
+    expect(sent).toEqual([
+      [
+        "silenceMember",
+        {
+          conversationId: "g1",
+          userId: "p2",
+          silenced: true,
+          silencedUntil: expect.anything(),
+        },
+      ],
+    ]),
+  );
+});
+
+it("shows who is silenced, and lifts it", async () => {
+  const sent = await info(chat.MemberRole.OWNER, {
+    listMembers: {
+      members: [{ user: other, role: chat.MemberRole.MEMBER, silenced: true }],
+      page: { nextCursor: "" },
+    },
+  });
+  expect(await screen.findByText("停止中")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("member-menu-きらきらペンギン"));
+  await fireEvent.press(screen.getByTestId("sheet-unsilence"));
+  await waitFor(() =>
+    expect(sent[0]).toEqual([
+      "silenceMember",
+      { conversationId: "g1", userId: "p2", silenced: false, silencedUntil: undefined },
+    ]),
+  );
+});
+
+it("changes the viewer's own persona", async () => {
+  const sent = await info(chat.MemberRole.MEMBER);
+  await fireEvent.press(screen.getByTestId("shown-as"));
+  await fireEvent.changeText(await screen.findByTestId("persona-name"), "ねむいクマ");
+  await fireEvent.press(screen.getByTestId("persona-color-cfd6e2"));
+  await fireEvent.press(screen.getByTestId("persona-save"));
+  await waitFor(() =>
+    expect(sent).toEqual([
+      ["updatePersona", { conversationId: "g1", name: "ねむいクマ", emoji: "🦊", color: 11 }],
     ]),
   );
 });

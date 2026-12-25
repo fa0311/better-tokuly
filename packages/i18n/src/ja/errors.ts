@@ -284,6 +284,8 @@ export default {
   PERSONA_COLOR_INVALID: "色を確認してね",
   PERSONA_NAME_INVALID: "名前は1〜20文字で、スペースと@は使わないでね",
   PERSONA_NAME_TAKEN: "その名前は、このグループでもう使われてるよ",
+  SILENCED: "オーナーか管理者に止められているから、いまはメッセージを送れないよ",
+  SLOW_MODE_INVALID: "待つ時間を確認してね",
   JOIN_REQUEST_NOT_FOUND: "この参加リクエストはもうないみたい",
   REMOVED_BY_MANAGER: "前に外された人がいるよ。オーナーか管理者に追加してもらってね",
   REMOVED_FROM_GROUP: "このグループから外されているよ",

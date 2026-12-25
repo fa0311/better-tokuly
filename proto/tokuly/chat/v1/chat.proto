@@ -127,6 +127,13 @@ service ConversationService {
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, MEMBER_NOT_FOUND,
   // ROLE_INVALID, CANNOT_CHANGE_OWN_ROLE.
   rpc SetMemberRole(SetMemberRoleRequest) returns (SetMemberRoleResponse);
+  // Stops a member of an anonymous group from posting, editing and pinning,
+  // or lets them again. The owner and admins do it to plain members; only the
+  // member (`ViewerState`) and the managers (`Member`) are told. It outlasts
+  // leaving and coming back, and holds for nobody who is made an admin.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_ANONYMOUS_GROUP, NOT_ALLOWED,
+  // MEMBER_NOT_FOUND, MUTE_UNTIL_INVALID (in the past), RATE_LIMITED.
+  rpc SilenceMember(SilenceMemberRequest) returns (SilenceMemberResponse);
   // Leaves a group. When the owner leaves, ownership passes to the longest
   // standing admin, or else the longest standing member; a group nobody is
   // left in is deleted.
@@ -255,6 +262,9 @@ message Conversation {
   // Anonymous group only: members see how many they are, not who. The owner
   // and admins see the list, and nobody is told who joins or leaves.
   bool members_hidden = 19;
+  // Anonymous group only: seconds a member who is neither owner nor admin
+  // waits between two messages (slow mode); 0 = none.
+  int32 slow_mode_seconds = 20;
 }
 
 // What only the viewing member knows about a conversation.
@@ -299,6 +309,14 @@ message ViewerState {
   // Anonymous group only: the persona the viewer is there. Its `id` is the
   // viewer's in everything about this conversation.
   tokuly.common.v1.UserSummary shown_as = 18;
+  // Anonymous group only: a manager stopped the viewer from posting
+  // (SilenceMember). They still read and react.
+  bool silenced = 19;
+  // When that ends by itself; unset for "until a manager lifts it".
+  google.protobuf.Timestamp silenced_until = 20;
+  // When the viewer may send again under `Conversation.slow_mode_seconds`;
+  // unset = now.
+  google.protobuf.Timestamp next_post_at = 21;
 }
 
 // How far one user has read one conversation, what is unread in it for them,
@@ -333,6 +351,9 @@ message Member {
   // Who added the member; empty for the creator, for members who joined by
   // an invite, in direct conversations and in anonymous groups.
   string added_by_id = 4;
+  // As in ViewerState; told to the owner and admins only.
+  bool silenced = 5;
+  google.protobuf.Timestamp silenced_until = 6;
 }
 
 // How far one member has read.
@@ -461,6 +482,22 @@ message UpdateGroupRequest {
   // Anonymous groups: `Conversation.only_managers_post`, `.members_hidden`.
   optional bool only_managers_post = 6;
   optional bool members_hidden = 7;
+  // Anonymous groups: `Conversation.slow_mode_seconds`. 0 (off), 10, 30, 60,
+  // 300 (5 minutes), 900 (15 minutes), 3600 (1 hour).
+  optional int32 slow_mode_seconds = 8 [
+    (buf.validate.field).int32 = {
+      in: [
+        0,
+        10,
+        30,
+        60,
+        300,
+        900,
+        3600
+      ]
+    },
+    (tokuly.common.v1.reason) = "SLOW_MODE_INVALID"
+  ];
 }
 
 message UpdateGroupResponse {
@@ -528,6 +565,27 @@ message SetMemberRoleRequest {
 }
 
 message SetMemberRoleResponse {
+  Member member = 1;
+}
+
+message SilenceMemberRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // The persona's ID.
+  string user_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // False lifts it.
+  bool silenced = 3;
+  // Only read together with `silenced = true`: when it ends by itself. Unset
+  // silences until it is lifted.
+  google.protobuf.Timestamp silenced_until = 4;
+}
+
+message SilenceMemberResponse {
   Member member = 1;
 }
 
@@ -643,7 +701,9 @@ service MessageService {
   // ASSET_WRONG_PURPOSE, ASSET_NOT_READY (only videos may still be
   // processing), ASSET_FAILED, STAMP_NOT_USABLE, LOCATION_INVALID,
   // REPLY_NOT_FOUND, VIEW_ONCE_CONTENT (anything but one photo or video),
-  // ONLY_MANAGERS_POST (`Conversation.only_managers_post`),
+  // ONLY_MANAGERS_POST (`Conversation.only_managers_post`), SILENCED
+  // (SilenceMember), SLOW_MODE (`ViewerState.next_post_at`),
+  // NOT_ANONYMOUS_GROUP and NOT_ALLOWED (`as_group`),
   // NOT_IN_ANONYMOUS_GROUP (a VIEW_ONCE message), RATE_LIMITED.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   // "First hello": waves at a user the caller never exchanged a message
@@ -661,12 +721,13 @@ service MessageService {
   // Errors: MESSAGE_NOT_FOUND, NOT_ALLOWED (someone else's message),
   // MESSAGE_NOT_EDITABLE (not text/media, deleted, forwarded, or the answer
   // to a POV request), EDIT_WINDOW_CLOSED, MESSAGE_EMPTY, TEXT_TOO_LONG,
-  // CONVERSATION_READ_ONLY.
+  // CONVERSATION_READ_ONLY, ONLY_MANAGERS_POST, SILENCED.
   rpc EditMessage(EditMessageRequest) returns (EditMessageResponse);
   // Deletes a message for everyone. It stays in the conversation as an empty
   // tombstone (`deleted = true`). The sender may delete their own messages;
   // in a group, the owner may delete anyone's and admins those of plain
-  // members (and of people who left). Deleting twice succeeds.
+  // members (and of people who left); what was posted as the group
+  // (`Message.as_group`), the owner and every admin. Deleting twice succeeds.
   // The members it reached can still report it for 30 days: what it said is
   // kept for that and for nothing else.
   // Errors: MESSAGE_NOT_FOUND, NOT_ALLOWED, MESSAGE_NOT_DELETABLE (system,
@@ -700,7 +761,9 @@ service MessageService {
   // (not the answer to a POV request); a stamp only if the caller may use
   // it. Idempotent on `client_id`.
   // Errors: MESSAGE_NOT_FOUND, MESSAGE_NOT_FORWARDABLE, CONVERSATION_NOT_FOUND,
-  // CONVERSATION_READ_ONLY, REQUEST_PENDING, STAMP_NOT_USABLE, RATE_LIMITED.
+  // CONVERSATION_READ_ONLY, REQUEST_PENDING, STAMP_NOT_USABLE,
+  // ONLY_MANAGERS_POST, SILENCED, SLOW_MODE (also for more than one message),
+  // RATE_LIMITED.
   rpc ForwardMessages(ForwardMessagesRequest) returns (ForwardMessagesResponse);
   // Opens a VIEW_ONCE message: the one time the caller gets the photo or
   // video. Its addresses answer until `ends_at`, long enough to load and watch
@@ -738,10 +801,11 @@ service MessageService {
   // Errors: MESSAGE_NOT_FOUND, MESSAGE_NOT_PINNABLE (deleted, system, call or
   // POV messages), TOO_MANY_PINNED (more than
   // `Capabilities.max_pinned_messages`), CONVERSATION_READ_ONLY,
-  // REQUEST_PENDING (the caller has not accepted the conversation).
+  // REQUEST_PENDING (the caller has not accepted the conversation),
+  // ONLY_MANAGERS_POST, SILENCED.
   rpc PinMessage(PinMessageRequest) returns (PinMessageResponse);
   // Unpins a message. Succeeds when it is not pinned.
-  // Errors: MESSAGE_NOT_FOUND, REQUEST_PENDING.
+  // Errors: MESSAGE_NOT_FOUND, REQUEST_PENDING, ONLY_MANAGERS_POST, SILENCED.
   rpc UnpinMessage(UnpinMessageRequest) returns (UnpinMessageResponse);
   // Pinned messages of a conversation, most recently pinned first.
   // Errors: CONVERSATION_NOT_FOUND.
@@ -789,8 +853,9 @@ message Message {
   string conversation_id = 2;
   // Position in the conversation; increases by one per message.
   int64 seq = 3;
-  // Who sent it. Unset for system messages; a placeholder with
-  // `deleted = true` when the account no longer exists.
+  // Who sent it. Unset for system messages, and with `as_group` for everybody
+  // but who sent it; a placeholder with `deleted = true` when the account no
+  // longer exists.
   tokuly.common.v1.UserSummary sender = 4;
   MessageKind kind = 5;
   // The idempotency key the sender chose; lets the sender's devices match
@@ -829,7 +894,8 @@ message Message {
   // Emoji reactions, ordered by the earliest reaction still on the message.
   repeated ReactionCount reactions = 21;
   bool pinned = 22;
-  // How many other members have read the message. In RPC responses only;
+  // How many members other than `sender` have read the message; with
+  // `as_group`, for everybody but its author, that is all of them. In RPC responses only;
   // events carry 0 and clients keep the number current from `read_receipt`
   // events.
   int32 read_count = 23;
@@ -850,6 +916,10 @@ message Message {
   google.protobuf.Timestamp expires_at = 29;
   // VIEW_ONCE messages.
   ViewOnce view_once = 30;
+  // Anonymous groups: posted by the owner or an admin as the group itself.
+  // Show the group's name and icon for the sender; to who sent it, that the
+  // others see it as the group's.
+  bool as_group = 31;
 }
 
 enum ViewOnceState {
@@ -918,6 +988,8 @@ message ReplyReference {
   bool unavailable = 7;
   // When the answered message disappears, and this quote of it with it.
   google.protobuf.Timestamp expires_at = 8;
+  // As in Message, and `sender` too.
+  bool as_group = 9;
 }
 
 enum SystemEventType {
@@ -959,6 +1031,8 @@ enum SystemEventType {
   // `actor` changed what the members ask of Tokuly Bot here
   // (AssistService.SetBotInstructions). The text is not repeated.
   SYSTEM_EVENT_TYPE_BOT_INSTRUCTIONS_CHANGED = 15;
+  // `actor` approved the request of `targets` to join by an invite.
+  SYSTEM_EVENT_TYPE_JOIN_APPROVED = 16;
 }
 
 // Content of a system message. Clients build the sentence from the type.
@@ -1012,6 +1086,9 @@ message SendMessageRequest {
   // Each person it reaches opens the upload once. Exactly one photo or video,
   // and no text.
   bool view_once = 8;
+  // Anonymous groups, owner and admins: posts as the group itself
+  // (`Message.as_group`).
+  bool as_group = 9;
 }
 
 message SendMessageResponse {
@@ -1306,6 +1383,7 @@ message ListSharedMediaRequest {
 message SharedMedia {
   string message_id = 1;
   int64 seq = 2;
+  // Empty when it was posted as the group.
   string sender_id = 3;
   tokuly.media.v1.Attachment attachment = 4;
   google.protobuf.Timestamp created_at = 5;

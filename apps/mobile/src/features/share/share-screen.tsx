@@ -1,4 +1,4 @@
-import { isGroup, peerOf } from "@tokuly/core/chat";
+import { isAnonymous, isGroup, peerOf, viewerIn } from "@tokuly/core/chat";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useIncomingShare } from "expo-sharing";
@@ -139,7 +139,7 @@ export function ShareScreen() {
             </View>
           )}
         </View>
-        <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+        <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-3">
           <Text className="text-xs text-ink-soft">
             {t("shareIn.as", { name: nameOf({ user: me?.user }) })}
           </Text>
@@ -175,9 +175,18 @@ export function ShareScreen() {
               >
                 <ConversationAvatar conversation={conversation} myId={myId} />
                 {isGroup(conversation) ? (
-                  <Text numberOfLines={1} className="shrink font-black text-ink">
-                    {titleOf(conversation, myId)}
-                  </Text>
+                  <View className="min-w-0 shrink">
+                    <Text numberOfLines={1} className="font-black text-ink">
+                      {titleOf(conversation, myId)}
+                    </Text>
+                    {me?.user && isAnonymous(conversation) && (
+                      <Text numberOfLines={1} className="text-xs text-ink-soft">
+                        {t("shareIn.as", {
+                          name: nameOf({ user: viewerIn(conversation, me.user) }),
+                        })}
+                      </Text>
+                    )}
+                  </View>
                 ) : (
                   <UserName link={false} user={peerOf(conversation, myId)} />
                 )}

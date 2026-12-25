@@ -58,11 +58,12 @@ impl Chat {
 
     /// Sends a message (new or changed) to the members who may see it.
     ///
-    /// The payload is the same for everyone with two exceptions: the quote
+    /// The payload is the same for everyone with three exceptions: the quote
     /// above a reply is withheld from members who cannot see the answered
-    /// message (they joined later or cleared their history), and whoever asked
+    /// message (they joined later or cleared their history), whoever asked
     /// Tokuly Bot alone is told that its answer was made with messages left
-    /// out. Those get their own variant.
+    /// out, and whoever posted as the group alone is told that it is theirs.
+    /// Those get their own variant.
     pub(crate) async fn fan_out_message(&self, row: &MessageRow, wrap: impl Fn(pb::Message) -> Push) -> AppResult<()> {
         let members: Vec<(Uuid, i64)> = sqlx::query_as(
             "SELECT user_id, history_from_seq FROM chat_members
@@ -83,15 +84,19 @@ impl Chat {
             None => None,
         };
         let asker = self.answers_with_messages_left_out(std::slice::from_ref(row)).await?.remove(&row.id);
+        // Never both: Tokuly Bot is in no anonymous group.
+        let confidant = asker.or(row.sender_id.filter(|_| row.as_group));
         let hidden = |floor: i64| answered_seq.is_some_and(|seq| floor >= seq);
-        if let Some((asker, floor)) = members.iter().copied().find(|(user_id, _)| Some(*user_id) == asker) {
-            let view = View::event_for(asker);
+        if let Some((confidant, floor)) = members.iter().copied().find(|(user_id, _)| Some(*user_id) == confidant) {
+            let view = View::event_for(confidant);
             let view = if hidden(floor) { view.with_floor(row.conversation_id, i64::MAX) } else { view };
             let message = self.render_message(row, &view).await?;
-            self.push_to([asker], wrap(message)).await;
+            self.push_to([confidant], wrap(message)).await;
         }
-        let (blind, sighted): (Vec<_>, Vec<_>) =
-            members.into_iter().filter(|(user_id, _)| Some(*user_id) != asker).partition(|(_, floor)| hidden(*floor));
+        let (blind, sighted): (Vec<_>, Vec<_>) = members
+            .into_iter()
+            .filter(|(user_id, _)| Some(*user_id) != confidant)
+            .partition(|(_, floor)| hidden(*floor));
         if !sighted.is_empty() {
             let told: Vec<Uuid> = sighted.into_iter().map(|(user_id, _)| user_id).collect();
             let message = self.render_message(row, &View::event(told.clone())).await?;

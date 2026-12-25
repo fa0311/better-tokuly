@@ -236,6 +236,9 @@ impl Chat {
         let conversation_id = parse_id(&req.conversation_id)?;
         let access = self.access(user_id, conversation_id).await?;
         access::ensure_not_secret(&access.conv)?;
+        if req.as_group {
+            shown::ensure_anonymous(&access.conv)?;
+        }
         // A retry gets the stored message back without being judged again.
         if let Some(existing) = self.find_by_client_id(conversation_id, user_id, &req.client_id).await? {
             return Ok((access, existing, true));
@@ -245,6 +248,7 @@ impl Chat {
         let permit = self.ensure_can_send(&access, if plain { Content::Plain } else { Content::Rich }).await?;
         self.limit_sending(user_id).await?;
         draft.client_id = Some(req.client_id.clone());
+        draft.as_group = req.as_group;
         draft.is_request = permit.is_request;
         let draft = self.with_notifications(&access.conv, draft).await?;
         let posted = self.post_and_announce(conversation_id, draft).await?;
@@ -314,7 +318,7 @@ impl Chat {
         let text = content::normalize_text(text)?;
         ensure!(!text.is_empty() || row.kind == msg::MEDIA, invalid, "MESSAGE_EMPTY", "the message is empty");
         self.ensure_writable(&access).await?;
-        self.ensure_may_post(&access)?;
+        self.ensure_may_post(&access).await?;
         if text == row.text {
             return Ok((access, row));
         }
@@ -367,14 +371,17 @@ impl Chat {
         let own = row.sender_id == Some(user_id);
         // In a group, managers delete the messages of those below them, as
         // with removing members: the owner anyone's, admins plain members'
-        // (and of people no longer in the group).
-        let outranks = access.conv.is_group() && access.me.manages() && {
-            let author_role = match row.sender_id {
-                Some(author) => access::find_member(&self.core, row.conversation_id, author).await?.map(|m| m.role),
-                None => None,
-            };
-            access.me.role > author_role.unwrap_or(role::MEMBER)
-        };
+        // (and of people no longer in the group). What was posted as the
+        // group is every manager's: a refusal would tell whose it is.
+        let outranks = access.conv.is_group()
+            && access.me.manages()
+            && (row.as_group || {
+                let author_role = match row.sender_id {
+                    Some(author) => access::find_member(&self.core, row.conversation_id, author).await?.map(|m| m.role),
+                    None => None,
+                };
+                access.me.role > author_role.unwrap_or(role::MEMBER)
+            });
         ensure!(own || outranks, denied, "NOT_ALLOWED", "you can only delete your own messages");
         ensure!(
             !matches!(row.kind, msg::SYSTEM | msg::CALL | msg::POV_REQUEST),
@@ -631,7 +638,7 @@ impl Chat {
         };
         let cursor: Option<(i64, i16)> = page.decode()?;
         let mut query = QueryBuilder::new(
-            "SELECT a.message_id, a.asset_id, a.seq, a.position, x.sender_id, x.created_at, x.expires_at, x.attachments
+            "SELECT a.message_id, a.asset_id, a.seq, a.position, CASE WHEN NOT x.as_group THEN x.sender_id END AS sender_id, x.created_at, x.expires_at, x.attachments
              FROM chat_message_assets a JOIN chat_live_messages x ON x.id = a.message_id
              WHERE x.deleted_at IS NULL AND a.conversation_id = ",
         );
@@ -772,6 +779,7 @@ impl Chat {
         for conversation_id in &targets {
             let access = self.access(user_id, *conversation_id).await?;
             let permit = self.ensure_can_send(&access, if rich { Content::Rich } else { Content::Plain }).await?;
+            self.ensure_may_send(&access, drafts.len()).await?;
             // A request allowance has to cover every message of the batch.
             let allowance = self.cfg.request_message_limit - access.me.request_messages;
             if permit.is_request && (drafts.len() as i32) > allowance {

@@ -61,6 +61,15 @@ impl Ctx {
         shown.conversation.viewer.shown_as.as_option().expect("a persona").clone()
     }
 
+    /// Posts `content` as the group itself.
+    async fn as_group(&self, user: &TestUser, group: &Group, content: Value) -> Value {
+        let mut request = json!({ "conversationId": group.id, "clientId": client_id(), "asGroup": true });
+        for (key, value) in content.as_object().expect("fields") {
+            request[key] = value.clone();
+        }
+        self.json("Message", "SendMessage", user, request).await["message"].clone()
+    }
+
     async fn renamed(&self, user: &TestUser, group: &Group, name: &str) -> String {
         let request = json!({ "conversationId": group.id, "name": name });
         match self.call::<_, Value>("Conversation", "UpdatePersona", user, &request).await {
@@ -170,6 +179,19 @@ fn assert_only_persona(place: &str, value: &Value) {
     }
 }
 
+/// What was posted as the group says nowhere which persona posted it.
+fn assert_unsigned(place: &str, value: &Value) {
+    match value {
+        Value::Object(fields) => {
+            let signed = fields.get("asGroup") == Some(&json!(true)) && fields.contains_key("sender");
+            assert!(!signed, "{place} tells who posted as the group: {value}");
+            fields.values().for_each(|field| assert_unsigned(place, field));
+        }
+        Value::Array(items) => items.iter().for_each(|item| assert_unsigned(place, item)),
+        _ => {}
+    }
+}
+
 async fn heard(listener: &mut FrameListener) -> Vec<Push> {
     chat_events(listener.drain(SOON).await)
 }
@@ -201,6 +223,8 @@ fn every_rpc(group: &Group, theirs: &str, own: &str, persona: &str) -> Vec<(&'st
         ("Conversation", "AddMembers", with(json!({ "userIds": [persona] }))),
         ("Conversation", "SetMemberRole", with(json!({ "userId": persona, "role": "MEMBER_ROLE_ADMIN" }))),
         ("Conversation", "SetMemberRole", with(json!({ "userId": persona, "role": "MEMBER_ROLE_MEMBER" }))),
+        ("Conversation", "SilenceMember", with(json!({ "userId": persona, "silenced": true }))),
+        ("Conversation", "SilenceMember", with(json!({ "userId": persona }))),
         ("Conversation", "UpdateGroup", with(json!({ "name": "よるの相談" }))),
         ("Conversation", "SetDisappearing", with(json!({ "afterSeconds": 86400 }))),
         ("Conversation", "SetDisappearing", with(json!({ "afterSeconds": 0 }))),
@@ -363,6 +387,14 @@ async fn nothing_tells_who_a_persona_is() {
         }
     }
     ctx.json("Message", "PinMessage", &friend, json!({ "messageId": said[2] })).await;
+    // And of the group itself, answered by somebody.
+    let news = ctx.as_group(&owner, &group, json!({ "text": "ねむれない人へ" })).await;
+    ctx.as_group(&owner, &group, json!({ "attachmentAssetIds": [ctx.photo(&owner).await] })).await;
+    ctx.as_group(&owner, &group, json!({ "stampId": ctx.stamp(&owner).await })).await;
+    let answer = json!({
+        "conversationId": group.id, "clientId": client_id(), "text": "ねむれない", "replyToMessageId": news["id"],
+    });
+    ctx.json("Message", "SendMessage", &victim, answer).await;
     let gone = ctx.persona(&removed, &group).await.id;
     ctx.json("Conversation", "RemoveMember", &owner, json!({ "conversationId": group.id, "userId": gone })).await;
     ctx.set(&owner, &group, json!({ "joinApproval": true })).await;
@@ -378,7 +410,7 @@ async fn nothing_tells_who_a_persona_is() {
     .fetch_all(&ctx.app.core.db)
     .await
     .unwrap();
-    assert_eq!(kept.len(), 5);
+    assert_eq!(kept.len(), 6);
     let subjects = &ctx.app.core.subjects;
     for (sender, stamp) in kept {
         let (kind, stamp) = (SubjectType::SUBJECT_TYPE_STAMP, stamp.unwrap().to_string());
@@ -397,16 +429,20 @@ async fn nothing_tells_who_a_persona_is() {
                   OR (name = 'stamp.send' AND JSONExtractString(props, 'context') = 'anonymous_chat')";
     assert_eq!(count(&format!("({hidden})")).await, 4, "three messages and the stamp among them");
     assert_eq!(count(&format!("name IN ('chat.message.send', 'stamp.send') AND NOT ({hidden})")).await, 0);
-    let copied = json!({
-        "messageIds": [said[1]], "conversationIds": [ctx.anonymous_group(&stranger).await.id], "clientId": client_id(),
-    });
-    let copy = ctx.json("Message", "ForwardMessages", &stranger, copied).await["messages"][0]["id"].clone();
-    let author: Option<Uuid> = sqlx::query_scalar("SELECT forwarded_sender_id FROM chat_messages WHERE id = $1::uuid")
-        .bind(copy.as_str().unwrap())
-        .fetch_one(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(author, None, "a copy that left the group has no known author");
+    let elsewhere = ctx.anonymous_group(&stranger).await.id;
+    // A persona's words, and the group's.
+    for original in [&json!(said[1]), &news["id"]] {
+        let copied = json!({ "messageIds": [original], "conversationIds": [elsewhere], "clientId": client_id() });
+        let copy = ctx.json("Message", "ForwardMessages", &stranger, copied).await["messages"][0].clone();
+        assert!(copy.get("asGroup").is_none(), "a copy is what its forwarder says: {copy}");
+        let author: Option<Uuid> =
+            sqlx::query_scalar("SELECT forwarded_sender_id FROM chat_messages WHERE id = $1::uuid")
+                .bind(copy["id"].as_str().unwrap())
+                .fetch_one(&ctx.app.core.db)
+                .await
+                .unwrap();
+        assert_eq!(author, None, "a copy that left the group has no known author");
+    }
 
     // The list above is every RPC there is.
     let target = ctx.persona(&victim, &group).await.id;
@@ -438,6 +474,9 @@ async fn nothing_tells_who_a_persona_is() {
                 }
             };
             assert_unnamed(&place, viewer, &answer, &people);
+            if viewer.id != owner.id {
+                assert_unsigned(&place, &answer);
+            }
         }
     }
     // The walk means something only where the answers have somebody in them.
@@ -447,6 +486,7 @@ async fn nothing_tells_who_a_persona_is() {
         "Conversation/ListMembers",
         "Conversation/SetMemberRole",
         "Conversation/RemoveMember",
+        "Conversation/SilenceMember",
         "Conversation/UpdatePersona",
         "Message/SendMessage",
         "Message/GetMessage",
@@ -476,6 +516,9 @@ async fn nothing_tells_who_a_persona_is() {
                 kinds.insert(std::mem::discriminant(&event));
             }
             assert_unnamed("an event", member, &told, &people);
+            if member.id != owner.id {
+                assert_unsigned("an event", &told);
+            }
         }
         for request in ctx.notifications(member).await {
             assert!(request.actor_id.is_none() || request.actor_unnamed, "{} names its actor", request.kind);
@@ -892,4 +935,219 @@ async fn a_live_message_tells_nothing_of_the_ages_of_the_members() {
     let seen = |messages: Vec<Message>| messages.iter().any(|message| message.stamp.is_set());
     assert!(seen(ctx.latest(&adult, &mixed.id).await));
     assert!(!seen(ctx.latest(&minor, &mixed.id).await));
+}
+
+/// A message for the group.
+fn words(group: &Group) -> Value {
+    json!({ "conversationId": group.id, "clientId": client_id(), "text": "x" })
+}
+
+#[tokio::test]
+async fn what_the_group_says_is_nobodys() {
+    let ctx = start().await;
+    let (owner, admin, member) =
+        (ctx.app.user("owner").await, ctx.app.user("admin").await, ctx.app.user("member").await);
+    let group = ctx.anonymous_group(&owner).await;
+    ctx.come_in(&admin, &group).await;
+    ctx.come_in(&member, &group).await;
+    let admin_there = ctx.persona(&admin, &group).await.id;
+    let raise = json!({ "conversationId": group.id, "userId": admin_there, "role": "MEMBER_ROLE_ADMIN" });
+    ctx.json("Conversation", "SetMemberRole", &owner, raise).await;
+    let as_group = |user: &str| {
+        let mut request = words(&group);
+        request["asGroup"] = json!(true);
+        request["text"] = json!(user);
+        request
+    };
+    assert_eq!(ctx.refusal("Message", "SendMessage", &member, as_group("x")).await, "NOT_ALLOWED");
+    let ordinary = ctx.app.user("other").await;
+    ctx.befriend(&owner, &ordinary).await;
+    let plain = ctx.group(&owner, "ふつう", &[&ordinary]).await;
+    let mut elsewhere = as_group("x");
+    elsewhere["conversationId"] = json!(plain.id);
+    assert_eq!(ctx.refusal("Message", "SendMessage", &owner, elsewhere).await, "NOT_ANONYMOUS_GROUP");
+
+    let (mut hers, mut theirs) = (ctx.listen(&owner).await, ctx.listen(&admin).await);
+    let sent = ctx.as_group(&owner, &group, json!({ "text": "おしらせ" })).await;
+    let mine = ctx.persona(&owner, &group).await.id;
+    assert_eq!(sent["sender"]["id"], json!(mine), "who sent it is told it is theirs");
+    let told = |events: Vec<Push>| created_messages(&events).first().expect("it arrives").clone();
+    let (own, others) = (told(heard(&mut hers).await), told(heard(&mut theirs).await));
+    assert_eq!((own.as_group, own.sender.id.as_str()), (true, mine.as_str()));
+    assert!(others.as_group && !others.sender.is_set(), "another manager is not told either");
+    let id = sent["id"].as_str().unwrap().to_owned();
+    assert!(!ctx.message(&admin, &id).await.sender.is_set());
+
+    // The push is the group's.
+    let pushed = ctx.notifications(&member).await.pop().expect("a push");
+    assert_eq!((pushed.title.ja.as_str(), pushed.body.ja.as_str()), ("なやみ相談", "おしらせ"));
+    assert!(pushed.actor_unnamed);
+
+    // Nor do its photos or a refusal say whose it is; a report reaches the account.
+    let photo = ctx.as_group(&owner, &group, json!({ "attachmentAssetIds": [ctx.photo(&owner).await] })).await;
+    let media = ctx.json("Message", "ListSharedMedia", &member, json!({ "conversationId": group.id })).await;
+    assert_eq!((&media["items"][0]["messageId"], media["items"][0].get("senderId")), (&photo["id"], None));
+    let edit = json!({ "messageId": id, "text": "かえた" });
+    assert_eq!(ctx.refusal("Message", "EditMessage", &admin, edit.clone()).await, "NOT_ALLOWED");
+    let kind = SubjectType::SUBJECT_TYPE_CHAT_MESSAGE;
+    let report = ctx.app.core.subjects.resolve_for_report(kind, &id, Some(member.id)).await.unwrap();
+    assert_eq!(report.owner_id, owner.id);
+    let edited = ctx.json("Message", "EditMessage", &owner, edit).await;
+    assert_eq!(edited["message"]["asGroup"], json!(true));
+    // Every manager takes it back, the owner's too; its place says as little.
+    assert_eq!(ctx.refusal("Message", "DeleteMessage", &member, json!({ "messageId": id })).await, "NOT_ALLOWED");
+    let gone = ctx.json("Message", "DeleteMessage", &admin, json!({ "messageId": id })).await;
+    assert!(gone["message"]["deleted"] == json!(true) && gone["message"].get("sender").is_none());
+}
+
+#[tokio::test]
+async fn the_readers_of_what_the_group_says_do_not_tell_who_said_it() {
+    let ctx = start().await;
+    let people = [ctx.app.user("owner").await, ctx.app.user("a").await, ctx.app.user("b").await];
+    let [owner, first, second] = &people;
+    let member = ctx.app.user("member").await;
+    let group = ctx.anonymous_group(owner).await;
+    for joining in [first, second, &member] {
+        ctx.come_in(joining, &group).await;
+    }
+    for admin in [first, second] {
+        let there = ctx.persona(admin, &group).await.id;
+        let raise = json!({ "conversationId": group.id, "userId": there, "role": "MEMBER_ROLE_ADMIN" });
+        ctx.json("Conversation", "SetMemberRole", owner, raise).await;
+    }
+    // One of each manager's, read by everybody.
+    let mut said = Vec::new();
+    for manager in &people {
+        let sent = ctx.as_group(manager, &group, json!({ "text": "おしらせ" })).await;
+        said.push(sent["id"].as_str().unwrap().to_owned());
+    }
+    for reader in [owner, first, second, &member] {
+        ctx.mark_read(reader, &group.id).await;
+    }
+    let counts = async || {
+        let mut counts = Vec::new();
+        for id in &said {
+            counts.push(ctx.message(&member, id).await.read_count);
+        }
+        counts
+    };
+    assert_eq!(counts().await, [4, 4, 4]);
+    assert_eq!(ctx.message(owner, &said[0]).await.read_count, 3, "its author counts the others");
+    ctx.json("Conversation", "LeaveConversation", first, json!({ "conversationId": group.id })).await;
+    assert_eq!(counts().await, [3, 3, 3], "one reader fewer of each, whoever wrote it");
+}
+
+#[tokio::test]
+async fn a_slowed_group_takes_one_message_at_a_time() {
+    let ctx = start().await;
+    let (owner, member) = ctx.friends("owner", "member").await;
+    let group = ctx.anonymous_group(&owner).await;
+    ctx.come_in(&member, &group).await;
+    let before = ctx.text(&member, &group.id, "まえの").await;
+    let bad = json!({ "conversationId": group.id, "slowModeSeconds": 7 });
+    assert_eq!(ctx.refusal("Conversation", "UpdateGroup", &owner, bad).await, "SLOW_MODE_INVALID");
+    ctx.set(&owner, &group, json!({ "slowModeSeconds": 60 })).await;
+
+    // Two at the same moment: one gets through.
+    let (one, other) = (words(&group), words(&group));
+    let (a, b) = tokio::join!(
+        ctx.call::<_, Value>("Message", "SendMessage", &member, &one),
+        ctx.call::<_, Value>("Message", "SendMessage", &member, &other)
+    );
+    let mut refused: Vec<String> = [a, b].into_iter().filter_map(|sent| sent.err().map(|e| e.reason)).collect();
+    assert_eq!(refused.pop().as_deref(), Some("SLOW_MODE"));
+    assert!(refused.is_empty());
+    let viewer = ctx.conversation(&member, &group.id).await.conversation.viewer.clone();
+    assert!(viewer.next_post_at.is_set());
+    // The managers do not wait, and nor does what is no new message.
+    ctx.text(&owner, &group.id, "いち").await;
+    ctx.text(&owner, &group.id, "に").await;
+    assert!(!ctx.conversation(&owner, &group.id).await.conversation.viewer.next_post_at.is_set());
+    ctx.json("Message", "EditMessage", &member, json!({ "messageId": before.id, "text": "かえた" })).await;
+
+    // Leaving and coming back does not shorten it, only time does.
+    ctx.json("Conversation", "LeaveConversation", &member, json!({ "conversationId": group.id })).await;
+    ctx.come_in(&member, &group).await;
+    assert_eq!(ctx.refusal("Message", "SendMessage", &member, words(&group)).await, "SLOW_MODE");
+    sqlx::query("UPDATE chat_personas SET last_post_at = last_post_at - interval '61 seconds'")
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let direct = ctx.direct(&owner, &member).await;
+    let mut from = Vec::new();
+    for text in ["ひとつ", "ふたつ"] {
+        from.push(ctx.text(&member, &direct.id, text).await.id);
+    }
+    let forward = json!({ "messageIds": from, "conversationIds": [group.id], "clientId": client_id() });
+    assert_eq!(ctx.refusal("Message", "ForwardMessages", &member, forward).await, "SLOW_MODE", "two at once");
+    ctx.json("Message", "SendMessage", &member, words(&group)).await;
+}
+
+#[tokio::test]
+async fn a_silenced_member_reads_and_reacts() {
+    let ctx = start().await;
+    let (owner, admin, member) =
+        (ctx.app.user("owner").await, ctx.app.user("admin").await, ctx.app.user("member").await);
+    let group = ctx.anonymous_group(&owner).await;
+    ctx.come_in(&admin, &group).await;
+    ctx.come_in(&member, &group).await;
+    let own = ctx.text(&member, &group.id, "まえの").await;
+    let (admin_there, there) = (ctx.persona(&admin, &group).await.id, ctx.persona(&member, &group).await.id);
+    let role = |id: &str, role: &str| json!({ "conversationId": group.id, "userId": id, "role": role });
+    let silence = |id: &str, silenced: bool| json!({ "conversationId": group.id, "userId": id, "silenced": silenced });
+    ctx.json("Conversation", "SetMemberRole", &owner, role(&admin_there, "MEMBER_ROLE_ADMIN")).await;
+    for (who, whom) in [(&member, &admin_there), (&owner, &admin_there), (&admin, &admin_there)] {
+        assert_eq!(ctx.refusal("Conversation", "SilenceMember", who, silence(whom, true)).await, "NOT_ALLOWED");
+    }
+    let account = silence(&member.id.to_string(), true);
+    assert_eq!(ctx.refusal("Conversation", "SilenceMember", &admin, account).await, "MEMBER_NOT_FOUND");
+    let mut past = silence(&there, true);
+    past["silencedUntil"] = json!("2020-01-01T00:00:00Z");
+    assert_eq!(ctx.refusal("Conversation", "SilenceMember", &admin, past).await, "MUTE_UNTIL_INVALID");
+
+    let version = |state: &GetConversationResponse| state.conversation.viewer.version;
+    let was = version(&ctx.conversation(&member, &group.id).await);
+    let (mut ear, mut bystander) = (ctx.listen(&member).await, ctx.listen(&owner).await);
+    let answered = ctx.json("Conversation", "SilenceMember", &admin, silence(&there, true)).await;
+    assert_eq!(answered["member"]["silenced"], json!(true));
+    assert!(heard(&mut ear).await.iter().any(
+        |event| matches!(event, Push::ConversationUpdated(e) if e.conversation.viewer.silenced && e.conversation.viewer.version > was)
+    ));
+    assert!(heard(&mut bystander).await.is_empty(), "no line, no event for the others");
+
+    for (method, request) in [
+        ("SendMessage", words(&group)),
+        ("EditMessage", json!({ "messageId": own.id, "text": "かえた" })),
+        ("PinMessage", json!({ "messageId": own.id })),
+    ] {
+        assert_eq!(ctx.refusal("Message", method, &member, request).await, "SILENCED", "{method}");
+    }
+    let news = ctx.text(&owner, &group.id, "おしらせ").await;
+    ctx.json("Message", "AddReaction", &member, json!({ "messageId": news.id, "emoji": "👍" })).await;
+
+    // Kept over leaving; seen by the managers in the list, and by no member.
+    ctx.json("Conversation", "LeaveConversation", &member, json!({ "conversationId": group.id })).await;
+    ctx.come_in(&member, &group).await;
+    assert_eq!(ctx.refusal("Message", "SendMessage", &member, words(&group)).await, "SILENCED");
+    let conv = json!({ "conversationId": group.id });
+    let told = |list: Value| list.to_string().contains("silenced");
+    assert!(told(ctx.json("Conversation", "ListMembers", &admin, conv.clone()).await));
+    assert!(!told(ctx.json("Conversation", "ListMembers", &member, conv).await));
+
+    // It ends by its time or by a manager, and holds for no manager.
+    let mut timed = silence(&there, true);
+    timed["silencedUntil"] = json!((chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339());
+    ctx.json("Conversation", "SilenceMember", &admin, timed).await;
+    assert!(ctx.conversation(&member, &group.id).await.conversation.viewer.silenced_until.is_set());
+    sqlx::query("UPDATE chat_personas SET silenced_until = now() - interval '1 second' WHERE silenced")
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.json("Message", "SendMessage", &member, words(&group)).await;
+    ctx.json("Conversation", "SilenceMember", &admin, silence(&there, true)).await;
+    ctx.json("Conversation", "SilenceMember", &admin, silence(&there, false)).await;
+    ctx.json("Message", "SendMessage", &member, words(&group)).await;
+    ctx.json("Conversation", "SilenceMember", &admin, silence(&there, true)).await;
+    ctx.json("Conversation", "SetMemberRole", &owner, role(&there, "MEMBER_ROLE_ADMIN")).await;
+    ctx.json("Message", "SendMessage", &member, words(&group)).await;
 }

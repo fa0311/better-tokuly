@@ -1,5 +1,5 @@
 import { type chat, toMillis } from "@tokuly/api";
-import { viewerIdIn } from "@tokuly/core/chat";
+import { shownSender, viewerIdIn } from "@tokuly/core/chat";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useNamedLink } from "./named-link";
@@ -18,13 +18,14 @@ export function MessageSummary({
   myId: string;
 }) {
   const link = useNamedLink(message.text, conversation);
+  const sender = shownSender(message, conversation);
   return (
     <>
-      <Avatar user={message.sender} size="sm" />
+      <Avatar user={sender} size="sm" />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
           <span className="truncate text-sm font-black">
-            <UserName user={message.sender} link={false} />
+            <UserName user={sender} link={false} />
           </span>
           <span className="shrink-0 text-[11px] font-bold text-ink-faint">
             {dateTime(toMillis(message.createdAt))}

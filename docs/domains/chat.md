@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0631`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0632`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -285,7 +285,9 @@ disappearing messages, moderation.
   serialized answer for what would tell an account; a new RPC of the domain fails it until it is walked.
 - **A persona** (`chat_personas`) is one row per member and group: a random ID, a name unique in the group, an emoji and
   one of twelve colours. It is drawn when the person joins or asks to, never from the account, and its owner can change
-  it (`UpdatePersona`). In the API it is a `UserSummary` with `persona` set, the persona's ID and no handle or picture. The viewer is their
+  it (`UpdatePersona`). A change is a new look of the same persona, not a new one: the ID stays, what they said before shows
+  the new name too, and no line announces it. So nobody sheds a silence, a removal or what they said by a new name, and the
+  person is told so where they change it. In the API it is a `UserSummary` with `persona` set, the persona's ID and no handle or picture. The viewer is their
   persona too (`ViewerState.shown_as`). The drawn names are Japanese for everyone: names by the person's language would tell it.
 - **It stays when the member leaves**, so that their messages keep their name, nobody else takes it, and they are the
   same one when they return. When the account is erased its name and emoji are emptied and the name is free.
@@ -313,6 +315,14 @@ disappearing messages, moderation.
   that reads other members' messages. A disappearing timer asks nobody's setting, and joining does not turn it off.
 - **Two settings** (`UpdateGroup`): `only_managers_post` (the others read and react) and `members_hidden` (members see the
   number, `ListMembers` answers `MEMBERS_HIDDEN`, and the timeline has no lines about who came or went).
+- **Posting as the group** (`Message.as_group`), for the owner and admins. Such a message has no sender for anybody but
+  its author, not even for the other managers, and its notification is titled with the group. Every manager may delete it (a
+  refusal would tell its author's role); only its author edits it. What is forwarded goes out as the persona. For everybody
+  but its author `Message.read_count` counts the author too: left out, the number would stand still when they leave the group.
+- **Slow mode and silencing** (`src/posting.rs`). `slow_mode_seconds` is the time a member waits between two messages, judged
+  under the conversation's lock; `SilenceMember` keeps one from posting, editing and pinning, for a time or until it is
+  lifted, while they read and react. Both are kept with the persona, so leaving and coming back does not end them, and
+  neither holds for a manager. Only the member and the managers are told of a silence. "Mute" is the word for notifications.
 - **What stays known.** The server stores the account of every message. A report names the persona to the reporter
   and the account to the moderators, and a decision acts on the account. The clients say so where a person makes or joins such a group.
 - **Other domains** get no anonymous group from `groups_of` and the functions beside it, since what is shared with a group there names

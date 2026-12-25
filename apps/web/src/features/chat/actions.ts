@@ -68,6 +68,16 @@ export function useConversationActions() {
           conversationClient().setDisappearing({ conversationId: conversation.id, afterSeconds }),
         );
       }),
+    /** How an anonymous group is run (`UpdateGroup`). */
+    updateGroup: (
+      conversation: chat.Conversation,
+      change: { onlyManagersPost?: boolean; membersHidden?: boolean; slowModeSeconds?: number },
+    ) =>
+      attempt(async () => {
+        await putAnswer(queryClient, conversation.id, () =>
+          conversationClient().updateGroup({ conversationId: conversation.id, ...change }),
+        );
+      }),
     markRead: (conversation: chat.Conversation) =>
       attempt(() => markRead(queryClient, conversation.id)),
     markUnread: (conversation: chat.Conversation) =>

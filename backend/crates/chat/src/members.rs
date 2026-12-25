@@ -21,7 +21,7 @@ use crate::{
     shown,
 };
 
-fn member_not_found() -> AppError {
+pub(crate) fn member_not_found() -> AppError {
     AppError::not_found("MEMBER_NOT_FOUND", "this user is not a member of the group")
 }
 
@@ -168,7 +168,7 @@ impl Chat {
         for posted in &posted {
             self.announce(posted).await;
         }
-        let added = self.members_to_proto(&access.conv, &rows).await?;
+        let added = self.members_to_proto(&access.conv, &access.me, &rows).await?;
         Ok((self.access(user_id, conversation_id).await?, added))
     }
 
@@ -390,7 +390,7 @@ impl Chat {
         if let Some(posted) = &posted {
             self.announce(posted).await;
         }
-        let mut members = self.members_to_proto(&conv, std::slice::from_ref(&updated)).await?;
+        let mut members = self.members_to_proto(&conv, &me, std::slice::from_ref(&updated)).await?;
         members.pop().ok_or_else(member_not_found)
     }
 }

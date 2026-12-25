@@ -67,6 +67,7 @@ mod message_svc;
 mod messages;
 mod model;
 mod notices;
+mod posting;
 mod pov;
 mod push;
 mod reach;

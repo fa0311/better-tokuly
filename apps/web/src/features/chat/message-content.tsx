@@ -4,7 +4,7 @@ import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { plainLink } from "@tokuly/core/media";
 import { miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
-import { CornerUpRight, Link2, MapPin, Play } from "lucide-react";
+import { CornerUpRight, Link2, MapPin, Megaphone, Play } from "lucide-react";
 import { type MouseEvent, Suspense, useState } from "react";
 import { nameOf, UserLink } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
@@ -143,6 +143,20 @@ export function ForwardedLabel({ tone }: { tone: Tone }) {
     >
       <CornerUpRight className="size-3" />
       {t("message.forwarded")}
+    </p>
+  );
+}
+
+/** On the viewer's own message that the others see as the group's. */
+export function PostedAsGroupLabel() {
+  const { t } = useTranslation("chat");
+  return (
+    <p
+      className="mb-1 flex items-center gap-1 text-[11px] font-bold text-on-brand/75"
+      data-testid="posted-as-group"
+    >
+      <Megaphone className="size-3" />
+      {t("anonymous.postedAsGroup")}
     </p>
   );
 }
