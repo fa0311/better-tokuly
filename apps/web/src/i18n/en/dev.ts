@@ -166,6 +166,8 @@ export default {
       "Open the drafts of your mini apps before any review. Only you can, and it covers all of them.",
     openDraft: "Open the draft",
     scopes: "Permissions",
+    apiScopesHint:
+      "From here on: what the mini app may do through the API. People are asked for each only when it is first used.",
     adultsOnly: "For adults only",
     adultsOnlyHint: "People under 18 do not see it and cannot open it",
     adultsOnlyMarked: "Staff marked it as adults only",

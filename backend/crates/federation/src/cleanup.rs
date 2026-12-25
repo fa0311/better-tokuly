@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use tokuly_core::{events::Event, export::DataExporter, prelude::*};
 
-use crate::Federation;
+use crate::{Federation, handover};
 
 pub(crate) const ACCOUNT_TOPICS: &[&str] = &["identity.user.deleted", "identity.user.banned", "identity.user.unbanned"];
 
@@ -19,14 +19,16 @@ impl Federation {
     /// `identity.user.deleted`: the account leaves the fediverse like one turned off
     /// (its followers' servers are told, and drop its notes). What this domain keeps of
     /// it goes: its blocks (both ways), hidden servers and what accounts elsewhere did
-    /// to it now, its key, publications and deliveries once the farewell is out
-    /// (`delivery::purge`). Idempotent.
+    /// to it now; its key, publications and deliveries once the farewell is out
+    /// (`delivery::purge`). A key it replaced stays only while the farewell is owed to a server that knows no newer one,
+    /// which would otherwise keep the account ([`crate::handover`]). Idempotent.
     pub async fn on_account_event(&self, event: &Event) -> AppResult<()> {
         let Ok(AccountEvent { user_id }) = event.data::<AccountEvent>() else { return Ok(()) };
         if event.topic != "identity.user.deleted" {
             return self.sync_standing(user_id).await;
         }
-        self.withdraw(user_id).await?;
+        let mut tx = self.core.db.begin().await?;
+        self.withdraw(&mut tx, user_id).await?;
         for sql in [
             "DELETE FROM federation_blocked_actors WHERE user_id = $1",
             "DELETE FROM federation_blocked_by WHERE user_id = $1",
@@ -34,8 +36,11 @@ impl Federation {
             "DELETE FROM federation_interactions WHERE user_id = $1",
             "DELETE FROM federation_account_aliases WHERE user_id = $1",
         ] {
-            sqlx::query(sql).bind(user_id).execute(&self.core.db).await?;
+            sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
         }
+        // Also of an account that was off already.
+        handover::forget_unowed(&mut tx, user_id).await?;
+        tx.commit().await?;
         Ok(())
     }
 }
@@ -70,6 +75,10 @@ impl DataExporter for FederationExporter {
                 "SELECT jsonb_build_object('enabled', enabled, 'public_key_pem', public_key_pem, 'key_created_at', key_created_at,
                         'created_at', created_at, 'disabled_at', disabled_at)
                  FROM federation_accounts WHERE user_id = $1"
+            ).await?,
+            "replaced_keys": section(
+                "SELECT jsonb_build_object('public_key_pem', public_key_pem, 'replaced_at', replaced_at)
+                 FROM federation_former_keys WHERE user_id = $1 ORDER BY replaced_at"
             ).await?,
             "remote_following": section(
                 "SELECT jsonb_build_object('actor', actor_uri, 'state', state, 'followed_at', created_at)

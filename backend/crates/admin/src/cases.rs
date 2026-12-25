@@ -126,7 +126,7 @@ impl CaseRow {
             content_removed: self.content_removed,
             resolution_reason: if opaque { String::new() } else { self.resolution_reason.clone() },
             resolved_by: person(self.resolved_by).into(),
-            resolved_at: opt_ts(self.resolved_at.map(|at| if opaque { crate::day_of(at) } else { at })),
+            resolved_at: opt_ts(self.resolved_at.map(|at| if opaque { crate::logs::day_of(at) } else { at })),
             automatic: self.automatic,
             urgent: self.urgent,
             ..Default::default()
@@ -405,9 +405,11 @@ impl Admin {
     /// `GetCase` has just named the author of, which is counted.
     pub(crate) async fn moderation_summary(
         &self,
+        staff: &Staff,
         user_id: Uuid,
         revealed: Option<(i32, Uuid)>,
     ) -> AppResult<UserModerationSummary> {
+        let untold = self.untold_days_of(staff, user_id).await?.days();
         let (reports_received, reports_filed, open_cases, warnings, content_removals, suspensions): (
             i64,
             i64,
@@ -423,10 +425,12 @@ impl Admin {
                   actions AS (
                       SELECT kind FROM moderation_actions
                       WHERE target_user_id = $1 AND undone_at IS NULL AND (NOT target_hidden OR (subject_type = $2 AND subject_id = $3))
+                        AND (moderator_id = $4 OR admin_log_shown_at(true, created_at) <> ALL($5))
                   )
              SELECT
                     (SELECT COALESCE(sum(report_count), 0) FROM cases),
-                    (SELECT count(*) FROM moderation_reports WHERE reporter_id = $1),
+                    (SELECT count(*) FROM moderation_reports r JOIN moderation_cases c ON c.id = r.case_id
+                     WHERE r.reporter_id = $1 AND NOT c.owner_hidden),
                     (SELECT count(*) FROM cases WHERE status = 'open'),
                     (SELECT count(*) FROM actions WHERE kind = 3),
                     (SELECT count(*) FROM actions WHERE kind = 2),
@@ -435,6 +439,8 @@ impl Admin {
         .bind(user_id)
         .bind(revealed.map(|r| r.0))
         .bind(revealed.map(|r| r.1))
+        .bind(staff.id)
+        .bind(untold)
         .fetch_one(&self.core.db)
         .await?;
         Ok(UserModerationSummary {

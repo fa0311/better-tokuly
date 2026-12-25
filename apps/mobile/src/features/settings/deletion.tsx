@@ -139,7 +139,7 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
           <Text className="text-sm text-ink-soft">{t("data.deletion.dialogLead")}</Text>
         </View>
         <View className="gap-1 rounded-2xl bg-surface-2 p-4">
-          {(["grace", "everything", "handle"] as const).map((point) => (
+          {(["grace", "everything", "handle", "elsewhere"] as const).map((point) => (
             <Text key={point} className="text-sm leading-relaxed text-ink">
               ・{t(`data.deletion.points.${point}`)}
             </Text>

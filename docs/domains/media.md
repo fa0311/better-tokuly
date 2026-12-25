@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0423_media_link_preview_passing.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0424_media_shown_unnamed.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -191,7 +191,9 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
 - `Audience` says who sees the asset through this holder: `OPEN` for people who did not choose to see this person's
   content (anyone may find, follow or join: public and unlisted posts, followers' posts, profile pictures,
   communities, comments), `CHOSEN` for people the uploader picked (chats, friends, circles) or nobody (drafts,
-  evidence). `unnamed_if(true)` where the uploader's name is not shown.
+  evidence). `unnamed_if(true)` where the uploader's name is not shown; an upload that was
+  ever held so stays marked (`media_assets.shown_unnamed`), and a case screening opens about it hides the owner also
+  when that holder is gone.
 - **One gate for everything that opens an upload** (`crates/media/src/gate.rs`). `attach` and `set_shown` take a
   `Shown`, and one for an open audience comes from `admit` (new uploads) or `admit_held_by` (what a holder has, for a
   new audience; it also takes the uploads that leave with the same change). They refuse with `ASSET_BEING_CHECKED`
@@ -368,7 +370,13 @@ sent anywhere.
   the gate would refuse, or refused without holding it. The note composers say so on the picture while the note is for
   everyone; friends can be
   chosen instead, and then it is posted. Nothing is recorded by reading it, and only the owner gets it.
-- **Private content.** Compared with the hash list like everything else. It is scored too, and the score does nothing:
+- **Leaving the server.** A picture that Tokuly Bot shows the AI service of whoever asks goes through
+  `Media::picture_for_outside` (`crates/media/src/outside.rs`) and nothing else: a JPEG made anew from a rendition, so
+  without metadata, as bytes and at the size asked for. It goes only once it was screened, matched no hash, scored below
+  every first threshold and is neither held nor withdrawn; a moderator who let it go changes nothing, since they may
+  have marked it as for adults. The caller learns that it does not go, not why. A chat's picture is shown before it is
+  screened: `Media::wait_screened` waits for it. Where screening is off nothing waits for it here either.
+- **Private content.** Compared with the hash list like everything else. It is scored too, and the score does nothing but keep it on the server (above):
   nobody reads a private conversation because a model was unsure. A report of the private content shows moderators the
   picture without a score. Opening it later passes the gate like new content; refused, it stays with the people who
   saw it before.

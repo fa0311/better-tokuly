@@ -223,6 +223,62 @@ impl AssistService for Chat {
         .await
     }
 
+    async fn list_bot_memories(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, ListBotMemoriesRequest>,
+    ) -> ServiceResult<ListBotMemoriesResponse> {
+        handle(async { ok(self.bot_memories(ctx.user_id()?).await?) }).await
+    }
+
+    async fn add_bot_memory(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, AddBotMemoryRequest>,
+    ) -> ServiceResult<AddBotMemoryResponse> {
+        handle(async {
+            let memory = self.add_note(ctx.user_id()?, request.text).await?;
+            ok(AddBotMemoryResponse { memory: memory.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn edit_bot_memory(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, EditBotMemoryRequest>,
+    ) -> ServiceResult<EditBotMemoryResponse> {
+        handle(async {
+            let memory = self.edit_note(ctx.user_id()?, parse_id(request.memory_id)?, request.text).await?;
+            ok(EditBotMemoryResponse { memory: memory.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn delete_bot_memory(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, DeleteBotMemoryRequest>,
+    ) -> ServiceResult<DeleteBotMemoryResponse> {
+        handle(async {
+            self.delete_notes(ctx.user_id()?, Some(parse_id(request.memory_id)?)).await?;
+            ok(DeleteBotMemoryResponse::default())
+        })
+        .await
+    }
+
+    async fn delete_all_bot_memories(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, DeleteAllBotMemoriesRequest>,
+    ) -> ServiceResult<DeleteAllBotMemoriesResponse> {
+        handle(async {
+            self.delete_notes(ctx.user_id()?, None).await?;
+            ok(DeleteAllBotMemoriesResponse::default())
+        })
+        .await
+    }
+
     async fn open_bot_conversation(
         &self,
         ctx: RequestContext,

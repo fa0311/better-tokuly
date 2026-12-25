@@ -109,13 +109,16 @@ export interface BotTurn {
   system: string;
   /** The first user turn: the conversation and the question. */
   prompt: string;
+  /** How many pictures came with it. */
+  pictures: number;
   /** The names of the tools the bot was offered. */
   tools: string[];
   /** What the last tool returned, once the bot called one. */
   toolResult?: string;
 }
 
-export type BotReply = string | { call: string } | { breaksOff: string };
+export type BotReply =
+  string | { call: string; with?: object } | { breaksOff: string } | { refuses: string };
 
 /** The text of a Chat Completions content: a string, or text parts. */
 function textOf(content: unknown): string {
@@ -125,11 +128,19 @@ function textOf(content: unknown): string {
   return "";
 }
 
+/** The pictures of a Chat Completions content, each with its bytes in it. */
+function picturesIn(content: unknown): number {
+  if (!Array.isArray(content)) return 0;
+  return (content as { image_url?: { url?: string } }[]).filter((part) =>
+    part.image_url?.url?.startsWith("data:image/jpeg;base64,"),
+  ).length;
+}
+
 /**
  * A local server speaking OpenAI's Chat Completions protocol with tools, for
  * Tokuly Bot (whose runs call tools and answer in plain text). `answer`
- * returns the text to answer with, `{ call }` to call a tool first, or `{ breaksOff }`: the words after
- * which the connection is gone.
+ * returns the text to answer with, `{ call }` to call a tool first, `{ breaksOff }`: the words after
+ * which the connection is gone, or `{ refuses }`: what is wrong with the request.
  */
 export async function startBotStub(
   answer: (turn: BotTurn) => BotReply,
@@ -150,14 +161,21 @@ export async function startBotStub(
         (tool) => tool.function?.name ?? "",
       );
       const toolMessages = messages.filter((message) => message.role === "tool");
+      const asked = messages.find((m) => m.role === "user")?.content;
       const reply = answer({
         system: textOf(
           messages.find((m) => m.role === "system" || m.role === "developer")?.content,
         ),
-        prompt: textOf(messages.find((m) => m.role === "user")?.content),
+        prompt: textOf(asked),
+        pictures: picturesIn(asked),
         tools,
         toolResult: toolMessages.length ? textOf(toolMessages.at(-1)?.content) : undefined,
       });
+      if (typeof reply !== "string" && "refuses" in reply) {
+        outgoing.writeHead(400, { "content-type": "application/json" });
+        outgoing.end(JSON.stringify({ error: { message: reply.refuses } }));
+        return;
+      }
       // The bot's answers are streamed (`stream: true`), a few characters at a time.
       outgoing.setHeader("content-type", "text/event-stream");
       const send = (delta: object, finish: string | null = null) =>
@@ -171,7 +189,7 @@ export async function startBotStub(
         );
       void (async () => {
         if (typeof reply !== "string" && "call" in reply) {
-          const call = { name: reply.call, arguments: "{}" };
+          const call = { name: reply.call, arguments: JSON.stringify(reply.with ?? {}) };
           send({
             role: "assistant",
             tool_calls: [{ index: 0, id: "call_1", type: "function", function: call }],

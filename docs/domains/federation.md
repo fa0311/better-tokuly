@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2624_federation_account_moves.sql`, API `tokuly.federation.v1`
+`2626_federation_former_keys.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -139,7 +139,7 @@ Mastodon defined for it, `suspended` (`toot:suspended`) in the actor's document.
 
 | | While suspended | When it ends |
 |---|---|---|
-| Sent | `Update(Person)` with `suspended: true`, to every server that may hold something of the account (`Audience::EveryoneTold`) | `Update(Person)` as the profile is, to the same servers |
+| Sent | `Update(Person)` with `suspended: true`, to every server that may hold something of the account and to those of the accounts it follows or that asked to follow it (`Audience::KnowsKey`) | `Update(Person)` as the profile is, to the same servers |
 | The actor | 200: `suspended`, the handle, the key and the inboxes, nothing else of the profile | as before |
 | WebFinger | answers | answers |
 | Outbox, collections, notes | 403, to a visitor and to a signed request alike | as before |
@@ -255,7 +255,8 @@ are handled while the server's switch is off too, publications are not):
   elsewhere did to it goes.
 - `identity.user.deleted` — the account is taken off the fediverse like one
   turned off (`Delete(Person)`); its blocks, hidden servers and interactions go
-  now, its key, publications and deliveries once nothing is left to deliver.
+  now, its key, publications and deliveries once nothing is left to deliver, and a replaced
+  key as [above](#a-replaced-key). Other servers are told for up to about two days.
 - `identity.user.banned`, `identity.user.unbanned` — other servers are told how the
   account stands now ([a suspended account](#a-suspended-account)).
 - `identity.user.updated`, `identity.user.privacy_changed`,
@@ -268,6 +269,45 @@ are handled while the server's switch is off too, publications are not):
 - `engagement.report.created` — with `forward_to_remote`, for an account
   elsewhere or one of its posts: a `Flag` of this server's goes to that
   account's server, once per report.
+
+## A replaced key
+
+A server believes what is signed with the key it has of an account. Told of another one, it takes that from an `Update`
+signed with the key it knows. So a replaced key is kept until each server has the new one, and signs two things only
+(`LastWords` in `handover.rs`): the `Update` with the account's new key, and the farewell, to a server that never took
+that `Update`. Everything else is signed with the account's own key.
+
+- The `Update` goes to every server that may have checked a signature of the account's (`Audience::KnowsKey`). Whatever
+  else the account sends to a server waits until that server answered it, and ten minutes more: Misskey answers first and stores
+  the key afterwards. A server that is down holds up only what goes to itself.
+  A server that holds no note of the account and has nobody left who follows it, asks to, or whom it follows, is not known any
+  more and not told, although it may have the key from an earlier follow.
+- When the `Update` is given up on, or refused, what waited goes out with the account's own key.
+- `federation_key_handovers` has one row a server: the key it took last. After two replacements in a row a server
+  is told of the newest key with the one it knows, and the `Update` with the key in between is not sent any more.
+- A replaced key is deleted when no server needs it: at once if none knew it, with the last answer otherwise, and at the
+  latest when a delivery is given up on (46 hours and 45 minutes with the settings as they come, and the ten minutes). From
+  then on it signs nothing, and the next hourly pass deletes it. A suspension or a farewell that has to be told in that
+  time begins it again, for the servers still not told.
+- Of an erased account, a replaced key stays only while the farewell is owed to a server that knows no newer one, no longer
+  than that, and signs only the farewell: without it that server would keep the account and its posts. It goes with the
+  last such delivery, or in the erasure itself when none is owed. The row has the key, its name and the day it was
+  replaced, by the account's ID, and nothing of the profile.
+- An operator deletes replaced keys at once with `tokuly forget-replaced-keys`
+  ([a leaked key](../operate/configuration.md#a-leaked-federation-key)). A server not told by then does not believe
+  the farewell: Misskey keeps the account.
+- A server that answers 401 to the replaced key has read the actor meanwhile, and gets the same again with the new one.
+- An account that moves says `movedTo` with the newest key in one `Update`, which also goes to servers that were not told of the key. The
+  `Move` waits until no `Update` of the account is on its way to that server, as it does without a new key.
+- Each key has an ID of its own: `<actor>#main-key`, after that `<actor>#key-<UUID>`. Misskey keeps a key in memory for
+  twelve hours by its ID, whatever an `Update` says, and drops what the new key signs under the old ID.
+
+What other servers do, seen with Mastodon 5.0.4 and Misskey 2026.12.0:
+
+| | Mastodon | Misskey |
+|---|---|---|
+| Took the `Update` | believes the new key, and the old one no more | believes the new key at once, and the old one for up to twelve hours, until its memory of it ends |
+| Never got it | refuses the new key (401) while its copy of the account is less than a day old, then reads the actor again; believes the old one until then | never reads the actor again for it: believes the old key only |
 
 ## Notifications
 
@@ -300,7 +340,8 @@ hidden.
 - Job `federation.deliver` (`{ batch }`) — the attempts that are due of a batch of
   up to 100 deliveries (a note's Create, Update or Delete, an Accept or Reject, a
   Follow or its Undo, the account's Update or Delete), eight at a time: asks whether
-  each may still go, signs it with the account's current key, sends it, and records
+  each may still go, signs it with the account's key as it is then (a server that is being told of a
+  new one: [a replaced key](#a-replaced-key)), sends it, and records
   how it ended. The deliveries and the first job of each batch are stored in the
   transaction that causes them. While any is open the batch queues its next job, for
   when the first may be tried again.
@@ -308,6 +349,7 @@ hidden.
   retry delay, four times as long each time and at most a day, and given up on after
   the configured attempts; any other refusal ends the delivery. Each delivery has its
   own pause (`retry_at`): one server that is down holds up nothing else in its batch.
+- The `Update` of an account is its profile: of a settled one only the ID and the type are kept.
 - An attempt is claimed first (`claimed_at`). One whose process died is made again
   five minutes later; the activity has the same ID, by which the other server knows it.
   Mastodon and Misskey do not look at the ID of a report (Flag): one sent twice is two
@@ -329,7 +371,7 @@ hidden.
   a row for each change, waiting for nobody, and this makes one row a server of them again.
 - Timer `federation.reread_followers`, hourly — reads again the accounts of followers elsewhere not read for a
   week, 500 at most, those longest unread first, each by one process: one that moved goes quiet.
-- Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought, and drops settled deliveries, notes that waited 30 days for the end of a suspension, turned-off accounts (their keys) a day
+- Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought, and drops settled deliveries, notes that waited 30 days for the end of a suspension, replaced keys no server needs any more, turned-off accounts (their keys) a day
   after nothing is left to deliver, and remote actors that nobody here follows,
   is followed by or names in a published note.
 - Metric `tokuly.federation.posts_dropped` (attribute `cap`: `minute`, `day`).
@@ -341,7 +383,7 @@ hidden.
 - `UpdateFederationSettings`, `RotateFederationKey` and everything about moving the account are session-only: API
   tokens cannot take an account onto other servers, change its key or move it
   (`crates/core/src/api_access.rs`); the staff service is session-only too.
-- Private keys (`federation_accounts.private_key`,
+- Private keys (`federation_accounts.private_key`, `federation_former_keys.private_key`,
   `federation_instance_key.private_key`) are sealed with the server secret and
   resealed by `tokuly rekey`.
 

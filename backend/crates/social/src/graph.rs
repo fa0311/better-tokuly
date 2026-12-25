@@ -183,6 +183,18 @@ pub async fn friends_called(core: &Core, user_id: Uuid, name: &str) -> AppResult
     .await?)
 }
 
+/// Every name a user knows a friend by: display names, handles and the nicknames they gave.
+pub async fn friend_names(core: &Core, user_id: Uuid) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT name FROM friendships f JOIN users u ON u.id = f.friend_id
+         CROSS JOIN LATERAL (VALUES (u.display_name::text), (u.handle::text), (f.nickname::text)) names (name)
+         WHERE f.user_id = $1 AND u.deleted_at IS NULL AND name <> ''",
+    )
+    .bind(user_id)
+    .fetch_all(&core.db)
+    .await?)
+}
+
 /// One of a user's friendships, with what other domains ask about it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FriendLink {

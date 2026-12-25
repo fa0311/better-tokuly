@@ -51,6 +51,7 @@ const ROUTES = await (async () => {
 const OPENED_FROM: Record<string, string> = {
   "/activity": "/notes",
   "/settings/privacy/blocked": "/settings/privacy",
+  "/settings/chat-ai/memory": "/settings/chat-ai",
   // An old address: it moves on to the プロフ帳 part of the profile editor.
   "/settings/profile-book": "/settings/profile",
   "/recap": "/activity",

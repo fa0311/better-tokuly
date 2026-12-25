@@ -10,7 +10,8 @@
 //! used, and nobody is asked, while they cannot change it or are leaving
 //! (`tokuly_identity::answers`).
 //!
-//! It covers their words, and what they show the asker in the app that the
+//! It covers their words, the pictures they sent that somebody shows the bot
+//! (`super::sight`), and what they show the asker in the app that the
 //! bot looks up for them (`super::tools`): their timetable, their pin on the map
 //! with what they are doing, their name, and the places they made there.
 //!
@@ -36,13 +37,13 @@ use crate::{Chat, access, model::request};
 /// Raised when the question comes to name something more that is sent, together
 /// with [`MESSAGE_USE_COUNTS_FROM`]: whoever said yes is then asked again. 1 was
 /// the switch from before answers were recorded.
-pub(crate) const MESSAGE_USE_WORDING: i16 = 4;
+pub(crate) const MESSAGE_USE_WORDING: i16 = 5;
 /// The oldest wording a yes to which still counts. 3 came to name the timetable
 /// and the place on the map that somebody shows the asker, and their name
 /// with them; 4 what they are doing there (moving, asleep, since when) and the
-/// places they made. A yes to less is no yes to it. A no to less is a no to more:
+/// places they made; 5 the pictures they sent that somebody shows Tokuly Bot. A yes to less is no yes to it. A no to less is a no to more:
 /// it counts whatever it was given to, and nobody who said it is asked again.
-pub(crate) const MESSAGE_USE_COUNTS_FROM: i16 = 4;
+pub(crate) const MESSAGE_USE_COUNTS_FROM: i16 = 5;
 
 /// Somebody's answer to the question ([`message_use_answers`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

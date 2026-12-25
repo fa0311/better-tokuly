@@ -14,6 +14,7 @@ use tokuly_proto::admin::*;
 use crate::{
     Admin,
     audit::{Audit, AuditFilter},
+    logs::UntoldDays,
     staff::Staff,
 };
 
@@ -47,7 +48,7 @@ impl SystemService for Admin {
         request: ServiceRequest<'_, ListAuditLogRequest>,
     ) -> ServiceResult<ListAuditLogResponse> {
         handle(async {
-            Staff::admin(&ctx)?;
+            let staff = Staff::admin(&ctx)?;
             let request = request.to_owned_message();
             let filter = AuditFilter {
                 actor_id: parse_opt_id(&request.actor_id)?,
@@ -61,17 +62,21 @@ impl SystemService for Admin {
             if let (Some(since), Some(until)) = (filter.since, filter.until) {
                 ensure!(since < until, invalid, "TIME_RANGE_INVALID", "`since` must be before `until`");
             }
-            match self.audited_person(&filter).await? {
+            let untold = match self.audited_person(&filter).await? {
                 Some(person) => {
                     self.core.staff_looks.record(&ctx, Look::at_person(LookKind::UserAudit, person)).await?;
+                    self.untold_days_of(&staff, person).await?
                 }
-                None => at_nobody(&ctx),
-            }
+                None => {
+                    at_nobody(&ctx);
+                    UntoldDays::default()
+                }
+            };
             let page = Page::from_request(request.page.as_option(), 200);
-            let mut rows = self.list_audit(&filter, &page).await?;
+            let mut rows = self.list_audit(&staff, &filter, &untold, &page).await?;
             let info = page.finish(&mut rows, |r| (r.shown_at, r.id));
             ok(ListAuditLogResponse {
-                entries: self.audit_entries(rows).await?,
+                entries: self.audit_entries(&staff, rows).await?,
                 page: info.into(),
                 ..Default::default()
             })

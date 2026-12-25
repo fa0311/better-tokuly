@@ -6,10 +6,14 @@
  */
 
 export {
+  type Authorization,
   admit,
+  authorizeMiniApp,
   cardMessage,
+  grantOf,
   HAND_OVER_TIMEOUT_MS,
   type MiniAppLink,
+  mayAsk,
   miniAppHref,
   miniAppLinkAlone,
   miniAppMessage,
@@ -18,9 +22,8 @@ export {
   opening,
   personOf,
   QUIET_AFTER_NO_MS,
+  reachesApi,
   readMiniAppLink,
-  requestSignIn,
-  type SignInAnswer,
   type Step,
 } from "./model";
 export { miniAppKeys, miniAppQueries } from "./queries";

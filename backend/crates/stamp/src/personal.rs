@@ -1,6 +1,6 @@
 //! Personal ("quick") stamps: single images a user keeps as stamps of their
 //! own, and saving a stamp someone else sent.
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_proto::{common::PageInfo, stamp::SaveOutcome};
 
@@ -34,7 +34,7 @@ async fn next_personal_position(tx: &mut Transaction<'_, Postgres>, owner_id: Uu
 
 /// Creates a personal stamp from a processed upload.
 pub async fn create(core: &Core, owner_id: Uuid, source: &StampSource, text: &StampText, max: i64) -> AppResult<Uuid> {
-    let shown = stamps::admit(core, [source]).await?;
+    let shown = stamps::admit(core, true, [source]).await?;
     let mut tx = core.db.begin().await?;
     let position = next_personal_position(&mut tx, owner_id, max).await?;
     let id = stamps::insert(&mut tx, StampHome::Personal { owner_id }, source, text, position, shown).await?;
@@ -75,6 +75,26 @@ pub async fn owner_of(core: &Core, stamp_id: Uuid) -> AppResult<Option<Uuid>> {
     let owner: Option<Option<Uuid>> =
         sqlx::query_scalar("SELECT owner_id FROM stamps WHERE id = $1").bind(stamp_id).fetch_optional(&core.db).await?;
     Ok(owner.flatten())
+}
+
+/// What `sender` shows of themselves without saying so when they send a stamp:
+/// `None` unless they made it, else the upload it was made of.
+pub async fn made_of(conn: &mut PgConnection, sender: Uuid, stamp_id: Uuid) -> AppResult<Option<Option<Uuid>>> {
+    Ok(sqlx::query_scalar("SELECT asset_id FROM stamps WHERE id = $1 AND owner_id = $2")
+        .bind(stamp_id)
+        .bind(sender)
+        .fetch_optional(conn)
+        .await?)
+}
+
+/// Which of these stamps are gone.
+pub async fn gone(core: &Core, stamp_ids: &[Uuid]) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT asked FROM unnest($1::uuid[]) AS asked WHERE NOT EXISTS (SELECT 1 FROM stamps WHERE id = asked)",
+    )
+    .bind(stamp_ids)
+    .fetch_all(&core.db)
+    .await?)
 }
 
 /// Deletes a personal stamp and lets go of its upload. Copies other people
@@ -211,7 +231,7 @@ impl Stamp {
                     width: view.width,
                     height: view.height,
                 };
-                let shown = stamps::admit(core, [&source]).await?;
+                let shown = stamps::admit(core, true, [&source]).await?;
                 let mut tx = core.db.begin().await?;
                 if let Some(existing) = existing_copy(&mut *tx, user_id, &view).await? {
                     return Ok(Saved {

@@ -188,6 +188,7 @@ async fn the_farewell_and_a_new_key_reach_every_server_a_note_went_to() {
     }
     ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["update_actor", "update_actor"]);
+    ctx.time_passes(&yui).await;
     turn_off(&ctx, &yui).await;
     assert_eq!(held_at(&ctx, notes[0]).await.len(), 1, "until it is told");
     assert_eq!(ctx.deliver_all(&yui).await, ["delete_actor", "delete_actor"]);
@@ -214,6 +215,7 @@ async fn who_liked_a_note_from_a_server_it_was_not_sent_to_hears_that_it_is_gone
     // Before anything was sent there, a new key goes there too.
     ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
+    ctx.time_passes(&yui).await;
     assert_eq!(edited(&ctx, &yui, note).await, ["update"]);
     assert_eq!(deleted(&ctx, &yui, note).await, ["delete"]);
     assert!(held_at(&ctx, note).await.is_empty());

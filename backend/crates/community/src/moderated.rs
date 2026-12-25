@@ -1,0 +1,151 @@
+//! What site moderation asks about a post in an anonymous channel: who wrote it,
+//! and who is involved and must not be told.
+//!
+//! A case outlives what it is about: a post is purged after a while, a closed
+//! community goes entirely, and an upload can have left its post before
+//! screening looks at it. So it is written down (`community_moderated`) which
+//! post a case is about, when the case is opened, and which post showed an
+//! upload, when it is posted. Who is involved in a thread is read from the
+//! thread as long as it is there, and written down before anything of it is
+//! purged. An upload that no case was asked about is forgotten when it is gone.
+use sqlx::PgConnection;
+use tokuly_core::prelude::*;
+use tokuly_proto::common::SubjectType;
+
+use crate::{Community, moderation::PARTIES};
+
+const THREAD: SubjectType = SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD;
+const REPLY: SubjectType = SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY;
+const UPLOAD: SubjectType = SubjectType::SUBJECT_TYPE_UPLOAD;
+
+/// `author`'s anonymous post in `thread_id` shows these uploads.
+pub(crate) async fn keep_uploads(
+    conn: &mut PgConnection,
+    thread_id: Uuid,
+    post_id: Uuid,
+    author: Uuid,
+    uploads: &[Uuid],
+) -> AppResult<()> {
+    if uploads.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO community_moderated (subject_type, subject_id, post_id, thread_id, author_id, asked)
+         SELECT $1, asset_id, $3, $4, $5, false FROM unnest($2::uuid[]) AS asset_id
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(UPLOAD as i32)
+    .bind(uploads)
+    .bind(post_id)
+    .bind(thread_id)
+    .bind(author)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Before mentions and reports of a thread go: who is involved, for the cases
+/// about it.
+pub(crate) async fn keep_parties(conn: &mut PgConnection, thread_id: Uuid) -> AppResult<()> {
+    let known: Vec<(Option<Uuid>,)> =
+        sqlx::query_as("SELECT DISTINCT author_id FROM community_moderated WHERE thread_id = $1")
+            .bind(thread_id)
+            .fetch_all(&mut *conn)
+            .await?;
+    for (author,) in known {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE community_moderated k
+             SET there = ARRAY(SELECT unnest(k.there) UNION SELECT user_id FROM ({PARTIES}) p WHERE user_id IS NOT NULL)
+             WHERE k.thread_id = $1 AND k.author_id IS NOT DISTINCT FROM $2"
+        )))
+        .bind(thread_id)
+        .bind(author)
+        .bind(THREAD as i32)
+        .bind(REPLY as i32)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+/// The upload is gone: no case can be opened about it any more.
+pub(crate) async fn forget_upload(core: &Core, asset_id: Uuid) -> AppResult<()> {
+    sqlx::query("DELETE FROM community_moderated WHERE subject_type = $1 AND subject_id = $2 AND NOT asked")
+        .bind(UPLOAD as i32)
+        .bind(asset_id)
+        .execute(&core.db)
+        .await?;
+    Ok(())
+}
+
+/// An erased account is nobody's author and involved in nothing.
+pub(crate) const ERASE: &str = "UPDATE community_moderated
+     SET there = array_remove(there, $1), author_id = NULLIF(author_id, $1)
+     WHERE author_id = $1 OR $1 = ANY(there)";
+
+#[derive(sqlx::FromRow)]
+struct Kept {
+    thread_id: Uuid,
+    author_id: Option<Uuid>,
+    there: bool,
+}
+
+impl Community {
+    /// Site moderation only: a case is opened about this post, or about an
+    /// upload. What it needs stays with it. Nothing for a post that names its
+    /// author.
+    pub async fn asked_for_moderation(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<()> {
+        let keep = match subject_type {
+            THREAD => {
+                "INSERT INTO community_moderated (subject_type, subject_id, post_id, thread_id, author_id, asked)
+                 SELECT $1, id, id, id, author_id, true FROM community_threads WHERE id = $2 AND anonymous
+                 ON CONFLICT DO NOTHING"
+            }
+            REPLY => {
+                "INSERT INTO community_moderated (subject_type, subject_id, post_id, thread_id, author_id, asked)
+                 SELECT $1, id, id, thread_id, author_id, true FROM community_replies WHERE id = $2 AND anonymous
+                 ON CONFLICT DO NOTHING"
+            }
+            UPLOAD => {
+                "UPDATE community_moderated SET asked = true WHERE subject_type = $1 AND subject_id = $2 AND NOT asked"
+            }
+            _ => return Ok(()),
+        };
+        sqlx::query(keep).bind(subject_type as i32).bind(subject_id).execute(&self.core.db).await?;
+        Ok(())
+    }
+
+    /// [`Self::is_party`] for site moderation, which knows a post or an upload
+    /// by its subject: whether `user_id` is involved in it and so must not be
+    /// told who wrote it, also when it was deleted or purged. `false` for
+    /// anything that is no anonymous post of this domain and no upload of one.
+    pub async fn is_party_for_moderation(
+        &self,
+        subject_type: SubjectType,
+        subject_id: Uuid,
+        user_id: Uuid,
+    ) -> AppResult<bool> {
+        let posts: Vec<Kept> = sqlx::query_as(
+            "SELECT thread_id, author_id, $3 = ANY(there) AS there FROM community_moderated
+             WHERE subject_type = $1 AND subject_id = $2
+             UNION ALL SELECT id, author_id, false FROM community_threads WHERE $1 = $4 AND id = $2
+             UNION ALL SELECT thread_id, author_id, false FROM community_replies WHERE $1 = $5 AND id = $2",
+        )
+        .bind(subject_type as i32)
+        .bind(subject_id)
+        .bind(user_id)
+        .bind(THREAD as i32)
+        .bind(REPLY as i32)
+        .fetch_all(&self.core.db)
+        .await?;
+        for post in posts {
+            if post.there || post.author_id == Some(user_id) {
+                return Ok(true);
+            }
+            if self.is_party(user_id, post.thread_id, post.author_id).await? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}

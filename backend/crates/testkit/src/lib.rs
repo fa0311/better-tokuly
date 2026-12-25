@@ -309,6 +309,17 @@ impl TestApp {
         self.sign_in(id).await
     }
 
+    /// Sets the `UserSummary.version` of these accounts, which starts at a random number, to the same one: for tests
+    /// that compare what is seen of two sets of accounts. A version raised in one of them still differs.
+    pub async fn start_versions_alike(&self, users: &[&TestUser]) {
+        let ids: Vec<Uuid> = users.iter().map(|user| user.id).collect();
+        sqlx::query("UPDATE users SET version = 1 WHERE id = ANY($1)")
+            .bind(&ids)
+            .execute(&self.core.db)
+            .await
+            .expect("testkit: set the versions");
+    }
+
     /// Makes `user` somebody `years` (and three months) old; `None` takes the birthdate away.
     pub async fn aged(&self, user: &TestUser, years: Option<i32>) {
         sqlx::query(

@@ -1,6 +1,6 @@
-//! Moderation cases about anonymous groups, with the whole server behind them:
-//! who is shown the account behind a persona, and that this outlives the
-//! message and the group.
+//! Moderation cases about anonymous groups, anonymous posts and questions asked
+//! without a name, with the whole server behind them: who is shown the account,
+//! and that this outlives the message, the post and where it stood.
 use serde_json::{Value, json};
 use tokuly_core::events::Event;
 use tokuly_media::testing::ready_asset;
@@ -8,9 +8,16 @@ use tokuly_proto::media::{AssetKind, AssetPurpose};
 use tokuly_testkit::{TestApp, TestUser};
 use uuid::Uuid;
 
-use crate::{app::Domains, testing::every_domain};
+use crate::{
+    app::Domains,
+    testing::{every_domain, every_domain_with},
+};
 
 const MODERATION: &str = "admin.v1.ModerationService";
+
+/// Held by a test that stores cases as they were before a migration and applies it: it carries over the cases of every
+/// test in the database.
+static CARRYING_OVER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn ask(app: &TestApp, user: &TestUser, procedure: &str, request: Value) -> Result<Value, String> {
     app.call::<_, Value>(&format!("tokuly.{procedure}"), Some(user), &request).await.map_err(|error| error.reason)
@@ -36,10 +43,6 @@ struct Scene {
     /// A member, somebody who left, somebody who asked to come in.
     inside: [TestUser; 3],
 }
-
-/// The migration changes the cases of every scene in the database: whoever puts
-/// one back to how it was before, and runs it, does so alone.
-static CARRYING_OVER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn scene() -> Scene {
     let (app, domains) = every_domain().await;
@@ -287,7 +290,7 @@ async fn a_stamp_made_by_who_sent_it_there_names_nobody_to_them_either() {
     let case = scene.case_about(&stamp).await;
     scene.assert_shown_outside_only(&case).await;
 
-    let _alone = CARRYING_OVER.lock().await;
+    let carrying_over = CARRYING_OVER.lock().await;
     // As a case about it was stored before.
     let as_before = format!(
         "UPDATE moderation_cases SET owner_hidden = false WHERE id = '{case}';
@@ -298,6 +301,7 @@ async fn a_stamp_made_by_who_sent_it_there_names_nobody_to_them_either() {
     for _ in 0..2 {
         sqlx::raw_sql(carry_over).execute(&scene.app.core.db).await.unwrap();
     }
+    drop(carrying_over);
     scene.assert_shown_outside_only(&case).await;
 
     let unsend = json!({ "messageId": sent["message"]["id"] });
@@ -431,4 +435,506 @@ async fn the_audit_log_names_the_community_a_moderator_looked_into() {
         assert!(of.iter().all(|entry| entry["targetName"] == "ひみつの部屋"), "{log}");
         assert_eq!(of.iter().map(|entry| entry["times"].as_i64().unwrap()).sum::<i64>(), times, "{action}: {log}");
     }
+}
+
+/// Media found something in an upload and asks for a case. Media itself is asked in its own tests whether the case may
+/// name the owner; here it did not.
+async fn flag(app: &TestApp, domains: &Domains, upload: Uuid) -> String {
+    let flagged = Event {
+        id: Uuid::now_v7(),
+        topic: "media.asset.flagged".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: json!({ "asset_id": upload, "kind": 1, "matched": true, "held": true, "refused": false }),
+    };
+    domains.admin.handle_event(flagged).await.unwrap();
+    case_of(app, upload).await
+}
+
+async fn case_of(app: &TestApp, subject: Uuid) -> String {
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM moderation_cases WHERE subject_id = $1")
+        .bind(subject)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    id.to_string()
+}
+
+/// `outside` is shown that `author` is behind the case; none of `involved` is.
+async fn assert_author_shown(app: &TestApp, case: &str, author: &TestUser, outside: &TestUser, involved: &[&TestUser]) {
+    let open =
+        async |staff: &TestUser| done(app, staff, &format!("{MODERATION}/GetCase"), json!({ "caseId": case })).await;
+    for staff in involved {
+        let opened = open(staff).await;
+        assert_eq!(opened["moderationCase"]["conflictOfInterest"], json!(true), "{}: {opened}", staff.handle);
+        assert!(!opened.to_string().contains(&author.id.to_string()), "{}: {opened}", staff.handle);
+    }
+    assert_eq!(open(outside).await["moderationCase"]["subjectOwner"]["id"], json!(author.id.to_string()));
+}
+
+async fn picture(app: &TestApp, owner: &TestUser, purpose: AssetPurpose) -> Uuid {
+    ready_asset(&app.core, owner.id, purpose, AssetKind::ASSET_KIND_IMAGE).await.unwrap().id
+}
+
+/// The message goes, and the group with everybody who was in it, before screening has looked at its picture.
+#[tokio::test]
+async fn a_picture_unsent_before_screening_looks_is_no_way_around() {
+    let scene = scene().await;
+    scene.everything_goes().await;
+    let case = flag(&scene.app, &scene.domains, scene.photo).await;
+    scene.assert_shown_outside_only(&case).await;
+}
+
+/// The group's picture, another in its place before screening has looked at it; the one it was made with too.
+#[tokio::test]
+async fn a_picture_the_group_had_before_is_no_way_around() {
+    let scene = scene().await;
+    let first = picture(&scene.app, &scene.author, AssetPurpose::ASSET_PURPOSE_AVATAR).await;
+    let made = json!({ "name": "よるの相談", "anonymous": true, "iconAssetId": first });
+    let made = done(&scene.app, &scene.author, "chat.v1.ConversationService/CreateGroup", made).await;
+    let group = made["conversation"]["id"].as_str().unwrap();
+    let of_group = json!({ "conversationId": group });
+    let invite = done(&scene.app, &scene.author, "chat.v1.GroupInviteService/CreateGroupInvite", of_group).await;
+    let code = json!({ "code": invite["invite"]["code"] });
+    done(&scene.app, &scene.inside[0], "chat.v1.GroupInviteService/JoinGroupByInvite", code).await;
+    let change = json!({ "conversationId": group, "iconAssetId": "" });
+    done(&scene.app, &scene.author, "chat.v1.ConversationService/UpdateGroup", change).await;
+    let case = flag(&scene.app, &scene.domains, first).await;
+    assert_author_shown(&scene.app, &case, &scene.author, &scene.outside, &[&scene.inside[0]]).await;
+
+    let icon = picture(&scene.app, &scene.author, AssetPurpose::ASSET_PURPOSE_AVATAR).await;
+    for icon in [json!(icon), json!("")] {
+        let change = json!({ "conversationId": scene.group, "iconAssetId": icon });
+        done(&scene.app, &scene.author, "chat.v1.ConversationService/UpdateGroup", change).await;
+    }
+    let case = flag(&scene.app, &scene.domains, icon).await;
+    scene.assert_shown_outside_only(&case).await;
+}
+
+/// A stamp of the author's own making, whose message is unsent before the stamp is reported and before screening looks
+/// at the picture it is made of.
+#[tokio::test]
+async fn a_stamp_unsent_before_its_case_is_opened_is_no_way_around() {
+    let scene = scene().await;
+    let picture = picture(&scene.app, &scene.author, AssetPurpose::ASSET_PURPOSE_STAMP).await;
+    let made = json!({ "assetId": picture, "name": "ひどい絵" });
+    let made = done(&scene.app, &scene.author, "stamp.v1.StampLibraryService/CreatePersonalStamp", made).await;
+    let unnamed: bool = sqlx::query_scalar("SELECT shown_unnamed FROM media_assets WHERE id = $1")
+        .bind(picture)
+        .fetch_one(&scene.app.core.db)
+        .await
+        .unwrap();
+    assert!(unnamed, "media asks for a case about it without its owner");
+    let stamp = made["stamp"]["stampRef"]["id"].as_str().unwrap().to_owned();
+    let words = json!({ "conversationId": scene.group, "clientId": Uuid::new_v4(), "stampId": stamp });
+    let sent = done(&scene.app, &scene.author, "chat.v1.MessageService/SendMessage", words).await;
+    let unsend = json!({ "messageId": sent["message"]["id"] });
+    done(&scene.app, &scene.author, "chat.v1.MessageService/DeleteMessage", unsend).await;
+
+    let subject = json!({ "type": "SUBJECT_TYPE_STAMP", "id": stamp });
+    let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
+    done(&scene.app, &scene.reporter, "engagement.v1.ReportService/CreateReport", report).await;
+    scene.case_events().await;
+    let about_stamp = scene.case_about(&stamp).await;
+    let about_picture = flag(&scene.app, &scene.domains, picture).await;
+    for case in [&about_stamp, &about_picture] {
+        scene.assert_shown_outside_only(case).await;
+    }
+    scene.everything_goes().await;
+    for case in [&about_stamp, &about_picture] {
+        scene.assert_shown_outside_only(case).await;
+    }
+}
+
+/// A case about a stamp stays when the stamp goes, and may be older than what was sent: the group it reached later is
+/// involved all the same.
+#[tokio::test]
+async fn a_stamp_sent_after_its_case_was_opened_is_no_way_around() {
+    let scene = scene().await;
+    let app = &scene.app;
+    let made = json!({
+        "assetId": picture(app, &scene.author, AssetPurpose::ASSET_PURPOSE_STAMP).await, "name": "ひどい絵",
+    });
+    let made = done(app, &scene.author, "stamp.v1.StampLibraryService/CreatePersonalStamp", made).await;
+    let stamp = made["stamp"]["stampRef"]["id"].as_str().unwrap().to_owned();
+    let subject = json!({ "type": "SUBJECT_TYPE_STAMP", "id": stamp });
+    let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
+    done(app, &scene.reporter, "engagement.v1.ReportService/CreateReport", report).await;
+    scene.case_events().await;
+    let case = scene.case_about(&stamp).await;
+
+    let words = json!({ "conversationId": scene.group, "clientId": Uuid::new_v4(), "stampId": stamp });
+    done(app, &scene.author, "chat.v1.MessageService/SendMessage", words).await;
+    scene.assert_shown_outside_only(&case).await;
+    done(app, &scene.author, "stamp.v1.StampLibraryService/DeletePersonalStamp", json!({ "stampId": stamp })).await;
+    scene.domains.chat.forget_gone_stamps().await.unwrap();
+    scene.assert_shown_outside_only(&case).await;
+}
+
+/// What no case was asked about is forgotten with the upload and the stamp; what one was asked about is not.
+#[tokio::test]
+async fn where_something_was_sent_is_kept_for_a_case_only() {
+    let scene = scene().await;
+    let app = &scene.app;
+    let mut stamps = Vec::new();
+    for name in ["うち", "そと"] {
+        let made = json!({
+            "assetId": picture(app, &scene.author, AssetPurpose::ASSET_PURPOSE_STAMP).await, "name": name,
+        });
+        let made = done(app, &scene.author, "stamp.v1.StampLibraryService/CreatePersonalStamp", made).await;
+        let stamp = made["stamp"]["stampRef"]["id"].as_str().unwrap().to_owned();
+        let words = json!({ "conversationId": scene.group, "clientId": Uuid::new_v4(), "stampId": stamp });
+        done(app, &scene.author, "chat.v1.MessageService/SendMessage", words).await;
+        stamps.push(stamp.parse::<Uuid>().unwrap());
+    }
+    let other = picture(app, &scene.author, AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE).await;
+    let words = json!({ "conversationId": scene.group, "clientId": Uuid::new_v4(), "attachmentAssetIds": [other] });
+    done(app, &scene.author, "chat.v1.MessageService/SendMessage", words).await;
+    let kept = async |subject: Uuid| -> bool {
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM chat_moderated WHERE subject_id = $1)")
+            .bind(subject)
+            .fetch_one(&app.core.db)
+            .await
+            .unwrap()
+    };
+    let report = json!({
+        "subject": { "type": "SUBJECT_TYPE_STAMP", "id": stamps[0] }, "category": "REPORT_CATEGORY_HARASSMENT",
+    });
+    done(app, &scene.reporter, "engagement.v1.ReportService/CreateReport", report).await;
+    scene.case_events().await;
+    flag(app, &scene.domains, scene.photo).await;
+
+    // Carrying over writes down again what is still in a message.
+    let _alone = CARRYING_OVER.lock().await;
+    scene.domains.chat.forget_gone_stamps().await.unwrap();
+    assert!(kept(stamps[0]).await && kept(stamps[1]).await, "both stamps are still there");
+    for stamp in &stamps {
+        done(app, &scene.author, "stamp.v1.StampLibraryService/DeletePersonalStamp", json!({ "stampId": stamp })).await;
+    }
+    scene.domains.chat.forget_gone_stamps().await.unwrap();
+    for upload in [scene.photo, other] {
+        let deleted = Event {
+            id: Uuid::now_v7(),
+            topic: "media.asset.deleted".into(),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data: json!({ "asset_id": upload }),
+        };
+        scene.domains.chat.handle_event(&deleted).await.unwrap();
+    }
+    assert!(kept(stamps[0]).await && kept(scene.photo).await, "a case asked about them");
+    assert!(!kept(stamps[1]).await && !kept(other).await);
+}
+
+/// An anonymous thread and an answer in it, both with a picture, in a community of which everybody is a member.
+struct Board {
+    app: TestApp,
+    domains: Domains,
+    author: TestUser,
+    outside: TestUser,
+    /// Somebody who wrote in the thread and somebody who reported it to the community's staff.
+    involved: [TestUser; 2],
+    owner: TestUser,
+    community: String,
+    thread: Uuid,
+    reply: Uuid,
+    pictures: [Uuid; 2],
+}
+
+async fn board() -> Board {
+    let (app, domains) = every_domain_with(|cfg| cfg.community.anonymous_min_members = 2).await;
+    let (author, owner) = (app.user("author").await, app.user("owner").await);
+    let outside = app.user_with_roles("outside", &["moderator"]).await;
+    let involved =
+        [app.user_with_roles("wrote", &["moderator"]).await, app.user_with_roles("reported", &["moderator"]).await];
+    let made = json!({
+        "name": "なやみ相談", "handle": format!("nayami_{}", &Uuid::new_v4().simple().to_string()[..12]),
+        "category": "COMMUNITY_CATEGORY_GAME", "visibility": "COMMUNITY_VISIBILITY_PUBLIC", "language": "ja",
+    });
+    let made = done(&app, &owner, "community.v1.CommunityService/CreateCommunity", made).await;
+    let community = made["community"]["id"].as_str().unwrap().to_owned();
+    for user in [&author, &involved[0], &involved[1]] {
+        let join = json!({ "communityId": community });
+        done(&app, user, "community.v1.CommunityService/JoinCommunity", join).await;
+    }
+    let channel = json!({ "communityId": community, "name": "匿名", "anonymous": true });
+    let channel = done(&app, &owner, "community.v1.CommunityBoardService/CreateChannel", channel).await;
+    let mut pictures = Vec::new();
+    for _ in 0..2 {
+        pictures.push(picture(&app, &author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await);
+    }
+    let thread = json!({
+        "channelId": channel["channel"]["id"], "title": "ひどい話", "body": "きいて", "assetIds": [pictures[0]],
+    });
+    let thread = done(&app, &author, "community.v1.CommunityBoardService/CreateThread", thread).await;
+    let thread: Uuid = thread["thread"]["id"].as_str().unwrap().parse().unwrap();
+    let reply = json!({ "threadId": thread, "body": "つづき", "assetIds": [pictures[1]] });
+    let reply = done(&app, &author, "community.v1.CommunityBoardService/CreateReply", reply).await;
+    let reply: Uuid = reply["reply"]["id"].as_str().unwrap().parse().unwrap();
+    let answer = json!({ "threadId": thread, "body": "やめて" });
+    done(&app, &involved[0], "community.v1.CommunityBoardService/CreateReply", answer).await;
+    // As the community counts a report; site moderation has none from them.
+    sqlx::query(
+        "INSERT INTO community_reports (subject_type, subject_id, reporter_id, community_id, report_id)
+         VALUES (22, $1, $2, $3::uuid, uuidv7())",
+    )
+    .bind(thread)
+    .bind(involved[1].id)
+    .bind(&community)
+    .execute(&app.core.db)
+    .await
+    .unwrap();
+    let pictures = [pictures[0], pictures[1]];
+    Board { app, domains, author, outside, involved, owner, community, thread, reply, pictures }
+}
+
+impl Board {
+    async fn assert_shown(&self, case: &str) {
+        assert_author_shown(&self.app, case, &self.author, &self.outside, &[&self.involved[0], &self.involved[1]])
+            .await;
+    }
+
+    async fn delete_thread(&self) {
+        let delete = json!({ "threadId": self.thread });
+        done(&self.app, &self.author, "community.v1.CommunityBoardService/DeleteThread", delete).await;
+    }
+
+    /// The retention of what was deleted is over.
+    async fn purge(&self) {
+        for table in ["community_threads", "community_replies", "communities"] {
+            let key = if table == "communities" { "id" } else { "community_id" };
+            let past = format!(
+                "UPDATE {table} SET deleted_at = now() - interval '400 days' WHERE {key} = $1::uuid AND deleted_at IS NOT NULL"
+            );
+            sqlx::query(sqlx::AssertSqlSafe(past)).bind(&self.community).execute(&self.app.core.db).await.unwrap();
+        }
+        self.domains.community.purge_removed().await.unwrap();
+    }
+}
+
+/// The case about an anonymous post outlives the post, its content and the community.
+#[tokio::test]
+async fn an_anonymous_post_that_is_gone_is_no_way_around() {
+    let board = board().await;
+    let reporter = board.app.user("reporter").await;
+    let mut cases = Vec::new();
+    for (kind, id) in [("SUBJECT_TYPE_COMMUNITY_THREAD", board.thread), ("SUBJECT_TYPE_COMMUNITY_REPLY", board.reply)] {
+        let report = json!({ "subject": { "type": kind, "id": id }, "category": "REPORT_CATEGORY_HARASSMENT" });
+        done(&board.app, &reporter, "engagement.v1.ReportService/CreateReport", report).await;
+        for event in board.app.events("engagement.report.created").await {
+            board.domains.admin.handle_event(event).await.unwrap();
+        }
+        cases.push(case_of(&board.app, id).await);
+    }
+    for case in &cases {
+        board.assert_shown(case).await;
+    }
+    board.delete_thread().await;
+    for case in &cases {
+        board.assert_shown(case).await;
+    }
+    board.purge().await;
+    for case in &cases {
+        board.assert_shown(case).await;
+    }
+    let close = json!({ "communityId": board.community });
+    done(&board.app, &board.owner, "community.v1.CommunityService/DeleteCommunity", close).await;
+    board.purge().await;
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM community_threads WHERE id = $1")
+        .bind(board.thread)
+        .fetch_one(&board.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0, "the community is gone with its threads");
+    for case in &cases {
+        board.assert_shown(case).await;
+    }
+}
+
+/// A reply deleted on its own takes with it who reported it to the community's staff.
+#[tokio::test]
+async fn an_anonymous_reply_that_is_gone_from_its_thread_is_no_way_around() {
+    let board = board().await;
+    let reporter = board.app.user("reporter").await;
+    sqlx::query("UPDATE community_reports SET subject_type = 23, subject_id = $1 WHERE reporter_id = $2")
+        .bind(board.reply)
+        .bind(board.involved[1].id)
+        .execute(&board.app.core.db)
+        .await
+        .unwrap();
+    let subject = json!({ "type": "SUBJECT_TYPE_COMMUNITY_REPLY", "id": board.reply });
+    let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
+    done(&board.app, &reporter, "engagement.v1.ReportService/CreateReport", report).await;
+    for event in board.app.events("engagement.report.created").await {
+        board.domains.admin.handle_event(event).await.unwrap();
+    }
+    let case = case_of(&board.app, board.reply).await;
+    board.assert_shown(&case).await;
+    let delete = json!({ "replyId": board.reply });
+    done(&board.app, &board.author, "community.v1.CommunityBoardService/DeleteReply", delete).await;
+    board.purge().await;
+    board.assert_shown(&case).await;
+}
+
+/// Screening looks at the pictures of an anonymous post when the post is gone.
+#[tokio::test]
+async fn a_picture_of_an_anonymous_post_that_is_gone_is_no_way_around() {
+    let board = board().await;
+    board.delete_thread().await;
+    let first = flag(&board.app, &board.domains, board.pictures[0]).await;
+    board.assert_shown(&first).await;
+    board.purge().await;
+    board.assert_shown(&first).await;
+    let second = flag(&board.app, &board.domains, board.pictures[1]).await;
+    board.assert_shown(&second).await;
+
+    // An erased account is in none of it.
+    let erased = Event {
+        id: Uuid::now_v7(),
+        topic: "identity.user.deleted".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: json!({ "user_id": board.involved[0].id }),
+    };
+    board.domains.community.handle_event(erased).await.unwrap();
+    let there: Vec<Uuid> = sqlx::query_scalar("SELECT unnest(there) FROM community_moderated WHERE thread_id = $1")
+        .bind(board.thread)
+        .fetch_all(&board.app.core.db)
+        .await
+        .unwrap();
+    assert!(there.contains(&board.involved[1].id) && !there.contains(&board.involved[0].id), "{there:?}");
+}
+
+/// A picture sent with a question or a response to a prompt that does not say who sent it, gone before screening looks.
+#[tokio::test]
+async fn a_picture_of_a_question_that_is_gone_names_its_sender_to_nobody_who_got_it() {
+    let (app, domains) = every_domain().await;
+    let asker = app.user("asker").await;
+    let asked = app.user_with_roles("asked", &["moderator"]).await;
+    let outside = app.user_with_roles("outside", &["moderator"]).await;
+    let settings = json!({ "boxOpen": true, "allowImages": true, "audience": "ASKER_AUDIENCE_SIGNED_IN" });
+    done(&app, &asked, "ask.v1.QuestionBoxService/UpdateSettings", settings).await;
+    let photo = picture(&app, &asker, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let question = json!({ "user": asked.id, "text": "これなに", "imageAssetId": photo });
+    done(&app, &asker, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+    sqlx::query("DELETE FROM ask_questions WHERE image_asset_id = $1").bind(photo).execute(&app.core.db).await.unwrap();
+    sqlx::query("DELETE FROM media_asset_holders WHERE asset_id = $1").bind(photo).execute(&app.core.db).await.unwrap();
+    // Prompts are for friends.
+    for (from, to) in [(&asker, &asked), (&asked, &asker)] {
+        done(&app, from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;
+    }
+    let prompt = done(&app, &asked, "ask.v1.PromptService/CreatePrompt", json!({ "text": "なにみた？" })).await;
+    let answer = picture(&app, &asker, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let response = json!({ "promptId": prompt["prompt"]["id"], "text": "これ", "imageAssetId": answer });
+    done(&app, &asker, "ask.v1.PromptService/RespondToPrompt", response).await;
+    let delete = json!({ "promptId": prompt["prompt"]["id"] });
+    done(&app, &asked, "ask.v1.PromptService/DeletePrompt", delete).await;
+    for upload in [photo, answer] {
+        let case = flag(&app, &domains, upload).await;
+        assert_author_shown(&app, &case, &asker, &outside, &[&asked]).await;
+    }
+
+    // An erased account is in none of it.
+    let erased = Event {
+        id: Uuid::now_v7(),
+        topic: "identity.user.deleted".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: json!({ "user_id": asker.id }),
+    };
+    domains.ask.handle_event(erased).await.unwrap();
+    let people: Vec<Vec<Uuid>> = sqlx::query_scalar("SELECT people FROM ask_unnamed_uploads WHERE asset_id = ANY($1)")
+        .bind(vec![photo, answer])
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(people, [[asked.id], [asked.id]]);
+}
+
+/// What a migration does to the rows that were there, from its first statement of the kind on.
+fn carried(migration: &'static str, first: &str) -> &'static str {
+    &migration[migration.find(first).expect("the statement")..]
+}
+
+/// Uploads and stamps sent before they were written down as they are sent: the migrations write the same.
+#[tokio::test]
+async fn what_was_sent_before_is_carried_over() {
+    let board = board().await;
+    let app = &board.app;
+    let (sender, asked) = (&board.author, &board.involved[0]);
+    let made = json!({ "name": "よるの相談", "anonymous": true });
+    let group = done(app, sender, "chat.v1.ConversationService/CreateGroup", made).await;
+    let group = group["conversation"]["id"].as_str().unwrap().to_owned();
+    let icon = picture(app, sender, AssetPurpose::ASSET_PURPOSE_AVATAR).await;
+    let change = json!({ "conversationId": group, "iconAssetId": icon });
+    done(app, sender, "chat.v1.ConversationService/UpdateGroup", change).await;
+    let photo = picture(app, sender, AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE).await;
+    let drawn = picture(app, sender, AssetPurpose::ASSET_PURPOSE_STAMP).await;
+    let stamp = json!({ "assetId": drawn, "name": "絵" });
+    let stamp = done(app, sender, "stamp.v1.StampLibraryService/CreatePersonalStamp", stamp).await;
+    let stamp: Uuid = stamp["stamp"]["stampRef"]["id"].as_str().unwrap().parse().unwrap();
+    for words in [json!({ "attachmentAssetIds": [photo] }), json!({ "stampId": stamp })] {
+        let mut words = words;
+        words["conversationId"] = json!(group);
+        words["clientId"] = json!(Uuid::new_v4());
+        done(app, sender, "chat.v1.MessageService/SendMessage", words).await;
+    }
+    let settings = json!({ "boxOpen": true, "allowImages": true, "audience": "ASKER_AUDIENCE_SIGNED_IN" });
+    done(app, asked, "ask.v1.QuestionBoxService/UpdateSettings", settings).await;
+    let shown = picture(app, sender, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let question = json!({ "user": asked.id, "text": "これなに", "imageAssetId": shown });
+    done(app, sender, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+    for upload in [photo, board.pictures[1], shown] {
+        flag(app, &board.domains, upload).await;
+    }
+
+    let _alone = CARRYING_OVER.lock().await;
+    let uploads = vec![icon, photo, drawn, shown, board.pictures[0], board.pictures[1]];
+    let written = async || -> Vec<Value> {
+        sqlx::query_scalar(
+            "SELECT to_jsonb(k) - 'created_at' FROM chat_moderated k WHERE conversation_id = $1::uuid
+             UNION ALL SELECT to_jsonb(a) FROM chat_moderated_asked a WHERE subject_id = ANY($4)
+             UNION ALL SELECT to_jsonb(k) - 'created_at' FROM community_moderated k WHERE thread_id = $2
+             UNION ALL SELECT to_jsonb(k) - 'created_at' FROM ask_unnamed_uploads k WHERE asset_id = $3
+             UNION ALL SELECT jsonb_build_object('id', id, 'unnamed', shown_unnamed) FROM media_assets WHERE id = ANY($4)
+             UNION ALL SELECT to_jsonb(h) - 'created_at' FROM media_asset_holders h WHERE asset_id = ANY($4) AND holder LIKE 'stamp:%'
+             ORDER BY 1",
+        )
+        .bind(&group)
+        .bind(board.thread)
+        .bind(shown)
+        .bind(&uploads)
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap()
+    };
+    let when_sent = written().await;
+    assert_eq!(when_sent.len(), 4 + 3 + 2 + 1 + 6 + 1, "{when_sent:?}");
+    let as_before = format!(
+        "DELETE FROM chat_moderated WHERE conversation_id = '{group}';
+         DELETE FROM chat_moderated_asked WHERE subject_id IN ('{photo}', '{shown}', '{}');
+         DELETE FROM community_moderated WHERE thread_id = '{}';
+         DELETE FROM ask_unnamed_uploads WHERE asset_id = '{shown}';
+         UPDATE media_asset_holders SET unnamed = false WHERE holder = 'stamp:{stamp}';
+         UPDATE media_assets SET shown_unnamed = false WHERE owner_id = '{}';",
+        board.pictures[1], board.thread, sender.id
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&app.core.db).await.unwrap();
+    for (migration, first) in [
+        (include_str!("../../../migrations/0424_media_shown_unnamed.sql"), "UPDATE"),
+        (include_str!("../../../migrations/0502_stamp_personal_unnamed.sql"), "UPDATE"),
+        (include_str!("../../../migrations/0641_chat_moderated_when_sent.sql"), "DO $$"),
+        (include_str!("../../../migrations/1807_ask_unnamed_uploads.sql"), "INSERT"),
+        (include_str!("../../../migrations/2307_community_moderated.sql"), "INSERT"),
+    ] {
+        // Of the scenes of the other tests, which share the database, it finds the rows written.
+        let again = carried(migration, first).replacen(
+            "WHERE r.image_asset_id IS NOT NULL AND NOT r.signed;",
+            "WHERE r.image_asset_id IS NOT NULL AND NOT r.signed ON CONFLICT DO NOTHING;",
+            1,
+        );
+        let again = again.replacen("WHERE p.anonymous;", "WHERE p.anonymous ON CONFLICT DO NOTHING;", 1);
+        sqlx::raw_sql(sqlx::AssertSqlSafe(again)).execute(&app.core.db).await.unwrap();
+    }
+    assert_eq!(written().await, when_sent);
 }

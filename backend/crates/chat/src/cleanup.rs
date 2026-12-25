@@ -213,6 +213,8 @@ impl Chat {
         sqlx::query("DELETE FROM chat_ai_user_settings WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         sqlx::query("DELETE FROM chat_bot_agreements WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         sqlx::query("DELETE FROM chat_bot_tool_consents WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        // After the leave: nothing is remembered any more once that is gone.
+        sqlx::query("DELETE FROM chat_bot_memories WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         // What the bot looked up for them, with what they had it search for; its answers no longer go
         // to an AI service, which nobody can ask in their place.
         sqlx::query(
@@ -358,6 +360,7 @@ impl Chat {
         for conversation_id in groups {
             self.push_conversation_shared(conversation_id).await;
         }
+        moderated::forget_upload(core, asset_id).await?;
         let gone = asset_id.to_string();
         for message_id in self.messages_of_asset(asset_id).await? {
             if self.is_view_once(message_id).await? {

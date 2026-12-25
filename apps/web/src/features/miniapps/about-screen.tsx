@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, isNotFound } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
-import { miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
+import { grantOf, miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
 import { Flag, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -20,7 +20,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, miniAppClient, NS, useMiniApp } from "./api";
-import { AdultsOnly, AppIcon } from "./parts";
+import { AdultsOnly, AppIcon, Sensitive } from "./parts";
 
 /** `/miniapps/<id>/about`: what a mini app is for and may be given, opening and removing it. */
 export function AboutScreen({ appId }: { appId: string }) {
@@ -149,15 +149,22 @@ function About({
           <>
             <p className="text-sm text-ink-soft">{t("about.grantsLead")}</p>
             <ul className="flex flex-col gap-2" data-testid="mini-app-grants">
-              {miniApp.scopes.map(({ scope, description }) => (
+              {miniApp.scopes.map(({ scope, description, sensitive }) => (
                 <li
                   key={scope}
                   className="flex items-start justify-between gap-3 rounded-2xl bg-surface-2 px-3.5 py-3 text-sm font-bold"
                 >
                   {localized(description)}
-                  {granted.includes(scope) && (
-                    <Chip className="shrink-0 bg-lime text-[#17122b]">{t("about.granted")}</Chip>
-                  )}
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    {sensitive && <Sensitive />}
+                    {grantOf(scope, granted) && (
+                      <Chip className="bg-lime text-[#17122b]">
+                        {t(
+                          grantOf(scope, granted) === "all" ? "about.granted" : "about.readGranted",
+                        )}
+                      </Chip>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>

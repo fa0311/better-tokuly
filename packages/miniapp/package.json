@@ -1,6 +1,6 @@
 {
   "name": "@tokuly/miniapp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "The SDK for mini apps that run inside Tokuly.",
   "license": "MIT",
@@ -13,6 +13,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./protocol": "./src/protocol.ts",
+    "./api/*": "./src/api/*.ts",
     "./outside": "./scripts/outside.ts"
   },
   "files": [
@@ -28,21 +29,30 @@
       "./protocol": {
         "types": "./dist/protocol.d.ts",
         "default": "./dist/protocol.js"
+      },
+      "./api/*": {
+        "types": "./dist/api/*.d.ts",
+        "default": "./dist/api/*.js"
       }
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsdown",
     "prepack": "pnpm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
-    "@scure/base": "2.5.1",
+    "@bufbuild/protobuf": "catalog:",
+    "@connectrpc/connect": "catalog:",
+    "@connectrpc/connect-web": "catalog:",
+    "oauth4webapi": "3.8.9",
     "valibot": "catalog:"
   },
   "devDependencies": {
+    "@tokuly/api": "workspace:*",
     "@types/node": "catalog:",
+    "tsdown": "0.23.11",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

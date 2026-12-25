@@ -15,7 +15,7 @@ use crate::{
     events::{QUESTION_STORED, Stored},
     questions::{ANSWERED, ARCHIVED, FILTERED, INBOX, MAX_PAGE},
     senders::BlockTarget,
-    settings, text,
+    settings, text, unnamed_uploads,
 };
 
 /// Sender blocks one user may make per hour.
@@ -61,6 +61,9 @@ impl Ask {
                 assets::Shown::chosen_unnamed_if(!signed),
             )
             .await?;
+            if !signed {
+                unnamed_uploads::keep(&mut tx, *asset_id, question_id, [Some(sender), Some(owner)]).await?;
+            }
         }
         // No actor: the event stream must not say who asked.
         events::emit(&mut *tx, QUESTION_STORED, Key::of("question", question_id), None, &Stored { id: question_id })

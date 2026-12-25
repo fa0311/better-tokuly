@@ -1,5 +1,5 @@
 appId: app.tokuly.mobile
-name: Open the sample 割り勘 mini app from a chat card, allow it, pick a friend, share back
+name: Open the sample 割り勘 mini app from a chat card, allow it, pick a friend, share back, use the API
 env:
   PASSWORD: tokuly-e2e-pass
 ---
@@ -36,22 +36,20 @@ env:
       - takeScreenshot: 01-card
       - tapOn: { id: "mini-app-card" }
 
-      # It asks who we are as it starts: once, for everything its manifest lists.
+      # It asks who we are as it starts, and for nothing else of its manifest yet.
       - extendedWaitUntil:
           visible: { id: "mini-app-consent" }
           timeout: 30000
       - waitForAnimationToEnd
       - takeScreenshot: 02-consent
-      - extendedWaitUntil:
-          visible: { id: "mini-app-allow", enabled: true }
-          timeout: 5000
-      - tapOn: { id: "mini-app-allow" }
+      - runFlow: ../subflows/mini-app-allow.yaml
       - extendedWaitUntil:
           visible: "${'.*' + output.meName + '.*'}"
           timeout: 20000
 
       # Friends: the 15-year-old can be picked like everybody else.
       - tapOn: "(ともだちをえらぶ|ともだちをえらぶ.*)"
+      - runFlow: ../subflows/mini-app-allow.yaml
       - extendedWaitUntil:
           visible: { id: "mini-app-friends" }
           timeout: 15000
@@ -87,9 +85,47 @@ env:
           visible: "チャットに送ったよ！"
           timeout: 20000
       - takeScreenshot: 05-shared
+
+      # Tokuly's API: reading the plans is asked for now, writing only when a bill is written down.
+      - tapOn: "予定のひとと割る"
+      - extendedWaitUntil:
+          visible: { id: "mini-app-consent" }
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: 06-read-plans
+      - runFlow: ../subflows/mini-app-allow.yaml
+      - extendedWaitUntil:
+          visible: ".*焼肉.*"
+          timeout: 20000
+      - tapOn: ".*焼肉.*"
+      - scrollUntilVisible:
+          element: "予定の支払いに書く"
+      - tapOn: "予定の支払いに書く"
+      - extendedWaitUntil:
+          visible: { id: "mini-app-consent" }
+          timeout: 15000
+      - waitForAnimationToEnd
+      - tapOn: { id: "mini-app-deny" }
+      - extendedWaitUntil:
+          visible: "許可されなかったよ"
+          timeout: 15000
+      - takeScreenshot: 07-refused
+      # No sheet opens for three seconds after a "no": tapped until one does.
+      - repeat:
+          times: 5
+          while:
+            notVisible: { id: "mini-app-consent" }
+          commands:
+            - tapOn: "予定の支払いに書く"
+            - waitForAnimationToEnd
+      - runFlow: ../subflows/mini-app-allow.yaml
+      - extendedWaitUntil:
+          visible: "予定の支払いに書いたよ！"
+          timeout: 20000
+      - takeScreenshot: 08-written
       - tapOn: { id: "mini-app-back" }
       - extendedWaitUntil:
           visible: "(?s).*割り勘: .*"
           timeout: 20000
       - waitForAnimationToEnd
-      - takeScreenshot: 06-chat
+      - takeScreenshot: 09-chat

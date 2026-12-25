@@ -2,7 +2,9 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   BOT_INSTRUCTIONS_MAX,
+  BOT_MEMORY_MAX,
   botInstructionsRule,
+  botMemoryRule,
   GROUP_NAME_MAX,
   groupMembersRule,
   groupNameRule,
@@ -45,4 +47,11 @@ it("takes instructions for Tokuly Bot of up to 1000 characters, on several lines
   expect(reason(botInstructionsRule, "あ".repeat(BOT_INSTRUCTIONS_MAX + 1))).toBe(
     "BOT_INSTRUCTIONS_TOO_LONG",
   );
+});
+
+it("takes a note of the bot as the one line the server keeps", () => {
+  expect(v.parse(botMemoryRule, " ナッツは\n 食べられない ")).toBe("ナッツは 食べられない");
+  expect(reason(botMemoryRule, " \n")).toBe("BOT_MEMORY_EMPTY");
+  expect(reason(botMemoryRule, "あ".repeat(BOT_MEMORY_MAX))).toBeUndefined();
+  expect(reason(botMemoryRule, "あ".repeat(BOT_MEMORY_MAX + 1))).toBe("BOT_MEMORY_TOO_LONG");
 });

@@ -135,10 +135,15 @@ pub async fn source_from_upload(core: &Core, asset_id: &str, user_id: Uuid) -> A
 }
 
 /// Asks whether these pictures may be seen by everyone, as stamps are: last
-/// before the transaction that [`insert`]s them.
-pub async fn admit(core: &Core, sources: impl IntoIterator<Item = &StampSource>) -> AppResult<assets::Shown> {
+/// before the transaction that [`insert`]s them. Whose a `personal` one is
+/// nobody who gets it is told, nor is a case about its picture.
+pub async fn admit(
+    core: &Core,
+    personal: bool,
+    sources: impl IntoIterator<Item = &StampSource>,
+) -> AppResult<assets::Shown> {
     let uploads: Vec<Uuid> = sources.into_iter().filter_map(|source| source.asset_id).collect();
-    assets::admit(core, &uploads, assets::Audience::OPEN).await
+    assets::admit(core, &uploads, assets::Audience::OPEN.unnamed_if(personal)).await
 }
 
 /// Where a new stamp goes.

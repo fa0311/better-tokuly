@@ -1251,7 +1251,12 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       const { review } = await rpc<{ review: { revision: number } }>(
         request,
         `${DEV}.MiniAppService/SetMiniAppManifest`,
-        { appId: mini.id, name: "じゃんけん", launchUrl: "https://example.com/", scopes: [] },
+        {
+          appId: mini.id,
+          name: "じゃんけん",
+          launchUrl: "https://example.com/",
+          scopes: ["profile", "plans:read", "wallet:write"],
+        },
         me,
       );
       await rpc(request, `${DEV}.MiniAppService/SubmitMiniApp`, { appId: mini.id }, me);

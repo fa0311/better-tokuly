@@ -161,6 +161,7 @@ impl Domains {
         let admin = Admin::new(core.clone(), identity.clone(), cfg.admin)?;
         let feed = Feed::new(core.clone(), identity.clone(), geo.clone(), cfg.feed)?;
         let chat = Chat::new(core.clone(), identity.clone(), &social, cfg.chat)?;
+        chat.show_bot_pictures(media.clone());
         let notes = Notes::new(core.clone(), identity.clone(), cfg.notes)?;
         let video = Video::new(core.clone(), identity.clone(), cfg.video)?;
         let search = Search::new(core.clone(), identity.clone(), cfg.search)?;
@@ -268,6 +269,7 @@ fn clickhouse_schema() -> Vec<(&'static str, &'static str)> {
 pub async fn migrate(core: &Core, domains: &Domains) -> anyhow::Result<()> {
     tokuly_core::db::migrate(&core.db, &MIGRATOR).await?;
     tracing::info!("database migrations applied");
+    domains.dev.read_earlier_oauth_records().await.map_err(|e| anyhow::anyhow!("OAuth records: {e}"))?;
     core.bus.ensure_streams().await?;
     core.storage.ensure_buckets().await?;
     tracing::info!("object storage buckets ready");

@@ -25,8 +25,8 @@ use std::{
 
 use chrono::Utc;
 use oauth_as::{
-    AuthorizationRequest as LibraryRequest, Client, ClientAuth, ClientId, DeviceGrant, DeviceGrantState, GrantType,
-    SecretHash, SecretVerifier,
+    AuthorizationRequest as LibraryRequest, Client, ClientAuth, ClientId, DeviceGrant, DeviceGrantState, ErrorCode,
+    GrantType, SecretHash, SecretVerifier,
     authorization::{
         AuthorizationCodeRecord, AuthorizationError, AuthorizationErrorRedirect, ValidatedAuthorizationRequest,
     },
@@ -51,36 +51,74 @@ use crate::{
     Dev, DevConfig, DevInner,
     apps::AppRow,
     events::AuthorizationEvent,
-    oauth_store::{OAuthStore, Removed},
+    mini_app_consents::{Opened, SIGN_IN_SCOPE},
+    oauth_store::{ConsentKind, OAuthStore, Removed},
     scopes,
     secrets::{self, SecretKind},
-    sign_ins::SIGN_IN_SCOPE,
 };
 
 /// The scheme of a client's stored secret: our keyed hashes, comma separated.
 const SECRET_SCHEME: &str = "tokuly-keyed";
 
+/// Everything the person behind a consent (table alias `$c`) allows its
+/// application, as an array: on the consent screen and inside the mini app.
+macro_rules! allowed_scopes {
+    ($c:literal) => {
+        concat!(
+            "ARRAY(SELECT DISTINCT unnest(string_to_array(a.record->>'scope', ' ')) FROM dev_oauth_consents a WHERE a.client_id = ",
+            $c,
+            ".client_id AND a.subject = ",
+            $c,
+            ".subject ORDER BY 1)"
+        )
+    };
+}
+pub(crate) use allowed_scopes;
+
 pub(crate) type Server = AuthorizationServer<TokulyStore>;
+pub(crate) type Service = AuthorizationService<TokulyStore, oauth_as::server::SystemClock>;
 
 /// The authorization server, its HTTP service and its store.
 pub(crate) struct OAuth {
     /// What the consent screen, the device page and the metadata document use.
     pub server: Arc<Server>,
     /// The token, revocation and device authorization endpoints.
-    pub service: AuthorizationService<TokulyStore, oauth_as::server::SystemClock>,
+    pub service: Service,
+    /// The token endpoint for what came from a consent inside the mini app,
+    /// and inside its draft.
+    mini_app: MiniAppTokens,
+    mini_app_draft: MiniAppTokens,
     pub store: OAuthStore,
 }
 
+struct MiniAppTokens {
+    service: Service,
+    /// For the page of a public client: no refresh token comes with the
+    /// access token. The page has nowhere to keep one (RFC 10017, 6.3.2.3) and
+    /// asks the bridge again.
+    without_refresh: Service,
+}
+
 impl OAuth {
+    /// The token endpoint for what was issued from a consent of `kind`.
+    pub(crate) fn tokens_of(&self, kind: ConsentKind, public_client: bool) -> &Service {
+        let of_mini_app = match kind {
+            ConsentKind::Screen => return &self.service,
+            ConsentKind::MiniApp => &self.mini_app,
+            ConsentKind::MiniAppDraft => &self.mini_app_draft,
+        };
+        if public_client { &of_mini_app.without_refresh } else { &of_mini_app.service }
+    }
+
     pub(crate) fn new(dev: Weak<DevInner>, core: &Core, cfg: &DevConfig) -> anyhow::Result<Self> {
         let store = OAuthStore::new(core.db.clone(), core.keys.clone());
-        // Both servers are built here and only here. Every hook, verifier or
-        // setting either of them gets (an event sink, a rate limiter, a grant
-        // of a feature) is added to this builder, so that the two cannot
+        // Every server is built here and only here. Every hook, verifier or
+        // setting one of them gets (an event sink, a rate limiter, a grant
+        // of a feature) is added to this builder, so that they cannot
         // diverge: the token endpoint and the consent screen must be the
-        // same server but for the one endpoint below.
-        let server_over = |config: ServerConfig| {
-            AuthorizationServer::new(config, TokulyStore { store: store.clone(), dev: dev.clone() })
+        // same server but for what is set below.
+        let server_over = |kind: ConsentKind, config: ServerConfig| {
+            AuthorizationServer::new(config, TokulyStore { store: store.of(kind), dev: dev.clone() })
                 .with_secret_verifier(Box::new(ClientSecrets(core.keys.clone())))
         };
         let config = server_config(core, cfg);
@@ -92,10 +130,26 @@ impl OAuth {
         // device authorization paths are ever routed to it.
         let mut wire = config.clone();
         wire.authorization_endpoint = None;
-        let service = ServiceBuilder::new(Arc::new(server_over(wire)))
-            .build()
-            .map_err(|e| anyhow::anyhow!("the OAuth service: {e}"))?;
-        Ok(Self { server: Arc::new(server_over(config)), service, store })
+        let service_over = |kind: ConsentKind, config: ServerConfig| {
+            ServiceBuilder::new(Arc::new(server_over(kind, config)))
+                .build()
+                .map_err(|e| anyhow::anyhow!("the OAuth service: {e}"))
+        };
+        let mut without_refresh = wire.clone();
+        without_refresh.issue_refresh_tokens = false;
+        let mini_app = |kind: ConsentKind| -> anyhow::Result<MiniAppTokens> {
+            Ok(MiniAppTokens {
+                service: service_over(kind, wire.clone())?,
+                without_refresh: service_over(kind, without_refresh.clone())?,
+            })
+        };
+        Ok(Self {
+            service: service_over(ConsentKind::Screen, wire.clone())?,
+            mini_app: mini_app(ConsentKind::MiniApp)?,
+            mini_app_draft: mini_app(ConsentKind::MiniAppDraft)?,
+            server: Arc::new(server_over(ConsentKind::Screen, config)),
+            store,
+        })
     }
 }
 
@@ -158,20 +212,12 @@ impl Storage for TokulyStore {
         let app = dev.find_app(app_id).await.map_err(|e| StorageError::new(e.to_string()))?;
         // Disabled, or its owner suspended: the same answer as for an ID nobody registered.
         let Some(app) = app.filter(|app| app.is_usable(&dev.identity)) else { return Ok(None) };
-        let mut client = client_of(&app);
-        // A mini app that signs people in redeems its codes as this client: they carry the
-        // sign-in scope, which only `StartMiniAppSignIn` puts on a code (both consent screens
-        // refuse it).
-        if dev.signs_in(app.id, None).await.map_err(|e| StorageError::new(e.to_string()))? {
-            let allowed: Vec<String> = client
-                .allowed_scopes
-                .iter()
-                .map(|scope| scope.as_str().to_owned())
-                .chain([SIGN_IN_SCOPE.to_owned()])
-                .collect();
-            client.allowed_scopes = scope_set(&allowed);
-        }
-        Ok(Some(Arc::new(client)))
+        // What a consent of this kind can be asked for: the application's own scopes, or the manifest's.
+        let asked = match self.store.kind() {
+            ConsentKind::Screen => app.scopes.clone(),
+            kind => dev.mini_app_token_scopes(app.id, kind).await.map_err(|e| StorageError::new(e.to_string()))?,
+        };
+        Ok(Some(Arc::new(client_of(&app, &asked))))
     }
 
     async fn delete_client(&self, client_id: &ClientId, window: RevocationWindow) -> Result<bool, StorageError> {
@@ -211,8 +257,8 @@ impl Storage for TokulyStore {
     }
 }
 
-/// An application as an OAuth client.
-fn client_of(app: &AppRow) -> Client {
+/// An application as the OAuth client that asks for `asked`.
+fn client_of(app: &AppRow, asked: &[String]) -> Client {
     let auth = if app.confidential {
         // The current secret, and the previous one while it is still honoured.
         let previous = app.previous_secret_expires_at.is_some_and(|at| at > Utc::now());
@@ -232,17 +278,14 @@ fn client_of(app: &AppRow) -> Client {
     if app.device_flow {
         grant_types.push(GrantType::DeviceCode);
     }
-    // `x:write` covers `x:read`, so an application registered for the first may ask for the second.
-    let implied =
-        app.scopes.iter().filter_map(|scope| scope.strip_suffix(":write").map(|domain| format!("{domain}:read")));
-    let allowed: Vec<String> = app.scopes.iter().cloned().chain(implied).collect();
     Client {
         client_id: ClientId::new(app.id.to_string()),
         auth,
         grant_types,
         redirect_uris: app.redirect_uris.iter().flat_map(|uri| redirect_uri_variants(uri)).collect(),
-        allowed_scopes: scope_set(&allowed),
-        default_scopes: scope_set(&app.scopes),
+        // `x:write` covers `x:read`, so who asks for the first may ask for the second.
+        allowed_scopes: scope_set(&scopes::with_implied(asked)),
+        default_scopes: scope_set(asked),
         name: Some(app.name.clone()),
         registration: None,
     }
@@ -273,26 +316,23 @@ fn redirect_uri_variants(uri: &str) -> Vec<String> {
 
 /// Scopes as the library holds them. Ours are all valid RFC 6749 tokens;
 /// one that were not would be left out rather than fail the client.
-fn scope_set(scopes: &[String]) -> ScopeSet {
+pub(crate) fn scope_set(scopes: &[String]) -> ScopeSet {
     ScopeSet::from_tokens(scopes.iter().filter(|scope| ScopeSet::parse(scope).is_ok()))
         .unwrap_or_else(|_| ScopeSet::empty())
 }
 
-/// A store failure as ours.
-fn storage(error: StorageError) -> AppError {
-    AppError::internal(anyhow::anyhow!(error))
+/// Which of the scopes `asked` an application registered for `registered` may
+/// not ask for, for its developer: the library says only that there is one.
+fn beyond_registration(registered: &[String], asked: &str) -> Option<String> {
+    let asked = ScopeSet::parse(asked).ok()?;
+    let extra: Vec<&str> =
+        asked.iter().map(|scope| scope.as_str()).filter(|scope| !scopes::includes(registered, scope)).collect();
+    (!extra.is_empty()).then(|| format!("the application is not registered for: {}", extra.join(" ")))
 }
 
-/// The consent screens never grant a mini app's sign-in scope: only
-/// `StartMiniAppSignIn` puts it on a code, for the person's ID for that mini app.
-fn refuse_sign_in_scope(scope: &ScopeSet) -> AppResult<()> {
-    ensure!(
-        !scope.contains(SIGN_IN_SCOPE),
-        invalid,
-        "SCOPE_NOT_ALLOWED",
-        "miniapp:account is granted through a mini app's sign-in only"
-    );
-    Ok(())
+/// A store failure as ours.
+pub(crate) fn storage(error: StorageError) -> AppError {
+    AppError::internal(anyhow::anyhow!(error))
 }
 
 /// The library's scopes as ours.
@@ -386,11 +426,15 @@ impl Dev {
         .filter(|app| app.is_usable(&self.identity))
         .or_not_found("CLIENT_NOT_FOUND", "unknown client_id")?;
         let outcome = match self.oauth().server.validate_authorization_request(&library_request(request)).await {
-            Ok(validated) => {
-                refuse_sign_in_scope(&validated.scope)?;
-                Ok(validated)
+            Ok(validated) => Ok(validated),
+            Err(AuthorizationError::Redirect(mut redirect)) => {
+                if redirect.error.error == ErrorCode::InvalidScope
+                    && let Some(description) = beyond_registration(&app.scopes, &request.scope)
+                {
+                    redirect.error.error_description = Some(description.into());
+                }
+                Err(redirect)
             }
-            Err(AuthorizationError::Redirect(redirect)) => Err(redirect),
             // The client is known, so what cannot be redirected is the redirect URI.
             Err(AuthorizationError::Direct(error)) => bail!(
                 invalid,
@@ -431,30 +475,33 @@ impl Dev {
     /// consent, widened when there is one. Tells the user when the
     /// application is new to them (once, however many approvals race).
     async fn grant(&self, app: &AppRow, user_id: Uuid, scopes: &Scopes) -> AppResult<()> {
-        let consent = self
-            .oauth()
+        let client_id = ClientId::new(app.id.to_string());
+        self.oauth()
             .server
-            .record_consent(
-                &ClientId::new(app.id.to_string()),
-                &user_id.to_string(),
-                &scope_set(scopes.as_slice()),
-                &[],
-                None,
-            )
+            .record_consent(&client_id, &user_id.to_string(), &scope_set(scopes.as_slice()), &[], None)
             .await
             .map_err(storage)?;
+        self.announce_consent(app, user_id, scopes.as_slice()).await
+    }
+
+    /// Puts it on record that `user_id` allowed `app` `scopes`, and tells
+    /// them the first time, wherever they allowed it.
+    pub(crate) async fn announce_consent(&self, app: &AppRow, user_id: Uuid, scopes: &[String]) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
-        let event =
-            AuthorizationEvent { app_id: app.id, user_id, scopes: scopes.as_slice().to_vec(), reason: String::new() };
+        let event = AuthorizationEvent { app_id: app.id, user_id, scopes: scopes.to_vec(), reason: String::new() };
         events::emit(&mut *tx, "dev.authorization.granted", Key::of("user", user_id), Some(user_id), &event).await?;
         let first = sqlx::query(
-            "UPDATE dev_oauth_consents SET noticed_at = now() WHERE consent_id = $1 AND noticed_at IS NULL",
+            "WITH held AS (SELECT consent_id, noticed_at FROM dev_oauth_consents
+                           WHERE client_id = $1 AND subject = $2 ORDER BY consent_id FOR UPDATE)
+             UPDATE dev_oauth_consents c SET noticed_at = now() FROM held
+             WHERE c.consent_id = held.consent_id AND NOT EXISTS (SELECT 1 FROM held WHERE noticed_at IS NOT NULL)",
         )
-        .bind(consent.consent_id.as_ref())
+        .bind(app.id.to_string())
+        .bind(user_id.to_string())
         .execute(&mut *tx)
         .await?
         .rows_affected()
-            == 1;
+            > 0;
         if first {
             let notice = NotificationRequest::new(
                 user_id,
@@ -469,7 +516,7 @@ impl Dev {
                 ),
                 "/settings/apps",
             )
-            .data(serde_json::json!({ "app_id": app.id, "scopes": scopes.as_slice() }));
+            .data(serde_json::json!({ "app_id": app.id, "scopes": scopes }));
             outbound::notify(&mut *tx, &notice).await?;
         }
         tx.commit().await?;
@@ -515,20 +562,16 @@ impl Dev {
         Ok(())
     }
 
-    /// Whether the session that approved this code or device code has been
-    /// revoked since (signed out everywhere, say).
-    /// A one-time authorization code that signs `user_id` in to the mini app of
-    /// application `app_id`: for scope `miniapp:account` and the PKCE
-    /// `code_challenge` (S256), redeemable once at the token endpoint by the
-    /// application, within the authorization code lifetime. The session that
-    /// started it stands behind it, as behind a consent screen's code. The
-    /// subject is the Tokuly user inside the store; nobody outside it sees
-    /// more than the person's ID for this mini app (`oauth_http::introspect`).
-    pub(crate) async fn issue_sign_in_code(
+    /// A one-time authorization code for the opened mini app: for
+    /// `scopes` and the PKCE `code_challenge` (S256), redeemable once at the
+    /// token endpoint within the lifetime of every such code. The session
+    /// that asked stands behind it, as behind a consent screen's.
+    pub(crate) async fn issue_bridge_code(
         &self,
-        app_id: Uuid,
+        opened: &Opened,
         user_id: Uuid,
         session_id: Uuid,
+        scopes: &[String],
         code_challenge: &str,
     ) -> AppResult<String> {
         let ttl = Duration::from_secs(self.cfg.auth_code_seconds);
@@ -536,69 +579,32 @@ impl Dev {
         let now = SystemTime::now();
         let mut record = AuthorizationCodeRecord::new(
             code.clone(),
-            ClientId::new(app_id.to_string()),
+            ClientId::new(opened.app.id.to_string()),
             String::new(),
-            scope_set(&[SIGN_IN_SCOPE.to_owned()]),
+            scope_set(scopes),
             user_id.to_string(),
             code_challenge,
             now + ttl,
         );
-        // Decided now; delivered through the bridge, never a redirect, so the token request names none.
+        // Decided now; handed over by the bridge, never a redirect, so the token request names none.
         record.issued_at = now;
         record.redirect_uri_was_explicit = false;
         // The approving session first: no redemption may outrun it.
         self.record_approval(&code, session_id, ttl).await?;
-        self.oauth()
-            .server
-            .store()
-            .put_authorization_code(record)
-            .await
-            .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
+        self.oauth().store.of(opened.kind()).put_authorization_code(record).await.map_err(storage)?;
         secrets::wrap(SecretKind::Code, &code)
-            .ok_or_else(|| AppError::internal(anyhow::anyhow!("a sign-in code of another shape")))
+            .ok_or_else(|| AppError::internal(anyhow::anyhow!("an authorization code of another shape")))
     }
 
-    /// Ends what `user_id` holds of application `app_id` in the OAuth store:
-    /// its mini app's sign-ins with the rest, when the person withdraws it.
-    pub(crate) async fn revoke_sign_ins(&self, app_id: Uuid, user_id: Uuid) -> AppResult<()> {
-        let removed = self
-            .oauth()
-            .store
-            .revoke_client_subject(&app_id.to_string(), &user_id.to_string(), self.revocation_window())
-            .await
-            .map_err(storage)?;
-        self.forget_tokens(&removed.access_tokens).await;
-        Ok(())
-    }
-
-    /// Takes back a sign-in code that was just issued (its grant went meanwhile).
-    pub(crate) async fn withdraw_sign_in_code(&self, framed: &str) -> AppResult<()> {
+    /// Takes back a code that was just issued (its consent went meanwhile).
+    pub(crate) async fn take_back_code(&self, framed: &str) -> AppResult<()> {
         let Some(code) = secrets::unwrap(SecretKind::Code, framed) else { return Ok(()) };
-        self.oauth().server.store().take_authorization_code(code).await.map_err(storage)?;
+        self.oauth().store.take_authorization_code(code).await.map_err(storage)?;
         Ok(())
     }
 
-    /// Whether the mini app of application `app_id` signs `person` in (`account`): its approved
-    /// copy anybody who lets it, its draft only the owner in developer mode. Without a `person`:
-    /// anybody at all. A sign-in stands on the person's grant, so one from before a takedown does
-    /// not come back when the mini app is approved again and the person was not asked yet.
-    pub(crate) async fn signs_in(&self, app_id: Uuid, person: Option<Uuid>) -> AppResult<bool> {
-        Ok(sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (SELECT 1 FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id
-                WHERE m.app_id = $1
-                  AND (($2 = ANY(m.live_scopes)
-                        AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM dev_mini_app_grants g
-                             WHERE g.app_id = m.app_id AND g.user_id = $3 AND NOT g.draft AND $2 = ANY(g.scopes))))
-                    OR ($2 = ANY(m.scopes) AND ($3::uuid IS NULL OR p.owner_id = $3)
-                        AND EXISTS (SELECT 1 FROM dev_developer_modes d WHERE d.user_id = p.owner_id))))",
-        )
-        .bind(app_id)
-        .bind(crate::mini_apps::ACCOUNT)
-        .bind(person)
-        .fetch_one(&self.core.db)
-        .await?)
-    }
-
+    /// Whether the session that approved this code or device code has been
+    /// revoked since (signed out everywhere, say).
     pub(crate) async fn approval_revoked(&self, credential: &str) -> AppResult<bool> {
         let session: Option<Uuid> =
             sqlx::query_scalar("SELECT session_id FROM dev_oauth_approvals WHERE credential_hash = ANY($1)")
@@ -655,7 +661,6 @@ impl Dev {
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?
             .filter(|grant| grant.state == DeviceGrantState::Pending && grant.expires_at > SystemTime::now())
             .ok_or_else(not_found)?;
-        refuse_sign_in_scope(&grant.scope)?;
         let app = match Uuid::parse_str(grant.client_id.as_str()) {
             Ok(app_id) => self.find_app(app_id).await?,
             Err(_) => None,
@@ -693,8 +698,8 @@ impl Dev {
 
     // ───────────────────────────── withdrawal ─────────────────────────────
 
-    /// Withdraws a user's authorization of an application with every
-    /// token issued under it. `false` when there was none.
+    /// Withdraws a user's authorization of an application, on the consent
+    /// screen and inside its mini app, with everything issued from it. `false` when there was none.
     pub(crate) async fn revoke_authorization(
         &self,
         app_id: Uuid,
@@ -702,15 +707,22 @@ impl Dev {
         reason: &str,
         actor: Option<Uuid>,
     ) -> AppResult<bool> {
-        let Some(consent) = self.remembered_consent(app_id, user_id).await? else { return Ok(false) };
+        let (client_id, subject) = (app_id.to_string(), user_id.to_string());
+        let scopes: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT unnest(string_to_array(record->>'scope', ' ')) FROM dev_oauth_consents
+             WHERE client_id = $1 AND subject = $2 ORDER BY 1",
+        )
+        .bind(&client_id)
+        .bind(&subject)
+        .fetch_all(&self.core.db)
+        .await?;
         let removed =
-            self.oauth().store.withdraw(&consent.consent_id, self.revocation_window()).await.map_err(storage)?;
+            self.oauth().store.withdraw_all(&client_id, &subject, self.revocation_window()).await.map_err(storage)?;
         self.forget_tokens(&removed.access_tokens).await;
-        // Of two withdrawals at once, the one that removed the record tells.
+        // Of two withdrawals at once, the one that removed the consents tells.
         if !removed.existed {
             return Ok(false);
         }
-        let scopes = scopes_of(&consent.scope).as_slice().to_vec();
         let mut tx = self.core.db.begin().await?;
         events::emit(
             &mut *tx,
@@ -762,6 +774,16 @@ impl Dev {
         Ok(removed.records)
     }
 
+    /// One step of an upgrade that SQL cannot do, after the migrations
+    /// ([`OAuthStore::read_earlier_records`]).
+    pub async fn read_earlier_oauth_records(&self) -> AppResult<()> {
+        let read = self.oauth().store.read_earlier_records(SIGN_IN_SCOPE).await.map_err(storage)?;
+        if read > 0 {
+            tracing::info!(records = read, "OAuth tokens from before the consents of mini apps are read");
+        }
+        Ok(())
+    }
+
     /// Removes what nobody can use any more.
     pub(crate) async fn purge_dead_oauth_tokens(&self) -> AppResult<u64> {
         let swept = self
@@ -786,6 +808,17 @@ mod tests {
         assert_eq!(leads_to("https://xn--w8j2f.com/cb"), "ゆき.com");
         assert_eq!(leads_to("https://bаnk.example/cb"), "xn--bnk-6cd.example");
         assert_eq!(leads_to("app.example:/cb"), "app.example");
+    }
+
+    #[test]
+    fn a_developer_reads_which_scope_was_not_registered() {
+        let registered = ["chat:write".to_owned()];
+        assert_eq!(beyond_registration(&registered, "chat:read chat:write"), None, "writing includes reading");
+        assert_eq!(
+            beyond_registration(&registered, "chat:read miniapp:account geo:read").unwrap(),
+            "the application is not registered for: geo:read miniapp:account"
+        );
+        assert_eq!(beyond_registration(&registered, "not \"a scope"), None);
     }
 
     #[test]

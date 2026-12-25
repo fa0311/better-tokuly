@@ -442,14 +442,17 @@ impl Looking {
 #[derive(Default)]
 pub(crate) struct BotTools {
     tools: Vec<DynamicTool>,
+    /// What changes the bot's memory ([`super::memory`]); no lookups.
+    pub(crate) memory: Vec<DynamicTool>,
     looked_up: Arc<Mutex<Vec<LookedUp>>>,
 }
 
 impl BotTools {
     pub(crate) fn all(&self) -> Vec<DynamicTool> {
-        self.tools.clone()
+        self.tools.iter().chain(&self.memory).cloned().collect()
     }
 
+    /// The names of the lookups.
     pub(crate) fn names(&self) -> Vec<String> {
         self.tools.iter().map(|tool| tool.name().to_string()).collect()
     }
@@ -527,7 +530,7 @@ impl Chat {
             .into_iter()
             .map(|lookup| Looking { lookup, chat: self.clone(), asker, looked_up: Arc::clone(&looked_up) }.tool())
             .collect::<AppResult<Vec<_>>>()?;
-        Ok(BotTools { tools, looked_up })
+        Ok(BotTools { tools, memory: Vec::new(), looked_up })
     }
 
     /// Makes `earlier` lookups again as `asker`. One that is switched off, refused or fails gives nothing.

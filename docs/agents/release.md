@@ -57,6 +57,9 @@ what counts.
   one-minute videos about 10 hours for 1080p and 45 for 4K on a server with a card, and room for the new renditions beside
   the old ones for a day (140 and 740 GB). It needs no quiet hours, since uploads go first
   ([`hardware.md`](../operate/hardware.md#encoding-older-videos-again)). The first release with it counts every video before it as older.
+- The first release with migration 2412 reads every OAuth token and code sealed before it once, right after the migrations
+  (`OAuthStore::read_earlier_records`, seconds), to learn which consent each is from. The step goes, and `scopes` becomes
+  `NOT NULL`, once a stable release has it.
 - The first release with partitioned events (one entity's events in order): its worker also works off what the
   release before had published (`drain_unpartitioned` in `backend/crates/core/src/events/drain.rs`), so all roles of
   the server are updated together. Nothing is lost or handled twice while both run: a row both relays publish has one
@@ -136,7 +139,9 @@ notify their admins (`backend/crates/admin/src/releases.rs`), so it is never use
 ## What a release carries
 
 The server images in the GitHub Container Registry, the self-host kit, and the apps people install: the
-Android APK with its source maps and Tokuly Studio for Linux, Windows and macOS. The server comes first: the images are published
+Android APK with its source maps and Tokuly Studio for Linux, Windows and macOS; and the
+[SDK for mini apps](../develop/miniapps.md#installing-the-sdk) (`tokuly-miniapp-<its version>.tgz`), packed by the job
+`miniapp-sdk` with nothing for a person to do. The server comes first: the images are published
 and the Release is made even when an app's build fails; run that job again and add its file with
 `gh release upload` (and `SHA256SUMS` again). The repository variable `APP_SERVER_URL`, when
 set, is the server the apps offer at first launch (https only).

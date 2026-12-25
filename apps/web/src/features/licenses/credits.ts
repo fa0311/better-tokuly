@@ -271,6 +271,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "MIT",
         ),
         library("zxing-wasm", "zxing-wasm", "https://github.com/Sec-ant/zxing-wasm", "MIT"),
+        library("oauth4webapi", "oauth4webapi", "https://github.com/panva/oauth4webapi", "MIT"),
         library("scure-base", "@scure/base", "https://github.com/paulmillr/scure-base", "MIT"),
         library("Sonner", "sonner", "https://sonner.emilkowal.ski/", "MIT"),
         library("TanStack Form", "@tanstack/react-form", "https://tanstack.com/form", "MIT"),

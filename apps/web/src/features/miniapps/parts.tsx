@@ -41,6 +41,12 @@ export function AdultsOnly({ className }: { className?: string }) {
   return <Chip className={cn("shrink-0 bg-danger text-white", className)}>18+</Chip>;
 }
 
+/** The mark of a scope over location, private messages, money or the account itself. */
+export function Sensitive() {
+  const { t } = useTranslation(NS);
+  return <Chip className="shrink-0 bg-sun text-[#17122b]">{t("consent.sensitive")}</Chip>;
+}
+
 /** The search over the store, by name. */
 export function SearchBox({ value, onChange }: { value: string; onChange(value: string): void }) {
   const { t } = useTranslation(NS);

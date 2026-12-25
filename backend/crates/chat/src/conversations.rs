@@ -19,7 +19,7 @@ use crate::{
     model::{
         CONV, ConversationRow, MEMBER, MSG, MemberRow, MessageRow, SystemPayload, kind, request, role, unread_now,
     },
-    notices,
+    moderated, notices,
     posting::{self, Standing},
     reach::{self, Talk},
     render::View,
@@ -277,6 +277,9 @@ impl Chat {
                 assets::Shown::chosen_unnamed_if(anonymous),
             )
             .await?;
+            if anonymous {
+                moderated::keep_uploads(&mut tx, conversation_id, &[*asset_id]).await?;
+            }
         }
         sqlx::query("INSERT INTO chat_members (conversation_id, user_id, role) VALUES ($1, $2, $3)")
             .bind(conversation_id)
@@ -395,6 +398,9 @@ impl Chat {
                 let holder = icon_holder(conversation_id);
                 let shown = assets::Shown::as_admitted(invites::icon_audience(&mut tx, conversation_id).await?);
                 assets::replace(&mut tx, &holder, new_asset.as_slice(), shown).await?;
+                if conv.is_anonymous() {
+                    moderated::keep_uploads(&mut tx, conversation_id, new_asset.as_slice()).await?;
+                }
                 let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_ICON_CHANGED, Some(user_id));
                 announcements.push(self.post(&mut tx, &mut current, Draft::system(payload)).await?);
             }
@@ -869,7 +875,7 @@ const DELETE_BATCH: i64 = 1000;
 /// batches, so that saves of them elsewhere go too (a deleted message was
 /// announced then).
 pub(crate) async fn delete_conversation(tx: &mut Transaction<'_, Postgres>, conversation_id: Uuid) -> AppResult<()> {
-    crate::moderated::keep_members(tx, conversation_id).await?;
+    moderated::keep_members(tx, conversation_id).await?;
     let mut after = 0_i64;
     loop {
         let batch: Vec<(i64, Uuid)> = sqlx::query_as(

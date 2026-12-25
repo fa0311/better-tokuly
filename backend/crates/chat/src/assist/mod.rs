@@ -42,7 +42,9 @@ pub(crate) mod agent;
 pub(crate) mod bot;
 pub(crate) mod consent;
 pub(crate) mod instructions;
+pub(crate) mod memory;
 pub(crate) mod settings;
+mod sight;
 mod svc;
 pub(crate) mod tools;
 pub(crate) mod writing;
@@ -177,7 +179,7 @@ impl Assistant {
             loop {
                 match self.attempt(system, user, &schema).await {
                     Ok(answer) => break Ok(answer),
-                    Err(Failure::Transient(reason)) if attempt < MAX_ATTEMPTS => {
+                    Err(Failure::Transient { reason, .. }) if attempt < MAX_ATTEMPTS => {
                         tracing::warn!(attempt, %reason, provider = ?run.kind, "AI request failed; retrying");
                         tokio::time::sleep(Duration::from_millis(400 * u64::from(attempt) * u64::from(attempt))).await;
                         attempt += 1;
@@ -193,7 +195,7 @@ impl Assistant {
                 tracing::error!(%reason, provider = ?run.kind, model = %run.model_name, "AI request rejected; check the AI configuration");
                 return Err(ai_unavailable());
             }
-            Ok(Err(Failure::Transient(reason))) => {
+            Ok(Err(Failure::Transient { reason, .. })) => {
                 tracing::warn!(%reason, provider = ?run.kind, "AI request failed");
                 return Err(ai_unavailable());
             }

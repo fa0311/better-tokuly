@@ -39,6 +39,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useFeature } from "./api";
 import { TranslationBlock, useIsTranslated, useToggleTranslation } from "./assist";
+import { BotMemoryLine } from "./bot";
 import { useConversationContext } from "./conversation-context";
 import { errorMessage } from "./errors";
 import { useLive } from "./live";
@@ -393,6 +394,7 @@ function BubbleRow({
             {t("bot.leftOut")}
           </p>
         )}
+        <BotMemoryLine message={message} />
         {!isBeingWritten(message) && <TranslationBlock message={message} tone={tone} />}
         {pending?.status === "failed" && <FailedLine message={message} error={pending.error} />}
       </div>

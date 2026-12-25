@@ -241,7 +241,8 @@ pub struct ChatConfig {
     )]
     pub bot_enabled: bool,
 
-    /// Answers of Tokuly Bot one user may get per hour (all conversations).
+    /// Answers of Tokuly Bot one user may get per hour (all conversations). A picture it is shown
+    /// counts for two more.
     #[arg(
         id = "chat_bot_hourly_limit",
         long = "chat-bot-hourly-limit",
@@ -250,7 +251,7 @@ pub struct ChatConfig {
     )]
     pub bot_hourly_limit: u32,
 
-    /// Answers of Tokuly Bot one conversation may get per hour (all members).
+    /// Answers of Tokuly Bot one conversation may get per hour (all members), counted the same.
     #[arg(
         id = "chat_bot_conversation_hourly_limit",
         long = "chat-bot-conversation-hourly-limit",

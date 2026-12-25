@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0639`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0641`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -180,12 +180,13 @@ writing assistant and Tokuly Bot.
     `MESSAGE_USE_COUNTS_FROM` are raised in the server and `AI_MESSAGE_USE_WORDING` in `packages/core`, and
     whoever said yes is asked again; a yes to any wording but today's is refused (`AI_QUESTION_OUTDATED`), a no never,
     and a no to an older wording goes on counting.
-    Wording 4 names all that others can ask Tokuly Bot about besides messages (the timetable and the pin on the map one
-    shows them, with what one is doing and one's name, and the places one made), so a yes to 1, 2 or 3 counts no more;
+    Wording 5 names the pictures one sent that somebody shows Tokuly Bot, besides messages and all else others can ask it
+    about (the timetable and the pin on the map one shows them, with what one is doing and one's name, and the places one
+    made), so a yes to an older one counts no more;
     the values once stored by age (`message_use_chosen` false) never did.
   - One check, `Chat::ai_message_use_allowed` (`assist/consent.rs`), stands before every prompt that can hold
     another person's words: a text goes only when everyone who wrote it (for a forward, its original author too)
-    said yes and is in no block with the asker. `RewriteDraft` sends only the caller's draft; `SuggestReplies`
+    said yes and is in no block with the asker. A picture is the words of who sent it. `RewriteDraft` sends only the caller's draft; `SuggestReplies`
     leaves such messages out, says so and makes no request when nothing else remains; `TranslateMessage`
     refuses another person's message with `SENDER_DISALLOWS_AI`; the bot leaves them out and tells the asker alone
     (`Message.ai_messages_left_out`). Neither says whose or how many (in a group a number tells whose), and a block
@@ -211,7 +212,7 @@ writing assistant and Tokuly Bot.
     (`PutOffAiMessageQuestion`), which is for good there. That tells them that somebody there used an AI, not who (in
     a direct conversation it can only be the other one). Nobody is asked because of someone they are in a block with,
     and whoever used the AI gets no event about any of it.
-  - Never sent: handles, IDs, attachments, deleted messages, POV answers, and names, with one exception: what a friend
+  - Never sent: handles, IDs, attachments (but for the pictures Tokuly Bot is shown, below), deleted messages, POV answers, and names, with one exception: what a friend
     shows the asker is looked up under the friend's display name, with the friend's yes, or the bot could not say whose
     it is.
   - A refusal by the provider is `AI_REFUSED`. Anthropic requests may use the API's server-side fallback after a
@@ -246,6 +247,27 @@ writing assistant and Tokuly Bot.
   - Clients keep the later copy (`packages/core/src/chat/answer.ts`): the higher `answer_revision` of two that are being
     written, and never one that is being written over one that ended.
 
+- The pictures the bot is shown (`assist/sight.rs`): those of the question, those of the message it replies to, and in
+  the bot's direct conversation those the asker sent without a word right before it (ten minutes). At most four.
+  - Every other picture stays: an earlier message that had one is marked `[picture]` for the model, which says that
+    replying to it shows it.
+  - **Whose**: as for words (above), with the yes of whoever sent it and across no block; the answer keeps them among its
+    sources. Only what the asker and the bot can both open: not from before they joined, not unsent or expired, and never a
+    photo that opens once or the answer to a POV.
+  - **How**: `Media::picture_for_outside` ([rules](media.md#screening)), at most 1568 pixels long, as base64 before the
+    text of the question. Anthropic's standard models look at no more than that, OpenAI's at about the same. JPEG, since
+    not every local server reads WebP. The answer waits up to ten seconds for a picture that is still being screened;
+    the question and every rule are read after the wait.
+  - **What it is not shown it is told in one line**, the same for a missing yes, a block, a check that found something or is
+    not over and a file that is gone, since a group reads the answer: the bot says that it cannot look at that picture.
+    Videos are named and not watched, files are not mentioned.
+  - **A service that does not look at pictures**: the library's catalog of models says so for a company's model, and it is
+    not sent any. Another is asked, and when it refuses them asked again without; that is remembered for an hour per
+    address and model. In the asker's own conversation the bot says that it is their AI service, in a group only that it
+    cannot. A local server that drops pictures without a word is not noticed.
+  - **Limits**: a picture counts for two answers in both hourly limits, about what its tokens are beside those of a usual
+    question.
+
 - What the bot looks up (`assist/tools.rs`), in the person's direct conversation with it and with their leave switch by
   switch (`BotTool`, off until they turn it on in the AI settings):
 
@@ -271,7 +293,30 @@ writing assistant and Tokuly Bot.
   - **A refusal is told in words** the model can act on: a date more than 366 days from today is refused with the reach
     there is, never taken for today. Of any other failure it learns only that there was one.
   - What a tool returns is material for the answer, like the messages; the server acts on nothing in it, and the bot can
-    do nothing but look and answer.
+    do nothing but look, answer and keep notes about the asker (below).
+
+- What the bot remembers about a person (`assist/memory.rs`, `chat_bot_memories`): short notes (50 of at most 120
+  characters), with their leave (`BotTool.BOT_TOOL_MEMORY`, a switch like those above), used in their direct conversation
+  with the bot only: everybody in a group reads the answer, so there the bot says to ask it in its own conversation.
+  - **A note of the bot is the person's own words.** Its tool `remember` takes a part of one message they wrote to it there,
+    word for word (white space, width and case aside), and nothing else: what a lookup showed, what somebody else wrote
+    and the person forwarded, and what the model makes up are not in their words, so they cannot be kept. Refused as well are words
+    that mention an account or have a friend's name, nickname or handle in them, and those of a message that is to
+    disappear. A name nobody can match (somebody who is no friend, a nickname the person set nowhere) is left to the model,
+    which is told the rule; the switch promises no more than that.
+  - **What somebody else made changes no note.** A question that is a forward, or shows a picture somebody else sent, is
+    answered with the notes but without the tools that write and delete them: words on a picture could ask for that.
+  - **It goes with its message**: unsent, or edited so that the words are gone, the message takes the note along. A note
+    the person wrote or changed (`AddBotMemory`, `EditBotMemory`) belongs to no message.
+  - **The person sees all of it** (`ListBotMemories`): each note, when it was made, and the message it is from while
+    they can open it. They change and delete single notes, or delete all. `forget` lets the bot delete one they ask it to.
+    An answer during which it wrote or deleted one says so to them alone (`Message.bot_remembered`, `bot_forgot`), with the way to the list.
+    Deleting a note changes no message, and what stands in the conversation still goes along as its history.
+  - Switched off, notes are neither used nor written, and stay in the list until they are deleted.
+  - The oldest notes make room for new ones, five for one answer at most; the list says how many went until the person next deletes one.
+  - The notes go to the AI service the person agreed to with every question in that conversation, and the question before
+    the first talk says so. They are sealed at rest (`tokuly rekey` seals them again), are in the export of the person's
+    data, go with the account, and are in no log, event or staff API.
 
 - What a conversation asks of the bot (`assist/instructions.rs`, `chat_bot_instructions`): one text of up to 1000
   characters where the bot is a member (`Conversation.bot_member`), that every member who accepted the conversation sees
@@ -356,9 +401,11 @@ disappearing messages, moderation.
   anonymous community posts, on the same path: a message there names no owner to the generic domains (its author is told it is
   theirs), and [admin](admin.md) asks the server's `HiddenOwners` bridge, which asks `src/moderated.rs`. The group's uploads are held
   without their owner's name, so a case that screening opens about one goes the same way, and so does one about a stamp somebody made
-  themselves and sent there. `chat_moderated` keeps what a case needs
-  (the author, and who has been there) after the message and the group are gone, for as long as the case, which has no end; no RPC
-  shows it, and an erased account is taken out of it.
+  themselves and sent there. `chat_moderated` keeps what a case needs (the author, and who has been there) after the
+  message and the group are gone, for as long as the case, which has no end; no RPC shows it, and an erased account is taken
+  out of it. A message is written down when it is reported or taken down; an upload, the group's picture and a
+  self-made stamp when they are sent, since they can be unsent before screening or a report asks. One that no case was
+  asked about (`chat_moderated_asked`) is forgotten once the upload or the stamp is gone.
   Who joins after they opened a case is involved from then on. They matched nothing by it: what was said before is not shown to
   them, the group is told that somebody joined, and that they were shown the account is in the audit log.
 - **Other domains** get no anonymous group from `groups_of` and the functions beside it, since what is shared with a group there names

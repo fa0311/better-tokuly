@@ -130,7 +130,7 @@ impl ModerationService for Admin {
             let staff = Staff::moderator(&ctx)?;
             let case = self.case(parse_id(request.case_id)?).await?;
             let action_filter = ActionFilter { case_id: Some(case.id), ..Default::default() };
-            let (actions, _) = self.list_actions(&action_filter, &first_page(CASE_ACTIONS_LIMIT)).await?;
+            let (actions, _) = self.list_actions(&staff, &action_filter, &first_page(CASE_ACTIONS_LIMIT)).await?;
             if case.is_about(staff.id) {
                 // A case about the caller: that it exists and what was done, not
                 // who reported them, what they wrote, or what staff noted.
@@ -160,7 +160,7 @@ impl ModerationService for Admin {
             // The owner's record counts their anonymous posts only where this view named them: this one.
             let revealed = case.owner_hidden.then_some((case.subject_type, case.subject_id)).filter(|_| owner_named);
             let owner_record = match case.subject_owner_id.filter(|_| owner_named) {
-                Some(owner_id) => Some(self.moderation_summary(owner_id, revealed).await?),
+                Some(owner_id) => Some(self.moderation_summary(&staff, owner_id, revealed).await?),
                 None => None,
             };
             let actions = self.case_actions(&staff, &actions, !case.owner_hidden || owner_named).await?;
@@ -465,9 +465,9 @@ impl ModerationService for Admin {
                 self.core.staff_looks.record(&ctx, case.look(LookKind::Case)).await?;
             }
             let page = Page::from_view(request.page.as_option(), 100);
-            let (rows, info) = self.list_actions(&filter, &page).await?;
+            let (rows, info) = self.list_actions(&staff, &filter, &page).await?;
             ok(ListModerationActionsResponse {
-                actions: self.actions_listed(&staff, &rows).await?,
+                actions: self.log_listed(&staff, &rows).await?,
                 page: info.into(),
                 ..Default::default()
             })

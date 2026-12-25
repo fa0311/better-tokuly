@@ -34,8 +34,8 @@ pub use read_through::{Json, Kept, LONGEST_KEEP, Loaded, ReadThrough};
 /// A counter found without an expiry is given one, which heals those left
 /// by releases that counted in two steps.
 const COUNT_IN_WINDOW: &str = r"
-local count = redis.call('INCR', KEYS[1])
-if count == 1 or redis.call('TTL', KEYS[1]) < 0 then
+local count = redis.call('INCRBY', KEYS[1], ARGV[2])
+if redis.call('TTL', KEYS[1]) < 0 then
     redis.call('EXPIRE', KEYS[1], ARGV[1])
 end
 return {count, redis.call('PTTL', KEYS[1])}
@@ -157,7 +157,12 @@ impl Cache {
     /// Returns a `resource_exhausted` error when exceeded. Always allows when
     /// limits are switched off for this deployment (`TOKULY_RATE_LIMITS=false`).
     pub async fn rate_limit(&self, key: &str, max: u32, window: Duration) -> AppResult<()> {
-        match self.allowance(key, max, window).await? {
+        self.rate_limit_by(key, 1, max, window).await
+    }
+
+    /// [`Self::rate_limit`] for something that counts for `hits`.
+    pub async fn rate_limit_by(&self, key: &str, hits: u32, max: u32, window: Duration) -> AppResult<()> {
+        match self.counted(key, hits, max, window).await? {
             None => Ok(()),
             Some(_) => Err(AppError::rate_limited("RATE_LIMITED", "too many requests, slow down")),
         }
@@ -166,12 +171,17 @@ impl Cache {
     /// [`Self::rate_limit`] for work that waits for its turn instead of being
     /// refused: `None` when it may go now, else how long until it may ask again.
     pub async fn allowance(&self, key: &str, max: u32, window: Duration) -> AppResult<Option<Duration>> {
+        self.counted(key, 1, max, window).await
+    }
+
+    async fn counted(&self, key: &str, hits: u32, max: u32, window: Duration) -> AppResult<Option<Duration>> {
         if !self.enforces_rate_limits() {
             return Ok(None);
         }
         let (count, left): (i64, u64) = redis::Script::new(COUNT_IN_WINDOW)
             .key(format!("rl:{key}"))
             .arg(window.as_secs().max(1))
+            .arg(hits)
             .invoke_async(&mut self.conn())
             .await?;
         Ok((count > i64::from(max)).then(|| Duration::from_millis(left)))

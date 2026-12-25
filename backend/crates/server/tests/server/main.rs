@@ -8,6 +8,7 @@ mod events_throughput;
 mod frozen_migrations;
 mod host_spelling_migrations;
 mod jobs;
+mod mini_app_spending;
 mod moments_on_map;
 mod outbox_relay;
 mod stamp_sales_migrations;

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, media } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
-import { miniAppHref, miniAppKeys, miniAppQueries } from "@tokuly/core/miniapps";
+import { miniAppHref, miniAppKeys, miniAppQueries, reachesApi } from "@tokuly/core/miniapps";
 import { ExternalLink, Hammer, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -26,6 +26,7 @@ import {
   miniAppDescriptionRule,
   miniAppNameRule,
 } from "./rules";
+import { ScopePicker } from "./scope-picker";
 
 const STATE_TONE: Record<dev.MiniAppReviewState, string> = {
   [dev.MiniAppReviewState.UNSPECIFIED]: "",
@@ -302,33 +303,42 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
               {t("miniApp.scopes")}
             </legend>
             <form.AppField name="scopes">
-              {(field) =>
-                (scopes.data ?? []).map((scope) => (
-                  <label
-                    key={scope.scope}
-                    className="flex items-start gap-3 rounded-2xl border-2 border-line px-3 py-2.5"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={field.state.value.includes(scope.scope)}
-                      onChange={() =>
-                        field.handleChange((chosen) =>
-                          chosen.includes(scope.scope)
-                            ? chosen.filter((one) => one !== scope.scope)
-                            : [...chosen, scope.scope],
-                        )
-                      }
-                      className="mt-1 size-4 accent-brand"
-                    />
-                    <span className="min-w-0">
-                      <span className="block font-mono text-xs font-bold">{scope.scope}</span>
-                      <span className="block text-sm text-ink-soft">
-                        {localized(scope.description)}
-                      </span>
-                    </span>
-                  </label>
-                ))
-              }
+              {(field) => (
+                <>
+                  {/* What the bridge hands over comes first; the rest is what a token of the API may do. */}
+                  {(scopes.data ?? [])
+                    .filter((scope) => !reachesApi(scope))
+                    .map((scope) => (
+                      <label
+                        key={scope.scope}
+                        className="flex items-start gap-3 rounded-2xl border-2 border-line px-3 py-2.5"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={field.state.value.includes(scope.scope)}
+                          onChange={() =>
+                            field.handleChange((chosen) =>
+                              chosen.includes(scope.scope)
+                                ? chosen.filter((one) => one !== scope.scope)
+                                : [...chosen, scope.scope],
+                            )
+                          }
+                          className="mt-1 size-4 accent-brand"
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-mono text-xs font-bold">{scope.scope}</span>
+                          <span className="block text-sm text-ink-soft">
+                            {localized(scope.description)}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  <p className="mt-1 px-1 text-xs leading-relaxed text-ink-faint">
+                    {t("miniApp.apiScopesHint")}
+                  </p>
+                  <ScopePicker value={field.state.value} onChange={field.handleChange} />
+                </>
+              )}
             </form.AppField>
           </fieldset>
           <div className="rounded-2xl border-2 border-line">

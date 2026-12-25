@@ -112,6 +112,8 @@ pub struct ChatInner {
     pub(crate) bot: tokio::sync::OnceCell<Uuid>,
     /// Tokuly Bot's tools, from the domains whose things they look up (see `Chat::add_bot_lookup`).
     pub(crate) bot_lookups: std::sync::RwLock<Vec<Arc<dyn assist::tools::AnyLookup>>>,
+    /// What hands Tokuly Bot the pictures it is shown (see `Chat::show_bot_pictures`).
+    pub(crate) bot_sight: std::sync::OnceLock<tokuly_media::Media>,
 }
 
 /// The chat domain. Cheap to clone.
@@ -153,6 +155,7 @@ impl Chat {
             livekit,
             bot: tokio::sync::OnceCell::new(),
             bot_lookups: std::sync::RwLock::default(),
+            bot_sight: std::sync::OnceLock::new(),
         }));
         subjects::register_invites(&chat);
         social.set_reach_answers(Arc::new(chat.clone()));

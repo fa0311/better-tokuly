@@ -24,6 +24,8 @@ export const chatKeys = {
   /** How the personas of an anonymous group look, by ID (`./personas`). */
   personas: (id: string) => ["chat", "personas", id] as const,
   members: (id: string) => ["chat", "members", id] as const,
+  /** What Tokuly Bot remembers about the person. */
+  botMemories: ["chat", "botMemories"] as const,
   /** What a conversation's members ask of Tokuly Bot there. */
   botInstructions: (id: string) => ["chat", "botInstructions", id] as const,
   /** A group's invites, who joined by one, who waits to be let in, and who was removed. */

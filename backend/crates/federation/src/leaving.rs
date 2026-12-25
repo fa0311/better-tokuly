@@ -32,6 +32,7 @@ use crate::{
     accounts::digest_of,
     delivery::{self, Audience, Outgoing},
     documents::{self, LocalActor, MovedTo},
+    handover,
     moving::{Left, notice},
     remote::FetchError,
     successor::{Successor, Unfit},
@@ -175,9 +176,17 @@ impl Federation {
         let target = self.move_target(&me, typed, requester).await?;
         let to = MoveTarget { uri: self.uri_of(&target), address: self.address_of(&target), user_id: target.user_id() };
         // The actor as it reads from now on.
-        me.moved = Some(MovedTo { uri: to.uri.clone(), at: now() });
-        let person = self.actor_document(&me).await?;
-        let mut tx = self.core.db.begin().await?;
+        let (mut tx, me, person) = loop {
+            me.moved = Some(MovedTo { uri: to.uri.clone(), at: now() });
+            let person = self.actor_document(&me).await?;
+            let mut tx = self.core.db.begin().await?;
+            // With a key replaced since, its `Update` would not be sent.
+            if handover::lock(&mut tx, user_id).await?.is_none_or(|key| key == me.public_key_pem) {
+                break (tx, me, person);
+            }
+            drop(tx);
+            me = self.require_federating(user_id).await?;
+        };
         let federates = sqlx::query(
             "UPDATE federation_accounts SET announced = $2, carried_to = NULL
              WHERE user_id = $1 AND enabled AND NOT told_suspended",
@@ -203,7 +212,7 @@ impl Federation {
         person: serde_json::Value,
     ) -> AppResult<()> {
         let update = documents::update_actor(&self.urls, me.actor_id, person, new_id());
-        let inboxes = delivery::inboxes(tx, me.id, Audience::Followers).await?;
+        let inboxes = delivery::inboxes(tx, me.id, Audience::Profile).await?;
         let out = Outgoing { user_id: me.id, kind: "update_actor", activity: &update, note: None };
         delivery::queue(tx, &out, &inboxes).await
     }

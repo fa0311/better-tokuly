@@ -10,7 +10,7 @@ use oauth_as::{
     token::{IssuedToken, RefreshTokenRecord},
 };
 use tokuly_core::keys::Keys;
-use tokuly_dev::oauth_store::OAuthStore;
+use tokuly_dev::oauth_store::{ConsentKind, MiniAppConsents, OAuthStore};
 
 use crate::common::*;
 
@@ -184,7 +184,7 @@ async fn rows_rekey_cannot_move_are_kept_and_counted_not_lost() {
     // ... and a code row whose record does not hold its code.
     let broken = old_keys.seal("oauth/code", br#"{"no_code_here":true}"#);
     sqlx::query(
-        "INSERT INTO dev_oauth_codes (code_hash, client_id, subject, expires_at_ns, sealed) VALUES ($1, 'app-kept', 'u1', 0, $2)",
+        "INSERT INTO dev_oauth_codes (code_hash, client_id, subject, expires_at_ns, sealed, consent_kind) VALUES ($1, 'app-kept', 'u1', 0, $2, 'screen')",
     )
     .bind(old_keys.token_hash("ac-kept"))
     .bind(&broken)
@@ -307,10 +307,10 @@ async fn a_pair_taken_while_comparing_is_a_lost_race_not_an_error() {
 
     // A writer outside the store's lock creates the pair's record and has not
     // committed yet: the store does not see it, and its insert waits on it at
-    // the one-per-pair index.
+    // the one-per-kind index.
     let mut other = app.core.db.begin().await.unwrap();
     sqlx::query(
-        "INSERT INTO dev_oauth_consents (consent_id, client_id, subject, granted_at_ns, record) VALUES ($1, $2, $3, 0, $4)",
+        "INSERT INTO dev_oauth_consents (consent_id, client_id, subject, granted_at_ns, record, kind) VALUES ($1, $2, $3, 0, $4, 'screen')",
     )
     .bind("theirs")
     .bind(&client_id)
@@ -351,4 +351,136 @@ async fn a_pair_taken_while_comparing_is_a_lost_race_not_an_error() {
             .await
             .unwrap();
     assert_eq!(held, ["theirs"]);
+}
+
+fn window() -> RevocationWindow {
+    RevocationWindow { recorded_at: SystemTime::now(), until: SystemTime::now() + Duration::from_secs(3600) }
+}
+
+/// A token of a grant made now.
+fn token_of(client_id: &str, subject: &str, scope: &str) -> IssuedToken {
+    let now = SystemTime::now();
+    let mut token = IssuedToken::new(
+        format!("at-{}", uuid::Uuid::now_v7()),
+        ClientId::new(client_id),
+        Some(subject.to_owned()),
+        ScopeSet::parse(scope).unwrap(),
+        now,
+        now + Duration::from_secs(3600),
+    );
+    token.grant_established_at = now;
+    token
+}
+
+async fn allow(db: &sqlx::PgPool, store: &OAuthStore, client_id: &str, subject: &str, scope: &str) {
+    let (client, scope) = (ClientId::new(client_id), ScopeSet::parse(scope).unwrap());
+    let mut tx = db.begin().await.unwrap();
+    store.allow_mini_app(&mut tx, &client, subject, "https://a.example", &scope, window()).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// A redemption that was under way when a mini app's consent ended or lost a
+/// scope writes nothing, and one for the consent screen's consent of the same
+/// person is not in its way.
+#[tokio::test]
+async fn a_write_in_flight_is_refused_by_the_end_of_its_own_consent_alone() {
+    let Ctx { app, .. } = start().await;
+    let screen = OAuthStore::new(app.core.db.clone(), app.core.keys.clone());
+    let mini_app = screen.of(ConsentKind::MiniApp);
+    let (client, eve) = (uuid::Uuid::now_v7().to_string(), uuid::Uuid::now_v7().to_string());
+    let of_mini_app = |scope: &str| token_of(&client, &eve, scope);
+    assert_eq!(
+        mini_app.put_token(of_mini_app("chat:read")).await.unwrap(),
+        WriteOutcome::RefusedRevoked,
+        "allowed by nobody"
+    );
+    allow(&app.core.db, &mini_app, &client, &eve, "chat:write account").await;
+    assert_eq!(mini_app.put_token(of_mini_app("chat:read miniapp:account")).await.unwrap(), WriteOutcome::Applied);
+    let (reads, writes, web) = (of_mini_app("chat:read"), of_mini_app("chat:write"), of_mini_app("chat:write"));
+
+    let mut tx = app.core.db.begin().await.unwrap();
+    let left = ["chat:read".to_owned()];
+    mini_app.narrow_mini_app_consents(&mut tx, &client, ConsentKind::MiniApp, &left, &left, window()).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(mini_app.put_token(writes).await.unwrap(), WriteOutcome::RefusedRevoked, "the scope is gone");
+    assert_eq!(mini_app.put_token(reads.clone()).await.unwrap(), WriteOutcome::Applied, "this one is not");
+
+    let mut tx = app.core.db.begin().await.unwrap();
+    let which = MiniAppConsents {
+        client_ids: std::slice::from_ref(&client),
+        kinds: &ConsentKind::MINI_APP,
+        not_for_origin: None,
+        not_adults_but: None,
+    };
+    screen.end_mini_app_consents(&mut tx, which, window()).await.unwrap();
+    tx.commit().await.unwrap();
+    // Allowed again since: what was made before that is still over.
+    allow(&app.core.db, &mini_app, &client, &eve, "chat:read").await;
+    assert_eq!(mini_app.put_token(reads).await.unwrap(), WriteOutcome::RefusedRevoked, "from before the end");
+    assert_eq!(mini_app.put_token(of_mini_app("chat:read")).await.unwrap(), WriteOutcome::Applied, "from after it");
+    assert_eq!(screen.put_token(web).await.unwrap(), WriteOutcome::Applied, "from another consent");
+}
+
+/// The erasure of accounts, the end of a mini app and the deletion of an
+/// application meet in the same rows. Whichever comes first, none of them
+/// fails: PostgreSQL ends a deadlock by failing one side.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn erasing_people_while_their_mini_apps_end_deadlocks_nowhere() {
+    let Ctx { app, .. } = start().await;
+    let store = OAuthStore::new(app.core.db.clone(), app.core.keys.clone());
+    // A developer has both: the approved copy's and the draft's.
+    let kinds = ConsentKind::MINI_APP.map(|kind| store.of(kind));
+    for round in 0..12 {
+        let new_ids = || (0..4).map(|_| uuid::Uuid::now_v7().to_string()).collect::<Vec<_>>();
+        let (clients, people) = (new_ids(), new_ids());
+        for client in &clients {
+            for person in &people {
+                for copy in &kinds {
+                    allow(&app.core.db, copy, client, person, "chat:read").await;
+                    for _ in 0..3 {
+                        let written = copy.put_token(token_of(client, person, "chat:read")).await.unwrap();
+                        assert_eq!(written, WriteOutcome::Applied);
+                    }
+                }
+            }
+        }
+        let mut running = tokio::task::JoinSet::new();
+        for person in people {
+            let store = store.clone();
+            running.spawn(async move { store.remove_subject(&person).await.map(|_| ()) });
+        }
+        // One application is deleted, one mini app taken out, and two end in one go (developer mode).
+        for (n, ending) in
+            [&clients[..1], &clients[1..2], &clients[2..]].map(<[String]>::to_vec).into_iter().enumerate()
+        {
+            let (store, db) = (store.clone(), app.core.db.clone());
+            running.spawn(async move {
+                if n == 0 {
+                    return store.remove_client(&ending[0], window()).await.map(|_| ());
+                }
+                let mut tx = db.begin().await.unwrap();
+                let which = MiniAppConsents {
+                    client_ids: &ending,
+                    kinds: &ConsentKind::MINI_APP,
+                    not_for_origin: None,
+                    not_adults_but: None,
+                };
+                store.end_mini_app_consents(&mut tx, which, window()).await?;
+                tx.commit().await.unwrap();
+                Ok(())
+            });
+        }
+        for ended in running.join_all().await {
+            ended.unwrap_or_else(|e| panic!("round {round}: {e}"));
+        }
+        let left: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM dev_oauth_access_tokens WHERE client_id = ANY($1))
+                  + (SELECT count(*) FROM dev_oauth_consents WHERE client_id = ANY($1))",
+        )
+        .bind(&clients)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+        assert_eq!(left, 0, "round {round}");
+    }
 }

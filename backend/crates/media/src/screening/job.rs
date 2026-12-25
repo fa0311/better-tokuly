@@ -382,7 +382,7 @@ impl Media {
         }
     }
 
-    async fn rendition(&self, row: &AssetRow, url: &str) -> AppResult<Bytes> {
+    pub(crate) async fn rendition(&self, row: &AssetRow, url: &str) -> AppResult<Bytes> {
         let key = self.core.storage.media_key(url).ok_or_else(|| unreadable("not a rendition of ours"))?;
         let (bucket, key) = placement::place_of(row, Bucket::Media, key);
         self.core.storage.get(bucket, &key).await

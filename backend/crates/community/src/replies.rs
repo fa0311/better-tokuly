@@ -17,6 +17,7 @@ use crate::{
     model::{
         ChannelRow, CommunityRow, MAX_EDITS, ReplyRow, ThreadRow, hidden, level, reply_select, revised, state, to_json,
     },
+    moderated,
     modlog::{self, LogEntry},
     notices::{self, PostNotice},
     posting::{self, reply_holder},
@@ -201,6 +202,9 @@ impl Community {
             .await?;
             for asset_id in &images.asset_ids {
                 assets::attach(&mut *tx, *asset_id, &reply_holder(reply_id), shown).await?;
+            }
+            if thread.anonymous {
+                moderated::keep_uploads(&mut tx, thread.id, reply_id, author, &images.asset_ids).await?;
             }
             // Whoever replies follows the thread, unless they chose not to before.
             sqlx::query(

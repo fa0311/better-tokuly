@@ -334,6 +334,9 @@ where
     if added && withheld && !only_keeps {
         return Err(being_checked());
     }
+    if shown.unnamed {
+        screening::shown_unnamed(&mut tx, &[asset_id]).await?;
+    }
     if added {
         sqlx::query("UPDATE media_assets SET holder_count = holder_count + 1, detached_at = NULL WHERE id = $1")
             .bind(asset_id)
@@ -404,6 +407,10 @@ pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> A
         .bind(shown.unnamed)
         .execute(&mut *conn)
         .await?;
+    if shown.unnamed {
+        let ids: Vec<Uuid> = changed.iter().map(|(id, _)| *id).collect();
+        screening::shown_unnamed(&mut *conn, &ids).await?;
+    }
     for (asset_id, _) in &changed {
         screening::settle(&mut *conn, *asset_id, None).await?;
     }

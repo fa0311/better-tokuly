@@ -21,6 +21,18 @@ use crate::{
     shown::Shown,
 };
 
+/// What whoever asked Tokuly Bot, and nobody else, is told about its answer.
+#[derive(Debug, Clone, Copy, sqlx::FromRow)]
+pub(crate) struct ToldToAsker {
+    question: Uuid,
+    pub asker: Uuid,
+    /// It was made with messages left out ([`crate::assist::consent`]).
+    left_out: bool,
+    /// It took a note about them, or deleted one ([`crate::assist::memory`]).
+    remembered: bool,
+    forgot: bool,
+}
+
 /// Who a message is rendered for.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct View {
@@ -31,7 +43,7 @@ pub(crate) struct View {
     /// to the viewer (they joined later, or cleared the history).
     floors: HashMap<Uuid, i64>,
     /// Who alone gets the message, in an RPC or an event: told what only they
-    /// may know about it (`Message.ai_messages_left_out`, whose a message is
+    /// may know about it ([`ToldToAsker`], whose a message is
     /// that was posted as the group).
     only_for: Option<Uuid>,
     /// Everybody this copy goes to: a stamp for adults only is in it when
@@ -234,14 +246,13 @@ impl Chat {
             .into_iter()
             .collect();
 
-        let left_out: HashSet<Uuid> = match view.only_for {
-            Some(viewer) => self
-                .answers_with_messages_left_out(rows)
-                .await?
-                .into_iter()
-                .filter_map(|(id, asker)| (asker == viewer).then_some(id))
-                .collect(),
-            None => HashSet::new(),
+        let told: HashMap<Uuid, ToldToAsker> = match view.only_for {
+            Some(viewer) => {
+                let mut told = self.told_to_askers(rows).await?;
+                told.retain(|_, told| told.asker == viewer);
+                told
+            }
+            None => HashMap::new(),
         };
 
         // Read cursors of the members who accepted, per conversation.
@@ -356,7 +367,11 @@ impl Chat {
                 })
                 .unwrap_or(0);
             message.edited_at = opt_ts(row.edited_at);
-            message.ai_messages_left_out = left_out.contains(&row.id);
+            if let Some(told) = told.get(&row.id) {
+                message.ai_messages_left_out = told.left_out;
+                message.bot_remembered = told.remembered;
+                message.bot_forgot = told.forgot;
+            }
             message.answer_state = i32::from(row.answer_state.unwrap_or_default()).into();
             message.answer_revision = row.answer_revision;
             messages.push(message);
@@ -371,10 +386,8 @@ impl Chat {
         Ok(messages)
     }
 
-    /// The answers of Tokuly Bot among `rows` that were made with messages
-    /// left out ([`crate::assist::consent`]), each with who had asked:
-    /// the only one who is told.
-    pub(crate) async fn answers_with_messages_left_out(&self, rows: &[MessageRow]) -> AppResult<HashMap<Uuid, Uuid>> {
+    /// The answers of Tokuly Bot among `rows` about which whoever had asked is told something.
+    pub(crate) async fn told_to_askers(&self, rows: &[MessageRow]) -> AppResult<HashMap<Uuid, ToldToAsker>> {
         // Known without the bot's account in the common case: no row answers anything.
         if !self.cfg.bot_enabled || rows.iter().all(|row| row.reply_to_id.is_none()) {
             return Ok(HashMap::new());
@@ -389,14 +402,17 @@ impl Chat {
             return Ok(HashMap::new());
         }
         // By the question, not `reply_message_id`: that is only stored once the answer is out.
-        let askers: Vec<(Uuid, Uuid)> = sqlx::query_as(
-            "SELECT r.message_id, x.sender_id FROM chat_bot_replies r JOIN chat_live_messages x ON x.id = r.message_id
-             WHERE r.message_id = ANY($1) AND r.left_out AND x.sender_id IS NOT NULL",
+        let told: Vec<(Uuid, ToldToAsker)> = sqlx::query_as::<_, ToldToAsker>(
+            "SELECT r.message_id AS question, x.sender_id AS asker, r.left_out, r.remembered, r.forgot FROM chat_bot_replies r JOIN chat_live_messages x ON x.id = r.message_id
+             WHERE r.message_id = ANY($1) AND (r.left_out OR r.remembered OR r.forgot) AND x.sender_id IS NOT NULL",
         )
         .bind(answered.keys().copied().collect::<Vec<_>>())
         .fetch_all(&self.core.db)
-        .await?;
-        Ok(askers.into_iter().filter_map(|(question, asker)| Some((*answered.get(&question)?, asker))).collect())
+        .await?
+        .into_iter()
+        .filter_map(|told| Some((*answered.get(&told.question)?, told)))
+        .collect();
+        Ok(told.into_iter().collect())
     }
 }
 

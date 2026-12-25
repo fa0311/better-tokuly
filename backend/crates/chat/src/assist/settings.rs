@@ -24,9 +24,10 @@ use crate::{Chat, ChatConfig};
 const INSTANCE_KEY_SEAL: &str = "chat/ai-key/instance";
 const USER_KEY_SEAL: &str = "chat/ai-key/user";
 
-pub(crate) const SEALED: [tokuly_core::rekey::Sealed; 2] = [
+pub(crate) const SEALED: [tokuly_core::rekey::Sealed; 3] = [
     tokuly_core::rekey::Sealed::bytes("chat_ai_providers", "api_key_sealed", INSTANCE_KEY_SEAL),
     tokuly_core::rekey::Sealed::bytes("chat_ai_user_keys", "key_sealed", USER_KEY_SEAL),
+    tokuly_core::rekey::Sealed::bytes("chat_bot_memories", "text_sealed", super::memory::MEMORY_SEAL),
 ];
 /// The order in which providers are listed and the default is picked.
 pub(crate) const PROVIDERS: [AiProvider; 3] =
@@ -258,8 +259,9 @@ impl Route {
 /// The wording of the question about Tokuly Bot that counts today (the clients'
 /// `BOT_AGREEMENT_WORDING`, `packages/core/src/chat/bot.ts`). Raised when the bot comes to
 /// send something the question did not name: whoever agreed to an older one is asked again. 3 came
-/// to name the distances from the person, which can tell about where they are.
-const BOT_AGREEMENT_WORDING: i16 = 3;
+/// to name the distances from the person, which can tell about where they are; 4 the pictures the person shows it; 5 what
+/// the bot remembers about them.
+const BOT_AGREEMENT_WORDING: i16 = 5;
 
 fn not_agreed() -> AppError {
     AppError::precondition(

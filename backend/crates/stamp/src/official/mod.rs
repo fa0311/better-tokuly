@@ -130,7 +130,7 @@ impl Stamp {
             prepared.push((source, text));
         }
 
-        let shown = stamps::admit(&self.core, prepared.iter().map(|(source, _)| source)).await?;
+        let shown = stamps::admit(&self.core, false, prepared.iter().map(|(source, _)| source)).await?;
         let mut tx = self.core.db.begin().await?;
         let pack: Option<PackRow> = sqlx::query_as(concat!(
             "INSERT INTO stamp_packs AS p (short_id, official, official_key, name, description, tags, featured_at)

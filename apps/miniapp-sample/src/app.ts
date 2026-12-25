@@ -1,8 +1,17 @@
 /**
  * 割り勘: split a bill among friends picked from Tokuly, and send the result
- * back to the chat as a card that opens the same split again.
+ * back to the chat as a card that opens the same split again. Or among
+ * everybody going to one of their plans, and then written down there: that part
+ * uses Tokuly's API with a token the person allowed.
  */
-import { BridgeError, connect, type MiniApp, type Person } from "@tokuly/miniapp";
+import { BridgeError, connect, type MiniApp, type Person, reasonOf } from "@tokuly/miniapp";
+import {
+  type Plan,
+  PlanListFilter,
+  PlanService,
+  Rsvp,
+  SplitMethod,
+} from "@tokuly/miniapp/api/plans";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const yen = (amount: number) => `¥${amount.toLocaleString("ja-JP")}`;
@@ -13,13 +22,15 @@ let me: Person | undefined;
 let friends: Person[] = [];
 /** How many people a card that opened this page split among. */
 let sharedCount = 0;
+/** The plan whose people share the bill, once one is chosen. */
+let plan: Plan | undefined;
 
 function people(): Person[] {
   return me ? [me, ...friends] : friends;
 }
 
 function count(): number {
-  return Math.max(1, people().length || sharedCount);
+  return Math.max(1, plan?.counts?.going || people().length || sharedCount);
 }
 
 function amount(): number {
@@ -50,9 +61,57 @@ function say(text: string): void {
 
 /** A refusal in words; the person closing a sheet is no news. */
 function explain(error: unknown): void {
-  if (error instanceof BridgeError && error.code === "CANCELLED") return;
-  if (error instanceof BridgeError && error.code === "CONSENT_DENIED") say("許可されなかったよ");
+  const reason = reasonOf(error);
+  if (reason === "CANCELLED") return;
+  if (reason === "CONSENT_DENIED") say("許可されなかったよ");
   else say(error instanceof Error ? error.message : String(error));
+}
+
+/** The person's coming plans, to choose whose people share the bill. Asks to read plans the first time. */
+async function showPlans(tokuly: MiniApp): Promise<void> {
+  const session = await tokuly.authorize(["plans:read"]);
+  const { plans } = await session.client(PlanService).listPlans({
+    filter: PlanListFilter.UPCOMING,
+  });
+  if (plans.length === 0) say("これからの予定はないよ");
+  $("plan-list").replaceChildren(
+    ...plans.map((one) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `${one.emoji} ${one.title}（${one.counts?.going ?? 0}人）`;
+      button.setAttribute("aria-pressed", String(one.id === plan?.id));
+      button.addEventListener("click", () => {
+        plan = one.id === plan?.id ? undefined : one;
+        for (const other of $("plan-list").querySelectorAll("button"))
+          other.setAttribute("aria-pressed", String(plan !== undefined && other === button));
+        $<HTMLButtonElement>("record").disabled = plan === undefined;
+        render();
+      });
+      item.append(button);
+      return item;
+    }),
+  );
+}
+
+/** Writes the bill into the chosen plan, shared by everybody going. Asks to write plans only now. */
+async function record(tokuly: MiniApp, { id, currency }: Plan): Promise<void> {
+  const session = await tokuly.authorize(["plans:write"]);
+  const plans = session.client(PlanService);
+  const going = (await plans.getPlan({ planId: id })).plan?.participants.filter(
+    (one) => one.rsvp === Rsvp.GOING,
+  );
+  await plans.addExpense({
+    planId: id,
+    expense: {
+      title: "割り勘",
+      amount: BigInt(amount()),
+      currency,
+      method: SplitMethod.EQUAL,
+      shares: going?.map((one) => ({ userId: one.user?.id ?? "" })) ?? [],
+    },
+  });
+  say("予定の支払いに書いたよ！");
 }
 
 async function start(tokuly: MiniApp): Promise<void> {
@@ -77,6 +136,10 @@ async function start(tokuly: MiniApp): Promise<void> {
     } catch (error) {
       explain(error);
     }
+  });
+  $("plans").addEventListener("click", () => void showPlans(tokuly).catch(explain));
+  $("record").addEventListener("click", () => {
+    if (plan) void record(tokuly, plan).catch(explain);
   });
   $("share").addEventListener("click", async () => {
     const names = people()

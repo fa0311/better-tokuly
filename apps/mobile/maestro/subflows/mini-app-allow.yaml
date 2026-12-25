@@ -1,0 +1,8 @@
+appId: app.tokuly.mobile
+name: Allow what a mini app asks
+---
+# Allows what a mini app's sheet asks: its button works a moment after the sheet is there.
+- extendedWaitUntil:
+    visible: { id: "mini-app-allow", enabled: true }
+    timeout: 15000
+- tapOn: { id: "mini-app-allow" }

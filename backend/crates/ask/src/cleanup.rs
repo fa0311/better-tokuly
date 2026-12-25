@@ -39,6 +39,7 @@ use crate::{
     events::ContentRemoved,
     prompts::response_holder,
     questions::{QuestionRow, REMOVED_BY_MODERATION, REMOVED_BY_OWNER, in_box, question_columns},
+    unnamed_uploads,
 };
 
 /// Rows removed per statement by the purge.
@@ -80,6 +81,7 @@ impl Ask {
     /// it is, with nothing left that points back to them.
     pub(crate) async fn on_user_deleted(&self, user_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
+        unnamed_uploads::erase(&mut tx, user_id).await?;
 
         // Their box, with its answers.
         let received: Vec<(Uuid, bool, bool, bool)> = sqlx::query_as(concat!(
@@ -276,6 +278,7 @@ impl Ask {
     /// `media.asset.deleted`: an image we show no longer exists.
     pub(crate) async fn on_asset_deleted(&self, asset_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
+        unnamed_uploads::forget(&mut tx, asset_id).await?;
         sqlx::query("UPDATE ask_questions SET image = NULL, image_asset_id = NULL WHERE image_asset_id = $1")
             .bind(asset_id)
             .execute(&mut *tx)

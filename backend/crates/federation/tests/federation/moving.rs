@@ -192,6 +192,7 @@ async fn what_a_follower_got_before_it_moved_is_still_changed_and_deleted_there(
     // The new key first, or its server could not check the farewell: by then the key is nowhere to be had.
     ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["update_actor", "update_actor"]);
+    ctx.time_passes(&yui).await;
     ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["delete_actor", "delete_actor"]);
     let actor = ctx.actor_url(&yui).await;

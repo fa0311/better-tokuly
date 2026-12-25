@@ -34,6 +34,10 @@ export default [
   },
   { name: "settings/chat-ai", options: () => ({ title: i18n.t("chat:aiSettings.title") }) },
   {
+    name: "settings/chat-ai-memory",
+    options: () => ({ title: i18n.t("chat:bot.memory.title") }),
+  },
+  {
     name: "share-chat",
     options: () => ({ title: i18n.t("chat:share.title"), presentation: "modal" }),
   },

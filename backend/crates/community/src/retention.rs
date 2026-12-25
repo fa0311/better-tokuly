@@ -33,6 +33,7 @@ use crate::{
     calendar::{cover_holder, event_not_found},
     communities::{banner_holder, icon_holder},
     model::{EventRow, event_columns, revised},
+    moderated,
     moderation::Post,
     posting::{reply_holder, thread_holder},
     render::View,
@@ -290,6 +291,7 @@ impl Community {
                     .bind(thread_id)
                     .fetch_all(&mut *tx)
                     .await?;
+            moderated::keep_parties(&mut tx, thread_id).await?;
             assets::detach_holder(&mut tx, &thread_holder(thread_id)).await?;
             for reply_id in &replies {
                 purge_reply(&mut tx, *reply_id).await?;
@@ -310,8 +312,8 @@ impl Community {
         }
 
         // Replies removed on their own, in threads that are still there.
-        let replies: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM community_replies p
+        let replies: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT id, thread_id FROM community_replies p
              WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL
                AND NOT EXISTS (SELECT 1 FROM content_takedowns k WHERE k.subject_type = $3 AND k.subject_id = p.id)
              ORDER BY deleted_at LIMIT $2",
@@ -321,8 +323,9 @@ impl Community {
         .bind(SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY as i32)
         .fetch_all(db)
         .await?;
-        for reply_id in replies {
+        for (reply_id, thread_id) in replies {
             let mut tx = db.begin().await?;
+            moderated::keep_parties(&mut tx, thread_id).await?;
             purge_reply(&mut tx, reply_id).await?;
             tx.commit().await?;
             purged += 1;

@@ -64,6 +64,7 @@ pub mod documents;
 pub mod events;
 mod follow_requests;
 mod following;
+mod handover;
 pub mod html;
 mod http;
 mod inbox;
@@ -98,6 +99,7 @@ pub use people::People;
 /// The columns this domain seals with the server secret (`tokuly rekey`).
 pub const SEALED: &[tokuly_core::rekey::Sealed] = &[
     tokuly_core::rekey::Sealed::bytes("federation_accounts", "private_key", keys::ACCOUNT_KEY_LABEL),
+    tokuly_core::rekey::Sealed::bytes("federation_former_keys", "private_key", keys::ACCOUNT_KEY_LABEL),
     tokuly_core::rekey::Sealed::bytes("federation_instance_key", "private_key", keys::INSTANCE_KEY_LABEL),
 ];
 

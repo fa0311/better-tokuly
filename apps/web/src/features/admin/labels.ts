@@ -14,6 +14,11 @@ export const categoryKey = (value: admin.ReportCategory) =>
   `enums.category.${name(admin.ReportCategory, value)}`;
 export const actionKey = (value: admin.ModerationActionKind) =>
   `enums.action.${name(admin.ModerationActionKind, value)}`;
+/** Why an entry of a log does not say whom it was about; `undefined` when it leaves nobody out. */
+export const withheldKey = (entry: { targetWithheld: boolean; dayWithheld: boolean }) => {
+  if (entry.targetWithheld) return "moderation.targetWithheld";
+  return entry.dayWithheld ? "moderation.dayWithheld" : undefined;
+};
 export const appealStateKey = (value: admin.AppealState) =>
   `enums.appealState.${name(admin.AppealState, value)}`;
 export const appealOutcomeKey = (value: admin.AppealOutcome) =>

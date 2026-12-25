@@ -28,18 +28,13 @@ export const METHOD_PREFIX = "tokuly/";
  * The version of the methods and what they mean. The mini app says in `tokuly/hello` which one it was
  * built for; a Tokuly that speaks another refuses that call (`PROTOCOL_MISMATCH`) instead of half working.
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** A request's id, as JSON-RPC has it: the mini app chooses it and gets it back unchanged. */
 export type Id = string | number;
 
-/**
- * What a mini app may be granted: `profile` (who the person is), `friends`
- * (friends they pick), `account` (its server may recognise them: `requestSignIn`).
- */
-export type Scope = "profile" | "friends" | "account";
-
-export const SCOPES: readonly Scope[] = ["profile", "friends", "account"];
+/** The scopes this bridge answers itself. Every other one is carried by the token `authorize` leads to. */
+export type BridgeScope = "profile" | "friends";
 
 /** A person as a mini app sees them: never Tokuly's user ID or handle. */
 export interface Person {
@@ -58,7 +53,16 @@ export interface Launch {
   language: "ja" | "en";
   /** Whether a card can be shared: the mini app was opened from a conversation. */
   inConversation: boolean;
-  grantedScopes: Scope[];
+  /** What the person has allowed so far, of the manifest's scopes. */
+  grantedScopes: string[];
+  /** The application's ID: `client_id` at the token endpoint. */
+  clientId: string;
+  api: {
+    /** Where the API is, without a slash at the end: every RPC is under it, and `/oauth/token`, which redeems a code. */
+    baseUrl: string;
+    /** The version of the API this Tokuly was built for (`tokuly-api-version`). */
+    version: string;
+  };
 }
 
 /** What each call resolves to. */
@@ -69,11 +73,11 @@ export interface Results {
   shareCard: { shared: true };
   close: { closed: true };
   /**
-   * A one-time code for the mini app's server: it redeems it at Tokuly's
-   * token endpoint with the PKCE verifier and its client secret, within 60
-   * seconds, once, and learns the person's `id` for this mini app.
+   * An OAuth authorization code for the scopes asked, redeemed once within 60
+   * seconds at the API's `/oauth/token` with the PKCE verifier (and the client
+   * secret, for an application that has one).
    */
-  requestSignIn: { code: string };
+  authorize: { code: string };
 }
 
 export type ErrorCode =
@@ -88,8 +92,10 @@ export type ErrorCode =
   | "CANCELLED"
   /** `shareCard` outside a conversation. */
   | "NOT_IN_CONVERSATION"
-  /** Another call is waiting for the person. */
+  /** Another call is waiting for the person, or they said no a moment ago. */
   | "BUSY"
+  /** Too many authorizations in a minute. */
+  | "RATE_LIMITED"
   | "UNAVAILABLE"
   /** `tokuly/hello` named a version of the protocol this Tokuly does not speak. */
   | "PROTOCOL_MISMATCH";
@@ -109,6 +115,7 @@ export const ERROR_NUMBERS: Record<ErrorCode, number> = {
   BUSY: 1005,
   UNAVAILABLE: 1006,
   PROTOCOL_MISMATCH: 1007,
+  RATE_LIMITED: 1008,
 };
 
 const REASONS = new Map(
@@ -127,6 +134,8 @@ export const LIMITS = {
   idChars: 64,
   /** Friends one `pickFriends` may return. */
   friends: 20,
+  /** Scopes one `authorize` may name. */
+  scopes: 100,
 } as const;
 
 // Control characters (other than a line break in a card's text).
@@ -140,6 +149,7 @@ const TITLE_RULE = `card.title must be 1-${LIMITS.titleChars} characters on one 
 const TEXT_RULE = `card.text must be at most ${LIMITS.textChars} characters`;
 const PATH_RULE = "card.path must be a path on the mini app's origin";
 const MAX_RULE = `max must be 1-${LIMITS.friends}`;
+const SCOPES_RULE = `scopes must be 1-${LIMITS.scopes} scope names`;
 const CHALLENGE_RULE =
   "codeChallenge must be BASE64URL(SHA256(code_verifier)) without padding (RFC 7636 S256)";
 
@@ -206,7 +216,12 @@ const CallSchema = v.variant("method", [
   v.object({ method: v.literal("shareCard"), card: CardSchema }),
   v.object({ method: v.literal("close") }),
   v.object({
-    method: v.literal("requestSignIn"),
+    method: v.literal("authorize"),
+    scopes: v.pipe(
+      v.array(v.pipe(v.string(SCOPES_RULE), v.minLength(1, SCOPES_RULE)), SCOPES_RULE),
+      v.minLength(1, SCOPES_RULE),
+      v.maxLength(LIMITS.scopes, SCOPES_RULE),
+    ),
     codeChallenge: v.pipe(v.string(CHALLENGE_RULE), v.regex(/^[A-Za-z0-9_-]{43}$/, CHALLENGE_RULE)),
   }),
 ]);
@@ -275,11 +290,10 @@ export function requestOf(id: Id, call: Call): Request {
   };
 }
 
-/** The scope a call needs, if any. */
-export function scopeOf(call: Call): Scope | undefined {
+/** The scope of the bridge a call needs, if any. What `authorize` needs is for the API to say. */
+export function scopeOf(call: Call): BridgeScope | undefined {
   if (call.method === "getProfile") return "profile";
   if (call.method === "pickFriends") return "friends";
-  if (call.method === "requestSignIn") return "account";
   return undefined;
 }
 
@@ -313,7 +327,11 @@ export function readRequest(
         id,
         error: {
           code: "PROTOCOL_MISMATCH",
-          message: `this Tokuly speaks version ${PROTOCOL_VERSION} of the mini app protocol`,
+          message: `this Tokuly speaks version ${PROTOCOL_VERSION} of the mini app protocol: ${
+            typeof spoken === "number" && spoken > PROTOCOL_VERSION
+              ? "it is older than this mini app"
+              : "build the mini app with the current @tokuly/miniapp"
+          }`,
         },
       };
   }

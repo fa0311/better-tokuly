@@ -303,7 +303,7 @@ describe("MiniAppScreen", () => {
     expect(answerTo("3")).toBeUndefined();
   });
 
-  it("asks once for the manifest's scopes, then hands over the mini app's own ID", async () => {
+  it("asks once for the scope a call needs, then hands over the mini app's own ID", async () => {
     const sent = signIn();
     await open();
     await ask("1", { method: "getProfile" });
@@ -314,7 +314,7 @@ describe("MiniAppScreen", () => {
     expect(sent).toEqual([
       {
         method: "grantMiniApp",
-        request: { appId: MINI_APP.appId, scopes: ["profile", "friends"], draft: false },
+        request: { appId: MINI_APP.appId, scopes: ["profile"], draft: false },
       },
       {
         method: "getMiniAppPeople",
@@ -324,48 +324,121 @@ describe("MiniAppScreen", () => {
     expect(answerTo("1")?.result).toEqual({ id: "app-me", name: "me", avatarUrl: "" });
   });
 
-  it("hands the mini app's page a sign-in code for its server, once `account` is granted", async () => {
-    const withAccount = create(dev.MiniAppSchema, {
-      appId: MINI_APP.appId,
-      name: MINI_APP.name,
-      launchUrl: MINI_APP.launchUrl,
-      origin: MINI_APP.origin,
-      developer: { handle: "dev" },
-      scopes: [
-        ...MINI_APP.scopes,
-        create(dev.MiniAppScopeSchema, {
-          scope: "account",
-          description: { ja: "このアプリのサーバーが確認", en: "Its server" },
-        }),
-      ],
-    });
-    const sent = signIn({
-      overrides: () => ({
-        getMiniApp: async () => ({ miniApp: withAccount, grantedScopes: ["account"] }),
-        startMiniAppSignIn: async (request: never) => {
-          sent.push({ method: "startMiniAppSignIn", request });
-          return { code: "one-time" };
-        },
-      }),
-    });
+  /** `AuthorizeMiniApp` as the server has it: a code once all of `scopes` is allowed. */
+  const authorizing = (allowed: string[]) => (sent: Sent) => ({
+    authorizeMiniApp: async (request: { scopes: string[] }) => {
+      sent.push({ method: "authorizeMiniApp", request });
+      const missing = request.scopes.filter((scope) => !allowed.includes(scope));
+      return missing.length > 0
+        ? {
+            code: "",
+            toAllow: missing.map((scope) =>
+              create(dev.ScopeInfoSchema, {
+                scope,
+                domain: scope.split(":")[0],
+                sensitive: scope === "wallet:write",
+                description: { ja: `できること ${scope}`, en: scope },
+              }),
+            ),
+          }
+        : { code: "one-time", toAllow: [] };
+    },
+    grantMiniApp: async (request: { scopes: string[] }) => {
+      sent.push({ method: "grantMiniApp", request });
+      allowed.push(...request.scopes);
+      return { grantedScopes: [...allowed] };
+    },
+  });
+  const authorize = (scopes: string[]) =>
+    ({ method: "authorize", scopes, codeChallenge: CHALLENGE }) as const;
+
+  it("hands the page a code without a sheet for what is allowed already", async () => {
+    const sent = signIn({ overrides: authorizing(["account"]) });
     await open();
-    await ask("1", { method: "requestSignIn", codeChallenge: CHALLENGE });
-    await waitFor(() => expect(answerTo("1")).toBeDefined());
-    expect(answerTo("1")?.result).toEqual({ code: "one-time" });
+    await ask("1", authorize(["account"]));
+    await waitFor(() => expect(answerTo("1")?.result).toEqual({ code: "one-time" }));
     expect(sent).toEqual([
       {
-        method: "startMiniAppSignIn",
-        request: { appId: MINI_APP.appId, codeChallenge: CHALLENGE, draft: false },
+        method: "authorizeMiniApp",
+        request: {
+          appId: MINI_APP.appId,
+          scopes: ["account"],
+          codeChallenge: CHALLENGE,
+          draft: false,
+        },
       },
     ]);
   });
 
-  it("signs nobody in for a mini app whose manifest does not ask for `account`", async () => {
-    const sent = signIn();
+  it("asks only for what a call adds, marks what is sensitive, and allows nothing else", async () => {
+    const sent = signIn({ overrides: authorizing(["stamp:write"]) });
     await open();
-    await ask("1", { method: "requestSignIn", codeChallenge: CHALLENGE });
-    expect(answerTo("1")?.error?.code).toBe("SCOPE_NOT_REQUESTED");
-    expect(sent).toEqual([]);
+    await ask("1", authorize(["stamp:write", "wallet:write"]));
+    expect(await screen.findByText("できること wallet:write")).toBeOnTheScreen();
+    expect(screen.queryByText("できること stamp:write")).toBeNull();
+    expect(screen.getByText("要注意")).toBeOnTheScreen();
+    expect(screen.getByText(/TokulyのIDやユーザー名/)).toBeOnTheScreen();
+    await pressArmed("mini-app-allow");
+    await waitFor(() => expect(answerTo("1")?.result).toEqual({ code: "one-time" }));
+    expect(sent.map(({ method }) => method)).toEqual([
+      "authorizeMiniApp",
+      "grantMiniApp",
+      "authorizeMiniApp",
+    ]);
+    expect(sent[1]?.request).toEqual({
+      appId: MINI_APP.appId,
+      scopes: ["wallet:write"],
+      draft: false,
+    });
+  });
+
+  it("opens no second sheet when two calls ask at once, nor one after a no", async () => {
+    // The server has both before it answers either.
+    let answerAll = () => {};
+    const both = new Promise<void>((resolve) => {
+      answerAll = resolve;
+    });
+    signIn({
+      overrides: (sent) => {
+        const service = authorizing([])(sent);
+        return {
+          ...service,
+          authorizeMiniApp: async (request: { scopes: string[] }) => {
+            const response = await service.authorizeMiniApp(request);
+            await both;
+            return response;
+          },
+        };
+      },
+    });
+    await open();
+    await ask("1", authorize(["chat:read"]));
+    await ask("2", authorize(["geo:read"]));
+    expect(answers()).toEqual([]);
+    await act(async () => answerAll());
+    await screen.findByTestId("mini-app-consent");
+    await waitFor(() => expect(answers()).toHaveLength(1));
+    expect(answers()[0]?.error?.code).toBe("BUSY");
+    await act(() => fireEvent.press(screen.getByTestId("mini-app-deny")));
+    expect(answers().map((response) => response.error?.code)).toEqual(["BUSY", "CONSENT_DENIED"]);
+    await ask("3", authorize(["chat:read"]));
+    await waitFor(() => expect(answerTo("3")?.error?.code).toBe("BUSY"));
+  });
+
+  it("says the server's no", async () => {
+    signIn({
+      overrides: () => ({
+        authorizeMiniApp: async () => {
+          throw new ConnectError("the manifest does not ask for it", Code.InvalidArgument, {
+            "x-tokuly-error": "SCOPE_NOT_REQUESTED",
+          });
+        },
+      }),
+    });
+    await open();
+    await ask("1", authorize(["chat:read"]));
+    await waitFor(() => expect(answerTo("1")?.error?.code).toBe("SCOPE_NOT_REQUESTED"));
+    expect(screen.queryByTestId("mini-app-consent")).toBeNull();
   });
 
   it("after a no, keeps sheets away for a moment", async () => {

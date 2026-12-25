@@ -1,8 +1,8 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2411` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+Crate `tokuly-dev`, migrations `2400`–`2412` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
-`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`). Depends on `identity`.
 
 The whole API is open to the people who use it: personal access tokens, OAuth 2.1 applications (authorization code
@@ -146,7 +146,7 @@ catalogue). No event is emitted in identity's name: a bot is not announced as `i
 HTTP routes (`Dev::http_routes()`): `POST /oauth/token` (RFC 6749: `authorization_code` with PKCE `S256` required,
 `refresh_token` with rotation, reuse revokes the family, and the device-code grant; a grant of a suspended account is
 `invalid_grant`), `POST /oauth/revoke` (RFC 7009), `POST /oauth/introspect` (RFC 7662, for a mini app's server to learn
-who signed in: it answers only the app's own sign-in tokens, with a per-app subject, never Tokuly's ID, and
+who signed in: it answers only for the client's own tokens with the scope `account`, with a per-app subject, never Tokuly's ID, and
 `active: false` while the person is suspended or held for their age or address),
 `POST /oauth/device_authorization` (RFC 8628, only for applications registered with `device_flow`; approval at
 `<public url>/device`), `GET /.well-known/oauth-authorization-server` (RFC 8414; issuer `<public url><api path prefix>`)
@@ -166,7 +166,7 @@ Emitted:
   `operator` (`tokuly sessions revoke-all`). Actor: the owner, or none.
 - `dev.app.created` / `.updated` / `.deleted` — an OAuth application was registered, edited or deleted (deletion also
   when its owner's account is deleted; then without actor). `dev.app.disabled` — moderation took it down.
-- `dev.authorization.granted` — a user approved an application (consent screen or device page), with the scopes just
+- `dev.authorization.granted` — a user approved an application (consent screen, device page or mini app), with the scopes just
   approved. `dev.authorization.revoked` — withdrawn; `reason` is `user` or `banned`. Not emitted for a token family
   revoked on its own (replayed code or refresh token), nor per user when an application is deleted.
 - `dev.bot.created` / `.updated` / `.deleted`; `dev.bot.transferred` — handed over to `to_id`, who accepted.
@@ -192,7 +192,7 @@ Consumed:
   - `identity.user.email_verified` — credentials are judged afresh: what was refused with `EMAIL_UNVERIFIED` works at
     once.
   - `identity.user.deleted` — deletes the account's tokens, applications (with every user's authorization of them and
-    their mini apps), the authorizations and mini-app grants it gave, the list of mini apps it used, its webhooks with logs, and its bots (whose
+    their mini apps), the authorizations it gave (a mini app's among them), the list of mini apps it used, its webhooks with logs, and its bots (whose
     accounts are then deleted through identity). For a bot account the record of who owned it is kept.
   - `dev.bot.transferred` — its own event: every direct conversation of the bot gets the new-owner notice, keyed on the
     event ID so a redelivery posts nothing new; nothing happens without the chat bridge.

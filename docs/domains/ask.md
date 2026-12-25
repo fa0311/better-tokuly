@@ -1,6 +1,6 @@
 # ask — 質問箱・ほめ投票
 
-Crate `tokuly-ask`, migrations `1800_ask.sql` to `1804_ask_looks_in_audit_log.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
+Crate `tokuly-ask`, migrations `1800_ask.sql` to `1807_ask_unnamed_uploads.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
 `ComplimentService`, `AskModerationService`, realtime `AskEvent`). Depends on `identity`, `social`, `media`,
 `stamp` and `wallet` (ledger functions only).
 
@@ -44,7 +44,10 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
 - **Pictures** (question or prompt response, when the recipient's `allow_images` is on): the media pipeline
   re-encodes to WebP without metadata and the public asset view has neither owner nor file name. The one link to a
   person would be the same upload appearing twice, so a picture must be an upload nothing else holds
-  (`IMAGE_ALREADY_USED`). Attaching it elsewhere afterwards cannot be prevented here.
+  (`IMAGE_ALREADY_USED`). Attaching it elsewhere afterwards cannot be prevented here. Between whom an unsigned one was
+  sent is written down with it (`ask_unnamed_uploads`): a case screening opens about it, also after the item is gone, tells
+  neither of them who the other is. The row stays as long as the case, or goes with the picture; an erased account is
+  taken out.
 - **Reportable whatever became of it.** `BlockSender` and the subject resolver work on anything that was
   delivered, also after the recipient deleted it or the sender withdrew it. Removed, withdrawn and taken-down
   items are kept for moderators until the retention passes (counted from removal), then

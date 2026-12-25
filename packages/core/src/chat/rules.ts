@@ -1,5 +1,11 @@
 import * as v from "valibot";
-import { NO_CONTROLS, NO_CONTROLS_BUT_BREAKS, serverTrim, textRule } from "../text-rules";
+import {
+  cleanLine,
+  NO_CONTROLS,
+  NO_CONTROLS_BUT_BREAKS,
+  serverTrim,
+  textRule,
+} from "../text-rules";
 
 /**
  * The rules of a group's forms as they check them before sending: the
@@ -84,6 +90,23 @@ export const botInstructionsRule = textRule({
   max: BOT_INSTRUCTIONS_MAX,
   reason: "BOT_INSTRUCTIONS_TOO_LONG",
 });
+
+export const BOT_MEMORY_MAX = 120;
+
+/** What Tokuly Bot remembers about the person: one line of up to 120 characters. */
+export const botMemoryRule = textRule({
+  max: BOT_MEMORY_MAX,
+  reason: "BOT_MEMORY_TOO_LONG",
+  required: "BOT_MEMORY_EMPTY",
+  stored: cleanLine,
+});
+
+/** Which field a refusal of a note is about. */
+export const BOT_MEMORY_FIELD_OF_REASON = {
+  BOT_MEMORY_EMPTY: "text",
+  BOT_MEMORY_TOO_LONG: "text",
+  BOT_MEMORY_NAMES_SOMEONE: "text",
+} as const;
 
 export const BOT_INSTRUCTIONS_FIELD_OF_REASON = { BOT_INSTRUCTIONS_TOO_LONG: "text" } as const;
 

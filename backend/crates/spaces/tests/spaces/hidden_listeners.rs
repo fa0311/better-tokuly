@@ -45,6 +45,7 @@ impl World {
         let observer = ctx.app.user("observer").await;
         let shy = ctx.app.user("shy").await;
         let quiet = ctx.app.user("quiet").await;
+        ctx.app.start_versions_alike(&[&host, &observer, &shy, &quiet]).await;
         if hidden_from_start {
             for hidden in [&shy, &quiet] {
                 ctx.set_privacy(hidden, |privacy| privacy.share_online_status = Some(false)).await;
@@ -91,9 +92,6 @@ impl World {
                         // A handle is made unique per test user; the display name is the label.
                         if key == "handle" {
                             *field = Value::String("<handle>".into());
-                        } else if key == "version" {
-                            // A summary's version starts at a random number in each world.
-                            *field = Value::String("<version>".into());
                         } else {
                             walk(field, names);
                         }

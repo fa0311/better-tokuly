@@ -19,6 +19,8 @@ export default {
   consent: {
     title: 'Allow "{{name}}"?',
     lead: "Somebody outside Tokuly made this app. You allow this app only, and only what is listed here.",
+    sensitive: "Sensitive",
+    knowsIds: "With this, the app also learns who you and others are on Tokuly: IDs and usernames.",
     revokeHint: "You can withdraw this any time from the mini app's menu.",
     allow: "Allow",
     deny: "Not now",
@@ -41,9 +43,10 @@ export default {
     developer: "Made by",
     grants: "What it can be given",
     grantsLead:
-      "It asks for these, and nothing else, the first time you use it. Until you allow it, it gets nothing.",
+      "It asks for these, and nothing else, when it first needs each. Until you allow it, it gets nothing.",
     noGrants: "Nothing.",
     granted: "Allowed",
+    readGranted: "Reading allowed",
     site: "Site it opens",
     open: "Open",
     send: "Send to a chat",

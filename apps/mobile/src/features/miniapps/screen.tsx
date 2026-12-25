@@ -3,13 +3,14 @@ import { common, forAdults } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
   admit,
+  authorizeMiniApp,
   cardMessage,
   HAND_OVER_TIMEOUT_MS,
+  mayAsk,
   miniAppKeys,
   opening,
   personOf,
   QUIET_AFTER_NO_MS,
-  requestSignIn,
 } from "@tokuly/core/miniapps";
 import {
   answer,
@@ -18,7 +19,6 @@ import {
   type Id,
   type Response,
   refuse,
-  type Scope,
 } from "@tokuly/miniapp/protocol";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
@@ -39,7 +39,7 @@ import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { webScreenOpened } from "#/features/web/open-screens";
-import { SERVER_URL } from "#/lib/config";
+import { API_URL, SERVER_URL } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
@@ -97,7 +97,7 @@ const MiniAppWebView = WebView<object>;
 
 /** A call that waits for the person. */
 type Waiting =
-  | { id: Id; kind: "consent"; scope: Scope; call: Call }
+  | { id: Id; kind: "consent"; scopes: dev.ScopeInfo[]; call: Call }
   | { id: Id; kind: "friends"; max: number }
   /** `clientId` is the message's, made once: a retry after a lost answer posts it once. */
   | { id: Id; kind: "share"; card: Card; clientId: string };
@@ -215,6 +215,8 @@ function Host({
   const [menu, setMenu] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
+  /** What the consent sheet lists: still there while it closes. */
+  const [asked, setAsked] = useState<dev.ScopeInfo[]>([]);
   /** The call waiting now, for work that finishes later: it answers only that one. */
   const pending = useRef<Id | null>(null);
   /** A sheet's hand-over is on its way: the sheet cannot be closed under it. */
@@ -223,11 +225,12 @@ function Host({
   const origin = miniApp.origin;
   const requested = miniApp.scopes.map((scope) => scope.scope);
   const { src, launch } = opening({
+    appId: miniApp.appId,
+    apiUrl: API_URL,
     launchUrl: miniApp.launchUrl,
     cardPath: path,
     language: i18n.language,
     inConversation: Boolean(conversationId) && !target.isLoadingError && !notThere(target.error),
-    requested,
     granted,
   });
 
@@ -268,23 +271,38 @@ function Host({
   const send = (response: Response) => web.current?.injectJavaScript(replyScript(response, origin));
 
   /**
+   * An authorization code, handed to the approved origin only (`replyScript`), or the
+   * question what the call still needs. `answered`: the person just did.
+   */
+  const authorize = async (
+    id: Id,
+    call: Extract<Call, { method: "authorize" }>,
+    answered: boolean,
+  ) => {
+    const { scopes, codeChallenge } = call;
+    const next = await authorizeMiniApp(
+      () =>
+        asAccount(() =>
+          miniAppClient().authorizeMiniApp({ appId: miniApp.appId, scopes, codeChallenge, draft }),
+        ),
+      answered,
+    );
+    if (next.kind === "code") return send(answer(id, { code: next.code }));
+    if (next.kind === "refuse") return send(refuse(id, next.code, next.message));
+    // The server took a moment: another call may be before the person by now.
+    const refusal = mayAsk({
+      waiting: pending.current !== null,
+      quietUntil: quietUntil.current,
+      now: Date.now(),
+    });
+    if (refusal) return send(refuse(id, refusal.code, refusal.message));
+    wait({ id, kind: "consent", scopes: next.scopes, call });
+  };
+
+  /**
    * The people handed to the mini app, as the server gives them out: the
    * mini app's own ID for each, never Tokuly's ID or handle.
    */
-  /** A one-time code for the mini app's server, answered only while the approved origin shows (`replyScript`). */
-  const signIn = async (id: Id, codeChallenge: string) => {
-    const result = await requestSignIn(
-      (request) => miniAppClient().startMiniAppSignIn({ ...request, draft }),
-      miniApp.appId,
-      codeChallenge,
-    );
-    send(
-      "code" in result
-        ? answer(id, { code: result.code })
-        : refuse(id, result.error, result.message),
-    );
-  };
-
   const handOver = async (id: Id, userIds: string[], single: boolean) => {
     try {
       const answered = await asAccount(() =>
@@ -300,7 +318,7 @@ function Host({
   };
 
   /** Runs a call whose scope (if any) is granted. */
-  const run = (id: Id, call: Call) => {
+  const run = (id: Id, call: Call, answered = false) => {
     switch (call.method) {
       case "hello":
         return send(answer(id, launch));
@@ -312,8 +330,8 @@ function Host({
         return wait({ id, kind: "friends", max: call.max });
       case "shareCard":
         return wait({ id, kind: "share", card: call.card, clientId: randomUUID() });
-      case "requestSignIn":
-        return void signIn(id, call.codeChallenge);
+      case "authorize":
+        return void authorize(id, call, answered);
       case "close":
         send(answer(id, { closed: true }));
         router.back();
@@ -334,11 +352,18 @@ function Host({
       now: Date.now(),
     });
     if (step.kind === "refuse") return send(refuse(id, step.code, step.message));
-    if (step.kind === "ask") return wait({ id, kind: "consent", scope: step.scope, call });
+    if (step.kind === "ask")
+      return wait({
+        id,
+        kind: "consent",
+        scopes: miniApp.scopes.filter(({ scope }) => scope === step.scope),
+        call,
+      });
     run(id, call);
   };
 
   function wait(next: Waiting) {
+    if (next.kind === "consent") setAsked(next.scopes);
     pending.current = next.id;
     setWaiting(next);
   }
@@ -369,11 +394,11 @@ function Host({
   const grant = async () => {
     if (waiting?.kind !== "consent") return;
     const { id, call } = waiting;
+    const scopes = waiting.scopes.map((scope) => scope.scope);
     try {
-      // Everything the approved manifest asks for, agreed to once.
       const response = await asAccount(() =>
         miniAppClient().grantMiniApp(
-          { appId: miniApp.appId, scopes: requested, draft },
+          { appId: miniApp.appId, scopes, draft },
           { timeoutMs: HAND_OVER_TIMEOUT_MS },
         ),
       );
@@ -385,7 +410,7 @@ function Host({
       });
       if (pending.current !== id) return;
       settle();
-      run(id, call);
+      run(id, call, true);
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -594,6 +619,7 @@ function Host({
       <ConsentSheet
         visible={waiting?.kind === "consent"}
         miniApp={miniApp}
+        scopes={asked}
         busy={busy}
         onAllow={() => void handing(grant)}
         onDeny={() => cancel("CONSENT_DENIED")}
