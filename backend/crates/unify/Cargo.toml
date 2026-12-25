@@ -75,6 +75,9 @@ log = { version = "0.4", default-features = false, features = ["std"] }
 memchr = { version = "2" }
 moka = { version = "0.12", features = ["future", "sync"] }
 ndarray = { version = "0.17" }
+num-bigint = { version = "0.4" }
+num-complex = { version = "0.4", default-features = false, features = ["std"] }
+num-iter = { version = "0.1", features = ["i128"] }
 num-traits = { version = "0.2", features = ["i128", "libm"] }
 oauth-as = { version = "1", features = ["consent", "http", "test-util"] }
 once_cell = { version = "1" }
@@ -199,6 +202,9 @@ log = { version = "0.4", default-features = false, features = ["std"] }
 memchr = { version = "2" }
 moka = { version = "0.12", features = ["future", "sync"] }
 ndarray = { version = "0.17" }
+num-bigint = { version = "0.4" }
+num-complex = { version = "0.4", default-features = false, features = ["std"] }
+num-iter = { version = "0.1", features = ["i128"] }
 num-traits = { version = "0.2", features = ["i128", "libm"] }
 oauth-as = { version = "1", features = ["consent", "http", "test-util"] }
 once_cell = { version = "1" }
