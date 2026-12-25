@@ -9,6 +9,10 @@ MIT, but redistributing the image brings the GPL's terms for the FFmpeg part: sh
 `/usr/share/doc/tokuly/FFMPEG-LICENSE.txt`) and say where the source is (the FFmpeg-Builds repository, which
 names the sources of every library it links, and [ffmpeg.org](https://ffmpeg.org/download.html)).
 
+A server that runs the binary without the image brings its own `ffmpeg` and `ffprobe` on `PATH`
+(`TOKULY_MEDIA_FFMPEG_PATH`): version 6.1 or newer, with libx264, libopus and libwebp. The image has 9.1; the media tests
+also run with Ubuntu's package.
+
 The image also carries the VA-API drivers of Debian (`mesa-va-drivers`; on amd64 `intel-media-va-driver` and
 `libmfx-gen1.2`), which video encoding on an Intel or AMD GPU uses; their licences are in `/usr/share/doc/` of the
 image.

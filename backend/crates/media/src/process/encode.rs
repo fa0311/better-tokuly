@@ -1022,10 +1022,7 @@ impl Ffmpeg {
             Trial::Broken(error) => self.give_up_hardware(hardware, &error),
         }
         drop(slots);
-        self.run(live_args(source, rungs, &Encoder::Software), None, limit)
-            .await
-            .map(drop)
-            .map_err(ProcessError::into_app_error)
+        self.run(live_args(source, rungs, &Encoder::Software), None, limit).await.map_err(ProcessError::into_app_error)
     }
 }
 

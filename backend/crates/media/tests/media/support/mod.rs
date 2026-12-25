@@ -388,6 +388,16 @@ pub async fn video(dir: &Path, name: &str, spec: VideoSpec<'_>) -> PathBuf {
     path
 }
 
+/// An H.264 and AAC MP4 whose picture and sound do not end together.
+pub async fn uneven_video(dir: &Path, name: &str, picture_seconds: f64, sound_seconds: f64) -> PathBuf {
+    let path = dir.join(name);
+    let picture = format!("testsrc2=size=320x180:rate=15:duration={picture_seconds}");
+    let sound = format!("sine=frequency=440:duration={sound_seconds}");
+    let out = path.to_string_lossy();
+    ffmpeg(&["-f", "lavfi", "-i", &picture, "-f", "lavfi", "-i", &sound, "-pix_fmt", "yuv420p", &out]).await;
+    path
+}
+
 /// Copies a video, flagging it as rotated by `degrees` (how phones store
 /// portrait recordings: landscape pixels plus a rotation).
 pub async fn rotated(source: &Path, degrees: i32) -> PathBuf {
