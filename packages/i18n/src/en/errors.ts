@@ -762,6 +762,7 @@ export default {
   CREATOR_CANNOT_LEAVE: "You started it, so you can't leave. Delete it instead",
   CURRENCY_INVALID: "That currency can't be used",
   DATE_INVALID: "Check the date",
+  DATE_OUT_OF_REACH: "That date is too far away to look up. Pick one closer to today",
   DEADLINE_INVALID: "The deadline must be in the future",
   EXPENSE_NOT_FOUND: "That expense is gone",
   FREE_STATUS_NOT_FOUND: "They're not free any more",

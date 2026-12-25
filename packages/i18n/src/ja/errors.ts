@@ -761,6 +761,7 @@ export default {
   CREATOR_CANNOT_LEAVE: "つくった人は抜けられないよ。いらなければ削除してね",
   CURRENCY_INVALID: "この通貨はつかえないよ",
   DATE_INVALID: "日にちを見直してね",
+  DATE_OUT_OF_REACH: "その日付は遠すぎて調べられないよ。今日に近い日付にしてね",
   DEADLINE_INVALID: "しめきりはこれからの時間にしてね",
   EXPENSE_NOT_FOUND: "その支払いはもうないよ",
   FREE_STATUS_NOT_FOUND: "もうひまじゃなくなったみたい",
