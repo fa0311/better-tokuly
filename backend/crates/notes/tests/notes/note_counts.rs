@@ -305,7 +305,19 @@ async fn changes_at_once_leave_the_right_number() {
         for n in 0..5 {
             notes.push(ctx.post(&author, &format!("{round} {n} #{tag}")).await);
         }
-        let replies = futures::future::join_all(notes.iter().map(|note| ctx.reply(&author, note, &answer)));
+        let replies = futures::future::join_all(notes.iter().enumerate().map(async |(n, note)| {
+            let request = CreateNoteRequest {
+                text: answer.clone(),
+                visibility: Visibility::VISIBILITY_PUBLIC.into(),
+                reply_to_id: note.id.clone(),
+                ..Default::default()
+            };
+            let posted: Result<CreateNoteResponse, _> = ctx.note("CreateNote", Some(&author), &request).await;
+            // Refused only where the deletion of what it answers was first.
+            if let Err(e) = posted {
+                assert!(n == 4 && e.reason == "NOTE_NOT_FOUND", "answering note {n}: {e}");
+            }
+        }));
         let marks = futures::future::join_all(notes.iter().map(|note| mark(&ctx, note, true)));
         let changes = futures::future::join_all(
             notes[..2].iter().map(|note| change_audience(&ctx, &author, note, Visibility::VISIBILITY_FOLLOWERS)),
