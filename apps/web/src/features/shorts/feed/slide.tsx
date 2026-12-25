@@ -265,7 +265,7 @@ export function ShortSlide({
             >
               <span className="truncate">
                 <EmojiText
-                  text={soundTitle(short.sound, (name) => t("sound.original", { name }))}
+                  text={soundTitle(short.sound, (name) => t("sound.original", { name }), nameOf)}
                 />
               </span>
             </SoundLink>
