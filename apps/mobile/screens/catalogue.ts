@@ -78,7 +78,7 @@ const guest = (web?: Screen["web"], rest: Rest = {}) => ({
 });
 
 /** One photo story runs for five seconds and closes its screen. */
-const STORY_MS = 1500;
+const STORY_MS = 3000;
 
 const PARTY =
   "a watch party ends a minute after its last member left: the world's is over unless the web's shots have just made it again";
