@@ -43,7 +43,8 @@ self.core.staff_looks.record(&ctx, Look::at_person(LookKind::Wallet, user_id)).a
 ```
 
 A new kind of look is a line in `kinds!` (`crates/core/src/staff_looks.rs`) and its label in the audit screen
-(`apps/web/src/i18n/*/admin.ts`). An RPC that is a look only when its list is narrowed to one person calls
+(`apps/web/src/i18n/*/admin.ts`). An answer that is a look at several people takes `record_each`; a list of many leaves
+out what would be one instead. An RPC that is a look only when its list is narrowed to one person calls
 `staff_looks::at_nobody(&ctx)` otherwise. Every other RPC for staff is `Staff`. `RequestChecks` answers `INTERNAL`
 instead of giving out an answer of a `StaffLook` RPC that did neither, so its first test fails. What is recorded and
 when it is one entry: [admin](../../domains/admin.md#behaviour).

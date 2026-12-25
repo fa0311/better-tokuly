@@ -1219,13 +1219,14 @@ test.describe("audit log", () => {
       { userId: target.userId, reason: "e2e: 監査ログ用の警告" },
       admin,
     );
-    // Looking into somebody's wallet is on record too.
-    await rpc(
-      request,
-      "tokuly.wallet.v1.WalletAdminService/GetUserWallet",
-      { userId: target.userId },
-      admin,
-    );
+    // Looking into somebody's wallet is on record too, and how often.
+    for (const _ of [1, 2])
+      await rpc(
+        request,
+        "tokuly.wallet.v1.WalletAdminService/GetUserWallet",
+        { userId: target.userId },
+        admin,
+      );
 
     // From the account's page: everything that affected this account.
     await page.goto(`/admin/users/${target.userId}`);
@@ -1233,7 +1234,11 @@ test.describe("audit log", () => {
     await expect(page).toHaveURL(new RegExp(`/admin/audit\\?targetUser=${target.userId}`));
     await expect(page.getByText("user.verified_changed")).toBeVisible();
     await expect(page.getByText("user.warned")).toBeVisible();
-    await expect(page.getByText("wallet.viewed")).toBeVisible();
+    await expect(page.getByText("wallet.viewed").first()).toBeVisible();
+    // One entry an hour: the hour may turn between the two.
+    await expect(
+      page.getByText(/^2回、最後は/).or(page.getByText("wallet.viewed").nth(1)),
+    ).toBeVisible();
     await expect(page.getByText("ウォレットを表示", { exact: true }).last()).toBeVisible();
 
     // Narrowed to one action, the other entry leaves.
