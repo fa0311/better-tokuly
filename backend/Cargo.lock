@@ -10666,7 +10666,7 @@ dependencies = [
  "memchr",
  "moka",
  "ndarray",
- "num-bigint 0.4.8",
+ "num-bigint 0.5.1",
  "num-complex",
  "num-iter",
  "num-traits",
