@@ -124,6 +124,7 @@ Mastodon and Misskey show one to whoever asked, take it back with `Undo`, and dr
 | Its account is deleted there, or it or its server is suspended by staff | gone | nothing |
 | Its account moved, or its own server suspended it | not shown or counted until that ends | nothing |
 | Staff limit its server | shown; it can be declined, not approved (`REMOTE_SERVER_LIMITED`) | nothing |
+| The account here [moved](#moving-an-account) | shown; it can be declined, not approved (`ACCOUNT_MOVED`), also by an unlock | nothing |
 
 Unlike a request of someone here, one that is declined is told, so the screens say so. A request is no follower: the counts
 move when it is approved. Requests count toward the limit of followers, and one account may ask another ten times a day.

@@ -20,6 +20,7 @@ use tokuly_core::{
     outbound,
     prelude::*,
 };
+use tokuly_identity::moves;
 use tokuly_proto::{common::PageInfo, federation::RemoteFollowRequest};
 use tokuly_social::admission::{self, Outcome};
 
@@ -240,6 +241,7 @@ impl Federation {
             .fetch_one(&mut *tx)
             .await?;
         if approve {
+            moves::ensure_not_moved(&mut *tx, user_id).await?;
             self.let_follow(&mut tx, user_id, actor_id, std::slice::from_ref(&request)).await?;
         } else {
             end(&mut tx, user_id, &request.actor_uri, None).await?;
@@ -278,7 +280,8 @@ impl Federation {
                 .collect();
             let mut tx = self.core.db.begin().await?;
             hold_followers(&mut tx, user_id).await?;
-            if admitted.settle(&mut tx).await? == Outcome::Asks {
+            // An account that moved takes no new followers.
+            if admitted.settle(&mut tx).await? == Outcome::Asks || moves::moved_to(&mut *tx, user_id).await?.is_some() {
                 return Ok(());
             }
             let waiting: Vec<Waiting> = sqlx::query_as(

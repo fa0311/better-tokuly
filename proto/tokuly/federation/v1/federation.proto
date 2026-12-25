@@ -61,6 +61,7 @@ service FederationService {
   // account that was declined may ask again.
   // Errors: REQUEST_NOT_FOUND (answered already, or taken back),
   // REMOTE_SERVER_LIMITED (approving while staff limit its server),
+  // ACCOUNT_MOVED (approving once the caller's account moved),
   // RATE_LIMITED.
   rpc RespondRemoteFollowRequest(RespondRemoteFollowRequestRequest) returns (RespondRemoteFollowRequestResponse);
 
