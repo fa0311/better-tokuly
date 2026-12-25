@@ -142,12 +142,7 @@ pub async fn sync_owner(core: &Core, owner_id: Uuid) -> AppResult<u64> {
 pub async fn sync_owners(core: &Core) -> AppResult<usize> {
     let mut behind = lock_copies::owners_behind(core, "videos").await?;
     behind.extend(lock_copies::owners_behind(core, "playlists").await?);
-    behind.sort_unstable();
-    behind.dedup();
-    for owner_id in &behind {
-        sync_owner(core, *owner_id).await?;
-    }
-    Ok(behind.len())
+    lock_copies::bring_in_line(behind, |owner_id| sync_owner(core, owner_id)).await
 }
 
 /// The owner's playlists follow the lock: the copy, and the search

@@ -135,11 +135,14 @@ impl Video {
         self.core.jobs.every(OwnerLocks, Schedule::HourlyAt(46), move || {
             let video = video.clone();
             async move {
-                match locks::sync_owners(&video.core).await? {
+                // Each whether or not the other works.
+                let locks = locks::sync_owners(&video.core).await;
+                let suspensions = video.sync_owner_suspensions().await;
+                match locks? {
                     0 => {}
                     accounts => tracing::info!(accounts, "videos brought in line with their owners' lock"),
                 }
-                match video.sync_owner_suspensions().await? {
+                match suspensions? {
                     0 => {}
                     accounts => tracing::info!(accounts, "videos brought in line with their owners' suspension"),
                 }
@@ -471,12 +474,7 @@ impl Video {
     pub async fn sync_owner_suspensions(&self) -> AppResult<usize> {
         let mut behind = lock_copies::owners_suspended_behind(&self.core, "channels").await?;
         behind.extend(lock_copies::owners_suspended_behind(&self.core, "videos").await?);
-        behind.sort_unstable();
-        behind.dedup();
-        for owner_id in &behind {
-            self.sync_owner_suspension(*owner_id).await?;
-        }
-        Ok(behind.len())
+        lock_copies::bring_in_line(behind, |owner_id| self.sync_owner_suspension(owner_id)).await
     }
 
     /// Two users blocked each other: neither stays subscribed to the other's channels.

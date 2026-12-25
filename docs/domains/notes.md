@@ -247,7 +247,7 @@ The event consumer and:
 - timer `notes.expire_stories` — marks stories past their day as archived and emits `notes.story.expired` once each; visibility never
   depends on this pass;
 - timer `notes.author_standing` — lists or unlists the notes of accounts whose lock or suspension, or its end, was missed
-  or only partly applied, hourly;
+  or only partly applied, hourly; one account's failure keeps no other from its turn, and the job fails at its end;
 - timer `notes.trends` — recomputes `hashtag_trends` (with `hashtag_trend_authors`) and `note_trends`, one at a time (advisory lock);
 - timer `notes.due` — closes ended polls and tells voters once; publishes each due draft as its author exactly once,
   keeping the reason on the draft when posting fails;

@@ -47,20 +47,14 @@ impl Shorts {
     /// something else than the account. Returns how many there were.
     pub async fn sync_owner_locks(&self) -> AppResult<usize> {
         let behind = lock_copies::owners_behind(&self.core, "shorts").await?;
-        for owner_id in &behind {
-            self.sync_owner_lock(*owner_id).await?;
-        }
-        Ok(behind.len())
+        lock_copies::bring_in_line(behind, |owner_id| self.sync_owner_lock(owner_id)).await
     }
 
     /// Runs [`Self::sync_owner_suspension`] for every account whose shorts say
     /// something else than the account. Returns how many there were.
     pub async fn sync_owner_suspensions(&self) -> AppResult<usize> {
         let behind = lock_copies::owners_suspended_behind(&self.core, "shorts").await?;
-        for owner_id in &behind {
-            self.sync_owner_suspension(*owner_id).await?;
-        }
-        Ok(behind.len())
+        lock_copies::bring_in_line(behind, |owner_id| self.sync_owner_suspension(owner_id)).await
     }
 
     /// Re-reads whether `owner_id` is suspended and applies it to their
