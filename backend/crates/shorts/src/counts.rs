@@ -49,14 +49,14 @@ pub(crate) struct Apart {
 }
 
 impl Apart {
-    /// The lists behind the counts are the same for everybody: a locked
-    /// account's shorts leave them for its followers, its friends and itself
-    /// as well ([`tokuly_video::access::keep_for_everyone`]). So whoever was
-    /// locked a moment ago is asked about as for a visitor.
+    /// Whoever was locked a moment ago is asked about for this viewer, as the
+    /// lists behind the counts do ([`Viewer::drop_locked`]): until the pass over
+    /// the shorts, they are there for the account itself, its followers and its
+    /// friends, and so is what they alone are behind.
     pub async fn load(core: &Core, viewer: &Viewer) -> AppResult<Self> {
-        let mut owners = sight::maybe_miscounted(core, None).await?;
-        let own = viewer.user_id.filter(|id| !viewer.adult && !owners.contains(id));
-        owners.extend(viewer.blocked.iter().copied().chain(own));
+        let mut owners = sight::maybe_miscounted(core, viewer.user_id).await?;
+        let own = viewer.user_id.filter(|_| !viewer.adult);
+        owners.extend(own);
         Ok(Self { owners, own, adult: viewer.adult })
     }
 

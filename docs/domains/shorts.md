@@ -261,8 +261,10 @@ moved).
   the user may still open, "not interested" marks, followed channels.
 - Counts (`use_count`, `short_count`, `remix_count`) are adjusted per viewer for
   blocks, for what is for adults only and for who was locked or suspended a
-  moment ago, so a number matches the list behind it. The lists behind them are
-  one for everybody: a locked account's shorts leave them for its followers too.
+  moment ago, so a number matches the list behind it. Both ask for the viewer: a
+  just locked account's shorts stay in them for itself, its followers and its
+  friends until its lock is applied to the rows; from then on they are in no
+  hashtag, sound or remix list and in none of their numbers, for anybody.
   How many are marked is stored beside each; only the shorts of those accounts
   and the viewer's own are read on a request (`counts`), never every short that
   uses a sound. A sound nobody's short is left for is not suggested.

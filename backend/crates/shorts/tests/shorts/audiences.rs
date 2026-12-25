@@ -16,19 +16,28 @@ async fn grid(ctx: &Ctx, viewer: Option<&TestUser>, channel: &Channel) -> Vec<St
     listed.shorts.into_iter().map(|short| short.caption).collect()
 }
 
+/// The number of shorts of a hashtag and how many its page has, in either order.
 async fn hashtag(ctx: &Ctx, viewer: Option<&TestUser>, tag: &str) -> serde_json::Value {
     let request = GetHashtagRequest { tag: tag.to_owned(), ..Default::default() };
     let count = match ctx.call::<_, GetHashtagResponse>(DISCOVERY, "GetHashtag", viewer, &request).await {
         Ok(response) => response.hashtag.short_count.to_string(),
         Err(error) => error.reason,
     };
-    let request = ListHashtagShortsRequest { tag: tag.to_owned(), page: page(50, ""), ..Default::default() };
-    let listed = match ctx.call::<_, ListHashtagShortsResponse>(DISCOVERY, "ListHashtagShorts", viewer, &request).await
-    {
-        Ok(response) => response.shorts.len().to_string(),
-        Err(error) => error.reason,
+    let listed = async |sort: HashtagSort| {
+        let request = ListHashtagShortsRequest {
+            tag: tag.to_owned(),
+            sort: sort.into(),
+            page: page(50, ""),
+            ..Default::default()
+        };
+        match ctx.call::<_, ListHashtagShortsResponse>(DISCOVERY, "ListHashtagShorts", viewer, &request).await {
+            Ok(response) => response.shorts.len().to_string(),
+            Err(error) => error.reason,
+        }
     };
-    serde_json::json!([count, listed])
+    let top = listed(HashtagSort::HASHTAG_SORT_TOP).await;
+    assert_eq!(listed(HashtagSort::HASHTAG_SORT_RECENT).await, top, "either order has the same shorts");
+    serde_json::json!([count, top])
 }
 
 /// Search documents written for `id`, oldest first (`None` = removed).
@@ -312,10 +321,13 @@ async fn a_hashtags_number_leaves_a_just_locked_or_suspended_account_out() {
 
     // The worker has heard of nothing yet.
     ctx.set_locked(&author, true).await;
-    // A hashtag's page is the same for everybody, so the short leaves it for who may see it as well.
-    for viewer in [Some(&stranger), Some(&follower), Some(&author), None] {
+    for viewer in [Some(&stranger), None] {
         assert_eq!(hashtag(&ctx, viewer, &shared).await, serde_json::json!(["1", "1"]), "number and page agree");
         assert_eq!(numbers(viewer).await, ["1", "HASHTAG_NOT_FOUND"], "locked");
+    }
+    for viewer in [Some(&follower), Some(&author)] {
+        assert_eq!(hashtag(&ctx, viewer, &shared).await, serde_json::json!(["2", "2"]), "number and page agree");
+        assert_eq!(hashtag(&ctx, viewer, &theirs).await, serde_json::json!(["1", "1"]), "who sees the short");
     }
     ctx.set_locked(&author, false).await;
     assert_eq!(numbers(Some(&stranger)).await, ["2", "1"], "unlocked");
@@ -325,6 +337,42 @@ async fn a_hashtags_number_leaves_a_just_locked_or_suspended_account_out() {
         .await
         .unwrap();
     assert_eq!(numbers(None).await, ["1", "HASHTAG_NOT_FOUND"], "suspended");
+}
+
+/// A hashtag that only the shorts of a just locked account carry is there for that account and its followers, whatever
+/// the account's age, and for a minor their own marked short with it.
+#[tokio::test]
+async fn a_hashtag_of_a_just_locked_account_alone_is_there_for_itself_and_its_followers() {
+    let ctx = start().await;
+    let follower = ctx.app.user_aged("follower", Some(30)).await;
+    let stranger = ctx.app.user_aged("stranger", Some(30)).await;
+    for age in [30, 17] {
+        let author = ctx.app.user_aged("author", Some(age)).await;
+        ctx.follow(&follower, &author).await;
+        let channel = ctx.channel(&author, "a").await;
+        let (open, marked) = (unique("open"), unique("marked"));
+        ctx.short(&author, &channel, &format!("#{open}")).await;
+        let short = ctx.short(&author, &channel, &format!("#{open} #{marked}")).await;
+        // Staff may mark a short of anybody.
+        let core = &ctx.app.core;
+        let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_SHORT;
+        let mut tx = core.db.begin().await.unwrap();
+        let marks = core.subjects.marks(kind).unwrap();
+        tokuly_core::adults_only::mark_by_staff(&mut tx, marks, kind, id(&short.id), true).await.unwrap();
+        tx.commit().await.unwrap();
+
+        ctx.set_locked(&author, true).await;
+        for viewer in [&author, &follower] {
+            let who = format!("{} of an account of {age}", viewer.handle);
+            assert_eq!(hashtag(&ctx, Some(viewer), &open).await, serde_json::json!(["2", "2"]), "{who}");
+            assert_eq!(hashtag(&ctx, Some(viewer), &marked).await, serde_json::json!(["1", "1"]), "{who}: marked");
+        }
+        for viewer in [Some(&stranger), None] {
+            for tag in [&open, &marked] {
+                assert_eq!(hashtag(&ctx, viewer, tag).await[0], "HASHTAG_NOT_FOUND", "{age}");
+            }
+        }
+    }
 }
 
 /// The uses of a sound, the remixes of a short and the sounds offered, against the lists behind them.
@@ -376,21 +424,25 @@ async fn uses_and_remixes_leave_a_just_locked_or_suspended_account_out() {
         let found: SuggestSoundsResponse = ctx.call(DISCOVERY, "SuggestSounds", Some(viewer), &request).await.unwrap();
         found.sounds.iter().map(|sound| sound.use_count).collect::<Vec<_>>()
     };
-    let everybody = [Some(&stranger), Some(&follower), Some(&author), None];
-    let agree = async |when: &str, expected: [i64; 2], tracks: &[i64]| {
-        for viewer in everybody {
+    // `strangers`, `tied`: whether the author's shorts are there for others, and for the author and who follows them.
+    let agree = async |when: &str, strangers: bool, tied: bool| {
+        let viewers = [(Some(&stranger), strangers), (None, strangers), (Some(&follower), tied), (Some(&author), tied)];
+        for (viewer, there) in viewers {
+            let expected = if there { [3, 2] } else { [2, 1] };
             assert_eq!(numbers(viewer, true).await, expected, "{when}");
+            if let Some(viewer) = viewer {
+                assert_eq!(offered(viewer).await, if there { vec![1] } else { vec![] }, "{when}: offered");
+            }
         }
-        assert_eq!(offered(&stranger).await, tracks, "{when}: offered");
     };
-    agree("open", [3, 2], &[1]).await;
+    agree("open", true, true).await;
     ctx.set_locked(&author, true).await;
-    agree("locked, before the event", [2, 1], &[]).await;
+    agree("locked, before the event", false, true).await;
     ctx.deliver_lock_change(&author).await;
-    agree("locked, after it", [2, 1], &[]).await;
+    agree("locked, after it", false, false).await;
     ctx.set_locked(&author, false).await;
     ctx.deliver_lock_change(&author).await;
-    agree("unlocked", [3, 2], &[1]).await;
+    agree("unlocked", true, true).await;
     sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
         .bind(author.id)
         .execute(&ctx.app.core.db)
