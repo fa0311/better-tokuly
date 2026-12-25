@@ -70,21 +70,6 @@ export const draftOf = (emoji: emojiApi.CustomEmoji, license: string): EmojiDraf
   localOnly: emoji.localOnly,
 });
 
-/** Where the server's word about an emoji goes. */
-export const EMOJI_FIELDS = {
-  NAME_INVALID: "name",
-  NAME_TAKEN: "name",
-  NAME_RESERVED: "name",
-  LICENSE_TOO_LONG: "license",
-  ASSET_NOT_FOUND: "picture",
-  ASSET_WRONG_PURPOSE: "picture",
-  ASSET_NOT_READY: "picture",
-  ASSET_FAILED: "picture",
-  ASSET_NOT_IMAGE: "picture",
-  IMAGE_TOO_LARGE: "picture",
-  IMAGE_TOO_SMALL: "picture",
-} as const;
-
 /** A name wrong as typed: said once there is enough of it to be one. */
 const NAME_LONG_ENOUGH = 2;
 

@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import type { wallet } from "@tokuly/api";
 import {
   formatMoney,
@@ -7,14 +8,14 @@ import {
   resetDay,
   usedShare,
 } from "@tokuly/core/wallet";
-import { useState } from "react";
+import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rules";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { useSetSpendingLimit } from "./actions";
 import { useSpendingLimit } from "./data";
@@ -102,25 +103,31 @@ function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
 /** One-tap amounts, any amount typed in, and (from 18) no limit at all. */
 function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
   const { t, i18n } = useTranslation("wallet");
-  const [typed, setTyped] = useState("");
-  const save = useSetSpendingLimit(
-    (limitYen) => {
-      setTyped("");
-      toast.success(
-        limitYen === null
-          ? t("limit.cleared")
-          : t("limit.saved", { amount: yen(limitYen, i18n.language) }),
-      );
+  const save = useSetSpendingLimit((limitYen) => {
+    form.reset();
+    toast.success(
+      limitYen === null
+        ? t("limit.cleared")
+        : t("limit.saved", { amount: yen(limitYen, i18n.language) }),
+    );
+  });
+  /** A limit chosen with one press. */
+  const choose = (limitYen: bigint | null) =>
+    save.mutate(limitYen, {
+      onError: (error) => toast.error(errorMessage(error, { namespace: "wallet" })),
+    });
+  const form = useAppForm({
+    defaultValues: { amount: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync(BigInt(value.amount));
+      } catch (error) {
+        showRefusal(formApi, error, OWN_LIMIT_FIELD_OF_REASON, "wallet");
+      }
     },
-    (message) => toast.error(message),
-  );
-  const typedYen = /^\d{1,9}$/.test(typed) ? BigInt(typed) : null;
-  const problem =
-    typed === ""
-      ? null
-      : typedYen === null
-        ? "SPENDING_LIMIT_INVALID"
-        : ownLimitProblem(limit, typedYen);
+  });
+  const { submitting } = useSubmitting(form);
+  const empty = useStore(form.store, (state) => state.values.amount === "");
   const canClear = limit.ownLimitYen !== undefined && ownLimitProblem(limit, null) === null;
 
   return (
@@ -140,31 +147,38 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
               variant={limit.ownLimitYen === preset ? "primary" : "secondary"}
               size="sm"
               disabled={save.isPending}
-              onPress={() => save.mutate(preset)}
+              onPress={() => choose(preset)}
             >
               {yen(preset, i18n.language)}
             </Button>
           ))}
         </View>
-        <TextField
-          testID="wallet-limit-input"
-          label={t("limit.custom")}
-          keyboardType="number-pad"
-          value={typed}
-          onChangeText={(text) => setTyped(text.replace(/[^\d]/g, ""))}
-          error={problem ? reasonText(problem, { namespace: "wallet" }) : undefined}
-        />
-        <Button
-          testID="wallet-limit-save"
-          block
-          disabled={typedYen === null || problem !== null}
-          loading={save.isPending}
-          onPress={() => typedYen !== null && save.mutate(typedYen)}
-        >
-          {t("limit.save")}
-        </Button>
+        <SentFields sending={submitting}>
+          <form.AppField name="amount" validators={{ onChange: ownLimitRule(limit) }}>
+            {(field) => (
+              <field.TextField
+                live
+                sends
+                namespace="wallet"
+                testID="wallet-limit-input"
+                label={t("limit.custom")}
+                keyboardType="number-pad"
+                input={(text) => text.replace(/\D/g, "")}
+              />
+            )}
+          </form.AppField>
+        </SentFields>
+        <form.AppForm>
+          <form.SubmitButton
+            testID="wallet-limit-save"
+            block
+            disabled={empty || (save.isPending && !submitting)}
+          >
+            {t("limit.save")}
+          </form.SubmitButton>
+        </form.AppForm>
         {canClear && (
-          <Button variant="ghost" disabled={save.isPending} onPress={() => save.mutate(null)}>
+          <Button variant="ghost" disabled={save.isPending} onPress={() => choose(null)}>
             {t("limit.clear")}
           </Button>
         )}

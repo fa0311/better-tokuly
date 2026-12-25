@@ -122,7 +122,9 @@ describe("asking for a payout", () => {
     await fireEvent.press(await requestButton());
     // Everything there is, unless another amount is typed.
     expect(screen.getByTestId("payout-amount").props.value).toBe("3000");
-    expect(screen.getByTestId("payout-send")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("payout-send"));
+    await waitFor(() => expect(screen.getByTestId("payout-send")).toBeDisabled());
+    expect(state.sent).toHaveLength(0);
     await fireEvent.changeText(screen.getByTestId("payout-amount"), "999");
     await fireEvent.changeText(screen.getByTestId("payout-destination"), " Test Bank 001 ");
     expect(screen.getByTestId("payout-send")).toBeDisabled();

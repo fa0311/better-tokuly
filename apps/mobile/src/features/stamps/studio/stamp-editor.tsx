@@ -1,18 +1,21 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
-import { packChanged, stampTextChanges } from "@tokuly/core/stamps";
+import { packChanged, STAMP_META_FIELDS, stampTextChanges } from "@tokuly/core/stamps";
 import { Crown, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { NS } from "../data";
-import { useStampMeta } from "../meta-form";
+import { StampMetaFields } from "../meta-form";
 import { StampImage } from "../stamp-image";
 import { useStudioWrite } from "./data";
 
@@ -48,34 +51,34 @@ export function StampEditor({
     emoji: item.emoji,
     keywords: item.keywords.join(" "),
   });
-  const form = useStampMeta(opened);
-  const changes = stampTextChanges(opened, form.meta);
   const stampId = ref?.id ?? "";
   const failed = (error: unknown) => {
     toast.error(errorMessage(error, { namespace: NS }));
   };
-
-  const save = useMutation({
-    mutationFn: () =>
-      write(async (account) => {
-        await account.api.service(stamp.StampStudioService).updateStamp({
-          stampId,
-          ...changes,
-        });
-        return true;
-      }),
-    onSuccess: (saved) => {
-      onClose();
-      if (!saved) return;
-      // The answer carries only the stamp: its pack is read again.
-      void packChanged(queryClient, undefined);
-      toast.success(t("toast.renamed"));
-    },
-    onError: (error) => {
-      const message = form.refuse(error);
-      if (message) toast.error(message);
+  const form = useAppForm({
+    defaultValues: opened,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const saved = await write((account) =>
+          account.api
+            .service(stamp.StampStudioService)
+            .updateStamp({ stampId, ...stampTextChanges(opened, value) }),
+        );
+        onClose();
+        if (!saved) return;
+        // The answer carries only the stamp: its pack is read again.
+        void packChanged(queryClient, undefined);
+        toast.success(t("toast.renamed"));
+      } catch (error) {
+        showRefusal(formApi, error, STAMP_META_FIELDS, NS);
+      }
     },
   });
+  const { submitting } = useSubmitting(form);
+  const typed = useStore(
+    form.store,
+    (state) => Object.keys(stampTextChanges(opened, state.values)).length > 0,
+  );
   const changed = (said: string, close: boolean) => (answer: { pack?: stamp.Pack } | undefined) => {
     if (close) onClose();
     if (!answer) return;
@@ -88,7 +91,7 @@ export function StampEditor({
         account.api.service(stamp.StampStudioService).updatePack({ packId, coverStampId: stampId }),
       ),
     // What was typed is still to be saved.
-    onSuccess: changed(t("toast.coverSet"), Object.keys(changes).length === 0),
+    onSuccess: changed(t("toast.coverSet"), !typed),
     onError: failed,
   });
   const remove = useMutation({
@@ -106,14 +109,11 @@ export function StampEditor({
       onConfirm: () => remove.mutate(),
     });
 
-  const busy = save.isPending || cover.isPending || remove.isPending;
+  const busy = submitting || cover.isPending || remove.isPending;
 
   return (
     <Sheet visible onClose={onClose} dismissible={!busy} testID="stamp-editor">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
-      >
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
           {t("studio.pack.editStamp")}
         </Text>
@@ -133,7 +133,7 @@ export function StampEditor({
           </Text>
         )}
         {/* Nothing is typed while an answer is awaited: the sheet closes with it. */}
-        {!locked && form.fields(!busy)}
+        {!locked && <StampMetaFields form={form} sending={busy} />}
         {!locked && (
           <View className="flex-row flex-wrap justify-center gap-2">
             <Button
@@ -162,17 +162,17 @@ export function StampEditor({
           </View>
         )}
         {!locked && (
-          <Button
-            testID="stamp-save"
-            block
-            disabled={form.wrong || busy}
-            loading={save.isPending}
-            onPress={() => save.mutate()}
-          >
-            {t("common:actions.save")}
-          </Button>
+          <form.AppForm>
+            <form.SubmitButton
+              testID="stamp-save"
+              block
+              disabled={cover.isPending || remove.isPending}
+            >
+              {t("common:actions.save")}
+            </form.SubmitButton>
+          </form.AppForm>
         )}
-      </ScrollView>
+      </FormScrollView>
     </Sheet>
   );
 }

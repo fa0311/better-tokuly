@@ -1,4 +1,5 @@
 import { media } from "@tokuly/api";
+import { STAMP_META_FIELDS } from "@tokuly/core/stamps";
 import { parseStampWords } from "@tokuly/core/stamps/rules";
 import { Image } from "expo-image";
 import { type ReactNode, useRef, useState } from "react";
@@ -7,9 +8,9 @@ import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
-import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import { CutoutEditor } from "#/features/media/cutout-editor";
 import type { LocalMedia } from "#/features/media/posts";
@@ -19,7 +20,7 @@ import type { Account } from "#/features/session/account";
 import { useWrite } from "#/features/session/use-write";
 import { uploadAndProcess } from "#/lib/upload";
 import { NS } from "./data";
-import { EMPTY_META, useStampMeta } from "./meta-form";
+import { EMPTY_META, StampMetaFields } from "./meta-form";
 
 /** A finished cut-out, uploaded and ready to become a stamp. */
 export interface MadeStamp {
@@ -126,12 +127,23 @@ function Maker<Answer>({
       onClose();
       done(answer as Exclude<Answer, undefined>);
     },
-    failed: (error) => {
-      const message = form.refuse(error);
-      if (message) toast.error(message);
+  });
+  const form = useAppForm({
+    defaultValues: EMPTY_META,
+    onSubmit: async ({ value, formApi }) => {
+      if (!cut) return;
+      try {
+        await make.send({
+          file: cut,
+          name: value.name.trim(),
+          emoji: value.emoji.trim(),
+          keywords: parseStampWords(value.keywords),
+        });
+      } catch (error) {
+        showRefusal(formApi, error, STAMP_META_FIELDS, NS);
+      }
     },
   });
-  const form = useStampMeta(EMPTY_META);
 
   return (
     <SafeAreaView className="flex-1 bg-bg" testID="stamp-maker">
@@ -166,7 +178,7 @@ function Maker<Answer>({
               {make.isPending && <UploadVeil {...upload.state} />}
             </View>
           </View>
-          {form.fields(!make.isPending)}
+          <StampMetaFields form={form} sending={make.isPending} />
           <View className="flex-row justify-end gap-2">
             <Button
               variant="ghost"
@@ -176,22 +188,11 @@ function Maker<Answer>({
             >
               {t("common:actions.back")}
             </Button>
-            <Button
-              variant="lime"
-              testID="stamp-maker-submit"
-              loading={make.isPending}
-              disabled={form.wrong}
-              onPress={() =>
-                make.write({
-                  file: cut,
-                  name: form.meta.name.trim(),
-                  emoji: form.meta.emoji.trim(),
-                  keywords: parseStampWords(form.meta.keywords),
-                })
-              }
-            >
-              {submitLabel}
-            </Button>
+            <form.AppForm>
+              <form.SubmitButton variant="lime" testID="stamp-maker-submit">
+                {submitLabel}
+              </form.SubmitButton>
+            </form.AppForm>
           </View>
         </KeyboardAwareScrollView>
       )}

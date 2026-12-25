@@ -21,6 +21,12 @@ export const ownLimitRule = (limit: Pick<wallet.SpendingLimit, "ceilingYen">) =>
     }),
   );
 
+/** Which field a refusal of a limit typed in belongs under. */
+export const OWN_LIMIT_FIELD_OF_REASON = {
+  SPENDING_LIMIT_INVALID: "amount",
+  SPENDING_LIMIT_RESTRICTED: "amount",
+} as const;
+
 // ───────────── Coin packages ─────────────
 
 /** The most coins one posting moves (`postings::MAX_AMOUNT`). */

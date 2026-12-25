@@ -135,6 +135,15 @@ describe("making an emoji", () => {
     ]);
   });
 
+  it("says what is missing when it is sent empty", async () => {
+    const sent = serve();
+    await show(<SubmitScreen />);
+    await fireEvent.press(await screen.findByTestId("emoji-send"));
+    expect(await screen.findByText("画像ファイルをえらんでね")).toBeOnTheScreen();
+    expect(screen.getByText("なまえは英小文字・数字・_ で2〜32文字にしてね")).toBeOnTheScreen();
+    expect(sent).toEqual([]);
+  });
+
   it("says when a name is taken", async () => {
     serve();
     await show(<SubmitScreen />);
