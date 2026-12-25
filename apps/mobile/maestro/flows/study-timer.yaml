@@ -17,9 +17,9 @@ env:
 
 # The timer is the first thing on the school screen, under the own profile.
 - tapOn: { id: "tab-me" }
-- scrollUntilVisible:
-    element: { id: "me-school" }
-- tapOn: { id: "me-school" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "me-school" }
 - tapOn: { id: "school-timer-entry" }
 - extendedWaitUntil:
     visible: { id: "timer-start" }
@@ -56,9 +56,9 @@ env:
     timeout: 15000
 
 # The friend who is studying gets a cheer from here too.
-- scrollUntilVisible:
-    element: { id: "${'cheer-' + output.friend}" }
-- tapOn: { id: "${'cheer-' + output.friend}" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "${'cheer-' + output.friend}" }
 - extendedWaitUntil:
     visible: { id: "${'cheered-' + output.friend}" }
     timeout: 15000

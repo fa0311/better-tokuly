@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Boots a simulator for the end-to-end flows, with two of the system's own questions answered
+# Boots a simulator for the end-to-end flows, with three of the system's own questions answered
 # beforehand: they come up over the app when they like, and one that a flow leaves open covers
 # every flow after it.
 #
@@ -7,7 +7,8 @@
 #
 # Password AutoFill is off (Settings, Passwords): no "Save Password?" over the map after a sign-in,
 # and no second keyboard bar that loads while a flow types into the form. `tokuly://` links that
-# `simctl openurl` opens go to the app without "Open in Tokuly?".
+# `simctl openurl` opens go to the app without "Open in Tokuly?". The keyboard's first lesson
+# ("Speed up your typing by sliding your finger") counts as seen: it lies over the keys.
 set -euo pipefail
 udid="$1"
 data="$HOME/Library/Developer/CoreSimulator/Devices/$udid/data"
@@ -17,6 +18,8 @@ xcrun simctl boot "$udid"
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl spawn "$udid" defaults write com.apple.launchservices.schemeapproval \
   "com.apple.CoreSimulator.CoreSimulatorBridge-->tokuly" app.tokuly.mobile
+xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences \
+  DidShowContinuousPathIntroduction -bool true
 xcrun simctl shutdown "$udid"
 
 # What the switch in the Settings app changes.

@@ -55,9 +55,9 @@ env:
 - takeScreenshot: 02-group-managed
 
 # Leaving asks first, then goes back to the list, without the group.
-- scrollUntilVisible:
-    element: { id: "info-leave" }
-- tapOn: { id: "info-leave" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "info-leave" }
 - tapOn: { id: "leave-conversation-ok" }
 - extendedWaitUntil:
     visible: { id: "chat-list-screen" }

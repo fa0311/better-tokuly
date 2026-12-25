@@ -31,9 +31,9 @@ env:
 - tapOn: { id: "event-place" }
 - inputText: "Tennis court"
 - runFlow: ../subflows/done-typing.yaml
-- scrollUntilVisible:
-    element: { id: "event-save" }
-- tapOn: { id: "event-save" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "event-save" }
 
 # Its page: answering going puts me among those going.
 - extendedWaitUntil:

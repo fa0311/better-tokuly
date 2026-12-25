@@ -24,9 +24,9 @@ env:
     element: { id: "school-due" }
 
 # A friend who is studying gets a cheer.
-- scrollUntilVisible:
-    element: { id: "${'cheer-' + output.friend}" }
-- tapOn: { id: "${'cheer-' + output.friend}" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "${'cheer-' + output.friend}" }
 - extendedWaitUntil:
     visible: { id: "${'cheered-' + output.friend}" }
     timeout: 15000
