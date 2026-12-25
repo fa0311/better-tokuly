@@ -80,24 +80,6 @@ pub(crate) fn poll_of(object: &Value, emojis: &[RemoteEmoji], now: Time) -> Poll
     })
 }
 
-/// The voter, the author and the poll and the choice of a vote (`Create`) of ours.
-struct VoteOf<'a> {
-    actor_uri: &'a str,
-    post_uri: &'a str,
-    name: &'a str,
-}
-
-impl<'a> VoteOf<'a> {
-    fn read(activity: &'a Value) -> Option<Self> {
-        let vote = &activity["object"];
-        Some(Self {
-            actor_uri: as2::ids_of(&vote["to"]).first().copied()?,
-            post_uri: vote["inReplyTo"].as_str()?,
-            name: vote["name"].as_str()?,
-        })
-    }
-}
-
 impl Federation {
     /// Whether `user_id` may vote in a poll of the account `actor_uri` elsewhere; refused with the reason. What its
     /// server thinks of ours is only known once it answered the vote.
@@ -133,32 +115,33 @@ impl Federation {
         let votes: Vec<(Value, String)> = vote
             .names
             .iter()
-            .map(|name| {
-                let vote = documents::vote(&self.urls, actor_id, new_id(), &vote.actor_uri, &vote.post_uri, name);
-                (vote, inbox.clone())
+            .enumerate()
+            .map(|(nth, name)| {
+                let (author, poll) = (&vote.actor_uri, &vote.post_uri);
+                (documents::vote(&self.urls, actor_id, vote.id, nth, author, poll, name), inbox.clone())
             })
             .collect();
         delivery::queue_each(tx, vote.user_id, delivery::VOTE, &votes).await
     }
 
-    /// Whether a vote on its way is still one: the poll has that choice, and runs, and neither blocked the other since.
+    /// Whether a vote on its way is still one: its poll runs and asks what was answered, and neither blocked the other
+    /// since.
     pub(crate) async fn vote_wanted(&self, user_id: Uuid, activity: &Value) -> AppResult<Wanted> {
-        let Some(vote) = VoteOf::read(activity) else { return Ok(Wanted::No("not a vote")) };
-        if self.vote_blocked(user_id, vote.actor_uri).await? {
+        let author = as2::ids_of(&activity["to"]).first().copied();
+        let (Some(id), Some(author)) = (documents::vote_id(activity), author) else {
+            return Ok(Wanted::No("not a vote"));
+        };
+        if self.vote_blocked(user_id, author).await? {
             return Ok(Wanted::No("one of the two blocked the other"));
         }
-        let stands = self.timeline().vote_stands(user_id, vote.actor_uri, vote.post_uri, vote.name).await?;
+        let stands = self.timeline().vote_stands(id).await?;
         Ok(Wanted::unless(!stands, "the poll is over, or asks something else"))
     }
 
-    pub(crate) async fn vote_failed(
-        &self,
-        tx: &mut Transaction<'_, Postgres>,
-        user_id: Uuid,
-        activity: &Value,
-    ) -> AppResult<()> {
-        match VoteOf::read(activity) {
-            Some(vote) => self.timeline().vote_failed(tx, user_id, vote.actor_uri, vote.post_uri, vote.name).await,
+    /// The vote will not arrive: the poll says so.
+    pub(crate) async fn vote_failed(&self, tx: &mut Transaction<'_, Postgres>, activity: &Value) -> AppResult<()> {
+        match documents::vote_id(activity) {
+            Some(id) => self.timeline().vote_failed(tx, id).await,
             None => Ok(()),
         }
     }

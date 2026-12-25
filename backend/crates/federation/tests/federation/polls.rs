@@ -68,7 +68,7 @@ async fn vote(ctx: &Ctx, user: &TestUser, note: &Value, choices: &[i32]) -> Resu
         .call::<_, Value>(
             "tokuly.notes.v1.NoteService/VotePoll",
             Some(user),
-            &json!({ "noteId": note["id"], "choices": choices }),
+            &json!({ "noteId": note["id"], "choices": choices, "choicesVersion": note["poll"]["choicesVersion"] }),
         )
         .await
         .map(|answer| answer["poll"].clone())
@@ -289,16 +289,63 @@ async fn a_vote_for_what_is_no_longer_asked_says_nothing_of_the_next_one() {
     // It asks something else before the vote arrived, and yui votes again.
     question["oneOf"][0]["name"] = json!("c");
     send(&ctx, &remote, "alice", "Update", &question).await;
+    let before = remote.received().len();
+    assert_eq!(vote(&ctx, &yui, &note, &[0]).await.unwrap_err(), "POLL_CHANGED", "she read a, and would say c");
+    let note = newest(&ctx, &yui).await;
     vote(&ctx, &yui, &note, &[0]).await.unwrap();
     remote.away(false);
     ctx.time_passes(&yui).await;
-    let before = remote.received().len();
     ctx.deliver_all(&yui).await;
     let sent = remote.received().split_off(before);
     assert_eq!(sent.iter().map(|sent| sent.activity()["object"]["name"].clone()).collect::<Vec<_>>(), ["c"]);
     let poll = &newest(&ctx, &yui).await["poll"];
     assert_eq!((votes(poll), &poll["myChoices"]), (vec![6, 1], &json!([0])));
     assert!(poll["voteUndelivered"].is_null(), "{poll}");
+}
+
+#[tokio::test]
+async fn a_vote_of_before_the_choices_changed_says_nothing_of_the_next_one_for_the_same_name() {
+    let ctx = start().await;
+    let (yui, remote) = reading(&ctx).await;
+    let mut question = mastodon(&remote, "alice", &[("a", json!(5)), ("b", json!(1))]);
+    send(&ctx, &remote, "alice", "Create", &question).await;
+    vote(&ctx, &yui, &newest(&ctx, &yui).await, &[0]).await.unwrap();
+    remote.away(true);
+    ctx.deliver_all(&yui).await;
+    // The two choices are the other way round now; yui means "a" again.
+    question["oneOf"].as_array_mut().unwrap().swap(0, 1);
+    send(&ctx, &remote, "alice", "Update", &question).await;
+    vote(&ctx, &yui, &newest(&ctx, &yui).await, &[1]).await.unwrap();
+    remote.away(false);
+    ctx.time_passes(&yui).await;
+    let before = remote.received().len();
+    ctx.deliver_all(&yui).await;
+    let sent = remote.received().split_off(before);
+    assert_eq!(sent.iter().map(|sent| sent.activity()["object"]["name"].clone()).collect::<Vec<_>>(), ["a"], "once");
+    let poll = &newest(&ctx, &yui).await["poll"];
+    assert_eq!((votes(poll), &poll["myChoices"]), (vec![1, 6], &json!([1])));
+    assert!(poll["voteUndelivered"].is_null(), "{poll}");
+}
+
+#[tokio::test]
+async fn a_vote_does_not_wait_for_ever_for_the_end_of_a_suspension() {
+    let ctx = start().await;
+    let (yui, remote) = reading(&ctx).await;
+    send(&ctx, &remote, "alice", "Create", &mastodon(&remote, "alice", &[("a", json!(5)), ("b", json!(1))])).await;
+    vote(&ctx, &yui, &newest(&ctx, &yui).await, &[0]).await.unwrap();
+    ctx.set_banned(&yui, true).await;
+    ctx.deliver_all(&yui).await;
+    assert_eq!(kept(&ctx, &yui).await[0].0, "held");
+    sqlx::query("UPDATE federation_deliveries SET created_at = now() - interval '31 days' WHERE user_id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.fed.purge().await.unwrap();
+    assert!(kept(&ctx, &yui).await.is_empty());
+    ctx.set_banned(&yui, false).await;
+    let poll = &newest(&ctx, &yui).await["poll"];
+    assert_eq!((votes(poll), &poll["voteUndelivered"]), (vec![5, 1], &json!(true)));
 }
 
 /// What is kept of the votes `user` sent or was to send: their state, and what they say.
@@ -454,6 +501,7 @@ async fn a_vote_from_a_server_with_a_japanese_name() {
     .await
     .unwrap();
     let vote = tokuly_federation::RemoteVote {
+        id: uuid::Uuid::now_v7(),
         user_id: yui.id,
         actor_uri: author.to_owned(),
         post_uri: format!("{author}/statuses/1"),
@@ -471,4 +519,46 @@ async fn a_vote_from_a_server_with_a_japanese_name() {
     assert_eq!(sent["actor"], actor);
     assert_eq!(sent["to"], json!([author]));
     assert!(sent["object"]["id"].as_str().unwrap().starts_with(&format!("{actor}#votes/")));
+}
+
+#[tokio::test]
+async fn newer_counts_from_a_server_with_a_japanese_name() {
+    let here = "https://xn--y8j6b9ett.xn--w8j2f.com";
+    let ctx = start_at(here, config()).await;
+    let yui = ctx.federating("yui").await;
+    let remote = Remote::start().await;
+    let host = "xn--n8j6a.xn--w8j2f.com";
+    let author = crate::moderation::known_and_read(&ctx, &yui, host, "hana").await;
+    sqlx::query("UPDATE federation_remote_actors SET public_key_pem = $2 WHERE uri = $1")
+        .bind(&author)
+        .bind(remote.key("hana").public_key_pem().unwrap())
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    // The fake server's documents, as one of that name writes them.
+    let named = |document: &Value| -> Value {
+        let document = document.to_string().replace(&remote.actor("hana"), &author);
+        serde_json::from_str(&document.replace(&format!("http://{}", remote.host()), &format!("https://{host}")))
+            .unwrap()
+    };
+    let mut question = mastodon(&remote, "hana", &[("はい", json!(1)), ("いいえ", json!(2))]);
+    let send = async |kind: &str, question: &Value| {
+        let activity = named(&remote.activity("hana", kind, question));
+        let request =
+            remote.signed_with(here, &format!("{author}#key"), "hana", "/ap/inbox", &activity, chrono::Utc::now());
+        assert_eq!(ctx.send(request).await.status, 202);
+    };
+    send("Create", &question).await;
+    let read = newest(&ctx, &yui).await;
+    assert_eq!(votes(&read["poll"]), [1, 2]);
+    vote(&ctx, &yui, &read, &[0]).await.unwrap();
+
+    question["oneOf"][0]["replies"]["totalItems"] = json!(8);
+    send("Update", &question).await;
+    let counted = newest(&ctx, &yui).await;
+    assert_eq!((votes(&counted["poll"]), &counted["poll"]["myChoices"]), (vec![8, 2], &json!([0])));
+    question["oneOf"][0]["name"] = json!("もちろん");
+    send("Update", &question).await;
+    assert_eq!(newest(&ctx, &yui).await["poll"]["choices"][0]["text"], "もちろん");
+    assert_eq!(vote(&ctx, &yui, &read, &[0]).await.unwrap_err(), "POLL_CHANGED");
 }

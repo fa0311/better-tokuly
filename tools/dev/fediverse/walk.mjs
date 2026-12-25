@@ -258,7 +258,11 @@ async function walk(Server) {
         const post = await arrives(yui, word);
         const choices = post.poll.choices.map((choice) => choice.text);
         expect(choices.join() === "あ,い 🌇" && !post.poll.closed, "the choices", post.poll);
-        const { poll } = await yui.notes("VotePoll", { noteId: post.id, choices: [1] });
+        const { poll } = await yui.notes("VotePoll", {
+          noteId: post.id,
+          choices: [1],
+          choicesVersion: post.poll.choicesVersion,
+        });
         expect(poll.choices[1].votes === "1", "the vote shows at once", poll);
         await until(async () => (await bob.votes(asked.id)).join() === "0,1");
         expect(

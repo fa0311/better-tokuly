@@ -30,6 +30,8 @@ CREATE INDEX note_remote_polls_untold ON note_remote_polls (tell_at) WHERE told_
 CREATE TABLE note_remote_poll_votes (
     note_id     uuid        NOT NULL REFERENCES note_remote_polls (note_id) ON DELETE CASCADE,
     user_id     uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    -- What its deliveries call it: they outlive a vote whose poll asks something else now.
+    id          uuid        NOT NULL UNIQUE,
     choices     integer[]   NOT NULL,
     -- It was added to the counts here, and their server has not told newer ones since.
     added       boolean     NOT NULL DEFAULT true,

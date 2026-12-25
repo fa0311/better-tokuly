@@ -1,6 +1,6 @@
 import { type notes, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { canVote, pollFacts, pollShares } from "@tokuly/core/notes";
+import { canVote, NO_PICKS, picksIn, pollFacts, pollShares, togglePick } from "@tokuly/core/notes";
 import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,14 +23,15 @@ export function NotePoll({ note, poll }: { note: notes.Note; poll: notes.Poll })
   const { t } = useTranslation("notes");
   const { colors } = useTheme();
   const vote = useVote();
-  const [picked, setPicked] = useState<number[]>([]);
+  const [picks, setPicks] = useState(NO_PICKS);
+  const picked = picksIn(poll, picks);
   const [sending, setSending] = useState(false);
   const open = canVote(poll, true);
   const shares = pollShares(poll);
 
   const send = async (choices: number[]) => {
     setSending(true);
-    await vote(note, choices);
+    await vote(note, poll, choices);
     setSending(false);
   };
 
@@ -51,7 +52,7 @@ export function NotePoll({ note, poll }: { note: notes.Note; poll: notes.Poll })
               disabled={sending}
               onPress={() => {
                 if (!poll.multiple) void send([index]);
-                else setPicked(selected ? picked.filter((i) => i !== index) : [...picked, index]);
+                else setPicks(togglePick(poll, picks, index));
               }}
               className={`flex-row items-center gap-2 rounded-xl border-2 px-3 py-2.5 ${selected ? "border-ink bg-brand-soft" : "border-line"}`}
             >
@@ -102,7 +103,7 @@ export function NotePoll({ note, poll }: { note: notes.Note; poll: notes.Poll })
           size="sm"
           disabled={picked.length === 0}
           loading={sending}
-          onPress={() => void send([...picked].sort((a, b) => a - b))}
+          onPress={() => void send(picked)}
         >
           {t("poll.vote")}
         </Button>

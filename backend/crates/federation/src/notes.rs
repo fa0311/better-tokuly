@@ -244,6 +244,7 @@ pub struct RemoteChoice {
 /// A vote of someone here in a poll of another server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteVote {
+    pub id: Uuid,
     pub user_id: Uuid,
     /// The author of the poll, and the poll.
     pub actor_uri: String,
@@ -274,17 +275,10 @@ pub trait RemoteTimeline: Send + Sync + 'static {
     async fn author_changed(&self, tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<()>;
     /// A new post (`edit` false) or a new version of one (`edit` true).
     async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<Taken>;
-    /// Whether `user_id`'s vote for `name` in the poll `post_uri` of `actor_uri` still stands, and that is still open.
-    async fn vote_stands(&self, user_id: Uuid, actor_uri: &str, post_uri: &str, name: &str) -> AppResult<bool>;
-    /// The vote for `name` did not reach that server, and will not.
-    async fn vote_failed(
-        &self,
-        tx: &mut PgConnection,
-        user_id: Uuid,
-        actor_uri: &str,
-        post_uri: &str,
-        name: &str,
-    ) -> AppResult<()>;
+    /// Whether the vote `id` ([`RemoteVote::id`]) still stands, in a poll that is still open.
+    async fn vote_stands(&self, id: Uuid) -> AppResult<bool>;
+    /// The vote `id` did not reach the server of the poll, and will not.
+    async fn vote_failed(&self, tx: &mut PgConnection, id: Uuid) -> AppResult<()>;
     /// The author deleted the post.
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()>;
     /// The author is gone, with its posts.
@@ -326,11 +320,11 @@ impl RemoteTimeline for NoTimeline {
         Ok(Taken::Nothing)
     }
 
-    async fn vote_stands(&self, _: Uuid, _: &str, _: &str, _: &str) -> AppResult<bool> {
+    async fn vote_stands(&self, _: Uuid) -> AppResult<bool> {
         Ok(false)
     }
 
-    async fn vote_failed(&self, _: &mut PgConnection, _: Uuid, _: &str, _: &str, _: &str) -> AppResult<()> {
+    async fn vote_failed(&self, _: &mut PgConnection, _: Uuid) -> AppResult<()> {
         Ok(())
     }
 

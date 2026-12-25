@@ -221,6 +221,23 @@ test("a poll elsewhere is voted in from here, and says how old its counts are an
     }).toPass();
     await expect(poll).toContainText("2人が投票");
 
+    // Bob changes a choice while the poll is on screen: nothing is sent for what was read, and the poll is shown anew.
+    fediverse.refuse(false);
+    const changing = question(fediverse, "bob", "<p>おやつは？</p>", { りんご: 1, みかん: 1 });
+    await send("Create", changing);
+    await page.reload();
+    await expect(page.getByTestId("remote-note")).toHaveCount(3);
+    const votesSent = received("Create").length;
+    await send("Update", { ...changing, oneOf: options({ りんご: 0, ぶどう: 0 }), votersCount: 0 });
+    await expect(poll).toContainText("みかん");
+    await poll.getByRole("button", { name: "みかん" }).click();
+    await expect(page.getByText("選択肢が変わったよ。もう一度えらんでね")).toBeVisible();
+    await expect(poll.getByRole("button")).toHaveText(["りんご", "ぶどう"]);
+    expect(received("Create").length).toBe(votesSent);
+    await poll.getByRole("button", { name: "ぶどう" }).click();
+    await expect.poll(() => received("Create").length).toBe(votesSent + 1);
+    expect(received("Create").at(-1)).toMatchObject({ object: { name: "ぶどう" } });
+
     // More choices than are shown here: a link to the post instead.
     const many = Object.fromEntries(Array.from({ length: 51 }, (_, index) => [`${index}番`, 0]));
     await send("Create", question(fediverse, "bob", "<p>たくさん</p>", many));

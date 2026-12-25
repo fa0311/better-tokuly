@@ -402,6 +402,7 @@ export default {
   OWNER_CANNOT_LEAVE: "オーナーは退出できないよ。先にオーナーをゆずるか、コミュニティを閉じてね",
   PERMISSION_DENIED: "この操作をする権限がないよ",
   PLACE_INVALID: "場所のなまえを見直してね",
+  POLL_CHANGED: "選択肢が変わったよ。もう一度えらんでね",
   POLL_CLOSED: "このアンケートは終わったよ",
   POLL_INVALID: "アンケートの中身を確認してね",
   POLL_NOT_FOUND: "アンケートが見つからないよ",

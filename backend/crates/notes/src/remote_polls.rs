@@ -24,7 +24,8 @@ use tokuly_proto::{
 };
 
 use crate::{
-    Notes, polls,
+    Notes,
+    polls::{self, Asked, Picks},
     remote::{RemoteEmoji, RemoteRow},
 };
 
@@ -71,6 +72,7 @@ pub struct RemoteChoice {
 /// A vote on its way to the server of the poll.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteVote {
+    pub id: Uuid,
     pub user_id: Uuid,
     /// The author of the poll, and the poll: ActivityPub IDs.
     pub actor_uri: String,
@@ -131,6 +133,10 @@ impl PollRow {
         self.closed || self.ends_at.is_some_and(|end| end <= Utc::now())
     }
 
+    fn asked(&self) -> Asked<'_> {
+        Asked { choices: &self.names, multiple: self.multiple, closed: self.is_over() }
+    }
+
     fn view(&self, core: &Core, mine: Option<&Mine>) -> Poll {
         let told = self.counted_at.is_some();
         // Whoever may pick one has one vote: the votes are the voters.
@@ -160,6 +166,7 @@ impl PollRow {
             my_choices: mine.map(|mine| mine.choices.clone()).unwrap_or_default(),
             counted_at: opt_ts(self.counted_at),
             vote_undelivered: mine.is_some_and(|mine| mine.undelivered),
+            choices_version: self.asked().version(),
             emojis: self.emojis.iter().map(|emoji| emoji.to_proto(core)).collect(),
             ..Default::default()
         }
@@ -236,54 +243,37 @@ pub(crate) async fn store(tx: &mut PgConnection, note_id: Uuid, polled: &Polled)
     Ok(())
 }
 
-/// Whether `user_id`'s vote for `name` still stands, in a poll that is still open: asked before each attempt to
-/// deliver it.
-pub async fn vote_stands(core: &Core, user_id: Uuid, actor_uri: &str, post_uri: &str, name: &str) -> AppResult<bool> {
+/// Whether the vote `id` still stands, in a poll that is still open: asked before each attempt to deliver it. One whose
+/// poll asks something else by now is gone ([`store`]).
+pub async fn vote_stands(core: &Core, id: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (
-             SELECT 1 FROM note_remote_authors a JOIN note_remote_notes n ON n.author_id = a.id
-             JOIN note_remote_polls p ON p.note_id = n.id JOIN note_remote_poll_votes v ON v.note_id = p.note_id
-             WHERE a.actor_uri = $2 AND n.uri = $3 AND v.user_id = $1
-               AND NOT p.closed AND (p.ends_at IS NULL OR p.ends_at > now())
-               AND array_position(p.names, $4) - 1 = ANY(v.choices))",
+             SELECT 1 FROM note_remote_poll_votes v JOIN note_remote_polls p ON p.note_id = v.note_id
+             WHERE v.id = $1 AND NOT p.closed AND (p.ends_at IS NULL OR p.ends_at > now()))",
     )
-    .bind(user_id)
-    .bind(actor_uri)
-    .bind(post_uri)
-    .bind(name)
+    .bind(id)
     .fetch_one(&core.db)
     .await?)
 }
 
-/// `user_id`'s vote for `name` did not reach the server of the poll and will not be sent again: they see so, and it is
-/// no longer in the counts. Nothing happens when they voted anew since, for something else: the choices had changed.
-pub async fn vote_failed(
-    tx: &mut PgConnection,
-    user_id: Uuid,
-    actor_uri: &str,
-    post_uri: &str,
-    name: &str,
-) -> AppResult<()> {
+/// The vote `id` did not reach the server of the poll and will not be sent again: its voter sees so, and it is no
+/// longer in the counts.
+pub async fn vote_failed(tx: &mut PgConnection, id: Uuid) -> AppResult<()> {
+    // The poll before the vote, as everywhere.
     let poll: Option<Uuid> = sqlx::query_scalar(
-        "SELECT p.note_id FROM note_remote_authors a JOIN note_remote_notes n ON n.author_id = a.id
-         JOIN note_remote_polls p ON p.note_id = n.id
-         WHERE a.actor_uri = $1 AND n.uri = $2 FOR UPDATE OF p",
+        "SELECT note_id FROM note_remote_polls
+         WHERE note_id = (SELECT note_id FROM note_remote_poll_votes WHERE id = $1) FOR UPDATE",
     )
-    .bind(actor_uri)
-    .bind(post_uri)
+    .bind(id)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(note_id) = poll else { return Ok(()) };
     let added: Option<Vec<i32>> = sqlx::query_scalar(
         "UPDATE note_remote_poll_votes v SET undelivered = true, added = false
-         FROM (SELECT v.added FROM note_remote_poll_votes v JOIN note_remote_polls p USING (note_id)
-               WHERE v.note_id = $1 AND v.user_id = $2 AND array_position(p.names, $3) - 1 = ANY(v.choices)
-               FOR UPDATE OF v) was
-         WHERE v.note_id = $1 AND v.user_id = $2 RETURNING CASE WHEN was.added THEN v.choices ELSE '{}' END",
+         FROM (SELECT id, added FROM note_remote_poll_votes WHERE id = $1 FOR UPDATE) was
+         WHERE v.id = was.id RETURNING CASE WHEN was.added THEN v.choices ELSE '{}' END",
     )
-    .bind(note_id)
-    .bind(user_id)
-    .bind(name)
+    .bind(id)
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(choices) = added.filter(|choices| !choices.is_empty()) {
@@ -314,7 +304,7 @@ impl Notes {
         Ok(rows.iter().map(|row| Note { poll: polls.remove(&row.id).into(), ..row.to_note(&self.core) }).collect())
     }
 
-    async fn remote_poll_views(&self, user_id: Uuid, note_ids: &[Uuid]) -> AppResult<HashMap<Uuid, Poll>> {
+    pub(crate) async fn remote_poll_views(&self, user_id: Uuid, note_ids: &[Uuid]) -> AppResult<HashMap<Uuid, Poll>> {
         let sql = format!("SELECT {POLL_COLUMNS} FROM note_remote_polls WHERE note_id = ANY($1)");
         let polls: Vec<PollRow> =
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note_ids).fetch_all(&self.core.db).await?;
@@ -338,7 +328,7 @@ impl Notes {
         user_id: Uuid,
         note_id: Uuid,
         (actor_uri, post_uri): (String, String),
-        choices: &[i32],
+        picks: Picks<'_>,
     ) -> AppResult<Poll> {
         // Before whether they read it: whoever was blocked does not any more, and is told why.
         let votes = self.remote_votes();
@@ -351,20 +341,23 @@ impl Notes {
             .fetch_optional(&mut *tx)
             .await?
             .or_not_found("POLL_NOT_FOUND", "this note has no poll")?;
-        let picked = polls::decide(poll.is_over(), poll.choices.len(), poll.multiple, choices)?;
+        let picked = poll.asked().decide(picks)?;
+        let id = new_id();
         let voted = sqlx::query(
-            "INSERT INTO note_remote_poll_votes (note_id, user_id, choices) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+            "INSERT INTO note_remote_poll_votes (note_id, user_id, choices, id) VALUES ($1, $2, $3, $4)
+             ON CONFLICT DO NOTHING",
         )
         .bind(note_id)
         .bind(user_id)
         .bind(&picked)
+        .bind(id)
         .execute(&mut *tx)
         .await?
         .rows_affected();
         ensure!(voted == 1, already_exists, "ALREADY_VOTED", "you already voted in this poll");
         count(&mut tx, note_id, &picked, 1).await?;
         let names = picked.iter().filter_map(|index| poll.names.get(*index as usize).cloned()).collect();
-        votes.send(&mut tx, &RemoteVote { user_id, actor_uri, post_uri, names }).await?;
+        votes.send(&mut tx, &RemoteVote { id, user_id, actor_uri, post_uri, names }).await?;
         tx.commit().await?;
         self.remote_poll_views(user_id, &[note_id])
             .await?
