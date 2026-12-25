@@ -1,6 +1,6 @@
+import { geo, social } from "@tokuly/api";
 import { readFriends } from "@tokuly/core/map";
 import { AppState } from "react-native";
-import { friendClient, locationClient } from "#/features/map/data";
 import { sharesFromHere } from "#/features/map/sharing";
 import { api } from "#/lib/api";
 import { homeWidgets } from "#/platform/home-widget";
@@ -38,11 +38,13 @@ async function refreshFromServer(): Promise<void> {
     if (!left()) await showNotSharing(sessionId);
     return;
   }
+  // Asked as the account this began as, whoever is in use when the answers are back.
+  const places = account.service(geo.LocationService);
   try {
     const [{ locations }, friends, ghost, own] = await Promise.all([
-      locationClient().listFriendLocations({}),
-      readFriends(friendClient),
-      locationClient().getGhostSettings({}),
+      places.listFriendLocations({}),
+      readFriends(() => account.service(social.FriendService)),
+      places.getGhostSettings({}),
       lastPosition(),
     ]);
     if (left()) return;
