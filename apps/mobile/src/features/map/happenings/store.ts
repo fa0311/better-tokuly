@@ -1,9 +1,15 @@
 import { type common, feed } from "@tokuly/api";
-import { type LayerState, NO_HAPPENINGS, tellOpened } from "@tokuly/core/happenings";
+import {
+  type Happening,
+  type LayerState,
+  NO_HAPPENINGS,
+  tellOpened,
+} from "@tokuly/core/happenings";
 import { useState } from "react";
 import { create } from "zustand";
 import { api } from "#/lib/api";
 import { readSecureNow, writeSecure } from "#/platform/secure-storage";
+import { endReplay, isReplaying, replayShown, useReplay, useReplaying } from "../replay-store";
 
 const CALM_KEY = "map.calm";
 
@@ -51,6 +57,18 @@ export const useHappenings = create<HappeningsStore>((set) => ({
   },
 }));
 
+/** What stands on the map: what goes on now, or what did at the moment a replay is at. */
+export function shownNow(): readonly Happening[] {
+  return isReplaying() ? replayShown(useReplay.getState()) : useHappenings.getState().layer.shown;
+}
+
+/** `shownNow` for what draws it. */
+export function useShown(): readonly Happening[] {
+  const live = useHappenings((state) => state.layer.shown);
+  const played = useReplay(replayShown);
+  return useReplaying() ? played : live;
+}
+
 /** Whether this person's pin left the map since this was first asked; somebody without one never did. */
 export function useLeft(userId: string): boolean {
   const there = useHappenings(({ layer }) => layer.pinned[userId] !== undefined);
@@ -59,8 +77,12 @@ export function useLeft(userId: string): boolean {
   return wasThere && !there;
 }
 
-/** The viewer opens these here. Only what was marked as new is worth telling the server. */
+/**
+ * The viewer opens these here. Only what was marked as new is worth telling the server; in a
+ * replay nothing is new.
+ */
 export function markOpened(ids: readonly string[]): void {
+  if (isReplaying()) return;
   const { unseen } = useHappenings.getState();
   tellOpened(
     () => api().service(feed.HappeningService),
@@ -84,6 +106,7 @@ export function popped(id: string): void {
 
 /** Nothing of the account's friends stays in memory, and the next one starts lively. */
 export function clearHappenings(): void {
+  endReplay();
   useHappenings.getState().setCalm(false);
   useHappenings.setState({
     layer: NO_HAPPENINGS,

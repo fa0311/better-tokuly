@@ -1,7 +1,14 @@
 import { Camera, type CameraRef, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { create, type geo, social, toMillis } from "@tokuly/api";
 import { compactDuration } from "@tokuly/core/format";
-import { type Area, areaOf, type FlagSubject, type Happening } from "@tokuly/core/happenings";
+import {
+  type Area,
+  areaOf,
+  type FlagSubject,
+  type Happening,
+  type Replay,
+  showsDay,
+} from "@tokuly/core/happenings";
 import {
   type FoundSubject,
   hereOnMap,
@@ -39,8 +46,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { Urgent } from "#/components/toast";
+import { toast, Urgent } from "#/components/toast";
 import { useCreateSubject } from "#/features/create/store";
+import { useAccountToday } from "#/features/history/data";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
 import { SectionSwitcher } from "#/features/navigation/section-switcher";
 import { PlaceBubble } from "#/features/places/parts";
@@ -75,10 +83,13 @@ import {
   type OpensOnMap,
   PlayingPin,
   PostCard,
+  projector,
   RecapFigures,
   RecapLayer,
   RecapPanel,
   ReelPanel,
+  ReplayDay,
+  Travellers,
   useHappenings,
   useOpenDrawn,
 } from "./happenings";
@@ -86,6 +97,7 @@ import { GatheringPanel, LinkedPoint } from "./linked";
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
 import { MePanel, type MyPanel } from "./me-panel";
+import { endReplay, isReplaying, replayDay, useReplay, useReplaying } from "./replay-store";
 import { SharesPanel } from "./shares";
 import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
 import { SharingCard } from "./sharing-card";
@@ -138,6 +150,27 @@ type Panel =
   | { kind: "sharing" }
   | { kind: "sos" }
   | { kind: "more" };
+
+/** The sheets about now: what they are opened from is the live map, so a replay ends with them. */
+const ABOUT_NOW: ReadonlySet<Panel["kind"]> = new Set([
+  "friend",
+  "list",
+  "gathering",
+  "me",
+  "ghost",
+  "trips",
+  "safety",
+  "shares",
+  "sharing",
+  "sos",
+]);
+
+const NO_PADDING = { top: 0, right: 0, bottom: 0, left: 0 };
+/** What the replay's bar needs beside a sheet to have a place of its own there, and its widest. */
+const MIN_BAR = 340;
+const MAX_BAR = 576;
+/** The replay's bar at the usual text size, until it is measured. */
+const BAR_HEIGHT = 130;
 
 const membersOf = (crowds: readonly Crowd[]) =>
   new Set(crowds.flatMap(({ members }) => members.map(({ userId }) => userId)));
@@ -222,6 +255,7 @@ export function MapScreen() {
     bearing: 0,
     /** What is in the middle of the screen: `center` is in the middle of what a sheet leaves free. */
     middle: DEFAULT_CENTER,
+    pitch: 0,
     /** The ground on screen, for what is asked of it; none before the map says. */
     area: undefined as Area | undefined,
   });
@@ -231,6 +265,35 @@ export function MapScreen() {
   const [sosLineEnd, setSosLineEnd] = useState(0);
   const calm = useHappenings((state) => state.calm);
   const setCalm = useHappenings((state) => state.setCalm);
+
+  const replaying = useReplaying();
+  const today = useAccountToday();
+  const [barHeight, setBarHeight] = useState(BAR_HEIGHT);
+  /** The map as it was before the replay: where it looked, and what was open. */
+  const beforeReplay = useRef<{ view: typeof mapView; stack: readonly Panel[] } | null>(null);
+  const startReplay = () => {
+    Keyboard.dismiss();
+    if (!isReplaying()) {
+      beforeReplay.current = { view: mapView, stack: stack.filter(({ kind }) => kind !== "more") };
+      replayDay(today);
+    }
+    setStack([]);
+  };
+  const leaveReplay = () => {
+    const before = beforeReplay.current;
+    endReplay();
+    if (!before) return;
+    setStack(before.stack);
+    const { view } = before;
+    camera.current?.jumpTo({
+      // The same ground without the room a sheet had; of a tilted map only its own centre is known.
+      center: view.pitch === 0 ? view.middle : view.center,
+      zoom: view.zoom,
+      bearing: view.bearing,
+      pitch: view.pitch,
+      padding: NO_PADDING,
+    });
+  };
 
   // What is made from the map is for what it is about right now: the friend whose card is open, the
   // place or the point whose sheet is open, else the spot in the middle of what can be seen.
@@ -262,13 +325,14 @@ export function MapScreen() {
   }, []);
   useFocusEffect(
     useCallback(() => {
-      if (!panel) return;
+      if (!panel && !replaying) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        backPanel();
+        if (panel) backPanel();
+        else leaveReplay();
         return true;
       });
       return () => subscription.remove();
-    }, [backPanel, panel]),
+    }, [backPanel, panel, replaying]),
   );
 
   // An address can open a panel (`/map?panel=ghost`, as on the web), once.
@@ -276,16 +340,26 @@ export function MapScreen() {
   useEffect(() => {
     const kind = mapPanel(asked);
     if (!kind) return;
-    setStack([{ kind }]);
+    if (kind === "replay") startReplay();
+    else setStack([{ kind }]);
     router.setParams({ panel: undefined });
   }, [asked]);
 
   const mapStyle = useMapStyle();
-  const pins = Object.values(locations).filter((location) => location.position);
+  // Who is where now: a replay has its own pins, and nothing of now moves under them.
+  const pins = replaying ? [] : Object.values(locations).filter(({ position }) => position);
   const ghostChip = ghostChipText(ghost, now, t, i18n.language);
   const selected = panel?.kind === "friend" ? panel.userId : null;
   const inSos = sosUserIds(sos);
-  const together = gatheringCrowds(gatherings, pins, inSos);
+  // A replay ends with whatever is about now, and the map stays where that wants it.
+  const alarm = Boolean(sos?.mine) || inSos.size > 0;
+  const aboutNow = stack.some(({ kind }) => ABOUT_NOW.has(kind));
+  useEffect(() => {
+    if (!replaying || !(alarm || aboutNow)) return;
+    endReplay();
+    if (alarm) toast(t("replay.sos"));
+  }, [replaying, alarm, aboutNow]);
+  const together = gatheringCrowds(replaying ? [] : gatherings, pins, inSos);
   const gathered = membersOf(together);
   const crowds = crowdsAt(
     pins.filter(({ userId }) => !gathered.has(userId)),
@@ -343,7 +417,7 @@ export function MapScreen() {
       center: [lng, lat],
       zoom: 15,
       duration: 600,
-      padding: withSheet ? cardRoom : { top: 0, right: 0, bottom: 0, left: 0 },
+      padding: withSheet ? cardRoom : NO_PADDING,
     });
   };
   const openFriend = (
@@ -362,6 +436,7 @@ export function MapScreen() {
     if (center) focus(center.lng, center.lat, true);
   };
   const openFound = (found: FoundSubject) => {
+    endReplay();
     switch (found.kind) {
       case "friend":
         return openFriend(found.userId, found.sos);
@@ -461,8 +536,8 @@ export function MapScreen() {
     showAll(points);
   };
 
-  /** Brings all of these into view, clear of what floats over the map. */
-  const showAll = (points: readonly MapPoint[]) => {
+  /** Brings all of these into view, clear of what floats over the map: at its foot the row of friends, or what is as high as `foot`. */
+  const showAll = (points: readonly MapPoint[], foot = 84) => {
     if (points.length === 0) return;
     const west = Math.min(...points.map(({ lng }) => lng));
     const east = Math.max(...points.map(({ lng }) => lng));
@@ -480,12 +555,38 @@ export function MapScreen() {
       padding: {
         top: vertical,
         right,
-        bottom: Math.min(overlayBottom + 84, mapSize.height / 3),
+        bottom: Math.min(overlayBottom + foot, mapSize.height / 3),
         left: side,
       },
       duration: 600,
     });
   };
+
+  /** The ground of a day that is played, in what the bar leaves of the map. */
+  const showDay = ({ points }: Replay) => {
+    const [west, south, east, north] = boundsOfPoints(points);
+    // Closer together than this, their streets are looked at, not their doorsteps.
+    if (points.length > 0 && Math.max(east - west, north - south) < 0.004)
+      return focus((west + east) / 2, (south + north) / 2);
+    showAll(points, barHeight + SHEET_GAP);
+  };
+  /** The first time a day is there: unless the map shows it already. */
+  const onDay = (replay: Replay) => {
+    const { middle: center, zoom, bearing } = mapView;
+    const project = projector({ center, zoom, bearing }, mapSize.width, mapSize.height);
+    const stays = showsDay(replay, zoom, (point) => {
+      const { x, y } = project(point);
+      return (
+        x > 0 &&
+        x < mapSize.width &&
+        y > insets.top + HUD_TOP + titleTop &&
+        y < mapSize.height - overlayBottom - barHeight
+      );
+    });
+    if (!stays) showDay(replay);
+  };
+  // Beside a sheet that stands at the left the bar keeps its place, as on the web.
+  const barBeside = aside && width - insets.right - cardRoom.left - 2 * SHEET_GAP >= MIN_BAR;
 
   // On a cold start an SOS is answered before the friends are read: it names its sender itself.
   const panelFriend =
@@ -509,7 +610,7 @@ export function MapScreen() {
     friend: panelFriend?.user ? friendName(panelFriend) : t("friend.gone"),
     sos: t("sos.title"),
     list: t("list.title"),
-    happenings: t("happenings.title"),
+    happenings: t(replaying ? "replay.things" : "happenings.title"),
     reel:
       panel?.kind === "reel" && friends[panel.userId]?.user
         ? friendName(friends[panel.userId])
@@ -547,7 +648,7 @@ export function MapScreen() {
     safety: t("safety.subtitle"),
     shares: t("shares.subtitle"),
   };
-  const ownPin = own && me && (
+  const ownPin = !replaying && own && me && (
     <Marker
       key="own"
       id="own"
@@ -606,6 +707,7 @@ export function MapScreen() {
             center: view.center,
             zoom: view.zoom,
             bearing: view.bearing,
+            pitch: view.pitch,
             middle: middleOf(view.bounds),
             area: areaOf({
               west: view.bounds[0],
@@ -633,7 +735,7 @@ export function MapScreen() {
           pinHeight={pinHeight}
           onOpen={openDrawn}
         />
-        <TripLayer />
+        {replaying ? <Travellers /> : <TripLayer />}
         {recap && <RecapLayer key={recap.id} thing={recap} />}
         {/* A friend in the same place is over me, unless it is me who needs help. */}
         {!sos?.mine && ownPin}
@@ -693,11 +795,13 @@ export function MapScreen() {
         <HappeningPops width={mapSize.width} {...opens} />
       </MapLibre>
       <HappeningsSync area={mapView.area} />
-      <HappeningFlights
-        view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
-        size={mapSize}
-        pinHeight={pinHeight}
-      />
+      {!replaying && (
+        <HappeningFlights
+          view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
+          size={mapSize}
+          pinHeight={pinHeight}
+        />
+      )}
 
       <View
         pointerEvents="box-none"
@@ -792,10 +896,12 @@ export function MapScreen() {
           testID="map-show-everyone"
           label={t("showEveryone")}
           icon={<Text className="text-lg">🌏</Text>}
-          disabled={!own && pins.length === 0}
+          disabled={!replaying && !own && pins.length === 0}
           onPress={() => {
             closePanel();
-            showEveryone();
+            const { replay } = useReplay.getState();
+            if (replay) showDay(replay);
+            else showEveryone();
           }}
         />
         <MapAction
@@ -809,7 +915,10 @@ export function MapScreen() {
           testID="map-more"
           label={t("controls.more")}
           icon={<Ellipsis size={20} color={theme.colors.ink} />}
-          onPress={() => setPanel({ kind: "more" })}
+          // Over what is open: a replay that is started from it leads back there.
+          onPress={() =>
+            setStack((open) => [...open.filter(({ kind }) => kind !== "more"), { kind: "more" }])
+          }
         />
         <MapAction
           testID="map-calm"
@@ -820,7 +929,25 @@ export function MapScreen() {
         />
       </View>
 
-      {!panel && (
+      <View
+        pointerEvents="box-none"
+        className="absolute"
+        style={{
+          bottom: overlayBottom,
+          left: (aside ? (barBeside ? cardRoom.left : side.left + insets.left) : insets.left) + 8,
+          right: insets.right + 8,
+          maxWidth: MAX_BAR,
+        }}
+      >
+        <ReplayDay
+          reading={panel !== null}
+          beside={barBeside}
+          onDay={onDay}
+          onHeight={setBarHeight}
+          onClose={leaveReplay}
+        />
+      </View>
+      {!panel && !replaying && (
         <View
           pointerEvents="box-none"
           className="absolute inset-x-0"
@@ -1032,6 +1159,9 @@ export function MapScreen() {
                   </MoreRow>
                   <MoreRow testID="map-me" onPress={() => setPanel({ kind: "me" })}>
                     {t("me.menu")}
+                  </MoreRow>
+                  <MoreRow testID="map-replay" onPress={startReplay}>
+                    {t("replay.open")}
                   </MoreRow>
                   <MoreRow testID="map-trips" onPress={() => setPanel({ kind: "trips" })}>
                     {t("trips.title")}

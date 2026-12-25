@@ -5,6 +5,7 @@ import {
   type Area,
   arrivals,
   type Drawn,
+  type Happening,
   layOut,
   mapLookQuery,
   mayTakeOff,
@@ -44,12 +45,14 @@ import { useTheme } from "#/lib/theme";
 import type { Crowd } from "../crowds";
 import { useActiveSos, useFriendsById } from "../data";
 import { useLocations } from "../locations-store";
+import { isReplaying, useReplay, useReplaying } from "../replay-store";
 import {
   along,
   gatheredLines,
   hostsOf,
   LAYERS,
   type Line,
+  type LonePin,
   type MapView,
   type Placed,
   placed,
@@ -63,7 +66,7 @@ import { type OpensOnMap, useOpenHappening } from "./open";
 import { Pop, popLasts } from "./pop";
 import { useHappeningSources } from "./sources";
 import { EDGE, Ring, Sticker } from "./stickers";
-import { popped, useHappenings } from "./store";
+import { popped, shownNow, useHappenings, useShown } from "./store";
 import { useWatched } from "./watched";
 
 /** One swing of what bobs, one beat of what is live. */
@@ -95,7 +98,7 @@ export function HappeningsSync({ area }: { area: Area | undefined }) {
         rooms,
       });
       // What left the layer is gone in the middle of its burst, and never bursts out later.
-      const there = new Set(layer.shown.map(({ id }) => id));
+      const there = new Set((isReplaying() ? shownNow() : layer.shown).map(({ id }) => id));
       return { layer, popping: popping.filter((id) => there.has(id)) };
     });
   }, [viewerId, happenings, rooms, pins, friendIds, tick]);
@@ -118,7 +121,9 @@ export function HappeningsSync({ area }: { area: Area | undefined }) {
 function UnseenSync({ viewerId }: { viewerId: string }) {
   const layer = useHappenings((state) => state.layer);
   const opened = useHappenings((state) => state.opened);
-  const enabled = useWatched();
+  // A replay is no look at what goes on now.
+  const watched = useWatched();
+  const enabled = !useReplaying() && watched;
   const { data: look } = useQuery({
     ...mapLookQuery(() => api().service(feed.HappeningService)),
     enabled,
@@ -131,8 +136,12 @@ function UnseenSync({ viewerId }: { viewerId: string }) {
   return null;
 }
 
+/** In a replay nothing is new. */
+const NOTHING_NEW: ReadonlySet<string> = new Set();
+
 interface Ground {
-  pins: Parameters<typeof hostsOf>[0]["pins"];
+  /** Who stands where now; in a replay those on their way take their place. */
+  pins: readonly LonePin[];
   crowds: readonly Crowd[];
   own: Spot | null;
   view: MapView;
@@ -143,19 +152,32 @@ interface Ground {
 }
 
 /** What the layer draws in this view of the map, and where. */
-function useDrawn({ pins, crowds, own, view, size, covered, pinHeight }: Ground): {
+function useDrawn({ view, size, covered, pinHeight, ...live }: Ground): {
   things: Placed[];
   lines: Line[];
 } {
   const viewerId = useMe()?.user?.id ?? "";
-  const { layer, calm, popping, unseen } = useHappenings();
+  const { calm, popping, unseen } = useHappenings();
+  const shown = useShown();
+  const replaying = useReplaying();
+  const travellers = useReplay((state) => state.moment?.travellers);
   const { data: sos } = useActiveSos();
   if (size.width === 0) return { things: [], lines: [] };
   const sosIds = sosUserIds(sos);
   const project = projector(view, size.width, size.height);
+  const { pins, crowds, own } = replaying
+    ? {
+        pins: (travellers ?? []).map(({ user, lat, lng }) => ({
+          userId: user.id,
+          position: { lat, lng },
+        })),
+        crowds: [],
+        own: null,
+      }
+    : live;
   const hosts = hostsOf({ pins, crowds, own, viewerId, pinHeight, project });
   const drawn = layOut({
-    shown: layer.shown,
+    shown,
     hosts,
     sosIds,
     project,
@@ -165,11 +187,11 @@ function useDrawn({ pins, crowds, own, view, size, covered, pinHeight }: Ground)
     covered,
     calm,
     popping: new Set(popping),
-    unseen,
+    unseen: replaying ? NOTHING_NEW : unseen,
   });
   return {
     things: placed(drawn, hosts, project),
-    lines: gatheredLines(layer.shown, hosts, viewerId, sosIds),
+    lines: gatheredLines(shown, hosts, viewerId, sosIds),
   };
 }
 
@@ -371,7 +393,7 @@ export function HappeningPops({
       // Its turn comes when the one before it at this pin is done.
       const waits = at && at.entry.top.id !== id && popping.includes(at.entry.top.id);
       if (waits || ends.current.has(id)) continue;
-      const thing = useHappenings.getState().layer.shown.find((other) => other.id === id);
+      const thing = shownNow().find((other) => other.id === id);
       const lasts = thing ? popLasts(thing) : 0;
       ends.current.set(
         id,
@@ -474,7 +496,7 @@ function Voices({ line: { id, spots }, running }: { line: Line; running: boolean
   );
 }
 
-/** Lets things burst out: they were just posted, and somebody looks at the map. */
+/** Lets things burst out: they were just posted, or a replay came to them, and somebody looks at the map. */
 function usePops(): void {
   const calm = useHappenings((state) => state.calm);
   const watched = useWatched();
@@ -491,17 +513,24 @@ function usePops(): void {
       timers.add(timer);
     };
     const burst = (id: string) => {
-      const { layer, popping } = useHappenings.getState();
-      if (!layer.shown.some((other) => other.id === id)) return;
-      useHappenings.setState({ popping: [...popping, id] });
+      if (!shownNow().some((other) => other.id === id)) return;
+      // A day that is played has more to say than can be read: the newest is said.
+      useHappenings.setState(({ popping }) => ({ popping: [...popping, id].slice(-POPS) }));
+    };
+    const burstAll = (things: readonly Happening[]) => {
+      for (const [index, { id }] of things.slice(0, POPS).entries())
+        later(index * POP_AFTER_MS, () => burst(id));
     };
     const off = useHappenings.subscribe((next, previous) => {
-      if (next.layer === previous.layer) return;
-      const fresh = arrivals(previous.layer, next.layer, Date.now()).slice(0, POPS);
-      for (const [index, { id }] of fresh.entries()) later(index * POP_AFTER_MS, () => burst(id));
+      if (next.layer !== previous.layer && !isReplaying())
+        burstAll(arrivals(previous.layer, next.layer, Date.now()));
+    });
+    const offReplay = useReplay.subscribe(({ passed }, previous) => {
+      if (passed !== previous.passed) burstAll(passed);
     });
     return () => {
       off();
+      offReplay();
       for (const timer of timers) clearTimeout(timer);
       useHappenings.setState({ popping: [] });
     };

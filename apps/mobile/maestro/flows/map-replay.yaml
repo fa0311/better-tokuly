@@ -1,0 +1,60 @@
+appId: app.tokuly.mobile
+name: A day is played again on the map, a thing of it opens, and the map comes back as it was
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/map-replay.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- waitForAnimationToEnd
+- takeScreenshot: map-replay-01-live
+
+# From the map's menu: the bar is there at once, and the day plays by itself.
+- tapOn: { id: "map-more" }
+- waitForAnimationToEnd
+- takeScreenshot: map-replay-02-menu
+- tapOn: { id: "map-replay" }
+- assertVisible: { id: "replay-bar" }
+- extendedWaitUntil:
+    visible: { id: "replay-ready" }
+    timeout: 20000
+- takeScreenshot: map-replay-03-playing
+- extendedWaitUntil:
+    visible: { id: "replay-traveller" }
+    timeout: 40000
+- takeScreenshot: map-replay-04-traveller
+- tapOn: { id: "replay-play" }
+- takeScreenshot: map-replay-05-paused
+
+# To the end of the day by hand: everything of it stands there.
+- swipe:
+    from: { id: "replay-slider" }
+    direction: RIGHT
+- waitForAnimationToEnd
+- takeScreenshot: map-replay-06-end
+
+# What stands there opens as it does on the live map, in place of the bar, and back leads to the bar.
+- tapOn: { id: "happening", index: 0 }
+- extendedWaitUntil:
+    visible: { id: "map-sheet" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: map-replay-07-opened
+- tapOn: { id: "map-sheet-close" }
+- assertVisible: { id: "replay-bar" }
+
+# A day with nothing in it.
+- tapOn: { id: "replay-previous" }
+- extendedWaitUntil:
+    visible: { id: "replay-empty" }
+    timeout: 20000
+- takeScreenshot: map-replay-08-empty
+- tapOn: { id: "replay-close" }
+- assertNotVisible: { id: "replay-bar" }
+- waitForAnimationToEnd
+- takeScreenshot: map-replay-09-live-again
