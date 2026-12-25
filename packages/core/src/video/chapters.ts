@@ -63,16 +63,25 @@ export function toChapters(drafts: ChapterDraft[]): { startSeconds: number; titl
 }
 
 /**
- * A new row for the moment `at` of the video, put where it belongs in time.
- * The very first row always starts at 0:00.
+ * A new row for the moment `at` of the video, and the place among the rows where it belongs in
+ * time. The very first row always starts at 0:00.
  */
-export function withChapterAt(drafts: ChapterDraft[], at: number): ChapterDraft[] {
+export function chapterAtMoment(
+  drafts: ChapterDraft[],
+  at: number,
+): { index: number; row: ChapterDraft } {
   const start = drafts.length === 0 ? 0 : Math.max(0, Math.floor(at));
   const row: ChapterDraft = { key: chapterKey(), time: formatClock(start), title: "" };
   const index = drafts.findIndex(
     (draft) => (parseClock(draft.time) ?? Number.POSITIVE_INFINITY) > start,
   );
-  return index < 0 ? [...drafts, row] : [...drafts.slice(0, index), row, ...drafts.slice(index)];
+  return { index: index < 0 ? drafts.length : index, row };
+}
+
+/** The rows with a new one for the moment `at` of the video in its place (`chapterAtMoment`). */
+export function withChapterAt(drafts: ChapterDraft[], at: number): ChapterDraft[] {
+  const { index, row } = chapterAtMoment(drafts, at);
+  return drafts.toSpliced(index, 0, row);
 }
 
 /** Lowercases, strips `#` and blanks, and drops what is already there: a tag as the server stores it. */

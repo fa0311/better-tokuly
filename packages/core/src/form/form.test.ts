@@ -46,6 +46,60 @@ describe("when a field says what is wrong", () => {
   });
 });
 
+describe("a row added to a list", () => {
+  /** A list of names, each of which has to be filled. */
+  const list = () => {
+    const form = new FormApi({ ...FORM_OPTIONS, defaultValues: { names: ["a", "b"] } });
+    form.mount();
+    const row = (index: number) => {
+      const api = new FieldApi({
+        form,
+        name: `names[${index}]`,
+        validators: { onChange: required },
+      });
+      api.mount();
+      return api;
+    };
+    const shown = (index: number) =>
+      shownProblem(form.getFieldMeta(`names[${index}]`)!, {
+        live: false,
+        tried: form.state.submissionAttempts > 0,
+      });
+    return { form, row, shown };
+  };
+
+  it("says nothing before it was left, whatever the rows around it say", async () => {
+    const { form, row, shown } = list();
+    row(0);
+    const second = row(1);
+    second.handleChange("");
+    second.handleBlur();
+    expect(shown(1)).toBe("NAME_REQUIRED");
+    // A row between them: the blank one moves on with what is said of it.
+    const inserted = form.insertFieldValue("names", 1, "");
+    row(2);
+    await inserted;
+    expect(form.getFieldMeta("names[1]")?.isTouched).toBe(true);
+    expect([shown(1), shown(2)]).toEqual([undefined, "NAME_REQUIRED"]);
+    second.handleBlur();
+    expect(shown(1)).toBe("NAME_REQUIRED");
+  });
+
+  it("nor in a form that stays after it was saved, which starts anew with `reset`", async () => {
+    const { form, row, shown } = list();
+    row(0);
+    row(1);
+    await submitOnce(form);
+    form.reset(form.state.values);
+    const pushed = form.pushFieldValue("names", "");
+    row(2);
+    await pushed;
+    expect(shown(2)).toBeUndefined();
+    await submitOnce(form);
+    expect(shown(2)).toBe("NAME_REQUIRED");
+  });
+});
+
 describe("a submit", () => {
   it("that breaks rules names every wrong field and sends nothing", async () => {
     const send = vi.fn();

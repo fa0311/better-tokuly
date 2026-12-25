@@ -3,9 +3,10 @@
  * playlists and segments, subtitle and seek-preview tracks, frames drawn to a
  * canvas) rather than an `<img>` or `<video>` tag.
  *
- * In production the page and `/media` share one origin, so this is the URL as
- * given. A development server, though, may talk to an API whose public URL is
- * another dev server: script would then be refused across origins. There the
+ * In production this is the URL as given: media is on the page's own origin, or
+ * on a host that allows it (CORS, `docs/domains/media.md#registrations`). A
+ * development server, though, may talk to an API whose public URL is another
+ * dev server, and that one's proxy need not answer across origins. There the
  * file is fetched through this server's own `/media` route instead, which
  * forwards to the same object store.
  */

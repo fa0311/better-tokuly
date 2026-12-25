@@ -436,8 +436,11 @@ export function VideoPlayer({
       onPointerMove={(event) => event.pointerType === "mouse" && wake()}
       onFocus={wake}
     >
+      {/* Its tracks (subtitles, seek previews) are fetched as `crossorigin` says: without it the
+          browser refuses those of another host. `anonymous` sends no cookies to that host. */}
       <video
         slot="media"
+        crossOrigin="anonymous"
         ref={element}
         playsInline
         preload="metadata"

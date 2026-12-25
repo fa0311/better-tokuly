@@ -23,6 +23,7 @@ export {
 export {
   type ChapterDraft,
   type ChapterError,
+  chapterAtMoment,
   MAX_CHAPTERS,
   MIN_CHAPTER_GAP,
   normalizeTag,

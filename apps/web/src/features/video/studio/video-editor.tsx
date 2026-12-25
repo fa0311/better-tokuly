@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, fromDate, isNotFound, type media, toMillis, video } from "@tokuly/api";
+import { shownProblem } from "@tokuly/core/form";
 import { beingChecked } from "@tokuly/core/media";
 import {
   type DetailsDraft,
@@ -148,6 +149,8 @@ function Editor({
       try {
         await save(value);
         toast.success(t("studio.toast.saved"));
+        // The form stays: a chapter added next is not called wrong because of this submit.
+        if (formApi.state.values === value) formApi.reset(value);
       } catch (error) {
         showRefusal(formApi, error, DETAILS_REFUSALS, "video");
       }
@@ -158,6 +161,14 @@ function Editor({
   const dirty = draftSignature(draft) !== draftSignature(saved);
   const guard = useLeaveGuard(dirty);
   const problem = draftProblem(draft, summary.durationSeconds);
+  // Beside the button it is said when the fields say it: once one was left, or a save was tried.
+  const problemSaid = useStore(form.store, ({ fieldMeta, submissionAttempts }) =>
+    Object.values(fieldMeta).some(
+      (meta) =>
+        meta !== undefined &&
+        shownProblem(meta, { live: false, tried: submissionAttempts > 0 }) !== undefined,
+    ),
+  );
 
   const store = (updated: video.Video | undefined) => {
     if (!updated) return;
@@ -255,13 +266,15 @@ function Editor({
                         t("studio.editor.problem.chapters"),
                       ]}
                     >
-                      {problem ? t(`studio.editor.problem.${problem}`) : t("studio.editor.unsaved")}
+                      {problem && problemSaid
+                        ? t(`studio.editor.problem.${problem}`)
+                        : t("studio.editor.unsaved")}
                     </SteadyText>
                   </p>
                   <form.SubmitButton
                     size="lg"
                     className="shadow-pop"
-                    disabled={!dirty || problem !== null}
+                    disabled={!dirty}
                     tabIndex={dirty ? 0 : -1}
                   >
                     {t("actions.save")}
