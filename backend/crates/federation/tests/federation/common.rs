@@ -7,8 +7,9 @@ use std::{
     net::{Ipv4Addr, SocketAddr},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU16, Ordering},
+        atomic::{AtomicBool, AtomicU16, Ordering},
     },
+    time::Duration,
 };
 
 use async_trait::async_trait;
@@ -435,6 +436,16 @@ impl Ctx {
         self.fed.on_account_event(&event).await.unwrap();
     }
 
+    /// The wait before the next attempts is over, and so is the pause after a new key was told.
+    pub async fn time_passes(&self, user: &TestUser) {
+        for sql in [
+            "UPDATE federation_deliveries SET retry_at = NULL WHERE user_id = $1 AND status IN ('pending', 'retrying')",
+            "UPDATE federation_key_handovers SET ready_at = now() WHERE user_id = $1 AND ready_at IS NOT NULL",
+        ] {
+            sqlx::query(sql).bind(user.id).execute(&self.app.core.db).await.unwrap();
+        }
+    }
+
     /// Makes every pending delivery of `user`; the kinds sent.
     pub async fn deliver_all(&self, user: &TestUser) -> Vec<String> {
         let mut kinds = Vec::new();
@@ -495,6 +506,12 @@ impl Received {
         serde_json::from_slice(&self.body).unwrap()
     }
 
+    /// The ID of the key the request names.
+    pub fn key_id(&self) -> String {
+        let signature = self.headers["signature"].to_str().unwrap();
+        signature.split("keyId=\"").nth(1).and_then(|rest| rest.split('"').next()).unwrap().to_owned()
+    }
+
     /// Whether the request carries a valid signature by `public_key_pem`.
     pub fn signed_by(&self, public_key_pem: &str) -> bool {
         let origin = format!("http://{}", self.headers["host"].to_str().unwrap());
@@ -530,6 +547,12 @@ struct RemoteState {
     busy: Mutex<Vec<String>>,
     /// The accounts whose documents were asked for, each time.
     asked: Mutex<Vec<String>>,
+    /// Its inboxes answer 503.
+    away: AtomicBool,
+    /// How long its inboxes take to answer.
+    takes: Mutex<Duration>,
+    /// Its inboxes answer 401 to what this key did not sign.
+    believes: Mutex<Option<String>>,
     received: Mutex<Vec<Received>>,
 }
 
@@ -571,6 +594,9 @@ impl Remote {
             suspended: Mutex::default(),
             busy: Mutex::default(),
             asked: Mutex::default(),
+            away: AtomicBool::default(),
+            takes: Mutex::default(),
+            believes: Mutex::default(),
             received: Mutex::default(),
         });
         let router = Router::new()
@@ -662,6 +688,34 @@ impl Remote {
     /// The actor's document as it is served now.
     pub fn document(&self, name: &str) -> Value {
         actor_document(self, name, &self.key(name))
+    }
+
+    /// From now on only what is signed with this key is taken, as by a server that knows the account by it.
+    pub fn believe(&self, public_key_pem: &str) {
+        *self.state.believes.lock().unwrap() = Some(public_key_pem.to_owned());
+    }
+
+    /// The server does not answer, or (`away` false) is there again.
+    pub fn away(&self, away: bool) {
+        self.state.away.store(away, Ordering::Relaxed);
+    }
+
+    /// From now on it takes this long to answer what it is sent.
+    pub fn takes(&self, time: Duration) {
+        *self.state.takes.lock().unwrap() = time;
+    }
+
+    async fn take(&self, received: Received) -> StatusCode {
+        if self.state.away.load(Ordering::Relaxed) {
+            return StatusCode::SERVICE_UNAVAILABLE;
+        }
+        let time = *self.state.takes.lock().unwrap();
+        tokio::time::sleep(time).await;
+        if self.state.believes.lock().unwrap().as_ref().is_some_and(|key| !received.signed_by(key)) {
+            return StatusCode::UNAUTHORIZED;
+        }
+        self.state.received.lock().unwrap().push(received);
+        StatusCode::ACCEPTED
     }
 
     pub fn received(&self) -> Vec<Received> {
@@ -869,13 +923,11 @@ async fn remote_inbox(
     headers: HeaderMap,
     body: Bytes,
 ) -> StatusCode {
-    state.received.lock().unwrap().push(Received { path: format!("/users/{name}/inbox"), headers, body });
-    StatusCode::ACCEPTED
+    Remote { state }.take(Received { path: format!("/users/{name}/inbox"), headers, body }).await
 }
 
 async fn remote_inbox_shared(State(state): State<Arc<RemoteState>>, headers: HeaderMap, body: Bytes) -> StatusCode {
-    state.received.lock().unwrap().push(Received { path: "/inbox".into(), headers, body });
-    StatusCode::ACCEPTED
+    Remote { state }.take(Received { path: "/inbox".into(), headers, body }).await
 }
 
 /// `name` follows `user`, accepted and told so.

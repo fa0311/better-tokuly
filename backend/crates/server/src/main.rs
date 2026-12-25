@@ -14,7 +14,7 @@
 //!
 //! `tokuly healthcheck <url>` is the container health probe for these roles.
 //! `tokuly promote-admin`, `tokuly dead-letters`, `tokuly rekey`,
-//! `tokuly sessions` and `tokuly screening` are the operator's tools.
+//! `tokuly forget-replaced-keys`, `tokuly sessions` and `tokuly screening` are the operator's tools.
 //!
 //! `tokuly demo` is not a role of the server but a client of it: the demo
 //! simulator (`tokuly-demo`), which needs the API's address and nothing of
@@ -118,6 +118,13 @@ enum Command {
         /// stop working (with the secret, a copy of the database opens them).
         #[arg(long)]
         forget_recovery_codes: bool,
+    },
+    /// Delete the federation keys that were replaced and are kept until every
+    /// server was told of the new one: for keys that are known to have leaked
+    /// (docs/operate/configuration.md, a leaked federation key). Prints how many.
+    ForgetReplacedKeys {
+        /// Handle of the account; every account's without it.
+        account: Option<String>,
     },
     /// Everyone's sign-ins: `revoke-all` signs every account out on every
     /// device and revokes every API and OAuth token (docs/operate/configuration.md,
@@ -497,6 +504,7 @@ async fn main() -> anyhow::Result<()> {
         Command::PromoteAdmin { .. }
         | Command::DeadLetters { .. }
         | Command::Rekey { .. }
+        | Command::ForgetReplacedKeys { .. }
         | Command::Sessions { .. }
         | Command::AccessBlocks { .. }
         | Command::Screening { .. }
@@ -585,6 +593,14 @@ async fn main() -> anyhow::Result<()> {
                 );
             }
             rekey(&core).await?
+        }
+        Command::ForgetReplacedKeys { account } => {
+            let forgotten = domains
+                .federation
+                .forget_replaced_keys(account.as_deref())
+                .await
+                .map_err(|e| anyhow::anyhow!("forget-replaced-keys: {e}"))?;
+            println!("replaced federation keys: {forgotten} deleted");
         }
         Command::Sessions { action: SessionsAction::RevokeAll } => revoke_all(&core, &domains).await?,
         Command::AccessBlocks { action } => access_blocks(&core, &domains.admin, action).await?,

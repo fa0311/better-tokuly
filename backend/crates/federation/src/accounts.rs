@@ -28,6 +28,7 @@ use crate::{
     delivery::{self, Audience, Outgoing},
     documents::{self, Face, LocalActor, MovedTo},
     follow_requests::{ApproveWaiting, ApproveWaitingJob, hold_followers},
+    handover,
     keys::{ACCOUNT_KEY_LABEL, INSTANCE_KEY_LABEL, SigningKey},
     standing,
 };
@@ -42,12 +43,13 @@ pub(crate) struct AccountRow {
     pub user_id: Uuid,
     pub actor_id: Uuid,
     pub enabled: bool,
+    pub key_name: String,
     pub private_key: Vec<u8>,
     pub public_key_pem: String,
     pub key_created_at: Time,
 }
 
-const ACCOUNT_COLUMNS: &str = "user_id, actor_id, enabled, private_key, public_key_pem, key_created_at";
+const ACCOUNT_COLUMNS: &str = "user_id, actor_id, enabled, key_name, private_key, public_key_pem, key_created_at";
 
 /// How many accounts elsewhere follow an account here (without those that
 /// moved), and how many it follows there. Stored: the triggers of
@@ -122,6 +124,7 @@ impl Federation {
         let locked = !tokuly_social::audience::locked_among(&self.core, &[user_id]).await?.is_empty();
         let avatar_url = summary.avatar.as_option().map(|image| image.url.clone()).filter(|url| !url.is_empty());
         Ok(Some(LocalActor {
+            key_name: account.key_name,
             id: user_id,
             actor_id: account.actor_id,
             handle: user.handle,
@@ -178,9 +181,15 @@ impl Federation {
 
     /// The account's private key, unsealed.
     pub(crate) fn signing_key(&self, account: &AccountRow) -> AppResult<SigningKey> {
-        let der = self.core.keys.open(ACCOUNT_KEY_LABEL, &account.private_key).ok_or_else(|| {
-            AppError::internal(anyhow::anyhow!("the federation key of {} does not open", account.user_id))
-        })?;
+        self.unsealed(account.user_id, &account.private_key)
+    }
+
+    pub(crate) fn unsealed(&self, user_id: Uuid, private_key: &[u8]) -> AppResult<SigningKey> {
+        let der = self
+            .core
+            .keys
+            .open(ACCOUNT_KEY_LABEL, private_key)
+            .ok_or_else(|| AppError::internal(anyhow::anyhow!("the federation key of {user_id} does not open")))?;
         SigningKey::from_pkcs8(&der).map_err(AppError::internal)
     }
 
@@ -264,7 +273,10 @@ impl Federation {
             .rate_limit(&format!("federation:setting:{user_id}"), SETTING_CHANGES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         if !enabled {
-            return self.withdraw(user_id).await;
+            let mut tx = self.core.db.begin().await?;
+            self.withdraw(&mut tx, user_id).await?;
+            tx.commit().await?;
+            return Ok(());
         }
         ensure!(self.cfg.enabled, precondition, "FEDERATION_UNAVAILABLE", "this server does not federate");
         if self.account(user_id).await?.is_none() {
@@ -295,62 +307,54 @@ impl Federation {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(())
+        self.tell_the_untold(user_id).await
     }
 
     /// Takes the account off the fediverse: its followers' servers are told
     /// it is gone, the servers of the accounts it follows that it stops
     /// following them; its followers, follows and publications here are
     /// dropped. Does nothing for an account that does not federate.
-    pub(crate) async fn withdraw(&self, user_id: Uuid) -> AppResult<()> {
-        let mut tx = self.core.db.begin().await?;
-        hold_followers(&mut tx, user_id).await?;
+    pub(crate) async fn withdraw(&self, tx: &mut Transaction<'_, Postgres>, user_id: Uuid) -> AppResult<()> {
+        hold_followers(&mut *tx, user_id).await?;
         let account: Option<(bool, Uuid)> =
             sqlx::query_as("SELECT enabled, actor_id FROM federation_accounts WHERE user_id = $1 FOR UPDATE")
                 .bind(user_id)
-                .fetch_optional(&mut *tx)
+                .fetch_optional(&mut **tx)
                 .await?;
         let Some((true, actor_id)) = account else { return Ok(()) };
-        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::EveryoneTold).await?;
+        let inboxes = delivery::inboxes(tx, user_id, Audience::EveryoneTold).await?;
+        handover::farewell_owed(tx, user_id).await?;
         let farewell = documents::delete_actor(&self.urls, actor_id, new_id());
-        delivery::queue(
-            &mut tx,
-            &Outgoing { user_id, kind: "delete_actor", activity: &farewell, note: None },
-            &inboxes,
-        )
-        .await?;
-        self.unfollow_all(&mut tx, user_id, actor_id).await?;
+        delivery::queue(tx, &Outgoing { user_id, kind: "delete_actor", activity: &farewell, note: None }, &inboxes)
+            .await?;
+        self.unfollow_all(tx, user_id, actor_id).await?;
         sqlx::query(
             "UPDATE federation_accounts SET enabled = false, disabled_at = now(), told_suspended = false WHERE user_id = $1",
         )
         .bind(user_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
         for sql in [
             "DELETE FROM federation_followers WHERE user_id = $1",
             "DELETE FROM federation_follow_requests WHERE user_id = $1",
         ] {
-            sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
+            sqlx::query(sql).bind(user_id).execute(&mut **tx).await?;
         }
-        delivery::forget_notes(&mut tx, user_id, None).await?;
-        standing::drop_held(&mut tx, user_id).await?;
+        delivery::forget_notes(tx, user_id, None).await?;
+        standing::drop_held(tx, user_id).await?;
         // The notes went with the actor; turned on again, they are not sent again.
         sqlx::query("UPDATE federation_notes SET state = 'withdrawn' WHERE author_id = $1 AND state = 'published'")
             .bind(user_id)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
-        tx.commit().await?;
         Ok(())
     }
 
-    /// Replaces the account's key and tells its followers' servers
-    /// (`Update(Person)` with the new key; they also fetch it again when an
-    /// old signature fails). Whoever may hold something of the account is told: its
-    /// farewell is signed with this key, and by then nobody can fetch it.
+    /// Replaces the account's key and tells every server that may know the one before
+    /// ([`handover`]). The new key has an ID of its own, because Misskey goes on for hours
+    /// with the key it last saw under an ID.
     pub(crate) async fn rotate_key(&self, user_id: Uuid) -> AppResult<()> {
-        let Some(actor) = self.federating(user_id).await? else {
-            bail!(precondition, "FEDERATION_OFF", "the account does not federate")
-        };
+        self.require_federating(user_id).await?;
         self.core
             .cache
             .rate_limit(&format!("federation:rotate:{user_id}"), ROTATIONS_PER_DAY, Duration::from_secs(24 * 3600))
@@ -358,23 +362,43 @@ impl Federation {
         let key = generate_key().await?;
         let pem = key.public_key_pem().map_err(AppError::internal)?;
         let sealed = self.core.keys.seal(ACCOUNT_KEY_LABEL, &key.to_pkcs8().map_err(AppError::internal)?);
-        let actor = LocalActor { public_key_pem: pem.clone(), ..actor };
-        let person = self.actor_document(&actor).await?;
+        let key_name = format!("key-{}", new_id());
+        let (mut tx, person, actor_id) = loop {
+            let Some(actor) = self.federating(user_id).await? else {
+                bail!(precondition, "FEDERATION_OFF", "the account does not federate")
+            };
+            let actor = LocalActor { key_name: key_name.clone(), public_key_pem: pem.clone(), ..actor };
+            let person = self.actor_document(&actor).await?;
+            let mut tx = self.core.db.begin().await?;
+            handover::lock(&mut tx, user_id).await?;
+            // Moved, or came back, since the document was made: its `Update` would not be sent, and nobody told of the key.
+            if moves::moved_to(&mut *tx, user_id).await?.map(|moved| moved.target_uri)
+                == actor.moved.map(|moved| moved.uri)
+            {
+                break (tx, person, actor.actor_id);
+            }
+        };
         let digest = digest_of(&person);
-        let announcement = documents::update_actor(&self.urls, actor.actor_id, person, new_id());
-        let mut tx = self.core.db.begin().await?;
-        let updated = sqlx::query(
-            "UPDATE federation_accounts SET private_key = $2, public_key_pem = $3, key_created_at = now(), announced = $4
-             WHERE user_id = $1 AND enabled AND NOT told_suspended", // suspended meanwhile: nobody would be told of the key
+        let announcement = documents::update_actor(&self.urls, actor_id, person, new_id());
+        // Suspended meanwhile: nobody would be told of the key.
+        let former: Option<Uuid> = sqlx::query_scalar(
+            "WITH replaced AS (
+                 UPDATE federation_accounts SET private_key = $2, public_key_pem = $3, key_name = $5, key_created_at = now(), announced = $4
+                 WHERE user_id = $1 AND enabled AND NOT told_suspended RETURNING user_id, old.key_name, old.public_key_pem, old.private_key)
+             INSERT INTO federation_former_keys (user_id, key_name, public_key_pem, private_key)
+             SELECT user_id, key_name, public_key_pem, private_key FROM replaced
+             RETURNING id",
         )
         .bind(user_id)
         .bind(sealed)
         .bind(&pem)
         .bind(digest)
-        .execute(&mut *tx)
+        .bind(&key_name)
+        .fetch_optional(&mut *tx)
         .await?;
-        ensure!(updated.rows_affected() == 1, precondition, "FEDERATION_OFF", "the account does not federate");
-        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::EveryoneTold).await?;
+        let Some(former) = former else { bail!(precondition, "FEDERATION_OFF", "the account does not federate") };
+        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::KnowsKey).await?;
+        handover::begin(&mut tx, user_id, former, &inboxes).await?;
         delivery::queue(
             &mut tx,
             &Outgoing { user_id, kind: "update_actor", activity: &announcement, note: None },
@@ -428,7 +452,7 @@ impl Federation {
             return Ok(());
         }
         let announcement = documents::update_actor(&self.urls, actor.actor_id, person, new_id());
-        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::Followers).await?;
+        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::Profile).await?;
         delivery::queue(
             &mut tx,
             &Outgoing { user_id, kind: "update_actor", activity: &announcement, note: None },

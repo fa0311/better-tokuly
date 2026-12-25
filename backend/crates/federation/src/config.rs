@@ -3,6 +3,8 @@ use std::time::Duration;
 
 use clap::Args;
 
+use crate::standing::AFTER_THE_UPDATE;
+
 /// Every argument has an explicit `federation_…` ID: the server flattens all
 /// domains' settings into one command line, where IDs must be unique.
 #[derive(Debug, Clone, PartialEq, Eq, Args)]
@@ -184,6 +186,12 @@ impl FederationConfig {
         tokuly_core::egress::Policy { allow_loopback: self.allow_loopback }
     }
 
+    /// How long a delivery that is never answered may take until it is given up on: the pauses between its attempts,
+    /// and the one before the first ([`AFTER_THE_UPDATE`]).
+    pub(crate) fn gives_up_after(&self) -> chrono::Duration {
+        (1..self.max_attempts).map(|attempt| self.retry_delay(attempt)).sum::<chrono::Duration>() + AFTER_THE_UPDATE
+    }
+
     /// How long to wait after the `attempt`-th failed attempt (1-based).
     pub(crate) fn retry_delay(&self, attempt: i32) -> chrono::Duration {
         let factor = 4i64.saturating_pow((attempt - 1).clamp(0, 12) as u32);
@@ -209,5 +217,9 @@ mod tests {
         assert_eq!(cfg.retry_delay(1).num_seconds(), 60);
         assert_eq!(cfg.retry_delay(2).num_seconds(), 240);
         assert_eq!(cfg.retry_delay(20).num_seconds(), 24 * 3600);
+        // 46 h 45 min, and the ten minutes the first attempt may wait.
+        assert_eq!(cfg.gives_up_after().num_minutes(), 46 * 60 + 45 + 10);
+        let hasty = FederationConfig { max_attempts: 1, ..cfg };
+        assert_eq!(hasty.gives_up_after(), AFTER_THE_UPDATE);
     }
 }

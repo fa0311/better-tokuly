@@ -77,6 +77,18 @@ async function walk(Server) {
         (await who.timeline()).find((post) => (post.html ?? post.text ?? "").includes(text)),
       seconds,
     );
+  /** What is left there of an account here that said its farewell; false while it is still shown. */
+  const goneThere = async (id) => {
+    const now = await bob.show(id).catch((error) => ({ gone: error.message.slice(-120) }));
+    const posts = await bob.postsOf(id).catch(() => []);
+    return (
+      (now.gone || now.suspended || posts.length === 0) && {
+        gone: now.gone,
+        suspended: now.suspended,
+        posts: posts.length,
+      }
+    );
+  };
   const mark = (name) => `${name}${run}${Math.random().toString(36).slice(2, 6)}`;
   const stays = async (seconds, seen) => {
     await pause(seconds);
@@ -721,13 +733,38 @@ async function walk(Server) {
     },
 
     async keys() {
-      await line("keys", OUT, "yui replaces the key, and is still believed", async () => {
+      await line(
+        "keys",
+        OUT,
+        "rei replaces the key and turns federation off while the server is away, and the farewell is believed",
+        async () => {
+          const rei = await tokulyAccount(`rei${run}`, "れい");
+          await rei.federation("UpdateFederationSettings", { enabled: true });
+          const there = await thereOf(rei);
+          await bob.follow(there);
+          await until(async () => (await bob.relation(there)).following);
+          const word = mark("farewell");
+          await rei.post(word);
+          await arrives(bob, word);
+          const service = Server.title.toLowerCase();
+          compose("stop", service);
+          try {
+            await rei.federation("RotateFederationKey");
+            await rei.federation("UpdateFederationSettings", { enabled: false });
+          } finally {
+            compose("up", "-d", "--wait", "--no-deps", service);
+          }
+          return until(() => goneThere(there), 240);
+        },
+      );
+      await line("keys", OUT, "yui replaces the key, and the next note is believed", async () => {
         await yui.federation("RotateFederationKey");
-        await pause(5); // Mastodon ends its follows of an account with a new key, and follows again.
+        const began = Date.now();
         const word = mark("newkey");
         await yui.post(word);
-        await arrives(bob, word, 60);
-        return "the next note arrives";
+        // It waits ten minutes: Misskey says that it has the key before it has.
+        await arrives(bob, word, 720);
+        return `the next note arrives, after ${Math.round((Date.now() - began) / 1000)} s`;
       });
     },
 
@@ -869,17 +906,7 @@ async function walk(Server) {
         await kai.post(word);
         await arrives(bob, word);
         await kai.federation("UpdateFederationSettings", { enabled: false });
-        return until(async () => {
-          const now = await bob.show(there).catch((error) => ({ gone: error.message.slice(-120) }));
-          const posts = await bob.postsOf(there).catch(() => []);
-          return (
-            (now.gone || now.suspended || posts.length === 0) && {
-              gone: now.gone,
-              suspended: now.suspended,
-              posts: posts.length,
-            }
-          );
-        }, 60);
+        return until(() => goneThere(there), 60);
       });
     },
   };

@@ -663,6 +663,8 @@ export default {
         grace: "It is deleted for good after 30 days. Until then you can cancel on this screen",
         everything: "Your profile, friends, messages, posts and coins are all erased",
         handle: "Once deleted, it cannot be brought back",
+        elsewhere:
+          "If you were connected to other servers, they are told that the account is gone, for up to about two days",
       },
       reason: "Tell us why, if you like (optional)",
       reasonPlaceholder: "It helps us make Tokuly better",

@@ -141,7 +141,7 @@ function Deletion({ me }: { me: identity.Me }) {
   return (
     <View className="gap-3 rounded-3xl bg-surface-2 p-4">
       <Text className="text-lg font-black text-ink">{t("data.deletion.dialogTitle")}</Text>
-      {(["grace", "everything", "handle"] as const).map((point) => (
+      {(["grace", "everything", "handle", "elsewhere"] as const).map((point) => (
         <Text key={point} className="text-sm leading-relaxed text-ink">
           ・{t(`data.deletion.points.${point}`)}
         </Text>

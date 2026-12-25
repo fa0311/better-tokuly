@@ -76,8 +76,9 @@ impl Urls {
         format!("{}/ap/users/{actor}", self.base)
     }
 
-    pub fn key_id(&self, actor: Uuid) -> String {
-        format!("{}#main-key", self.actor(actor))
+    /// The ID of the account's key called `name`: a key that replaces another has a new one.
+    pub fn key_id(&self, actor: Uuid, name: &str) -> String {
+        format!("{}#{name}", self.actor(actor))
     }
 
     pub fn inbox(&self, actor: Uuid) -> String {
@@ -190,6 +191,8 @@ pub struct LocalActor {
     pub display_name: String,
     pub bot: bool,
     pub avatar_url: Option<String>,
+    /// What its key is called ([`Urls::key_id`]).
+    pub key_name: String,
     pub public_key_pem: String,
     /// It approves its followers: a `Follow` may wait for its owner.
     pub locked: bool,
@@ -270,7 +273,7 @@ pub fn actor(urls: &Urls, account: &LocalActor, face: Option<&Face>) -> Value {
         // Not in other servers' directories and searches: following is by address.
         "discoverable": false,
         "indexable": false,
-        "publicKey": { "id": urls.key_id(actor), "owner": id, "publicKeyPem": account.public_key_pem },
+        "publicKey": { "id": urls.key_id(actor, &account.key_name), "owner": id, "publicKeyPem": account.public_key_pem },
     });
     if account.suspended {
         // As Mastodon says it: hidden until it says so no longer. The address and
@@ -799,6 +802,7 @@ mod tests {
     fn an_actor_shows_the_profile_someone_signed_out_sees() {
         let urls = Urls::new("https://tokuly.example");
         let account = LocalActor {
+            key_name: "main-key".into(),
             id: Uuid::now_v7(),
             actor_id: Uuid::now_v7(),
             handle: "yui".into(),
