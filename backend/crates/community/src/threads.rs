@@ -26,6 +26,7 @@ use crate::{
         ChannelRow, CommunityRow, MAX_EDITS, ThreadRow, community_columns, hidden, revised, state, thread_columns,
         to_json,
     },
+    moderated,
     modlog::{self, LogEntry},
     notices::{self, PostNotice, Speaker},
     posting::{self, thread_holder},
@@ -341,6 +342,9 @@ impl Community {
             .await?;
             for asset_id in &images.asset_ids {
                 assets::attach(&mut *tx, *asset_id, &thread_holder(thread.id), shown).await?;
+            }
+            if channel.anonymous {
+                moderated::keep_uploads(&mut tx, thread.id, thread.id, author, &images.asset_ids).await?;
             }
             if let Some(poll) = &poll {
                 self.insert_poll(&mut tx, thread.id, poll).await?;

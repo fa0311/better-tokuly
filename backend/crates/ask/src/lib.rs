@@ -72,11 +72,11 @@ mod senders;
 mod settings;
 mod subjects;
 mod text;
+mod unnamed_uploads;
 mod workers;
 
 pub use config::AskConfig;
-pub use prompts::is_party as is_party_to_response;
-pub use questions::is_party as is_party_to_question;
+pub use unnamed_uploads::{asked_for_moderation, is_party_to_upload};
 
 use crate::filter::WordFilter;
 

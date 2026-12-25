@@ -10,7 +10,7 @@ use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::{db, mail::address_spelling, prelude::*};
 use tokuly_proto::admin::{AccountState, AdminUser, Suspension};
 
-use crate::Admin;
+use crate::{Admin, logs::day_of, staff::Staff};
 
 /// Roles identity accepts.
 pub(crate) const ROLES: &[&str] = &["admin", "moderator", "staff"];
@@ -52,6 +52,12 @@ pub(crate) struct AdminUserRow {
 }
 
 impl AdminUserRow {
+    /// When the suspension in force began; identity's own column for one from
+    /// outside the console.
+    fn suspended_at(&self) -> Option<DateTime<Utc>> {
+        self.suspension_started_at.or(self.banned_at)
+    }
+
     /// Deleted wins over suspended, which wins over a pending deletion.
     pub fn state(&self) -> AccountState {
         if self.deleted_at.is_some() {
@@ -173,8 +179,8 @@ impl Admin {
 
     /// Accounts as a list shows them: enough to find one, and nothing that is a
     /// look at the person (`GetUser` is, and goes on record).
-    pub(crate) async fn accounts_listed(&self, rows: &[AdminUserRow]) -> AppResult<Vec<AdminUser>> {
-        let accounts = self.accounts_to_proto(rows).await?;
+    pub(crate) async fn accounts_listed(&self, staff: &Staff, rows: &[AdminUserRow]) -> AppResult<Vec<AdminUser>> {
+        let accounts = self.accounts_to_proto(staff, rows).await?;
         Ok(accounts
             .into_iter()
             .map(|account| AdminUser {
@@ -190,9 +196,19 @@ impl Admin {
             .collect())
     }
 
-    /// Accounts as API messages, with summaries and suspending moderators resolved.
-    pub(crate) async fn accounts_to_proto(&self, rows: &[AdminUserRow]) -> AppResult<Vec<AdminUser>> {
-        let ids: Vec<Uuid> = rows.iter().flat_map(|r| [Some(r.id), r.suspension_moderator_id]).flatten().collect();
+    /// Accounts as API messages, with summaries and suspending moderators
+    /// resolved. Of a suspension that began on a day that is untold to `staff`
+    /// (`logs.rs`) only that day is told, and the day it ends.
+    pub(crate) async fn accounts_to_proto(&self, staff: &Staff, rows: &[AdminUserRow]) -> AppResult<Vec<AdminUser>> {
+        let untold = self.untold_days(staff, rows.iter().filter_map(AdminUserRow::suspended_at)).await?;
+        let withheld = |row: &AdminUserRow| {
+            row.suspended_at().is_some_and(|at| untold.hide(staff, row.suspension_moderator_id, at))
+        };
+        let ids: Vec<Uuid> = rows
+            .iter()
+            .flat_map(|r| [Some(r.id), r.suspension_moderator_id.filter(|_| !withheld(r))])
+            .flatten()
+            .collect();
         let people = tokuly_identity::summaries(&self.core, &ids).await?;
         let accounts: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
         let signed_in = tokuly_identity::activity::signed_in(&self.core, &accounts).await?;
@@ -207,15 +223,30 @@ impl Admin {
                 let secret = row.suspension_case_id.is_some_and(|case_id| hidden.contains(&case_id));
                 // An account locked outside the console has no suspension row;
                 // identity's own columns still say when and why.
-                let suspension = (state == AccountState::ACCOUNT_STATE_SUSPENDED).then(|| Suspension {
-                    id: row.suspension_id.map(|id| id.to_string()).unwrap_or_default(),
-                    reason: row.suspension_reason.clone().unwrap_or_else(|| row.ban_reason.clone()),
-                    moderator: row.suspension_moderator_id.and_then(|id| people.get(&id).cloned()).into(),
-                    started_at: opt_ts(row.suspension_started_at.or(row.banned_at)),
-                    expires_at: opt_ts(row.suspension_expires_at),
-                    permanent: row.suspension_expires_at.is_none(),
-                    case_id: row.suspension_case_id.filter(|_| !secret).map(|id| id.to_string()).unwrap_or_default(),
-                    ..Default::default()
+                let suspension = (state == AccountState::ACCOUNT_STATE_SUSPENDED).then(|| {
+                    if withheld(row) {
+                        return Suspension {
+                            day_withheld: true,
+                            started_at: opt_ts(row.suspended_at().map(day_of)),
+                            expires_at: opt_ts(row.suspension_expires_at.map(day_of)),
+                            permanent: row.suspension_expires_at.is_none(),
+                            ..Default::default()
+                        };
+                    }
+                    Suspension {
+                        id: row.suspension_id.map(|id| id.to_string()).unwrap_or_default(),
+                        reason: row.suspension_reason.clone().unwrap_or_else(|| row.ban_reason.clone()),
+                        moderator: row.suspension_moderator_id.and_then(|id| people.get(&id).cloned()).into(),
+                        started_at: opt_ts(row.suspended_at()),
+                        expires_at: opt_ts(row.suspension_expires_at),
+                        permanent: row.suspension_expires_at.is_none(),
+                        case_id: row
+                            .suspension_case_id
+                            .filter(|_| !secret)
+                            .map(|id| id.to_string())
+                            .unwrap_or_default(),
+                        ..Default::default()
+                    }
                 });
                 AdminUser {
                     user: people.get(&row.id).cloned().into(),
@@ -237,10 +268,18 @@ impl Admin {
             .collect())
     }
 
-    /// The current staff view of one account.
-    pub(crate) async fn admin_user(&self, user_id: Uuid) -> AppResult<AdminUser> {
+    /// Whether the suspension of `user_id` began on a day that is untold to
+    /// `staff`: they see that it is suspended, and not why or by whom.
+    pub(crate) async fn is_suspension_untold(&self, staff: &Staff, user_id: Uuid) -> AppResult<bool> {
         let row = self.account(user_id).await?;
-        Ok(self.accounts_to_proto(std::slice::from_ref(&row)).await?.remove(0))
+        let Some(at) = row.suspended_at() else { return Ok(false) };
+        Ok(self.untold_days(staff, [at]).await?.hide(staff, row.suspension_moderator_id, at))
+    }
+
+    /// The current staff view of one account.
+    pub(crate) async fn admin_user(&self, staff: &Staff, user_id: Uuid) -> AppResult<AdminUser> {
+        let row = self.account(user_id).await?;
+        Ok(self.accounts_to_proto(staff, std::slice::from_ref(&row)).await?.remove(0))
     }
 
     /// The cases behind these accounts' suspensions that are about an

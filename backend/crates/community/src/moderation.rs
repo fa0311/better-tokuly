@@ -112,6 +112,31 @@ impl Post {
     }
 }
 
+/// Who is involved in what one person (`$2`) wrote in a thread (`$1`), and must
+/// not be told who that is; `$3` and `$4` are the subject types of a thread and
+/// a reply.
+///
+/// Within a thread a pseudonym is one person, so the question is not about one
+/// post alone: looking up any post of that author unmasks all of them. Involved
+/// is whoever wrote in the thread themselves, and whoever anything that author
+/// wrote in it mentions, answers, or was reported by.
+pub(crate) const PARTIES: &str = "
+    SELECT t.author_id AS user_id FROM community_threads t WHERE t.id = $1
+    UNION ALL SELECT r.author_id FROM community_replies r WHERE r.thread_id = $1
+    UNION ALL SELECT (m->>'userId')::uuid
+        FROM community_threads t, jsonb_array_elements(t.mentions) m WHERE t.id = $1 AND t.author_id = $2
+    UNION ALL SELECT (m->>'userId')::uuid
+        FROM community_replies r, jsonb_array_elements(r.mentions) m WHERE r.thread_id = $1 AND r.author_id = $2
+    UNION ALL SELECT q.author_id
+        FROM community_replies r JOIN community_replies q ON q.id = r.reply_to_id
+        WHERE r.thread_id = $1 AND r.author_id = $2
+    UNION ALL SELECT p.reporter_id
+        FROM community_threads t JOIN community_reports p ON p.subject_type = $3 AND p.subject_id = t.id
+        WHERE t.id = $1 AND t.author_id = $2
+    UNION ALL SELECT p.reporter_id
+        FROM community_replies r JOIN community_reports p ON p.subject_type = $4 AND p.subject_id = r.id
+        WHERE r.thread_id = $1 AND r.author_id = $2";
+
 impl Community {
     fn ban_proto(&self, ban: &BanRow, users: &HashMap<Uuid, UserSummary>) -> pb::Ban {
         pb::Ban {
@@ -821,62 +846,20 @@ impl Community {
         Ok(())
     }
 
-    /// [`Self::is_party`] for site moderation, which knows a post by its
-    /// subject: whether `user_id` is involved in the thread or reply and so
-    /// must not be told who wrote it. `false` for anything that is not a
-    /// post of this domain (any more).
-    pub async fn is_party_for_moderation(
-        &self,
-        subject_type: SubjectType,
-        subject_id: Uuid,
-        user_id: Uuid,
-    ) -> AppResult<bool> {
-        let post = match subject_type {
-            SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => self.thread_by_id(subject_id).await?.map(Post::Thread),
-            SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY => self.reply_by_id(subject_id).await?.map(Post::Reply),
-            _ => None,
-        };
-        match post {
-            Some(post) => self.is_party(user_id, &post).await,
-            None => Ok(false),
-        }
-    }
-
-    /// Whether `user_id` is involved in a post: wrote it, is mentioned in
-    /// it, is answered by it (the reply it quotes, the thread it replies
-    /// in), or reported it.
-    async fn is_party(&self, user_id: Uuid, post: &Post) -> AppResult<bool> {
-        let (author_id, _) = post.author();
-        if author_id == user_id {
+    /// Whether `user_id` is involved in what `author` wrote in a thread
+    /// ([`PARTIES`]).
+    pub(crate) async fn is_party(&self, user_id: Uuid, thread_id: Uuid, author: Option<Uuid>) -> AppResult<bool> {
+        if author == Some(user_id) {
             return Ok(true);
         }
-        // Within a thread a pseudonym is one person, so the question is
-        // not about this post alone: looking up any post of that author
-        // unmasks all of them. The actor is a party when they took part in
-        // the thread themselves, or when anything that author wrote in it
-        // mentions them, answers them, or was reported by them.
-        let mentions_actor = serde_json::json!([{ "userId": user_id.to_string() }]);
-        Ok(sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM community_threads t WHERE t.id = $1 AND t.author_id = $3)
-                 OR EXISTS(SELECT 1 FROM community_replies r WHERE r.thread_id = $1 AND r.author_id = $3)
-                 OR EXISTS(SELECT 1 FROM community_threads t
-                           WHERE t.id = $1 AND t.author_id = $2
-                             AND (t.mentions @> $4
-                                  OR EXISTS(SELECT 1 FROM community_reports p
-                                            WHERE p.subject_type = $5 AND p.subject_id = t.id AND p.reporter_id = $3)))
-                 OR EXISTS(SELECT 1 FROM community_replies r
-                           LEFT JOIN community_replies q ON q.id = r.reply_to_id
-                           WHERE r.thread_id = $1 AND r.author_id = $2
-                             AND (r.mentions @> $4 OR q.author_id = $3
-                                  OR EXISTS(SELECT 1 FROM community_reports p
-                                            WHERE p.subject_type = $6 AND p.subject_id = r.id AND p.reporter_id = $3)))",
-        )
-        .bind(post.thread_id())
-        .bind(author_id)
-        .bind(user_id)
-        .bind(mentions_actor)
+        Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM ({PARTIES}) p WHERE user_id = $5)"
+        )))
+        .bind(thread_id)
+        .bind(author)
         .bind(SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD as i32)
         .bind(SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY as i32)
+        .bind(user_id)
         .fetch_one(&self.core.db)
         .await?)
     }
@@ -890,7 +873,7 @@ impl Community {
         // involved in the post leaves the lookup to another staff member,
         // or to site moderation.
         ensure!(
-            !self.is_party(actor, post).await?,
+            !self.is_party(actor, post.thread_id(), Some(post.author().0)).await?,
             denied,
             "CONFLICT_OF_INTEREST",
             "you are involved in this post; another moderator has to look"

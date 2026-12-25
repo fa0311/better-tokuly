@@ -14,7 +14,7 @@
 //! | job `chat.view_once`: photos and videos everyone has opened ([`crate::view_once`]) | 10 s |
 //! | job `chat.povs`: POV expiry (unanswered requests, unsaved answers) | 1 min |
 //! | job `chat.links`: link previews whose job was given up on | 5 min |
-//! | job `chat.housekeeping`: texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions | 1 h |
+//! | job `chat.housekeeping`: texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions; where stamps that are gone were sent | 1 h |
 //! | direct conversations of two erased accounts left by earlier erasures | at start |
 use std::time::Duration;
 
@@ -156,7 +156,9 @@ impl Chat {
                 let texts = chat.purge_removed_texts().await;
                 // Devices of ended sessions are out of every listing already; this
                 // only deletes the rows (and their KeyPackages and welcomes).
-                chat.sweep_secret_devices().await?;
+                let devices = chat.sweep_secret_devices().await;
+                chat.forget_gone_stamps().await?;
+                devices?;
                 texts.map(drop)
             }
         });

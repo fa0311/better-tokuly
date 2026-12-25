@@ -534,7 +534,7 @@ mod tests {
             ("conversations.rs", 1, "a conversation that goes takes every row"),
             ("disappearing.rs", 5, "what is due, what a report may still name, what is erased"),
             ("messages.rs", 4, "a retry finds its message; an edit and a deletion lock a row they found live"),
-            ("moderated.rs", 4, "whose a reported message is and who was there, for staff; not what it says"),
+            ("moderated.rs", 3, "whose a reported message is and who was there, for staff; not what it says"),
             ("search.rs", 1, "when a message was sent, to tell where to look"),
             ("send.rs", 2, "a client ID is unique among all rows"),
             ("server_notices.rs", 1, "a notice's key is unique among all rows"),

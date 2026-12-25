@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0639`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0641`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -401,9 +401,11 @@ disappearing messages, moderation.
   anonymous community posts, on the same path: a message there names no owner to the generic domains (its author is told it is
   theirs), and [admin](admin.md) asks the server's `HiddenOwners` bridge, which asks `src/moderated.rs`. The group's uploads are held
   without their owner's name, so a case that screening opens about one goes the same way, and so does one about a stamp somebody made
-  themselves and sent there. `chat_moderated` keeps what a case needs
-  (the author, and who has been there) after the message and the group are gone, for as long as the case, which has no end; no RPC
-  shows it, and an erased account is taken out of it.
+  themselves and sent there. `chat_moderated` keeps what a case needs (the author, and who has been there) after the
+  message and the group are gone, for as long as the case, which has no end; no RPC shows it, and an erased account is taken
+  out of it. A message is written down when it is reported or taken down; an upload, the group's picture and a
+  self-made stamp when they are sent, since they can be unsent before screening or a report asks. One that no case was
+  asked about (`chat_moderated_asked`) is forgotten once the upload or the stamp is gone.
   Who joins after they opened a case is involved from then on. They matched nothing by it: what was said before is not shown to
   them, the group is told that somebody joined, and that they were shown the account is in the audit log.
 - **Other domains** get no anonymous group from `groups_of` and the functions beside it, since what is shared with a group there names

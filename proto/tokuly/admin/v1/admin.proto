@@ -327,6 +327,8 @@ message CaseNote {
 
 // An entry of the moderation log.
 message ModerationAction {
+  // The ID of the log entry. Of an action about an anonymous post it is random
+  // and not that of the decision as its author has it: that one tells the time.
   string id = 1;
   ModerationActionKind kind = 2;
   // Staff member who acted. Unset for automatic actions (an expired
@@ -363,6 +365,17 @@ message ModerationAction {
   // The appeal against the action; empty when there is none.
   string appeal_id = 14;
   AppealState appeal_state = 15;
+  // The moderation log on a day like that of `Suspension.day_withheld`: what
+  // was done, when and by whom, without `target_user`, `subject`, `case_id`,
+  // `appeal_id` and every text. An account's history leaves the entries of such
+  // a day out, and its record in numbers does not count them. What the reader
+  // did themselves is shown as ever.
+  bool day_withheld = 16;
+  // `created_at` is the day (UTC) and `id` says nothing about when: an entry
+  // about an anonymous post, and the end of a suspension that ran out (its
+  // moment less the length is when the suspension began). Not so in `GetCase`
+  // where it names the author of the post.
+  bool day_only = 17;
 }
 
 // ───────────────────────────── Appeals ─────────────────────────────
@@ -621,12 +634,14 @@ message AnswerAppealResponse {
   Appeal appeal = 1;
 }
 
-// An account's moderation record in numbers. The account's anonymous posts
+// An account's moderation record in numbers, without the days that are
+// withheld from the reader (`Suspension.day_withheld`). The account's anonymous posts
 // are not counted, except, in `GetCase`, the one whose author it names.
 message UserModerationSummary {
   // Reports filed against this account or its content.
   int32 reports_received = 1;
-  // Reports this account filed against others.
+  // Reports this account filed against others. Not those about anonymous
+  // posts: who can report one is somebody of the same group or thread.
   int32 reports_filed = 2;
   // Open cases about this account or its content.
   int32 open_cases = 3;
@@ -948,6 +963,12 @@ message Suspension {
   // The case that led to it; empty for direct suspensions, and for a case
   // about an anonymous post (it would say who wrote it).
   string case_id = 7;
+  // The suspension began on a day (UTC) on which something was done or looked
+  // at about an anonymous author in whose case the reader is involved. Such a
+  // day tells them nothing about any one person, whoever it is, or it would say
+  // who the author is: only `started_at` and `expires_at`, both cut to the day,
+  // and `permanent` are set.
+  bool day_withheld = 8;
 }
 
 // An account as staff see it.
@@ -1896,6 +1917,13 @@ message AuditEntry {
   int32 times = 13;
   // The last of them; unset while there is one.
   google.protobuf.Timestamp last_at = 14;
+  // The entry names a person, on a day like that of `Suspension.day_withheld`:
+  // `target_user`, `target_id`, `reason` and the snapshots are empty. The log
+  // filtered by an account leaves such entries out.
+  bool day_withheld = 16;
+  // `created_at` and `last_at` are days (UTC), and `id` says nothing about
+  // when: an entry about an anonymous author, and `user.suspension_expired`.
+  bool day_only = 17;
 }
 
 message ListAuditLogRequest {

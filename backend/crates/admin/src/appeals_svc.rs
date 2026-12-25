@@ -109,7 +109,7 @@ impl Admin {
     ) -> Appeal {
         let person = |id: Option<Uuid>| id.and_then(|id| people.get(&id).cloned());
         let opaque = view.shown == Shown::WithoutTarget;
-        let time = |at| if opaque { crate::day_of(at) } else { at };
+        let time = |at| if opaque { crate::logs::day_of(at) } else { at };
         let text = |text: &str| if view.texts { text.to_owned() } else { String::new() };
         Appeal {
             id: row.id.to_string(),

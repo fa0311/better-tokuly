@@ -300,7 +300,7 @@ impl StampStudioService for Stamp {
                 prepared.push((source, text));
             }
 
-            let shown = stamps::admit(&self.core, prepared.iter().map(|(source, _)| source)).await?;
+            let shown = stamps::admit(&self.core, false, prepared.iter().map(|(source, _)| source)).await?;
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack.id).await?;
             access::ensure_can_add_stamps(pack.status, skips_review(&mut tx, &pack).await?)?;

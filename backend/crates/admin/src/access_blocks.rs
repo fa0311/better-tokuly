@@ -117,11 +117,19 @@ impl Admin {
         Ok(block)
     }
 
-    /// The suspended account whose addresses `staff` may see and block.
+    /// The suspended account whose addresses `staff` may see and block. Not where
+    /// the suspension does not say who suspended, and when (`logs.rs`): the block
+    /// of one of its addresses says both.
     pub(crate) async fn suspended_target(&self, staff: &Staff, user_id: Uuid) -> AppResult<sanctions::Target> {
         let target = self.target(user_id).await?;
         Self::check_may_sanction(staff, &target)?;
         ensure!(target.banned_at.is_some(), precondition, "USER_NOT_SUSPENDED", "this account is not suspended");
+        ensure!(
+            !self.is_suspension_untold(staff, user_id).await?,
+            denied,
+            "CONFLICT_OF_INTEREST",
+            "you are involved in an anonymous post handled the day this account was suspended; another moderator has to look"
+        );
         Ok(target)
     }
 

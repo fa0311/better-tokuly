@@ -10,8 +10,8 @@ import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient } from "../api";
 import { ACTION_KINDS } from "../filter-values";
-import { formatDateTime } from "../format";
-import { actionKey } from "../labels";
+import { formatDate, formatDateTime } from "../format";
+import { actionKey, withheldKey } from "../labels";
 import { ConsolePage } from "../ui/console-page";
 import { type Column, DataTable } from "../ui/data-table";
 import { FilterField, FilterSelect, FilterToken } from "../ui/filters";
@@ -50,7 +50,10 @@ export function ModerationLogScreen({ search }: { search: LogSearch }) {
       key: "time",
       header: t("moderation.log.columns.time"),
       className: "whitespace-nowrap",
-      cell: (row) => <span className="text-ink-soft">{formatDateTime(row.createdAt)}</span>,
+      cell: (row) => {
+        const format = row.dayOnly ? formatDate : formatDateTime;
+        return <span className="text-ink-soft">{format(row.createdAt)}</span>;
+      },
     },
     {
       key: "kind",
@@ -72,12 +75,15 @@ export function ModerationLogScreen({ search }: { search: LogSearch }) {
       key: "target",
       header: t("moderation.log.columns.target"),
       card: "title",
-      cell: (row) => (
-        <UserCell
-          user={row.targetUser}
-          fallback={row.targetWithheld ? t("moderation.targetWithheld") : undefined}
-        />
-      ),
+      cell: (row) => {
+        const withheld = withheldKey(row);
+        // A sentence, which has to wrap: UserCell keeps its fallback on one line.
+        return withheld ? (
+          <span className="block min-w-40 text-xs text-ink-soft">{t(withheld)}</span>
+        ) : (
+          <UserCell user={row.targetUser} />
+        );
+      },
     },
     {
       key: "subject",
@@ -130,7 +136,10 @@ export function ModerationLogScreen({ search }: { search: LogSearch }) {
             {t("moderation.log.viewCase")}
           </Link>
         ) : (
-          <span className="text-xs text-ink-faint">{t("moderation.log.direct")}</span>
+          <span className="text-xs text-ink-faint">
+            {/* Whether there was a case is not told of an untold day. */}
+            {row.dayWithheld ? "—" : t("moderation.log.direct")}
+          </span>
         ),
     },
   ];

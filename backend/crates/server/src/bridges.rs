@@ -372,7 +372,8 @@ impl SocialGraph for SocialGraphForDevelopers {
 /// not be told. Only the moderation queue gets the answer.
 ///
 /// An upload that screening asks about hides its owner where what shows it
-/// does (an anonymous post, a question asked without a name). A personal stamp
+/// did (an anonymous post, a question asked without a name), also when that is
+/// gone: each of them writes down what it shows as it is sent. A personal stamp
 /// names its owner to nobody but them; involved in it is whoever is in an
 /// anonymous group where they sent it.
 struct AnonymousAuthors {
@@ -384,59 +385,37 @@ struct AnonymousAuthors {
 #[async_trait]
 impl HiddenOwners for AnonymousAuthors {
     async fn owner_for_moderation(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Option<Uuid>> {
-        if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
-            // Asked when the case is opened: what shows the upload may be gone when a moderator looks.
-            self.chat.keep_upload_for_moderation(subject_id).await?;
-            return assets::owner_of(&self.core, subject_id).await;
-        }
-        if subject_type == SubjectType::SUBJECT_TYPE_CHAT_MESSAGE {
-            return self.chat.author_for_moderation(subject_id).await;
-        }
-        if subject_type == SubjectType::SUBJECT_TYPE_STAMP {
-            let owner = tokuly_stamp::personal::owner_of(&self.core, subject_id).await?;
-            if let Some(owner) = owner {
-                self.chat.keep_stamp_for_moderation(subject_id, owner).await?;
+        // Asked when a case is opened, which outlives what it is about.
+        match subject_type {
+            SubjectType::SUBJECT_TYPE_UPLOAD => {
+                self.chat.asked_for_moderation(subject_type, subject_id).await?;
+                self.community.asked_for_moderation(subject_type, subject_id).await?;
+                tokuly_ask::asked_for_moderation(&self.core, subject_id).await?;
+                assets::owner_of(&self.core, subject_id).await
             }
-            return Ok(owner);
+            SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => self.chat.author_for_moderation(subject_id).await,
+            SubjectType::SUBJECT_TYPE_STAMP => {
+                self.chat.asked_for_moderation(subject_type, subject_id).await?;
+                tokuly_stamp::personal::owner_of(&self.core, subject_id).await
+            }
+            _ => {
+                self.community.asked_for_moderation(subject_type, subject_id).await?;
+                self.community.author_for_moderation(subject_type, subject_id).await
+            }
         }
-        self.community.author_for_moderation(subject_type, subject_id).await
     }
 
     async fn is_party(&self, subject_type: SubjectType, subject_id: Uuid, user_id: Uuid) -> AppResult<bool> {
-        if subject_type == SubjectType::SUBJECT_TYPE_STAMP {
-            let owner = tokuly_stamp::personal::owner_of(&self.core, subject_id).await?;
-            return self.chat.is_party_to_stamp(subject_id, owner, user_id).await;
-        }
-        if subject_type == SubjectType::SUBJECT_TYPE_CHAT_MESSAGE {
-            return self.chat.is_party_for_moderation(subject_id, user_id).await;
-        }
-        if subject_type != SubjectType::SUBJECT_TYPE_UPLOAD {
-            return self.community.is_party_for_moderation(subject_type, subject_id, user_id).await;
-        }
-        if self.chat.is_party_to_upload(subject_id, user_id).await? {
-            return Ok(true);
-        }
-        for holder in assets::holders_of(&self.core, subject_id).await? {
-            // Not a subject of its own: only its prompt's owner and their friends see it.
-            if let Some(response) = holder.strip_prefix("ask:response:").and_then(|id| id.parse().ok()) {
-                if tokuly_ask::is_party_to_response(&self.core, response, user_id).await? {
-                    return Ok(true);
-                }
-                continue;
+        match subject_type {
+            SubjectType::SUBJECT_TYPE_STAMP => self.chat.is_party_to_shown(subject_type, subject_id, user_id).await,
+            SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => self.chat.is_party_for_moderation(subject_id, user_id).await,
+            SubjectType::SUBJECT_TYPE_UPLOAD => {
+                Ok(self.chat.is_party_to_shown(subject_type, subject_id, user_id).await?
+                    || self.community.is_party_for_moderation(subject_type, subject_id, user_id).await?
+                    || tokuly_ask::is_party_to_upload(&self.core, subject_id, user_id).await?)
             }
-            let Some((shown_type, id)) = shown_by(&holder) else { continue };
-            let party = match shown_type {
-                SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD | SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY => {
-                    self.community.is_party_for_moderation(shown_type, id, user_id).await?
-                }
-                SubjectType::SUBJECT_TYPE_QUESTION => tokuly_ask::is_party_to_question(&self.core, id, user_id).await?,
-                _ => false,
-            };
-            if party {
-                return Ok(true);
-            }
+            _ => self.community.is_party_for_moderation(subject_type, subject_id, user_id).await,
         }
-        Ok(false)
     }
 }
 

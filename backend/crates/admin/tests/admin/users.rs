@@ -335,12 +335,14 @@ async fn timed_suspension_locks_the_account_until_the_worker_lifts_it() {
     admin.expire_due_suspensions().await.unwrap();
     assert!(is_banned(&app, user.id).await);
 
-    // Time passes...
-    sqlx::query("UPDATE user_suspensions SET expires_at = now() - interval '1 minute' WHERE user_id = $1")
-        .bind(user.id)
-        .execute(&app.core.db)
-        .await
-        .unwrap();
+    // Three days pass. The logs have the end of a suspension under its day, so the day has to be another one.
+    for passes in [
+        "UPDATE user_suspensions SET created_at = created_at - interval '3 days', expires_at = now() - interval '1 minute' WHERE user_id = $1",
+        "UPDATE moderation_actions SET created_at = created_at - interval '3 days' WHERE target_user_id = $1",
+        "UPDATE admin_audit_log SET created_at = created_at - interval '3 days' WHERE target_user_id = $1",
+    ] {
+        sqlx::query(passes).bind(user.id).execute(&app.core.db).await.unwrap();
+    }
     assert!(admin.expire_due_suspensions().await.unwrap() >= 1);
     assert!(!is_banned(&app, user.id).await);
     let lifted = get_user(&app, &moderator, user.id).await;
@@ -434,7 +436,7 @@ async fn bans_are_permanent_replace_suspensions_and_can_be_lifted() {
     assert_eq!(lifted.user.state, AccountState::ACCOUNT_STATE_ACTIVE);
     assert!(!is_banned(&app, user.id).await);
     let causes: Vec<String> =
-        sqlx::query_scalar("SELECT end_cause FROM user_suspensions WHERE user_id = $1 ORDER BY id")
+        sqlx::query_scalar("SELECT end_cause FROM user_suspensions WHERE user_id = $1 ORDER BY created_at")
             .bind(user.id)
             .fetch_all(&app.core.db)
             .await

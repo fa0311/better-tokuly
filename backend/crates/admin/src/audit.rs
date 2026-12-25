@@ -20,7 +20,13 @@ use tokuly_core::{
 };
 use tokuly_proto::admin::AuditEntry;
 
-use crate::{Admin, actions::ActionRow, cases::CaseRow, staff::Staff};
+use crate::{
+    Admin,
+    actions::ActionRow,
+    cases::CaseRow,
+    logs::{UntoldDays, push_page, push_since, push_told},
+    staff::Staff,
+};
 
 /// `target_type` of the entries about access blocks.
 pub(crate) const ACCESS_BLOCK: &str = "access_block";
@@ -40,6 +46,8 @@ pub(crate) struct Audit {
     reason: String,
     before: Option<Value>,
     after: Option<Value>,
+    /// The log says the day, not the moment (`logs.rs`); always so of a hidden subject.
+    untimed: bool,
 }
 
 impl Audit {
@@ -66,7 +74,13 @@ impl Audit {
             reason: String::new(),
             before: None,
             after: None,
+            untimed: false,
         }
+    }
+
+    pub fn untimed(mut self) -> Self {
+        self.untimed = true;
+        self
     }
 
     /// The action targets an account.
@@ -184,8 +198,8 @@ impl Audit {
     /// Writes the entry. Pass the open transaction of the change it describes.
     pub async fn record<'e, E: PgExecutor<'e>>(self, executor: E) -> AppResult<()> {
         sqlx::query(
-            "INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, target_user_id, reason, before, after, ip, target_hidden, subject_type, subject_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+            "INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, target_user_id, reason, before, after, ip, target_hidden, subject_type, subject_id, untimed)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         )
         .bind(self.actor_id)
         .bind(self.action)
@@ -199,6 +213,7 @@ impl Audit {
         .bind(self.hidden_subject.is_some())
         .bind(self.hidden_subject.map(|s| s.0))
         .bind(self.hidden_subject.map(|s| s.1))
+        .bind(self.untimed)
         .execute(executor)
         .await?;
         Ok(())
@@ -282,20 +297,34 @@ pub(crate) struct AuditRow {
     pub before: Option<Value>,
     pub after: Option<Value>,
     pub ip: String,
-    /// When it was, as far as the log says it: of an entry about a hidden author the day.
+    /// When it was, as far as the log says it: of an `untimed` entry the day.
     pub shown_at: DateTime<Utc>,
+    pub untimed: bool,
     pub times: i32,
     pub last_at: Option<DateTime<Utc>>,
 }
 
+impl AuditRow {
+    /// Whether the entry says whom it is about.
+    fn names_person(&self) -> bool {
+        !self.target_hidden
+            && (self.target_user_id.is_some() || (self.target_type == "user" && !self.target_id.is_empty()))
+    }
+}
+
+/// What the snapshot of an entry about an anonymous post keeps of what is not a
+/// number or a yes or no. Every other text may be something staff wrote, a time,
+/// an ID that tells one (of a note, a decision), or the suspension its author's
+/// account shows.
+const TOLD_OF_HIDDEN: &[&str] =
+    &["action", "asset_id", "assignee_id", "case_id", "outcome", "resolved_by", "status", "title"];
+
 /// The snapshot of an entry about an anonymous post, without what could be
-/// matched against its author's account (the suspension's ID and expiry)
-/// or say more than the entry shows (the note).
+/// matched against its author's account or say more than the entry shows. What a
+/// new snapshot adds is left out until it is in [`TOLD_OF_HIDDEN`].
 fn scrubbed(mut value: Value) -> Value {
     if let Some(object) = value.as_object_mut() {
-        for key in ["suspension_id", "replaced_suspension_id", "expires_at", "note"] {
-            object.remove(key);
-        }
+        object.retain(|key, value| value.is_boolean() || value.is_number() || TOLD_OF_HIDDEN.contains(&key.as_str()));
     }
     value
 }
@@ -335,9 +364,16 @@ impl Admin {
     /// post it was: the query leaves it out (as in `actions.rs`). Everywhere
     /// else it stands under its day, after what has a time: its place among the
     /// looks and changes of the same staff member would say whom it was about.
-    pub(crate) async fn list_audit(&self, filter: &AuditFilter, page: &Page) -> AppResult<Vec<AuditRow>> {
+    /// The history leaves out the days that are `untold` to `staff` too (`logs.rs`).
+    pub(crate) async fn list_audit(
+        &self,
+        staff: &Staff,
+        filter: &AuditFilter,
+        untold: &UntoldDays,
+        page: &Page,
+    ) -> AppResult<Vec<AuditRow>> {
         let mut query: QueryBuilder<Postgres> = QueryBuilder::new(
-            "SELECT id, actor_id, action, target_type, target_id, target_user_id, target_hidden, reason, before, after, ip, shown_at, times, last_at
+            "SELECT id, actor_id, action, target_type, target_id, target_user_id, target_hidden, reason, before, after, ip, shown_at, untimed, times, last_at
              FROM admin_audit_log WHERE true",
         );
         if let Some(actor_id) = filter.actor_id {
@@ -358,28 +394,31 @@ impl Admin {
         if let Some(user_id) = filter.target_user_id {
             query.push(" AND NOT target_hidden AND target_user_id = ").push_bind(user_id);
         }
+        push_told(&mut query, "actor_id", staff, untold);
         if let Some(since) = filter.since {
-            // The day of an entry without a time is asked for by any time in it.
-            query.push(" AND shown_at >= CASE WHEN target_hidden THEN ").push_bind(crate::day_of(since));
-            query.push(" ELSE ").push_bind(since).push(" END");
+            push_since(&mut query, since);
         }
         if let Some(until) = filter.until {
             query.push(" AND shown_at < ").push_bind(until);
         }
-        if let Some(after) = page.decode::<(DateTime<Utc>, Uuid)>()? {
-            query.push(" AND (shown_at, id) < (").push_bind(after.0).push(", ").push_bind(after.1).push(")");
-        }
-        query.push(" ORDER BY shown_at DESC, id DESC LIMIT ").push_bind(page.fetch());
+        push_page(&mut query, "id", page)?;
         Ok(query.build_query_as().fetch_all(&self.core.db).await?)
     }
 
     /// Audit rows as API messages, with the people involved resolved. An
     /// entry about an anonymous post never names its author (`GetCase` is
-    /// the one place that does, `owners.rs`).
-    pub(crate) async fn audit_entries(&self, rows: Vec<AuditRow>) -> AppResult<Vec<AuditEntry>> {
+    /// the one place that does, `owners.rs`), and one that names a person on a
+    /// day that is untold to `staff` comes without them and what would say who
+    /// it is (`logs.rs`): left out, the log would lack entries and not say so.
+    pub(crate) async fn audit_entries(&self, staff: &Staff, rows: Vec<AuditRow>) -> AppResult<Vec<AuditEntry>> {
+        let naming = rows.iter().filter(|row| row.names_person()).map(|row| row.shown_at);
+        let untold = self.untold_days(staff, naming).await?;
+        let day_withheld: Vec<bool> =
+            rows.iter().map(|row| row.names_person() && untold.hide(staff, row.actor_id, row.shown_at)).collect();
         let ids: Vec<Uuid> = rows
             .iter()
-            .flat_map(|row| [row.actor_id, row.target_user_id.filter(|_| !row.target_hidden)])
+            .zip(&day_withheld)
+            .flat_map(|(row, day)| [row.actor_id, row.target_user_id.filter(|_| !row.target_hidden && !day)])
             .flatten()
             .collect();
         let people = tokuly_identity::summaries(&self.core, &ids).await?;
@@ -389,23 +428,34 @@ impl Admin {
         };
         Ok(rows
             .into_iter()
-            .map(|row| (row.target_hidden, row))
-            .map(|(withheld, row)| AuditEntry {
+            .zip(day_withheld)
+            .map(|(row, day_withheld)| (row.target_hidden, day_withheld, row))
+            .map(|(withheld, day_withheld, row)| AuditEntry {
                 id: row.id.to_string(),
                 actor: row.actor_id.and_then(|id| people.get(&id).cloned()).into(),
                 action: row.action,
-                target_name: names.get(&row.target_id).cloned().unwrap_or_default(),
-                target_id: if withheld && row.target_type == "user" { String::new() } else { row.target_id },
+                target_name: names.get(&row.target_id).filter(|_| !day_withheld).cloned().unwrap_or_default(),
+                target_id: if day_withheld || (withheld && row.target_type == "user") {
+                    String::new()
+                } else {
+                    row.target_id
+                },
                 target_type: row.target_type,
-                target_user: row.target_user_id.filter(|_| !withheld).and_then(|id| people.get(&id).cloned()).into(),
+                target_user: row
+                    .target_user_id
+                    .filter(|_| !withheld && !day_withheld)
+                    .and_then(|id| people.get(&id).cloned())
+                    .into(),
                 target_withheld: withheld,
-                reason: if withheld { String::new() } else { row.reason },
-                before_json: json(row.before, withheld),
-                after_json: json(row.after, withheld),
+                day_withheld,
+                day_only: row.untimed,
+                reason: if withheld || day_withheld { String::new() } else { row.reason },
+                before_json: json(row.before.filter(|_| !day_withheld), withheld),
+                after_json: json(row.after.filter(|_| !day_withheld), withheld),
                 ip: row.ip,
                 created_at: ts(row.shown_at),
                 times: row.times,
-                last_at: opt_ts(row.last_at.map(|at| if withheld { crate::day_of(at) } else { at })),
+                last_at: opt_ts(row.last_at.map(|at| if withheld { crate::logs::day_of(at) } else { at })),
                 ..Default::default()
             })
             .collect())
