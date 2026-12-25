@@ -117,6 +117,8 @@ block and never content of a suspended account.
   trailer, playlists or video count, and it is not recommended. View and
   subscriber counts stay real (a fixed 0 would mark it). A stranger who
   subscribed keeps the subscription and hears of nothing until it opens.
+- The video count of a channel, and how many of those are for adults only, are
+  stored with it and kept by a trigger on `videos`, whatever changes them.
 - Public and unlisted playlists of a locked owner reach only followers and
   friends and leave search.
 

@@ -44,23 +44,25 @@ async fn ctx_hashtag_id(ctx: &Ctx, tag: &str) -> uuid::Uuid {
         .unwrap()
 }
 
-/// Gives a short engagement in the current hour, as the flush would.
+/// Gives a short `views` in the current hour, through the buffer and its flush.
 async fn engagement(ctx: &Ctx, short_id: &str, views: i64) {
-    sqlx::query(
-        "INSERT INTO short_hourly_stats (short_id, hour, views) VALUES ($1, date_trunc('hour', now()), $2)
-         ON CONFLICT (short_id, hour) DO UPDATE SET views = short_hourly_stats.views + EXCLUDED.views",
-    )
-    .bind(id(short_id))
-    .bind(views)
-    .execute(&ctx.app.core.db)
-    .await
-    .unwrap();
-    sqlx::query("UPDATE shorts SET view_count = view_count + $2 WHERE id = $1")
-        .bind(id(short_id))
-        .bind(views)
-        .execute(&ctx.app.core.db)
+    let _lock = playback_lock().await;
+    let prefix = tokuly_testkit::test_run_prefix();
+    let short = id(short_id).simple().to_string();
+    let _: () = redis::pipe()
+        .cmd("HINCRBY")
+        .arg(format!("{prefix}:shorts:pending:{short}"))
+        .arg("views")
+        .arg(views)
+        .ignore()
+        .cmd("SADD")
+        .arg(format!("{prefix}:shorts:pending"))
+        .arg(&short)
+        .ignore()
+        .query_async(&mut ctx.app.core.cache.conn())
         .await
         .unwrap();
+    ctx.flush().await;
 }
 
 #[tokio::test]
@@ -250,6 +252,175 @@ async fn a_block_shows_in_no_count() {
     );
     assert_eq!(blocked_view, deleted_view);
     assert_eq!(hashtag(&ctx, None, &hers).await.unwrap_err().reason, "HASHTAG_NOT_FOUND");
+}
+
+/// The stored counts of a hashtag, a sound or a short, and what they are when the rows are counted again.
+async fn stored_and_counted(ctx: &Ctx, sql: &str, key: &str) -> (Vec<i64>, Vec<i64>) {
+    sqlx::query_as(sqlx::AssertSqlSafe(sql.to_owned())).bind(key).fetch_one(&ctx.app.core.db).await.unwrap()
+}
+
+/// The views of a hashtag leave with a short and come back with it, whatever takes it off the page, and also when it
+/// was the only one there and the ranking never runs.
+#[tokio::test]
+async fn the_views_of_a_hashtag_go_with_its_last_short() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let (a, b) = (ctx.channel(&alice, "a").await, ctx.channel(&bob, "b").await);
+    let banned = async |banned: bool| {
+        sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+            .bind(alice.id)
+            .bind(banned)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let topic = if banned { "identity.user.banned" } else { "identity.user.unbanned" };
+        ctx.deliver_event(topic, None, serde_json::json!({ "user_id": alice.id })).await;
+    };
+    let locked = async |locked: bool| {
+        ctx.set_locked(&alice, locked).await;
+        ctx.deliver_lock_change(&alice).await;
+    };
+    let caption = async |short_id: &str, caption: &str| {
+        let request = UpdateShortRequest {
+            short_id: short_id.to_owned(),
+            caption: Some(caption.to_owned()),
+            ..Default::default()
+        };
+        ctx.update(&alice, &request).await.unwrap();
+    };
+    for way in ["hidden", "retagged", "locked", "suspended", "deleted"] {
+        let tag = unique("last");
+        let last = ctx.short(&alice, &a, &format!("最後の一本 #{tag}")).await;
+        engagement(&ctx, &last.id, 50).await;
+        assert_eq!(hashtag(&ctx, None, &tag).await.unwrap().view_count, 50, "{way}: as they are counted");
+        match way {
+            "hidden" => drop(ctx.set_visibility(&alice, &last.id, Visibility::VISIBILITY_PRIVATE).await),
+            "retagged" => caption(&last.id, "タグなし").await,
+            "locked" => locked(true).await,
+            "suspended" => banned(true).await,
+            _ => ctx.delete(&alice, &last.id).await,
+        }
+        assert_eq!(hashtag(&ctx, None, &tag).await.unwrap_err().reason, "HASHTAG_NOT_FOUND", "{way}");
+        // Views that were still on their way count for the short, not for a page it is no longer on.
+        if way != "deleted" {
+            engagement(&ctx, &last.id, 7).await;
+        }
+        // The next to use the tag starts from nothing.
+        ctx.short(&bob, &b, &format!("つぎの一本 #{tag}")).await;
+        let page = hashtag(&ctx, None, &tag).await.unwrap();
+        assert_eq!((page.short_count, page.view_count), (1, 0), "{way}");
+        match way {
+            "hidden" => drop(ctx.set_visibility(&alice, &last.id, Visibility::VISIBILITY_PUBLIC).await),
+            "retagged" => caption(&last.id, &format!("またタグ #{tag}")).await,
+            "locked" => locked(false).await,
+            "suspended" => banned(false).await,
+            _ => continue,
+        }
+        let page = hashtag(&ctx, None, &tag).await.unwrap();
+        assert_eq!((page.short_count, page.view_count), (2, 57), "{way}, and back");
+    }
+}
+
+/// The uses of a sound and the remixes of a short are what is on the page behind the number, for everybody who
+/// looks, however the shorts were marked, hidden and deleted.
+#[tokio::test]
+async fn uses_and_remixes_count_what_the_viewer_finds() {
+    let ctx = start().await;
+    let author = ctx.app.user_aged("author", Some(30)).await;
+    let young = ctx.app.user_aged("young", Some(17)).await;
+    let adult = ctx.app.user_aged("adult", Some(18)).await;
+    let minor = ctx.app.user_aged("minor", Some(17)).await;
+    let apart = ctx.app.user_aged("apart", Some(30)).await;
+    let (a, y) = (ctx.channel(&author, "a").await, ctx.channel(&young, "y").await);
+    ctx.block(&apart, &author).await;
+    let original = ctx.short(&young, &y, "元").await;
+    let sound_id = original.sound.as_option().unwrap().id.clone();
+    let using = |request: &mut CreateShortRequest| {
+        let sound = SoundInput { sound: Some(sound_input::Sound::SoundId(sound_id.clone())), ..Default::default() };
+        request.sound = buffa::MessageField::some(sound);
+        request.remix = buffa::MessageField::some(RemixInput {
+            short_id: original.id.clone(),
+            kind: RemixKind::REMIX_KIND_REMIX.into(),
+            ..Default::default()
+        });
+    };
+    let open = ctx.short_with(&author, &a, "だれでも", using).await;
+    let marked = ctx
+        .short_with(&author, &a, "おとな向け", |request| {
+            using(request);
+            request.adults_only = true;
+        })
+        .await;
+    let theirs = ctx.short_with(&young, &y, "若い人の", using).await;
+    let staff = async |short_id: &str, mark: bool| {
+        let core = &ctx.app.core;
+        let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_SHORT;
+        let mut tx = core.db.begin().await.unwrap();
+        let marks = core.subjects.marks(kind).unwrap();
+        tokuly_core::adults_only::mark_by_staff(&mut tx, marks, kind, id(short_id), mark).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    let agree = async |when: &str, remixes: [usize; 6]| {
+        let viewers = [Some(&adult), Some(&author), Some(&minor), None, Some(&young), Some(&apart)];
+        for (viewer, remixes) in viewers.into_iter().zip(remixes) {
+            let who = viewer.map_or("a visitor", |viewer| viewer.handle.as_str());
+            let sound = GetSoundRequest { sound_id: sound_id.clone(), ..Default::default() };
+            let sound: GetSoundResponse = ctx.call(DISCOVERY, "GetSound", viewer, &sound).await.unwrap();
+            let list = ListSoundShortsRequest { sound_id: sound_id.clone(), ..Default::default() };
+            let uses: ListSoundShortsResponse = ctx.call(DISCOVERY, "ListSoundShorts", viewer, &list).await.unwrap();
+            // The original is a use as well.
+            let count = sound.sound.as_option().unwrap().use_count;
+            assert_eq!((count as usize, uses.shorts.len()), (remixes + 1, remixes + 1), "{when}, {who}: uses");
+            let list = ListRemixesRequest { short_id: original.id.clone(), ..Default::default() };
+            let listed: ListRemixesResponse = ctx.call(SHORTS, "ListRemixes", viewer, &list).await.unwrap();
+            let seen = ctx.get(viewer, &original.id).await.unwrap();
+            assert_eq!((seen.remix_count as usize, listed.shorts.len()), (remixes, remixes), "{when}, {who}: remixes");
+            assert_eq!(seen.sound.as_option().unwrap().use_count, count, "{when}, {who}: the sound on a short");
+        }
+        let marks = "FILTER (WHERE s.adults_only)";
+        let (stored, counted) = stored_and_counted(
+            &ctx,
+            &format!(
+                "SELECT ARRAY[use_count, adults_only_count],
+                        (SELECT ARRAY[count(*), count(*) {marks}] FROM shorts s WHERE s.sound_id = d.id AND s.listed)
+                 FROM short_sounds d WHERE id = $1::uuid"
+            ),
+            &sound_id,
+        )
+        .await;
+        assert_eq!(stored, counted, "{when}: the sound");
+        let (stored, counted) = stored_and_counted(
+            &ctx,
+            &format!(
+                "SELECT ARRAY[remix_count, adults_only_remix_count],
+                        (SELECT ARRAY[count(*), count(*) {marks}] FROM shorts s WHERE s.remix_of_id = o.id AND s.listed)
+                 FROM shorts o WHERE id = $1::uuid"
+            ),
+            &original.id,
+        )
+        .await;
+        assert_eq!(stored, counted, "{when}: the original");
+    };
+    // In the order adult, author, minor, a visitor, young, apart.
+    agree("one marked", [3, 3, 2, 2, 2, 1]).await;
+    staff(&theirs.id, true).await;
+    agree("the short of an underage account marked by staff", [3, 3, 1, 1, 2, 1]).await;
+    ctx.set_visibility(&author, &marked.id, Visibility::VISIBILITY_PRIVATE).await;
+    agree("a marked one hidden", [2, 2, 1, 1, 2, 1]).await;
+    let mark = |short_id: &str, adults_only: bool| UpdateShortRequest {
+        short_id: short_id.to_owned(),
+        adults_only: Some(adults_only),
+        ..Default::default()
+    };
+    ctx.update(&author, &mark(&marked.id, false)).await.unwrap();
+    agree("a hidden one unmarked", [2, 2, 1, 1, 2, 1]).await;
+    ctx.set_visibility(&author, &marked.id, Visibility::VISIBILITY_PUBLIC).await;
+    ctx.update(&author, &mark(&open.id, true)).await.unwrap();
+    agree("the marks the other way round", [3, 3, 1, 1, 2, 1]).await;
+    ctx.delete(&author, &open.id).await;
+    agree("a marked one deleted", [2, 2, 1, 1, 2, 1]).await;
+    staff(&theirs.id, false).await;
+    agree("the mark of staff taken off", [2, 2, 2, 2, 2, 1]).await;
 }
 
 #[tokio::test]

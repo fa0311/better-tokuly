@@ -6,9 +6,11 @@
 //!
 //! - **the `listed` flag**: the short is public right now (PUBLISHED,
 //!   PUBLIC, not suspended, its owner not locked). While it is set, the short is counted in its
-//!   sound's `use_count` and in the `remix_count` of the short it remixes;
+//!   sound's `use_count` and in the `remix_count` of the short it remixes, and
+//!   while it is for adults only in the `adults_only_…` count beside each;
 //! - **hashtag pages**: a public short has one `short_hashtag_uses` row per
-//!   hashtag, and each hashtag's `use_count` counts those rows;
+//!   hashtag, and each hashtag's `use_count` counts those rows and its
+//!   `view_count` their views;
 //! - **the search document** (`kind: "short"`), present while public;
 //! - **the announcement**, made once, the first time the short is published
 //!   and PUBLIC or shared with an audience (followers, friends, close
@@ -275,27 +277,50 @@ async fn sync_counts_in(tx: &mut Tx<'_>, row: &mut ShortRow, public: bool) -> Ap
         return Ok(());
     }
     let delta: i64 = if public { 1 } else { -1 };
+    let marked = if row.adults_only { delta } else { 0 };
     sqlx::query("UPDATE shorts SET listed = $2 WHERE id = $1").bind(row.id).bind(public).execute(&mut **tx).await?;
     if let Some(sound_id) = row.sound_id {
-        sqlx::query("UPDATE short_sounds SET use_count = GREATEST(use_count + $2, 0) WHERE id = $1")
-            .bind(sound_id)
-            .bind(delta)
-            .execute(&mut **tx)
-            .await?;
+        sqlx::query(
+            "UPDATE short_sounds SET use_count = GREATEST(use_count + $2, 0),
+                    adults_only_count = GREATEST(adults_only_count + $3, 0) WHERE id = $1",
+        )
+        .bind(sound_id)
+        .bind(delta)
+        .bind(marked)
+        .execute(&mut **tx)
+        .await?;
     }
     if let Some(original_id) = row.remix_of_id {
-        sqlx::query("UPDATE shorts SET remix_count = GREATEST(remix_count + $2, 0) WHERE id = $1")
-            .bind(original_id)
-            .bind(delta)
-            .execute(&mut **tx)
-            .await?;
+        sqlx::query(
+            "UPDATE shorts SET remix_count = GREATEST(remix_count + $2, 0),
+                    adults_only_remix_count = GREATEST(adults_only_remix_count + $3, 0) WHERE id = $1",
+        )
+        .bind(original_id)
+        .bind(delta)
+        .bind(marked)
+        .execute(&mut **tx)
+        .await?;
     }
     row.listed = public;
     Ok(())
 }
 
+/// Locks what `row` is counted in, in the order in which its counts are moved:
+/// its sound, the short it remixes, and the hashtags among `tags`.
+pub(crate) async fn lock_counted_in(tx: &mut Tx<'_>, row: &ShortRow, tags: &[&str]) -> AppResult<()> {
+    for (sql, id) in [
+        ("SELECT 1 FROM short_sounds WHERE id = $1 FOR UPDATE", row.sound_id),
+        ("SELECT 1 FROM shorts WHERE id = $1 FOR UPDATE", row.remix_of_id),
+    ] {
+        if let Some(id) = id {
+            sqlx::query(sql).bind(id).execute(&mut **tx).await?;
+        }
+    }
+    lock_hashtags_in(tx, tags).await
+}
+
 /// Locks the hashtags among `tags` that exist, in tag order.
-pub(crate) async fn lock_hashtags_in(tx: &mut Tx<'_>, tags: &[&str]) -> AppResult<()> {
+async fn lock_hashtags_in(tx: &mut Tx<'_>, tags: &[&str]) -> AppResult<()> {
     sqlx::query("SELECT 1 FROM short_hashtags WHERE tag = ANY($1) ORDER BY tag FOR UPDATE")
         .bind(tags)
         .execute(&mut **tx)
@@ -304,7 +329,9 @@ pub(crate) async fn lock_hashtags_in(tx: &mut Tx<'_>, tags: &[&str]) -> AppResul
 }
 
 /// Makes the short's rows on hashtag pages exactly `hashtags`, moving each
-/// hashtag's `use_count`, and `adults_only_count` for a marked one, with them.
+/// hashtag's `use_count` and `view_count`, and for a marked one the
+/// `adults_only_…` count beside each, with them. `row` is locked: its views stay
+/// what they are until then.
 async fn sync_hashtags_in(tx: &mut Tx<'_>, row: &ShortRow, hashtags: &[String]) -> AppResult<()> {
     let current: Vec<(Uuid, String)> = sqlx::query_as(
         "SELECT h.id, h.tag FROM short_hashtag_uses u JOIN short_hashtags h ON h.id = u.hashtag_id WHERE u.short_id = $1",
@@ -330,10 +357,12 @@ async fn sync_hashtags_in(tx: &mut Tx<'_>, row: &ShortRow, hashtags: &[String]) 
     if !added.is_empty() {
         sqlx::query(
             "WITH tags AS (
-                 INSERT INTO short_hashtags (tag, use_count, adults_only_count)
-                 SELECT tag, 1, $4 FROM unnest($2::text[]) AS tag ORDER BY tag
+                 INSERT INTO short_hashtags (tag, use_count, adults_only_count, view_count, adults_only_view_count)
+                 SELECT tag, 1, $4, $5, $4 * $5 FROM unnest($2::text[]) AS tag ORDER BY tag
                  ON CONFLICT (tag) DO UPDATE SET use_count = short_hashtags.use_count + 1,
-                     adults_only_count = short_hashtags.adults_only_count + EXCLUDED.adults_only_count
+                     adults_only_count = short_hashtags.adults_only_count + EXCLUDED.adults_only_count,
+                     view_count = short_hashtags.view_count + EXCLUDED.view_count,
+                     adults_only_view_count = short_hashtags.adults_only_view_count + EXCLUDED.adults_only_view_count
                  RETURNING id
              )
              INSERT INTO short_hashtag_uses (hashtag_id, short_id, published_at) SELECT id, $1, $3 FROM tags",
@@ -342,6 +371,7 @@ async fn sync_hashtags_in(tx: &mut Tx<'_>, row: &ShortRow, hashtags: &[String]) 
         .bind(&added)
         .bind(row.published_at.unwrap_or(row.created_at))
         .bind(marked)
+        .bind(row.view_count)
         .execute(&mut **tx)
         .await?;
     }
@@ -353,10 +383,13 @@ async fn sync_hashtags_in(tx: &mut Tx<'_>, row: &ShortRow, hashtags: &[String]) 
             .await?;
         sqlx::query(
             "UPDATE short_hashtags SET use_count = GREATEST(use_count - 1, 0),
-                    adults_only_count = GREATEST(adults_only_count - $2, 0) WHERE id = ANY($1)",
+                    adults_only_count = GREATEST(adults_only_count - $2, 0),
+                    view_count = GREATEST(view_count - $3, 0),
+                    adults_only_view_count = GREATEST(adults_only_view_count - $2 * $3, 0) WHERE id = ANY($1)",
         )
         .bind(&removed)
         .bind(marked)
+        .bind(row.view_count)
         .execute(&mut **tx)
         .await?;
     }

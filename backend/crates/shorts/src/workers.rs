@@ -509,10 +509,14 @@ impl Shorts {
         let uncounted = [("shorts", serde_json::json!({ "listed": false }))];
         let mut tx = self.core.db.begin().await?;
         if takedown::put_back(&mut tx, restored.action_id, "shorts", &uncounted).await? > 0 {
-            // Without the saves that ended meanwhile (a block, an erased account). The likes and
+            // Without the saves and remixes that ended meanwhile (a block, an erased account). The likes and
             // comments are the engagement domain's to count again (`counter_changed`).
             sqlx::query(
-                "UPDATE shorts SET save_count = (SELECT count(*) FROM short_saves WHERE short_id = $1) WHERE id = $1",
+                "UPDATE shorts SET save_count = (SELECT count(*) FROM short_saves WHERE short_id = $1),
+                        (remix_count, adults_only_remix_count) =
+                            (SELECT count(*), count(*) FILTER (WHERE r.adults_only) FROM shorts r
+                             WHERE r.remix_of_id = $1 AND r.listed)
+                 WHERE id = $1",
             )
             .bind(restored.subject_id)
             .execute(&mut *tx)
@@ -523,7 +527,8 @@ impl Shorts {
                 .execute(&mut *tx)
                 .await?;
             sqlx::query(
-                "UPDATE short_sounds d SET use_count = (SELECT count(*) FROM shorts s WHERE s.sound_id = d.id AND s.listed)
+                "UPDATE short_sounds d SET (use_count, adults_only_count) =
+                     (SELECT count(*), count(*) FILTER (WHERE s.adults_only) FROM shorts s WHERE s.sound_id = d.id AND s.listed)
                  WHERE d.id = (SELECT sound_id FROM shorts WHERE id = $1)",
             )
             .bind(restored.subject_id)

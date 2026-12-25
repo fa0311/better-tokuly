@@ -3,9 +3,11 @@
 //! A hashtag row exists once a short has carried the tag; `use_count`
 //! counts the public shorts carrying it right now (kept exact by
 //! [`crate::listing`]), and a hashtag with a count of zero is not shown
-//! anywhere. `adults_only_count` is how many of those are for adults only, and
-//! `adults_only_view_count` how many of its views are theirs; the mark of a
-//! short moves both ([`follow_mark`]). Trending is computed by the ranking
+//! anywhere. `view_count` is the views of those shorts: it moves with them, and
+//! with their views as those are counted ([`add_views_in`]). `adults_only_count`
+//! is how many of the shorts are for adults only, and `adults_only_view_count`
+//! how many of the views are theirs; the mark of a short moves both
+//! ([`follow_mark`]). Trending is computed by the ranking
 //! worker ([`refresh_trending`]).
 use std::collections::HashMap;
 
@@ -182,6 +184,39 @@ pub(crate) fn follow_mark(conn: &mut PgConnection, short_id: Uuid, adults_only: 
     })
 }
 
+/// The shorts `ids`, whose rows are locked, got `views` more each: so did their
+/// hashtags.
+pub(crate) async fn add_views_in(conn: &mut PgConnection, ids: &[Uuid], views: &[i64]) -> AppResult<()> {
+    // Locked in tag order, like everything that takes several.
+    let touched: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT h.id FROM short_hashtags h
+         WHERE h.id IN (SELECT hashtag_id FROM short_hashtag_uses WHERE short_id = ANY($1))
+         ORDER BY h.tag FOR UPDATE OF h",
+    )
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    if touched.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE short_hashtags h SET view_count = h.view_count + more.views,
+                adults_only_view_count = h.adults_only_view_count + more.marked
+         FROM (SELECT u.hashtag_id, sum(d.views)::bigint AS views,
+                      COALESCE(sum(d.views) FILTER (WHERE s.adults_only), 0)::bigint AS marked
+               FROM unnest($1::uuid[], $2::bigint[]) AS d(short_id, views)
+               JOIN shorts s ON s.id = d.short_id
+               JOIN short_hashtag_uses u ON u.short_id = s.id
+               GROUP BY u.hashtag_id) more
+         WHERE h.id = more.hashtag_id",
+    )
+    .bind(ids)
+    .bind(views)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// A hashtag as clients name it (with or without `#`), normalized.
 pub fn normalize(input: &str) -> AppResult<String> {
     text::normalize_hashtag(input).ok_or_else(|| AppError::invalid("HASHTAG_INVALID", "that is not a hashtag"))
@@ -275,9 +310,7 @@ pub fn top_key(hashtag_id: Uuid) -> String {
 /// `trending` (decayed recent engagement) of the public shorts carrying it
 /// that are not for adults only (everybody sees the same ranking);
 /// the top [`TRENDING_SIZE`] carried by at least [`TREND_MIN_CHANNELS`]
-/// channels are ranked. `view_count`, and the part of it that is for adults
-/// only, are refreshed for every hashtag with active shorts. Returns how many
-/// hashtags trend.
+/// channels are ranked. Returns how many hashtags trend.
 ///
 /// The hashtags it rewrites are locked first, in tag order: the order in
 /// which a short being published or edited locks its hashtags (see
@@ -324,12 +357,7 @@ pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
          ), written AS (
              UPDATE short_hashtags h
              SET trend_score = r.trend,
-                 trend_rank = CASE WHEN r.position BETWEEN 1 AND $2 THEN r.position ELSE 0 END,
-                 (view_count, adults_only_view_count) =
-                     (SELECT COALESCE(sum(s.view_count), 0)::bigint,
-                             COALESCE(sum(s.view_count) FILTER (WHERE s.adults_only), 0)::bigint
-                      FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id
-                      WHERE u.hashtag_id = h.id)
+                 trend_rank = CASE WHEN r.position BETWEEN 1 AND $2 THEN r.position ELSE 0 END
              FROM ranked r WHERE r.hashtag_id = h.id AND h.id = ANY($3)
              RETURNING h.trend_rank
          )

@@ -95,7 +95,7 @@ async fn one_account_cannot_stall_the_api_by_creating_and_editing_at_once() {
     let mut expected = row.hashtags.clone();
     expected.sort();
     assert_eq!(counted, expected);
-    let stray: i64 = sqlx::query_scalar("SELECT count(*) FROM short_hashtags WHERE tag LIKE $1 AND use_count <> (SELECT count(*) FROM short_hashtag_uses u WHERE u.hashtag_id = short_hashtags.id)")
+    let stray: i64 = sqlx::query_scalar("SELECT count(*) FROM short_hashtags WHERE tag LIKE $1 AND (use_count, view_count) <> (SELECT count(*), COALESCE(sum(s.view_count), 0)::bigint FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id WHERE u.hashtag_id = short_hashtags.id)")
         .bind(format!("{tag}%"))
         .fetch_one(&ctx.app.core.db)
         .await

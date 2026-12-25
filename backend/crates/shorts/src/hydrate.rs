@@ -23,6 +23,7 @@ use tokuly_video::channels;
 use crate::{
     ClipDirectory, Shorts,
     access::{self, Viewer},
+    counts::{self, Behind},
     shorts::{self, COVER_FRAME, ShortRow},
     signals, sounds,
 };
@@ -98,8 +99,9 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
     sound_ids.sort_unstable();
     sound_ids.dedup();
     let sound_rows = sounds::find_many(domain, viewer, &sound_ids).await?;
-    let hidden_sound_uses = sounds::hidden_uses(core, viewer, &sound_ids).await?;
-    let hidden_remixes = hidden_remixes(core, viewer, rows).await?;
+    let other_uses = counts::otherwise(core, viewer, Behind::Sound, &sound_ids).await?;
+    let remixed: Vec<Uuid> = rows.iter().filter(|row| row.remix_count > 0).map(|row| row.id).collect();
+    let other_remixes = counts::otherwise(core, viewer, Behind::Original, &remixed).await?;
 
     let mut original_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.remix_of_id).collect();
     original_ids.sort_unstable();
@@ -214,8 +216,8 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
                     .sound_id
                     .and_then(|id| sound_rows.get(&id))
                     .map(|sound| {
-                        let hidden = hidden_sound_uses.get(&sound.id).copied().unwrap_or(0);
-                        sound.to_proto(viewer, &channel_cards, hidden)
+                        let otherwise = other_uses.get(&sound.id).copied().unwrap_or(0);
+                        sound.to_proto(viewer, &channel_cards, otherwise)
                     })
                     .into(),
                 remix_of: remix_of.into(),
@@ -231,7 +233,12 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
                 viewer: viewer_state.into(),
                 studio: studio.into(),
                 share_url: core.web_url(&row.path()),
-                remix_count: (row.remix_count - hidden_remixes.get(&row.id).copied().unwrap_or(0)).max(0),
+                remix_count: counts::seen(
+                    viewer,
+                    row.remix_count,
+                    row.adults_only_remix_count,
+                    other_remixes.get(&row.id).copied().unwrap_or(0),
+                ),
                 ..Default::default()
             })
         })
@@ -282,27 +289,6 @@ async fn withheld_media(
         Some(clips) if !from_clips.is_empty() => clips.withheld(viewer, &from_clips).await,
         _ => Ok(HashSet::new()),
     }
-}
-
-/// How many of the public remixes of each short are hidden from `viewer`
-/// (their owner is in a block with them, or they are for adults only).
-async fn hidden_remixes(core: &Core, viewer: &Viewer, rows: &[ShortRow]) -> AppResult<HashMap<Uuid, i64>> {
-    let remixed: Vec<Uuid> = rows.iter().filter(|row| row.remix_count > 0).map(|row| row.id).collect();
-    if (viewer.blocked.is_empty() && viewer.adult) || remixed.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let hidden: Vec<(Uuid, i64)> = sqlx::query_as(
-        "SELECT s.remix_of_id, count(*) FROM shorts s
-         WHERE s.remix_of_id = ANY($1) AND s.listed
-           AND (s.owner_id = ANY($2) OR (s.adults_only AND NOT $3 AND s.owner_id IS DISTINCT FROM $4)) GROUP BY s.remix_of_id",
-    )
-    .bind(&remixed)
-    .bind(&viewer.blocked)
-    .bind(viewer.adult)
-    .bind(viewer.user_id)
-    .fetch_all(&core.db)
-    .await?;
-    Ok(hidden.into_iter().collect())
 }
 
 /// One short as `viewer` sees it (`SHORT_NOT_FOUND` when its channel is gone).

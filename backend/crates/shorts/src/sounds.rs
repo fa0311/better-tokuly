@@ -10,8 +10,9 @@
 //! - an **external track** is a title and an artist given as text. Shorts
 //!   naming the same track (see [`text::track_key`]) share one sound.
 //!
-//! `use_count` counts public shorts only; it is maintained by
-//! [`crate::listing`].
+//! `use_count` counts public shorts only, `adults_only_count` those of them
+//! that are for adults only; both are maintained by [`crate::listing`], and what
+//! a viewer is told of them is worked out by `counts`.
 //!
 //! A sound never tells a viewer more about its short than the short
 //! itself would. Whether that short was deleted, made private, belongs to
@@ -31,7 +32,7 @@ use tokuly_proto::{
 use crate::{
     Shorts,
     access::{self, ShortFacts, Viewer},
-    hydrate,
+    counts, hydrate,
     shorts::{ShortRow, Tx, short_columns},
     text,
 };
@@ -65,6 +66,8 @@ pub struct SoundRow {
     pub title: String,
     pub artist: String,
     pub use_count: i64,
+    /// Those of `use_count` that are for adults only.
+    pub adults_only_count: i64,
     /// Original sounds: the short the audio comes from, while it exists.
     pub origin_short_id: Option<Uuid>,
     // The origin short, as far as the sound needs it.
@@ -90,7 +93,7 @@ pub struct SoundRow {
 
 macro_rules! sound_select {
     () => {
-        "SELECT d.id, d.kind, d.title, d.artist, d.use_count, d.origin_short_id, o.short_id AS origin_public_id, \
+        "SELECT d.id, d.kind, d.title, d.artist, d.use_count, d.adults_only_count, d.origin_short_id, o.short_id AS origin_public_id, \
          o.channel_id AS origin_channel_id, o.owner_id AS origin_owner_id, o.status AS origin_status, \
          o.visibility AS origin_visibility, o.suspended AS origin_suspended, o.circle_id AS origin_circle_id, \
          o.owner_locked AS origin_owner_locked, o.adults_only AS origin_adults_only, o.allow_remix AS origin_allow_remix, \
@@ -136,9 +139,9 @@ impl SoundRow {
         self.origin_channel_id.filter(|_| self.origin_visible_to(viewer))
     }
 
-    /// The sound as `viewer` sees it. `hidden_uses` is how many of its
-    /// public shorts they do not get to see ([`hidden_uses`]).
-    pub fn to_proto(&self, viewer: &Viewer, channels: &HashMap<Uuid, ChannelSummary>, hidden_uses: i64) -> Sound {
+    /// The sound as `viewer` sees it. `otherwise`: what
+    /// [`counts::otherwise`] says of its uses.
+    pub fn to_proto(&self, viewer: &Viewer, channels: &HashMap<Uuid, ChannelSummary>, otherwise: i64) -> Sound {
         let origin_visible = self.origin_visible_to(viewer);
         Sound {
             id: self.id.to_string(),
@@ -147,7 +150,7 @@ impl SoundRow {
             artist: self.artist.clone(),
             channel: self.channel_id_for(viewer).and_then(|id| channels.get(&id).cloned()).into(),
             origin_short_id: self.origin_public_id.clone().filter(|_| origin_visible).unwrap_or_default(),
-            use_count: (self.use_count - hidden_uses).max(0),
+            use_count: counts::seen(viewer, self.use_count, self.adults_only_count, otherwise),
             cover: image_from_json(self.origin_cover.as_ref()).filter(|_| origin_visible).into(),
             reusable: self.reusable_by(viewer),
             ..Default::default()
@@ -198,27 +201,6 @@ async fn settle_locked(domain: &Shorts, viewer: &Viewer, mut rows: Vec<SoundRow>
 pub async fn find_named(domain: &Shorts, viewer: &Viewer, reference: &str) -> AppResult<SoundRow> {
     let Ok(sound_id) = Uuid::parse_str(reference.trim()) else { return Err(not_found()) };
     find(domain, viewer, sound_id).await?.ok_or_else(not_found)
-}
-
-/// How many of the public shorts using each sound are hidden from `viewer`
-/// (their owner is in a block with them, or they are for adults only): what to take off `use_count` so
-/// that the number matches the list the viewer gets.
-pub async fn hidden_uses(core: &Core, viewer: &Viewer, sound_ids: &[Uuid]) -> AppResult<HashMap<Uuid, i64>> {
-    if (viewer.blocked.is_empty() && viewer.adult) || sound_ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let rows: Vec<(Uuid, i64)> = sqlx::query_as(
-        "SELECT s.sound_id, count(*) FROM shorts s
-         WHERE s.sound_id = ANY($1) AND s.listed
-           AND (s.owner_id = ANY($2) OR (s.adults_only AND NOT $3 AND s.owner_id IS DISTINCT FROM $4)) GROUP BY s.sound_id",
-    )
-    .bind(sound_ids)
-    .bind(&viewer.blocked)
-    .bind(viewer.adult)
-    .bind(viewer.user_id)
-    .fetch_all(&core.db)
-    .await?;
-    Ok(rows.into_iter().collect())
 }
 
 /// The sounds with the given IDs, keyed by ID. Unknown IDs are absent.
@@ -401,6 +383,7 @@ mod tests {
             title: String::new(),
             artist: String::new(),
             use_count: 3,
+            adults_only_count: 0,
             origin_short_id: Some(Uuid::now_v7()),
             origin_public_id: Some("abc123DEF45".to_owned()),
             origin_channel_id: Some(Uuid::now_v7()),

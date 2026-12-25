@@ -47,7 +47,7 @@ use crate::{
     Shorts,
     access::{self, Viewer},
     events::{SHORT_VIEWED, ShortViewed},
-    hydrate,
+    hashtags, hydrate,
     shorts::{self, ShortRow},
 };
 
@@ -744,6 +744,12 @@ impl Shorts {
         .bind(&guest_views)
         .fetch_all(&mut *tx)
         .await?;
+        let (watched, more): (Vec<Uuid>, Vec<i64>) = batch
+            .iter()
+            .map(|(id, pending)| (*id, pending.views + pending.guest_views))
+            .filter(|(_, views)| *views > 0)
+            .unzip();
+        hashtags::add_views_in(&mut tx, &watched, &more).await?;
         for (short_id, view_count, told) in &written {
             let reached = milestone_reached(*view_count);
             if reached > *told {
