@@ -99,7 +99,12 @@ export interface Said {
      * `OpenDirect` and `StartCall` answer. A `false` says that the person does not take it now; a
      * block is never named. Without one, nothing is offered.
      */
-    reach: Pick<common.PersonReach, "messages" | "calls"> | undefined;
+    reach:
+      | (Pick<common.PersonReach, "messages"> & {
+          /** `unknown`: this server has not said whether it has calls (`GetCapabilities`). */
+          calls: Told;
+        })
+      | undefined;
     /** The viewer is in another call, on this device. */
     inCall?: boolean;
     /** `LocationService/ListFriendLocations`, kept current by `geo` frames. */
@@ -279,19 +284,18 @@ const near =
     return distance <= radius || { key: "map:rules.tooFar", distanceMeters: distance };
   };
 
-const BUSY: Reason = { key: "chat:call.toast.busy" };
+/** Calling where calls are taken: their place is kept while the server has not said whether it has any. */
+const calling = (calls: Told | undefined, inCall: boolean | undefined): Answer => {
+  if (!calls) return "never";
+  if (inCall) return { key: "chat:call.toast.busy" };
+  return calls === "unknown" ? { key: "chat:call.toast.unknown" } : true;
+};
 
 const FRIEND: readonly Action<"friend">[] = [
   // `ConversationService/OpenDirect`
   { id: "message", allowed: (said) => when(Boolean(said.reach?.messages)) },
   // `CallService/StartCall`; a call that already runs is joined.
-  {
-    id: "call",
-    allowed: (said) => {
-      if (!said.reach?.calls) return "never";
-      return said.inCall ? BUSY : true;
-    },
-  },
+  { id: "call", allowed: ({ reach, inCall }) => calling(reach?.calls, inCall) },
   {
     // `TripService/StartTrip`
     id: "wayThere",
@@ -644,11 +648,7 @@ const COMMUNITY: readonly Action<"community">[] = [
 const GROUP: readonly Action<"group">[] = [
   { id: "message", path: ({ conversationId }) => `/chat/${seg(conversationId)}` },
   // `CallService/StartCall`; a call that already runs is joined.
-  {
-    id: "call",
-    allowed: ({ open, calls, inCall }) =>
-      !open || calls === false ? "never" : inCall ? BUSY : true,
-  },
+  { id: "call", allowed: ({ open, calls, inCall }) => calling(open && calls, inCall) },
   {
     // With the friends among its members, the others named: `CreatePlan` takes only friends.
     id: "plan",

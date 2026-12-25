@@ -1572,6 +1572,46 @@ for (const late of ["call-screen", "permission-dialog"]) {
   });
 }
 
+test("the call buttons keep their place, and say why, while nobody knows whether there are calls", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "umi");
+  await befriend(request, me, friend);
+  const direct = await directWith(request, me, friend);
+  const { conversation: group } = await rpc<{ conversation: { id: string } }>(
+    request,
+    `${CONVERSATIONS}/CreateGroup`,
+    { name: "うみべ", memberIds: [friend.userId] },
+    me,
+  );
+  const capabilities = `**/${CONVERSATIONS}/GetCapabilities`;
+  await page.route(capabilities, (route) => route.abort());
+  await signInAs(page, me);
+  const places: unknown[] = [];
+  for (const [id, call] of [
+    [direct, page.getByTestId("action-call")],
+    [group.id, page.getByRole("button", { name: "音声通話", exact: true })],
+  ] as const) {
+    await page.goto(`/chat/${id}`);
+    await expect(call).toHaveAttribute("aria-disabled", "true");
+    await call.click({ force: true });
+    await expect(page.getByText("通話できるかまだ確認できてないよ").first()).toBeVisible();
+    places.push(await call.boundingBox());
+  }
+  await page.unroute(capabilities);
+  for (const [id, call] of [
+    [direct, page.getByTestId("action-call")],
+    [group.id, page.getByRole("button", { name: "音声通話", exact: true })],
+  ] as const) {
+    await page.goto(`/chat/${id}`);
+    await expect(call).toBeVisible();
+    await expect(call).not.toHaveAttribute("aria-disabled");
+    expect(await call.boundingBox()).toEqual(places.shift());
+  }
+});
+
 test("a call rings on the other person's screen wherever they are, and declining ends it", async ({
   page,
   request,

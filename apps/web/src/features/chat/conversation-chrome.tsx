@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { type chat, type common, identity, toMillis } from "@tokuly/api";
+import type { Told } from "@tokuly/core/actions";
 import { isAnonymous, isGroup, isSecret, joinedParticipants, peerOf } from "@tokuly/core/chat";
 import {
   Camera,
@@ -12,6 +13,7 @@ import {
   Search,
   Video,
 } from "lucide-react";
+import { toast } from "sonner";
 import { handleOf, nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
@@ -27,7 +29,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
-import { chatKeys, messageClient, useCallsUnknown } from "./api";
+import { chatKeys, messageClient, useCalls } from "./api";
 import { joinCall, startCall, useCallSession } from "./calls/session";
 import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
@@ -65,7 +67,7 @@ export function ConversationHeader({
 }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const { conversation, me, capabilities, writable, accepted } = useConversationContext();
+  const { conversation, me, writable, accepted } = useConversationContext();
   const group = isGroup(conversation);
   const peer = peerOf(conversation, me.id);
   const online = useOnline(peer?.id);
@@ -79,14 +81,18 @@ export function ConversationHeader({
   const secret = isSecret(conversation);
   const person = !group && !secret && !conversation.readOnly && !peer?.deleted ? peer : undefined;
   // A conversation with calls keeps their room, also while one is running.
-  const callsUnknown = useCallsUnknown();
-  const hasCalls =
-    (capabilities.callsEnabled || callsUnknown) &&
-    writable &&
-    accepted &&
-    !secret &&
-    !isAnonymous(conversation);
-  const canCall = !callsUnknown && !conversation.activeCallId && !inCall;
+  const read = useCalls();
+  const calls = writable && accepted && !secret && !isAnonymous(conversation) && read.calls;
+  const callsShown = !read.reading && !conversation.activeCallId && !inCall;
+  const notYet = calls === "unknown" ? t("call.toast.unknown") : undefined;
+  const call = (video: boolean) => ({
+    tone: "soft" as const,
+    "aria-disabled": notYet ? true : undefined,
+    "aria-description": notYet,
+    className: cn(!callsShown && "invisible", notYet && "opacity-55"),
+    onClick: () =>
+      notYet ? void toast(notYet) : void startCall(queryClient, conversation.id, video),
+  });
 
   const subtitle =
     typing.length > 0
@@ -176,25 +182,21 @@ export function ConversationHeader({
       actions={
         <HeaderActions>
           {person ? (
-            <PersonActions hasCalls={hasCalls} user={person} entries={menu} title={title} />
+            <PersonActions
+              calls={calls}
+              reading={read.reading}
+              user={person}
+              entries={menu}
+              title={title}
+            />
           ) : (
             <>
-              {hasCalls && (
+              {calls && (
                 <>
-                  <HeaderButton
-                    label={t("call.startVoice")}
-                    tone="soft"
-                    className={canCall ? undefined : "invisible"}
-                    onClick={() => void startCall(queryClient, conversation.id, false)}
-                  >
+                  <HeaderButton label={t("call.startVoice")} {...call(false)}>
                     <Phone className="size-5" />
                   </HeaderButton>
-                  <HeaderButton
-                    label={t("call.startVideo")}
-                    tone="soft"
-                    className={canCall ? undefined : "invisible"}
-                    onClick={() => void startCall(queryClient, conversation.id, true)}
-                  >
+                  <HeaderButton label={t("call.startVideo")} {...call(true)}>
                     <Video className="size-5" />
                   </HeaderButton>
                 </>
@@ -222,13 +224,16 @@ export function ConversationHeader({
  * them in front, the rest in the menu before what is done with the conversation.
  */
 function PersonActions({
-  hasCalls,
+  calls,
+  reading,
   user,
   entries,
   title,
 }: {
-  /** Calls run on this server, and the viewer takes part in those of the conversation. */
-  hasCalls: boolean;
+  /** Whether calls run on this server, for a viewer who takes part in those of the conversation. */
+  calls: Told;
+  /** That is being asked for the first time: the buttons keep their room, unseen. */
+  reading: boolean;
   user: common.UserSummary;
   entries: MenuAction[];
   title: string;
@@ -249,7 +254,10 @@ function PersonActions({
       // Who takes no calls from the viewer still has theirs joined.
       reach: {
         messages: Boolean(conversation.viewer?.reach?.messages),
-        calls: hasCalls && Boolean(conversation.activeCallId || conversation.viewer?.reach?.calls),
+        // One that runs says by itself that there are calls here.
+        calls: conversation.activeCallId
+          ? Boolean(calls)
+          : Boolean(conversation.viewer?.reach?.calls) && calls,
       },
     },
     "chatHeader",
@@ -267,7 +275,7 @@ function PersonActions({
   const canCall = offers.front.some((slot) => slot.id === "call" && !slot.dimmed) && !call;
   return (
     <>
-      <ActionButtons slots={offers.front} runs={runs} hidden={!known} />
+      <ActionButtons slots={offers.front} runs={runs} hidden={!known || reading} />
       <Menu
         title={title}
         actions={[

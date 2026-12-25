@@ -81,6 +81,8 @@ it("asks in a group first whether an AI may read what the person writes", async 
   expect(saved).toEqual([]);
   await press("ai-message-use-yes");
   await waitFor(() => expect(answer).toBe(true));
+  // The server has the answer before the screen does.
+  await waitFor(() => expect(screen.getByTestId("bot-instructions-save")).toBeEnabled());
   await press("bot-instructions-save");
   await waitFor(() => expect(saved).toEqual([{ text: "短めに", revision: 1n }]));
 });

@@ -432,6 +432,7 @@ function PartyPlayer({
         >
           {canControl ? (
             <Button
+              center
               testID="party-pick-next"
               icon={<ListVideo size={18} color="#ffffff" />}
               onPress={onPickNext}

@@ -46,6 +46,8 @@ export interface ButtonProps {
   loading?: boolean;
   disabled?: boolean;
   block?: boolean;
+  /** In the middle of a column whose contents are centred: by itself a button stands at the column's start. */
+  center?: boolean;
   /** Words too long for one line go on a second one instead of being cut. */
   wrap?: boolean;
   testID?: string;
@@ -86,6 +88,7 @@ export function Button({
   loading,
   disabled,
   block,
+  center,
   wrap,
   testID,
   accessibilityLabel,
@@ -124,7 +127,7 @@ export function Button({
           justifyContent: "center",
           borderRadius: 999,
           backgroundColor: fill,
-          alignSelf: block ? "stretch" : "flex-start",
+          alignSelf: block ? "stretch" : center ? "center" : "flex-start",
           opacity: inactive && !loading ? 0.5 : 1,
           // The outline's room, also without one: a button may turn from one look into the other.
           borderWidth: 2,

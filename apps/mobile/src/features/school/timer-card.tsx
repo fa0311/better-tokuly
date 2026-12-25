@@ -60,6 +60,7 @@ export function TimerCard() {
           <Text className="text-4xl">🫠</Text>
           <Text className="font-black text-ink">{t("timer.loadFailed")}</Text>
           <Button
+            center
             testID="timer-retry"
             variant="secondary"
             loading={retrying}

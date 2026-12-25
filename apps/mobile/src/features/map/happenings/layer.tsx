@@ -83,7 +83,7 @@ export function HappeningsSync({ area }: { area: Area | undefined }) {
   usePops();
   // Things run out and pins grow old by themselves.
   const tick = useNow(10_000);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `tick` is the clock that asks again.
+  // `tick` is the clock that asks again.
   useLayoutEffect(() => {
     useHappenings.setState(({ layer: before, popping }) => {
       const layer = nextLayer(before, {

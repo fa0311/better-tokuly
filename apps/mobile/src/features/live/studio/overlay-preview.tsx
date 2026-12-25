@@ -42,7 +42,7 @@ export function OverlayPreview({ draft }: { draft: OverlayDraft }) {
       {failed ? (
         <View className="flex-1 items-center justify-center gap-3">
           <Text className="text-sm font-bold text-white">{t("common:errors.generic")}</Text>
-          <Button size="sm" variant="secondary" onPress={() => setFailed(false)}>
+          <Button center size="sm" variant="secondary" onPress={() => setFailed(false)}>
             {t("common:actions.retry")}
           </Button>
         </View>

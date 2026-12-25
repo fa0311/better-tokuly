@@ -339,6 +339,18 @@ describe("offers", () => {
     expect(all("friend", "aside").slots.map((slot) => slot.id)).toEqual(["message"]);
   });
 
+  it("keeps a call's place, dimmed, while the server has not said whether it has any", () => {
+    const why = "chat:call.toast.unknown";
+    expect(friendSlot("call", { reach: { messages: true, calls: "unknown" } })?.dimmed?.key).toBe(
+      why,
+    );
+    const { slots } = all("group", "page", "web", {
+      subject: { conversationId: "c1" },
+      said: { ...FULL.group.said, calls: "unknown" },
+    });
+    expect(slots.find((slot) => slot.id === "call")?.dimmed?.key).toBe(why);
+  });
+
   it("calls again only where a call may start, dimmed while the viewer is in another", () => {
     for (const client of CLIENTS) {
       expect(callAgain("c1", { may: false, inCall: false }, client)).toBeUndefined();

@@ -75,11 +75,11 @@ function PermissionCard({
         alternatives={
           <>
             {onChooseImage && (
-              <Button variant="secondary" onPress={onChooseImage}>
+              <Button center variant="secondary" onPress={onChooseImage}>
                 {t("camera.choosePhoto")}
               </Button>
             )}
-            <Button variant="ghost" onPress={onClose}>
+            <Button center variant="ghost" onPress={onClose}>
               {t("camera.close")}
             </Button>
           </>
@@ -310,12 +310,12 @@ export function CameraScreen({
                 {t(captureError ? "camera.captureFailed" : "camera.noDevice")}
               </Text>
               {captureError && device && (
-                <Button variant="secondary" onPress={() => setCaptureError(false)}>
+                <Button center variant="secondary" onPress={() => setCaptureError(false)}>
                   {t("camera.tryAgain")}
                 </Button>
               )}
               {photos && onChooseImage && (
-                <Button variant="secondary" onPress={onChooseImage}>
+                <Button center variant="secondary" onPress={onChooseImage}>
                   {t("camera.choosePhoto")}
                 </Button>
               )}

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable } from "react-native";
+import { toast } from "#/components/toast";
 import { sticker, useTheme } from "#/lib/theme";
 
 const LOOKS = {
@@ -23,6 +24,8 @@ export function IconButton({
   look = "plain",
   testID,
   disabled = false,
+  hidden = false,
+  refused,
 }: {
   icon: ReactNode;
   label: string;
@@ -30,6 +33,10 @@ export function IconButton({
   look?: keyof typeof LOOKS;
   testID?: string;
   disabled?: boolean;
+  /** Whether it is offered is not known yet: its room is kept. */
+  hidden?: boolean;
+  /** Why it cannot be done now: it stays where it is, dimmed, and says so when it is pressed. */
+  refused?: string;
 }) {
   const { colors } = useTheme();
   const { box, outlined } = LOOKS[look];
@@ -39,10 +46,13 @@ export function IconButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={disabled ? { disabled: true } : undefined}
-      disabled={disabled}
-      onPress={onPress}
+      accessibilityHint={refused}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
+      disabled={disabled || hidden}
+      onPress={refused ? () => toast(refused) : onPress}
       hitSlop={6}
-      className={`items-center justify-center rounded-full active:opacity-70 ${box} ${disabled ? "opacity-40" : ""}`}
+      className={`items-center justify-center rounded-full active:opacity-70 ${box} ${hidden ? "opacity-0" : disabled ? "opacity-40" : refused ? "opacity-55" : ""}`}
       style={outlined ? sticker(colors) : undefined}
     >
       {icon}

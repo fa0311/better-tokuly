@@ -61,11 +61,11 @@ function Failed({ retry, back }: { retry(): Promise<void>; back?(): void }) {
         body={t("failed.body")}
         action={
           <View className="items-center gap-3">
-            <Button testID="screen-error-retry" onPress={() => void retry()}>
+            <Button center testID="screen-error-retry" onPress={() => void retry()}>
               {t("actions.retry", { ns: "common" })}
             </Button>
             {back && (
-              <Button testID="screen-error-back" variant="secondary" onPress={back}>
+              <Button center testID="screen-error-back" variant="secondary" onPress={back}>
                 {t("actions.back", { ns: "common" })}
               </Button>
             )}

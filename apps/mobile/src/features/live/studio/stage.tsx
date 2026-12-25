@@ -689,6 +689,7 @@ export function Stage({
         <View className="flex-1 items-center justify-center gap-3 px-6">
           <Text className="text-center text-sm font-bold text-white">{t("stage.encoderLead")}</Text>
           <Button
+            center
             testID="ingest-open"
             variant="secondary"
             loading={busy}
@@ -731,6 +732,7 @@ export function Stage({
         </Text>
         {capture !== "" && (
           <Button
+            center
             testID="broadcast-retry"
             size="sm"
             variant="secondary"

@@ -1,4 +1,5 @@
 import type { chat } from "@tokuly/api";
+import type { Told } from "../actions";
 import type { ClientSource } from "../query";
 import { chatKeys } from "./keys";
 
@@ -27,6 +28,14 @@ export function capabilitiesQuery(client: ClientSource<typeof chat.ConversationS
     queryFn: async () => (await client().getCapabilities({})).capabilities,
     staleTime: 10 * 60_000,
   };
+}
+
+/**
+ * Whether calls can be made on this server, for what offers one: `unknown` while its answer is
+ * missing, also after a read that failed, so that a call keeps its place and says why it waits.
+ */
+export function callsOf(data: chat.Capabilities | undefined): Told {
+  return data ? data.callsEnabled : "unknown";
 }
 
 /**

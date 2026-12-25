@@ -140,6 +140,7 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
         // whoever has no account yet goes on to sign up. Adding an account offers neither.
         <View className="items-center gap-1">
           <Button
+            center
             testID="sign-in-forgot"
             variant="ghost"
             onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/reset-password`)}
@@ -148,6 +149,7 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
           </Button>
           {!add && (
             <Button
+              center
               testID="sign-in-to-sign-up"
               variant="ghost"
               onPress={() => router.replace("/sign-up")}

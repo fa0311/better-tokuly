@@ -6,7 +6,7 @@ import { type ReactNode, useState } from "react";
 import type { ActionRuns } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { AddMembersDialog } from "./add-members";
-import { useCallsUnknown } from "./api";
+import { useCalls } from "./api";
 import { startCall } from "./calls/session";
 import { useConversationContext } from "./conversation-context";
 
@@ -27,7 +27,7 @@ export function useGroupActions(): {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, capabilities, writable, accepted } = useConversationContext();
-  const callsUnknown = useCallsUnknown();
+  const { calls } = useCalls();
   const [adding, setAdding] = useState(false);
   // Nothing here is made with personas: a call shows who is in it, a plan whose it is.
   const group = isGroup(conversation) && !isAnonymous(conversation);
@@ -39,7 +39,7 @@ export function useGroupActions(): {
           { conversationId: conversation.id },
           {
             open: writable && accepted,
-            calls: callsUnknown ? "unknown" : capabilities.callsEnabled,
+            calls,
             full: conversation.memberCount >= capabilities.maxGroupMembers,
           },
           { surface, client: "web" },

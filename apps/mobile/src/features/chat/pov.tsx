@@ -304,6 +304,7 @@ export function PovRequestCard({ message, myId }: { message: chat.Message; myId:
         )}
         {open && mine && (
           <Button
+            center
             testID="pov-cancel"
             size="sm"
             variant="ghost"
@@ -315,6 +316,7 @@ export function PovRequestCard({ message, myId }: { message: chat.Message; myId:
         )}
         {request.state === chat.PovState.ANSWERED && request.replyMessageId && context && (
           <Button
+            center
             testID="pov-view"
             size="sm"
             variant="secondary"

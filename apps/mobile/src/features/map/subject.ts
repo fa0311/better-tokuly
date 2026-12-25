@@ -65,7 +65,7 @@ export function useMapSubject({
 
   const kind = subject?.kind;
   const id = subject?.id;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a subject is opened once, when the address names it.
+  // A subject is opened once, when the address names it.
   useEffect(() => {
     if (!subject) return;
     asked.current = subject;
