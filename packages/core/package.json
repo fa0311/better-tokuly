@@ -105,7 +105,7 @@
     "@date-fns/utc": "2.1.1",
     "@googlemaps/polyline-codec": "1.0.28",
     "@maplibre/maplibre-gl-style-spec": "catalog:",
-    "@noble/hashes": "2.5.0",
+    "@noble/hashes": "2.5.1",
     "@oomfware/safe-idn": "0.1.2",
     "@protomaps/basemaps": "catalog:",
     "@tanstack/form-core": "catalog:",

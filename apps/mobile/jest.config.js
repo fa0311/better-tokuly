@@ -14,7 +14,7 @@ module.exports = {
   transform: { "\\.mjs$": "babel-jest" },
   // pnpm keeps packages under node_modules/.pnpm; the native ones ship untranspiled sources.
   transformIgnorePatterns: [
-    "node_modules/(?!(?:\\.pnpm/[^/]+/node_modules/)?(?:(?:jest-)?react-native|@react-native(?:-community)?|expo(?:nent)?|@expo(?:nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@maplibre/.*|@shopify/.*|nativewind|react-native-css-interop|lucide-react-native|@bufbuild/.*|@connectrpc/.*|@tokuly/.*|standard-navigation|@scure/base|@oomfware/.*|@formatjs/.*|@rn-primitives/.*|supercluster|kdbush|p-retry|is-network-error|culori|pretty-bytes|marked|github-slugger|css-select|css-what|domutils|domhandler|dom-serializer|domelementtype|entities|boolbase|nth-check|d3-[a-z-]+|internmap))",
+    "node_modules/(?!(?:\\.pnpm/[^/]+/node_modules/)?(?:@babel/parser|(?:jest-)?react-native|@react-native(?:-community)?|expo(?:nent)?|@expo(?:nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@maplibre/.*|@shopify/.*|nativewind|react-native-css-interop|lucide-react-native|@bufbuild/.*|@connectrpc/.*|@tokuly/.*|standard-navigation|@scure/base|@oomfware/.*|@formatjs/.*|@rn-primitives/.*|supercluster|kdbush|p-retry|is-network-error|culori|pretty-bytes|marked|github-slugger|css-select|css-what|domutils|domhandler|dom-serializer|domelementtype|entities|boolbase|nth-check|d3-[a-z-]+|internmap))",
   ],
   testPathIgnorePatterns: ["/node_modules/", "/maestro/"],
 };

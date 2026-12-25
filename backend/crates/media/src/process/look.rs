@@ -101,7 +101,7 @@ fn drawing_svg(strokes: &[Stroke], width: u32, height: u32) -> String {
 }
 
 fn render(svg: &str, width: u32, height: u32) -> anyhow::Result<Vec<u8>> {
-    let tree = usvg::Tree::from_str(svg, &usvg::Options::default())?;
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default())?;
     let mut pixmap = tiny_skia::Pixmap::new(width, height).context("a frame without a size")?;
     resvg::render(&tree, tiny_skia::Transform::identity(), &mut pixmap.as_mut());
     Ok(pixmap.encode_png()?)
