@@ -421,11 +421,23 @@ async fn moderators_see_who_sent_a_question_and_nobody_else_does() {
 
 /// What the audit log is told when a moderator is shown who sent something.
 fn sender_look(target_type: &'static str, id: &str, sender: Uuid) -> Look {
-    Look::at(LookKind::AskSender, target_type, Uuid::parse_str(id).unwrap(), Some(sender)).hiding(None)
+    let id = Uuid::parse_str(id).unwrap();
+    Look::at(LookKind::AskSender, target_type, id, Some(sender)).hiding(hidden_by(id))
+}
+
+/// What hides the two people of an item from each other in the audit log: every item is asked about as a question.
+pub(crate) fn hidden_by(id: Uuid) -> Option<(i32, Uuid)> {
+    Some((SubjectType::SUBJECT_TYPE_QUESTION as i32, id))
+}
+
+/// What the audit log is told when the site role opens something sent without a name: nobody.
+fn opened_look(target_type: &'static str, id: &str) -> Look {
+    let id = Uuid::parse_str(id).unwrap();
+    Look::at(LookKind::AskItem, target_type, id, None).hiding(hidden_by(id))
 }
 
 #[tokio::test]
-async fn the_subject_resolver_names_the_sender_to_staff_only_and_leaves_a_trace() {
+async fn the_subject_resolver_names_the_sender_to_nobody_and_staff_leave_a_trace() {
     let ctx = start().await;
     let (owner, sender, stranger) = (ctx.user("Owner").await, ctx.user(SENDER).await, ctx.user("Stranger").await);
     let moderator = ctx.app.user_with_roles("Moderator", &["moderator"]).await;
@@ -440,17 +452,23 @@ async fn the_subject_resolver_names_the_sender_to_staff_only_and_leaves_a_trace(
     assert!(!for_owner.interactions_enabled);
     assert_eq!(for_owner.title, "通報される質問");
 
-    // Staff are told who wrote it, once on the record.
+    // Staff are told the same: site moderation asks for the sender as the hidden owner of a case.
     for _ in 0..2 {
         let role = ctx.app.site_role(&moderator);
         let asked = subjects.resolve_asked_for(question_type, &question.id, Some(moderator.id), &role);
         let for_staff = asked.await.unwrap();
-        assert_eq!(for_staff.owner_id, sender.id);
+        assert!(for_staff.owner_id.is_nil());
     }
-    // Each is told to the audit log, which makes one entry of them.
-    let look = sender_look("question", &question.id, sender.id);
+    // Each is told to the audit log, which makes one entry of them, on a day the two people are not told.
+    let look = opened_look("question", &question.id);
     assert_eq!(ctx.app.looks_of(&moderator), [look.clone(), look]);
     assert!(ctx.app.looks_of(&owner).is_empty());
+    let id = Uuid::parse_str(&question.id).unwrap();
+    for (user, party) in [(&owner, true), (&sender, true), (&moderator, false), (&stranger, false)] {
+        let involved = tokuly_ask::is_party_for_moderation(&ctx.app.core, id, user.id).await.unwrap();
+        assert_eq!(involved, party, "{}", user.handle);
+    }
+    assert_eq!(tokuly_ask::sender_for_moderation(&ctx.app.core, id).await.unwrap(), Some(sender.id));
 
     // Nobody else finds it: not a stranger, not a guest, not its sender, nor
     // whatever resolves it for a moderator without the role being asked.
@@ -551,10 +569,12 @@ async fn a_withdrawn_question_can_still_be_blocked_and_reported() {
     let for_owner = subjects.resolve(question_type, &abuse.id, Some(owner.id)).await.unwrap();
     assert!(for_owner.owner_id.is_nil() && !for_owner.interactions_enabled);
     assert_eq!(for_owner.title, "ひどいことを書いて、すぐ消す");
-    // And the report reaches the account that wrote it.
+    // And the report reaches the account that wrote it, as the hidden owner of its case.
     let role = ctx.app.site_role(&moderator);
     let reported = subjects.resolve_asked_for(question_type, &abuse.id, Some(moderator.id), &role).await.unwrap();
-    assert_eq!(reported.owner_id, sender.id);
+    assert!(reported.owner_id.is_nil());
+    let id = Uuid::parse_str(&abuse.id).unwrap();
+    assert_eq!(tokuly_ask::sender_for_moderation(&ctx.app.core, id).await.unwrap(), Some(sender.id));
     assert_eq!(
         subjects.resolve(question_type, &abuse.id, Some(sender.id)).await.unwrap_err().reason,
         "SUBJECT_NOT_FOUND",

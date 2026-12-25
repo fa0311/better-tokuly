@@ -110,13 +110,16 @@ lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is h
 the domain that showed it, so its case knows who is involved also when the message or post was gone before the case was
 opened:
 
+- An open case that names its owner stays about them when a later report of the same subject would hide another: who
+  published an answer to a question and takes it back does not turn the case about it into one about who asked.
 - Lists and the answers to changes never name a hidden owner (`owner_withheld`, `target_withheld`);
   `ListCases` by `owner_id` leaves such cases out.
 - `GetCase` by a moderator who is **not involved** names the owner and their moderation record and writes
   `case.author_revealed` to the [audit log](#behaviour). Involved means: reported the subject to site moderation, or
   `HiddenOwners::is_party` says so (in the community: wrote in the thread, is mentioned or answered there, reported
   it to the community's staff, or wrote the post; in chat: is, was or asked to be in the group, also
-  where its owner sent a stamp of their own making). An involved moderator gets `owner_withheld` and
+  where its owner sent a stamp of their own making;
+  for a question or a response to a prompt without a name: sent it or got it). An involved moderator gets `owner_withheld` and
   `conflict_of_interest`; `ResolveCase` and `TakedownContent` answer `CONFLICT_OF_INTEREST` whatever the action. They get no
   notes and no report but their own: who reported it is somebody of the same thread or group.
 - Everywhere else an entry about such a post carries no account and nothing matchable against the account's own
@@ -148,9 +151,9 @@ opened:
   - The ID of an appeal tells when it was sent. Nothing staff see of an account says when it appealed.
   - Cases opened before their group or community was asked about, whose group or community is gone, keep the owner's
     name: nothing says any more that it was hidden.
-  - An entry that hides its account without a subject (`ask.sender_revealed`) makes no day untold, although it says which
-    question it was, and a question taken down without a case names its sender: questions have no hidden owner yet
-    ([#2742](https://github.com/fa0311/better-tokuly/issues/2742)).
+  - A question or a response to a prompt that was gone when its sender became a hidden owner (migration 1808): the log
+    names the sender no more where a look says who that was, but who got it is not known, unless they reported it or it had a
+    picture. To them the day is not untold.
 - Unmasking is rate limited per staff member and hour (admins included, a reopened case counts once);
   past it `GetCase` answers `RATE_LIMITED`.
 
@@ -281,7 +284,7 @@ who is a member, a friend or the owner reads as one, and what is public is no lo
 | `community.author_revealed` | the author of an anonymous post (`RevealAuthor`), withheld in the log ([community](community.md#anonymous-channels)) |
 | `short.viewed` | a short that was reported or deleted ([shorts](shorts.md)) |
 | `stamp.pack_viewed` | a pack that is not, or no longer, in the store, and its stamps ([stamp](stamp.md)) |
-| `ask.viewed` | an answer or a prompt for friends, on the way to a case ([ask](ask.md)) |
+| `ask.viewed` | an answer or a prompt for friends, or something sent without a name (about nobody, on a day the two people involved are not told), on the way to a case ([ask](ask.md)) |
 
 Not recorded: emoji that wait for approval, with their history and use counts. They were sent to the moderators and are
 about no person ([emoji](emoji.md)). A stamp pack in the review queue is there for the same reason.
