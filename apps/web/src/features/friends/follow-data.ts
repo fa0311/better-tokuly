@@ -8,7 +8,7 @@ import {
 } from "@tokuly/core/friends";
 import { orHeld } from "@tokuly/core/query";
 import { useEffect } from "react";
-import { federationClient } from "#/features/federation";
+import { federationClient } from "#/features/federation/data";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
 import { useGuest } from "#/stores/session";

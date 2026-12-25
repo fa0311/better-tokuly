@@ -8,7 +8,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
-import { federationClient } from "#/features/federation";
+import { federationClient } from "#/features/federation/data";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { followClient, followKeys, refreshFollows, useFollowPushes } from "./follow-data";
