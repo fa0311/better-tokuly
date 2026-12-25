@@ -1477,7 +1477,8 @@ async fn questions_asked_about_before_are_carried_over() {
 }
 
 /// Open cases that turned from who sent something to who got it, and accounts that were erased during a look: the
-/// migration puts them right, and leaves a case about what is on a page and one that was decided alone.
+/// migration puts them right, and leaves alone one that was decided, one that never turned, and what is about the
+/// recipient by name, also when the item was asked about as its sender's since.
 #[tokio::test]
 async fn cases_that_turned_to_the_recipient_are_put_right() {
     let _alone = CARRYING_OVER.lock().await;
@@ -1485,23 +1486,40 @@ async fn cases_that_turned_to_the_recipient_are_put_right() {
     let db = &scene.app.core.db;
     let (turned, decided) = (scene.question().await, scene.question().await);
     let (on_page, unknown) = (scene.question().await, scene.question().await);
-    let answer = json!({ "questionId": on_page, "text": "ばか", "audience": "ANSWER_AUDIENCE_PUBLIC" });
-    done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+    let (taken_back, right, response) = (scene.question().await, scene.question().await, scene.response().await);
+    for question in [&on_page, &taken_back] {
+        let answer = json!({ "questionId": question, "text": "ばか", "audience": "ANSWER_AUDIENCE_PUBLIC" });
+        done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+    }
+    let by_name = scene.reported(&scene.bystander, &taken_back).await;
+    let back = json!({ "questionId": taken_back });
+    done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/DeleteAnswer", back).await;
+    assert_eq!(scene.reported(&scene.asked, &taken_back).await, by_name);
+    let asked_about: bool = sqlx::query_scalar("SELECT asked FROM ask_moderated WHERE item_id = $1::uuid")
+        .bind(&taken_back)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert!(asked_about, "only the case's own mark says that it is the recipient's");
     let cases = [
         scene.reported(&scene.asked, &turned).await,
         scene.reported(&scene.asked, &decided).await,
         scene.reported(&scene.bystander, &on_page).await,
         scene.reported(&scene.asked, &unknown).await,
+        by_name,
+        scene.reported(&scene.asked, &right).await,
+        scene.reported(&scene.asked, &response).await,
     ];
     let gone = scene.app.user("gone").await;
     let as_before = format!(
-        "UPDATE moderation_cases SET subject_owner_id = '{asked}' WHERE id IN ('{}', '{}', '{}');
+        "UPDATE moderation_cases SET subject_owner_id = '{asked}' WHERE id IN ('{}', '{}', '{}', '{}');
          UPDATE moderation_cases SET status = 'resolved', resolved_at = now() WHERE id = '{}';
          UPDATE users SET deleted_at = now() WHERE id = '{gone}';
          UPDATE ask_moderated SET sender_id = '{gone}' WHERE item_id = '{unknown}';",
         cases[0],
         cases[1],
         cases[3],
+        cases[6],
         cases[1],
         asked = scene.asked.id,
         gone = gone.id,
@@ -1515,7 +1533,9 @@ async fn cases_that_turned_to_the_recipient_are_put_right() {
             about.push(row.bind(case).fetch_one(db).await.unwrap());
         }
         let (asker, asked) = (Some(scene.asker.id), Some(scene.asked.id));
-        assert_eq!(about, [(asker, true), (asked, true), (asked, false), (None, true)]);
+        let decided_and_named = [(asked, true), (asked, false), (None, true), (asked, false)];
+        assert_eq!(about[1..5], decided_and_named);
+        assert_eq!([about[0], about[5], about[6]], [(asker, true); 3]);
         let kept: (Option<Uuid>, Option<Uuid>) =
             sqlx::query_as("SELECT sender_id, recipient_id FROM ask_moderated WHERE item_id = $1::uuid")
                 .bind(&unknown)
