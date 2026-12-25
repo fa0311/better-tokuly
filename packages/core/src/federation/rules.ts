@@ -23,3 +23,25 @@ export const policyReasonRule = textRule({
   reason: "REASON_REQUIRED",
   required: true,
 });
+
+/** Which field of the form for another account of one's own a refusal of the server belongs under. */
+export const ALIAS_FIELD_OF_REASON = {
+  INVALID_ADDRESS: "account",
+  ALIAS_IS_SELF: "account",
+  ALIAS_LIMIT_REACHED: "account",
+  REMOTE_ACCOUNT_NOT_FOUND: "account",
+  REMOTE_ACCOUNT_SUSPENDED: "account",
+} as const;
+
+/** The same for the form that names the account to move to. */
+export const MOVE_TARGET_FIELD_OF_REASON = {
+  INVALID_ADDRESS: "account",
+  REMOTE_ACCOUNT_NOT_FOUND: "account",
+  REMOTE_ACCOUNT_SUSPENDED: "account",
+  MOVE_TARGET_IS_SELF: "account",
+  MOVE_TARGET_NOT_LINKED: "account",
+  MOVE_TARGET_MOVED: "account",
+} as const;
+
+/** And for the confirmation of the move. */
+export const MOVE_FIELD_OF_REASON = { INVALID_CREDENTIALS: "password" } as const;

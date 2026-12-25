@@ -5,8 +5,7 @@ syntax = "proto3";
 // (docs/domains/federation.md).
 //
 // - Off unless the server's operator turns it on (TOKULY_FEDERATION_ENABLED),
-//   and then off for every account until its owner turns it on. Minors
-//   cannot turn it on.
+//   and then off for every account until its owner turns it on.
 // - An account that federates is `@handle@<server>` elsewhere. Only its
 //   notes that everyone may see (public, and the account not locked) leave
 //   the server; friends', followers' and private notes, stories, chat,
@@ -101,6 +100,44 @@ service FederationService {
   rpc UnhideRemoteServer(UnhideRemoteServerRequest) returns (UnhideRemoteServerResponse);
   // The servers the caller hides, most recently hidden first.
   rpc ListHiddenRemoteServers(ListHiddenRemoteServersRequest) returns (ListHiddenRemoteServersResponse);
+
+  // Moving the account (FEP-7628), to this server or away from it. No
+  // application can do it: these need a session, not a token.
+  //
+  // The other accounts the caller says are theirs, and where theirs moved
+  // to. Works for an account that does not federate too.
+  rpc GetMoveSettings(GetMoveSettingsRequest) returns (GetMoveSettingsResponse);
+  // Says that another account is the caller's too (`alsoKnownAs`), so that
+  // it can name this one as where it moves to. The followers' servers are
+  // told. Naming one again is not an error.
+  // Errors: FEDERATION_OFF, INVALID_ADDRESS, ALIAS_IS_SELF,
+  // ALIAS_LIMIT_REACHED, REMOTE_ACCOUNT_NOT_FOUND,
+  // REMOTE_ACCOUNT_SUSPENDED, RATE_LIMITED.
+  rpc AddAccountAlias(AddAccountAliasRequest) returns (AddAccountAliasResponse);
+  // Takes that back. Not having said so is not an error.
+  // Errors: RATE_LIMITED.
+  rpc RemoveAccountAlias(RemoveAccountAliasRequest) returns (RemoveAccountAliasResponse);
+  // Finds the account the caller wants to move to and checks that they can,
+  // without moving.
+  // Errors: those of MoveAccount but INVALID_CREDENTIALS.
+  rpc CheckMoveTarget(CheckMoveTargetRequest) returns (CheckMoveTargetResponse);
+  // Moves the caller's account to another one: its followers are asked to
+  // follow that one instead (elsewhere by their servers), its profile says
+  // where it went, nobody newly follows it and it publishes nothing new for
+  // everyone (ACCOUNT_MOVED). It stays usable for everything else. Should
+  // the new account no longer confirm it by the time the followers would be
+  // told, the move is taken back and the caller is notified.
+  // Errors: FEDERATION_OFF, INVALID_CREDENTIALS, INVALID_ADDRESS,
+  // MOVE_TOO_SOON (`next_move_at`), MOVE_TARGET_IS_SELF,
+  // MOVE_TARGET_NOT_LINKED (it does not name the caller's account as its
+  // own), MOVE_TARGET_MOVED, REMOTE_ACCOUNT_NOT_FOUND,
+  // REMOTE_ACCOUNT_SUSPENDED, RATE_LIMITED.
+  rpc MoveAccount(MoveAccountRequest) returns (MoveAccountResponse);
+  // The account is back in use. Followers that went along do not come back,
+  // and the time until the next move still counts from the last one. Not
+  // having moved is not an error.
+  // Errors: INVALID_CREDENTIALS, RATE_LIMITED.
+  rpc UndoAccountMove(UndoAccountMoveRequest) returns (UndoAccountMoveResponse);
 }
 
 // Staff: the other servers this one has heard from, and what is decided
@@ -287,6 +324,99 @@ message RemoteAccountRef {
   string actor_url = 1;
   // `@name@host`.
   string address = 2;
+  // Its handle, when it is an account of this server (LookUpRemoteAccount
+  // does not take those); empty otherwise.
+  string handle = 3;
+}
+
+message MoveSettings {
+  // Whether the caller federates: an account that does not can neither move
+  // nor be moved to.
+  bool enabled = 1;
+  // The caller's own address, which the other account has to name.
+  string address = 2;
+  // The accounts the caller says are theirs too, newest first.
+  repeated AccountAlias aliases = 3;
+  // How many there may be.
+  int32 max_aliases = 4;
+  // Where the caller's account moved to; unset when it did not.
+  RemoteAccountRef moved_to = 5;
+  google.protobuf.Timestamp moved_at = 6;
+  // From when the caller may move (again); unset when they may now.
+  google.protobuf.Timestamp next_move_at = 7;
+  // Days between two moves (0: no wait).
+  int32 cooldown_days = 8;
+}
+
+// Another account the caller says is theirs.
+message AccountAlias {
+  string actor_url = 1;
+  // `@name@host`, as it was when it was named.
+  string address = 2;
+}
+
+message GetMoveSettingsRequest {}
+
+message GetMoveSettingsResponse {
+  MoveSettings settings = 1;
+}
+
+message AddAccountAliasRequest {
+  // `@name@host` (the first `@` optional), or the address of its profile or
+  // actor.
+  string account = 1;
+}
+
+message AddAccountAliasResponse {
+  MoveSettings settings = 1;
+}
+
+message RemoveAccountAliasRequest {
+  string actor_url = 1;
+}
+
+message RemoveAccountAliasResponse {
+  MoveSettings settings = 1;
+}
+
+message CheckMoveTargetRequest {
+  // As AddAccountAliasRequest.account.
+  string account = 1;
+}
+
+message CheckMoveTargetResponse {
+  MoveTarget target = 1;
+}
+
+// An account the caller can move to.
+message MoveTarget {
+  string actor_url = 1;
+  // `@name@host`.
+  string address = 2;
+  // Plain text.
+  string display_name = 3;
+  // Served by this server.
+  tokuly.common.v1.Image avatar = 4;
+}
+
+message MoveAccountRequest {
+  // As AddAccountAliasRequest.account.
+  string account = 1;
+  // The caller's password. Ignored for an account that has none.
+  string current_password = 2;
+}
+
+message MoveAccountResponse {
+  MoveSettings settings = 1;
+}
+
+message UndoAccountMoveRequest {
+  // As MoveAccountRequest.current_password.
+  string current_password = 1;
+}
+
+message UndoAccountMoveResponse {
+  MoveSettings settings = 1;
 }
 
 // One profile field of an account elsewhere (a name and its value).

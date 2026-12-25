@@ -29,6 +29,8 @@ export const EVENT_EMOJI: Record<string, string> = {
   API_TOKEN_REVOKED: "🎫",
   BOT_TOKEN_CREATED: "🤖",
   BOT_TRANSFER_ACCEPTED: "🤖",
+  ACCOUNT_MOVED: "🚚",
+  ACCOUNT_MOVE_UNDONE: "↩️",
 };
 
 const SUSPICIOUS = new Set(["SIGN_IN_FAILED", "REFRESH_TOKEN_REUSE"]);

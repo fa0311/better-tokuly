@@ -60,6 +60,7 @@ export type IconName =
   | "UserX"
   | "VolumeX"
   | "Trophy"
+  | "Truck"
   | "TrendingUp"
   | "UserRound"
   | "Users"

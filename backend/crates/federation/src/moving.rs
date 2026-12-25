@@ -14,7 +14,8 @@
 //! the new account instead, the old one's document must name the new one, so nobody
 //! can take another's followers. Then whoever here follows the old account follows
 //! the new one instead (its server is asked like for every follow), and whoever blocked the old one has blocked the new one.
-//! That is a job ([`FollowMove`]), one account here at a time.
+//! That is a job ([`FollowMove`]), one account here at a time. The new account may be one of this server's, which names
+//! the old one in its settings ([`crate::aliases`]). An account here that moves away is [`crate::leaving`].
 //!
 //! Whoever follows the old account hears of it (FEP-7628: a follower's server follows the new account "or otherwise
 //! notif\[ies\] the user that their contact has moved"): in the inbox alone when the follow went along, with a push
@@ -30,12 +31,14 @@ use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
+use tokuly_identity::moves;
 
 use crate::{
     Federation,
-    as2::{id_of, ids_of},
+    as2::{canonical, id_of, ids_of},
     inbox::Answer,
     remote::{ACTOR_COLUMNS, FetchError, RemoteActor},
+    successor::Successor,
 };
 
 /// Moves of one account that are looked at per day, tries of its server included.
@@ -48,16 +51,53 @@ const REREAD_TOGETHER: usize = 8;
 /// Whether the old account's document names `new` as the account it moved to
 /// (`movedTo`) or goes on at (`copiedTo`).
 fn names_successor(document: &Value, new: &str) -> bool {
-    ["movedTo", "copiedTo"].into_iter().any(|property| ids_of(&document[property]).contains(&new))
+    ["movedTo", "copiedTo"]
+        .into_iter()
+        .any(|property| ids_of(&document[property]).into_iter().any(|to| canonical(to) == new))
+}
+
+/// An account as a notification names and opens it.
+pub(crate) struct Opens {
+    /// Its address as a person is shown it.
+    pub shown: String,
+    pub path: String,
+}
+
+/// The account that moved, for whoever follows it.
+pub(crate) struct Left {
+    /// Tells it apart from others that moved.
+    pub key: Uuid,
+    /// Its display name; may be empty.
+    pub name: String,
+    pub opens: Opens,
+    pub actor_url: String,
+    pub address: String,
+}
+
+impl Left {
+    fn elsewhere(old: &RemoteActor) -> Self {
+        Self {
+            key: old.id,
+            name: old.display_name.clone(),
+            opens: Opens::elsewhere(old),
+            actor_url: old.uri.clone(),
+            address: old.address(),
+        }
+    }
+}
+
+impl Opens {
+    fn elsewhere(actor: &RemoteActor) -> Self {
+        Self { shown: actor.shown_address(), path: format!("/fediverse/{}", actor.address()) }
+    }
 }
 
 /// What a follower of `old` hears of its move. `to`: the new account, when it may be named to them;
 /// `carried`: they follow it now.
-fn notice(user_id: Uuid, old: &RemoteActor, to: Option<&RemoteActor>, carried: bool) -> NotificationRequest {
-    let name = if old.display_name.is_empty() { old.shown_address() } else { old.display_name.clone() };
+pub(crate) fn notice(user_id: Uuid, old: &Left, to: Option<&Opens>, carried: bool) -> NotificationRequest {
+    let name = if old.name.is_empty() { &old.opens.shown } else { &old.name };
     let title = Localized::new(format!("{name}さんが引っ越したよ"), format!("{name} moved to another account"));
-    let opens = to.unwrap_or(old);
-    let shown = opens.shown_address();
+    let Opens { shown, path } = to.unwrap_or(&old.opens);
     let body = match (to, carried) {
         (Some(_), true) => {
             Localized::new(format!("フォローは {shown} に引きついだよ"), format!("Your follow went along to {shown}"))
@@ -72,9 +112,9 @@ fn notice(user_id: Uuid, old: &RemoteActor, to: Option<&RemoteActor>, carried: b
         ),
     };
     // One entry for each account that moved: gathered into one, only the last would say who.
-    NotificationRequest::new(user_id, "note.remote_moved", title, body, format!("/fediverse/{}", opens.address()))
-        .collapse(format!("note.remote_moved:{}", old.id))
-        .data(serde_json::json!({ "actor_url": old.uri, "address": old.address() }))
+    NotificationRequest::new(user_id, "note.remote_moved", title, body, path.clone())
+        .collapse(format!("note.remote_moved:{}", old.key))
+        .data(serde_json::json!({ "actor_url": old.actor_url, "address": old.address }))
 }
 
 /// The job that takes the people here along.
@@ -100,10 +140,11 @@ impl Federation {
     /// `Move` of an account to the one its `target` names, sent by the old
     /// account (FEP-7628's push mode) or by the new one (pull mode).
     pub(crate) async fn moved(&self, signer: &RemoteActor, activity: &Value) -> AppResult<Answer> {
-        let target = id_of(&activity["target"]);
-        let (Some(from), Some(target)) = (id_of(&activity["object"]), target) else {
+        let named = |property: &str| id_of(&activity[property]).map(canonical);
+        let (Some(from), Some(target)) = (named("object"), named("target")) else {
             return Ok((StatusCode::BAD_REQUEST, "no move"));
         };
+        let (from, target) = (from.as_str(), target.as_str());
         if from == target {
             return Ok((StatusCode::BAD_REQUEST, "no move"));
         }
@@ -143,21 +184,36 @@ impl Federation {
         if !goes_along {
             return Ok((StatusCode::ACCEPTED, "noted"));
         }
-        let to = match self.actor_now(target, Some(&signer.host)).await {
-            Ok((to, document)) if ids_of(&document["alsoKnownAs"]).contains(&from) => to.uri,
-            Ok(_) => return Ok((StatusCode::ACCEPTED, "the new account does not name the old one")),
-            Err(FetchError::Failed(_) | FetchError::Limited) => return later,
-            // Staff suspended it, so it is not asked whether it confirms the move. Nobody is led there, and
-            // who follows the old account hears that it is no longer used, if its own document says so.
-            Err(FetchError::Refused(_)) if self.closed_by_staff(target).await? => {
-                match self.actor_now(from, Some(&signer.host)).await {
-                    Ok((old, _)) if old.moved_to.as_deref() == Some(target) => target.to_owned(),
-                    Ok(_) => return Ok((StatusCode::ACCEPTED, "the old account does not name the new one")),
-                    Err(FetchError::Failed(_) | FetchError::Limited) => return later,
-                    Err(_) => return Ok((StatusCode::ACCEPTED, "no such old account")),
+        let here = match self.urls.actor_id(target) {
+            Some(_) => Some(self.successor_at(target, true, None).await),
+            None => None,
+        };
+        let to = match here {
+            // To an account of this server, which names the old one in its settings.
+            Some(Ok(here)) if here.fit_for(from, target).is_ok() => target.to_owned(),
+            Some(Ok(_)) => return Ok((StatusCode::ACCEPTED, "the new account does not name the old one")),
+            Some(Err(FetchError::Failed(_))) => return later,
+            Some(Err(_)) => return Ok((StatusCode::ACCEPTED, "no such new account")),
+            None => match self.actor_now(target, Some(&signer.host)).await {
+                Ok((to, document))
+                    if ids_of(&document["alsoKnownAs"]).into_iter().any(|own| canonical(own) == from) =>
+                {
+                    to.uri
                 }
-            }
-            Err(_) => return Ok((StatusCode::ACCEPTED, "no such new account")),
+                Ok(_) => return Ok((StatusCode::ACCEPTED, "the new account does not name the old one")),
+                Err(FetchError::Failed(_) | FetchError::Limited) => return later,
+                // Staff suspended it, so it is not asked whether it confirms the move. Nobody is led there, and
+                // who follows the old account hears that it is no longer used, if its own document says so.
+                Err(FetchError::Refused(_)) if self.closed_by_staff(target).await? => {
+                    match self.actor_now(from, Some(&signer.host)).await {
+                        Ok((old, _)) if old.moved_to.as_deref() == Some(target) => target.to_owned(),
+                        Ok(_) => return Ok((StatusCode::ACCEPTED, "the old account does not name the new one")),
+                        Err(FetchError::Failed(_) | FetchError::Limited) => return later,
+                        Err(_) => return Ok((StatusCode::ACCEPTED, "no such old account")),
+                    }
+                }
+                Err(_) => return Ok((StatusCode::ACCEPTED, "no such new account")),
+            },
         };
         let mut tx = self.core.db.begin().await?;
         let job = FollowMoveJob { from: from.to_owned(), to };
@@ -216,7 +272,8 @@ impl Federation {
         .await?;
         // Gone meanwhile, and every follow of it.
         let Some(old) = old else { return Ok(()) };
-        let new = match self.actor_at(to, None).await {
+        let new = match self.successor_at(to, false, None).await {
+            Ok(Successor::Here(new)) if new.suspended => None,
             Ok(new) => Some(new),
             // Suspended here, or gone since it confirmed the move: the follows stay where they are.
             Err(FetchError::Refused(_) | FetchError::Invalid(_) | FetchError::Gone) => None,
@@ -226,7 +283,7 @@ impl Federation {
             self.block_along(from, new).await?;
         }
         let limited = match &new {
-            Some(new) => self.policy_of(&new.host).await?.refuses_follows(),
+            Some(new) => self.takes_no_follows(new).await?,
             None => false,
         };
         let followers: Vec<(Uuid, Uuid)> = sqlx::query_as(
@@ -242,21 +299,15 @@ impl Federation {
         Ok(())
     }
 
-    /// Whoever blocked the account `from` has blocked `to`, and follows nobody new.
-    async fn block_along(&self, from: &str, to: &RemoteActor) -> AppResult<()> {
-        let blockers: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT user_id FROM federation_blocked_actors old WHERE actor_uri = $1
-             AND NOT EXISTS (SELECT 1 FROM federation_blocked_actors new
-                             WHERE new.user_id = old.user_id AND new.actor_uri = $2)",
-        )
-        .bind(from)
-        .bind(&to.uri)
-        .fetch_all(&self.core.db)
-        .await?;
+    /// Whoever blocked the account `from` has blocked `new`, and follows nobody new.
+    async fn block_along(&self, from: &str, new: &Successor) -> AppResult<()> {
+        let blockers: Vec<Uuid> =
+            sqlx::query_scalar("SELECT user_id FROM federation_blocked_actors WHERE actor_uri = $1")
+                .bind(from)
+                .fetch_all(&self.core.db)
+                .await?;
         for user_id in blockers {
-            let mut tx = self.core.db.begin().await?;
-            self.block_in(&mut tx, user_id, &to.uri).await?;
-            tx.commit().await?;
+            self.block_successor(user_id, new).await?;
         }
         Ok(())
     }
@@ -270,20 +321,30 @@ impl Federation {
         actor_id: Uuid,
         old: &RemoteActor,
         to: &str,
-        new: Option<&RemoteActor>,
+        new: Option<&Successor>,
         limited: bool,
     ) -> AppResult<()> {
+        // Nobody is led to an account when one of the two blocked the other.
+        let new = match new {
+            Some(new) if self.in_a_block(user_id, new).await? => None,
+            new => new,
+        };
+        // An account here is followed by the social domain, in its own transaction: before the old follow ends, so
+        // that a run that stops in between is made up for by the next. The new account's own person follows nobody new.
+        let here = match new {
+            Some(Successor::Here(new)) if self.follows(user_id, &old.uri).await? => {
+                Some(new.id == user_id || self.people().follow_instead(user_id, new.id).await?)
+            }
+            _ => None,
+        };
+        // Who moved themselves follows nobody new elsewhere: that server would drop it.
+        let gone = moves::moved_to(&self.core.db, user_id).await?.is_some();
         let mut tx = self.core.db.begin().await?;
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('federation-following:' || $1::text, 0))")
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
-        let (following, told, blocked, already): (bool, bool, bool, bool) = sqlx::query_as(
+        Self::lock_following(&mut tx, user_id).await?;
+        let (following, told, already): (bool, bool, bool) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM federation_following WHERE user_id = $1 AND actor_uri = $2),
                     EXISTS (SELECT 1 FROM federation_following
                             WHERE user_id = $1 AND actor_uri = $2 AND told_moved_to = $3),
-                    EXISTS (SELECT 1 FROM federation_blocked_actors WHERE user_id = $1 AND actor_uri = $3)
-                 OR EXISTS (SELECT 1 FROM federation_blocked_by WHERE user_id = $1 AND actor_uri = $3),
                     EXISTS (SELECT 1 FROM federation_following WHERE user_id = $1 AND actor_uri = $3)",
         )
         .bind(user_id)
@@ -295,33 +356,52 @@ impl Federation {
         if !following {
             return Ok(());
         }
-        // Nobody is led to an account when one of the two blocked the other.
-        let new = new.filter(|_| !blocked);
-        let request = match new {
-            Some(new) if already || !limited => {
+        let goes_along = match new {
+            Some(Successor::There(new)) if already || (!limited && !gone) => {
                 if !already {
                     self.ask_to_follow(&mut tx, user_id, actor_id, new).await?;
                 }
-                self.end_follow(&mut tx, user_id, actor_id, &old.uri).await?;
-                notice(user_id, old, Some(new), true).inbox_only()
+                true
             }
-            _ if told => return Ok(()),
-            _ => {
-                sqlx::query("UPDATE federation_following SET told_moved_to = $3 WHERE user_id = $1 AND actor_uri = $2")
-                    .bind(user_id)
-                    .bind(&old.uri)
-                    .bind(to)
-                    .execute(&mut *tx)
-                    .await?;
-                let request = notice(user_id, old, new, false);
-                // Someone who hides the server reads nothing of the account anyway.
-                if self.hides(&mut tx, user_id, &old.host).await? { request.inbox_only() } else { request }
-            }
+            Some(Successor::Here(_)) => here == Some(true),
+            _ => false,
+        };
+        let left = Left::elsewhere(old);
+        let opens = new.map(|new| self.opens(new));
+        let request = if goes_along {
+            self.end_follow(&mut tx, user_id, actor_id, &old.uri).await?;
+            notice(user_id, &left, opens.as_ref(), true).inbox_only()
+        } else if told {
+            return Ok(());
+        } else {
+            sqlx::query("UPDATE federation_following SET told_moved_to = $3 WHERE user_id = $1 AND actor_uri = $2")
+                .bind(user_id)
+                .bind(&old.uri)
+                .bind(to)
+                .execute(&mut *tx)
+                .await?;
+            let request = notice(user_id, &left, opens.as_ref(), false);
+            // Someone who hides the server reads nothing of the account anyway.
+            if self.hides(&mut tx, user_id, &old.host).await? { request.inbox_only() } else { request }
         };
         let request = request.emojis(self.served_emojis(old.emojis.iter()));
         outbound::notify(&mut *tx, &request).await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    async fn follows(&self, user_id: Uuid, actor_uri: &str) -> AppResult<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM federation_following WHERE user_id = $1 AND actor_uri = $2)",
+        )
+        .bind(user_id)
+        .bind(actor_uri)
+        .fetch_one(&self.core.db)
+        .await?)
+    }
+
+    pub(crate) fn opens(&self, successor: &Successor) -> Opens {
+        Opens { shown: self.shown_address_of(successor), path: self.path_of(successor) }
     }
 }
 
@@ -333,8 +413,8 @@ mod tests {
     fn a_person_reads_the_new_server_in_its_own_alphabet() {
         let request = notice(
             Uuid::nil(),
-            &RemoteActor::for_test("old.example"),
-            Some(&RemoteActor::for_test("xn--w8j2f.com")),
+            &Left::elsewhere(&RemoteActor::for_test("old.example")),
+            Some(&Opens::elsewhere(&RemoteActor::for_test("xn--w8j2f.com"))),
             true,
         );
         assert_eq!(request.title.ja, "@bob@old.exampleさんが引っ越したよ");

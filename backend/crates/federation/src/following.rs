@@ -37,6 +37,7 @@ use crate::{
     instances::{Policy, covering_hosts},
     notes,
     remote::{ACTOR_COLUMNS, FetchError, RemoteActor, parse_address},
+    successor::Successor,
 };
 
 const LOOKUPS_PER_MINUTE: u32 = 30;
@@ -93,7 +94,7 @@ fn only_named(actor: &RemoteActor) -> RemoteActor {
 fn account_view(
     core: &Core,
     actor: &RemoteActor,
-    successor: Option<&RemoteActor>,
+    successor: Option<RemoteAccountRef>,
     state: Option<&str>,
     blocked: bool,
     refusal: RemoteFollowRefusal,
@@ -143,14 +144,12 @@ fn account_view(
         blocked,
         follow_refusal: refusal.into(),
         moved: actor.moved_at.is_some(),
-        moved_to: successor
-            .map(|to| RemoteAccountRef { actor_url: to.uri.clone(), address: to.address(), ..Default::default() })
-            .into(),
+        moved_to: successor.into(),
         ..Default::default()
     }
 }
 
-fn not_found(e: FetchError) -> AppError {
+pub(crate) fn not_found(e: FetchError) -> AppError {
     tracing::debug!(error = %e, "federation: remote account not had");
     match e {
         FetchError::Limited => AppError::rate_limited("RATE_LIMITED", "too many requests to that server just now"),
@@ -171,7 +170,7 @@ struct FollowingRow {
 }
 
 impl Federation {
-    async fn require_federating(&self, user_id: Uuid) -> AppResult<LocalActor> {
+    pub(crate) async fn require_federating(&self, user_id: Uuid) -> AppResult<LocalActor> {
         self.federating(user_id)
             .await?
             .ok_or_else(|| AppError::precondition("FEDERATION_OFF", "the account does not federate"))
@@ -198,7 +197,8 @@ impl Federation {
         .await?;
         let successors = self.successors([actor]).await?;
         let refusal = refusal(actor, self.policy_of(&actor.host).await?, gone);
-        let view = account_view(&self.core, actor, successors.get(&actor.uri), state.as_deref(), blocked, refusal);
+        let view =
+            account_view(&self.core, actor, successors.get(&actor.uri).cloned(), state.as_deref(), blocked, refusal);
         Ok(RemoteAccount { server_hidden: hidden, ..view })
     }
 
@@ -207,7 +207,7 @@ impl Federation {
     async fn successors<'a>(
         &self,
         actors: impl IntoIterator<Item = &'a RemoteActor>,
-    ) -> AppResult<HashMap<String, RemoteActor>> {
+    ) -> AppResult<HashMap<String, RemoteAccountRef>> {
         let moved: Vec<&RemoteActor> = actors.into_iter().filter(|actor| actor.moved_to.is_some()).collect();
         if moved.is_empty() {
             return Ok(HashMap::new());
@@ -225,19 +225,28 @@ impl Federation {
                 .fetch_all(&self.core.db)
                 .await?;
         let reachable = |actor: &RemoteActor| !covering_hosts(&actor.host).iter().any(|host| suspended.contains(host));
-        Ok(moved
-            .into_iter()
-            .filter_map(|old| {
-                let to = known.iter().find(|to| to.confirms(old) && reachable(to))?;
-                Some((old.uri.clone(), to.clone()))
-            })
-            .collect())
+        let mut found = HashMap::new();
+        for old in moved {
+            let Some(to) = &old.moved_to else { continue };
+            let successor = if self.urls.actor_id(to).is_some() {
+                // One of this server's, which says itself whether it is the old one.
+                let here = self.successor_at(to, false, None).await.ok();
+                here.filter(|here| here.fit_for(&old.uri, to).is_ok())
+            } else {
+                let there = known.iter().find(|there| there.confirms(old) && reachable(there));
+                there.map(|there| Successor::There(Box::new(there.clone())))
+            };
+            if let Some(successor) = successor {
+                found.insert(old.uri.clone(), self.successor_ref(&successor));
+            }
+        }
+        Ok(found)
     }
 
     /// Has the account `actor` says it moved to known here, so [`Self::successors`] can tell whether it confirms
     /// that. One that cannot be had is not led to.
     async fn get_to_know_successor(&self, actor: &RemoteActor, requester: Option<&str>) {
-        let Some(to) = &actor.moved_to else { return };
+        let Some(to) = actor.moved_to.as_ref().filter(|to| self.urls.actor_id(to).is_none()) else { return };
         let had = match self.actor_at(to, requester).await {
             Ok(known) if !known.confirms(actor) && known.fetched_at < chrono::Utc::now() - UNCONFIRMED_FRESH_FOR => {
                 self.actor_now(to, requester).await.map(|_| ())
@@ -340,6 +349,8 @@ impl Federation {
         requester: Option<&str>,
     ) -> AppResult<RemoteAccount> {
         let me = self.require_federating(user_id).await?;
+        // Other servers drop what an account that moved asks of them.
+        ensure!(me.moved.is_none(), precondition, "ACCOUNT_MOVED", "the account moved to another one");
         self.limit_follow_changes(user_id).await?;
         let actor = self.actor_at(actor_url, requester).await.map_err(not_found)?;
         let mut actor = self.standing_now(actor, requester).await.map_err(not_found)?;
@@ -359,11 +370,7 @@ impl Federation {
             "this server does not take new follows of that server's accounts"
         );
         let mut tx = self.core.db.begin().await?;
-        // Follows of one account are counted and stored one at a time.
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('federation-following:' || $1::text, 0))")
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
+        Self::lock_following(&mut tx, user_id).await?;
         let (blocked, already): (bool, bool) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM federation_blocked_actors WHERE user_id = $1 AND actor_uri = $2)
                  OR EXISTS (SELECT 1 FROM federation_blocked_by WHERE user_id = $1 AND actor_uri = $2),
@@ -392,6 +399,15 @@ impl Federation {
             tx.commit().await?;
         }
         self.view(user_id, &actor, false).await
+    }
+
+    /// Follows of one account are counted and stored one at a time.
+    pub(crate) async fn lock_following(tx: &mut Transaction<'_, Postgres>, user_id: Uuid) -> AppResult<()> {
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('federation-following:' || $1::text, 0))")
+            .bind(user_id)
+            .execute(&mut **tx)
+            .await?;
+        Ok(())
     }
 
     /// Records the follow of `actor`, pending, and sends its server the `Follow`.
@@ -565,7 +581,7 @@ impl Federation {
         let successors = self.successors(rows.iter().map(|row| &row.actor)).await?;
         let policies = self.policies_of(rows.iter().map(|row| row.actor.host.as_str())).await?;
         let accounts = rows.iter().map(|row| {
-            let successor = successors.get(&row.actor.uri);
+            let successor = successors.get(&row.actor.uri).cloned();
             // A blocked account is followed by nobody who blocked it.
             let policy = policies.get(&row.actor.host).copied().unwrap_or(Policy::None);
             let refusal = refusal(&row.actor, policy, false);

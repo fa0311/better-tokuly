@@ -20,6 +20,8 @@ export const federationKeys = {
   following: ["federation", "following"] as const,
   /** The servers the caller hides (infinite). */
   hiddenServers: ["federation", "hidden-servers"] as const,
+  /** The caller's other accounts, and where theirs moved to. */
+  move: ["federation", "move"] as const,
   /** One account elsewhere, by address or actor URL. */
   account: (address: string) => ["federation", "account", address] as const,
 };
@@ -30,6 +32,11 @@ export const federationQueries = {
     queryKey: federationKeys.settings,
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       client().getFederationSettings({}, { signal }),
+  }),
+
+  move: (client: Federation) => ({
+    queryKey: federationKeys.move,
+    queryFn: ({ signal }: { signal: AbortSignal }) => client().getMoveSettings({}, { signal }),
   }),
 
   /** Followers on other servers, newest first. */
@@ -91,6 +98,12 @@ export function isRemoteAddress(text: string): boolean {
 export function normalizeAddress(text: string): string {
   const trimmed = text.trim();
   return readAddress(trimmed) ?? (trimmed.startsWith("@") ? trimmed : `@${trimmed}`);
+}
+
+/** What a person typed for an account (`remoteAccountRule`), as the server takes it. */
+export function typedAccount(text: string): string {
+  const trimmed = text.trim();
+  return isRemoteAddress(trimmed) ? normalizeAddress(trimmed) : trimmed;
 }
 
 /** The server of an address (`@name@host` → `host`); "" for anything else. */

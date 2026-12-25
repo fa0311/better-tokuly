@@ -29,6 +29,7 @@ export default {
     comments: { title: "Comment moderation", hint: "Review queue, rules, blocked people" },
     reactions: { title: "Reactions", hint: "The emoji people can put on your posts" },
     federation: { title: "Other servers", hint: "Federation with Misskey, Mastodon and more" },
+    move: { title: "Move account", hint: "To another server, or here from one" },
     import: { title: "Import", hint: "Bring in where you've been from Google Timeline or GPX" },
     quest: { title: "Quests", hint: "Rankings, your level on your profile, streak reminders" },
     follows: { title: "Follows", hint: "Private account, follow requests" },
@@ -286,6 +287,8 @@ export default {
         API_TOKEN_REVOKED: "Access token revoked",
         BOT_TOKEN_CREATED: "Bot token created",
         BOT_TRANSFER_ACCEPTED: "Took over a bot",
+        ACCOUNT_MOVED: "You moved to another account",
+        ACCOUNT_MOVE_UNDONE: "You undid the move",
       },
     },
     device: {

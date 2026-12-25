@@ -253,6 +253,12 @@ pub fn ids_of(value: &Value) -> Vec<&str> {
     values(value).into_iter().filter_map(id_of).collect()
 }
 
+/// A reference as the URL standard writes it, so that two spellings of one address are equal: the host in its `xn--`
+/// form and lower case, the path percent-encoded. What is no URL stays as it is.
+pub fn canonical(iri: &str) -> String {
+    url::Url::parse(iri).map_or_else(|_| iri.to_owned(), String::from)
+}
+
 /// Whether the object is addressed to everyone (to or cc the public collection).
 pub fn is_public(object: &Value) -> bool {
     [&object["to"], &object["cc"]].into_iter().flat_map(ids_of).any(|id| PUBLIC_COMPACT.contains(&id))

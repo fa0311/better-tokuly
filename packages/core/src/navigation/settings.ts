@@ -426,6 +426,22 @@ const PAGES = {
       en: ["federation", "fediverse", "misskey", "mastodon", "activitypub"],
     },
   },
+  move: {
+    group: "connections",
+    icon: "Truck",
+    tint: "sun",
+    keywords: {
+      ja: [
+        "引っ越し",
+        "ひっこし",
+        "アカウントの移動",
+        "サーバーを変える",
+        "別のアカウント",
+        "フォロワーを引き継ぐ",
+      ],
+      en: ["move account", "migrate", "change server", "transfer followers", "account alias"],
+    },
+  },
   import: {
     group: "connections",
     icon: "FileUp",

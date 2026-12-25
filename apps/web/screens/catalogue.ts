@@ -524,6 +524,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/settings.chat-ai.tsx": owner(),
     "_app/settings.deck.tsx": owner(),
     "_app/settings.federation.tsx": owner(),
+    "_app/settings.move.tsx": owner(),
     "_app/settings.connections.index.tsx": owner(),
     "_app/settings.connections.callback.$provider.tsx": {
       notAScreen: "OAuth callback: finishes a connection and moves on",

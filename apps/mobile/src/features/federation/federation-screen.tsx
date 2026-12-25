@@ -4,8 +4,7 @@ import { type Api, federation } from "@tokuly/api";
 import {
   federationKeys,
   federationQueries,
-  isRemoteAddress,
-  normalizeAddress,
+  typedAccount,
   unavailableText,
 } from "@tokuly/core/federation";
 import { remoteAccountRule } from "@tokuly/core/federation/rules";
@@ -132,10 +131,7 @@ function Following() {
   const rows = following.data?.pages.flatMap((page) => page.accounts) ?? [];
   const form = useAppForm({
     defaultValues: { account: "" },
-    onSubmit: ({ value }) => {
-      const typed = value.account.trim();
-      setAddress(isRemoteAddress(typed) ? normalizeAddress(typed) : typed);
-    },
+    onSubmit: ({ value }) => setAddress(typedAccount(value.account)),
   });
   const typed = useStore(form.store, (state) => state.values.account.trim() !== "");
   const { blocked } = useSubmitting(form);

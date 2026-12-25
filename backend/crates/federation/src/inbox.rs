@@ -660,6 +660,8 @@ impl Federation {
         .bind(&signer.uri)
         .fetch_one(&mut *tx)
         .await?;
+        // Nobody newly follows an account here that moved (FEP-7628).
+        let open = open && account.moved.is_none();
         let accepted = !blocked && !limited && !moved && (already || (open && followers < self.cfg.max_followers));
         if accepted {
             sqlx::query(
