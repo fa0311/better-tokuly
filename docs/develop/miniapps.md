@@ -81,8 +81,9 @@ Start it with `npx vite`.
 
 ### Opening it in Tokuly
 
-1. On `https://tokuly.example/developers/apps`, register an application without a client secret (a public client).
-   Its redirect URI is not used by a mini app.
+1. On `https://tokuly.example/developers/apps`, register an application. As 「アプリの種類」 (Kind of app) choose
+   「端末で動くアプリ」 (Runs on the device): it has no client secret, and this page has no server to keep one. The form also wants a
+   redirect URI and a permission. A mini app uses neither: `https://example.com/callback` and `identity` 「読む」 (Read) will do.
 2. On its page, under 「ミニアプリ」 (Mini app), turn on [developer mode](#developer-mode), enter the launch URL
    `http://127.0.0.1:5173/`, tick `profile`, set `plans` to 「読む」 (Read), and save.
 3. Open the draft. Tokuly asks for your name and picture, then, when you press the button, for your plans.
@@ -96,7 +97,7 @@ and [redeems the code](#authorising) itself.
 
 ### When a call is refused
 
-`reasonOf(error)` is one of these, or an error the RPC's reference names.
+`reasonOf(error)` is one of these, another reason of the [bridge](#bridge-messages), or an error the RPC's reference names.
 
 | Reason | What it means, and what to do |
 | --- | --- |
@@ -105,6 +106,8 @@ and [redeems the code](#authorising) itself.
 | `SERVER_OUTDATED` | The SDK is newer than this Tokuly. Install the one of its release. |
 | `SCOPE_NOT_REQUESTED` | The manifest does not name the scope. Add it and save; an approved mini app needs a new review. |
 | `CONSENT_DENIED` | The person said no. Go on without it, and ask again only when they press the button again. |
+| `CANCELLED` | The person closed a picker or the share sheet. Nothing to tell them. |
+| `NOT_IN_CONVERSATION` | `shareCard` needs a chat: the page was opened outside one, as a draft is. |
 | `BUSY` | Another sheet is open, or the person said no a moment ago. |
 | `TOKEN_REFUSED` | The code was not redeemed: its 60 seconds ran out, or the application has a client secret and its server has to redeem it. The message says which. |
 | `INSUFFICIENT_SCOPE` | The token lacks the RPC's scope: name it in `authorize`. |
@@ -391,4 +394,5 @@ Inside the workspace `@tokuly/miniapp` is its source. What npm gets is built on 
 `publishConfig`), and `packages/miniapp/scripts/outside.ts` packs it and builds the samples against the result in a
 folder of their own: the package's own test does that, and `apps/web/e2e/miniapps-samples.spec.ts` opens them in
 Tokuly. A release carries the same package ([`docs/agents/release.md`](../agents/release.md#what-a-release-carries)); a
-change to it raises `version` in `packages/miniapp/package.json`, so that two different files never have one name.
+change to the SDK's own code raises `version` in `packages/miniapp/package.json`. The API's clients inside it are those of the
+release, so the files of two releases may differ under one version: an install names the release.
