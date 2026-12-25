@@ -191,9 +191,11 @@ async fn a_misskey_poll_takes_several_votes_each_sent_to_its_author_alone() {
 
     // Other choices: Mastodon forgets the votes then, and so is this one.
     counted["anyOf"][1]["name"] = json!("みどり");
+    counted["updated"] = json!("2026-12-01T00:00:00Z");
     send(&ctx, &remote, "alice", "Update", &counted).await;
     let note = newest(&ctx, &yui).await;
     assert!(note["poll"]["myChoices"].is_null());
+    assert_eq!(note["editedAt"], "2026-12-01T00:00:00Z", "it asks something else: an edit, whatever its text says");
     vote(&ctx, &yui, &note, &[1]).await.unwrap();
 }
 
@@ -272,6 +274,102 @@ async fn a_vote_that_waits_until_the_poll_is_over_is_not_sent() {
     assert_eq!(remote.received().len(), before);
     let poll = &newest(&ctx, &yui).await["poll"];
     assert_eq!((votes(poll), &poll["voteUndelivered"]), (vec![5, 1], &json!(true)));
+}
+
+#[tokio::test]
+async fn a_vote_for_what_is_no_longer_asked_says_nothing_of_the_next_one() {
+    let ctx = start().await;
+    let (yui, remote) = reading(&ctx).await;
+    let mut question = mastodon(&remote, "alice", &[("a", json!(5)), ("b", json!(1))]);
+    send(&ctx, &remote, "alice", "Create", &question).await;
+    let note = newest(&ctx, &yui).await;
+    vote(&ctx, &yui, &note, &[0]).await.unwrap();
+    remote.away(true);
+    ctx.deliver_all(&yui).await;
+    // It asks something else before the vote arrived, and yui votes again.
+    question["oneOf"][0]["name"] = json!("c");
+    send(&ctx, &remote, "alice", "Update", &question).await;
+    vote(&ctx, &yui, &note, &[0]).await.unwrap();
+    remote.away(false);
+    ctx.time_passes(&yui).await;
+    let before = remote.received().len();
+    ctx.deliver_all(&yui).await;
+    let sent = remote.received().split_off(before);
+    assert_eq!(sent.iter().map(|sent| sent.activity()["object"]["name"].clone()).collect::<Vec<_>>(), ["c"]);
+    let poll = &newest(&ctx, &yui).await["poll"];
+    assert_eq!((votes(poll), &poll["myChoices"]), (vec![6, 1], &json!([0])));
+    assert!(poll["voteUndelivered"].is_null(), "{poll}");
+}
+
+/// What is kept of the votes `user` sent or was to send: their state, and what they say.
+async fn kept(ctx: &Ctx, user: &TestUser) -> Vec<(String, Value)> {
+    sqlx::query_as(
+        "SELECT status, COALESCE(activity -> 'object', 'null') FROM federation_deliveries WHERE user_id = $1 AND kind = 'vote'",
+    )
+    .bind(user.id)
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_vote_on_its_way_does_not_go_to_whom_the_voter_blocked_since() {
+    let ctx = start().await;
+    let (yui, remote) = reading(&ctx).await;
+    let reader = ctx.federating("reader").await;
+    ctx.follow_accepted(&reader, &remote, "alice").await;
+    send(&ctx, &remote, "alice", "Create", &mastodon(&remote, "alice", &[("a", json!(5)), ("b", json!(1))])).await;
+    let note = newest(&ctx, &yui).await;
+    vote(&ctx, &yui, &note, &[0]).await.unwrap();
+    remote.away(true);
+    ctx.deliver_all(&yui).await;
+    ctx.rpc("BlockRemoteAccount", Some(&yui), json!({ "actorUrl": remote.actor("alice") })).await.unwrap();
+    remote.away(false);
+    ctx.time_passes(&yui).await;
+    let before = remote.received().len();
+    ctx.deliver_all(&yui).await;
+    let sent = remote.received().split_off(before);
+    assert!(sent.iter().all(|sent| sent.activity()["type"] != "Create"));
+    assert_eq!(kept(&ctx, &yui).await, [("cancelled".to_owned(), Value::Null)]);
+    assert_eq!(votes(&newest(&ctx, &reader).await["poll"]), [5, 1], "taken out of the counts");
+}
+
+#[tokio::test]
+async fn a_vote_that_never_goes_out_keeps_nothing_of_what_it_said() {
+    let ctx = start().await;
+    let (yui, remote) = reading(&ctx).await;
+    let kai = ctx.federating("kai").await;
+    ctx.follow_accepted(&kai, &remote, "alice").await;
+    send(&ctx, &remote, "alice", "Create", &mastodon(&remote, "alice", &[("a", json!(5)), ("b", json!(1))])).await;
+    let note = newest(&ctx, &yui).await;
+    vote(&ctx, &yui, &note, &[0]).await.unwrap();
+    vote(&ctx, &kai, &note, &[0]).await.unwrap();
+
+    // Yui is suspended while the vote waits, and then leaves the fediverse.
+    ctx.set_banned(&yui, true).await;
+    ctx.deliver_all(&yui).await;
+    let held = kept(&ctx, &yui).await;
+    assert_eq!((held[0].0.as_str(), &held[0].1["name"]), ("held", &json!("a")));
+    ctx.account_event(&yui, "deleted").await;
+    assert_eq!(kept(&ctx, &yui).await, [("cancelled".to_owned(), Value::Null)]);
+    assert_eq!(votes(&newest(&ctx, &kai).await["poll"]), [6, 1], "only kai's");
+
+    // The server is suspended before kai's went out.
+    let moderator = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let suspend = json!({ "host": remote.host(), "policy": "INSTANCE_POLICY_SUSPEND", "reason": "spam" });
+    ctx.admin("SetInstancePolicy", Some(&moderator), suspend).await.unwrap();
+    assert_eq!(kept(&ctx, &kai).await, [("cancelled".to_owned(), Value::Null)]);
+}
+
+#[tokio::test]
+async fn an_end_no_clock_shows_is_no_end() {
+    let ctx = start().await;
+    let (yui, remote) = reading(&ctx).await;
+    let mut question = mastodon(&remote, "alice", &[("a", json!(0)), ("b", json!(0))]);
+    question["endTime"] = json!("9999-12-31T23:59:59-09:00");
+    send(&ctx, &remote, "alice", "Create", &question).await;
+    let poll = &newest(&ctx, &yui).await["poll"];
+    assert!(poll["choices"].is_array() && poll["endsAt"].is_null(), "{poll}");
 }
 
 #[tokio::test]

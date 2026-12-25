@@ -15,6 +15,7 @@
 //! What other servers were told is kept with the account (`told_suspended`). [`Federation::sync_standing`] compares
 //! it with how the account stands now, under the row's lock, so events that come twice, late or in the other order
 //! change nothing, and a pass every hour finds what no event brought.
+use serde_json::Value;
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     jobs::{self, EnqueueOptions},
@@ -60,17 +61,22 @@ async fn share_standing(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Optio
     }
 }
 
-/// The account leaves the fediverse: nothing that waited goes out.
-pub(crate) async fn drop_held(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
-    for sql in [
-        "DELETE FROM federation_held_notes WHERE author_id = $1",
-        "UPDATE federation_deliveries
-         SET status = 'cancelled', last_error = 'the account does not federate', completed_at = now()
-         WHERE user_id = $1 AND status = 'held'",
-    ] {
-        sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
-    }
-    Ok(())
+/// The account leaves the fediverse: nothing that waited goes out. Returns the votes among it, of which only the ID and
+/// type are kept, as of every settled one.
+pub(crate) async fn drop_held(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<Value>> {
+    sqlx::query("DELETE FROM federation_held_notes WHERE author_id = $1").bind(user_id).execute(&mut *tx).await?;
+    let dropped: Vec<Option<Value>> = sqlx::query_scalar(
+        "UPDATE federation_deliveries d
+         SET status = 'cancelled', last_error = 'the account does not federate', completed_at = now(),
+             activity = CASE WHEN d.kind = 'vote'
+                             THEN jsonb_build_object('id', was.activity -> 'id', 'type', was.activity -> 'type') ELSE d.activity END
+         FROM (SELECT id, activity FROM federation_deliveries WHERE user_id = $1 AND status = 'held' FOR UPDATE) was
+         WHERE d.id = was.id RETURNING CASE WHEN d.kind = 'vote' THEN was.activity END",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    Ok(dropped.into_iter().flatten().collect())
 }
 
 /// What waited for the end of the suspension goes out.

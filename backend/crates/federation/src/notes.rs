@@ -297,9 +297,15 @@ pub trait RemoteTimeline: Send + Sync + 'static {
     async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<Taken>;
     /// Whether `user_id`'s vote for `name` in the poll `post_uri` of `actor_uri` still stands, and that is still open.
     async fn vote_stands(&self, user_id: Uuid, actor_uri: &str, post_uri: &str, name: &str) -> AppResult<bool>;
-    /// The vote did not reach that server, and will not.
-    async fn vote_failed(&self, tx: &mut PgConnection, user_id: Uuid, actor_uri: &str, post_uri: &str)
-    -> AppResult<()>;
+    /// The vote for `name` did not reach that server, and will not.
+    async fn vote_failed(
+        &self,
+        tx: &mut PgConnection,
+        user_id: Uuid,
+        actor_uri: &str,
+        post_uri: &str,
+        name: &str,
+    ) -> AppResult<()>;
     /// The author deleted the post.
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()>;
     /// The author is gone, with its posts.
@@ -345,7 +351,7 @@ impl RemoteTimeline for NoTimeline {
         Ok(false)
     }
 
-    async fn vote_failed(&self, _: &mut PgConnection, _: Uuid, _: &str, _: &str) -> AppResult<()> {
+    async fn vote_failed(&self, _: &mut PgConnection, _: Uuid, _: &str, _: &str, _: &str) -> AppResult<()> {
         Ok(())
     }
 

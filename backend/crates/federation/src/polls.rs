@@ -26,7 +26,8 @@ use tokuly_proto::notes::Poll;
 use crate::{
     Federation,
     as2::{self, time_of},
-    delivery, documents,
+    delivery::{self, Wanted},
+    documents,
     inbox::Answer,
     notes::{Polled, PublicNote, RemoteChoice, RemoteEmoji, RemotePoll, RemoteVote, TallyChange},
     publishing::Publication,
@@ -303,12 +304,14 @@ impl Federation {
         delivery::queue_each(tx, vote.user_id, delivery::VOTE, &votes).await
     }
 
-    /// Whether a vote on its way is still one: the poll has that choice, and runs.
-    pub(crate) async fn vote_stands(&self, user_id: Uuid, activity: &Value) -> AppResult<bool> {
-        match VoteOf::read(activity) {
-            Some(vote) => self.timeline().vote_stands(user_id, vote.actor_uri, vote.post_uri, vote.name).await,
-            None => Ok(false),
+    /// Whether a vote on its way is still one: the poll has that choice, and runs, and neither blocked the other since.
+    pub(crate) async fn vote_wanted(&self, user_id: Uuid, activity: &Value) -> AppResult<Wanted> {
+        let Some(vote) = VoteOf::read(activity) else { return Ok(Wanted::No("not a vote")) };
+        if self.blocked_either(user_id, vote.actor_uri).await? {
+            return Ok(Wanted::No("one of the two blocked the other"));
         }
+        let stands = self.timeline().vote_stands(user_id, vote.actor_uri, vote.post_uri, vote.name).await?;
+        Ok(Wanted::unless(!stands, "the poll is over, or asks something else"))
     }
 
     pub(crate) async fn vote_failed(
@@ -318,7 +321,7 @@ impl Federation {
         activity: &Value,
     ) -> AppResult<()> {
         match VoteOf::read(activity) {
-            Some(vote) => self.timeline().vote_failed(tx, user_id, vote.actor_uri, vote.post_uri).await,
+            Some(vote) => self.timeline().vote_failed(tx, user_id, vote.actor_uri, vote.post_uri, vote.name).await,
             None => Ok(()),
         }
     }

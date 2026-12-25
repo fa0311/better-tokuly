@@ -222,8 +222,9 @@ impl RemoteTimeline for TimelineBridge {
         user_id: Uuid,
         actor_uri: &str,
         post_uri: &str,
+        name: &str,
     ) -> AppResult<()> {
-        tokuly_notes::remote_polls::vote_failed(tx, user_id, actor_uri, post_uri).await
+        tokuly_notes::remote_polls::vote_failed(tx, user_id, actor_uri, post_uri, name).await
     }
 
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()> {

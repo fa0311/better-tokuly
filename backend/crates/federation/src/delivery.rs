@@ -14,7 +14,7 @@
 //! Every attempt asks again whether it may still go: a note's Create or
 //! Update only while that publication of the note stands (an Update only while there is no newer one, which it would
 //! undo), its Delete only while the note is withdrawn, a Follow only
-//! while that follow stands, a vote only while the poll runs and still asks what was answered, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
+//! while that follow stands, a vote only while the poll runs and still asks what was answered and neither of the two blocked the other, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
 //! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
 //! ends ([`crate::standing`]). To a server that was not told of the account's key yet, what is not that goes out
@@ -340,7 +340,7 @@ pub enum Outcome {
 }
 
 /// Whether a delivery may still go.
-enum Wanted {
+pub(crate) enum Wanted {
     Yes,
     /// Never again, and why.
     No(&'static str),
@@ -350,7 +350,7 @@ enum Wanted {
 
 impl Wanted {
     /// Wanted, `unless` there is a reason not to.
-    fn unless(reason: bool, why: &'static str) -> Self {
+    pub(crate) fn unless(reason: bool, why: &'static str) -> Self {
         if reason { Self::No(why) } else { Self::Yes }
     }
 }
@@ -419,8 +419,7 @@ impl Federation {
             return Ok(Wanted::Later);
         }
         if delivery.kind == VOTE {
-            let stands = self.vote_stands(user_id, &delivery.activity).await?;
-            return Ok(Wanted::unless(!stands, "the poll is over, or asks something else"));
+            return self.vote_wanted(user_id, &delivery.activity).await;
         }
         if delivery.kind == "move" {
             let target = delivery.activity["target"].as_str().unwrap_or_default();

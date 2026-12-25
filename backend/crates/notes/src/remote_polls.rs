@@ -195,6 +195,20 @@ impl PollRow {
     }
 }
 
+/// Whether the poll of the post `note_id` still has the choices it is stored with; `None` when none is stored.
+/// Locks the poll.
+pub(crate) async fn asks_the_same(tx: &mut PgConnection, note_id: Uuid, poll: &RemotePoll) -> AppResult<Option<bool>> {
+    let names: Vec<&str> = poll.choices.iter().map(|choice| choice.name.as_str()).collect();
+    Ok(sqlx::query_scalar(
+        "SELECT (names, multiple) = ($2::text[], $3) FROM note_remote_polls WHERE note_id = $1 FOR UPDATE",
+    )
+    .bind(note_id)
+    .bind(names)
+    .bind(poll.multiple)
+    .fetch_optional(&mut *tx)
+    .await?)
+}
+
 /// Stores what the post `note_id` asks now. Its votes here go when the choices are others than they were
 /// picked from: Mastodon drops the votes it has then, too.
 pub(crate) async fn store(tx: &mut PgConnection, note_id: Uuid, polled: &Polled) -> AppResult<()> {
@@ -207,14 +221,7 @@ pub(crate) async fn store(tx: &mut PgConnection, note_id: Uuid, polled: &Polled)
     let votes: Vec<i64> = poll.choices.iter().map(|choice| choice.votes.unwrap_or(0)).collect();
     let told = poll.choices.iter().any(|choice| choice.votes.is_some());
     let tell_at = if poll.closed { Some(Utc::now()) } else { poll.ends_at.map(|end| end + TOLD_AFTER) };
-    let same: Option<bool> = sqlx::query_scalar(
-        "SELECT (names, multiple) = ($2::text[], $3) FROM note_remote_polls WHERE note_id = $1 FOR UPDATE",
-    )
-    .bind(note_id)
-    .bind(&names)
-    .bind(poll.multiple)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let same = asks_the_same(tx, note_id, poll).await?;
     match same {
         None => {}
         Some(false) => {
@@ -277,9 +284,15 @@ pub async fn vote_stands(core: &Core, user_id: Uuid, actor_uri: &str, post_uri: 
     .await?)
 }
 
-/// `user_id`'s vote did not reach the server of the poll and will not be sent again: they see so, and it is
-/// no longer in the counts.
-pub async fn vote_failed(tx: &mut PgConnection, user_id: Uuid, actor_uri: &str, post_uri: &str) -> AppResult<()> {
+/// `user_id`'s vote for `name` did not reach the server of the poll and will not be sent again: they see so, and it is
+/// no longer in the counts. Nothing happens when they voted anew since, for something else: the choices had changed.
+pub async fn vote_failed(
+    tx: &mut PgConnection,
+    user_id: Uuid,
+    actor_uri: &str,
+    post_uri: &str,
+    name: &str,
+) -> AppResult<()> {
     let poll: Option<Uuid> = sqlx::query_scalar(
         "SELECT p.note_id FROM note_remote_authors a JOIN note_remote_notes n ON n.author_id = a.id
          JOIN note_remote_polls p ON p.note_id = n.id
@@ -292,11 +305,14 @@ pub async fn vote_failed(tx: &mut PgConnection, user_id: Uuid, actor_uri: &str, 
     let Some(note_id) = poll else { return Ok(()) };
     let added: Option<Vec<i32>> = sqlx::query_scalar(
         "UPDATE note_remote_poll_votes v SET undelivered = true, added = false
-         FROM (SELECT added FROM note_remote_poll_votes WHERE note_id = $1 AND user_id = $2 FOR UPDATE) was
+         FROM (SELECT v.added FROM note_remote_poll_votes v JOIN note_remote_polls p USING (note_id)
+               WHERE v.note_id = $1 AND v.user_id = $2 AND array_position(p.names, $3) - 1 = ANY(v.choices)
+               FOR UPDATE OF v) was
          WHERE v.note_id = $1 AND v.user_id = $2 RETURNING CASE WHEN was.added THEN v.choices ELSE '{}' END",
     )
     .bind(note_id)
     .bind(user_id)
+    .bind(name)
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(choices) = added.filter(|choices| !choices.is_empty()) {

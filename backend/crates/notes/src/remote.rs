@@ -394,7 +394,11 @@ pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: 
         .fetch_optional(&mut **tx)
         .await?;
         let Some(stored) = stored else { return Ok(Taken::Nothing) };
-        if stored.same && matches!(post.poll, Polled::Poll(_)) {
+        // Other choices are an edit like another text. A post taken before polls were kept gets its poll silently.
+        if stored.same
+            && let Polled::Poll(poll) = &post.poll
+            && remote_polls::asks_the_same(tx, stored.id, poll).await? != Some(false)
+        {
             remote_polls::store(tx, stored.id, &post.poll).await?;
             return Ok(Taken::Poll);
         }

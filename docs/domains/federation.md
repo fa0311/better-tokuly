@@ -94,7 +94,8 @@ them) and look like our own.
   not shown in part: its post links to it (`RemoteOrigin.poll_elsewhere`).
 - A choice without a number is a server keeping its results back (so Mastodon says it): the results are shown as "later",
   not as zero. Misskey does not say how many people voted: the votes are shown instead.
-- Choices that are others than before forget the votes cast from here, as Mastodon forgets all of them.
+- Choices that are others than before are an edit of the post, and forget the votes cast from here, as Mastodon forgets
+  all of them: whoever voted can vote again.
 
 **A vote from here** goes to the author's own inbox, one activity for each choice, signed as the voter: that server
 learns who voted for what, and nobody else is told, not even through an inbox its accounts share. The screens say before
@@ -105,11 +106,12 @@ the vote that it is sent there and is final. It is added to the counts shown unt
 | The poll is over | no choices to press; `POLL_CLOSED` if it ended a moment ago |
 | Their account does not federate | `FEDERATION_OFF` |
 | One of the two blocked the other | `REMOTE_ACCOUNT_BLOCKED`; once nobody here reads the author any more, the post is gone (`NOTE_NOT_FOUND`) |
-| Its server refuses it (it suspended this server), is down until it is given up on, or the poll ended before it arrived | under the poll: it did not arrive (`Poll.vote_undelivered`), and it is not in the counts any more |
+| Its server refuses it (it suspended this server), is down until it is given up on, or the poll ended or one of the two blocked the other before it arrived | under the poll: it did not arrive (`Poll.vote_undelivered`), and it is not in the counts any more |
 | Its server took the message and does not count it | nothing: servers do not say so. The next counts are without it |
 
 An erased account's votes are deleted here; its `Delete(Person)` is all its polls' servers hear. Neither server takes a
-vote back, so nothing offers to. A block after a vote changes nothing about it. An account that moved may vote.
+vote back, so nothing offers to. A block changes nothing about a vote that
+arrived; one still on its way is not sent any more. An account that moved may vote.
 Of a settled delivery of a vote only the ID and the type are kept.
 
 **Polls of notes here** go out as part of the note, which is then a `Question`: `oneOf` or `anyOf`, `endTime`, `closed` once it is
