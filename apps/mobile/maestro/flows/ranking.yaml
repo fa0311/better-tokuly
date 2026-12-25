@@ -14,9 +14,9 @@ env:
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: quest }
-- scrollUntilVisible:
-    element: { id: "quest-ranking" }
-- tapOn: { id: "quest-ranking" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "quest-ranking" }
 - extendedWaitUntil:
     visible: { id: "quest-season" }
     timeout: 15000

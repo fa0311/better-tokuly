@@ -13,9 +13,9 @@ env:
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: school }
-- scrollUntilVisible:
-    element: { id: "school-timetable" }
-- tapOn: { id: "school-timetable" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "school-timetable" }
 
 # No timetable yet: a term first. Every weekday and no public holidays, so that today has classes.
 - tapOn: { id: "fill-term" }
@@ -24,13 +24,13 @@ env:
     timeout: 15000
 - tapOn: { id: "term-weekday-6" }
 - tapOn: { id: "term-weekday-7" }
-- scrollUntilVisible:
-    element: { id: "term-holidays" }
-- tapOn: { id: "term-holidays" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "term-holidays" }
 - takeScreenshot: 43-school-term
-- scrollUntilVisible:
-    element: { id: "term-save" }
-- tapOn: { id: "term-save" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "term-save" }
 
 # A subject, then painted into today's first period.
 - extendedWaitUntil:

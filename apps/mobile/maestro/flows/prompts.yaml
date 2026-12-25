@@ -13,9 +13,9 @@ env:
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: ask }
-- scrollUntilVisible:
-    element: { id: "ask-prompts-row" }
-- tapOn: { id: "ask-prompts-row" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "ask-prompts-row" }
 
 # The friend's prompt, answered anonymously.
 - extendedWaitUntil:

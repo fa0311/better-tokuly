@@ -41,9 +41,9 @@ env:
 - extendedWaitUntil:
     visible: { id: "ingest-panel" }
     timeout: 20000
-- scrollUntilVisible:
-    element: { id: "ingest-close" }
-- tapOn: { id: "ingest-close" }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: "ingest-close" }
 - assertVisible: { id: "stage-action" }
 - takeScreenshot: 02-control-room
 
