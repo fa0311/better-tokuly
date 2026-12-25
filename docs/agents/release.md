@@ -65,20 +65,14 @@ what counts.
   worker has worked off the events that waited: the notes of every later pre-release say so. `events::parse_subject` and
   `redrive_subject` stop knowing subjects without a partition once the longest dead-letter retention has passed.
   The consumers' guards stay ([which and why](../develop/backend/cross-domain.md#guards)).
-- The first release with jobs in PostgreSQL: its worker carries over what the release before queued on the bus
-  (`carry_over_from_bus` in `backend/crates/core/src/jobs/drain.rs`), and a trigger turns the webhook retries its
-  instances still schedule into jobs (`2407_dev_webhook_jobs.sql`). The release after it removes that module,
-  `WAS_ON_THE_BUS`, the durable consumers `job-<kind>` of those kinds, the trigger and the column
-  `next_attempt_at` (a new migration), and this line. The same for deliveries to other servers
-  (`2609_federation_delivery_batches.sql`: its trigger and function, `next_attempt_at` with its index, the alias
-  `delivery_id` of `DeliverJob`; `batch` becomes `NOT NULL`), and for the pushes the release before had sent
-  (`devices_done` in `backend/crates/notify/src/delivery.rs` stops reading Valkey). The live domain stops consuming
-  `live.stream.ended` (`on_stream_ended`), from which the release before started its archives.
-  Nothing uses the queue on the bus then, and it goes too: `backend/crates/core/src/jobs/bus_queue.rs` with
-  `JobOptions`, the stream `JOBS` (made in `bus.rs`, read in `job_coverage.rs`, `backlog.rs` and `admin/src/stats.rs`),
-  the serde default of `Backfill::run` (`media/src/screening/job.rs`), and the tests that put jobs on the bus. Jobs the
-  releases before gave up on lie in the stream `DEAD` and can be sent round again only while the bridge is there: before
-  that update, `tokuly dead-letters list job-`, and `redrive job-` for what is still wanted.
+- The first release with migration 2413 no longer takes over jobs from NATS; only v0.3.0-rc.11 does. The notes say: a
+  server from before v0.3.0-rc.11 is updated to that first and its `worker` left running until
+  `docker compose exec nats wget -qO- 'http://127.0.0.1:8222/jsz?streams=true'` shows 0 `messages` for the stream `JOBS`
+  (`tokuly.consumer.pending` does not tell: it counts the jobs in PostgreSQL too); what is still on it at the update is
+  not done, and `worker` warns of it at every start. Jobs the releases before had given up on can be sent round again on
+  v0.3.0-rc.11 only: before the update, `tokuly dead-letters list job-`, and `redrive job-` for what is still wanted.
+  The warning (`warn_of_jobs_left_on_the_bus` in `backend/crates/core/src/jobs/mod.rs`) and this line go once a stable
+  release has it.
 - The first release that queues its mails: verification, reset, security and moderation mails are sent by `worker`, no
   longer by `api`. The notes say that `TOKULY_SMTP_URL` and `TOKULY_MAIL_FROM` have to be set for `worker` too, and that
   it has to reach the mail server (`compose.yaml` gives all roles the same settings), that no such mail goes out while

@@ -172,7 +172,6 @@ pub struct Announce;
 impl Kind for Announce {
     type Payload = AnnounceJob;
     const KIND: JobKind = JobKind::worker("video.announce");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &AnnounceJob) -> Option<String> {
         Some(job.video_id.to_string())

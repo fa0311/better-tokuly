@@ -60,7 +60,6 @@ impl Kind for ProcessAsset {
     type Payload = ProcessJob;
     const KIND: JobKind = JobKind::media("media.process");
     const RETRIES: Retries = PROCESSING_RETRIES;
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &ProcessJob) -> Option<String> {
         Some(job.key())
@@ -75,7 +74,6 @@ impl Kind for TranscodeTurn {
     type Payload = ProcessJob;
     const KIND: JobKind = JobKind::media("media.transcode");
     const RETRIES: Retries = PROCESSING_RETRIES;
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &ProcessJob) -> Option<String> {
         Some(job.key())

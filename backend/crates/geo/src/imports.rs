@@ -67,7 +67,6 @@ impl Kind for ReadHistory {
     const KIND: JobKind = JobKind::worker("geo.import");
     /// It holds what it read in memory: one that ends its process is not tried for long.
     const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &ImportJob) -> Option<String> {
         Some(job.import_id.to_string())

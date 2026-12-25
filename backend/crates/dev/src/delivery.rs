@@ -45,7 +45,6 @@ pub struct Deliver;
 impl Kind for Deliver {
     type Payload = DeliverJob;
     const KIND: JobKind = JobKind::worker("dev.webhook.deliver");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &DeliverJob) -> Option<String> {
         Some(job.delivery_id.to_string())

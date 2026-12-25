@@ -304,7 +304,7 @@ fit their order; "new" is an entity the transaction creates.
 
 <!-- event-keys:end -->
 
-Jobs, product analytics and location samples travel on streams of their own (`JOBS`, `ANALYTICS`, `LOCATIONS`)
+Product analytics and location samples travel on streams of their own (`ANALYTICS`, `LOCATIONS`)
 and have no keys and no order.
 
 ### Guards

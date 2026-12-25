@@ -267,7 +267,7 @@ Emitted:
 Consumed by durable consumer `live`; every handler gives the same result when an event arrives twice, late, or after
 what it names is gone:
 
-- `live.stream.started` (own) — queues the announcement; `live.stream.ended` (own) — queues the archive when wanted.
+- `live.stream.started` (own) — queues the announcement.
   `live.gift.sent` (own) — plays the alert of the gift (once, while its stream is on air) and updates coin goals.
 - `media.asset.playable` / `.ready` / `.failed` — the clip cut into that asset becomes READY (`live.clip.ready`, search document) or
   FAILED. `media.asset.deleted` — a stream thumbnail is cleared; a clip with that upload is deleted; an archive whose

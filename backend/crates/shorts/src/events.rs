@@ -198,7 +198,6 @@ pub struct Announce;
 impl Kind for Announce {
     type Payload = AnnounceJob;
     const KIND: JobKind = JobKind::worker("shorts.announce");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &AnnounceJob) -> Option<String> {
         Some(job.short_id.to_string())
@@ -212,7 +211,6 @@ pub struct Reindex;
 impl Kind for Reindex {
     type Payload = ReindexJob;
     const KIND: JobKind = JobKind::worker("shorts.reindex");
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &ReindexJob) -> Option<String> {
         Some(job.kind.clone())
@@ -226,7 +224,6 @@ impl Kind for Cover {
     type Payload = CoverJob;
     const KIND: JobKind = JobKind::media("shorts.cover");
     const RETRIES: Retries = Retries { tries: 4, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
-    const WAS_ON_THE_BUS: bool = true;
 
     fn key(job: &CoverJob) -> Option<String> {
         Some(job.short_id.to_string())

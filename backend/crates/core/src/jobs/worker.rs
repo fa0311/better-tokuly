@@ -251,9 +251,6 @@ pub(super) async fn work<K: Kind>(
     cancel: CancellationToken,
 ) {
     let name = K::KIND.name();
-    if K::WAS_ON_THE_BUS {
-        tokio::spawn(jobs.clone().carry_over_from_bus::<K>(cancel.clone()));
-    }
     let served = Served::<K> {
         handler,
         time_limit: options.time_limit,

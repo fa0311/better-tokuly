@@ -15,8 +15,6 @@
 //!
 //! The table, its functions and the taking of jobs are the crate
 //! `graphile_worker`, which is named in this module and in [`crate::db`] only.
-//!
-//! What the releases before queued on JetStream is carried over ([`drain`]).
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     future::Future,
@@ -39,15 +37,12 @@ use crate::{
 };
 
 mod alive;
-mod bus_queue;
-mod drain;
 pub(crate) mod failed;
 pub(crate) mod queued;
 mod schedule;
 mod wake;
 mod worker;
 
-pub use bus_queue::JobOptions;
 pub use schedule::{Schedule, Tick};
 
 /// The roles whose processes do jobs. A new role is a variant of [`Process`],
@@ -101,10 +96,6 @@ pub trait Kind: Send + Sync + 'static {
     const KIND: JobKind;
 
     const RETRIES: Retries = Retries::DEFAULT;
-
-    /// Whether the release before queued this kind on the bus
-    /// ([`drain`]; goes with it).
-    const WAS_ON_THE_BUS: bool = false;
 
     /// Whether somebody waits for these jobs right now (a phone that is to
     /// ring). When the process that does one dies, or is cut off, another has
@@ -248,7 +239,6 @@ async fn put<K: Kind>(
 
 #[derive(Clone)]
 pub struct Jobs {
-    bus: Bus,
     db: PgPool,
     wakes: wake::Wakes,
     alive: alive::Alive,
@@ -278,9 +268,8 @@ struct Declared {
 }
 
 impl Jobs {
-    pub fn new(bus: Bus, db: PgPool) -> Self {
+    pub fn new(db: PgPool) -> Self {
         Self {
-            bus,
             db,
             wakes: Default::default(),
             alive: Default::default(),
@@ -454,6 +443,28 @@ impl Taking {
 impl Drop for Taking {
     fn drop(&mut self) {
         self.jobs.taking.lock().remove(self.name);
+    }
+}
+
+/// Says in the log how many jobs a release before v0.3.0-rc.11 left on its NATS
+/// stream, which nothing reads any more, and leaves them there: they were to be
+/// taken over by v0.3.0-rc.11, which this server never ran, or not for long
+/// enough. `docs/agents/release.md` says when this goes.
+pub async fn warn_of_jobs_left_on_the_bus(bus: &Bus) {
+    const STREAM: &str = "JOBS";
+    let left = match bus.messages_in(STREAM).await {
+        Ok(left) => left.unwrap_or(0),
+        Err(e) => {
+            tracing::warn!(stream = STREAM, error = %e, "could not look for jobs of a release before v0.3.0-rc.11");
+            return;
+        }
+    };
+    if left > 0 {
+        tracing::warn!(
+            stream = STREAM,
+            left,
+            "jobs of a release before v0.3.0-rc.11 are still on NATS and will not be done: only v0.3.0-rc.11 takes them over"
+        );
     }
 }
 
