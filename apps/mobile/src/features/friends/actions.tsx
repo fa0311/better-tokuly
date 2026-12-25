@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { startCall, useCallSession } from "#/features/chat/calls/session";
 import { useOpenDirect } from "#/features/chat/open-direct";
@@ -50,12 +50,14 @@ type Asked = "wayThere" | "hangout" | "react" | "ghost" | "alert" | "report";
  * the sheets they open, rendered once beside them.
  */
 export function useFriendActions(
-  { user, relationship, reach, name = nameOf({ user }) }: FriendAbout,
+  { user, relationship, reach, name: called }: FriendAbout,
   surface: Surface,
   own: ActionRuns = {},
   /** How I would get to them, as chosen beside the travel time. */
   mode?: geo.TravelMode,
 ): { offers: Offers; runs: ActionRuns; sheets: ReactNode } {
+  const nameOf = useNameOf();
+  const name = called ?? nameOf({ user });
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
   const location = useLocations((state) => state.friends[user.id]);
@@ -140,6 +142,7 @@ export function FriendRowActions({
   friend: social.Friend;
   user: common.UserSummary;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("common");
   const { colors } = useTheme();
   const name = friend.nickname || nameOf({ user });

@@ -21,7 +21,7 @@ import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
@@ -377,6 +377,7 @@ function HourBlock({ hour, dated = false }: { hour: VlogHour; dated?: boolean })
 }
 
 function VlogTile({ vlog }: { vlog: moments.Vlog }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("moments");
   const { colors } = useTheme();
   const poster = vlogPoster(vlog);
@@ -429,6 +430,7 @@ function VlogPlayer({
   label: string;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("moments");
   const insets = useScreenInsets();
   const playable = vlogs.filter((vlog) => vlogSource(vlog));

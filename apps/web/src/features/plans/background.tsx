@@ -4,7 +4,7 @@ import { planKeys } from "@tokuly/core/plans/keys";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { onFramesLoading, realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -14,6 +14,7 @@ import { useTranslation } from "#/lib/use-translation";
  * when a friend answers "あそぼ！" to the person's own status.
  */
 export default function PlansBackground() {
+  const nameOf = useNameOf();
   const queryClient = useQueryClient();
   const router = useRouter();
   const { i18n } = useTranslation("plans");

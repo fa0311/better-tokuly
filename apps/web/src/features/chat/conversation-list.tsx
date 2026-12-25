@@ -49,7 +49,7 @@ import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { NewChatDialog } from "./new-chat-dialog";
 import { SearchField } from "./parts";
-import { matchesQuery, titleOf, useWho } from "./people";
+import { matchesQuery, useTitleOf, useWho } from "./people";
 import { previewText } from "./preview";
 import { listTime } from "./text";
 
@@ -203,6 +203,7 @@ function ConversationRow({
   request: boolean;
   onDialog(dialog: ConversationDialog): void;
 }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const actions = useConversationActions();
   const menu = useConversationMenu(conversation, onDialog, { inList: true });

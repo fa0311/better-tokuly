@@ -22,6 +22,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
+import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { SteadyText } from "#/components/steady-text";
@@ -61,6 +62,7 @@ import { useProcessedAsset } from "./use-processed-asset";
  * page of one on its way.
  */
 export function UploadScreen() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const { query, channels, channel, select } = useStudioChannel();
   const { post: opened } = useLocalSearchParams<{ post?: string }>();
@@ -85,7 +87,7 @@ export function UploadScreen() {
     : channel;
   const toChannel = channels.length > 1 && (
     <Text className="px-1 text-sm text-ink-soft">
-      {t("studio.upload.toChannel", { name: target?.summary?.name ?? "" })}
+      {t("studio.upload.toChannel", { name: nameOf({ channel: target?.summary }) })}
     </Text>
   );
   if (post)

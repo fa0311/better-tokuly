@@ -10,7 +10,7 @@ import {
 import { BadgeCheck, Ban, Check, Copy, WalletCards } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { handleOf, UserName } from "#/components/identity";
+import { UserName, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -52,6 +52,7 @@ export function PayoutQueue({
   onSelect(payoutId?: string): void;
   onOpenUser(userId: string): void;
 }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("wallet");
   const wide = useIsWide();
   const [status, setStatus] = useState(wallet.PayoutStatus.PENDING);
@@ -185,6 +186,7 @@ function PayoutReview({
   payoutId: string;
   onOpenUser(userId: string): void;
 }) {
+  const handleOf = useHandleOf();
   const { t, i18n } = useTranslation(["wallet", "common"]);
   const queryClient = useQueryClient();
   // The decision being confirmed. It stays set while its dialog closes, so the dialog does not change face on the way out.

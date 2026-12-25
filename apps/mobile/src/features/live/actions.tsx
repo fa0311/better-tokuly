@@ -1,7 +1,8 @@
 import type { common, live } from "@tokuly/api";
-import { authorName, chatLineRights, mentionOf } from "@tokuly/core/live";
+import { canMention, chatLineRights } from "@tokuly/core/live";
 import { useTranslation } from "react-i18next";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { chatClient } from "./data";
@@ -29,6 +30,7 @@ export function MessageActions({
   onReport(message: live.ChatMessage): void;
   onRestrict(author: common.UserSummary): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const viewer = stream.viewer;
   const owner = Boolean(viewer?.isOwner);
@@ -37,7 +39,7 @@ export function MessageActions({
     const author = message.author?.user;
     const own = author !== undefined && author.id === selfId;
     const rights = chatLineRights(message, viewer, selfId);
-    if (mentionOf(message) && !own)
+    if (canMention(message) && !own)
       actions.push({ key: "mention", label: t("chat.mention"), onPress: () => onMention(message) });
     if (rights.pin)
       actions.push({
@@ -73,7 +75,9 @@ export function MessageActions({
   return (
     <ActionSheet
       visible={message !== null}
-      title={message ? t("chat.actionsTitle", { name: authorName(message) }) : undefined}
+      title={
+        message ? t("chat.actionsTitle", { name: nameOf({ author: message.author }) }) : undefined
+      }
       actions={actions}
       onClose={onClose}
     />

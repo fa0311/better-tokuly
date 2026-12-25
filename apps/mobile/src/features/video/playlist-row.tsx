@@ -5,10 +5,12 @@ import { router } from "expo-router";
 import { ListVideo } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { useNameOf } from "#/components/identity";
 import { pictureUrl } from "#/lib/picture";
 
 /** A playlist in a list: its first picture, its name and how many videos it holds. */
 export function PlaylistRow({ playlist }: { playlist: video.Playlist }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const uri = pictureUrl(playlist.thumbnail, 160);
   const name = playlistTitle(playlist, t);
@@ -34,7 +36,8 @@ export function PlaylistRow({ playlist }: { playlist: video.Playlist }) {
           {name}
         </Text>
         <Text numberOfLines={1} className="text-xs text-ink-soft">
-          {playlist.channel?.name ?? t("app.playlistLabel", { count: playlist.itemCount })}
+          {nameOf({ channel: playlist.channel }) ||
+            t("app.playlistLabel", { count: playlist.itemCount })}
         </Text>
       </View>
     </Pressable>

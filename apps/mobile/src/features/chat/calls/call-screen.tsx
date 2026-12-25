@@ -22,7 +22,7 @@ import { useTheme } from "#/lib/theme";
 import type { AudioRoute } from "#/platform/audio-route";
 import { useConversation } from "../data";
 import { useLive } from "../live";
-import { titleOf } from "../text";
+import { useTitleOf } from "../text";
 import { otherRoute, startRoute, useAudioRoute } from "./audio-route";
 import { AudioRouteIcon, AudioRouteSheet } from "./audio-route-sheet";
 import {
@@ -59,6 +59,7 @@ function useElapsed(since: number): number {
  * Shrunk, it is a pill at the top that leads back to it.
  */
 export function CallScreen({ active, myId }: { active: ActiveCall; myId: string }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const insets = useSafeAreaInsets();
   const call = useLive((state) => (active.callId ? state.calls[active.callId] : undefined));

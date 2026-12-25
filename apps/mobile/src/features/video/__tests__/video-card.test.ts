@@ -1,4 +1,5 @@
 import { create, video } from "@tokuly/api";
+import { nameAsGiven } from "#/components/identity";
 import { videoMeta } from "../video-card";
 
 it("says whose video it is and how often it was watched", () => {
@@ -6,5 +7,5 @@ it("says whose video it is and how often it was watched", () => {
     channel: { name: "さくらの放課後ちゃんねる" },
     viewCount: 12n,
   });
-  expect(videoMeta(summary)).toBe("さくらの放課後ちゃんねる · 12回視聴");
+  expect(videoMeta(summary, nameAsGiven)).toBe("さくらの放課後ちゃんねる · 12回視聴");
 });

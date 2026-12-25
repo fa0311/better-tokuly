@@ -2,6 +2,7 @@ import { type common, video } from "@tokuly/api";
 import { Bell } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { useTheme } from "#/lib/theme";
 import { useSubscribe } from "./data";
@@ -28,7 +29,7 @@ export function SubscribeButton({
   size = "sm",
   block,
 }: {
-  channel: Pick<common.ChannelSummary, "id" | "name">;
+  channel: Pick<common.ChannelSummary, "id" | "name" | "version">;
   subscribed: boolean;
   notificationLevel?: video.NotificationLevel;
   /** The video being watched, so the creator learns what won the subscriber. */
@@ -36,6 +37,7 @@ export function SubscribeButton({
   size?: "sm" | "md";
   block?: boolean;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   const change = useSubscribe();
@@ -57,7 +59,7 @@ export function SubscribeButton({
       block={block}
       activeIcon={<Bell color={colors.ink} size={size === "sm" ? 14 : 16} />}
       onPress={() => void set(true)}
-      actionsTitle={t("subscribe.manage", { name: channel.name })}
+      actionsTitle={t("subscribe.manage", { name: nameOf({ channel }) })}
       actions={
         isSubscribed
           ? [

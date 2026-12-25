@@ -1,5 +1,7 @@
+import type { search } from "@tokuly/api";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
+import { titledPerson } from "./results";
 import { blockedTermNoteRule, blockedTermRule, parseSynonyms, synonymsRule } from "./rules";
 
 const refusal = (rule: v.GenericSchema, value: unknown) =>
@@ -43,5 +45,14 @@ describe("a blocked term", () => {
     expect(refusal(blockedTermRule, "あ".repeat(65))).toBe("TERM_INVALID");
     expect(refusal(blockedTermNoteRule, "")).toBeUndefined();
     expect(refusal(blockedTermNoteRule, "あ".repeat(201))).toBe("NOTE_TOO_LONG");
+  });
+});
+
+describe("a person among the results", () => {
+  const hit = { title: "Aoi Old", titleSegments: [] } as unknown as search.SearchHit;
+  it("is titled as the index matched while that is their name, else with the name they have now", () => {
+    expect(titledPerson(hit, " Aoi  Old")).toBe(hit);
+    expect(titledPerson(hit, "")).toBe(hit);
+    expect(titledPerson(hit, "Aoi New")).toEqual({ title: "Aoi New", titleSegments: [] });
   });
 });

@@ -16,7 +16,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { Bike, Car, Footprints, Navigation, Plus, Search, TrainFront } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
@@ -276,6 +276,7 @@ function TripOnMap({
 
 /** Chips above the map for the trips that concern me: my own, and friends on their way to me. */
 export function TripChips() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { data: trips } = useActiveTrips();
   const myId = useMe()?.user?.id;
@@ -311,6 +312,7 @@ export function TripChips() {
 
 /** The list of trips: mine with its controls, friends' with their ETA. */
 export function TripsPanel() {
+  const nameOf = useNameOf();
   const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
   const map = useMap();

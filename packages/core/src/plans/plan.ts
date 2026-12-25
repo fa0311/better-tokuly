@@ -394,8 +394,3 @@ export function rsvpKey(
       return "invited";
   }
 }
-
-/** The name to show for a participant of a plan or a poll. */
-export function nameOf(user: common.UserSummary | undefined): string {
-  return user?.displayName || (user?.handle ? `@${user.handle}` : "?");
-}

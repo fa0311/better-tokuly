@@ -31,7 +31,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -69,6 +69,7 @@ export function PlanScreen({ planId }: { planId: string }) {
 }
 
 function LoadedPlan({ plan }: { plan: plans.Plan }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["plans", "mobile"]);
   const { colors } = useTheme();
   const zone = usePlanZone();

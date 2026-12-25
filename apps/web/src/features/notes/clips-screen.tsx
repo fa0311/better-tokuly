@@ -4,7 +4,7 @@ import type { notes } from "@tokuly/api";
 import { isNotFound } from "@tokuly/api";
 import { Globe, Lock, Paperclip, Plus } from "lucide-react";
 import { useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -22,6 +22,7 @@ import { ClipForm } from "./clips-form";
 
 /** Someone's clips (`handle`), or the caller's own with a way to make one. */
 export function ClipsScreen({ handle }: { handle?: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("clips");
   const me = useMe();
   const navigate = useNavigate();

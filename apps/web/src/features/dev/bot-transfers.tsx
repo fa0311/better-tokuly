@@ -4,7 +4,7 @@ import { requiredRule } from "@tokuly/core/text-rules";
 import { ArrowRightLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -54,6 +54,7 @@ function useCancel(done: string) {
  * there are none.
  */
 export function BotTransferInbox() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("dev");
   const navigate = useNavigate();
   const zone = useAccountTimeZone();
@@ -159,6 +160,7 @@ export function BotTransferInbox() {
 
 /** On a bot's page: offer it to someone by their handle, or see (and withdraw) the open offer. */
 export function HandOverSection({ bot }: { bot: dev.Bot }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("dev");
   const refresh = useRefresh();
   const botId = bot.user?.id ?? "";

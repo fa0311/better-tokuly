@@ -4,7 +4,14 @@ import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { Music, Pencil } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { ABOVE_FACE, OwnBackdrop, OwnFace } from "#/components/being-checked";
-import { BotMark, nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
+import {
+  BotMark,
+  UserHandle,
+  UserLink,
+  UserName,
+  useHeldAccount,
+  useNameOf,
+} from "#/components/identity";
 import {
   ProfileActionLink,
   ProfileCount,
@@ -60,12 +67,13 @@ export function ProfileScreen({
   const { t } = useTranslation("profile");
   const { data, isPending, error, refetch } = useQuery(profileQuery(profileClient, handle));
   const profile = data?.profile;
+  const user = useHeldAccount(profile?.user);
   if (isPending) return <ProfileSkeleton />;
   // Offline or a server error is not "no such person": it says so and can be tried again.
-  if (!profile?.user && error && !isNotFound(error))
+  if (!user && error && !isNotFound(error))
     return <ProfileFailed error={error} retry={() => void refetch()} namespace="profile" />;
-  if (!profile?.user) return <ProfileMissing emoji="🧭" title={t("notFound")} />;
-  return <PersonProfile profile={profile} user={profile.user} hub={hub} tab={tab} onTab={onTab} />;
+  if (!profile || !user) return <ProfileMissing emoji="🧭" title={t("notFound")} />;
+  return <PersonProfile profile={profile} user={user} hub={hub} tab={tab} onTab={onTab} />;
 }
 
 function PersonProfile({
@@ -81,6 +89,8 @@ function PersonProfile({
   tab?: string;
   onTab?(tab: string | undefined): void;
 }) {
+  const nameOf = useNameOf();
+  const botOwner = useHeldAccount(profile.botOwner);
   const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("profile");
   const { isSelf, isFriend } = relationshipOf(profile);
@@ -202,7 +212,7 @@ function PersonProfile({
                 user={profile.botOwner}
                 className="text-sm font-bold text-ink-soft underline-offset-4 hover:underline"
               >
-                {t("botOwner", { handle: profile.botOwner.handle })}
+                {t("botOwner", { handle: botOwner?.handle ?? "" })}
               </UserLink>
             )}
           </>

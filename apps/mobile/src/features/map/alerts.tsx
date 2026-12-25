@@ -21,16 +21,16 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import {
-  friendName,
   placeClient,
   safetyClient,
+  useFriendName,
   useFriendsById,
   usePlaceAlerts,
   words,
@@ -74,6 +74,7 @@ function AlertForm({ fixed, onDone }: { fixed?: { id: string; name: string }; on
 }
 
 function WhoseAlert({ onPick }: { onPick(friend: { id: string; name: string }): void }) {
+  const friendName = useFriendName();
   const { t } = useTranslation("map");
   const friends = Object.values(useFriendsById());
   const [search, setSearch] = useState("");
@@ -225,6 +226,7 @@ function NewAlert({
 }
 
 function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   const queryClient = useQueryClient();

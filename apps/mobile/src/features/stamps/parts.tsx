@@ -3,14 +3,15 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { NS } from "./data";
 
 /** Who made a pack: Tokuly, a creator, or someone who left. */
-export function creatorName(t: (key: string) => string, pack: stamp.PackSummary): string {
-  if (pack.official) return t("official");
-  return nameOf({ user: pack.creator }) || t("deletedCreator");
+export function useCreatorName() {
+  const nameOf = useNameOf();
+  return (t: (key: string) => string, pack: stamp.PackSummary): string =>
+    pack.official ? t("official") : nameOf({ user: pack.creator }) || t("deletedCreator");
 }
 
 /** The pack's price, or what the viewer already has of it. */
@@ -70,6 +71,7 @@ export const openCreator = (userId: string) =>
 
 /** A pack on a store shelf: its cover over its name, who made it and the price. */
 export function PackCard({ pack }: { pack: stamp.PackSummary }) {
+  const creatorName = useCreatorName();
   const { t } = useTranslation(NS);
   return (
     <Pressable
@@ -133,6 +135,7 @@ export function PackRow({
   pack: stamp.PackSummary;
   trailing?: React.ReactNode;
 }) {
+  const creatorName = useCreatorName();
   const { t } = useTranslation(NS);
   return (
     <Pressable

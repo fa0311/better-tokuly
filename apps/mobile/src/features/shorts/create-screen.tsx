@@ -19,6 +19,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField, SwitchRow } from "#/components/form-rows";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, NotRead, notRead, Section } from "#/components/page";
@@ -64,6 +65,8 @@ function videoOf(source: Source): { uri: string; duration?: number } {
  * clip or a hashtag (`search`).
  */
 export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("shorts");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
@@ -225,7 +228,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             <Shuffle color={colors.ink} size={20} />
             <Text className="flex-1 font-bold text-ink">
               {t(search.kind === "duet" ? "create.duetOf" : "create.remixOf", {
-                name: remixOf.data.channel?.name ?? "",
+                name: nameOf({ channel: remixOf.data.channel }),
               })}
             </Text>
           </View>
@@ -291,8 +294,8 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
               value={channel.summary?.id ?? ""}
               options={myChannels.map((entry) => ({
                 value: entry.summary?.id ?? "",
-                label: entry.summary?.name ?? "",
-                hint: `@${entry.summary?.handle ?? ""}`,
+                label: nameOf({ channel: entry.summary }),
+                hint: handleOf({ channel: entry.summary }),
               }))}
               onChange={setChannelId}
             />

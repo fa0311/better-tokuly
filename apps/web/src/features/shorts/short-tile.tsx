@@ -4,6 +4,7 @@ import type { shorts } from "@tokuly/api";
 import { type FeedContext, imageUrl, searchOfContext } from "@tokuly/core/shorts";
 import { Pin, Play } from "lucide-react";
 import type { ReactNode } from "react";
+import { useNameOf } from "#/components/identity";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
@@ -34,6 +35,7 @@ export interface ShortTileProps {
  *   <ShortTile short={short} context={{ kind: "hashtag", key: "ねこ" }} />
  */
 export function ShortTile({ short, context, via, className }: ShortTileProps) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("shorts");
   const cover = imageUrl(short.cover, 180);
   const views = compactCount(Number(short.viewCount), i18n.language);
@@ -44,7 +46,7 @@ export function ShortTile({ short, context, via, className }: ShortTileProps) {
       search={context ? searchOfContext(context) : via ? { via } : {}}
       data-testid="short-tile"
       aria-label={t("tile.label", {
-        caption: short.caption || short.channel?.name || "",
+        caption: short.caption || nameOf({ channel: short.channel }),
         views,
       })}
       className={cn(

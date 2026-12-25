@@ -21,7 +21,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
@@ -46,6 +46,7 @@ const streakClient = () => api().service(quest.StreakService);
  * coins. The rules are `@tokuly/core/quest`'s, as on the web.
  */
 export function StreaksScreen() {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("quest");
   const queryClient = useQueryClient();
   const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
@@ -198,6 +199,7 @@ function RestoreConfirm({
   busy: boolean;
   onConfirm(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("quest");
   const state = restoreState({
     cost,
@@ -276,6 +278,7 @@ function StreakRow({
   status: StreakStatus;
   now: number;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("quest");
   const { colors } = useTheme();
   const left = useRemainingText();
@@ -364,6 +367,7 @@ function LostRow({
   available: boolean;
   onRestore(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("quest");
   const { colors } = useTheme();
   const left = useRemainingText();

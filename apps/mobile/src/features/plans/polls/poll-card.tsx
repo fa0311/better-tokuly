@@ -3,7 +3,7 @@ import { deadlineText, slotText } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { Chip } from "../parts";
 
@@ -19,6 +19,7 @@ export function PollStatusChip({ poll }: { poll: plans.Poll }) {
 
 /** A date poll in a list: how far along it is, its best day, and whether the viewer still has to answer. */
 export function PollCard({ poll, zone }: { poll: plans.Poll; zone: string }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
   const open = poll.status === plans.PollStatus.OPEN;

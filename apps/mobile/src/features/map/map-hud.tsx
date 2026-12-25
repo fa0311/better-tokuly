@@ -11,7 +11,7 @@ import { NothingStrip } from "#/features/create/nothing";
 import { placeClient } from "#/features/places/data";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
-import { friendName } from "./data";
+import { useFriendName } from "./data";
 import { useLocations } from "./locations-store";
 
 /**
@@ -110,6 +110,7 @@ export function FriendCarousel({
   now: number;
   onPick(userId: string): void;
 }) {
+  const friendName = useFriendName();
   const formatDistance = useFormatDistance();
   const { colors } = useTheme();
   const own = useLocations((locations) => locations.own);

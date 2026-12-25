@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { ProfileCount } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
 import { Held } from "#/components/ui/held";
@@ -39,6 +39,7 @@ function FollowStats(props: ProfileSectionProps) {
 
 /** "フォローされているよ", the lock, and "followed by A, B and N others". */
 function FollowContext(props: ProfileSectionProps) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const read = useProfileFollows(props);
   const summary = read.data;

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, social } from "@tokuly/api";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useVibrate } from "#/features/settings/preferences";
 import { useTranslation } from "#/lib/use-translation";
@@ -59,6 +59,7 @@ interface Banner {
  * replayed as a recap.
  */
 export function EffectsLayer() {
+  const nameOf = useNameOf();
   const vibrate = useVibrate();
   const { t } = useTranslation("map");
   const map = useMap();

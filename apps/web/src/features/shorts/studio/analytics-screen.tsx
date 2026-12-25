@@ -11,6 +11,7 @@ import { ANALYTICS_RANGES } from "@tokuly/core/video";
 import type { TFunction } from "i18next";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
+import { useNameOf } from "#/components/identity";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -46,6 +47,7 @@ export function AnalyticsScreen({
   search: AnalyticsSearch;
   onSearchChange(next: AnalyticsSearch): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("shorts");
   const { query: channelsQuery, channels, channel } = useStudioChannel();
   const days = search.days ?? 28;
@@ -117,7 +119,7 @@ export function AnalyticsScreen({
                 onChange={selectStudioChannel}
                 options={channels.map((entry) => ({
                   value: entry.summary?.id ?? "",
-                  label: entry.summary?.name ?? "",
+                  label: nameOf({ channel: entry.summary }),
                 }))}
               />
             )

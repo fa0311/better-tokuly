@@ -5,7 +5,7 @@ import { firstOwnLink } from "@tokuly/core/links";
 import { miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
 import { CornerUpRight, MapPin, Megaphone } from "lucide-react";
 import { type MouseEvent, Suspense } from "react";
-import { nameOf, UserLink } from "#/components/identity";
+import { UserLink, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { EmojiText } from "#/features/emoji";
 import { LinkCard, LinkCardPending, SiteCard } from "#/features/engagement";
@@ -94,6 +94,7 @@ export function MessageText({ message, tone }: { message: chat.Message; tone: To
 
 /** The quoted message above a reply; tapping it goes there. */
 export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: Tone }) {
+  const nameOf = useNameOf();
   const { who, reader, conversation, jumpTo } = useConversationContext();
   const { t } = useTranslation("chat");
   const link = useNamedLink(reply.text, conversation);

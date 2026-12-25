@@ -14,7 +14,7 @@ import { serverNow } from "@tokuly/core/server/clock";
 import { Flame, Shuffle, SkipForward } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -147,6 +147,7 @@ function PollView({
   onRound(round: ask.Round | undefined): void;
   onStale(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("ask");
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState<"shuffle" | "skip" | null>(null);
@@ -280,6 +281,7 @@ function ChoiceTile({
   disabled: boolean;
   onPick(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const { fire, burst } = useBurst(["🔥", "✨", "🔥", "💖"]);
   return (

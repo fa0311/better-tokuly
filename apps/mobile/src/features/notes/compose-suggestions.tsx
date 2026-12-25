@@ -3,7 +3,7 @@ import { applyCompletion, completionAt } from "@tokuly/core/notes";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { useHashtagSearch, useMentionSearch, useTrendingHashtags } from "./data";
 
 /** As many as fit above the keyboard. */
@@ -32,6 +32,8 @@ export function ComposeSuggestions({
   caret: number;
   onComplete(next: { text: string; caret: number }): void;
 }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("notes");
   const completion = completionAt(text, caret);
   const [query] = useDebounce(completion?.query ?? "", 180);
@@ -52,9 +54,9 @@ export function ComposeSuggestions({
       )
     : (people.data ?? []).map((user) => ({
         key: user.id,
-        insert: `@${user.handle}`,
+        insert: handleOf({ user }),
         label: nameOf({ user }),
-        detail: `@${user.handle}`,
+        detail: handleOf({ user }),
         user,
       }));
   if (suggestions.length === 0) return null;

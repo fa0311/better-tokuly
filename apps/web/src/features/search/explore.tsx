@@ -4,7 +4,7 @@ import { identity, notes, social, stamp } from "@tokuly/api";
 import { friendKeys } from "@tokuly/core/friends";
 import { ChevronRight, Hash, Smile, Users } from "lucide-react";
 import type { ReactNode } from "react";
-import { handleOf, UserLink, UserName } from "#/components/identity";
+import { UserLink, UserName, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
 import { FriendButton } from "#/features/friends";
@@ -143,6 +143,7 @@ function PeopleYouMayKnow() {
 }
 
 function PersonCard({ suggestion }: { suggestion: social.Suggestion }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("search");
   const user = suggestion.user;
   if (!user) return null;

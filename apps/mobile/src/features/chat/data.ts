@@ -42,7 +42,8 @@ import { messagesExpired } from "@tokuly/core/chat/disappeared";
 import { journal, startingFrom } from "@tokuly/core/query";
 import type { Payload } from "@tokuly/secret-talk/payload";
 import { randomUUID } from "expo-crypto";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useNewest } from "#/components/identity";
 import { currentAccount } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { useLive } from "./live";
@@ -52,7 +53,9 @@ export const conversationClient = () => api().service(chat.ConversationService);
 
 /** Who the people of a conversation are now, for whatever draws or names one (`@tokuly/core/chat`). */
 export function useWho(conversationId: string): Who {
-  return whoIs(useQuery(personasQuery(conversationClient, conversationId)).data);
+  const { data } = useQuery(personasQuery(conversationClient, conversationId));
+  const newest = useNewest();
+  return useMemo(() => whoIs(data, newest), [data, newest]);
 }
 export const inviteClient = () => api().service(groupInvites.GroupInviteService);
 export const messageClient = () => api().service(chat.MessageService);

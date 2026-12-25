@@ -29,7 +29,7 @@ import {
 import QRCode from "qrcode";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -163,6 +163,7 @@ function InvitesDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation } = useConversationContext();
@@ -501,6 +502,7 @@ function RequestsDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, who } = useConversationContext();
@@ -603,6 +605,7 @@ function RemovedDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, who } = useConversationContext();

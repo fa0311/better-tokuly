@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { spaces, toMillis } from "@tokuly/api";
 import { Bell, Headphones } from "lucide-react";
 import type { ReactNode } from "react";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
@@ -22,6 +22,7 @@ export function SpaceCard({
   action?: ReactNode;
   className?: string;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("spaces");
   const zone = useAccountTimeZone();
   const today = useAccountToday();

@@ -55,13 +55,13 @@ import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import {
-  identityOf,
-  nameOf,
   profileHref,
   UserFace,
   UserHandle,
   UserName,
   UserRow,
+  useIdentity,
+  useNameOf,
 } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
@@ -89,7 +89,7 @@ import { conversationClient, inviteClient, useCapabilities, useConversation, use
 import { DisappearingSection } from "./disappearing";
 import { useGroupActions } from "./group-actions";
 import { useMembers } from "./members";
-import { titleOf } from "./text";
+import { useTitleOf } from "./text";
 
 /**
  * Everything about a conversation itself, as the web's info panel: who it is
@@ -231,6 +231,7 @@ function Info({
 
 /** What the group can do together. */
 function GroupActions({ conversation, myId }: { conversation: chat.Conversation; myId: string }) {
+  const titleOf = useTitleOf();
   const { tiles, runs, sheet } = useGroupActions(conversation);
   return (
     <>
@@ -270,7 +271,7 @@ function PeerIdentity({ conversation, myId }: { conversation: chat.Conversation;
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const peer = peerOf(conversation, myId);
-  const href = profileHref(identityOf({ user: peer }));
+  const href = profileHref(useIdentity({ user: peer }));
   return (
     <View className="items-center gap-2">
       <UserFace user={peer} size="xl" />
@@ -294,6 +295,7 @@ function PeerIdentity({ conversation, myId }: { conversation: chat.Conversation;
 
 /** A group's icon and name; the owner and admins change both. */
 function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; me: Shown }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -499,6 +501,7 @@ function GroupDoor({ conversation }: { conversation: chat.Conversation }) {
 
 /** The members of a group with their roles, and what the viewer's own role lets them do. */
 function Members({ conversation, me }: { conversation: chat.Conversation; me: Shown }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();

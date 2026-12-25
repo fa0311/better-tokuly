@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -42,6 +42,7 @@ export function FreeFriendSheet({
   draft?: PlanDraft;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
   const zone = usePlanZone();

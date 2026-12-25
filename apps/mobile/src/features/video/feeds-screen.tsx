@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { CARD, EDGE, useCards } from "#/components/cards";
+import { useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
@@ -34,6 +35,7 @@ const { VideoCategory } = video;
  * home feed turns a video, or a whole channel, away (undone in place).
  */
 export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   const cards = useCards(300);
@@ -153,7 +155,7 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
               <Text className="flex-1 text-sm font-bold text-ink-soft">
                 {dismissed[item.id]?.kind === "video"
                   ? t("feeds.dismissedVideo")
-                  : t("feeds.dismissedChannel", { name: item.channel?.name ?? "" })}
+                  : t("feeds.dismissedChannel", { name: nameOf({ channel: item.channel }) })}
               </Text>
               <Pressable accessibilityRole="button" onPress={() => restore(item)}>
                 <Text className="font-black text-brand">{t("feeds.undo")}</Text>

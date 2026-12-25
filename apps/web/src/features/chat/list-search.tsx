@@ -25,7 +25,7 @@ import { MessageSummary } from "./message-result";
 import { useOpenDirect } from "./open-direct";
 import { askedNow } from "./opening";
 import { SectionTitle } from "./parts";
-import { titleOf, useFriends } from "./people";
+import { useFriends, useTitleOf } from "./people";
 
 /**
  * What the chat list's search finds beyond the conversations it holds, under
@@ -123,6 +123,7 @@ function Hits({
   query: string;
   myId: string;
 }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   return (
     <section

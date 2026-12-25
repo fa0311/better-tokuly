@@ -1,5 +1,6 @@
 import type { common } from "@tokuly/api";
 import { Search } from "lucide-react";
+import { useNewest } from "#/components/identity";
 import { Chip } from "#/components/ui/card";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
@@ -61,6 +62,7 @@ export function SearchBox({ value, onChange }: { value: string; onChange(value: 
 
 /** What a row of the store says of a mini app: its icon, its name, and what it is for or who made it. */
 export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
+  const newest = useNewest();
   const { t } = useTranslation(NS);
   return (
     <>
@@ -76,7 +78,7 @@ export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
           {miniApp.description ? (
             <EmojiText text={miniApp.description} />
           ) : (
-            t("byline", { handle: miniApp.developer?.handle ?? "" })
+            t("byline", { handle: newest({ user: miniApp.developer }).user?.handle ?? "" })
           )}
         </span>
       </span>

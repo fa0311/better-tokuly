@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
@@ -55,6 +55,7 @@ export function CountersSection() {
 
 /** A counter of two people as a sticker: the partner's face, the name, the count and the next milestone; or an invitation still waiting. */
 function AnniversaryCard({ anniversary }: { anniversary: plans.Anniversary }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
   const pending = anniversary.status === plans.AnniversaryStatus.PENDING;

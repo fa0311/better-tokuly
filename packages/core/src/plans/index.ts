@@ -84,7 +84,6 @@ export {
   formFromDraft,
   formFromPlan,
   isHostLike,
-  nameOf,
   PLAN_MAX_LENGTH_DAYS,
   PLAN_START_RANGE_DAYS,
   type PlanDraft,

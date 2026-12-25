@@ -33,7 +33,7 @@ import { type ComponentRef, Suspense, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
@@ -135,6 +135,8 @@ export function Composer({
    */
   among?: { conversation: chat.Conversation; me: Shown };
 }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
   const { t: tmedia } = useTranslation("media");
@@ -457,7 +459,7 @@ export function Composer({
               key={choice.key}
               testID={`mention-${choice.handle}`}
               accessibilityRole="button"
-              accessibilityLabel={`${choice.user ? nameOf({ user: choice.user }) : t("composer.everyone")} @${choice.handle}`}
+              accessibilityLabel={`${choice.user ? nameOf({ user: choice.user }) : t("composer.everyone")} ${choice.user ? handleOf({ user: choice.user }) : `@${choice.handle}`}`}
               onPress={() => pickMention(choice)}
               className="flex-row items-center gap-2.5 rounded-xl px-2.5 py-1.5 active:bg-surface-2"
             >
@@ -477,7 +479,7 @@ export function Composer({
                   </Text>
                 )}
                 <Text numberOfLines={1} className="text-xs text-ink-soft">
-                  @{choice.handle}
+                  {choice.user ? handleOf({ user: choice.user }) : `@${choice.handle}`}
                 </Text>
               </View>
             </Pressable>

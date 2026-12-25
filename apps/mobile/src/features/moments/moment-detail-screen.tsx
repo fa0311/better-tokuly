@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePostActions } from "#/features/engagement/post-actions";
@@ -22,6 +22,7 @@ import { MomentReactionPicker, MomentReactionStrip } from "./reactions";
 import { MomentReactionsSheet } from "./reactions-list";
 
 export function MomentDetailScreen() {
+  const nameOf = useNameOf();
   const { momentId } = useLocalSearchParams<{ momentId: string }>();
   const { t, i18n } = useTranslation("moments");
   const navigation = useNavigation();
@@ -168,6 +169,7 @@ export function MomentDetailScreen() {
 
 /** What else can be done with it: answering its author, passing it on, seeing it on the map; as the web's. */
 function MomentActions({ moment }: { moment: moments.Moment }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("moments");
   const { offers, runs, sheets } = usePostActions(
     {

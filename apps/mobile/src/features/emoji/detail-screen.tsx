@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -23,6 +23,7 @@ const { EmojiState } = emojiApi;
  * the catalogue stands, and changes it or takes it back.
  */
 export function DetailScreen({ name }: { name: string }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const detail = useEmojiDetail(name);
   const [reveal, setReveal] = useState(false);

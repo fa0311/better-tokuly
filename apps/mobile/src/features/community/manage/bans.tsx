@@ -4,7 +4,7 @@ import { communityKeys, dropFromList } from "@tokuly/core/community";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { NS, useBans } from "../data";
 import { Notice, useWhen } from "../parts";
@@ -13,6 +13,7 @@ import { useStaffWrite } from "./write";
 
 /** Bans in force, newest first; lifting one lets the person join again. */
 export function BansSection({ community: c }: { community: community.Community }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const when = useWhen();
   const queryClient = useQueryClient();

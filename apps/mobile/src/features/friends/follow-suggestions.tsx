@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -28,6 +28,7 @@ const known = (reason: string): reason is (typeof REASONS)[number] =>
 
 /** おすすめアカウント, as on the web: people to follow, each with why, follow and "not interested". */
 export function FollowSuggestions() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
   const { colors } = useTheme();
@@ -83,6 +84,7 @@ export function FollowSuggestions() {
 }
 
 function Reasons({ suggestion }: { suggestion: social.FollowSuggestion }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const reasons = suggestion.reasons.filter(known).slice(0, 2);
   const first = suggestion.followedBy[0];

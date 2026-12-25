@@ -5,7 +5,7 @@ import { Check, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -15,6 +15,7 @@ import { dateTime } from "./text";
 
 /** Who asked to join by an invite and waits: let them in, or turn them away without a word. */
 export function JoinRequestsScreen({ conversationId }: { conversationId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();

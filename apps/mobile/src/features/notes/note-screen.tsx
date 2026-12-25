@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useNewest } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { CommentThread } from "#/features/comments";
@@ -30,6 +31,7 @@ const rowKey = (row: Row) => (row.kind === "replies" ? "replies" : `${row.kind}:
  * at the bottom.
  */
 export function NoteScreen({ noteId }: { noteId: string }) {
+  const newest = useNewest();
   const { t } = useTranslation("notes");
   const thread = useThread(noteId);
   const refresh = usePullRefresh(() => thread.refetch());
@@ -117,7 +119,9 @@ export function NoteScreen({ noteId }: { noteId: string }) {
         className="mx-4 mb-2 rounded-full bg-surface px-4 py-3"
       >
         <Text className="text-ink-faint">
-          {t("thread.replyPlaceholder", { handle: note.author?.handle ?? "" })}
+          {t("thread.replyPlaceholder", {
+            handle: newest({ user: note.author }).user?.handle ?? "",
+          })}
         </Text>
       </Pressable>
     </SafeAreaView>

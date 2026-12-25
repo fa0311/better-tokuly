@@ -7,7 +7,7 @@ import { ChevronRight, Plus, Trash2, Webhook } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
-import { handleOf, nameOf, UserLink, UserName, UserRow } from "#/components/identity";
+import { UserLink, UserName, UserRow, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -191,6 +191,7 @@ export function BotsScreen() {
 
 /** `/developers/bots/<id>`: one bot: its profile, switch, tokens, webhooks and usage. */
 export function BotScreen({ botId }: { botId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("dev");
   const bot = useQuery({
     queryKey: keys.bot(botId),
@@ -212,6 +213,8 @@ export function BotScreen({ botId }: { botId: string }) {
 }
 
 function BotDetail({ bot }: { bot: dev.Bot }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("dev");
   const navigate = useNavigate();
   const queryClient = useQueryClient();

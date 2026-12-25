@@ -8,7 +8,7 @@ import { nextCursor } from "@tokuly/core/query";
 import { Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
@@ -173,6 +173,7 @@ function Servers() {
 }
 
 function Decisions() {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("federation");
   const actions = useInfiniteQuery({
     queryKey: [...KEY, "actions"],

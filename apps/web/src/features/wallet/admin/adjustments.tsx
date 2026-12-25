@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { toDate, wallet } from "@tokuly/api";
 import { uniqueById, walletKeys } from "@tokuly/core/wallet";
-import { handleOf } from "#/components/identity";
+import { useHandleOf } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -59,6 +59,7 @@ export function AdjustmentRows({
   showUser: boolean;
   onOpenUser?(userId: string): void;
 }) {
+  const handleOf = useHandleOf();
   const { t, i18n } = useTranslation("wallet");
   const columns = showUser
     ? "9.5rem minmax(0,1.2fr) 4rem 6.5rem minmax(0,2fr) minmax(7.5rem,1fr)"

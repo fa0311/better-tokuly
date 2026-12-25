@@ -13,7 +13,7 @@ import {
 import { sosUserIds } from "@tokuly/core/map";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
@@ -119,6 +119,7 @@ function LayerCanvas() {
 
 /** What the canvas shows, for a keyboard and a screen reader. */
 function DrawnList({ drawn, onOpen }: { drawn: readonly Drawn[]; onOpen(entry: Drawn): void }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const until = useUntil();
   return (

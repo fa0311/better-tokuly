@@ -79,5 +79,6 @@ export {
   roomHappenings,
   type Standing,
   type Venue,
+  withNewest,
 } from "./sources";
 export { mapLookQuery, tellOpened, unseenOf } from "./unseen";

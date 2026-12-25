@@ -4,7 +4,7 @@ import { isOpenStreamVisibility, streamCategoryOf } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
-import { UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useHeldChannel } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Sheet } from "#/components/sheet";
 import { useEmojiText } from "#/features/emoji/emoji-text";
@@ -62,7 +62,7 @@ function Details({ stream, summary }: { stream: live.Stream; summary: live.Strea
   const { t, i18n } = useTranslation("live");
   const emojiText = useEmojiText();
   const moment = useMoment(summary);
-  const channel = summary.channel;
+  const channel = useHeldChannel(summary.channel);
   const category = streamCategoryOf(summary.category);
   const onAir = summary.status === StreamStatus.LIVE;
   const about = summary.game

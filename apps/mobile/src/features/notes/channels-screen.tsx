@@ -24,6 +24,7 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { ColorSwatches } from "#/components/color-swatches";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { useHandleOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
@@ -183,6 +184,7 @@ export function ChannelsScreen() {
  * first. Its settings and moderation stay on the web.
  */
 export function ChannelScreen({ channelId }: { channelId: string }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -256,7 +258,7 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                 {[
                   t("followers", { count: Number(data.followerCount) }),
                   t("noteCount", { count: Number(data.noteCount) }),
-                  data.owner ? `${t("owner")}: @${data.owner.handle}` : "",
+                  data.owner ? `${t("owner")}: ${handleOf({ user: data.owner })}` : "",
                 ]
                   .filter(Boolean)
                   .join(" · ")}

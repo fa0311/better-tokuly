@@ -8,7 +8,7 @@ import {
   tintOf,
 } from "@tokuly/core/plans";
 import { Pin, Repeat, Users } from "lucide-react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -84,6 +84,7 @@ export function CountdownCard({ countdown }: { countdown: plans.Countdown }) {
 
 /** A "days since" counter of two people, or a couple invitation still waiting. */
 export function AnniversaryCard({ anniversary }: { anniversary: plans.Anniversary }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const pending = anniversary.status === plans.AnniversaryStatus.PENDING;
   const next = anniversary.upcoming[0];

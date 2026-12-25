@@ -714,3 +714,47 @@ async fn recommended_channels_have_videos_and_are_new_to_the_viewer() {
         ctx.call(CHANNELS, "ListRecommendedChannels", Some(&viewer), &request).await.unwrap();
     assert!(recommended(response).is_empty());
 }
+
+/// `ChannelSummary.version`: raised with every change of what a summary shows, by the triggers `channels_version` and,
+/// for the owner's verified mark, `users_version`.
+#[tokio::test]
+async fn each_thing_a_channels_summary_shows_raises_its_version_and_nothing_else_does() {
+    let ctx = start().await;
+    let db = &ctx.app.core.db;
+    let alice = ctx.app.user("alice").await;
+    let channel = id(&ctx.channel(&alice, "ch").await.summary.id);
+    let shown = async || {
+        tokuly_video::channels::summaries(&ctx.app.core, &[channel])
+            .await
+            .unwrap()
+            .remove(&channel)
+            .expect("shown")
+            .version
+    };
+    let mut last = shown().await;
+    assert!(last > 0, "0 says that a summary has no version");
+    for (table, change, raises) in [
+        ("channels", "name = 'あたらしい名前'", true),
+        ("channels", "handle = 'v' || substr(replace(id::text, '-', ''), 13)", true),
+        ("channels", r#"icon = '{"url": "/media/a.webp"}'"#, true),
+        ("channels", "verified = true", true),
+        ("channels", "subscriber_count = subscriber_count + 1", true),
+        ("channels", "name = name, icon = icon", false),
+        ("channels", "description = 'せつめい', view_count = view_count + 1, suspended = true", false),
+        // The mark is the channel's or its owner's.
+        ("users", "verified = true", true),
+        ("users", "verified = false", true),
+        // A channel does not say whose it is: its version stays when its owner's rises.
+        ("users", "display_name = 'ありす改'", false),
+    ] {
+        let key = if table == "users" { alice.id } else { channel };
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET {change} WHERE id = $1")))
+            .bind(key)
+            .execute(db)
+            .await
+            .unwrap();
+        let now = shown().await;
+        assert_eq!(now - last, i64::from(raises), "{table}: {change}");
+        last = now;
+    }
+}

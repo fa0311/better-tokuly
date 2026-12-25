@@ -25,6 +25,7 @@ import {
 import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useNameOf, useNewest } from "#/components/identity";
 import { LogoMark } from "#/components/ui/logo";
 import { Menu } from "#/components/ui/menu";
 import { OfflineInstead } from "#/components/ui/offline-line";
@@ -133,6 +134,8 @@ function Frame({
   granted: string[];
   search: MiniAppSearch;
 }) {
+  const newest = useNewest();
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
   const me = useMe();
@@ -364,7 +367,9 @@ function Frame({
                   <p className="truncate text-[11px] font-bold text-ink-faint">
                     {draft
                       ? t("draft", { origin: shownAddress(miniApp.origin) })
-                      : t("byline", { handle: miniApp.developer?.handle ?? "" })}
+                      : t("byline", {
+                          handle: newest({ user: miniApp.developer }).user?.handle ?? "",
+                        })}
                   </p>
                 </OfflineInstead>
               </div>
@@ -472,7 +477,7 @@ function Frame({
         open={waiting?.kind === "share"}
         miniApp={miniApp}
         card={waiting?.kind === "share" ? waiting.card : undefined}
-        to={conversationName(conversation.data, me?.user?.id)}
+        to={conversationName(conversation.data, me?.user?.id, nameOf)}
         busy={busy}
         onShare={() => void handing(shareCard)}
         onCancel={() => cancel("CANCELLED")}

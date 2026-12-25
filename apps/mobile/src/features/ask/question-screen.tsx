@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { CommentThread } from "#/features/comments";
 import { useMe } from "#/features/session/store";
@@ -40,6 +40,7 @@ export function QuestionScreen({ questionId }: { questionId: string }) {
 }
 
 function QuestionView({ question }: { question: ask.Question }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const me = useMe();

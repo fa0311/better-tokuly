@@ -16,7 +16,7 @@ import { useMe } from "#/features/session/store";
 import { ConversationAvatar } from "./conversation-row";
 import { useConversationList } from "./data";
 import { Heading } from "./heading";
-import { titleOf } from "./text";
+import { useTitleOf } from "./text";
 
 /** Somewhere a message can be sent: a conversation, or a friend there is no conversation with yet. */
 export interface Target {
@@ -42,6 +42,7 @@ export function TargetPicker({
   /** `<testID>-search`, `<testID>-to-<conversation>`, `<testID>-to-friend-<handle>`. */
   testID: string;
 }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const myId = useMe()?.user?.id ?? "";
   const queryClient = useQueryClient();

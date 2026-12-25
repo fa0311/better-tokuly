@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { shorts } from "@tokuly/api";
 import { imageUrl } from "@tokuly/core/shorts";
 import { Music2, Plus } from "lucide-react";
-import { UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -24,6 +24,7 @@ export function useSound(soundId: string | undefined) {
 
 /** `/sound/<id>`: a sound, the shorts set to it, and the way to make one more. */
 export function SoundScreen({ soundId }: { soundId: string }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("shorts");
   const query = useSound(soundId);
   const sound = query.data;
@@ -50,7 +51,8 @@ export function SoundScreen({ soundId }: { soundId: string }) {
               <h2 className="text-xl font-black leading-snug" data-testid="sound-title">
                 <EmojiText
                   text={
-                    sound.title || t("sound.original", { name: sound.channel?.name ?? "" }).trim()
+                    sound.title ||
+                    t("sound.original", { name: nameOf({ channel: sound.channel }) }).trim()
                   }
                 />
               </h2>

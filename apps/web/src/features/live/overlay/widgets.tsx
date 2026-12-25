@@ -1,6 +1,6 @@
 import { live } from "@tokuly/api";
 import { pollShares, tierByLevel } from "@tokuly/core/live";
-import { nameOf } from "#/components/identity";
+import { useNameOf, useNewest } from "#/components/identity";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { ROLE_KEYS } from "../labels";
@@ -30,6 +30,8 @@ export function ChatBoxWidget({
   settings: live.ChatBoxSettings | undefined;
   tiers: live.GiftTier[];
 }) {
+  const newest = useNewest();
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
   const shown = messages
     .filter((message) => {
@@ -42,8 +44,9 @@ export function ChatBoxWidget({
   return (
     <div className="chat-body" data-testid="overlay-chat">
       {shown.map((message) => {
-        const name = nameOf({ author: message.author });
-        const avatar = message.author?.channel?.icon?.url || message.author?.user?.avatar?.url;
+        const { author } = newest({ author: message.author });
+        const name = nameOf({ author });
+        const avatar = author?.channel?.icon?.url || author?.user?.avatar?.url;
         const roleKey = ROLE_KEYS[message.role];
         const fade = settings?.fadeSeconds
           ? { animation: `overlay-fade 600ms ease-in ${settings.fadeSeconds}s forwards` }

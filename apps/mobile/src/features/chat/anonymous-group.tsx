@@ -24,7 +24,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { ColorSwatches } from "#/components/color-swatches";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -87,6 +87,7 @@ export function SilenceSheet({
   onPick(member: Shown, forMs: number | null): void;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   // The sheet keeps its content while it slides away.
@@ -113,6 +114,7 @@ const indexOfColor = (color: string) => (PERSONA_COLORS as readonly string[]).in
 
 /** Who the viewer is to the others in an anonymous group, and the way to change it. */
 export function ShownAs({ conversation, me }: { conversation: chat.Conversation; me: Shown }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const [editing, setEditing] = useState(false);
@@ -147,6 +149,7 @@ function PersonaSheet({
   me: Shown;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();

@@ -82,6 +82,9 @@ pub struct ChannelRow {
     pub suspended: bool,
     pub created_at: Time,
     pub updated_at: Time,
+    /// Which of two copies of the summary is newer: the channel's own version, which the trigger
+    /// `channels_version` raises, and how often its owner's verified mark changed.
+    pub version: i64,
 }
 
 macro_rules! channel_columns {
@@ -90,7 +93,8 @@ macro_rules! channel_columns {
          c.banner_asset_id, c.links, \
          (c.verified OR COALESCE((SELECT u.verified FROM users u WHERE u.id = c.owner_id), false)) AS verified, \
          c.is_default, c.trailer_video_id, c.subscriber_count, c.view_count, c.video_count, c.adults_only_video_count, \
-         c.suspended, c.created_at, c.updated_at"
+         c.suspended, c.created_at, c.updated_at, \
+         c.version + COALESCE((SELECT u.verified_changes FROM users u WHERE u.id = c.owner_id), 0) AS version"
     };
 }
 pub(crate) use channel_columns;
@@ -104,6 +108,7 @@ impl ChannelRow {
         self.icon().map(|image| image.url).filter(|url| !url.is_empty())
     }
 
+    /// What it reads is what the trigger `channels_version` looks at: a field added here is added there.
     pub fn summary(&self) -> ChannelSummary {
         ChannelSummary {
             id: self.id.to_string(),
@@ -112,6 +117,7 @@ impl ChannelRow {
             icon: self.icon().into(),
             verified: self.verified,
             subscriber_count: self.subscriber_count,
+            version: self.version,
             ..Default::default()
         }
     }

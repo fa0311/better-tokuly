@@ -6,7 +6,7 @@ import { AtSign, Lock, Pin, Repeat2, Star, UserRoundCheck, UsersRound } from "lu
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { nameOf, UserByline, UserFace, UserName } from "#/components/identity";
+import { UserByline, UserFace, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReactionChips } from "#/features/engagement/reactions";
@@ -87,6 +87,8 @@ export interface NoteCardProps {
  * it quotes, a link preview, and the row of actions. A tap opens its thread.
  */
 export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }: NoteCardProps) {
+  const nameOf = useNameOf();
+  const handleOf = useHandleOf();
   const { t } = useTranslation("notes");
   const { colors } = useTheme();
   useNoteTopic(note.id);
@@ -135,7 +137,7 @@ export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }
               className="font-bold text-brand"
               onPress={() => openProfile(note.replyTo!.author!.handle)}
             >
-              @{note.replyTo.author.handle}
+              {handleOf({ user: note.replyTo.author })}
             </Text>
           </Text>
         )}

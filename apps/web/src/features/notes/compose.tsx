@@ -48,7 +48,7 @@ import {
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { AdultsOnlySwitch } from "#/components/adults-only";
-import { nameOf, UserHandle, UserName } from "#/components/identity";
+import { UserHandle, UserName, useHandleOf, useNameOf, useNewest } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { askPermission } from "#/components/permission";
 import { Avatar } from "#/components/ui/avatar";
@@ -107,6 +107,8 @@ interface Suggestion {
 
 /** Hashtags or people matching what is being typed at the caret. */
 function useSuggestions(completion: Completion | undefined): Suggestion[] {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("notes");
   const kind = completion?.kind;
   const [query] = useDebounce(completion?.query ?? "", 180);
@@ -142,9 +144,9 @@ function useSuggestions(completion: Completion | undefined): Suggestion[] {
   if (kind === "mention") {
     return (people.data ?? []).slice(0, 6).map((user) => ({
       key: user.id,
-      insert: `@${user.handle}`,
+      insert: handleOf({ user }),
       label: nameOf({ user }),
-      detail: `@${user.handle}`,
+      detail: handleOf({ user }),
       user,
     }));
   }
@@ -176,6 +178,7 @@ function usePlace(from: ComposeContext["place"]) {
 }
 
 export function Composer({ context, user }: { context: ComposeContext; user: common.UserSummary }) {
+  const newest = useNewest();
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -499,7 +502,9 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
           {context.replyTo && (
             <ContextNote
               note={context.replyTo}
-              label={t("compose.replyingTo", { handle: context.replyTo.author?.handle ?? "" })}
+              label={t("compose.replyingTo", {
+                handle: newest({ user: context.replyTo.author }).user?.handle ?? "",
+              })}
             />
           )}
           {restored && (

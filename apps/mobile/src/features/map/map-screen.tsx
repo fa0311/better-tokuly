@@ -37,7 +37,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { Urgent } from "#/components/toast";
 import { useCreateSubject } from "#/features/create/store";
@@ -52,7 +52,13 @@ import { useMapStyle } from "#/lib/map-style";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
 import { SafetyPanel } from "./alerts";
 import { boundsOf, boundsOfPoints, type Crowd, crowdsAt, gatheringCrowds } from "./crowds";
-import { friendName, useActiveSos, useFriendsById, useGatherings, useGhostSettings } from "./data";
+import {
+  useActiveSos,
+  useFriendName,
+  useFriendsById,
+  useGatherings,
+  useGhostSettings,
+} from "./data";
 import { FlagCard } from "./flag-card";
 import { FriendCard } from "./friend-card";
 import { FriendList } from "./friend-list";
@@ -172,6 +178,9 @@ const TYPED_IN: ReadonlySet<Panel["kind"]> = new Set(["list", "ghost", "shares"]
  * would cover each other at the current zoom are one stack (`crowdsAt`).
  */
 export function MapScreen() {
+  const handleOf = useHandleOf();
+  const friendName = useFriendName();
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   const { t: mobile } = useTranslation("mobile");
   const theme = useTheme();
@@ -516,7 +525,7 @@ export function MapScreen() {
   const listMemberIds = panel?.kind === "list" ? panel.memberIds : undefined;
   const panelUser = panelFriend?.user;
   const subtitles: Partial<Record<Panel["kind"], string>> = {
-    friend: panelUser && `@${panelUser.handle}`,
+    friend: panelUser && handleOf({ user: panelUser }),
     list:
       !listMemberIds && Object.keys(friends).length > 0
         ? t("list.count", { shown: pins.length, total: Object.keys(friends).length })

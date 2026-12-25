@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { type geo, isNotFound, toMillis } from "@tokuly/api";
 import { MOVING_SPEED_MPS, STALE_AFTER_MS } from "@tokuly/core/map";
 import { useEffect, useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LogoMark } from "#/components/ui/logo";
@@ -31,6 +31,7 @@ function Follow({ lat, lng }: { lat: number; lng: number }) {
  * share has ended.
  */
 export function ShareScreen({ token }: { token: string }) {
+  const nameOf = useNameOf();
   const signedIn = useSessionStatus() === "signedIn";
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();

@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
@@ -27,6 +27,7 @@ const { PlaylistKind, TrafficSource } = video;
  * by a video's grip; editing the playlist stays on the web.
  */
 export function PlaylistScreen({ playlistId }: { playlistId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   const playlist = usePlaylist(playlistId);

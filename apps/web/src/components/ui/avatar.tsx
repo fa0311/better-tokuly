@@ -1,5 +1,6 @@
-import { faceTint, type IdentityProps, identityOf, personaColor } from "@tokuly/core/identity";
+import { faceTint, type IdentityProps, personaColor } from "@tokuly/core/identity";
 import { useState } from "react";
+import { useIdentity } from "#/components/identity/held";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
 
@@ -39,7 +40,7 @@ export interface AvatarProps extends IdentityProps {
  * does not load; a persona of an anonymous group is an emoji on its colour. Features show people with `UserFace` (`#/components/identity`), which links it.
  */
 export function Avatar({ size = "md", outlined, online, className, ...who }: AvatarProps) {
-  const user = identityOf(who);
+  const user = useIdentity(who);
   const name = user?.name || "?";
   const persona = user?.persona;
   const [failed, setFailed] = useState<string>();

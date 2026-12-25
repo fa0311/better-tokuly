@@ -21,9 +21,9 @@ import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import {
-  friendName,
   locationClient,
   mapKeys,
+  useFriendName,
   useFriendsById,
   useFriendsKnown,
   useGhostSettings,
@@ -69,6 +69,7 @@ export function GhostIndicator() {
 
 /** Ghost mode: how precisely friends see me — everyone, or one by one, with a timer. */
 export function GhostPanel() {
+  const friendName = useFriendName();
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const { stack, back, close } = useMapUi();

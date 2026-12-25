@@ -8,7 +8,7 @@ import { ChevronRight, LockKeyhole } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { LoadFailed, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
@@ -107,6 +107,7 @@ export function MomentFriendsScreen() {
 }
 
 function MomentCard({ moment, onPress }: { moment: moments.Moment; onPress(): void }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("moments");
   const { colors } = useTheme();
   const author = moment.author;

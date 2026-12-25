@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf, UserFace, UserHandle } from "#/components/identity";
+import { UserFace, UserHandle, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { notThere } from "#/lib/errors";
 import { friendClient, useSendRequest } from "./data";
@@ -15,6 +15,7 @@ import { friendClient, useSendRequest } from "./data";
  * a request; what the viewer already is to them (themselves, a friend, asked) in its place.
  */
 export function InviteScreen({ code }: { code: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("friends");
   const send = useSendRequest();
   const { data, isPending, isError, error, refetch, isLoadingError } = useQuery(

@@ -1,16 +1,11 @@
 import { common, live } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
-import {
-  activeHighlights,
-  authorName,
-  canSendGift,
-  mentionOf,
-  pollVisible,
-} from "@tokuly/core/live";
+import { activeHighlights, canSendGift, mentionOf, pollVisible } from "@tokuly/core/live";
 import { Pin, X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { useNameOf, useNewest } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
@@ -31,6 +26,7 @@ const { StreamStatus } = live;
 
 /** The message a streamer or moderator pinned to the top of the chat. */
 function PinnedMessage({ stream }: { stream: live.Stream }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   // A pinned line of someone the viewer blocked stays hidden (also when the stream was read with it).
   const blocked = useBlockedIds().data;
@@ -51,7 +47,7 @@ function PinnedMessage({ stream }: { stream: live.Stream }) {
     >
       <Pin size={16} color="#5f3df0" accessibilityLabel={t("chat.pinnedLabel")} />
       <Text className="min-w-0 flex-1 text-sm text-ink">
-        <Text className="font-black text-brand-strong">{authorName(pinned)} </Text>
+        <Text className="font-black text-brand-strong">{nameOf({ author: pinned.author })} </Text>
         {pinned.text}
       </Text>
       {stream.viewer?.isModerator && (
@@ -70,6 +66,7 @@ function PinnedMessage({ stream }: { stream: live.Stream }) {
 
 /** The gifts that are still highlighted, as chips above the chat; a tap shows the whole gift. */
 function Highlights({ stream, tiers }: { stream: live.Stream; tiers: live.GiftTier[] }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const now = useNow(5000);
   const [open, setOpen] = useState<string | null>(null);
@@ -84,7 +81,7 @@ function Highlights({ stream, tiers }: { stream: live.Stream; tiers: live.GiftTi
             <Pressable
               key={gift.id}
               accessibilityRole="button"
-              accessibilityLabel={t("gift.highlightBy", { name: authorName(gift) })}
+              accessibilityLabel={t("gift.highlightBy", { name: nameOf({ author: gift.author }) })}
               accessibilityState={{ expanded: open === gift.id }}
               onPress={() => setOpen(open === gift.id ? null : gift.id)}
             >
@@ -127,7 +124,9 @@ export function LiveChat({ stream }: { stream: live.Stream }) {
   const canGift = canSendGift(stream);
   const poll = pollVisible(stream.activePoll, now) ? stream.activePoll : undefined;
   const selfHandle = me?.user?.handle.toLowerCase();
-  const mention = (message: live.ChatMessage) => composer.current?.insert(mentionOf(message));
+  const newest = useNewest();
+  const mention = (message: live.ChatMessage) =>
+    composer.current?.insert(mentionOf(message, newest));
   // Newest first for the inverted list, so the newest line sits on the composer.
   const lines = [...(chat.data ?? [])].reverse();
 

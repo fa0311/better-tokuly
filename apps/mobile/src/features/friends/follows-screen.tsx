@@ -16,7 +16,7 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
@@ -51,6 +51,7 @@ const LISTS: Record<FollowListTab, social.FollowList> = {
  * follows among their followers, one swipeable rail as on the web's tabs.
  */
 export function FollowListsScreen({ handle, tab }: { handle: string; tab: FollowListTab }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const navigation = useNavigation();
   const [current, setCurrent] = useState(tab);
@@ -95,6 +96,7 @@ function FollowList({
   tab: FollowListTab;
   isSelf: boolean;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState("");

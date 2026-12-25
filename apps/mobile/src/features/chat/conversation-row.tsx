@@ -12,7 +12,7 @@ import { useUnreadOf, useWho } from "./data";
 import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { useGoToChat, useIsBeside } from "./open-beside";
-import { listTime, previewText, titleOf } from "./text";
+import { listTime, previewText, useTitleOf } from "./text";
 
 /** The face of a conversation: the other person, or the group's icon (its name's initial without one). */
 export function ConversationAvatar({
@@ -24,6 +24,7 @@ export function ConversationAvatar({
   myId: string;
   size?: FaceSize;
 }) {
+  const titleOf = useTitleOf();
   const user = isGroup(conversation)
     ? {
         id: conversation.id,
@@ -46,6 +47,7 @@ export function ConversationRow({
   accountId: string;
   onLongPress(): void;
 }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const actions = useConversationActions();

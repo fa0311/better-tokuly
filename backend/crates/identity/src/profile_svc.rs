@@ -6,7 +6,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{db, prelude::*};
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{
-    common::{Image, PersonReach, UserSummary},
+    common::{Image, PersonReach},
     identity::*,
 };
 
@@ -255,16 +255,6 @@ impl Identity {
     }
 }
 
-#[derive(sqlx::FromRow)]
-struct SearchRow {
-    id: Uuid,
-    handle: String,
-    display_name: String,
-    avatar: Option<serde_json::Value>,
-    avatar_video_url: Option<String>,
-    verified: bool,
-}
-
 #[protovalidate_buffa::connect_impl]
 impl ProfileService for Identity {
     async fn get_profile(
@@ -325,8 +315,10 @@ impl ProfileService for Identity {
             let offset: i64 = page.decode()?.unwrap_or(0);
             // Exact handle first, then prefix matches, then fuzzy (trigram) matches.
             let pattern = db::like_contains(query);
-            let mut rows: Vec<SearchRow> = sqlx::query_as(
-                "SELECT id, handle::text AS handle, display_name, avatar, avatar_video_url, verified
+            let mut rows: Vec<users::SummaryRow> = sqlx::query_as(concat!(
+                "SELECT ",
+                users::summary_columns!(),
+                "
              FROM users
              WHERE deleted_at IS NULL AND banned_at IS NULL
                AND (handle::text ILIKE $2 OR display_name ILIKE $2 OR handle::text % $1 OR display_name % $1)
@@ -335,7 +327,7 @@ impl ProfileService for Identity {
                       greatest(similarity(handle::text, $1), similarity(display_name, $1)) DESC,
                       id
              LIMIT $3 OFFSET $4",
-            )
+            ))
             .bind(query)
             .bind(&pattern)
             .bind(page.fetch())
@@ -357,7 +349,6 @@ impl ProfileService for Identity {
                 Some(viewer) => self.reach_of(viewer, &ids).await?,
                 None => Default::default(),
             };
-            let bots = crate::bots::bots_among(&self.core, &ids).await?;
             let hidden = match viewer {
                 Some(viewer) => self.hidden_among(viewer, &ids).await?,
                 None => Default::default(),
@@ -371,22 +362,14 @@ impl ProfileService for Identity {
                 if relationship == Relationship::RELATIONSHIP_BLOCKED || hidden.contains(&row.id) {
                     continue;
                 }
+                let id = row.id;
+                let user = row.into_summary();
                 results.push(UserSearchResult {
-                    user: UserSummary {
-                        id: row.id.to_string(),
-                        handle: row.handle,
-                        display_name: row.display_name,
-                        avatar: image_from_json(row.avatar.as_ref()).into(),
-                        avatar_video_url: row.avatar_video_url.unwrap_or_default(),
-                        verified: row.verified,
-                        bot: bots.contains(&row.id),
-                        ..Default::default()
-                    }
-                    .into(),
+                    bot: user.bot,
+                    user: user.into(),
                     relationship: relationship.into(),
                     mutual_friend_count: mutual,
-                    bot: bots.contains(&row.id),
-                    reach: viewer.map(|_| reach.remove(&row.id).unwrap_or_default()).into(),
+                    reach: viewer.map(|_| reach.remove(&id).unwrap_or_default()).into(),
                     ..Default::default()
                 });
             }

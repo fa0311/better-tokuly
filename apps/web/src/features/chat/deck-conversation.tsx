@@ -6,10 +6,11 @@ import { useMe } from "#/stores/session";
 import { ConversationAvatar } from "./conversation-avatar";
 import { ConversationScreen } from "./conversation-screen";
 import { useConversation, useConversationList } from "./conversations";
-import { titleOf } from "./people";
+import { useTitleOf } from "./people";
 
 /** A conversation in a deck column: the same screen as on the chat page, named after it. */
 export function ConversationColumn({ params }: { params: DeckParams }) {
+  const titleOf = useTitleOf();
   const conversationId = params.conversationId ?? "";
   const myId = useMe()?.user?.id ?? "";
   const conversation = useConversation(conversationId);
@@ -23,6 +24,7 @@ export function ConversationPicker({
 }: {
   onPick(params: DeckParams, title: string): void;
 }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("deck");
   const myId = useMe()?.user?.id ?? "";
   const list = useConversationList("inbox");

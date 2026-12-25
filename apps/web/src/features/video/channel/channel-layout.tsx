@@ -3,7 +3,14 @@ import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-route
 import { common, isNotFound, type video } from "@tokuly/api";
 import { Clapperboard, Pencil } from "lucide-react";
 import { ABOVE_FACE, OwnBackdrop, OwnFace } from "#/components/being-checked";
-import { UserFace, UserHandle, UserName } from "#/components/identity";
+import {
+  UserFace,
+  UserHandle,
+  UserName,
+  useHandleOf,
+  useHeldChannel,
+  useNameOf,
+} from "#/components/identity";
 import {
   ProfileActionLink,
   ProfileCount,
@@ -38,19 +45,23 @@ export function useChannelPage(handle: string) {
  * each a route below it.
  */
 export function ChannelLayout({ handle }: { handle: string }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const page = useChannelPage(handle);
   const channel = page.data?.channel;
-  const summary = channel?.summary;
+  const summary = useHeldChannel(channel?.summary);
 
   const isOwner = page.data?.channel?.viewer?.isOwner ?? false;
   const more = useSubjectMenu(
     { type: common.SubjectType.CHANNEL, id: summary?.id ?? "" },
     {
-      title: summary?.name,
-      label: summary ? `${summary.name} (@${summary.handle})` : undefined,
+      title: nameOf({ channel: summary }),
+      label: summary
+        ? `${nameOf({ channel: summary })} (${handleOf({ channel: summary })})`
+        : undefined,
       report: !isOwner,
     },
   );
@@ -150,7 +161,7 @@ export function ChannelLayout({ handle }: { handle: string }) {
       }
       more={
         <>
-          <ProfileMoreButton about={summary.name} actions={more.actions} />
+          <ProfileMoreButton about={nameOf({ channel: summary })} actions={more.actions} />
           {more.dialogs}
         </>
       }

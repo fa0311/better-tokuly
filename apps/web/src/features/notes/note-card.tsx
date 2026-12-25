@@ -4,7 +4,14 @@ import { common, type media, type notes, toMillis } from "@tokuly/api";
 import { EyeOff, MapPin, Pin, Play, Repeat2 } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
 import { OwnPicture } from "#/components/being-checked";
-import { handleOf, nameOf, UserFace, UserHandle, UserLink, UserName } from "#/components/identity";
+import {
+  UserFace,
+  UserHandle,
+  UserLink,
+  UserName,
+  useHandleOf,
+  useNameOf,
+} from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
@@ -58,6 +65,7 @@ export function NoteCard({
   onDeleted,
   className,
 }: NoteCardProps) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("notes");
   // On the deck, the note opens inside the column the card is in.
   const navigate = useColumnNavigate();
@@ -213,6 +221,7 @@ export function NoteCard({
 
 /** 「返信先: @handle」 above a reply. It keeps rendering after the note it answered was deleted. */
 function ReplyContext({ note }: { note: notes.Note }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("notes");
   const target = note.replyTo;
   if (!target?.author) return null;

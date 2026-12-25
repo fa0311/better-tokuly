@@ -3,7 +3,7 @@ import type { common, shorts } from "@tokuly/api";
 import { shortSubject } from "@tokuly/core/shorts";
 import { BarChart3, Columns2, EyeOff, Layers, Pencil, Shuffle } from "lucide-react";
 import { useState } from "react";
-import { handleOf } from "#/components/identity";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import type { MenuAction } from "#/components/ui/menu";
 import {
   CommentAction,
@@ -39,6 +39,8 @@ export function ActionRail({
   active: boolean;
   className?: string;
 }) {
+  const nameOf = useNameOf();
+  const handleOf = useHandleOf();
   const { t } = useTranslation("shorts");
   const navigate = useNavigate();
   const subject = shortSubject(short);
@@ -104,7 +106,7 @@ export function ActionRail({
       />
       <ShareAction
         subject={subject}
-        title={short.caption || channel?.name}
+        title={short.caption || nameOf({ channel })}
         record={record}
         count={Number(short.shareCount)}
         showCount

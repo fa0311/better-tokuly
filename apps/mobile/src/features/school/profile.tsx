@@ -2,7 +2,7 @@ import { localized } from "@tokuly/core/quest";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { hrefOf } from "#/features/navigation/destinations";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
@@ -19,6 +19,7 @@ const STYLE: Record<string, { emoji: string; className: string; bright?: boolean
  * The server decides which of them the viewer may see; nothing is drawn when it sent none.
  */
 function SchoolCards({ profile, user, isSelf }: ProfileSectionProps) {
+  const nameOf = useNameOf();
   const { i18n } = useTranslation();
   const cards = profile.cards
     .filter((card) => card.kind in STYLE)

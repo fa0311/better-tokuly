@@ -17,7 +17,7 @@ import {
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import { nameOf, UserLink, UserRow } from "#/components/identity";
+import { UserLink, UserRow, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -52,6 +52,7 @@ type ListsTab = "mine" | "followed" | "containing";
 
 /** One list as a row: its name, whether it is public, how many people, and whose it is. */
 export function ListCard({ list, showOwner }: { list: notes.NoteList; showOwner?: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notelists");
   return (
     <Link
@@ -257,6 +258,7 @@ export function ListScreen({ listId }: { listId: string }) {
 }
 
 function ListHeader({ list, own }: { list: notes.NoteList; own: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notelists");
   const queryClient = useQueryClient();
   const follow = useMutation({
@@ -395,6 +397,7 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
 }
 
 function Members({ list, own }: { list: notes.NoteList; own: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notelists");
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);

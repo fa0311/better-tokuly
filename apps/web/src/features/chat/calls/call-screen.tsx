@@ -17,7 +17,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { nameOf } from "#/components/identity";
+import { type NameOf, useNameOf } from "#/components/identity";
 import { PermissionHost } from "#/components/permission-host";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
@@ -29,7 +29,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useConversation } from "../conversations";
 import { useLiveCall } from "../live";
-import { titleOf } from "../people";
+import { useTitleOf } from "../people";
 import { playTime } from "../text";
 import { ring } from "./ringtone";
 import {
@@ -81,6 +81,7 @@ function tilesOf(
   me: common.UserSummary,
   connected: boolean,
   frontCamera: boolean,
+  nameOf: NameOf,
 ): Tile[] {
   const room = currentRoom();
   const known = new Map(
@@ -313,6 +314,7 @@ export function CallScreen({ active }: { active: ActiveCall }) {
   // The LiveKit room changes in place (participants, tracks, who speaks) and `active.revision` says when.
   // The compiler would cache what was read from it, so this component is rendered without memoization.
   "use no memo";
+  const titleOf = useTitleOf();
   useHoldPage(true);
   const { t } = useTranslation("chat");
   const me = useMe()?.user;
@@ -321,6 +323,7 @@ export function CallScreen({ active }: { active: ActiveCall }) {
   const [view, setView] = useState<"speaker" | "grid">("speaker");
   const screen = useRef<HTMLDivElement>(null);
   const pill = useStandsOnBottom<HTMLDivElement>();
+  const nameOf = useNameOf();
   const line = callLine(active, call);
   const elapsed = useElapsed(line.kind === "talking" ? line.since : 0);
   const waitingForAnswer = active.startedByMe && call?.state !== chat.CallState.ACTIVE;
@@ -330,7 +333,7 @@ export function CallScreen({ active }: { active: ActiveCall }) {
 
   if (!me) return null;
   const connected = active.phase === "connected" || active.phase === "reconnecting";
-  const tiles = tilesOf(call, me, connected, active.frontCamera);
+  const tiles = tilesOf(call, me, connected, active.frontCamera, nameOf);
   const title = conversation ? titleOf(conversation, me.id) : "";
   const status = line.kind === "talking" ? playTime(elapsed) : t(`call.status.${line.kind}`);
 

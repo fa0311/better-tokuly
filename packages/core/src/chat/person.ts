@@ -1,5 +1,6 @@
 import { chat, common, create } from "@tokuly/api";
 import type { PersonaLook } from "../identity";
+import type { Newest } from "../identity/held";
 import type { Personas } from "./personas";
 
 /**
@@ -48,20 +49,21 @@ function shownAs(persona: chat.Persona): Shown {
   return shown;
 }
 
-const answers = new WeakMap<Personas, Who>();
 const NONE: Personas = {};
+const asGiven: Newest = (who) => who;
 
-/** Who is who by the looks held of a conversation (`personasQuery`). */
-export function whoIs(held: Personas = NONE): Who {
-  let who = answers.get(held);
-  if (!who) {
-    who = (person) => {
-      if (person?.who.case !== "personaId") return accountOf(person);
-      const persona = held[person.who.value];
-      // Its look came with whatever named it; without one it is somebody, and nobody's name is said.
-      return persona && shownAs(persona);
-    };
-    answers.set(held, who);
-  }
-  return who;
+/**
+ * Who is who by the looks held of a conversation (`personasQuery`) and, of accounts, by the newest
+ * copy known (`useNewest` of the app).
+ */
+export function whoIs(held: Personas = NONE, newest: Newest = asGiven): Who {
+  return (person) => {
+    if (person?.who.case !== "personaId") {
+      const user = accountOf(person);
+      return user && (newest({ user }).user as common.UserSummary);
+    }
+    const persona = held[person.who.value];
+    // Its look came with whatever named it; without one it is somebody, and nobody's name is said.
+    return persona && shownAs(persona);
+  };
 }

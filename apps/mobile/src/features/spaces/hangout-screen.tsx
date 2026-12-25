@@ -22,7 +22,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { HeadsetButton } from "#/components/headset-button";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
@@ -73,6 +73,7 @@ export function HangoutScreen({ hangoutId }: { hangoutId: string }) {
 
 /** An invitation to a hangout: who asked, and the answer. */
 function Invitation({ hangout }: { hangout: spaces.Hangout }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);

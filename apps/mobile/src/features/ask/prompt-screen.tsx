@@ -24,7 +24,7 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
@@ -70,6 +70,7 @@ export function PromptScreen() {
 
 /** The prompt itself: whose, how long it still takes responses, and the question. */
 function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const owner = prompt.owner!;
   return (
@@ -384,6 +385,7 @@ function FriendView({
   prompt: ask.Prompt;
   myResponse: ask.PromptResponse | undefined;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -471,6 +473,7 @@ function FriendView({
  * Pictures are the web's for now.
  */
 function RespondForm({ prompt }: { prompt: ask.Prompt }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const queryClient = useQueryClient();

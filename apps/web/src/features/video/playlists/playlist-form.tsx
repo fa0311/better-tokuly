@@ -7,7 +7,7 @@ import {
   playlistTitleRule,
 } from "@tokuly/core/video/rules";
 import { toast } from "sonner";
-import { handleOf } from "#/components/identity";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
@@ -32,6 +32,8 @@ export function PlaylistFormDialog({
   playlist?: video.Playlist;
   onSaved?(playlist: video.Playlist): void;
 }) {
+  const nameOf = useNameOf();
+  const handleOf = useHandleOf();
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   const channels = useMyChannels();
@@ -126,7 +128,7 @@ export function PlaylistFormDialog({
                   { value: PERSONAL, label: t("playlist.form.personal") },
                   ...owned.map((channel) => ({
                     value: channel.id,
-                    label: channel.name,
+                    label: nameOf({ channel }),
                     hint: handleOf({ channel }),
                   })),
                 ]}

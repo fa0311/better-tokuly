@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { StatTile, StatTiles } from "#/components/charts";
 import { SelectField } from "#/components/form-rows";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMyChannels } from "#/features/video/studio/data";
@@ -38,6 +39,8 @@ type Pane = (typeof PANES)[number];
  * opens on the camera's picture, and the stream is made when the person goes on air.
  */
 export function ControlRoomScreen({ streamId: given = "" }: { streamId?: string }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   /** The stream that was made here: this screen, its camera running, is its control room then. */
   const [made, setMade] = useState("");
@@ -112,8 +115,8 @@ export function ControlRoomScreen({ streamId: given = "" }: { streamId?: string 
             value={channel?.id ?? ""}
             options={channels.map(({ summary }) => ({
               value: summary?.id ?? "",
-              label: summary?.name ?? "",
-              hint: `@${summary?.handle ?? ""}`,
+              label: nameOf({ channel: summary }),
+              hint: handleOf({ channel: summary }),
             }))}
             onChange={setChannelId}
           />

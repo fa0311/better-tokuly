@@ -18,7 +18,7 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
@@ -185,6 +185,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
 }
 
 function EntryRow({ entry, unit }: { entry: quest.LeaderboardEntry; unit: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("quest");
   const text = useLocalized();
   const title = text(entry.title?.text);

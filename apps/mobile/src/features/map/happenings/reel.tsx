@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
@@ -38,6 +38,7 @@ export function ReelPanel({
   onMove(lng: number, lat: number): void;
   onDone(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   const inFront = useScreenInFront();

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState } from "react-native";
+import { useNewest } from "#/components/identity";
 import { useAllFriends, useGhostSettings } from "#/features/map/data";
 import { useLocations } from "#/features/map/locations-store";
 import { sharesHere, useSharing } from "#/features/map/sharing";
@@ -26,6 +27,7 @@ const PACE_MS = 30_000;
  */
 export function useWidgetFollowsMap(): void {
   const placed = usePlaced((state) => state.placed);
+  const newest = useNewest();
   const { i18n } = useTranslation();
   const { language } = i18n;
   const { data: friends } = useAllFriends(placed);
@@ -67,7 +69,11 @@ export function useWidgetFollowsMap(): void {
       const { locations, own, heard } = pins();
       // Until then there are only the pins of the last run: the widget may know better.
       if (!heard) return;
-      const map = { friends, locations, own, ghost };
+      const known = friends.map((friend) => ({
+        ...friend,
+        user: newest(friend).user as typeof friend.user,
+      }));
+      const map = { friends: known, locations, own, ghost };
       const { snapshot, faces } = snapshotOf(sessionId, map, readSnapshot(), Date.now());
       void show(snapshot, faces);
     };
@@ -92,7 +98,7 @@ export function useWidgetFollowsMap(): void {
       offPins();
       appState.remove();
     };
-  }, [placed, sessionId, sharing, friends, ghost, language]);
+  }, [placed, sessionId, sharing, friends, ghost, language, newest]);
 }
 
 function pins() {

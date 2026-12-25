@@ -2,7 +2,7 @@ import { common, feed, toMillis } from "@tokuly/api";
 import { kindEmoji } from "@tokuly/core/feed";
 import { ChevronRight, Globe, Lock, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { nameOf, UserByline, UserLink } from "#/components/identity";
+import { UserByline, UserLink, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
@@ -94,6 +94,7 @@ export function ActivityCardView({ card }: { card: feed.ActivityCard }) {
 
 /** A friend's note in the feed: the note itself, loaded with the other notes of the page in one request. */
 function FeedNote({ card, activity }: { card: feed.ActivityCard; activity: feed.Activity }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notes");
   const noteId = activity.subject?.type === common.SubjectType.NOTE ? activity.subject.id : "";
   const note = useNote(noteId);

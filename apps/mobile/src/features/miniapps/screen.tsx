@@ -31,9 +31,10 @@ import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
+import { useNewest } from "#/components/identity";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
-import { titleOf } from "#/features/chat/text";
+import { useTitleOf } from "#/features/chat/text";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -198,6 +199,8 @@ function Host({
   conversationId: string;
   draft: boolean;
 }) {
+  const newest = useNewest();
+  const titleOf = useTitleOf();
   const geolocationE2E = geolocationE2EConfig();
   const { t } = useTranslation("mobile");
   const { colors } = useTheme();
@@ -464,7 +467,9 @@ function Host({
           <Text numberOfLines={1} className="text-[11px] font-bold text-ink-faint">
             {draft
               ? t("miniApps.draft", { origin: shownAddress(origin) })
-              : t("miniApps.byline", { handle: miniApp.developer?.handle ?? "" })}
+              : t("miniApps.byline", {
+                  handle: newest({ user: miniApp.developer }).user?.handle ?? "",
+                })}
           </Text>
         </View>
       </ScreenHeader>

@@ -3,7 +3,7 @@ import { common, type geo, identity } from "@tokuly/api";
 import { type Offers, offers, type Said, type Surface } from "@tokuly/core/actions";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { handleOf, nameOf } from "#/components/identity";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { openDirectChat, useCallPerson } from "#/features/chat";
 import { type ActionRuns, ReportDialog, useShareEntries } from "#/features/engagement";
@@ -41,10 +41,13 @@ export interface FriendAbout {
  * ask here, so an action does the same wherever it is pressed.
  */
 export function useFriendActions(
-  { user, relationship, reach, name = nameOf({ user }) }: FriendAbout,
+  { user, relationship, reach, name: called }: FriendAbout,
   surface: Surface,
   { mode, inCall, runs: own }: { mode?: geo.TravelMode; inCall?: boolean; runs?: ActionRuns } = {},
 ): { offers: Offers; runs: ActionRuns; dialogs: ReactNode } {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
+  const name = called ?? nameOf({ user });
   const isFriend = relationship === identity.Relationship.FRIENDS;
   const navigate = useNavigate();
   const callPerson = useCallPerson();

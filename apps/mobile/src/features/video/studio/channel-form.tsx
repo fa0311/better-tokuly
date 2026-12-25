@@ -23,6 +23,7 @@ import { ConfirmDialog, confirm } from "#/components/confirm";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
+import { useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
@@ -484,6 +485,7 @@ function DeleteChannel({
   summary: common.ChannelSummary;
   onDeleted(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -540,7 +542,7 @@ function DeleteChannel({
         testID="channel-delete-confirm"
         open={open}
         onOpenChange={setOpen}
-        title={t("studio.channel.confirmDelete", { name: summary.name })}
+        title={t("studio.channel.confirmDelete", { name: nameOf({ channel: summary }) })}
         description={t("studio.channel.confirmDeleteBody")}
         confirmLabel={t("studio.channel.delete")}
         danger

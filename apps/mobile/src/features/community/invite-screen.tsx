@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -18,6 +18,7 @@ import { CommunityIcon, useMemberCount } from "./parts";
  * and one button. An invite skips the join questions and the approval.
  */
 export function InviteScreen({ code }: { code: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const members = useMemberCount();

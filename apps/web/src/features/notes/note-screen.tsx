@@ -6,6 +6,7 @@ import { ImagePlus, SendHorizontal } from "lucide-react";
 import { type KeyboardEvent, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AdultsRating } from "#/components/adults-rating";
+import { useNewest } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -226,6 +227,7 @@ function FocusStats({ note, onShowQuotes }: { note: notes.Note; onShowQuotes(): 
  * posting rules are agreed to the first time.
  */
 function ReplyBox({ note }: { note: notes.Note }) {
+  const newest = useNewest();
   const { t } = useTranslation("notes");
   const me = useMe();
   const queryClient = useQueryClient();
@@ -281,8 +283,12 @@ function ReplyBox({ note }: { note: notes.Note }) {
         rows={1}
         value={text}
         readOnly={!agreed}
-        aria-label={t("thread.replyPlaceholder", { handle: note.author?.handle ?? "" })}
-        placeholder={t("thread.replyPlaceholder", { handle: note.author?.handle ?? "" })}
+        aria-label={t("thread.replyPlaceholder", {
+          handle: newest({ user: note.author }).user?.handle ?? "",
+        })}
+        placeholder={t("thread.replyPlaceholder", {
+          handle: newest({ user: note.author }).user?.handle ?? "",
+        })}
         // Before the rules are agreed to, the field leads to the composer, which shows them.
         onFocus={agreed ? undefined : openFull}
         onChange={(event) => setText(event.target.value)}

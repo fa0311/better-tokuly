@@ -2,7 +2,7 @@ import type { common } from "@tokuly/api";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { FriendPicker } from "#/components/friend-picker";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -25,6 +25,7 @@ export function FriendChips({
   pickerTitle: string;
   exclude?: string[];
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("plans");
   const [picking, setPicking] = useState(false);
   return (

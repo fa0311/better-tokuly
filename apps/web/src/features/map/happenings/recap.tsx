@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
 import { type Happening, recapIn, recapListing, wayMeters } from "@tokuly/core/happenings";
 import { useEffect, useRef } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { api } from "#/lib/api";
@@ -31,6 +31,7 @@ function useRecapNow(handed: Happening): Happening | null {
  * way (`RecapLayer`) and shows all of it. When the recap leaves the map, the sheet does too.
  */
 export function RecapSheet({ thing: handed }: { thing: Happening }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { stack, back, close } = useMapUi();
   const formatDistance = useFormatDistance();

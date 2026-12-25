@@ -5,7 +5,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { BadgeCheck, Check, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserHandle } from "#/components/identity";
+import { UserHandle, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
@@ -108,6 +108,7 @@ export function History({ records }: { records: emojiApi.ReviewRecord[] }) {
 }
 
 function ReviewCard({ detail }: { detail: emojiApi.EmojiDetail }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("emoji");
   const refresh = useAdminRefresh();
   const entry = toCatalogEmoji(detail.emoji as emojiApi.CustomEmoji);

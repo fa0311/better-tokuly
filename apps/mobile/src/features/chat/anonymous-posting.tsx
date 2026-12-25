@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { useNowUntil } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
 import { slowModeText } from "./text";
@@ -22,6 +22,7 @@ export function PostAsChoice({
   asGroup: boolean;
   onChange(asGroup: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);

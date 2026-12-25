@@ -10,7 +10,7 @@ import {
   rankMark,
   seasonStanding,
 } from "@tokuly/core/quest";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -165,6 +165,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
 }
 
 function EntryRow({ entry, unit }: { entry: quest.LeaderboardEntry; unit: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("quest");
   const text = useLocalized();
   const title = text(entry.title?.text);

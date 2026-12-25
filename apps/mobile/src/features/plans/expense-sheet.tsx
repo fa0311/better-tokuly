@@ -26,7 +26,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { reasonOf, showRefusal, useAppForm } from "#/components/form";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
@@ -70,6 +70,7 @@ function ExpenseForm({
   expense?: plans.Expense;
   onDone(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
   const me = useMe();

@@ -49,7 +49,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { ListRow } from "#/components/list-row";
 import { OfflineLine, useOnline } from "#/components/offline-note";
@@ -108,7 +108,7 @@ import { discard, type Outgoing, retry, send, useOutgoing } from "./outbox";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { SecretBanner } from "./secret/banner";
 import { useShown } from "./secret/shown";
-import { closedText, dayLabel, titleOf } from "./text";
+import { closedText, dayLabel, useTitleOf } from "./text";
 import { useOnceViewer } from "./view-once";
 
 /** "Has the conversation open" is repeated this often while it is on screen. */
@@ -167,6 +167,9 @@ function Header({
   /** Opens "ask for a POV": the menu offers it where the composer does. */
   onRequestPov?(): void;
 }) {
+  const handleOf = useHandleOf();
+  const titleOf = useTitleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const online = useOnline();
@@ -315,7 +318,7 @@ function Header({
             </Text>
           ) : peer && !peer.deleted ? (
             <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
-              @{peer.handle}
+              {handleOf({ user: peer })}
             </Text>
           ) : null}
         </View>
@@ -529,6 +532,8 @@ function Open({
   /** The viewer's account; the others here may see a persona. */
   account: common.UserSummary;
 }) {
+  const titleOf = useTitleOf();
+  const nameOf = useNameOf();
   const who = useWho(conversation.id);
   const me = viewerShown(conversation, account, who);
   const { t } = useTranslation("chat");

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Skeleton } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
@@ -33,6 +33,7 @@ export function ChangeVideoSheet({
   room: PartyRoom;
   onChanged(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   const { height } = useWindowDimensions();

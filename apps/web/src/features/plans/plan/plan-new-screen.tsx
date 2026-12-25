@@ -13,7 +13,7 @@ import {
 import { PLAN_FIELD_OF_REASON } from "@tokuly/core/plans/rules";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { Page } from "#/components/ui/page";
@@ -34,6 +34,7 @@ import { PlanFields } from "./plan-form";
  * (`start`, from the address; `takePlanDraft`, what an address cannot carry: a friend's ひま).
  */
 export function PlanNewScreen({ start }: { start: PlanStart }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("plans");
   const navigate = useNavigate();
   const queryClient = useQueryClient();

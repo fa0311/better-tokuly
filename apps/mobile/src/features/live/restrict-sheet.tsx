@@ -9,7 +9,7 @@ import { Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field, FormError } from "#/components/text-field";
@@ -29,6 +29,7 @@ export function RestrictSheet({
   user: common.UserSummary;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const restrict = useMutation({

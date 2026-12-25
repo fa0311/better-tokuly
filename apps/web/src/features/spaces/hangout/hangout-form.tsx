@@ -12,7 +12,7 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { FriendPicker } from "#/components/friend-picker";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -39,6 +39,7 @@ export function HangoutForm({
   /** Who a new one is started with: chosen already, and still to change. */
   invited?: common.UserSummary[];
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
   const navigate = useNavigate();

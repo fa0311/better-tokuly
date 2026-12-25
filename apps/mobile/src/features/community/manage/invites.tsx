@@ -20,6 +20,7 @@ import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
+import { useHandleOf } from "#/components/identity";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
@@ -28,7 +29,7 @@ import { canCopy, copyText } from "#/lib/clipboard";
 import { webLink } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useInvites } from "../data";
-import { atHandle, Notice, useDurationLabel, useWhen } from "../parts";
+import { Notice, useDurationLabel, useWhen } from "../parts";
 import { StaffList } from "./list";
 import { useStaffWrite } from "./write";
 
@@ -53,6 +54,7 @@ function useCopyLink() {
 
 /** Invites: one token usable as a code, a link and a QR code, with an optional expiry and use limit. */
 export function InvitesSection({ community: c }: { community: community.Community }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const when = useWhen();
@@ -150,7 +152,7 @@ export function InvitesSection({ community: c }: { community: community.Communit
                   ? t("invite.expires", { time: when(toMillis(invite.expiresAt)) })
                   : t("invite.noExpiry")}
               </Chip>
-              {invite.creator && <Chip>{atHandle(invite.creator)}</Chip>}
+              {invite.creator && <Chip>{handleOf({ user: invite.creator })}</Chip>}
             </View>
           </View>
         )}

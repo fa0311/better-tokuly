@@ -19,7 +19,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -120,6 +120,7 @@ function PollView({
   onRound(round: ask.Round | undefined): void;
   onStale(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("ask");
   const { colors } = useTheme();
   const [picked, setPicked] = useState<string | null>(null);

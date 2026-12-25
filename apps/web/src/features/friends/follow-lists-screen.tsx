@@ -11,7 +11,7 @@ import { profileQuery } from "@tokuly/core/profile";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -46,6 +46,7 @@ const ROUTES = {
 
 /** `/u/<handle>/followers` and its siblings: who follows them, whom they follow, and so on. */
 export function FollowListsScreen({ handle, tab }: { handle: string; tab: FollowListTab }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const navigate = useNavigate();
   // The same query as the profile screen, so coming from there costs nothing.
@@ -89,6 +90,7 @@ function FollowList({
   tab: FollowListTab;
   isSelf: boolean;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState("");

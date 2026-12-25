@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   activeHighlights,
   addChatMessages,
+  canMention,
   canSendGift,
   chatBlockReason,
   chatLineRights,
@@ -241,8 +242,10 @@ describe("who may write", () => {
   it("replies to a person, never to the streamer's channel", () => {
     const toUser = create(live.ChatMessageSchema, { author: { user: { handle: "mina" } } });
     const toChannel = create(live.ChatMessageSchema, { author: { channel: { name: "ch" } } });
-    expect(mentionOf(toUser)).toBe("@mina ");
-    expect(mentionOf(toChannel)).toBe("");
+    expect(mentionOf(toUser, (who) => who)).toBe("@mina ");
+    expect(mentionOf(toUser, () => ({ user: { handle: "mina2" } }))).toBe("@mina2 ");
+    expect([canMention(toUser), canMention(toChannel)]).toEqual([true, false]);
+    expect(mentionOf(toChannel, (who) => who)).toBe("");
   });
 });
 

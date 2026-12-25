@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { common, identity } from "@tokuly/api";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { CheerButton } from "./study-social";
@@ -26,6 +26,7 @@ export function SchoolProfileCards({
   user: Pick<common.UserSummary, "id" | "displayName">;
   isSelf: boolean;
 }) {
+  const nameOf = useNameOf();
   const { i18n } = useTranslation("school");
   const school = cards.filter((card) => card.kind in STYLE).sort((a, b) => a.order - b.order);
   if (school.length === 0) return null;

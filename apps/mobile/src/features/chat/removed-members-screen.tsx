@@ -4,7 +4,7 @@ import { chatKeys, groupInviteQueries, mentionNameOf, personId } from "@tokuly/c
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -14,6 +14,7 @@ import { dateTime } from "./text";
 
 /** Who a manager removed: no invite lets them back in until a manager says so. */
 export function RemovedMembersScreen({ conversationId }: { conversationId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const who = useWho(conversationId);

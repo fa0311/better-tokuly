@@ -41,7 +41,7 @@ import {
   useListSearch,
 } from "./list-search";
 import { keepPlace, placeOf, useListView } from "./list-view";
-import { titleOf } from "./text";
+import { useTitleOf } from "./text";
 
 const FILTERS: ListFilter[] = ["inbox", "requests", "archived"];
 
@@ -122,6 +122,7 @@ export function ChatList() {
 type Item = { type: "conversation"; conversation: chat.Conversation } | SearchItem;
 
 function ConversationList({ filter, query }: { filter: ListFilter; query: string }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const myId = useMe()?.user?.id ?? "";
   const queryClient = useQueryClient();

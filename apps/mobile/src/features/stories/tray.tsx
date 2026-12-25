@@ -2,13 +2,14 @@ import type { notes } from "@tokuly/api";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { Skeleton } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useStoryTray } from "./data";
 
 function Ring({ reel, mine }: { reel: notes.StoryReel; mine: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("stories");
   const { colors } = useTheme();
   const user = reel.user;

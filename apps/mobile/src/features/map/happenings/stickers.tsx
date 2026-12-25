@@ -21,7 +21,7 @@ import Svg, {
   Stop,
   Text,
 } from "react-native-svg";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
 import { type Colors, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -398,6 +398,7 @@ function Face({
   y: number;
   size?: number;
 }) {
+  const nameOf = useNameOf();
   const picture = pictureUrl(user.avatar, size);
   const left = x - size / 2;
   const top = y - size / 2;

@@ -11,7 +11,7 @@ import { ChevronDown, Clock, ImagePlus, SendHorizontal, Smile, X } from "lucide-
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UploadVeil } from "#/components/being-checked";
-import { nameOf, UserHandle, UserName } from "#/components/identity";
+import { UserHandle, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
@@ -82,6 +82,8 @@ export interface ComposerProps {
  * there is one, and — for people with channels — which identity signs it.
  */
 export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerProps) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("comments");
   const thread = useThread();
   const queryClient = useQueryClient();
@@ -404,19 +406,19 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
                       aria-label={t("composer.identity")}
                     >
                       <span className="truncate">
-                        {channel ? channel.name : t("composer.asMyself")}
+                        {channel ? nameOf({ channel }) : t("composer.asMyself")}
                       </span>
                       <ChevronDown className="size-4 shrink-0" />
                     </Button>
                   }
                   actions={[
                     {
-                      label: `${nameOf({ user: me.user })} (@${me.user.handle})`,
+                      label: `${nameOf({ user: me.user })} (${handleOf({ user: me.user })})`,
                       icon: <Avatar user={me.user} size="xs" />,
                       onSelect: () => chooseIdentity(""),
                     },
                     ...(identities.data ?? []).map((candidate) => ({
-                      label: `${candidate.name} (@${candidate.handle})`,
+                      label: `${nameOf({ channel: candidate })} (${handleOf({ channel: candidate })})`,
                       icon: <Avatar channel={candidate} size="xs" />,
                       onSelect: () => chooseIdentity(candidate.id),
                     })),

@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { BeingChecked } from "#/components/being-checked";
-import { UserFace } from "#/components/identity";
+import { type NameOf, UserFace, useNameOf } from "#/components/identity";
 import i18n from "#/lib/i18n";
 import { pictureUrl } from "#/lib/picture";
 import { useOwnPicture } from "#/lib/withheld";
@@ -41,10 +41,10 @@ export function sourceOf(via: string | undefined): video.TrafficSource {
     : TrafficSource.DIRECT;
 }
 
-/** "チャンネル · 1.2万回視聴 · 3日前" — or what state one's own unpublished video is in. */
-export function videoMeta(summary: video.VideoSummary, withChannel = true): string {
+/** "チャンネル · 1.2万回視聴 · 3日前" (the channel where `nameOf` is given) — or what state one's own unpublished video is in. */
+export function videoMeta(summary: video.VideoSummary, nameOf?: NameOf): string {
   const parts: string[] = [];
-  if (withChannel && summary.channel) parts.push(summary.channel.name);
+  if (nameOf && summary.channel) parts.push(nameOf({ channel: summary.channel }));
   if (summary.status === VideoStatus.SCHEDULED && summary.scheduledAt) {
     const date = new Date(toMillis(summary.scheduledAt)).toLocaleString(i18n.language, {
       month: "short",
@@ -155,6 +155,7 @@ export function VideoCard({
   /** Before the row card's picture: a playlist's grip. */
   leading?: ReactNode;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const [open, setOpen] = useState(false);
   const saveTo = useSaveTo();
@@ -196,7 +197,7 @@ export function VideoCard({
               {summary.title}
             </Text>
             <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
-              {videoMeta(summary)}
+              {videoMeta(summary, nameOf)}
             </Text>
           </View>
         </View>
@@ -220,7 +221,7 @@ export function VideoCard({
           {summary.title}
         </Text>
         <Text numberOfLines={2} className="text-xs font-bold text-ink-soft">
-          {videoMeta(summary)}
+          {videoMeta(summary, nameOf)}
         </Text>
       </View>
       {sheet}

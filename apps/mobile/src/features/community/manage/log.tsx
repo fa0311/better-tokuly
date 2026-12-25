@@ -12,11 +12,11 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
-import { nameOf } from "#/components/identity";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { NS, useModerationLog } from "../data";
-import { atHandle, useWhen } from "../parts";
+import { useWhen } from "../parts";
 import { StaffList } from "./list";
 import { HistorySheet } from "./sheets";
 
@@ -64,6 +64,8 @@ function Entry({
   /** For who may read what the entry is about. */
   onHistory?(content: community.ContentRef["content"]): void;
 }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const when = useWhen();
@@ -71,7 +73,7 @@ function Entry({
   const target = entry.targetPseudonym
     ? pseudonymName(entry.targetPseudonym, i18n.language)
     : entry.targetUser
-      ? atHandle(entry.targetUser)
+      ? handleOf({ user: entry.targetUser })
       : "";
   const by = entry.actor
     ? t(entry.siteModeration ? "log.bySite" : "log.by", { name: nameOf({ user: entry.actor }) })

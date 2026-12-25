@@ -16,6 +16,7 @@ import {
 import * as v from "valibot";
 import { postKindOf } from "../engagement/subjects";
 import { kindEmoji } from "../feed/activity";
+import type { Newest } from "../identity/held";
 import { imageUrl } from "../media/image";
 import { addDays, combine } from "../plans/dates";
 import { storyCover } from "../stories/cache";
@@ -407,3 +408,10 @@ export function merged(...lists: readonly (readonly Happening[])[]): Happening[]
     for (const thing of list) if (!all.has(thing.id)) all.set(thing.id, thing);
   return [...all.values()];
 }
+
+/** `happenings` with everybody as they are now, whatever copy each source holds (`useNewest` of the app). */
+export const withNewest = (happenings: readonly Happening[], newest: Newest): Happening[] =>
+  happenings.map((happening) => {
+    const user = newest({ user: happening.user }).user as Happening["user"];
+    return user === happening.user ? happening : { ...happening, user };
+  });

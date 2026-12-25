@@ -4,7 +4,7 @@ import type { admin } from "@tokuly/api";
 import { Search } from "lucide-react";
 import { useRef, useState } from "react";
 import { useDebounce } from "use-debounce";
-import { handleOf } from "#/components/identity";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Spinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
@@ -56,6 +56,8 @@ export function UserPicker({
   excludeIds?: readonly string[];
   className?: string;
 }) {
+  const nameOf = useNameOf();
+  const handleOf = useHandleOf();
   const { t } = useTranslation("admin");
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
@@ -153,7 +155,7 @@ export function UserPicker({
                         <Avatar user={account.user} size="sm" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-bold">
-                            {account.user.displayName || account.user.handle}
+                            {nameOf({ user: account.user })}
                           </span>
                           <span className="block truncate text-xs text-ink-soft">
                             {handleOf({ user: account.user })}

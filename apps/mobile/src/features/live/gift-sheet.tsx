@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { useAppForm } from "#/components/form";
+import { useNameOf } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -58,6 +59,7 @@ export function GiftSheet({
   visible: boolean;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
   const me = useMe();
@@ -90,7 +92,7 @@ export function GiftSheet({
   const text = message.slice(0, maxLength).trim();
   const short = inRange && balance.data !== undefined && balance.data < coins;
   const streamId = stream.summary?.id ?? "";
-  const channelName = stream.summary?.channel?.name ?? "";
+  const channelName = nameOf({ channel: stream.summary?.channel });
   /** Confirming now would repeat a gift that may have been paid. */
   const repeating =
     unanswered && repeatsGift(last, { streamId, coins: coins ?? 0n, message: text });

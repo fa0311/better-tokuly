@@ -14,7 +14,7 @@ import {
 } from "@tokuly/core/engagement/rules";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -185,6 +185,7 @@ function AddWords({
 
 /** People the owner stopped from commenting, each with "unblock". */
 export function BlockedCommenters() {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("comments");
   const queryClient = useQueryClient();
   const list = useInfiniteQuery({

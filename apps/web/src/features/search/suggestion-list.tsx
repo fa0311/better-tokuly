@@ -13,7 +13,7 @@ import {
   useContext,
   useRef,
 } from "react";
-import { handleOf, nameOf, VerifiedMark } from "#/components/identity";
+import { useHandleOf, useNameOf, VerifiedMark } from "#/components/identity";
 import { NavIcon, TINT_CLASS } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
@@ -417,6 +417,8 @@ function CommandFace({ command }: { command: PaletteCommand }) {
 
 /** A top hit in one line: its picture (or its kind's icon), its name and what it is. */
 function HitFace({ hit }: { hit: search.SearchHit }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("search");
   const extra = hitExtra(hit);
   const kindName = isKind(hit.kind) ? t(`kinds.${kindSlug(hit.kind)}`) : "";

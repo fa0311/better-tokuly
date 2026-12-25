@@ -16,7 +16,7 @@ import {
 import { BellPlus, Check, Siren, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -34,10 +34,10 @@ import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useFlyToUser } from "./camera";
 import {
-  friendName,
   placeClient,
   safetyClient,
   useActiveSos,
+  useFriendName,
   useFriendsById,
   useNow,
   usePlaceAlerts,
@@ -60,6 +60,7 @@ export function CreateAlertDialog({
   onOpenChange(open: boolean): void;
   subjectId?: string;
 }) {
+  const friendName = useFriendName();
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const friends = useFriendsById();
@@ -154,6 +155,7 @@ export function CreateAlertDialog({
 }
 
 function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
@@ -335,6 +337,7 @@ function useResolveSos() {
 
 /** Banners above the map: my own running SOS, and friends who need help. */
 export function SosBanners() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { data } = useActiveSos();
   const resolve = useResolveSos();

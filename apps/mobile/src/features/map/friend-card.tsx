@@ -21,7 +21,7 @@ import { ActionTiles } from "#/features/engagement/action-tiles";
 import { GhostForFriend, useFriendActions } from "#/features/friends/actions";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useTheme } from "#/lib/theme";
-import { friendName, tripClient, useGhostSettings } from "./data";
+import { tripClient, useFriendName, useGhostSettings } from "./data";
 import { useLocations } from "./locations-store";
 import { NudgeRow, ReactionBar } from "./nudge-row";
 import { ACTIVITY_KEYS } from "./pin-label";
@@ -42,6 +42,7 @@ export function FriendCard({
   /** Plays what they did lately, from the card. */
   onReel(): void;
 }) {
+  const friendName = useFriendName();
   const { t, i18n } = useTranslation("map");
   const formatDistance = useFormatDistance();
   const own = useLocations((state) => state.own);
@@ -144,6 +145,7 @@ function FriendActions({
   mode: geo.TravelMode;
   onReel(): void;
 }) {
+  const friendName = useFriendName();
   const { t } = useTranslation("map");
   const name = friendName(friend);
   const { offers, runs, sheets } = useFriendActions(

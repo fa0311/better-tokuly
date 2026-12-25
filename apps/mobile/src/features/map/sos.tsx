@@ -24,7 +24,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { Button } from "#/components/button";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast, Urgent } from "#/components/toast";
@@ -34,7 +34,7 @@ import { useHaptics } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
-import { friendName, safetyClient, useActiveSos } from "./data";
+import { safetyClient, useActiveSos, useFriendName } from "./data";
 import { countTo, endCountdown, startCountdown, useCountdown } from "./sos-store";
 
 /**
@@ -254,6 +254,7 @@ function MySos({ sos }: { sos: geo.Sos }) {
 }
 
 function FriendSos({ sos, now, onPress }: { sos: geo.Sos; now: number; onPress(): void }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   return (
@@ -361,6 +362,7 @@ export function SosAnswer({
   friend: social.Friend;
   now: number;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   const { data } = useActiveSos();
   const current = data?.friends.find(({ user }) => user?.id === opened.user?.id);
@@ -389,6 +391,7 @@ export function SosAnswer({
 
 /** The card's own message and way there, larger: offered, dimmed and explained as they are there. */
 function SosAnswers({ friend, user }: { friend: social.Friend; user: common.UserSummary }) {
+  const friendName = useFriendName();
   const { offers, runs, sheets } = useFriendActions(
     {
       user,

@@ -7,7 +7,7 @@ import { BellPlus, BellRing, CalendarPlus, MapPin, MessageCircle, Pencil, X } fr
 import { useState } from "react";
 import { toast } from "sonner";
 import { FriendPicker } from "#/components/friend-picker";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -304,6 +304,7 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
 
 /** "Tell me when they are free": the friends the person asked to hear about. */
 function Alerts() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("plans");
   const alerts = useFreeAlerts();
   const [picking, setPicking] = useState(false);

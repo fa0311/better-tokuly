@@ -22,7 +22,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { FriendPicker } from "#/components/friend-picker";
-import { nameOf, UserName, UserRow } from "#/components/identity";
+import { UserName, UserRow, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -109,6 +109,7 @@ export function HangoutScreen({ hangoutId }: { hangoutId: string }) {
 }
 
 function Loaded({ hangout }: { hangout: spaces.Hangout }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -533,6 +534,7 @@ function MemberRow({
   note?: string;
   actions: MenuAction[];
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const user = member.user;
   return (

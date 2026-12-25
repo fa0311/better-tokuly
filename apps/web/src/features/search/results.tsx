@@ -18,7 +18,7 @@ import {
 } from "@tokuly/core/search";
 import { ArrowUpDown, Check, ChevronRight, Hash, RotateCw, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { handleOf, nameOf } from "#/components/identity";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
@@ -295,6 +295,8 @@ function Filters({
 
 /** "Only posts by this person": who it is, and a way to lift the filter. */
 function OwnerChip({ params, hint }: { params: ResultParams; hint: search.SearchHit["owner"] }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("search");
   const owner = useQuery({
     queryKey: ["identity", "users", params.owner],

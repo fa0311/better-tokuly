@@ -1,0 +1,17 @@
+// A channel's name in a sentence or a label is `useNameOf` from `#/components/identity`: the name in the
+// row may be older than another copy of the channel on screen (docs/develop/ui.md, "People and other
+// named things").
+language js
+
+or {
+  `channel.name`,
+  `summary.name`,
+  `summary?.name`,
+  `$row.summary.name`,
+  `$row.summary?.name`,
+  `channel?.name`,
+  `$row.channel.name`,
+  `$row.channel?.name`
+} as $read where {
+  register_diagnostic(span=$read, message="A feature shows a channel with `UserName`, `UserRow` or `UserByline` from `#/components/identity`, and names one in a sentence, a label or a toast with `useNameOf`; the name read off the row may be older than another copy on screen.", severity="error")
+}

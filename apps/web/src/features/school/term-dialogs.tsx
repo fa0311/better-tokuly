@@ -33,7 +33,7 @@ import { Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { InlineFriendPicker } from "#/components/friend-picker";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -698,6 +698,7 @@ export function CopyDialog({
   term: school.Term;
   ownTerms: school.Term[];
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("school");
   const queryClient = useQueryClient();
   const navigate = useNavigate();

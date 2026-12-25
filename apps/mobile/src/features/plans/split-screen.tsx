@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { LoadFailed, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { notThere } from "#/lib/errors";
@@ -35,6 +35,7 @@ export function PlanSplitScreen({ planId }: { planId: string }) {
 }
 
 function CostSplit({ plan }: { plan: plans.Plan }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["plans", "mobile"]);
   const { colors } = useTheme();
   const me = useMe();

@@ -11,7 +11,7 @@ import {
 import { Flag, Lock, MoreHorizontal, ShieldBan, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserLink } from "#/components/identity";
+import { UserLink, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -75,6 +75,7 @@ export function PromptScreen({ promptId }: { promptId: string }) {
 }
 
 function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const owner = prompt.owner!;
   return (
@@ -383,6 +384,7 @@ function FriendView({
   prompt: ask.Prompt;
   myResponse: ask.PromptResponse | undefined;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const owner = prompt.owner!;

@@ -2,7 +2,7 @@ import type { moments } from "@tokuly/api";
 import { vlogTime } from "@tokuly/core/moments";
 import { X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Sheet } from "#/components/ui/sheet";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
@@ -35,6 +35,7 @@ export function VlogPlayer({
 }
 
 function Playing({ vlogs, onClose }: { vlogs: readonly moments.Vlog[]; onClose(): void }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("moments");
   const [index, setIndex] = useState(0);
   const current = vlogs[index]!;

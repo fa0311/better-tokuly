@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SelectField } from "#/components/form-rows";
+import { useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -60,6 +61,7 @@ function SentGifts() {
 
 /** What one of the person's channels received, with what it adds up to. */
 function ReceivedTab() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const mine = useMyChannels();
   const channels = mine.data?.channels.flatMap((channel) => channel.summary ?? []) ?? [];
@@ -86,7 +88,7 @@ function ReceivedTab() {
             label={t("giftHistory.channel")}
             value={channelId}
             onChange={setChosen}
-            options={channels.map((channel) => ({ value: channel.id, label: channel.name }))}
+            options={channels.map((channel) => ({ value: channel.id, label: nameOf({ channel }) }))}
           />
         )
       }

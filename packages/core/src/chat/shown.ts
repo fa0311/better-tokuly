@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { chat, common, create } from "@tokuly/api";
+import { newestIn } from "../identity/held";
 import { chatKeys } from "./keys";
 import { manages } from "./model";
 import { accountPerson, personaPerson, personId, type Shown, type Who, whoIs } from "./person";
@@ -21,7 +22,10 @@ export function isAnonymous(conversation: Pick<chat.Conversation, "kind">): bool
 
 /** `whoIs` of what is held now, where nothing is drawn (an event, a list being filtered). */
 export const whoIn = (queryClient: QueryClient, conversationId: string): Who =>
-  whoIs(queryClient.getQueryData<Personas>(chatKeys.personas(conversationId)));
+  whoIs(
+    queryClient.getQueryData<Personas>(chatKeys.personas(conversationId)),
+    newestIn(queryClient),
+  );
 
 /** The ID the viewer goes by in a conversation; `accountId` where it is not an anonymous group, or not held. */
 export function viewerIdIn(conversation: chat.Conversation | undefined, accountId: string): string {

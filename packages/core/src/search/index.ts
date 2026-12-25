@@ -27,7 +27,7 @@ export {
   sortValue,
   toTagQuery,
 } from "./query";
-export { type ResultSection, resultSections } from "./results";
+export { type ResultSection, resultSections, titledPerson } from "./results";
 export {
   type AppSuggestion,
   idleSuggestions,

@@ -19,9 +19,9 @@ import {
 } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { useHeld } from "#/components/held";
-import { nameOf } from "#/components/identity";
+import { nameAsGiven, useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -41,7 +41,7 @@ const interactionClient = () => api().service(social.InteractionService);
 /** What core needs to put the map's things into words. */
 export const words: MapWords = {
   t: (key, options) => i18n.t(key, { ns: "map", ...options }),
-  nameOf: (user) => nameOf({ user }),
+  nameOf: (user) => nameAsGiven({ user }),
 };
 
 /** Every friend of the account, as the map reads them. */
@@ -74,8 +74,13 @@ export const useReelTray = (enabled: boolean) =>
   useQuery({ ...reelTrayQuery(mapStoryClient), enabled });
 
 /** What a friend is called here: the nickname I gave them, else their display name. */
-export function friendName(friend: social.Friend | undefined): string {
-  return friend?.nickname || nameOf({ user: friend?.user }) || "";
+export function useFriendName() {
+  const nameOf = useNameOf();
+  return useCallback(
+    (friend: social.Friend | undefined): string =>
+      friend?.nickname || nameOf({ user: friend?.user }),
+    [nameOf],
+  );
 }
 
 export const useGhostSettings = (enabled = true) =>

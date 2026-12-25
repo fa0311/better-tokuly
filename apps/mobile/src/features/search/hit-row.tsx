@@ -1,9 +1,9 @@
 import { search } from "@tokuly/api";
-import { extraText, hitExtra, isKind, kindSlug } from "@tokuly/core/search";
+import { extraText, hitExtra, isKind, kindSlug, titledPerson } from "@tokuly/core/search";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 
 /** Text with the runs that matched the query in the brand colour (never markup). */
@@ -45,16 +45,23 @@ export function HitRow({
   line?: boolean;
   onPress(): void;
 }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("search");
   const extra = hitExtra(hit);
   const kind = isKind(hit.kind) ? t(`kinds.${kindSlug(hit.kind)}`) : "";
-  const handle = extraText(extra, "handle");
+  const owner = hit.owner ?? {
+    displayName: hit.title,
+    handle: extraText(extra, "handle"),
+  };
   const from =
     hit.kind === search.SearchKind.USER
-      ? handle && `@${handle}`
+      ? handleOf({ user: owner })
       : hit.owner
         ? nameOf({ user: hit.owner })
         : "";
+  const titled =
+    hit.kind === search.SearchKind.USER ? titledPerson(hit, nameOf({ user: hit.owner })) : hit;
   const image = mediaUrl(hit.imageUrl);
   const person = hit.kind === search.SearchKind.USER || (!image && hit.owner);
   return (
@@ -65,11 +72,7 @@ export function HitRow({
       className={`flex-row items-center gap-3 border-b border-line bg-surface px-4 active:bg-surface-2 ${line ? "h-full" : "py-3"}`}
     >
       {person ? (
-        <UserFace
-          link={false}
-          user={hit.owner ?? { id: hit.id, displayName: hit.title, handle, deleted: false }}
-          size="md"
-        />
+        <UserFace link={false} user={owner} size="md" />
       ) : image ? (
         <Image source={{ uri: image }} style={{ width: 44, height: 44, borderRadius: 12 }} />
       ) : (
@@ -81,8 +84,8 @@ export function HitRow({
       )}
       <View className="min-w-0 flex-1">
         <Segments
-          segments={hit.titleSegments}
-          fallback={hit.title}
+          segments={titled.titleSegments}
+          fallback={titled.title}
           lines={1}
           className="font-black text-ink"
         />

@@ -38,7 +38,6 @@ export {
   mergeHangout,
   mergeSpace,
   minutesOf,
-  nameOf,
   onStage,
   parseTags,
   sortStage,

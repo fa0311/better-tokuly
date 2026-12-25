@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { isNotFound } from "@tokuly/api";
 import { PAGE_SIZE, QUESTION_MAX } from "@tokuly/core/ask";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { useAppForm } from "#/components/ui/form";
@@ -28,6 +28,7 @@ import { QaCard } from "./qa-card";
  * Someone who is signed in is taken straight to the box inside the app.
  */
 export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId?: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const status = useSessionStatus();
   const navigate = useNavigate();

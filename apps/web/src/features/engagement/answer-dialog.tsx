@@ -5,7 +5,7 @@ import type { momentReply } from "@tokuly/core/moments";
 import { STORY_REPLY_MAX, type storyReply } from "@tokuly/core/stories";
 import { Send } from "lucide-react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { errorMessage } from "#/lib/errors";
@@ -25,6 +25,7 @@ export function AnswerDialog({
   words(text: string): ReturnType<typeof storyReply | typeof momentReply>;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(["stories", "moments"]);
   const queryClient = useQueryClient();
   const name = nameOf({ user: to });

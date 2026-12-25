@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, NotRead, notRead, Skeleton, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -116,6 +116,7 @@ function FriendList() {
 }
 
 function RequestLists() {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("friends");
   const incoming = useIncomingRequests();
   const outgoing = useOutgoingRequests();
@@ -162,7 +163,7 @@ function RequestLists() {
           );
         const user = item.kind === "incoming" ? item.request.from : item.request.to;
         return (
-          <UserRow user={user} note={requestNote(i18n, item.request)}>
+          <UserRow user={user} note={requestNote(i18n, item.request, nameOf)}>
             <RequestActions request={item.request} incoming={item.kind === "incoming"} />
           </UserRow>
         );

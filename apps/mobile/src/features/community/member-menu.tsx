@@ -30,7 +30,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { ChoiceChips } from "#/components/choice-chips";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { messageFriend } from "#/features/friends/message";
@@ -54,6 +54,7 @@ export function MemberMenu({
   community: community.Community;
   member: community.Member;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const durationLabel = useDurationLabel();

@@ -4,7 +4,7 @@ import { type Happening, mayTakeOff, takeOffMap } from "@tokuly/core/happenings"
 import { MapPinOff, MoreVertical } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
@@ -61,6 +61,7 @@ function HappeningRow({ thing, unseen }: { thing: Happening; unseen: boolean }) 
 
 /** Who did what, when, with its picture. */
 export function HappeningFace({ thing, unseen = false }: { thing: Happening; unseen?: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const until = useUntil();
   return (

@@ -68,6 +68,8 @@ export interface ServerFrame {
   /** Topic for topic-scoped events; empty for user-scoped ones. */
   topic: string;
   body: ServerFrameBody;
+  /** Describes `body.value`; none for a body this client does not know. */
+  schema?: DescMessage;
 }
 
 /** Message full name (`tokuly.wallet.v1.WalletEvent`) → the case it is delivered as. */
@@ -122,15 +124,21 @@ function readServerFrame(bytes: Uint8Array): Read {
     return null;
   }
   const { replyTo, topic, body } = frame;
-  if (body.case !== "event") return { replyTo, topic, body };
+  if (body.case !== "event") {
+    const schema = body.case && realtime.ServerFrameSchema.field[body.case].message;
+    return { replyTo, topic, body, schema };
+  }
   const eventCase = CASE_BY_TYPE.get(body.value.type);
   if (!eventCase) return null;
   const { payload } = body.value;
-  const withEvent = (event: EventBody | null) => event && { replyTo, topic, body: event };
+  const withEvent = (schema: DescMessage): ServerFrame | null => {
+    const event = decodeEvent(eventCase, schema, payload);
+    return event && { replyTo, topic, body: event, schema };
+  };
   const schema = schemaOf(eventCase);
-  if (!(schema instanceof Promise)) return withEvent(decodeEvent(eventCase, schema, payload));
+  if (!(schema instanceof Promise)) return withEvent(schema);
   return schema.then(
-    (loaded) => withEvent(decodeEvent(eventCase, loaded, payload)),
+    withEvent,
     // Offline, or the site was updated and the old chunk is gone: this one event is lost, and said.
     (error: unknown) => {
       console.error(`realtime: the schema of ${eventCase} did not load, its event is lost`, error);

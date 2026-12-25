@@ -130,6 +130,11 @@ message UserSummary {
   // A bot account, never a person: clients show the bot badge next to the
   // name (Tokuly Bot, bots of the developer platform).
   bool bot = 8;
+  // Grows with every change of what this message shows: of two copies of one
+  // account the one with the higher version is the newer. It starts at a random
+  // number and says nothing else. 0 on a summary that is no copy of an account
+  // here (someone on another server, an account that cannot be shown).
+  int64 version = 10;
   reserved 9;
   reserved "persona";
 }
@@ -158,6 +163,8 @@ message ChannelSummary {
   Image icon = 4;
   bool verified = 5;
   int64 subscriber_count = 6;
+  // Which of two copies of one channel is the newer, as `UserSummary.version`.
+  int64 version = 7;
 }
 
 // Who performed an action: always a user, optionally acting as a channel.

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { geo } from "@tokuly/api";
 import { footprintQueries, formatPercent } from "@tokuly/core/footprints";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -118,6 +118,7 @@ export function Leaderboard({
 }
 
 function Row({ entry, self }: { entry: geo.LeaderboardEntry; self: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("footprints");
   const user = entry.user;
   if (!user) return null;

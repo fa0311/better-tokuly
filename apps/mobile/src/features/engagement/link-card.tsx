@@ -19,7 +19,7 @@ import { ChevronRight } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
-import { UserFace, UserHandle, UserName } from "#/components/identity";
+import { UserFace, UserHandle, UserName, useNameOf } from "#/components/identity";
 import { openPath } from "#/features/history/open";
 import { useCardTopic } from "#/lib/card-topic";
 import { mediaUrl, SERVER_URL } from "#/lib/config";
@@ -55,9 +55,10 @@ export function useLinkCard(url: string | undefined): Card | undefined {
 export function useTextInLine(text: string): string {
   // Its words: the line is drawn again when the language changes.
   useTranslation("engagement");
+  const nameOf = useNameOf();
   const url = ownLinkIn(text);
   const card = useLinkCard(url);
-  return textInLine(text, url ? namedLink(i18n, url, card) : undefined);
+  return textInLine(text, url ? namedLink(i18n, url, card, nameOf) : undefined);
 }
 
 /**

@@ -23,8 +23,8 @@ import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import {
-  friendName,
   locationClient,
+  useFriendName,
   useFriendsById,
   useFriendsKnown,
   useGhostSettings,
@@ -85,6 +85,7 @@ export function GhostPick({
 
 /** Ghost mode: how precisely friends see me, everyone or one by one, with a timer. */
 export function GhostPanel({ now }: { now: number }) {
+  const friendName = useFriendName();
   const { t, i18n } = useTranslation("map");
   const { data: settings } = useGhostSettings();
   const friends = Object.values(useFriendsById());

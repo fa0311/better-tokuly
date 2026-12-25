@@ -5,11 +5,19 @@
  */
 export { type FaceSize, UserFace, type UserFaceProps } from "./face";
 export {
+  type NameOf,
+  nameAsGiven,
+  useHandleOf,
+  useHeldAccount,
+  useHeldChannel,
+  useIdentity,
+  useNameOf,
+  useNewest,
+} from "./held";
+export {
   type ChannelLike,
   type Identity,
   type IdentityProps,
-  identityOf,
-  nameOf,
   type PersonLike,
   profileHref,
 } from "./identity";

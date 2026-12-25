@@ -13,7 +13,7 @@ import { profileKeys } from "@tokuly/core/profile";
 import { Check, HeartCrack, Sparkles, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -79,6 +79,7 @@ export function AnniversaryScreen({ anniversaryId }: { anniversaryId: string }) 
 }
 
 function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const me = useMe();
   const navigate = useNavigate();

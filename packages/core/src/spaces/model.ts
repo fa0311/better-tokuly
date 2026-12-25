@@ -1,4 +1,4 @@
-import { type common, spaces, toMillis } from "@tokuly/api";
+import { spaces, toMillis } from "@tokuly/api";
 
 /**
  * Rooms and hangouts as plain values: who is on stage, what an event changes.
@@ -15,10 +15,6 @@ export function onStage(role: spaces.SpaceRole): boolean {
 /** The host and co-hosts. */
 export function isModerator(role: spaces.SpaceRole): boolean {
   return role >= Role.COHOST;
-}
-
-export function nameOf(user: common.UserSummary | undefined): string {
-  return user?.displayName || user?.handle || "";
 }
 
 /** Tags as people type them ("#部活, ゲーム  雑談") → what the API takes. */

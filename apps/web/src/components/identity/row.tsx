@@ -1,8 +1,9 @@
-import { type IdentityProps, identityOf } from "@tokuly/core/identity";
+import type { IdentityProps } from "@tokuly/core/identity";
 import type { ReactNode } from "react";
 import type { AvatarProps } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { UserFace } from "./face";
+import { useIdentity } from "./held";
 import { UserHandle, UserName } from "./name";
 
 export interface UserRowProps extends IdentityProps {
@@ -60,6 +61,7 @@ export function UserRow({
   "data-testid": testId,
   ...who
 }: UserRowProps) {
+  const identity = useIdentity(who);
   const link = linkWanted && !onClick;
   const name = (
     <UserName {...who} link={link} onOpen={onOpen} className={cn("font-black", nameClassName)} />
@@ -85,7 +87,7 @@ export function UserRow({
         ) : (
           name
         )}
-        {hideHandle || identityOf(who)?.persona ? (
+        {hideHandle || identity?.persona ? (
           detail && <span className="min-w-0 truncate text-sm text-ink-soft">{detail}</span>
         ) : (
           <UserHandle {...who} suffix={detail} className="text-sm text-ink-soft" />

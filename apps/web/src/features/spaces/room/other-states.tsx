@@ -3,7 +3,7 @@ import { common, spaces, toMillis } from "@tokuly/api";
 import { isModerator, minutesOf } from "@tokuly/core/spaces";
 import { CalendarClock, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { handleOf, UserName, UserRow } from "#/components/identity";
+import { UserName, UserRow, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -109,6 +109,7 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
 
 /** A room that is over (or was called off): what it was, and who was there to report or look up. */
 export function EndedRoom({ space }: { space: spaces.Space }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("spaces");
   const navigate = useNavigate();
   const myId = useMe()?.user?.id ?? "";

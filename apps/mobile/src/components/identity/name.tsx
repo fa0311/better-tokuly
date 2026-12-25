@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useEmojiText } from "#/features/emoji/emoji-text";
-import { type IdentityProps, identityOf, nameOf, profileHref } from "./identity";
+import { useIdentity, useNameOf } from "./held";
+import { type IdentityProps, profileHref } from "./identity";
 import { BotMark, VerifiedMark } from "./marks";
 
 /** Text size of a name and the size of its marks and custom emoji, in points. */
@@ -58,7 +59,8 @@ export function UserName({
 }: UserNameProps) {
   const { t } = useTranslation("common");
   const emojiText = useEmojiText();
-  const identity = identityOf(who);
+  const nameOf = useNameOf();
+  const identity = useIdentity(who);
   if (!identity) return null;
   const { text, px } = SIZES[size];
   if (identity.deleted)
@@ -118,7 +120,7 @@ export function UserHandle({
   suffix,
   ...who
 }: IdentityProps & { size?: NameSize; className?: string; suffix?: string }) {
-  const identity = identityOf(who);
+  const identity = useIdentity(who);
   if (!identity?.handle || identity.deleted) return null;
   return (
     <Text numberOfLines={1} className={`${SIZES[size].text} shrink ${className}`}>

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import { communityKeys } from "@tokuly/core/community";
 import { toast } from "sonner";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -14,6 +14,7 @@ import { Notice, useWhen } from "../parts";
 
 /** Bans in force, newest first; lifting one lets the person join again. */
 export function BansSection({ community: c }: { community: community.Community }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const when = useWhen();
   const queryClient = useQueryClient();

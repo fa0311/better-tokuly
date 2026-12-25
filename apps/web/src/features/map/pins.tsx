@@ -13,7 +13,7 @@ import {
   Siren,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { compactAge, compactDuration, kmh, pinAge } from "#/lib/format";
@@ -368,6 +368,7 @@ export function GatheringMarker({
   party: boolean;
   onSelect(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const [index, setIndex] = useState(0);
   useEffect(() => {

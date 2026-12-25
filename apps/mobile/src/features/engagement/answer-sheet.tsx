@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -31,6 +31,7 @@ export function AnswerSheet({
   visible: boolean;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("stories");
   const { colors } = useTheme();
   const queryClient = useQueryClient();

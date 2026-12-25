@@ -7,7 +7,7 @@ import {
   pinState,
   placeWords,
 } from "@tokuly/core/map";
-import { friendName } from "#/features/map/data";
+import { nameAsGiven } from "#/components/identity";
 import { pictureUrl } from "#/lib/picture";
 
 /** The most friends a widget shows, however large it is made. */
@@ -66,7 +66,7 @@ export function snapshotOf(
     if (url && face) faces.set(face, url);
     return {
       id: location.userId,
-      name: friendName(friend),
+      name: friend.nickname || nameAsGiven({ user: friend.user }),
       place: placeWords(location),
       blurred: isBlurred(location),
       paused: pinState(location, now) === "paused",

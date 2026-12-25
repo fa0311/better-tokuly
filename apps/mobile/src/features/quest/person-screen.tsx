@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { nameOf, UserFace, UserHandle, UserName } from "#/components/identity";
+import { UserFace, UserHandle, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
@@ -25,6 +25,7 @@ import { BadgeMedal, LevelPill, SectionTitle, TitlePill, useBadgeName } from "./
  * streak with the viewer — and, for themselves and their friends, every badge they earned.
  */
 export function PersonScreen({ handle }: { handle: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("quest");
   const { colors } = useTheme();
   const text = useLocalized();

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AuthLayout } from "#/components/auth-layout";
-import { UserHandle, UserName } from "#/components/identity";
+import { UserHandle, UserName, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LogoMark } from "#/components/ui/logo";
@@ -34,6 +34,7 @@ export function OAuthPage({
   returnTo: string;
   children: ReactNode;
 }) {
+  const newest = useNewest();
   const { t } = useTranslation("dev");
   const status = useSessionStatus();
   const me = useMe();
@@ -78,7 +79,7 @@ export function OAuthPage({
         me?.user && (
           <span className="inline-flex items-center gap-2">
             <Avatar user={me.user} size="xs" />
-            {t("oauth.signedInAs", { handle: me.user.handle })}
+            {t("oauth.signedInAs", { handle: newest({ user: me.user }).user?.handle ?? "" })}
           </span>
         )
       }

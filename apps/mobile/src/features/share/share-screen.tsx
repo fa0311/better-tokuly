@@ -8,12 +8,12 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ConversationAvatar } from "#/features/chat/conversation-row";
 import { useConversationList, useWho } from "#/features/chat/data";
-import { titleOf } from "#/features/chat/text";
+import { useTitleOf } from "#/features/chat/text";
 import { composeHref } from "#/features/notes/compose-href";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -31,6 +31,7 @@ function ShownAs({
   conversation: chat.Conversation;
   account: common.UserSummary;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("mobile");
   const who = useWho(conversation.id);
   return (
@@ -47,6 +48,8 @@ function ShownAs({
  * shared waits for the account (and for the sign-in, when nobody is signed in).
  */
 export function ShareScreen() {
+  const titleOf = useTitleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("mobile");
   const { t: tc } = useTranslation();
   const { colors } = useTheme();

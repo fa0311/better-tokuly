@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -49,6 +49,7 @@ export function MutedUsersScreen() {
 }
 
 function MutedUserRow({ entry }: { entry: notify.MutedUser }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notifications");
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -75,6 +76,7 @@ function MutedUserRowBody({
   busy: boolean;
   onUnmute(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notifications");
   return (
     <UserRow testID={`muted-user-${user.handle}`} user={user}>

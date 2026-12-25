@@ -5,7 +5,7 @@ import { messageTo } from "@tokuly/core/actions";
 import { profileQuery } from "@tokuly/core/profile";
 import { formatDay, streakRuns, streakStatus } from "@tokuly/core/quest";
 import { EyeOff, MessageCircle } from "lucide-react";
-import { nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
+import { UserHandle, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -29,6 +29,7 @@ const PERSON_BACK: BackTarget = { fallback: "/quest/ranking" };
  * their friends, every badge they earned.
  */
 export function PersonScreen({ handle }: { handle: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("quest");
   const text = useLocalized();
   const zone = useAccountTimeZone();

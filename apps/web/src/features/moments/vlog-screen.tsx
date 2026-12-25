@@ -5,7 +5,7 @@ import { whereQuery } from "@tokuly/core/map";
 import { vlogWhen } from "@tokuly/core/moments";
 import { Suspense } from "react";
 import { AdultsRating } from "#/components/adults-rating";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -25,6 +25,7 @@ const StaticMapPreview = onDemand(
 
 /** One 2-second vlog, as the caller may see it: the clip on a loop, its word, its place, its actions and the replies to it. */
 export function VlogScreen({ vlogId, commentId }: { vlogId: string; commentId?: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("moments");
   const { data: vlog, isPending, error, refetch } = useVlog(vlogId);
   const name = nameOf({ user: vlog?.author });

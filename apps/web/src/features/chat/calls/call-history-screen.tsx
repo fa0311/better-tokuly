@@ -4,7 +4,7 @@ import { chat, toMillis } from "@tokuly/api";
 import { missedBy } from "@tokuly/core/chat";
 import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react";
 import { useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
@@ -17,7 +17,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { callClient, chatKeys } from "../api";
 import { readConversation } from "../conversations";
-import { titleOf } from "../people";
+import { useTitleOf } from "../people";
 import { dateTime, playTime } from "../text";
 import { CallAgain } from "./call-again";
 import { joinCall } from "./session";
@@ -81,6 +81,8 @@ export function CallHistoryScreen() {
 }
 
 function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
+  const titleOf = useTitleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const outgoing = call.startedBy?.id === myId;

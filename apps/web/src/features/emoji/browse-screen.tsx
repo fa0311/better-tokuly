@@ -4,7 +4,7 @@ import { type CatalogEmoji, emojiKeys, toCatalogEmoji } from "@tokuly/core/emoji
 import { profileKeys } from "@tokuly/core/profile";
 import { ClipboardList, Plus, Star, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { handleOf, nameOf, UserLink } from "#/components/identity";
+import { UserLink, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
@@ -353,6 +353,8 @@ function NewestResults({ keep }: { keep(entry: CatalogEmoji): boolean }) {
 }
 
 function AuthorBanner({ userId, onClear }: { userId: string; onClear(): void }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("emoji");
   const profile = useQuery({
     queryKey: profileKeys.byId(userId),

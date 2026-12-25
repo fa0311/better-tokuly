@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
@@ -31,6 +31,7 @@ export function AddToListSheet({
 }
 
 function ListChoices({ user, onClose }: { user: common.UserSummary; onClose(): void }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notelists");
   const { colors } = useTheme();
   const lists = useLists();

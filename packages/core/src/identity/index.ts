@@ -10,7 +10,7 @@ import type { common } from "@tokuly/api";
 export type PersonLike = Partial<
   Pick<
     common.UserSummary,
-    "id" | "handle" | "displayName" | "avatar" | "verified" | "bot" | "deleted"
+    "id" | "handle" | "displayName" | "avatar" | "verified" | "bot" | "deleted" | "version"
   >
 > & {
   /** Who somebody is in an anonymous group (`../chat/shown`), and no account. */
@@ -25,7 +25,7 @@ export interface PersonaLook {
 
 /** The parts of a channel the identity components read; a full `ChannelSummary` fits. */
 export type ChannelLike = Partial<
-  Pick<common.ChannelSummary, "id" | "handle" | "name" | "icon" | "verified">
+  Pick<common.ChannelSummary, "id" | "handle" | "name" | "icon" | "verified" | "version">
 >;
 
 /** Who is shown: the components take one of the three. */
@@ -52,9 +52,30 @@ export interface Identity {
   persona?: PersonaLook;
 }
 
-export function identityOf({ user, channel, author }: IdentityProps): Identity | undefined {
+/** Which of what was given is shown: the channel, else the person. */
+export function shownOf({
+  user,
+  channel,
+  author,
+}: IdentityProps):
+  | { kind: "user"; summary: PersonLike }
+  | { kind: "channel"; summary: ChannelLike }
+  | undefined {
   const asChannel = channel ?? author?.channel;
-  if (asChannel?.handle || asChannel?.name)
+  if (asChannel?.handle || asChannel?.name) return { kind: "channel", summary: asChannel };
+  const person = user ?? author?.user;
+  return person ? { kind: "user", summary: person } : undefined;
+}
+
+/**
+ * What to draw of who was given, as given. What is on screen draws the newest copy known of them
+ * instead: a screen asks `useIdentity` or `useNameOf` of its app's `components/identity`.
+ */
+export function identityOf(who: IdentityProps): Identity | undefined {
+  const shown = shownOf(who);
+  if (!shown) return undefined;
+  if (shown.kind === "channel") {
+    const asChannel = shown.summary;
     return {
       kind: "channel",
       id: asChannel.id ?? asChannel.handle ?? "",
@@ -65,8 +86,8 @@ export function identityOf({ user, channel, author }: IdentityProps): Identity |
       bot: false,
       deleted: false,
     };
-  const person = user ?? author?.user;
-  if (!person) return undefined;
+  }
+  const person = shown.summary;
   const deleted = Boolean(person.deleted);
   return {
     kind: "user",

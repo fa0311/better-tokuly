@@ -6,7 +6,7 @@ import type { TFunction } from "i18next";
 import { Share2, Sparkles } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { handleOf } from "#/components/identity";
+import { useHandleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Nothing } from "#/features/create/nothing";
@@ -60,6 +60,7 @@ export function RecapDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const handleOf = useHandleOf();
   const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("footprints");
   const queryClient = useQueryClient();

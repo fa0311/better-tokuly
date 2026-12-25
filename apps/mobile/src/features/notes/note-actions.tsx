@@ -24,7 +24,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import {
   ActionButton,
@@ -193,6 +193,7 @@ export function MoreSheet({
   onOpen(sheet: MenuSheet): void;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notes");
   const { colors } = useTheme();
   const me = useMe();

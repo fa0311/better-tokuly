@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
@@ -86,6 +86,7 @@ export function PovRequestSheet({
   /** The request is in the conversation: the screen scrolls to it. */
   onSent(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -212,6 +213,7 @@ export function usePovActions(requestId: string | undefined) {
 
 /** A POV request in the conversation, with what the viewer can do about it. */
 export function PovRequestCard({ message, myId }: { message: chat.Message; myId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const context = useContext(PovContext);

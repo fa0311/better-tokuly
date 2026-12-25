@@ -10,7 +10,7 @@ import { BellOff, Check, Pencil, Plus, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import { nameOf as nameOfUser, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -41,7 +41,8 @@ function TieTags({ friend, follower }: { friend: boolean; follower: boolean }) {
 export function CircleScreen({ circleId }: { circleId: string }) {
   const { t } = useTranslation("circles");
   const queryClient = useQueryClient();
-  const nameOf = useCircleName();
+  const circleName = useCircleName();
+  const nameOf = useNameOf();
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const circle = useQuery({
@@ -87,7 +88,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
 
   return (
     <Page
-      title={current ? nameOf(current) : t("title")}
+      title={current ? circleName(current) : t("title")}
       back={{ fallback: "/circles" }}
       actions={
         current && (
@@ -115,7 +116,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
           <div className="sticker flex items-center gap-3 rounded-card bg-surface p-4">
             <CircleBadge circle={current} className="size-14" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-lg font-black">{nameOf(current)}</p>
+              <p className="truncate text-lg font-black">{circleName(current)}</p>
               <p className="text-sm text-ink-soft" data-testid="circle-member-count">
                 {t("members", { count: current.memberCount })}
               </p>
@@ -165,7 +166,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
                           size="icon-sm"
                           variant="ghost"
                           aria-label={t("removeMember", {
-                            name: nameOfUser({ user: member.user }),
+                            name: nameOf({ user: member.user }),
                           })}
                           disabled={remove.isPending}
                           onClick={() => remove.mutate(member.user!.id)}

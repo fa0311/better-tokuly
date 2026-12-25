@@ -5,7 +5,7 @@ import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core
 import { BellOff } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
@@ -101,6 +101,7 @@ function HangoutCard({ hangout }: { hangout: spaces.Hangout }) {
 }
 
 function Invitation({ hangout }: { hangout: spaces.Hangout }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const respond = useRespondToInvite(hangout.id);
   return (

@@ -20,7 +20,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { Row, Section } from "#/components/page";
 import { type ColorName, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useSpendingLimit } from "./data";
@@ -164,6 +164,7 @@ export function EntrySheet({
   entry: wallet.LedgerEntry | null;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["wallet", "common"]);
   if (!entry) return null;
   const created = toDate(entry.createdAt);

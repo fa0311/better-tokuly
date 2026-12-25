@@ -9,7 +9,7 @@ import {
   tintOf,
 } from "@tokuly/core/plans";
 import { useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
@@ -141,6 +141,7 @@ function FreeCard({
   user: common.UserSummary;
   isSelf: boolean;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const now = useNow();
   const status = useFreeStatus(isSelf ? "" : user.id);

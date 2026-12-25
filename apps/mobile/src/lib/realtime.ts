@@ -34,6 +34,10 @@ export function realtime(): RealtimeClient {
       if (body.case === "welcome" || body.case === "pong")
         noteServerTime(toMillis(body.value.serverTime));
     });
+    // Before anybody draws what an event brought: whoever it names is held as they are now.
+    client.onFrame(({ body, schema }) => {
+      if (body.value && schema) api().tell(body.value, schema);
+    });
     client.setForeground(AppState.currentState === "active");
   }
   return client;

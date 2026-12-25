@@ -2,7 +2,8 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { type FaceSize, UserFace } from "./face";
-import { type IdentityProps, identityOf, profileHref } from "./identity";
+import { useIdentity } from "./held";
+import { type IdentityProps, profileHref } from "./identity";
 import { type NameSize, UserHandle, UserName } from "./name";
 
 export interface UserRowProps extends IdentityProps {
@@ -52,7 +53,7 @@ export function UserRow({
   disabled,
   ...who
 }: UserRowProps) {
-  const identity = identityOf(who);
+  const identity = useIdentity(who);
   if (!identity) return null;
   const href = profileHref(identity);
   return (

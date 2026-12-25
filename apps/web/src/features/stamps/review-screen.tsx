@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
+import { UserHandle, UserLink, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -136,6 +136,7 @@ function useTrust() {
 
 /** One submission: everything a moderator needs to decide, and the two decisions. */
 function ReviewCard({ item }: { item: stamp.ReviewItem }) {
+  const handleOf = useHandleOf();
   const { t, i18n } = useTranslation("stamps");
   const queryClient = useQueryClient();
   const pack = item.pack!;
@@ -301,7 +302,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
                       <span>{t(decisionKey(record.decision))}</span>
                       <span className="text-ink-faint">
                         {toDate(record.decidedAt)?.toLocaleDateString(i18n.language)}
-                        {record.moderator && ` · @${record.moderator.handle}`}
+                        {record.moderator && ` · ${handleOf({ user: record.moderator })}`}
                       </span>
                     </p>
                     {record.note && (
@@ -517,6 +518,7 @@ function ShelfCard({ pack }: { pack: stamp.PackSummary }) {
  * per pack on the shelf), and only the change that applies is offered.
  */
 function CreatorMenu({ creator }: { creator: common.UserSummary }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("stamps");
   const trust = useTrust();
   const [opened, setOpened] = useState(false);

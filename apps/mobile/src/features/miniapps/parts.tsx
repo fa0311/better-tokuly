@@ -2,6 +2,7 @@ import type { common } from "@tokuly/api";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { useNewest } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import type { dev } from "./api";
@@ -50,6 +51,7 @@ export function AdultsOnly() {
 
 /** What a row of the store says of a mini app: its icon, its name, and what it is for or who made it. */
 export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
+  const newest = useNewest();
   const { t } = useTranslation("mobile");
   return (
     <>
@@ -62,7 +64,10 @@ export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
           {miniApp.adultsOnly && <AdultsOnly />}
         </View>
         <Text numberOfLines={1} className="text-xs text-ink-soft">
-          {miniApp.description || t("miniApps.byline", { handle: miniApp.developer?.handle ?? "" })}
+          {miniApp.description ||
+            t("miniApps.byline", {
+              handle: newest({ user: miniApp.developer }).user?.handle ?? "",
+            })}
         </Text>
       </View>
     </>

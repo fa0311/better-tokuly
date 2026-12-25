@@ -31,15 +31,18 @@ two versions drift apart and the difference is what people notice.
 - The components, under the same names in both apps: `UserFace` (the picture), `UserName` (the name with its
   custom emoji, then `VerifiedMark`, then `BotMark`), `UserHandle`, `UserRow` (face, name, handle, a detail
   and a note, then the row's controls; with `onClick` the whole row is one button, `checked` when it is a
-  choice among several; the handle is the row's own, so a note never repeats it), `UserByline` (who wrote a post, at its head) and `nameOf` (plain text
-  for sentences, labels and toasts); the web adds `UserLink` for anything else that opens the page. Each
-  takes `user`, `channel` or `author` (the channel it acted as, else the person), read by `identityOf`
-  (`@tokuly/core/identity` on the web; the app has its own copy), and `link={false}` inside a row that is
-  one control. They are in `src/components/identity/` of each app; their labels are in the shared `common`
-  namespace. `apps/mobile/lint/no-display-name.grit` fails an app feature that reads `displayName`;
+  choice among several; the handle is the row's own, so a note never repeats it), `UserByline` (who wrote a post, at its head) and the hook `useNameOf` (plain text
+  for sentences, labels and toasts, as `useHandleOf` is for a handle); the web adds `UserLink` for anything else that opens the page. Each
+  takes `user`, `channel` or `author` (the channel it acted as, else the person) and `link={false}` inside a row that is
+  one control. All of them draw the newest copy of the account that any answer brought
+  ([client contract](../domains/realtime.md#client-contract), rule 5), so nobody is on screen under two names; a screen that reads
+  something else of an account or a channel (a subscriber count, the avatar's colour) takes it from `useHeldAccount` or
+  `useHeldChannel`, and only words said once, out of the answer that just came, take `nameAsGiven`. They are in `src/components/identity/` of each app; their labels are in the shared `common`
+  namespace. `apps/mobile/lint/no-display-name.grit` fails an app feature that reads `displayName` or calls `identityOf`;
   on the web, `apps/web/lint/no-display-name.grit` does the same (labels, toasts and `t()` arguments take
-  `nameOf`; the profile form and the first run, which edit the name, are left out, and the bot form and
-  accounts elsewhere say why in a `biome-ignore lint/plugin` comment) and `apps/web/lint/no-profile-link.grit` one that links to `/u/$handle` or
+  `useNameOf`; the profile form and the first run, which edit the name, are left out, and the bot form and
+  accounts elsewhere say why in a `biome-ignore lint/plugin` comment); `lint/no-channel-name.grit` of both fails a
+  channel's `name` read off a row; and `apps/web/lint/no-profile-link.grit` one that links to `/u/$handle` or
   `/c/$handle` itself. Admin screens keep their own cells but show `VerifiedMark`.
 - **One button for every tie**: becoming friends, following (a person, a note channel, an account
   elsewhere), subscribing to a channel and joining a community are `RelationButton`

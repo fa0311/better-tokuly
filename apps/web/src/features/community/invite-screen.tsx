@@ -10,7 +10,7 @@ import {
   storeCommunity,
 } from "@tokuly/core/community";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -31,6 +31,7 @@ import { CommunityIcon, MemberCount, VisibilityChip } from "./parts";
  * back here; someone signed in joins at once.
  */
 export function InviteScreen({ code }: { code: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const status = useSessionStatus();
   const navigate = useNavigate();

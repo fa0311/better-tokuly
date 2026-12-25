@@ -4,6 +4,7 @@ import { Clock3 } from "lucide-react-native";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Text, View } from "react-native";
+import { useHeldAccount, useHeldChannel } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { useOwnPicture, useTakesLong } from "#/lib/withheld";
 import { UserFace, type UserFaceProps } from "./identity";
@@ -106,16 +107,19 @@ export function UploadVeil({
  * says that the picture is being checked instead of falling back to the initial.
  */
 export function OwnFace({
-  user,
-  channel,
+  user: given,
+  channel: givenChannel,
   mine = true,
   over,
   ...props
-}: Omit<UserFaceProps, "user" | "onPictureError"> & {
+}: Omit<UserFaceProps, "user" | "channel" | "onPictureError"> & {
   user?: common.UserSummary;
+  channel?: common.ChannelSummary;
   /** False on somebody else's profile: only a face. */
   mine?: boolean;
 }) {
+  const user = useHeldAccount(given);
+  const channel = useHeldChannel(givenChannel);
   const { withheld, onError } = useOwnPicture(channel ? channel.icon : user?.avatar, mine);
   return (
     <UserFace

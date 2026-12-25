@@ -22,7 +22,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf, useNewest } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -72,6 +72,7 @@ export const noteSubject = (noteId: string): Subject => ({
  * `NoteMenu`, in the note's header.
  */
 export function NoteActions({ note, className }: { note: notes.Note; className?: string }) {
+  const newest = useNewest();
   const { t } = useTranslation("notes");
   const like = useLike();
   const renote = useRenote();
@@ -92,7 +93,7 @@ export function NoteActions({ note, className }: { note: notes.Note; className?:
         onClick={() => openCompose({ replyTo: note })}
       />
       <Menu
-        title={t("share.title", { handle: note.author?.handle ?? "" })}
+        title={t("share.title", { handle: newest({ user: note.author }).user?.handle ?? "" })}
         align="start"
         trigger={
           <ActionButton
@@ -161,6 +162,8 @@ export function NoteMenu({
   renoter?: common.UserSummary;
   onDeleted?(): void;
 }) {
+  const newest = useNewest();
+  const nameOf = useNameOf();
   const { t } = useTranslation("notes");
   const me = useMe();
   const [sheet, setSheet] = useState<Sheet>();
@@ -240,7 +243,7 @@ export function NoteMenu({
   return (
     <>
       <Menu
-        title={t("share.title", { handle: note.author?.handle ?? "" })}
+        title={t("share.title", { handle: newest({ user: note.author }).user?.handle ?? "" })}
         trigger={
           <button
             type="button"
@@ -279,7 +282,7 @@ export function NoteMenu({
         subject={noteSubject(note.id)}
         open={sheet === "report"}
         onOpenChange={(open) => !open && close()}
-        label={t("report.label", { handle: note.author?.handle ?? "" })}
+        label={t("report.label", { handle: newest({ user: note.author }).user?.handle ?? "" })}
       />
     </>
   );

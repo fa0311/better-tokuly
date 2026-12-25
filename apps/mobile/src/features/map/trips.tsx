@@ -23,7 +23,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -117,6 +117,7 @@ const TripOnMap = memo(function TripOnMap({ trip, mine }: { trip: geo.Trip; mine
 
 /** The trips that concern me, one line of chips over the row of friends: my own, and friends on their way to me. */
 export function TripChips({ now, onPress }: { now: number; onPress(): void }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { colors } = useTheme();
   const { data: trips } = useActiveTrips();
@@ -265,6 +266,7 @@ function TripCard({
   /** Mine: ending it. */
   onEnd?(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { colors } = useTheme();
   const formatDistance = useFormatDistance();

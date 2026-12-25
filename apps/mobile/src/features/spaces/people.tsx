@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -57,6 +57,7 @@ export function StageTile({
   voices: Voices;
   onOpen(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const { colors } = useTheme();
   const user = participant.user;
@@ -112,6 +113,7 @@ export function AudienceTile({
   participant: spaces.SpaceParticipant;
   onOpen(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   return (
     <Pressable
@@ -158,6 +160,7 @@ export function PersonSheet({
   participant: spaces.SpaceParticipant | null;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id ?? "";

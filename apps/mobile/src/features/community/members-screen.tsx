@@ -8,7 +8,7 @@ import { Text, TextInput, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
@@ -116,6 +116,7 @@ export function MembersScreen({ handle }: { handle: string }) {
 }
 
 function MemberRow({ member, onMore }: { member: community.Member; onMore(): void }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const when = useWhen();

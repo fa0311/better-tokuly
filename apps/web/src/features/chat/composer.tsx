@@ -38,7 +38,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmojiPicker } from "#/features/emoji";
@@ -110,6 +110,7 @@ export function Composer({
   /** Files dropped onto the conversation, to be attached. */
   dropped: File[];
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me, who, reader, capabilities, closed } = useConversationContext();

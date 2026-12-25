@@ -1,11 +1,11 @@
 import { live } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
-import { chatTextParts, mentionOf, tierByLevel } from "@tokuly/core/live";
+import { canMention, chatTextParts, tierByLevel } from "@tokuly/core/live";
 import { router } from "expo-router";
 import { Swords } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { identityOf, profileHref, UserFace, UserName } from "#/components/identity";
+import { profileHref, UserFace, UserName, useIdentity, useNameOf } from "#/components/identity";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 
 const { ChatMessageKind, ChatRole } = live;
@@ -38,8 +38,8 @@ function AuthorName({
   const roleKey = ROLE_KEYS[message.role];
   const owner = message.role === ChatRole.OWNER;
   const moderator = message.role === ChatRole.MODERATOR;
-  const href = profileHref(identityOf({ author: message.author }));
-  const mention = onMention && mentionOf(message) ? () => onMention(message) : undefined;
+  const href = profileHref(useIdentity({ author: message.author }));
+  const mention = onMention && canMention(message) ? () => onMention(message) : undefined;
   return (
     <View className="flex-row items-center gap-1">
       <UserName
@@ -159,6 +159,7 @@ export function ChatLine({
   onMention?(message: live.ChatMessage): void;
   onMore?(message: live.ChatMessage): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
 
   if (message.kind === ChatMessageKind.NOTICE) {
@@ -170,7 +171,7 @@ export function ChatLine({
           <Swords size={16} color="#5f3df0" />
           <Text className="shrink text-center text-sm font-black text-brand-strong">
             {t("chat.raidNotice", {
-              name: notice.channel?.name ?? "",
+              name: nameOf({ channel: notice.channel }),
               formatted: compactCount(Number(notice.viewerCount), i18n.language),
             })}
           </Text>

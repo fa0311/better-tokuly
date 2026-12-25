@@ -15,7 +15,7 @@ import {
 import { MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserLink, UserName } from "#/components/identity";
+import { UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -42,6 +42,7 @@ import { ProgressBar, SectionTitle, useRemainingText } from "./parts";
  * coins.
  */
 export function StreaksScreen() {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("quest");
   const queryClient = useQueryClient();
   const balance = useBalance();
@@ -232,6 +233,7 @@ function StreakRow({
   status: StreakStatus;
   now: number;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("quest");
   const left = useRemainingText();
   const friend = streak.friend;
@@ -316,6 +318,7 @@ function LostRow({
   available: boolean;
   onRestore(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("quest");
   const left = useRemainingText();
   const friend = streak.friend;

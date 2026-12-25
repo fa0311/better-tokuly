@@ -11,7 +11,7 @@ import { useFormatDistance } from "#/features/settings/preferences";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useFlyToUser } from "./camera";
-import { friendName, useFriendsById, useFriendsKnown, useGhostSettings, useNow } from "./data";
+import { useFriendName, useFriendsById, useFriendsKnown, useGhostSettings, useNow } from "./data";
 import { usePlaceText } from "./friend-sheet";
 import { BatteryBadge, usePinCaption } from "./pins";
 import { MapSheet } from "./sheet";
@@ -34,6 +34,7 @@ function FriendRow({
   now: number;
   onSelect(): void;
 }) {
+  const friendName = useFriendName();
   const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
   const online = useLocations((state) => state.online[entry.user.id]);
@@ -79,6 +80,7 @@ function FriendRow({
  * person. `memberIds`: only these, whom a link to the map named (the friends in a group chat).
  */
 export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }) {
+  const friendName = useFriendName();
   const { t } = useTranslation("map");
   const everyone = useFriendsById();
   const friends = memberIds

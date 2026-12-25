@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { notThere } from "#/lib/errors";
@@ -50,6 +50,7 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
 }
 
 function LoadedCountdown({ countdown }: { countdown: plans.Countdown }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["plans", "common"]);
   const { colors } = useTheme();
   const zone = usePlanZone();

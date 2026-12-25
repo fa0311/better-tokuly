@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { handleOf } from "#/components/identity";
+import { useHandleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -19,6 +19,7 @@ import { ScopeMeanings } from "./scope-picker";
 
 /** `/developers/authorized`: the applications that have access to the caller's account. */
 export function AuthorizedAppsScreen() {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("dev");
   const queryClient = useQueryClient();
   const [revoking, setRevoking] = useState<dev.AuthorizedApp>();

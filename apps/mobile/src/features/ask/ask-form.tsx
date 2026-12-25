@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive } from "./data";
 
@@ -21,6 +21,7 @@ import { boxAs, stillActive } from "./data";
  * Attaching a picture is the web's for now.
  */
 export function AskForm({ box }: { box: ask.QuestionBox }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
   const queryClient = useQueryClient();

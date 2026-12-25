@@ -4,7 +4,7 @@ import { momentKeys, REALMOJI_FACES, realmojiGlyph, setMyReaction } from "@tokul
 import { Sticker } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
@@ -177,6 +177,7 @@ export function ReactionFace({
   reaction: moments.MomentReaction;
   size: number;
 }) {
+  const nameOf = useNameOf();
   const value = reaction.reaction;
   return (
     <span

@@ -6,7 +6,7 @@ import { profileKeys } from "@tokuly/core/profile";
 import { Pencil, Pin, PinOff, Repeat, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -24,6 +24,7 @@ import { markMomentSeen, momentSeen, TodayMoment } from "./today-moment";
 
 /** `/plans/countdowns/<id>`: one countdown, big; on its day the whole screen celebrates. */
 export function CountdownScreen({ countdownId }: { countdownId: string }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const me = useMe();
   const navigate = useNavigate();

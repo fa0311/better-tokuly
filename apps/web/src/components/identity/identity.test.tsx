@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { I18nextProvider } from "react-i18next";
 import { describe, expect, it, vi } from "vitest";
 import { createI18n } from "#/lib/i18n";
-import { handleOf, nameOf, UserFace, UserName, UserRow } from "./index";
+import { type NameOf, UserFace, UserName, UserRow, useHandleOf, useNameOf } from "./index";
 
 // Outside a router a link is drawn as a plain anchor to the page it names.
 vi.mock("@tanstack/react-router", () => ({
@@ -37,6 +37,18 @@ const channel = { id: "c1", handle: "aoi_ch", name: "あおいch", verified: tru
 const ja = createI18n("ja");
 const html = (node: React.ReactNode) =>
   renderToStaticMarkup(<I18nextProvider i18n={ja}>{node}</I18nextProvider>);
+
+/** What the functions a component names people with answer. */
+function named(who: Parameters<NameOf>[0]) {
+  const said = { name: "", handle: "" };
+  function Reads() {
+    const nameOf = useNameOf();
+    const handleOf = useHandleOf();
+    return `${nameOf(who)}|${handleOf(who)}`;
+  }
+  [said.name = "", said.handle = ""] = renderToStaticMarkup(<Reads />).split("|");
+  return said;
+}
 
 describe("UserName", () => {
   it("links a person to their profile, with the verified mark", () => {
@@ -133,16 +145,18 @@ describe("UserFace and UserRow", () => {
 });
 
 it("names people in plain text, and deleted accounts by the shared label", () => {
-  expect(nameOf({ user: aoi })).toBe("あおい");
-  expect(nameOf({ user: gone })).toBe("退会したユーザー");
-  expect(nameOf({ author: { channel: { handle: "aoi_ch", name: "あおいch" } } })).toBe("あおいch");
+  expect(named({ user: aoi }).name).toBe("あおい");
+  expect(named({ user: gone }).name).toBe("退会したユーザー");
+  expect(named({ author: { channel: { handle: "aoi_ch", name: "あおいch" } } }).name).toBe(
+    "あおいch",
+  );
 });
 
 it("prints a handle in plain text, and nothing for a deleted account", () => {
-  expect(handleOf({ user: aoi })).toBe("@aoi");
-  expect(handleOf({ channel })).toBe("@aoi_ch");
-  expect(handleOf({ user: gone })).toBe("");
-  expect(handleOf(undefined)).toBe("");
+  expect(named({ user: aoi }).handle).toBe("@aoi");
+  expect(named({ channel }).handle).toBe("@aoi_ch");
+  expect(named({ user: gone }).handle).toBe("");
+  expect(named(undefined).handle).toBe("");
 });
 
 describe("people's rows and bylines", () => {

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
-import { UserHandle, VerifiedMark } from "#/components/identity";
+import { UserHandle, useHeldAccount, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -11,7 +11,7 @@ import { useTranslation } from "#/lib/use-translation";
  * (automatic actions, erased accounts).
  */
 export function UserCell({
-  user,
+  user: given,
   fallback,
   link = true,
   className,
@@ -22,6 +22,7 @@ export function UserCell({
   className?: string;
 }) {
   const { t } = useTranslation("admin");
+  const user = useHeldAccount(given);
   if (!user) return <span className="whitespace-nowrap text-ink-faint">{fallback ?? "—"}</span>;
   const body = (
     <>

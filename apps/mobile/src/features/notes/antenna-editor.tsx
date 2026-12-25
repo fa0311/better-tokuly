@@ -33,7 +33,7 @@ import {
 } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserFace, UserName, UserRow } from "#/components/identity";
+import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -272,6 +272,7 @@ const FOUND_MAX = 5;
 
 /** The accounts of an antenna of accounts, for its form's `users`: the chosen ones, and a search to add more. */
 function UsersPicker() {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const field = useFieldContext<common.UserSummary[]>();

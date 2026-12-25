@@ -11,7 +11,7 @@ import { profileKeys } from "@tokuly/core/profile";
 import { Gift } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserLink } from "#/components/identity";
+import { UserLink, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
@@ -264,6 +264,7 @@ function HereChip() {
 
 /** A friend's scratch map. What they do not show simply is not there. */
 function FriendFootprints({ userId }: { userId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("footprints");
   const profile = useQuery({
     queryKey: profileKeys.byId(userId),
