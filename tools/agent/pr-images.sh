@@ -5,7 +5,13 @@
 # `gh pr edit --attach` needs a token with read:org, so the images are uploaded through a comment,
 # appended to the description with the REST API, and the comment is deleted again.
 # The repository is public: only test data may be visible in the images.
+# Needs GitHub CLI 2.99.0, the first with `--attach`; an older one is refused before anything is sent.
 set -euo pipefail
+[[ $(gh pr comment --help 2>/dev/null) == *--attach* ]] || {
+  echo "pr-images.sh needs gh 2.99.0 or newer (--attach); this is $(gh --version 2>/dev/null | head -1 || true)." \
+    "Nothing was sent: open the pull request without images, or upload them from a machine with a newer gh." >&2
+  exit 1
+}
 pr=$1; shift
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 args=()
