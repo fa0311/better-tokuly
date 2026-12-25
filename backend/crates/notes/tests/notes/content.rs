@@ -240,7 +240,8 @@ async fn polls_count_votes_privately_and_show_results_when_allowed() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    assert!(ctx.notes.close_polls().await.unwrap() >= 1);
+    // Another test may close the poll first, so how many this call closes says nothing.
+    ctx.notes.close_polls().await.unwrap();
     ctx.notes.close_polls().await.unwrap();
     for person in [&bob, &carol, &dave, &alice] {
         assert_eq!(ctx.notifications_for(person.id, "notes.poll_ended").await.len(), 1, "{}", person.handle);
