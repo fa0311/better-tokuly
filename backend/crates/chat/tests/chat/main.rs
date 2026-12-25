@@ -12,6 +12,7 @@ mod disappearing;
 mod evidence;
 mod invites;
 mod jobs;
+mod looked_up_unsent_migration;
 mod message_use_migration;
 mod messages;
 mod notices;
