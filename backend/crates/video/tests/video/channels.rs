@@ -447,6 +447,78 @@ async fn the_channel_page_lists_what_the_viewer_may_see() {
     assert_eq!(ctx.reason(CHANNELS, "ListChannelVideos", None, &missing).await, "CHANNEL_NOT_FOUND");
 }
 
+/// The header counts what is on the page, whatever puts a video there or takes it away.
+#[tokio::test]
+async fn the_number_of_videos_follows_every_change() {
+    let ctx = start().await;
+    let alice = ctx.app.user_aged("alice", Some(30)).await;
+    let adult = ctx.app.user_aged("adult", Some(18)).await;
+    let minor = ctx.app.user_aged("minor", Some(17)).await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let channel_id = channel.summary.id.clone();
+    let count = async |when: &str, of_adults: i64, of_others: i64| {
+        for (viewer, expected) in
+            [(Some(&alice), of_adults), (Some(&adult), of_adults), (Some(&minor), of_others), (None, of_others)]
+        {
+            let who = viewer.map_or("a visitor", |viewer| viewer.handle.as_str());
+            let header = ctx.get_channel(viewer, &channel_id).await.unwrap();
+            assert_eq!(header.video_count, expected, "{when}, {who}");
+        }
+        let (stored, counted): (Vec<i64>, Vec<i64>) = sqlx::query_as(
+            "SELECT ARRAY[video_count, adults_only_video_count],
+                    (SELECT ARRAY[count(*), count(*) FILTER (WHERE adults_only)] FROM videos v
+                     WHERE v.channel_id = c.id AND status = 3 AND visibility IN (1, 2) AND NOT suspended)
+             FROM channels c WHERE id = $1::uuid",
+        )
+        .bind(&channel_id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+        assert_eq!(stored, counted, "{when}");
+    };
+    let change = async |video: &Video, fill: fn(&mut UpdateVideoRequest)| {
+        let mut request = UpdateVideoRequest { video_id: card(video).id.clone(), ..Default::default() };
+        fill(&mut request);
+        let _: UpdateVideoResponse = ctx.call(VIDEOS, "UpdateVideo", Some(&alice), &request).await.unwrap();
+    };
+    count("empty", 0, 0).await;
+    ctx.draft_with(&alice, &channel, "下書き", |r| r.visibility = Visibility::VISIBILITY_PUBLIC.into()).await;
+    count("a draft", 0, 0).await;
+    let first = ctx.public_video(&alice, &channel, "一本目").await;
+    let second = ctx.public_video(&alice, &channel, "二本目").await;
+    count("two published", 2, 2).await;
+    change(&second, |request| request.adults_only = Some(true)).await;
+    count("one marked", 2, 1).await;
+    change(&second, |request| request.visibility = Some(Visibility::VISIBILITY_FRIENDS.into())).await;
+    count("the marked one for friends", 1, 1).await;
+    change(&second, |request| request.visibility = Some(Visibility::VISIBILITY_NO_FEED.into())).await;
+    count("the marked one out of feeds", 2, 1).await;
+
+    for (suspended, topic) in [(true, "identity.user.banned"), (false, "identity.user.unbanned")] {
+        sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+            .bind(alice.id)
+            .bind(suspended)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        ctx.deliver_event(topic, None, serde_json::json!({ "user_id": alice.id })).await;
+        if suspended {
+            let left: (i64, i64) =
+                sqlx::query_as("SELECT video_count, adults_only_video_count FROM channels WHERE id = $1::uuid")
+                    .bind(&channel_id)
+                    .fetch_one(&ctx.app.core.db)
+                    .await
+                    .unwrap();
+            assert_eq!(left, (0, 0), "suspended");
+        }
+    }
+    count("suspended and back", 2, 1).await;
+
+    let delete = DeleteVideoRequest { video_id: card(&first).id.clone(), ..Default::default() };
+    let _: DeleteVideoResponse = ctx.call(VIDEOS, "DeleteVideo", Some(&alice), &delete).await.unwrap();
+    count("the open one deleted", 1, 0).await;
+}
+
 #[tokio::test]
 async fn subscribing_counts_notifies_and_can_be_tuned() {
     let ctx = start().await;

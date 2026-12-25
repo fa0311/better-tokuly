@@ -21,6 +21,7 @@
 //! | [`shorts`] | rows, creation, editing, deletion, the processing state machine, pins |
 //! | [`listing`] | what follows from a short being public: hashtag and sound counts, search, announcements, mention notifications |
 //! | [`sounds`], [`hashtags`] | sounds and hashtags: lookups, pages, suggestions |
+//! | `counts` | the counts of public shorts behind a sound or a short, per viewer |
 //! | [`cover`] | cutting a cover frame out of the video |
 //! | [`hydrate`] | rows to API messages for a viewer |
 //! | [`library`] | what viewers keep: saves, the copy of their likes, "not interested", shares |
@@ -45,6 +46,7 @@ use tokuly_proto::common::SubjectType;
 pub mod access;
 pub mod analytics;
 pub mod config;
+mod counts;
 pub mod cover;
 pub mod events;
 pub mod feeds;

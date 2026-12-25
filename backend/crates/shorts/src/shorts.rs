@@ -128,6 +128,8 @@ pub struct ShortRow {
     pub save_count: i64,
     pub loop_count: i64,
     pub remix_count: i64,
+    /// Those of `remix_count` that are for adults only.
+    pub adults_only_remix_count: i64,
     pub watch_ratio_sum: f64,
     pub watch_samples: i64,
     pub score: f64,
@@ -157,7 +159,7 @@ macro_rules! short_columns {
          s.visibility, s.comments_enabled, s.allow_remix, s.allow_duet, s.notify_subscribers, s.sound_id, s.remix_of_id, \
          s.remix_kind, s.source_type, s.source_id, s.status, s.reported_at, s.withdrawn_at, s.processing_error, \
          s.duration_seconds, s.width, s.height, s.view_count, s.like_count, s.comment_count, s.share_count, \
-         s.save_count, s.loop_count, s.remix_count, s.watch_ratio_sum, s.watch_samples, s.score, s.trending, \
+         s.save_count, s.loop_count, s.remix_count, s.adults_only_remix_count, s.watch_ratio_sum, s.watch_samples, s.score, s.trending, \
          s.milestone, s.pinned_at, s.suspended, s.circle_id, s.owner_locked, s.adults_only, s.listed, s.announced_at, s.announce_cursor, s.published_at, \
          s.created_at, s.updated_at"
     };
@@ -1161,11 +1163,11 @@ impl Shorts {
         .execute(&mut *tx)
         .await?;
         if edit.adults_only.is_some() {
-            // The mark moves the counts of the hashtags it has, `after_change_in` those of a new
+            // The mark moves the counts of what the short is in, `after_change_in` also those of a new
             // caption: locked together, so that two edits do not wait for each other in a circle.
             let new = rewritten.iter().flat_map(|(hashtags, _)| hashtags);
             let touched: Vec<&str> = current.hashtags.iter().chain(new).map(String::as_str).collect();
-            listing::lock_hashtags_in(&mut tx, &touched).await?;
+            listing::lock_counted_in(&mut tx, &current, &touched).await?;
         }
         adults_only::mark_by_owner(&mut tx, MARKS, SubjectType::SUBJECT_TYPE_SHORT, short.id, edit.adults_only).await?;
         if let Some(cover) = &cover {

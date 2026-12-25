@@ -26,14 +26,15 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Clips,
     access::{self, Viewer},
-    hashtags::{self, FoundHashtags},
+    counts,
+    hashtags::FoundHashtags,
     shorts::{self, ShortRow, short_columns},
     signals,
 };
 
 /// Where a short is marked as for adults only.
 pub const MARKS: Marks =
-    Marks { table: "shorts", owner: "owner_id", from_cases: true, follow: Some(hashtags::follow_mark) };
+    Marks { table: "shorts", owner: "owner_id", from_cases: true, follow: Some(counts::follow_mark) };
 
 /// Registers the resolver and the exporter. Called once from `Shorts::new`.
 pub(crate) fn register(core: &Core, clips: Clips) {

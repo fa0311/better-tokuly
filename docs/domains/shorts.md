@@ -101,8 +101,9 @@ Vertical videos on the channels of [video](video.md).
   carried by at least two channels.
 - The counts of a hashtag (shorts, views) are the viewer's: without marked
   shorts they may not see and those of who is in a block with them. How many
-  are marked, and their views, are stored with the hashtag; the ranking pass
-  and the mark keep both.
+  are marked, and their views, are stored with the hashtag. Views move as they
+  are counted, and leave or come with the short: a hashtag whose last short
+  went starts from nothing.
 
 ## For other domains
 
@@ -227,7 +228,7 @@ moved).
 - `shorts.cover` (media role) — queued as the short goes out or its cover changes; cuts a cover frame from the original (through the media domain's ffmpeg).
 - `shorts.reindex` — republishes search documents.
 - `shorts.flush` (`TOKULY_SHORTS_FLUSH_INTERVAL_SECONDS`) — moves buffered
-  playback counters to the short and its hourly statistics; fires view milestones.
+  playback counters to the short, its hashtags and its hourly statistics; fires view milestones.
 - `shorts.ranking` (`TOKULY_SHORTS_RANKING_INTERVAL_SECONDS`, at least 5) —
   scores shorts, trending hashtags and hashtag search documents.
 - `shorts.catch_up` (every five minutes) — missed processing results.
@@ -255,7 +256,10 @@ moved).
 - Exporter `shorts`: own shorts (withdrawn included), saved and liked shorts
   the user may still open, "not interested" marks, followed channels.
 - Counts (`use_count`, `short_count`, `remix_count`) are adjusted per viewer for
-  blocks, so a number matches the list behind it.
+  blocks and for what is for adults only, so a number matches the list behind
+  it. How many are marked is stored beside each; only the shorts of the blocked
+  and the viewer's own are read on a request (`counts`), never every short that
+  uses a sound.
 
 ## Settings
 

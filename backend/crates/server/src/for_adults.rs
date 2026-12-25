@@ -823,7 +823,7 @@ async fn a_list_of_hashtags_is_full_without_what_is_for_adults() {
 /// The views on the page of a hashtag are those of the shorts that are there for whoever looks.
 #[tokio::test]
 async fn the_views_of_a_hashtag_are_those_of_the_shorts_one_may_see() {
-    let (app, domains) = every_domain().await;
+    let (app, _) = every_domain().await;
     let (author, channel) = poster(&app, "author", 30).await;
     let (young, their_channel) = poster(&app, "young", 17).await;
     let adult = app.user_aged("adult", Some(18)).await;
@@ -840,15 +840,20 @@ async fn the_views_of_a_hashtag_are_those_of_the_shorts_one_may_see() {
     adults_only::mark_by_staff(&mut tx, marks, SUBJECT_TYPE_SHORT, theirs.1.parse().unwrap(), true).await.unwrap();
     tx.commit().await.unwrap();
     for ((_, short), views) in [(&open, 1_i64), (&marked, 20), (&theirs, 300)] {
-        let short: Uuid = short.parse().unwrap();
-        for sql in [
-            "INSERT INTO short_hourly_stats (short_id, hour, views) VALUES ($1, date_trunc('hour', now()), $2)",
-            "UPDATE shorts SET view_count = $2 WHERE id = $1",
-        ] {
-            sqlx::query(sql).bind(short).bind(views).execute(&app.core.db).await.unwrap();
-        }
+        sqlx::query("UPDATE shorts SET view_count = $2 WHERE id = $1::uuid")
+            .bind(short)
+            .bind(views)
+            .execute(&app.core.db)
+            .await
+            .unwrap();
     }
-    domains.shorts.run_ranking().await.unwrap();
+    // What the migration counts for the shorts from before it.
+    let migration = include_str!("../../../migrations/1014_shorts_counts_adults_only_counted.sql");
+    let mut tx = app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM short_hashtags ORDER BY tag FOR UPDATE").execute(&mut *tx).await.unwrap();
+    let backfill = &migration[migration.find("UPDATE short_hashtags").expect("a backfill")..];
+    sqlx::raw_sql(sqlx::AssertSqlSafe(backfill)).execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
 
     let expect = async |when: &str, of_minor: i64, of_young: i64, of_apart: i64| {
         let viewers = [
@@ -868,23 +873,12 @@ async fn the_views_of_a_hashtag_are_those_of_the_shorts_one_may_see() {
             }
         }
     };
-    expect("counted by the ranking", 1, 301, 0).await;
-    // The marks move them at once, without a ranking.
+    expect("counted by the migration", 1, 301, 0).await;
+    // The marks move them at once.
     mark(&app, &author, &marked, &tag, false).await;
     expect("unmarked", 21, 321, 0).await;
     mark(&app, &author, &marked, &tag, true).await;
     expect("marked", 1, 301, 0).await;
-
-    // What the migration counts for the shorts from before it.
-    let migration = include_str!("../../../migrations/1012_shorts_hashtags_adults_only_views_counted.sql");
-    let mut tx = app.core.db.begin().await.unwrap();
-    sqlx::query("SELECT 1 FROM short_hashtags ORDER BY tag FOR UPDATE").execute(&mut *tx).await.unwrap();
-    let forget = "UPDATE short_hashtags SET adults_only_view_count = 0 WHERE tag = $1";
-    sqlx::query(forget).bind(&tag).execute(&mut *tx).await.unwrap();
-    let backfill = &migration[migration.find("UPDATE ").expect("a backfill")..];
-    sqlx::raw_sql(sqlx::AssertSqlSafe(backfill)).execute(&mut *tx).await.unwrap();
-    tx.commit().await.unwrap();
-    expect("counted by the migration", 1, 301, 0).await;
 }
 
 /// A notification about something for adults is in no inbox of anybody else,

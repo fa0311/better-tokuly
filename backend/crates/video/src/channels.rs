@@ -74,6 +74,10 @@ pub struct ChannelRow {
     pub trailer_video_id: Option<Uuid>,
     pub subscriber_count: i64,
     pub view_count: i64,
+    /// The videos on its page, kept by the trigger `channel_videos_count`.
+    pub video_count: i64,
+    /// Those of `video_count` that are for adults only.
+    pub adults_only_video_count: i64,
     /// The owner's account is suspended: hidden from everyone else.
     pub suspended: bool,
     pub created_at: Time,
@@ -85,7 +89,8 @@ macro_rules! channel_columns {
         "c.id, c.owner_id, c.handle::text AS handle, c.name, c.description, c.icon, c.icon_asset_id, c.banner, \
          c.banner_asset_id, c.links, \
          (c.verified OR COALESCE((SELECT u.verified FROM users u WHERE u.id = c.owner_id), false)) AS verified, \
-         c.is_default, c.trailer_video_id, c.subscriber_count, c.view_count, c.suspended, c.created_at, c.updated_at"
+         c.is_default, c.trailer_video_id, c.subscriber_count, c.view_count, c.video_count, c.adults_only_video_count, \
+         c.suspended, c.created_at, c.updated_at"
     };
 }
 pub(crate) use channel_columns;
@@ -318,15 +323,8 @@ pub async fn shut_for(core: &Core, viewer: &Viewer, owner_id: Uuid) -> AppResult
 }
 
 async fn page(core: &Core, viewer: &Viewer, channel: &ChannelRow) -> AppResult<Channel> {
-    let video_count: i64 = sqlx::query_scalar(concat!(
-        "SELECT count(*) FROM videos v
-         WHERE v.channel_id = $2 AND v.status = 3 AND v.visibility IN (1, 2) AND NOT v.suspended AND ",
-        adults_only_shown!("v", "owner_id"),
-    ))
-    .bind(viewer.user_id)
-    .bind(channel.id)
-    .fetch_one(&core.db)
-    .await?;
+    let hidden = if viewer.adult || viewer.is(channel.owner_id) { 0 } else { channel.adults_only_video_count };
+    let video_count = channel.video_count - hidden;
     let trailer: Option<String> = match channel.trailer_video_id {
         Some(video_id) => {
             sqlx::query_scalar(concat!(
