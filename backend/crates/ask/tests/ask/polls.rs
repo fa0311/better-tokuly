@@ -433,8 +433,12 @@ async fn a_friend_who_blocked_the_voter_is_no_longer_among_the_choices() {
         ctx.call::<_, InspectFlameResponse>(MODERATION, "InspectFlame", &moderator, &missing).await.unwrap_err().reason,
         "FLAME_NOT_FOUND"
     );
-    let look = Look::at(LookKind::AskSender, "flame", Uuid::parse_str(&flame.id).unwrap(), Some(voter.id));
-    assert_eq!(ctx.app.looks_of(&moderator), [look.hiding(None)]);
+    let id = Uuid::parse_str(&flame.id).unwrap();
+    let look = Look::at(LookKind::AskSender, "flame", id, Some(voter.id));
+    assert_eq!(ctx.app.looks_of(&moderator), [look.hiding(crate::anonymity::hidden_by(id))]);
+    // No case is about a 🔥, so nobody answers for one; who cast it and who got it are not told the day of the look.
+    assert_eq!(tokuly_ask::sender_for_moderation(&ctx.app.core, id).await.unwrap(), None);
+    assert!(tokuly_ask::is_party_for_moderation(&ctx.app.core, id, voter.id).await.unwrap());
     assert!(ctx.app.looks_of(blocker).is_empty());
 }
 

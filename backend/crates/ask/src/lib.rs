@@ -36,6 +36,7 @@
 //! | [`workers`] | the event consumer and the purge timer |
 //! | [`subjects`], [`profile`], [`export`] | what this domain plugs into comments / likes / reports, profiles, and the personal data export |
 //! | [`events`] | the events this domain emits and consumes |
+//! | [`moderated`] | who answers for something sent without a name, and who is involved, for site moderation's cases |
 //! | `*_svc` | the Connect services: thin handlers over the modules above; `moderation_svc` is the one place that names a sender |
 //!
 //! # Connections
@@ -62,6 +63,7 @@ pub mod events;
 mod export;
 mod filter;
 mod friends;
+mod moderated;
 mod moderation_svc;
 mod polls;
 mod profile;
@@ -76,6 +78,7 @@ mod unnamed_uploads;
 mod workers;
 
 pub use config::AskConfig;
+pub use moderated::{is_party_for_moderation, sender_for_moderation};
 pub use unnamed_uploads::{asked_for_moderation, is_party_to_upload};
 
 use crate::filter::WordFilter;
