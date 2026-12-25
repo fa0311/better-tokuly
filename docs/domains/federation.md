@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2617_federation_moved_to.sql`, API `tokuly.federation.v1`
+`2618_federation_told_moved.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -56,7 +56,8 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   timeline with the follow. One that says it moved cannot be followed any more (`REMOTE_ACCOUNT_MOVED`, after its
   server was asked whether it still is): its profile leads to the new account in the follow button's place, when that
   one's `alsoKnownAs` names the old one, and otherwise says only that it is no longer used. Who followed it before
-  still does, and sees the same. A deleted account goes with its posts, also when its
+  still does, and sees the same. Whoever follows an account that moves is told: quietly when the follow went along, with a
+  push when it could not (staff limited or suspended the new account's server, or one of the two blocked the other). A deleted account goes with its posts, also when its
   server no longer shows its key. Accounts elsewhere can be reported;
   a moderator's removal suspends them here. Blocks hold both ways.
 - Likes, boosts, public replies and mentions from elsewhere count on our notes and
@@ -147,7 +148,10 @@ above name) and `edited_at`.
 | `note.remote_like`, `note.remote_boost` | the note's author | an account elsewhere liked or boosted it; gathered per note |
 | `note.remote_reply` | the note's author | an account elsewhere replied publicly; quoted, a content warning quoted instead of the text |
 | `note.remote_mention` | the account | a public post elsewhere mentioned it; quoted like a reply |
+| `note.remote_moved` | who follows it here | an account elsewhere moved; one entry an account, and once a move. In the inbox alone when the follow went along to the new account. With a push when it could not, unless they hide the old one's server |
 
+A move opens the new account's profile, or the old one's when the new one is suspended or a block stands between them:
+nobody is led there, and the entry does not name it.
 Likes and boosts open the note; a reply or mention opens its author's profile
 here (`/fediverse/@name@host`), where they can be blocked and their server
 hidden.
