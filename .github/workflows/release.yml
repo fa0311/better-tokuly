@@ -3,7 +3,8 @@
 # the GitHub Container Registry under that version, and a GitHub Release is
 # created with notes, what a self-hoster needs to run it without a checkout,
 # and the apps people install: the Android APK (signed with the one release
-# key, docs/agents/release.md) and the studio for Linux, Windows and macOS.
+# key, docs/agents/release.md) and the studio for Linux, Windows and macOS,
+# and the SDK for mini apps, which developers install from there.
 # The apps ask which server to use at first launch; the repository variable
 # APP_SERVER_URL, when set, is the address they offer (https only).
 #
@@ -256,9 +257,32 @@ jobs:
           uploadWorkflowArtifacts: true
           workflowArtifactNamePattern: app-studio-[platform]-[arch]-[bundle]
 
+  # The SDK for mini apps, packed as npm would get it: people install it from the Release's address
+  # (docs/develop/miniapps.md). Its name carries the SDK's own version, not the tag's.
+  miniapp-sdk:
+    name: Mini app SDK
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-js
+        with:
+          restore-cache: false
+      # Its test packs it, and builds both samples against the package outside the workspace.
+      - run: pnpm --filter @tokuly/miniapp test
+      - run: pnpm --filter @tokuly/miniapp pack --pack-destination "$RUNNER_TEMP/sdk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-miniapp-sdk
+          path: ${{ runner.temp }}/sdk/*.tgz
+          if-no-files-found: error
+
   release:
     name: GitHub Release
-    needs: [version, images, android, studio]
+    needs: [version, images, android, studio, miniapp-sdk]
     # Skipped with the images already; said here too, so a dry run can never publish.
     # The server comes first: the Release is made once the images are out, with the apps that
     # were built. An app whose build failed is added by hand after its job was run again
@@ -312,10 +336,10 @@ jobs:
           # Everything compose.yaml mounts from infra/ (the images are pulled, so no build contexts).
           cp -r infra/caddy infra/livekit infra/mediamtx infra/clickhouse infra/prometheus infra/grafana infra/alertmanager infra/blackbox "dist/$kit/infra/"
           tar -C dist -czf "dist/$kit.tar.gz" "$kit" && rm -r "dist/$kit"
-          # The apps and the Android app's source maps, under names without spaces (Tauri names its bundles after "Tokuly Studio").
+          # The apps, the mini app SDK and the Android app's source maps, under names without spaces (Tauri names its bundles after "Tokuly Studio").
           mkdir -p apps # none was built: the Release still carries the server
           find apps -type f \( -name '*.apk' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
-            -o -name '*.exe' -o -name '*.dmg' -o -name '*-app-source-maps.tar.gz' \) | while read -r file; do
+            -o -name '*.exe' -o -name '*.dmg' -o -name '*-app-source-maps.tar.gz' -o -name 'tokuly-miniapp-*.tgz' \) | while read -r file; do
             name=$(basename "$file"); cp "$file" "dist/${name// /-}"
           done
           (cd dist && sha256sum ./* > SHA256SUMS)

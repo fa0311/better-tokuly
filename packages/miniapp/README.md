@@ -2,8 +2,11 @@
 
 The SDK for mini apps: web pages that open inside Tokuly from a card in a chat.
 
+Install the file `tokuly-miniapp-….tgz` of the [release](https://github.com/fa0311/better-tokuly/releases) your Tokuly
+runs; it will be on npm later:
+
 ```sh
-npm install @tokuly/miniapp
+npm install https://github.com/fa0311/better-tokuly/releases/download/<tag>/<file>
 ```
 
 ```ts
@@ -53,5 +56,5 @@ export default defineConfig({ server: { cors: { origin: "*" } } });
 
 Two complete mini apps to start from:
 [find a date](https://github.com/fa0311/better-tokuly/tree/main/apps/miniapp-dates) and
-[a small game](https://github.com/fa0311/better-tokuly/tree/main/apps/miniapp-five). How it all works:
+[a small game](https://github.com/fa0311/better-tokuly/tree/main/apps/miniapp-five). From an empty folder to a page that calls the API, and how it all works:
 [mini apps](https://github.com/fa0311/better-tokuly/blob/main/docs/develop/miniapps.md).
