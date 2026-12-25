@@ -9,6 +9,7 @@
 //! is [`super::encode`], and `tools/ci/domain-boundaries.py` fails when
 //! another crate starts ffmpeg by itself or names a video encoder.
 use std::{
+    collections::BTreeMap,
     ffi::OsString,
     path::{Path, PathBuf},
     process::Stdio,
@@ -307,7 +308,9 @@ pub fn parse_probe(json: &[u8]) -> Result<Probe, String> {
 }
 
 /// Reads `out_time_us=…` (microseconds of output written) from a line of
-/// ffmpeg's `-progress` stream.
+/// ffmpeg's `-progress` stream. Good for showing progress only: which of the
+/// output's streams it speaks of depends on ffmpeg's version
+/// ([`Ffmpeg::measure_duration`]).
 fn parse_out_time(line: &str) -> Option<f64> {
     let micros: i64 = line.strip_prefix("out_time_us=")?.trim().parse().ok()?;
     (micros >= 0).then(|| micros as f64 / 1_000_000.0)
@@ -466,14 +469,13 @@ impl Ffmpeg {
 
     /// Runs ffmpeg to completion. With a [`Stage`], progress is reported as
     /// the output advances, and the run stops early if the asset is deleted.
-    /// Returns the seconds of output written (0 without a stage).
     ///
     /// It is given up when it takes longer than `timeout`, or with a stage when
     /// it gets no further for ten minutes ([`STALLED`]).
     ///
     /// A non-zero exit is reported as transient: it is as likely to be a full
     /// disk or a killed process as a bad input, and inputs were probed first.
-    pub async fn run(&self, args: Args, stage: Option<Stage<'_>>, timeout: Duration) -> ProcessResult<f64> {
+    pub async fn run(&self, args: Args, stage: Option<Stage<'_>>, timeout: Duration) -> ProcessResult<()> {
         let args = if stage.is_some() { Args::new().args(["-progress", "pipe:1"]).args(args.0) } else { args };
         let mut child = self.command(args).spawn().map_err(|e| Self::spawn_error(&self.ffmpeg, e))?;
         let stdout = child.stdout.take().expect("stdout is piped");
@@ -482,20 +484,18 @@ impl Ffmpeg {
         let stderr_task = tokio::spawn(async move { read_tail(&mut stderr).await });
 
         let run = async {
-            let mut written = 0.0;
             let mut positions = Positions::of(stdout, stage.is_some().then_some(STALLED));
             while let Some(seconds) = positions.next().await? {
-                written = seconds;
                 if let Some(stage) = &stage {
                     let fraction = if stage.duration > 0.0 { seconds / stage.duration } else { 0.0 };
                     stage.progress.within(stage.from, stage.to, fraction).await?;
                 }
             }
             let status = child.wait().await?;
-            Ok::<_, ProcessError>((status, written))
+            Ok::<_, ProcessError>(status)
         };
         let outcome = tokio::time::timeout(timeout, run).await;
-        let (status, written) = match outcome {
+        let status = match outcome {
             Ok(Ok(done)) => done,
             // Dropping `child` on these paths kills the process.
             Ok(Err(error)) => return Err(error),
@@ -505,7 +505,7 @@ impl Ffmpeg {
             let stderr = stderr_task.await.unwrap_or_default();
             return Err(ProcessError::transient(format!("ffmpeg exited with {status}: {}", tail(stderr))));
         }
-        Ok(written)
+        Ok(())
     }
 
     /// Runs ffmpeg and hands its stdout to `sink` chunk by chunk (raw PCM
@@ -537,14 +537,18 @@ impl Ffmpeg {
         Ok(())
     }
 
-    /// How long a file really plays, measured by remuxing it to nowhere:
-    /// every packet is read, nothing is decoded. Neither the header nor the
-    /// edit list is believed alone: an MP4 edit list can trim playback
-    /// (hiding packets) or repeat a span thousands of times (a 2 s file that
-    /// plays for hours), so MP4/QuickTime files (`mov`) are measured both
-    /// with it, as the encoders will read them, and without it, and the
-    /// longer counts. Reading stops at `up_to` seconds when given: past a
-    /// purpose's limit the exact length no longer matters.
+    /// How long a file really plays: from the start of its first packet to
+    /// the end of its last, picture or sound. Every packet is read, nothing is
+    /// decoded. Neither the header nor the edit list is believed alone: an MP4
+    /// edit list can trim playback (hiding packets) or repeat a span thousands
+    /// of times (a 2 s file that plays for hours), so MP4/QuickTime files
+    /// (`mov`) are measured both with it, as the encoders will read them, and
+    /// without it, and the longer counts. Reading stops at `up_to` seconds when
+    /// given: past a purpose's limit the exact length no longer matters.
+    ///
+    /// The packets' own timestamps, not the position ffmpeg reports: that is
+    /// the end of the shortest stream in ffmpeg 7 and 8, of the longest from 9
+    /// on, and where the last packet starts in 6.
     pub async fn measure_duration(
         &self,
         path: &Path,
@@ -552,44 +556,89 @@ impl Ffmpeg {
         up_to: Option<f64>,
         timeout: Duration,
     ) -> ProcessResult<f64> {
-        let played = self.remux_seconds(path, false, up_to, timeout).await?;
+        let played = self.read_packets(path, &[], Packets::together, up_to, timeout).await?;
         if !mov {
             return Ok(played);
         }
-        Ok(played.max(self.remux_seconds(path, true, up_to, timeout).await?))
+        // Without its edit list each stream starts where its encoder did: only its own length says something.
+        let ignoring = ["-ignore_editlist", "1"];
+        Ok(played.max(self.read_packets(path, &ignoring, Packets::longest, up_to, timeout).await?))
     }
 
-    /// One measuring remux; `ignore_editlist` is only known to the MP4 demuxer.
-    async fn remux_seconds(
+    /// One reading of all packets, with `options` for the demuxer; `seconds` says what of them is the length.
+    async fn read_packets(
         &self,
         path: &Path,
-        ignore_editlist: bool,
+        options: &[&str],
+        seconds: impl Fn(&Packets) -> f64,
         up_to: Option<f64>,
         timeout: Duration,
     ) -> ProcessResult<f64> {
-        let mut args = Args::new().args(["-progress", "pipe:1"]);
-        if ignore_editlist {
-            args = args.args(["-ignore_editlist", "1"]);
-        }
-        let args = args.input_up_to(path, up_to).args(["-map", "0", "-c", "copy", "-f", "null", "-"]);
-        let mut child = self.command(args).spawn().map_err(|e| Self::spawn_error(&self.ffmpeg, e))?;
+        let fields = "packet=codec_type,stream_index,pts_time,dts_time,duration_time,flags";
+        let mut child = Command::new(&self.ffprobe)
+            .args(["-v", "error", "-protocol_whitelist", "file"])
+            .args(options)
+            .args(["-show_entries", fields, "-of", "compact=p=0"])
+            .arg(path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| Self::spawn_error(&self.ffprobe, e))?;
         let stdout = child.stdout.take().expect("stdout is piped");
         let run = async {
-            let mut seconds = 0.0f64;
+            let mut packets = Packets::default();
             let mut lines = BufReader::new(stdout).lines();
             while let Some(line) = lines.next_line().await? {
-                if let Some(position) = parse_out_time(&line) {
-                    seconds = seconds.max(position);
+                packets.add(&line);
+                if up_to.is_some_and(|up_to| seconds(&packets) >= up_to) {
+                    // Dropping `child` ends it.
+                    return Ok((None, seconds(&packets)));
                 }
             }
-            child.wait().await.map(|status| (status, seconds))
+            child.wait().await.map(|status| (Some(status), seconds(&packets)))
         };
         match tokio::time::timeout(timeout, run).await {
-            Ok(Ok((status, seconds))) if status.success() => Ok(seconds),
+            Ok(Ok((status, seconds))) if status.is_none_or(|status| status.success()) => Ok(seconds),
             Ok(Ok(_)) => Err(ProcessError::rejected("CORRUPT_MEDIA", "the media stream cannot be read to its end")),
             Ok(Err(error)) => Err(error.into()),
-            Err(_) => Err(ProcessError::transient(format!("ffmpeg did not finish within {timeout:?}"))),
+            Err(_) => Err(ProcessError::transient(format!("ffprobe did not finish within {timeout:?}"))),
         }
+    }
+}
+
+/// The first start and the last end of the packets seen so far, for each stream of picture or sound, in the
+/// file's own time (which need not start at 0).
+#[derive(Debug, Default)]
+struct Packets(BTreeMap<u32, (f64, f64)>);
+
+impl Packets {
+    /// Takes in one line of `ffprobe -show_entries packet=… -of compact=p=0`:
+    /// `codec_type=audio|stream_index=1|pts_time=2.995374|dts_time=…|duration_time=0.023220|flags=K__`.
+    fn add(&mut self, line: &str) {
+        let field = |name: &str| line.split('|').find_map(|field| field.strip_prefix(name)?.strip_prefix('='));
+        let seconds = |name| field(name).and_then(|value| value.parse::<f64>().ok()).filter(|v| v.is_finite());
+        // `D`: decoded for the packets after it and never shown.
+        if !matches!(field("codec_type"), Some("video" | "audio")) || field("flags").is_some_and(|f| f.contains('D')) {
+            return;
+        }
+        let Some(stream) = field("stream_index").and_then(|index| index.parse().ok()) else { return };
+        let Some(from) = seconds("pts_time").or_else(|| seconds("dts_time")) else { return };
+        let to = from + seconds("duration_time").unwrap_or(0.0).max(0.0);
+        let (start, end) = self.0.entry(stream).or_insert((from, to));
+        (*start, *end) = (start.min(from), end.max(to));
+    }
+
+    /// How long all streams play together, a late start of one included.
+    fn together(&self) -> f64 {
+        let whole = self.0.values().copied().reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+        whole.map_or(0.0, |(start, end)| end - start)
+    }
+
+    /// How long the longest stream is by itself.
+    fn longest(&self) -> f64 {
+        self.0.values().map(|(start, end)| end - start).fold(0.0, f64::max)
     }
 }
 
@@ -608,7 +657,7 @@ impl Ffmpeg {
     /// Runs ffmpeg to completion on arguments that encode no video (stream
     /// copies, concatenations); encodes go through [`super::encode`].
     pub async fn run_plain(&self, args: Args, timeout: Duration) -> AppResult<()> {
-        self.run(args, None, timeout).await.map(drop).map_err(ProcessError::into_app_error)
+        self.run(args, None, timeout).await.map_err(ProcessError::into_app_error)
     }
 
     async fn ffprobe_text(&self, args: &[&str], input: &str) -> ProcessResult<String> {
@@ -841,6 +890,31 @@ mod tests {
         let error = ffmpeg.run_plain(Args::new(), Duration::from_secs(5)).await.unwrap_err();
         assert_eq!(error.reason, "INTERNAL");
         assert_eq!(ffmpeg.duration_of("/nonexistent").await.unwrap_err().reason, "INTERNAL");
+    }
+
+    #[test]
+    fn packets_tell_how_long_a_file_plays() {
+        let read = |lines: &[&str]| {
+            let mut packets = Packets::default();
+            lines.iter().for_each(|line| packets.add(line));
+            [packets.together(), packets.longest()].map(|seconds| (seconds * 1000.0).round() / 1000.0)
+        };
+        let picture =
+            "codec_type=video|stream_index=0|pts_time=0.000000|dts_time=-0.133333|duration_time=0.066667|flags=K__";
+        // The longer stream counts, whichever it is and whatever comes last; one that starts late adds its delay.
+        let sound = |from: &str| format!("codec_type=audio|stream_index=1|pts_time={from}|duration_time=0.023000");
+        let (first, last) = (sound("0.500000"), sound("2.995000"));
+        assert_eq!(read(&[picture, &first, &last]), [3.018, 2.518]);
+        assert_eq!(read(&[&last, &first, picture]), [3.018, 2.518]);
+        // Side data makes a line longer; what is not shown and what is neither picture nor sound counts for nothing.
+        let primed = "codec_type=audio|stream_index=1|pts_time=-0.023220|duration_time=0.023220|flags=KD_|side_data|skip_samples=1024";
+        let text = "codec_type=subtitle|stream_index=2|pts_time=90.000000|duration_time=2.000000|flags=K__";
+        assert_eq!(read(&[primed, picture, text]), [0.067, 0.067]);
+        // A file's time need not start at 0; AVI has no presentation times, WebM not every duration.
+        let late = "codec_type=video|stream_index=0|pts_time=N/A|dts_time=100.500000|duration_time=N/A|flags=K__";
+        let later = "codec_type=video|stream_index=0|pts_time=104.000000|dts_time=104.000000|duration_time=N/A";
+        assert_eq!(read(&[late, later]), [3.5, 3.5]);
+        assert_eq!(read(&["", "codec_type=video|stream_index=0|pts_time=N/A|dts_time=N/A"]), [0.0, 0.0]);
     }
 
     #[test]

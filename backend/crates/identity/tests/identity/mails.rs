@@ -327,6 +327,8 @@ async fn a_changed_address_is_told_to_the_old_one_which_can_undo_it() {
     let (tag, owner) = english_account(app, "moved").await;
     let elsewhere = app.sign_in(owner.id).await;
     let old = format!("{tag}@example.com");
+    // Sent before the address changes: the job of a mail to an address given up sends nothing.
+    s.server.wait_for(&old, 1).await;
     // The owner had proven the address long ago.
     let proven_at = chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z").unwrap().with_timezone(&chrono::Utc);
     sqlx::query("UPDATE users SET email_verified_at = $2 WHERE id = $1")

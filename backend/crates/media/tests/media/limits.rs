@@ -163,6 +163,13 @@ async fn a_header_that_lies_about_the_length_does_not_get_a_recording_through() 
     let asset = processed(&h, &alice, AssetPurpose::ASSET_PURPOSE_STORY, &lying).await;
     assert!(failed_as(&asset, "MEDIA_TOO_LONG"), "{:?} {}", asset.status, asset.error);
 
+    // A picture of a moment beside two minutes of sound, and the other way round: the longer one counts.
+    for (name, picture, sound) in [("sound.mp4", 0.2, 120.0), ("picture.mp4", 120.0, 0.2)] {
+        let lying = forged(&uneven_video(dir.path(), name, picture, sound).await, 10).await;
+        let asset = processed(&h, &alice, AssetPurpose::ASSET_PURPOSE_STORY, &lying).await;
+        assert!(failed_as(&asset, "MEDIA_TOO_LONG"), "{name}: {:?} {}", asset.status, asset.error);
+    }
+
     // The same for a voice message: 6 minutes claiming 10 s.
     let voice = tone(dir.path(), "voice.m4a", 360).await;
     let lying = forged(&voice, 10).await;

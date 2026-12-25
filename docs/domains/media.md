@@ -35,8 +35,9 @@ pictures and videos as media assets.
   is loaded on use and released when idle
   ([hardware](../operate/hardware.md#what-stays-in-gpu-memory)).
 - **Recordings** longer than their purpose allows fail with `MEDIA_TOO_LONG`
-  before anything is transcoded. The length is measured from the packets, not
-  the container header, so a file cannot understate it; the limit is told to
+  before anything is transcoded. The length is measured from the timestamps of
+  the packets, not the container header, so a file cannot understate it, and is
+  that of the longer of picture and sound; the limit is told to
   clients in `max_duration_seconds` of the upload and the asset.
 - **The look of a video** (`CreateUploadRequest.look`: a colour matrix and strokes) becomes part of everything made from
   the upload: ffmpeg's `colorchannelmixer`, then the drawing, rendered once by resvg as a transparent picture the size
