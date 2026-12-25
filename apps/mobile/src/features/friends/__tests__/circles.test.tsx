@@ -114,8 +114,10 @@ describe("the circles", () => {
     expect(router.push).toHaveBeenCalledWith({ pathname: "/circles/[id]", params: { id: "c1" } });
 
     await fireEvent.press(screen.getByTestId("circles-create"));
-    // No name yet: nothing to make.
-    expect(await screen.findByTestId("circle-editor-save")).toBeDisabled();
+    // No name yet: nothing is made, and the field says so.
+    await fireEvent.press(await screen.findByTestId("circle-editor-save"));
+    expect(await screen.findByRole("alert")).toBeOnTheScreen();
+    expect(sent).toEqual([]);
     await fireEvent.changeText(screen.getByTestId("circle-editor-name"), " クラス ");
     await fireEvent.press(screen.getByTestId("circle-color-mint"));
     await fireEvent.press(screen.getByTestId("circle-editor-save"));

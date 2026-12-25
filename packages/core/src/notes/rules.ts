@@ -224,6 +224,9 @@ export const highlightTitleRule = textRule({
   count: "fits",
 });
 
+/** Which field a refusal of the server belongs under. */
+export const HIGHLIGHT_FIELD_OF_REASON = { TITLE_INVALID: "title" } as const;
+
 // ── Stories (`stories.rs`) ──
 
 export const STORY_TITLE_MAX = 140;

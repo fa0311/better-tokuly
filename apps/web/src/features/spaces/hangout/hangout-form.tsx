@@ -3,7 +3,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { common, spaces } from "@tokuly/api";
 import { answerHangout, rememberHangout, spacesKeys } from "@tokuly/core/spaces";
-import { HANGOUT_NAME_MAX, hangoutNameRule } from "@tokuly/core/spaces/rules";
+import {
+  HANGOUT_FIELD_OF_REASON,
+  HANGOUT_NAME_MAX,
+  hangoutNameRule,
+} from "@tokuly/core/spaces/rules";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -70,7 +74,7 @@ export function HangoutForm({
         noteMade(saved.id);
         void navigate({ to: "/spaces/hangouts/$hangoutId", params: { hangoutId: saved.id } });
       } catch (error) {
-        showRefusal(formApi, error, { INVALID_NAME: "name" }, "spaces");
+        showRefusal(formApi, error, HANGOUT_FIELD_OF_REASON, "spaces");
       }
     },
   });

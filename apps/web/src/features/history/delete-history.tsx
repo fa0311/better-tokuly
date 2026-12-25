@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { create, fromDate, geo } from "@tokuly/api";
 import { DELETED_HISTORY_KEYS, dayRange } from "@tokuly/core/history";
-import { lastDayRule } from "@tokuly/core/history/rules";
+import { DELETE_HISTORY_FIELD_OF_REASON, lastDayRule } from "@tokuly/core/history/rules";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -86,7 +86,7 @@ export function DeleteHistoryDialog({
       try {
         await remove(value);
       } catch (error) {
-        showRefusal(formApi, error, { INVALID_RANGE: "to" }, "history");
+        showRefusal(formApi, error, DELETE_HISTORY_FIELD_OF_REASON, "history");
       }
     },
   });

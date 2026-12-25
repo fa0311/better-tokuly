@@ -201,6 +201,12 @@ describe("SpaceScreen", () => {
     expect(screen.getByText("ともだちをさそう")).toBeTruthy();
     await fireEvent.press(screen.getByText("ピン留め"));
     await fireEvent.changeText(await screen.findByTestId("space-pin-text"), " 文化祭の出し物 ");
+    await fireEvent.changeText(screen.getByTestId("space-pin-url"), "ftp://x");
+    await fireEvent.press(screen.getByTestId("space-pin-save"));
+    // Only a web address is pinned: the field says so and nothing is sent.
+    expect(await screen.findByText(/http\(s\)/)).toBeTruthy();
+    expect(me.calls.filter((call) => call.startsWith("setPin"))).toEqual([]);
+    await fireEvent.changeText(screen.getByTestId("space-pin-url"), "");
     await fireEvent.press(screen.getByTestId("space-pin-save"));
     await waitFor(() => expect(me.calls).toContain("setPin:文化祭の出し物:"));
 

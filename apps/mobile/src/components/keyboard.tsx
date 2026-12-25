@@ -1,12 +1,15 @@
 import { cssInterop } from "nativewind";
-import { type ComponentProps, type ComponentRef, useRef } from "react";
-import { codegenNativeCommands, type TextInput } from "react-native";
+import { type ComponentProps, type ComponentRef, useEffect, useRef, useState } from "react";
+import { codegenNativeCommands, TextInput } from "react-native";
 import {
   KeyboardAvoidingView as AvoidingView,
   KeyboardAwareScrollView as AwareScrollView,
+  useKeyboardHandler,
   useKeyboardState,
+  useWindowDimensions,
 } from "react-native-keyboard-controller";
-import { Reveal, useReveal } from "#/components/reveal";
+import { scheduleOnRN } from "react-native-worklets";
+import { type Part, Reveal, useReveal } from "#/components/reveal";
 
 /**
  * The soft keyboard, for every screen, through react-native-keyboard-controller (its
@@ -56,13 +59,40 @@ const ROOM_UNDER = 48;
 
 /**
  * A scrolling form: the field being typed in is scrolled above the keyboard, with room under it,
- * and the first field that is wrong into view (`Reveal`).
+ * and the first field that is wrong into view (`Reveal`). The library only follows the caret, which
+ * in a tall field stands far above what is said under it: once the keyboard is up, the whole field
+ * is brought into view again.
  */
 export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
   const scroller = useRef<ComponentRef<typeof AwareScrollView>>(null);
-  const reveal = useReveal(scroller);
+  const { height } = useWindowDimensions();
+  const reveal = useReveal(scroller, height - useKeyboardHeight());
+  const last = useRef<Part>(null);
+  const now = useRef(reveal);
+  useEffect(() => {
+    now.current = reveal;
+  });
+  // At the very end: until then the library scrolls with the keyboard, over whatever is asked here.
+  const [again] = useState(() => () => {
+    const typedIn = TextInput.State.currentlyFocusedInput();
+    if (typedIn && last.current?.contains(typedIn)) now.current(last.current, true);
+  });
+  useKeyboardHandler(
+    {
+      onEnd: (event) => {
+        "worklet";
+        if (event.height > 0) scheduleOnRN(again);
+      },
+    },
+    [again],
+  );
   return (
-    <Reveal value={reveal}>
+    <Reveal
+      value={(part) => {
+        last.current = part;
+        reveal(part);
+      }}
+    >
       <AwareScrollView
         ref={scroller}
         bottomOffset={ROOM_UNDER}

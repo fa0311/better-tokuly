@@ -1,4 +1,5 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { errorReason, type geo } from "@tokuly/api";
 import { compactDuration, kmh } from "@tokuly/core/format";
 import {
@@ -11,20 +12,19 @@ import {
   toTrack,
   visitEmoji,
 } from "@tokuly/core/history";
+import { DAY_MEMO_FIELD_OF_REASON, DAY_MEMO_MAX, dayMemoRule } from "@tokuly/core/history/rules";
 import { toLatLng } from "@tokuly/core/places";
 import { router, Stack } from "expo-router";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
-import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, historyClient, NS, useAccountToday, useDay, useRoute } from "./data";
 import { DayMap, type DayStop } from "./day-map";
@@ -212,8 +212,6 @@ export function DayScreen({ date }: { date: string }) {
   );
 }
 
-const MAX_TEXT = 2000;
-
 /**
  * The day's diary entry: a few words. Its photos are kept as they are
  * (added on the web); saving it empty without photos removes it.
@@ -222,48 +220,57 @@ function DayMemo({ date, memo }: { date: string; memo: geo.DayMemo | undefined }
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const saved = memo?.text ?? "";
-  const [text, setText] = useState(saved);
-  const save = useMutation({
-    mutationFn: () =>
-      asAccount(() =>
-        historyClient().setDayMemo({
-          date,
-          text: text.trim(),
-          photoAssetIds: (memo?.photos ?? []).map((photo) => photo.assetId),
-        }),
-      ),
-    onSuccess: (answer) => {
-      if (!answer) return;
-      setText(answer.memo?.text ?? "");
-      void queryClient.invalidateQueries({ queryKey: historyKeys.all });
-      toast.success(
-        answer.memo?.text || answer.memo?.photos.length ? t("memo.saved") : t("memo.removed"),
-      );
+  const form = useAppForm({
+    defaultValues: { text: saved },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const answer = await asAccount(() =>
+          historyClient().setDayMemo({
+            date,
+            text: value.text.trim(),
+            photoAssetIds: (memo?.photos ?? []).map((photo) => photo.assetId),
+          }),
+        );
+        if (!answer) return;
+        formApi.reset({ text: answer.memo?.text ?? "" }, { keepDefaultValues: true });
+        toast.success(
+          answer.memo?.text || answer.memo?.photos.length ? t("memo.saved") : t("memo.removed"),
+        );
+        await queryClient.invalidateQueries({ queryKey: historyKeys.all });
+      } catch (error) {
+        showRefusal(formApi, error, DAY_MEMO_FIELD_OF_REASON, NS);
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
+  const { submitting } = useSubmitting(form);
+  const changed = useStore(form.store, ({ values }) => values.text.trim() !== saved.trim());
   const photos = memo?.photos.length ?? 0;
   return (
     <View className="gap-2">
-      <TextField
-        testID="history-memo"
-        label={t("memo.title")}
-        placeholder={t("memo.placeholder")}
-        value={text}
-        maxLength={MAX_TEXT}
-        multiline
-        onChangeText={setText}
-      />
+      <SentFields sending={submitting}>
+        <form.AppField name="text" validators={{ onChange: dayMemoRule }}>
+          {(field) => (
+            <field.TextField
+              namespace={NS}
+              testID="history-memo"
+              label={t("memo.title")}
+              placeholder={t("memo.placeholder")}
+              maxLength={DAY_MEMO_MAX}
+              multiline
+            />
+          )}
+        </form.AppField>
+      </SentFields>
       {photos > 0 && (
         <Text className="px-1 text-xs text-ink-faint">
           {t("mobile:history.memoPhotos", { count: photos })}
         </Text>
       )}
-      {text.trim() !== saved.trim() && (
-        <Button testID="history-memo-save" loading={save.isPending} onPress={() => save.mutate()}>
+      <form.AppForm>
+        <form.SubmitButton testID="history-memo-save" disabled={!changed}>
           {t("memo.save")}
-        </Button>
-      )}
+        </form.SubmitButton>
+      </form.AppForm>
     </View>
   );
 }

@@ -19,7 +19,6 @@ import { refreshHighlights, useHighlights } from "./data";
 
 /** A highlight holds at most this many stories. */
 export const HIGHLIGHT_MAX_STORIES = 100;
-export const HIGHLIGHT_TITLE_MAX = 30;
 
 /**
  * Removes a highlight from the profile (its stories stay in the archive). Resolves to whether it

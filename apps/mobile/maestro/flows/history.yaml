@@ -47,8 +47,9 @@ env:
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: history-memo-save }
+# Kept: there is nothing left to save.
 - extendedWaitUntil:
-    notVisible: { id: "history-memo-save" }
+    visible: { id: "history-memo-save", enabled: false }
     timeout: 15000
 
 # Deleting the day leaves only the memo.

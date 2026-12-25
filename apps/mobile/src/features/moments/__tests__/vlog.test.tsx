@@ -449,6 +449,30 @@ describe("the 2-second vlog", () => {
     expect(said).toHaveBeenCalledWith("Vlogをのせたよ！");
   });
 
+  it("asks for the circle before anything goes up", async () => {
+    const calls = serve({
+      listCircles: () => ({ circles: [{ id: "c1", name: "部活", emoji: "⚽", kind: 2 }] }),
+      postVlog: () => ({ vlog: vlog("new", { mine: true }) }),
+    });
+    await show(<VlogCaptureScreen />);
+    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    await fireEvent.press(await screen.findByTestId("vlog-audience"));
+    await fireEvent.press(await screen.findByTestId("vlog-audience-circle"));
+    await screen.findByTestId("vlog-circle");
+    const uploads = mockUpload.mock.calls.length;
+    await fireEvent.press(screen.getByTestId("vlog-post"));
+    expect(await screen.findByText("サークルをえらんでね")).toBeOnTheScreen();
+    expect(mockUpload).toHaveBeenCalledTimes(uploads);
+
+    await fireEvent.press(screen.getByTestId("vlog-circle"));
+    await fireEvent.press(await screen.findByTestId("vlog-circle-c1"));
+    await waitFor(() => expect(screen.queryByText("サークルをえらんでね")).toBeNull());
+    await fireEvent.press(screen.getByTestId("vlog-post"));
+    await waitFor(() =>
+      expect(calls).toContainEqual(["postVlog", expect.objectContaining({ circleId: "c1" })]),
+    );
+  });
+
   it("posts a clip with a filter and a drawing, and sends it again when they change", async () => {
     let refused = true;
     serve({

@@ -12,3 +12,6 @@ export const circleNameRule = textRule({
   stored: (text) => text.replace(/\p{Cc}/gu, "").trim(),
   count: "graphemes",
 });
+
+/** Which field a refusal of the server belongs under. */
+export const CIRCLE_FIELD_OF_REASON = { NAME_REQUIRED: "name", NAME_TOO_LONG: "name" } as const;

@@ -358,7 +358,7 @@ async function goLive(
   try {
     response = await call(spaceService(account));
   } catch (error) {
-    if (isActive(account)) fail(error);
+    if (isActive(account)) throw error;
     return null;
   }
   const space = response.space;
@@ -385,10 +385,13 @@ async function goLive(
 export function startSpace(queryClient: QueryClient, spaceId: string) {
   return goLive(queryClient, false, (service) =>
     answerSpace(queryClient, spaceId, service.startSpace({ spaceId })),
-  );
+  ).catch((error) => {
+    fail(error);
+    return null;
+  });
 }
 
-/** Opens a room right now, with the person as its host. */
+/** Opens a room right now, with the person as its host; rejects with the refusal, which the form says. */
 export function createSpaceNow(
   queryClient: QueryClient,
   title: string,

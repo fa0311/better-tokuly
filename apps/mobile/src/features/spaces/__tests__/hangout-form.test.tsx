@@ -43,7 +43,10 @@ it("makes a hangout with its name, who is invited and who may invite, then opens
     </SafeAreaProvider>,
   );
 
-  expect(screen.getByTestId("hangout-form-create")).toBeDisabled();
+  // Without a name nothing is sent, and the field says so.
+  await fireEvent.press(screen.getByTestId("hangout-form-create"));
+  expect(await screen.findByText("なまえは1〜40文字で入れてね")).toBeOnTheScreen();
+  expect(sent).toEqual([]);
   await fireEvent.changeText(screen.getByTestId("hangout-form-name"), "  いつメン ");
   await fireEvent(screen.getByTestId("hangout-form-members-can-invite"), "valueChange", false);
   await fireEvent.press(screen.getByTestId("hangout-form-create"));

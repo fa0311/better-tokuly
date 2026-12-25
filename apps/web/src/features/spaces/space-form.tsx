@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type common, fromDate, spaces, toMillis } from "@tokuly/api";
 import { answerSpace, parseTags, rememberSpace, spacesKeys } from "@tokuly/core/spaces";
 import {
+  PLANNED_SPACE_FIELD_OF_REASON,
   SPACE_TAGS_MAX,
   SPACE_TITLE_MAX,
   spaceStartRule,
@@ -18,12 +19,11 @@ import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
-import { reasonOf, useAppForm } from "#/components/ui/form";
+import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { accountTimeZone, zonedMoment } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient, useSpacesConfig } from "./api";
 import { AudienceLabel } from "./parts";
@@ -111,7 +111,7 @@ function Fields({
       clock: initialStart.clock,
       invitees: [] as common.UserSummary[],
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, formApi }) => {
       try {
         const response = await save(value);
         const saved = response?.space;
@@ -129,7 +129,7 @@ function Fields({
           void navigate({ to: "/spaces/$spaceId", params: { spaceId: saved.id } });
         }
       } catch (error) {
-        toast.error(errorMessage(error, { namespace: "spaces" }));
+        showRefusal(formApi, error, PLANNED_SPACE_FIELD_OF_REASON, "spaces");
       }
     },
   });

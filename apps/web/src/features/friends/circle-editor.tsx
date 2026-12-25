@@ -2,7 +2,11 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
-import { CIRCLE_NAME_MAX, circleNameRule } from "@tokuly/core/friends/rules";
+import {
+  CIRCLE_FIELD_OF_REASON,
+  CIRCLE_NAME_MAX,
+  circleNameRule,
+} from "@tokuly/core/friends/rules";
 import { Check, SmilePlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { FieldRow } from "#/components/ui/field";
@@ -12,9 +16,6 @@ import { EmojiPicker } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { CIRCLE_COLORS, circleClient, circleKeys, isCloseFriends } from "./follow-data";
-
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = { NAME_REQUIRED: "name", NAME_TOO_LONG: "name" } as const;
 
 /**
  * Making a circle, or changing one: a name, one emoji and a colour.
@@ -54,7 +55,7 @@ export function CircleEditor({
         if (saved) onSaved?.(saved);
         void queryClient.invalidateQueries({ queryKey: circleKeys.all });
       } catch (error) {
-        showRefusal(formApi, error, FIELD_OF_REASON, "circles");
+        showRefusal(formApi, error, CIRCLE_FIELD_OF_REASON, "circles");
       }
     },
   });

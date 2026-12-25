@@ -1,21 +1,30 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { fromDate, spaces } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import { dayLabel } from "@tokuly/core/school";
 import { parseTags, rememberSpace, spacesKeys } from "@tokuly/core/spaces";
+import {
+  PLANNED_SPACE_FIELD_OF_REASON,
+  SPACE_TAGS_MAX,
+  SPACE_TITLE_MAX,
+  spaceStartRule,
+  spaceTagsRule,
+  spaceTitleRule,
+} from "@tokuly/core/spaces/rules";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { PickerSheet } from "#/components/picker-sheet";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { spaceClient, useSpacesConfig } from "./data";
 import { createSpaceNow } from "./session";
@@ -60,155 +69,215 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
   const config = useSpacesConfig().data;
   const me = useMe();
   const zone = me?.timeZone || DEFAULT_TIME_ZONE;
-  const [mode, setMode] = useState(initialMode);
-  const [title, setTitle] = useState("");
-  const [tags, setTags] = useState("");
-  const [audience, setAudience] = useState<spaces.SpaceAudience>(spaces.SpaceAudience.FRIENDS);
-  const [day, setDay] = useState(() => ymd(suggestedStart(Date.now()), zone));
-  const [time, setTime] = useState(() => timeOf(suggestedStart(Date.now()), zone));
-  const [picking, setPicking] = useState<"date" | "time" | null>(null);
-  const [busy, setBusy] = useState(false);
+  const audioOff = config?.audioEnabled === false;
+  const maxTags = config?.maxTags || SPACE_TAGS_MAX;
   const maxDays = config?.maxScheduleDays || 30;
-  const at = combine(day, time, zone);
+  const [picking, setPicking] = useState<"date" | "time" | null>(null);
+  const [startsWith] = useState(() => {
+    const start = suggestedStart(Date.now());
+    return {
+      mode: initialMode,
+      title: "",
+      tags: "",
+      audience: spaces.SpaceAudience.FRIENDS as spaces.SpaceAudience,
+      date: ymd(start, zone),
+      clock: timeOf(start, zone),
+    };
+  });
 
-  const start = async () => {
-    setBusy(true);
-    const space = await createSpaceNow(queryClient, title.trim(), audience, parseTags(tags));
-    setBusy(false);
-    if (!space) return;
-    onDone();
-    router.push(`/spaces/${space.id}`);
-  };
-  const schedule = async () => {
-    if (!at) return;
-    setBusy(true);
-    try {
-      const answer = await asAccount(() =>
-        spaceClient().createSpace({
-          title: title.trim(),
-          tags: parseTags(tags),
-          audience,
-          scheduledAt: fromDate(at),
-        }),
-      );
-      const space = answer?.space;
-      if (!space) return;
-      // A room just made: nothing reads it yet.
-      rememberSpace(queryClient, space);
-      void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
-      toast.success(t("toast.scheduled"));
-      onDone();
-      router.push(`/spaces/${space.id}`);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "spaces" }));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const form = useAppForm({
+    defaultValues: startsWith,
+    onSubmit: async ({ value, formApi }) => {
+      const title = value.title.trim();
+      const tags = parseTags(value.tags);
+      try {
+        if (value.mode === "now") {
+          const space = await createSpaceNow(queryClient, title, value.audience, tags);
+          if (!space) return;
+          onDone();
+          router.push(`/spaces/${space.id}`);
+          return;
+        }
+        const at = combine(value.date, value.clock, zone);
+        const answer = await asAccount(() =>
+          spaceClient().createSpace({
+            title,
+            tags,
+            audience: value.audience,
+            scheduledAt: at ? fromDate(at) : undefined,
+          }),
+        );
+        const space = answer?.space;
+        if (!space) return;
+        // A room just made: nothing reads it yet.
+        rememberSpace(queryClient, space);
+        void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
+        toast.success(t("toast.scheduled"));
+        onDone();
+        router.push(`/spaces/${space.id}`);
+      } catch (error) {
+        showRefusal(formApi, error, PLANNED_SPACE_FIELD_OF_REASON, "spaces");
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
+  const { mode, audience, date, clock } = useStore(form.store, (state) => state.values);
+  const at = combine(date, clock, zone);
 
   return (
-    <View className="gap-4 px-3 pt-1">
+    <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
       <Text className="text-xl font-black text-ink">{t("form.createTitle")}</Text>
-      <View className="flex-row gap-2">
-        {(["now", "later"] as const).map((choice) => {
-          const chosen = mode === choice;
-          return (
-            <Pressable
-              key={choice}
-              testID={`spaces-create-${choice}`}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: chosen }}
-              onPress={() => setMode(choice)}
-              className={`flex-1 rounded-2xl px-3 py-3 ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
-              style={chosen ? sticker(colors, "sm") : undefined}
-            >
-              <Text className="text-center text-sm font-black text-ink">{t(`form.${choice}`)}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <TextField
-        testID="spaces-create-title"
-        label={t("form.title")}
-        placeholder={t("form.titlePlaceholder")}
-        value={title}
-        onChangeText={setTitle}
-        maxLength={80}
-      />
-      <TextField
-        testID="spaces-create-tags"
-        label={t("form.tags")}
-        placeholder={t("form.tagsPlaceholder")}
-        hint={t("form.tagsHint", { count: config?.maxTags || 5 })}
-        value={tags}
-        autoCapitalize="none"
-        onChangeText={setTags}
-      />
-      <View className="gap-2">
-        <Text className="text-sm font-black text-ink">{t("form.audience")}</Text>
-        <View className="flex-row gap-2">
-          {CHOICES.map((choice) => {
-            const chosen = audience === choice.audience;
-            return (
-              <Pressable
-                key={choice.key}
-                testID={`spaces-audience-${choice.key}`}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: chosen }}
-                onPress={() => setAudience(choice.audience)}
-                className={`flex-1 rounded-2xl px-3 py-3 ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
-                style={chosen ? sticker(colors, "sm") : undefined}
-              >
-                <Text className="text-center text-sm font-black text-ink">
-                  {t(`audience.${choice.key}`)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text className="text-xs text-ink-soft">
-          {t(
-            `form.audienceHint.${audience === spaces.SpaceAudience.PUBLIC ? "public" : "friends"}`,
+      <SentFields sending={submitting}>
+        <form.AppField name="mode">
+          {(field) => (
+            <View className="flex-row gap-2">
+              {(["now", "later"] as const).map((choice) => {
+                const chosen = mode === choice;
+                return (
+                  <Pressable
+                    key={choice}
+                    testID={`spaces-create-${choice}`}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: chosen }}
+                    onPress={() => field.handleChange(choice)}
+                    className={`flex-1 rounded-2xl px-3 py-3 ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
+                    style={chosen ? sticker(colors, "sm") : undefined}
+                  >
+                    <Text className="text-center text-sm font-black text-ink">
+                      {t(`form.${choice}`)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           )}
-        </Text>
-      </View>
-      {mode === "later" && (
-        <Field
-          label={`${t("form.date")} / ${t("form.time")}`}
-          hint={t("form.laterHint", { days: maxDays })}
+        </form.AppField>
+        <form.AppField
+          name="title"
+          validators={{ onChange: spaceTitleRule(config?.maxTitleLength || undefined) }}
         >
+          {(field) => (
+            <field.TextField
+              namespace="spaces"
+              testID="spaces-create-title"
+              label={t("form.title")}
+              placeholder={t("form.titlePlaceholder")}
+              maxLength={config?.maxTitleLength || SPACE_TITLE_MAX}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="tags" validators={{ onChange: spaceTagsRule(maxTags) }}>
+          {(field) => (
+            <field.TextField
+              live
+              namespace="spaces"
+              testID="spaces-create-tags"
+              label={t("form.tags")}
+              placeholder={t("form.tagsPlaceholder")}
+              hint={t("form.tagsHint", { count: maxTags })}
+              autoCapitalize="none"
+            />
+          )}
+        </form.AppField>
+        <View className="gap-2">
+          <Text className="text-sm font-black text-ink">{t("form.audience")}</Text>
           <View className="flex-row gap-2">
-            <Pressable
-              testID="spaces-create-day"
-              accessibilityRole="button"
-              accessibilityLabel={t("form.date")}
-              onPress={() => setPicking("date")}
-              className="min-h-12 flex-1 justify-center rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
-            >
-              <Text className="text-base font-bold text-ink">{dayLabel(day, i18n.language)}</Text>
-            </Pressable>
-            <Pressable
-              testID="spaces-create-time"
-              accessibilityRole="button"
-              accessibilityLabel={t("form.time")}
-              onPress={() => setPicking("time")}
-              className="min-h-12 justify-center rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
-            >
-              <Text className="text-base font-bold text-ink">{time}</Text>
-            </Pressable>
+            {CHOICES.map((choice) => {
+              const chosen = audience === choice.audience;
+              return (
+                <Pressable
+                  key={choice.key}
+                  testID={`spaces-audience-${choice.key}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: chosen }}
+                  onPress={() => form.setFieldValue("audience", choice.audience)}
+                  className={`flex-1 rounded-2xl px-3 py-3 ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
+                  style={chosen ? sticker(colors, "sm") : undefined}
+                >
+                  <Text className="text-center text-sm font-black text-ink">
+                    {t(`audience.${choice.key}`)}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-        </Field>
-      )}
-      <Button
-        testID="spaces-create-start"
-        size="lg"
-        block
-        loading={busy}
-        disabled={title.trim() === "" || (mode === "later" && !at)}
-        onPress={() => void (mode === "now" ? start() : schedule())}
-      >
-        {t(mode === "now" ? "form.start" : "form.schedule")}
-      </Button>
+          <Text className="text-xs text-ink-soft">
+            {t(
+              `form.audienceHint.${audience === spaces.SpaceAudience.PUBLIC ? "public" : "friends"}`,
+            )}
+          </Text>
+        </View>
+        {mode === "later" && (
+          <form.AppField
+            name="date"
+            validators={{
+              onChangeListenTo: ["clock", "mode"],
+              onChange: ({ value, fieldApi }) =>
+                fieldApi.form.getFieldValue("mode") === "later"
+                  ? reasonOf(
+                      spaceStartRule(Date.now(), maxDays),
+                      combine(value, fieldApi.form.getFieldValue("clock"), zone)?.getTime(),
+                    )
+                  : undefined,
+            }}
+          >
+            {(field) => (
+              <field.Field
+                live
+                namespace="spaces"
+                label={`${t("form.date")} / ${t("form.time")}`}
+                hint={t("form.laterHint", { days: maxDays })}
+              >
+                {(day: string) => (
+                  <View className="flex-row gap-2">
+                    <Pressable
+                      testID="spaces-create-day"
+                      accessibilityRole="button"
+                      accessibilityLabel={t("form.date")}
+                      onPress={() => setPicking("date")}
+                      className="min-h-12 flex-1 justify-center rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
+                    >
+                      <Text className="text-base font-bold text-ink">
+                        {dayLabel(day, i18n.language)}
+                      </Text>
+                    </Pressable>
+                    <form.AppField name="clock">
+                      {(field) => (
+                        <field.Control>
+                          {(time: string) => (
+                            <Pressable
+                              testID="spaces-create-time"
+                              accessibilityRole="button"
+                              accessibilityLabel={t("form.time")}
+                              onPress={() => setPicking("time")}
+                              className="min-h-12 justify-center rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
+                            >
+                              <Text className="text-base font-bold text-ink">{time}</Text>
+                            </Pressable>
+                          )}
+                        </field.Control>
+                      )}
+                    </form.AppField>
+                  </View>
+                )}
+              </field.Field>
+            )}
+          </form.AppField>
+        )}
+      </SentFields>
+      <View className="gap-1">
+        <FormError>{mode === "now" && audioOff ? t("audioOff") : undefined}</FormError>
+        <form.AppForm>
+          <form.SubmitButton
+            testID="spaces-create-start"
+            size="lg"
+            block
+            disabled={mode === "now" && audioOff}
+          >
+            {t(mode === "now" ? "form.start" : "form.schedule")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </View>
       <PickerSheet
         testID="spaces-create"
         visible={picking !== null}
@@ -220,10 +289,12 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
         maximumDate={new Date(Date.now() + maxDays * 86_400_000)}
         confirmLabel={t("picker.confirm")}
         onSelect={(picked) =>
-          picking === "time" ? setTime(timeOf(picked, zone)) : setDay(ymd(picked, zone))
+          picking === "time"
+            ? form.setFieldValue("clock", timeOf(picked, zone))
+            : form.setFieldValue("date", ymd(picked, zone))
         }
         onClose={() => setPicking(null)}
       />
-    </View>
+    </FormScrollView>
   );
 }

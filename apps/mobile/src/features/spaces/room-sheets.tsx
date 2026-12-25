@@ -1,19 +1,33 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { spaces } from "@tokuly/api";
 import { answerSpace, parseTags, spacesKeys } from "@tokuly/core/spaces";
+import {
+  PIN_FIELD_OF_REASON,
+  PIN_TEXT_MAX,
+  PIN_URL_MAX,
+  pinTextRule,
+  pinUrlRule,
+  SPACE_FIELD_OF_REASON,
+  SPACE_TAGS_MAX,
+  SPACE_TITLE_MAX,
+  spaceTagsRule,
+  spaceTitleRule,
+} from "@tokuly/core/spaces/rules";
 import { UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { SelectField } from "#/components/form-rows";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
+import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { spaceClient, useSpaceInvites, useSpacesConfig } from "./data";
@@ -40,8 +54,6 @@ export function PinSheet({
 function PinFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
-  const [text, setText] = useState(space.pin?.text ?? "");
-  const [url, setUrl] = useState(space.pin?.url ?? "");
   const save = useMutation({
     mutationFn: (pin: { text: string; url: string }) =>
       answerSpace(queryClient, space.id, spaceClient().setPin({ spaceId: space.id, ...pin })),
@@ -49,55 +61,74 @@ function PinFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
       onDone();
       toast.success(t(pin.text || pin.url ? "toast.pinned" : "toast.unpinned"));
     },
-    onError: fail,
   });
+  const form = useAppForm({
+    defaultValues: { text: space.pin?.text ?? "", url: space.pin?.url ?? "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync({ text: value.text.trim(), url: value.url.trim() });
+      } catch (error) {
+        showRefusal(formApi, error, PIN_FIELD_OF_REASON, "spaces");
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
+  const empty = useStore(form.store, ({ values }) => !values.text.trim() && !values.url.trim());
   return (
-    <View className="gap-4 px-3 pt-1 pb-2">
+    <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
       <View className="gap-1">
         <Text className="text-xl font-black text-ink">{t("pin.title")}</Text>
         <Text className="text-sm text-ink-soft">{t("pin.body")}</Text>
       </View>
-      <TextField
-        testID="space-pin-text"
-        label={t("pin.text")}
-        placeholder={t("pin.textPlaceholder")}
-        value={text}
-        maxLength={200}
-        multiline
-        onChangeText={setText}
-      />
-      <TextField
-        testID="space-pin-url"
-        label={t("pin.url")}
-        placeholder="https://"
-        value={url}
-        maxLength={2000}
-        keyboardType="url"
-        autoCapitalize="none"
-        onChangeText={setUrl}
-      />
-      <Button
-        testID="space-pin-save"
-        size="lg"
-        block
-        loading={save.isPending}
-        disabled={!text.trim() && !url.trim()}
-        onPress={() => save.mutate({ text: text.trim(), url: url.trim() })}
-      >
-        {t("pin.save")}
-      </Button>
+      <SentFields sending={save.isPending}>
+        <form.AppField name="text" validators={{ onChange: pinTextRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="spaces"
+              testID="space-pin-text"
+              label={t("pin.text")}
+              placeholder={t("pin.textPlaceholder")}
+              maxLength={PIN_TEXT_MAX}
+              multiline
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="url" validators={{ onChange: pinUrlRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="spaces"
+              testID="space-pin-url"
+              label={t("pin.url")}
+              placeholder="https://"
+              maxLength={PIN_URL_MAX}
+              keyboardType="url"
+              autoCapitalize="none"
+            />
+          )}
+        </form.AppField>
+      </SentFields>
+      <form.AppForm>
+        <form.SubmitButton
+          testID="space-pin-save"
+          size="lg"
+          block
+          disabled={empty || (save.isPending && !submitting)}
+        >
+          {t("pin.save")}
+        </form.SubmitButton>
+      </form.AppForm>
       {space.pin && (space.pin.text || space.pin.url) ? (
         <Button
           testID="space-pin-remove"
           variant="ghost"
           block
           disabled={save.isPending}
-          onPress={() => save.mutate({ text: "", url: "" })}
+          onPress={() => save.mutate({ text: "", url: "" }, { onError: fail })}
         >
           {t("pin.unpin")}
         </Button>
       ) : null}
-    </View>
+    </FormScrollView>
   );
 }
 
@@ -123,73 +154,91 @@ export function RoomSettingsSheet({
 function SettingsFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
-  const maxTags = useSpacesConfig().data?.maxTags || 5;
-  const [title, setTitle] = useState(space.title);
-  const [tags, setTags] = useState(space.tags.map((tag) => `#${tag}`).join(" "));
-  const [language, setLanguage] = useState<Language>(
-    space.language === "ja" || space.language === "en" ? space.language : "none",
-  );
-  const save = useMutation({
-    mutationFn: () =>
-      answerSpace(
-        queryClient,
-        space.id,
-        spaceClient().updateSpace({
-          spaceId: space.id,
-          title: title.trim(),
-          tags: parseTags(tags),
-          setTags: true,
-          language: language === "none" ? "" : language,
-        }),
-      ),
-    onSuccess: () => {
-      onDone();
-      toast.success(t("toast.saved"));
+  const config = useSpacesConfig().data;
+  const maxTags = config?.maxTags || SPACE_TAGS_MAX;
+  const form = useAppForm({
+    defaultValues: {
+      title: space.title,
+      tags: space.tags.map((tag) => `#${tag}`).join(" "),
+      language: (space.language === "ja" || space.language === "en"
+        ? space.language
+        : "none") as Language,
     },
-    onError: fail,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const answer = await asAccount(() =>
+          answerSpace(
+            queryClient,
+            space.id,
+            spaceClient().updateSpace({
+              spaceId: space.id,
+              title: value.title.trim(),
+              tags: parseTags(value.tags),
+              setTags: true,
+              language: value.language === "none" ? "" : value.language,
+            }),
+          ),
+        );
+        if (!answer) return;
+        onDone();
+        toast.success(t("toast.saved"));
+      } catch (error) {
+        showRefusal(formApi, error, SPACE_FIELD_OF_REASON, "spaces");
+      }
+    },
   });
+  const { submitting } = useSubmitting(form);
   return (
-    <View className="gap-4 px-3 pt-1 pb-2">
+    <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
       <Text className="text-xl font-black text-ink">{t("form.editTitle")}</Text>
-      <TextField
-        testID="space-settings-title"
-        label={t("form.title")}
-        placeholder={t("form.titlePlaceholder")}
-        value={title}
-        maxLength={80}
-        onChangeText={setTitle}
-      />
-      <TextField
-        testID="space-settings-tags"
-        label={t("form.tags")}
-        placeholder={t("form.tagsPlaceholder")}
-        hint={t("form.tagsHint", { count: maxTags })}
-        value={tags}
-        autoCapitalize="none"
-        onChangeText={setTags}
-      />
-      <SelectField<Language>
-        testID="space-settings-language"
-        label={t("form.language")}
-        value={language}
-        options={[
-          { value: "none", label: t("language.none") },
-          { value: "ja", label: t("language.ja") },
-          { value: "en", label: t("language.en") },
-        ]}
-        onChange={setLanguage}
-      />
-      <Button
-        testID="space-settings-save"
-        size="lg"
-        block
-        loading={save.isPending}
-        disabled={!title.trim()}
-        onPress={() => save.mutate()}
-      >
-        {t("form.save")}
-      </Button>
-    </View>
+      <SentFields sending={submitting}>
+        <form.AppField
+          name="title"
+          validators={{ onChange: spaceTitleRule(config?.maxTitleLength || undefined) }}
+        >
+          {(field) => (
+            <field.TextField
+              namespace="spaces"
+              testID="space-settings-title"
+              label={t("form.title")}
+              placeholder={t("form.titlePlaceholder")}
+              maxLength={config?.maxTitleLength || SPACE_TITLE_MAX}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="tags" validators={{ onChange: spaceTagsRule(maxTags) }}>
+          {(field) => (
+            <field.TextField
+              live
+              namespace="spaces"
+              testID="space-settings-tags"
+              label={t("form.tags")}
+              placeholder={t("form.tagsPlaceholder")}
+              hint={t("form.tagsHint", { count: maxTags })}
+              autoCapitalize="none"
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="language">
+          {(field) => (
+            <field.Select<Language>
+              testID="space-settings-language"
+              label={t("form.language")}
+              options={[
+                { value: "none", label: t("language.none") },
+                { value: "ja", label: t("language.ja") },
+                { value: "en", label: t("language.en") },
+              ]}
+            />
+          )}
+        </form.AppField>
+      </SentFields>
+      <form.AppForm>
+        <form.SubmitButton testID="space-settings-save" size="lg" block>
+          {t("form.save")}
+        </form.SubmitButton>
+      </form.AppForm>
+    </FormScrollView>
   );
 }
 

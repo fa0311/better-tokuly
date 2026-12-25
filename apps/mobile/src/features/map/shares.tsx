@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type geo, toMillis } from "@tokuly/api";
 import { compactDuration } from "@tokuly/core/format";
 import { createShare, revokeShare, runningShares, SHARE_DURATIONS } from "@tokuly/core/map";
+import { SHARE_FIELD_OF_REASON, SHARE_LABEL_MAX, shareLabelRule } from "@tokuly/core/map/rules";
 import { router } from "expo-router";
 import { Copy, Eye, Link2, Send, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -10,8 +11,8 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
-import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { canCopy, copyText } from "#/lib/clipboard";
 import { webLink } from "#/lib/config";
@@ -31,28 +32,35 @@ export function SharesPanel({ now }: { now: number }) {
   const queryClient = useQueryClient();
   const { data: shares, isPending } = useLiveShares();
   const sharing = useSharingState();
-  const [seconds, setSeconds] = useState<number>(SHARE_DURATIONS[1].seconds);
-  const [label, setLabel] = useState("");
   const [revoking, setRevoking] = useState<geo.LiveShare | null>(null);
-  const refused = (error: unknown) => toast.error(errorMessage(error, { namespace: "map" }));
 
   const create = useMutation({
-    mutationFn: () => createShare(queryClient, locationClient, { seconds, label }),
-    onSuccess: async (share) => {
-      setLabel("");
-      const copy = share && canCopy();
-      if (copy) await copyText(shareLink(share));
-      toast.success(t(copy ? "shares.createdCopied" : "shares.created"));
-    },
-    onError: refused,
+    mutationFn: (value: { seconds: number; label: string }) =>
+      createShare(queryClient, locationClient, value),
   });
+  const form = useAppForm({
+    defaultValues: { seconds: SHARE_DURATIONS[1].seconds as number, label: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const share = await create.mutateAsync(value);
+        // The time stays as chosen for the next one.
+        formApi.reset({ ...value, label: "" }, { keepDefaultValues: true });
+        const copy = share && canCopy();
+        if (copy) await copyText(shareLink(share));
+        toast.success(t(copy ? "shares.createdCopied" : "shares.created"));
+      } catch (error) {
+        showRefusal(formApi, error, SHARE_FIELD_OF_REASON, "map");
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
   const revoke = useMutation({
     mutationFn: (share: geo.LiveShare) => revokeShare(queryClient, locationClient, share.id),
     onSuccess: () => {
       setRevoking(null);
       toast.success(t("shares.revoked"));
     },
-    onError: refused,
+    onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
 
   const running = runningShares(shares, now);
@@ -61,35 +69,46 @@ export function SharesPanel({ now }: { now: number }) {
     <View testID="shares-panel" className="gap-4">
       <PanelSection title={t("shares.new")}>
         <View className="gap-3 rounded-2xl bg-surface-2 p-3">
-          <Field label={t("shares.duration")}>
-            <ChoiceChips
-              testID="share-duration"
-              label={t("shares.duration")}
-              value={seconds}
-              onChange={setSeconds}
-              options={SHARE_DURATIONS.map((option) => ({
-                value: option.seconds,
-                label: t(`shares.durations.${option.key}`),
-              }))}
-            />
-          </Field>
-          <TextField
-            testID="share-label"
-            label={t("shares.label")}
-            placeholder={t("shares.labelPlaceholder")}
-            value={label}
-            onChangeText={setLabel}
-            maxLength={60}
-          />
-          <Button
-            testID="share-create"
-            block
-            icon={<Link2 size={16} color={colors["on-brand"]} />}
-            loading={create.isPending}
-            onPress={() => create.mutate()}
-          >
-            {t("shares.create")}
-          </Button>
+          <SentFields sending={submitting} className="gap-3">
+            <form.AppField name="seconds">
+              {(field) => (
+                <field.Field label={t("shares.duration")}>
+                  {(seconds: number, change) => (
+                    <ChoiceChips
+                      testID="share-duration"
+                      label={t("shares.duration")}
+                      value={seconds}
+                      onChange={change}
+                      options={SHARE_DURATIONS.map((option) => ({
+                        value: option.seconds,
+                        label: t(`shares.durations.${option.key}`),
+                      }))}
+                    />
+                  )}
+                </field.Field>
+              )}
+            </form.AppField>
+            <form.AppField name="label" validators={{ onChange: shareLabelRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="map"
+                  testID="share-label"
+                  label={t("shares.label")}
+                  placeholder={t("shares.labelPlaceholder")}
+                  maxLength={SHARE_LABEL_MAX}
+                />
+              )}
+            </form.AppField>
+          </SentFields>
+          <form.AppForm>
+            <form.SubmitButton
+              testID="share-create"
+              block
+              icon={<Link2 size={16} color={colors["on-brand"]} />}
+            >
+              {t("shares.create")}
+            </form.SubmitButton>
+          </form.AppForm>
           {!shows && (
             <Text testID="share-not-sharing" className="text-xs font-bold text-danger">
               {t("shares.notSharing")}

@@ -112,8 +112,10 @@ describe("the highlight editor", () => {
     await show(<HighlightEditorScreen />);
     await fireEvent.press(await screen.findByTestId("highlight-story-c"));
     await fireEvent.press(screen.getByTestId("highlight-story-a"));
-    // No name yet: nothing to save.
-    expect(screen.getByTestId("highlight-save")).toBeDisabled();
+    // No name yet: nothing is saved, and the field says so.
+    await fireEvent.press(screen.getByTestId("highlight-save"));
+    expect(await screen.findByRole("alert")).toBeOnTheScreen();
+    expect(sent).toEqual([]);
     await fireEvent.changeText(screen.getByTestId("highlight-name"), " 夏休み ");
     await fireEvent.press(screen.getByTestId("highlight-save"));
     await waitFor(() =>

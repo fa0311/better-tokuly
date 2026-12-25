@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common, notes } from "@tokuly/api";
-import { HIGHLIGHT_TITLE_MAX, highlightTitleRule } from "@tokuly/core/notes/rules";
+import {
+  HIGHLIGHT_FIELD_OF_REASON,
+  HIGHLIGHT_TITLE_MAX,
+  highlightTitleRule,
+} from "@tokuly/core/notes/rules";
 import { Check, GripVertical, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -201,7 +205,7 @@ export function HighlightEditor({
         onSaved?.();
         onClose();
       } catch (error) {
-        showRefusal(formApi, error, { TITLE_INVALID: "title" }, "stories");
+        showRefusal(formApi, error, HIGHLIGHT_FIELD_OF_REASON, "stories");
       }
     },
   });
