@@ -167,6 +167,8 @@ scraper = { version = "0.29", default-features = false }
 ego-tree = "0.11"
 # HLS playlists (media playlists read, the master written).
 m3u8-rs = "6"
+# Reads when a segment of a stream on air begins.
+mp4-atom = "0.18"
 # The official stamp art: written as SVG, drawn by resvg (tiny-skia).
 svg = "0.18"
 resvg = { version = "0.50", default-features = false }

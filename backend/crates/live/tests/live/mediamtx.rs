@@ -29,6 +29,10 @@ use uuid::Uuid;
 const SECRET: &str = "e2e-hook-secret-0123456789abcdef";
 const API_SECRET: &str = "e2e-api-secret-fedcba9876543210";
 
+/// One test at a time: they have one database, and each one's reconciler takes
+/// the encoders of the others for gone, which its own media server does not have.
+static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Kills the process when the test ends, however it ends.
 struct Process(Child);
 
@@ -128,6 +132,7 @@ struct Stack {
     rtmp: u16,
     recordings: tempfile::TempDir,
     _server: Process,
+    _turn: tokio::sync::MutexGuard<'static, ()>,
 }
 
 /// `None`, with a message, where `mediamtx` or `ffmpeg` is not installed.
@@ -142,6 +147,7 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
         eprintln!("skipped: ffmpeg is not installed, so nothing can publish a test stream");
         return None;
     }
+    let _turn = TURN.lock().await;
     let [rtmp, hls, webrtc, api, playback] = free_tcp_ports();
     let [srt, ice] = free_udp_ports();
     let recordings = tempfile::tempdir().unwrap();
@@ -197,13 +203,13 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
         "MediaMTX did not come up on port {api}; its log:\n{}",
         std::fs::read_to_string(recordings.path().join("mediamtx.log")).unwrap_or_default()
     );
-    Some(Stack { ctx, http, api, hls, rtmp, recordings, _server })
+    Some(Stack { ctx, http, api, hls, rtmp, recordings, _server, _turn })
 }
 
 /// Without lower qualities players read the media server itself.
 #[tokio::test]
 async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
-    let Some(Stack { ctx, api, rtmp, recordings: _recordings, _server, .. }) = stack(&[]).await else { return };
+    let Some(Stack { ctx, api, rtmp, recordings: _recordings, _server, _turn, .. }) = stack(&[]).await else { return };
     let unauthenticated = reqwest::get(format!("http://127.0.0.1:{api}/v3/paths/list")).await.unwrap();
     assert_eq!(unauthenticated.status().as_u16(), 401);
     // The secret the media server calls the hook with does not open its control API.
@@ -560,4 +566,74 @@ async fn a_stream_is_played_in_lower_qualities() {
         .await
         .unwrap();
     assert_eq!(left, None);
+}
+
+/// The date a media playlist gives a segment, and the timestamp that segment begins with.
+async fn dated_moment(client: &reqwest::Client, playlist: &str) -> Option<(chrono::DateTime<chrono::Utc>, f64)> {
+    use mp4_atom::{Moof, Moov, ReadUntil as _};
+    let get = async |url: String| client.get(url).send().await.unwrap().error_for_status().ok()?.bytes().await.ok();
+    let beside = |file: &str| format!("{}/{file}", playlist.rsplit_once('/').unwrap().0);
+    let uri = |line: &str| line.split("URI=\"").nth(1).and_then(|rest| rest.split('"').next()).map(beside);
+    let text = String::from_utf8(get(playlist.to_owned()).await?.to_vec()).unwrap();
+    let map = uri(text.lines().find(|line| line.starts_with("#EXT-X-MAP:"))?)?;
+    let (_, after) = text.split_once("#EXT-X-PROGRAM-DATE-TIME:")?;
+    let part = uri(after.lines().find(|line| line.starts_with("#EXT-X-PART:"))?)?;
+    let moov = Moov::read_until(&mut get(map).await?.as_ref()).unwrap();
+    let moof = Moof::read_until(&mut get(part).await?.as_ref()).unwrap();
+    let begins = moof.traf[0].tfdt.as_ref().unwrap().base_media_decode_time;
+    Some((after.lines().next()?.parse().unwrap(), begins as f64 / f64::from(moov.trak[0].mdia.mdhd.timescale)))
+}
+
+/// The media server dates each of its paths by itself, and a lower quality of
+/// an encoder that lags seconds beside it. A player that takes the sound of the
+/// one and the picture of the other would look for the sound in the wrong place.
+#[tokio::test]
+async fn all_qualities_have_the_same_clock_when_the_encoder_lags() {
+    let Some(stack) = stack(&["180:200"]).await else { return };
+    let Stack { ctx, http, .. } = &stack;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "おくれch").await;
+    let stream = ctx.stream(&alice, &channel, "おくれる配信").await;
+    let request = GetIngestInfoRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
+    let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
+    let publisher = Process(encoder(&info.ingest.as_option().unwrap().rtmp_url, 60).spawn().expect("ffmpeg starts"));
+    let on_air = eventually(30, || async {
+        ctx.live.reconcile().await.unwrap();
+        ctx.row(&stream).await.is_live()
+    });
+    assert!(on_air.await, "the stream did not go on air");
+    let signal = |name: &str| {
+        let sent = Command::new("kill").args([name, &publisher.0.id().to_string()]).status();
+        assert!(sent.unwrap().success());
+    };
+    // Below the five seconds after which the media server sets its clock anew.
+    signal("-STOP");
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    signal("-CONT");
+    let row = ctx.row(&stream).await;
+    let live = ctx.live.clone();
+    let making = tokio::spawn(async move { live.make_ladder(LadderJob { stream_id: row.id }).await });
+
+    let base = format!("http://127.0.0.1:{http}/live/hls/{}", row.short_id);
+    let client = reqwest::Client::new();
+    let mut playlist = String::new();
+    while !playlist.contains("/180p/") {
+        assert!(!making.is_finished(), "nobody makes the lower qualities");
+        let answer = client.get(format!("{base}/index.m3u8")).send().await.unwrap();
+        playlist = answer.text().await.unwrap();
+    }
+    let of = |quality: &str| {
+        let uri = playlist.lines().find(|line| !line.starts_with('#') && line.contains(quality)).unwrap();
+        format!("{base}/{uri}")
+    };
+    let (source, lower) = (of("/source/"), of("/180p/"));
+    for _ in 0..3 {
+        let read = tokio::join!(dated_moment(&client, &source), dated_moment(&client, &lower));
+        let (Some(source), Some(lower)) = read else { panic!("a playlist without a date: {read:?}") };
+        // What the clock says of the same timestamp.
+        let apart = (lower.0 - source.0).as_seconds_f64() - (lower.1 - source.1);
+        assert!(apart.abs() < 0.05, "the qualities are {apart} s apart: {source:?} {lower:?}");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+    making.abort();
 }
