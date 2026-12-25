@@ -4,7 +4,7 @@ import { shortAddress, shownAddress } from "@tokuly/core/hosts";
 import { parseNoteText } from "@tokuly/core/notes";
 import { createContext, useContext } from "react";
 import { UserLink } from "#/components/identity";
-import { EmojiText } from "#/features/emoji";
+import { EmojiPicture, EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 
 /**
