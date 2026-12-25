@@ -231,7 +231,8 @@ tools/dev/fediverse.sh down --images
   `.dev/fediverse/walk.jsonl`, and the exit code is the number that failed.
 - It is no part of CI. Run it when what is sent or taken changes, and when the versions in the Compose file do.
 - What it takes: Docker with 8 GB of memory (about 5 GB in use), 12 GB of disk, about three minutes for the first `up` and
-  45 seconds for the next, five to eight minutes for a walk with Mastodon and four with Misskey. The binary has to run on
+  45 seconds for the next, about 20 minutes for a walk with Mastodon and 16 with Misskey. Twelve of them are `keys`: a
+  note after a replaced key waits ten minutes ([Federation](../domains/federation.md)). The binary has to run on
   Ubuntu 26.04. Where there is no Docker, `tools/agent/machine/vm/create-vm.sh` makes a machine that has it.
 - What a server did that the tests did not know becomes a test of ours, with the stand-in answering the same way.
 

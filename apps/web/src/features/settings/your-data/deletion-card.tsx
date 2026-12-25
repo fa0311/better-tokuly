@@ -128,6 +128,7 @@ export function DeletionDialog({ me, onClose }: { me: identity.Me; onClose(): vo
             <li>{t("settings:data.deletion.points.grace")}</li>
             <li>{t("settings:data.deletion.points.everything")}</li>
             <li>{t("settings:data.deletion.points.handle")}</li>
+            <li>{t("settings:data.deletion.points.elsewhere")}</li>
           </ul>
           {/* The server keeps the first 500 characters of the reason; it refuses none. */}
           <form.AppField name="reason">

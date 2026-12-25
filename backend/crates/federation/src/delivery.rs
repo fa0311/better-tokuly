@@ -16,7 +16,8 @@
 //! while that follow stands, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
 //! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
-//! ends ([`crate::standing`]).
+//! ends ([`crate::standing`]). To a server that was not told of the account's key yet, what is not that goes out
+//! after it ([`crate::handover`]).
 //! It is signed then, with the account's key as it is then, and sent
 //! through the egress guard like every request to another server.
 //!
@@ -24,7 +25,7 @@
 //! inbox is written down just before a Create or Update is sent there, because one whose
 //! answer never came may have it too, and forgotten once the Delete of the note
 //! or of its author was taken there, or given up on.
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
 use axum::http::Method;
 use chrono::{DateTime, Utc};
@@ -39,7 +40,12 @@ use tokuly_core::{
     prelude::*,
 };
 
-use crate::{Federation, documents, signatures};
+use crate::{
+    Federation, documents,
+    handover::{self, LastWords, Signer},
+    keys::SigningKey,
+    signatures,
+};
 
 /// How much of an inbox's answer is read.
 const MAX_ANSWER_BYTES: usize = 16 * 1024;
@@ -102,8 +108,20 @@ pub(crate) enum Audience {
     /// named, moved or in a block too.
     NoteGone(Uuid),
     /// Everyone who may hold something of the account: the servers that hold one of its
-    /// notes, its followers and the accounts its published notes named, moved or in a block too.
+    /// notes, its followers and the accounts its published notes named, moved or in a block too. And
+    /// those that were not told of the account's key.
     EveryoneTold,
+    /// What the account's profile says now: its followers, and the servers not told of its key yet. The `Update`
+    /// that was to tell those is not sent any more when the profile says otherwise than it (a move).
+    Profile,
+    /// Everyone who may have checked a signature of the account's: like [`Self::EveryoneTold`], and the
+    /// servers of the accounts it follows and of those that asked to follow it (they read its actor to ask).
+    KnowsKey,
+}
+
+/// The server an inbox is on (`host[:port]`).
+pub(crate) fn host_of(inbox: &str) -> Option<String> {
+    url::Url::parse(inbox).ok().and_then(|url| crate::remote::authority(&url))
 }
 
 /// The inboxes an activity of `user_id` goes to, each once: the one place that
@@ -124,13 +142,23 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
                JOIN federation_note_inboxes i USING (note_id) WHERE n.author_id = $1
          UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_notes n
                JOIN federation_interactions x USING (note_id)
-               JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE n.author_id = $1";
+               JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE n.author_id = $1
+         UNION SELECT inbox FROM federation_key_handovers WHERE user_id = $1";
+    const FOLLOWED_OR_ASKING: &str = "UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_following f
+               JOIN federation_remote_actors a ON a.uri = f.actor_uri WHERE f.user_id = $1
+         UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_follow_requests r
+               JOIN federation_remote_actors a ON a.uri = r.actor_uri WHERE r.user_id = $1";
+    const UNTOLD: &str =
+        "UNION SELECT inbox FROM federation_key_handovers WHERE user_id = $1 AND former_key_id IS NOT NULL";
+    let knowing = format!("{HOLDING_ANY} {FOLLOWED_OR_ASKING}");
     let (named, standing, holding, note_id) = match audience {
         Audience::Followers => ("", ACTIVE, "", None),
+        Audience::Profile => ("", ACTIVE, UNTOLD, None),
         Audience::Note(note_id) => (NAMED_UNBLOCKED, ACTIVE, "", Some(note_id)),
         Audience::NoteEdited(note_id) => (NAMED_UNBLOCKED, ACTIVE, HOLDING, Some(note_id)),
         Audience::NoteGone(note_id) => (NAMED, "", HOLDING, Some(note_id)),
         Audience::EveryoneTold => (NAMED_EVER, "", HOLDING_ANY, None),
+        Audience::KnowsKey => (NAMED_EVER, "", knowing.as_str(), None),
     };
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH told AS (SELECT actor_uri FROM federation_followers WHERE user_id = $1 {named})
@@ -263,6 +291,35 @@ pub(crate) struct DeliveryRow {
     pub attempt_count: i32,
 }
 
+/// How long after the next attempt at an `Update` a `Move` that waits for it looks again.
+const MOVE_AFTER_UPDATE: chrono::Duration = chrono::Duration::minutes(1);
+
+/// How an inbox that does not believe a signature answers.
+const UNAUTHORIZED: &str = "HTTP 401";
+
+/// A request to an inbox: the activity as it is sent, and the headers that sign it.
+pub(crate) struct Signed {
+    body: Vec<u8>,
+    headers: Vec<(&'static str, String)>,
+}
+
+impl Signed {
+    pub(crate) fn with(key: &SigningKey, key_id: &str, activity: &Value, url: &url::Url) -> AppResult<Self> {
+        let body = activity.to_string().into_bytes();
+        let headers = signatures::sign_request(
+            key,
+            key_id,
+            &Method::POST,
+            url,
+            Some(&body),
+            documents::ACTIVITY_JSON,
+            Utc::now(),
+        )
+        .map_err(AppError::internal)?;
+        Ok(Self { body, headers })
+    }
+}
+
 /// How one attempt ended.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -275,6 +332,8 @@ pub enum Outcome {
     Cancelled(&'static str),
     /// Not while the account is suspended.
     Held,
+    /// Not before: that server is being told of a new key. No attempt was made.
+    Waits(DateTime<Utc>),
 }
 
 /// Whether a delivery may still go.
@@ -300,9 +359,8 @@ impl Federation {
         // Nothing goes to a suspended server but that something it holds is
         // gone: that gives it nothing, and it is the only way to take it back.
         let takes_back = matches!(delivery.kind.as_str(), "delete" | "delete_actor");
-        let host = url::Url::parse(&delivery.inbox).ok().and_then(|url| crate::remote::authority(&url));
         if !takes_back
-            && let Some(host) = host
+            && let Some(host) = host_of(&delivery.inbox)
             && self.policy_of(&host).await? == crate::instances::Policy::Suspend
         {
             return Ok(Wanted::No("the server is suspended"));
@@ -343,6 +401,9 @@ impl Federation {
         if delivery.kind == "update_actor" {
             // One from before a suspension, or before its end, would undo the later one.
             let says_suspended = delivery.activity["object"]["suspended"].as_bool() == Some(true);
+            if !handover::tells_key(&delivery.activity, &account.public_key_pem) {
+                return Ok(Wanted::No("the key was replaced again"));
+            }
             if says_suspended != account.suspended {
                 return Ok(Wanted::No("the account's standing changed"));
             }
@@ -408,31 +469,62 @@ impl Federation {
 
     /// Signs and sends one attempt.
     async fn send(&self, delivery: &DeliveryRow) -> AppResult<Outcome> {
-        let (key, key_id) = match delivery.user_id {
-            Some(user_id) => {
-                let Some(account) = self.account(user_id).await? else {
-                    return Ok(Outcome::Cancelled("the account is gone"));
-                };
-                (Arc::new(self.signing_key(&account)?), self.urls.key_id(account.actor_id))
-            }
-            None => (self.instance_key().await?, self.urls.instance_key_id()),
-        };
         let url = match self.check_remote_url(&delivery.inbox) {
             Ok(url) => url,
             Err(e) => return Ok(Outcome::Failed(e.to_string())),
         };
-        let body = delivery.activity.to_string().into_bytes();
-        let headers = signatures::sign_request(
-            &key,
-            &key_id,
-            &Method::POST,
-            &url,
-            Some(&body),
-            documents::ACTIVITY_JSON,
-            Utc::now(),
+        let Some(user_id) = delivery.user_id else {
+            let key = self.instance_key().await?;
+            return self.post(&url, Signed::with(&key, &self.urls.instance_key_id(), &delivery.activity, &url)?).await;
+        };
+        if delivery.kind == "move"
+            && let Some(until) = self.after_the_updates(user_id, &delivery.inbox).await?
+        {
+            return Ok(Outcome::Waits(until));
+        }
+        let host = crate::remote::authority(&url).unwrap_or_default();
+        let Some(Signer { account, replaced, ready_at }) = self.signer(user_id, &host).await? else {
+            return Ok(Outcome::Cancelled("the account is gone"));
+        };
+        if let Some(ready_at) = ready_at.filter(|ready_at| *ready_at > Utc::now()) {
+            return Ok(Outcome::Waits(ready_at));
+        }
+        if let Some(replaced) = replaced {
+            let actor = self.urls.actor(account.actor_id);
+            let told_of = account.enabled.then_some(account.public_key_pem.as_str());
+            let Some(words) = LastWords::of(&delivery.activity, &actor, told_of) else {
+                return Ok(Outcome::Waits(self.after_telling(user_id, &host).await?));
+            };
+            if let Some(until) = self.while_one_is_sent(delivery, &account.public_key_pem).await? {
+                return Ok(Outcome::Waits(until));
+            }
+            let outcome = self.post(&url, replaced.sign(&words, &url)?).await?;
+            // It read the actor meanwhile, and knows the account's key already.
+            if outcome != Outcome::Failed(UNAUTHORIZED.into()) {
+                return Ok(outcome);
+            }
+        }
+        let key_id = self.urls.key_id(account.actor_id, &account.key_name);
+        self.post(&url, Signed::with(&self.signing_key(&account)?, &key_id, &delivery.activity, &url)?).await
+    }
+
+    /// Until when a `Move` waits because an `Update` of the account is still to reach the same inbox: the account says
+    /// first that it moved. The two are apart when the `Update` waited for a new key ([`crate::handover`]) or was tried again.
+    async fn after_the_updates(&self, user_id: Uuid, inbox: &str) -> AppResult<Option<DateTime<Utc>>> {
+        let next: Option<DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT max(COALESCE(retry_at, now())) FROM federation_deliveries
+             WHERE user_id = $1 AND inbox = $2 AND kind = 'update_actor' AND status IN ('pending', 'retrying')",
         )
-        .map_err(AppError::internal)?;
-        let mut request = self.http.post(url).header("content-type", documents::ACTIVITY_JSON);
+        .bind(user_id)
+        .bind(inbox)
+        .fetch_one(&self.core.db)
+        .await?;
+        Ok(next.map(|next| next.max(Utc::now()) + MOVE_AFTER_UPDATE))
+    }
+
+    /// One request to an inbox.
+    async fn post(&self, url: &url::Url, Signed { body, headers }: Signed) -> AppResult<Outcome> {
+        let mut request = self.http.post(url.clone()).header("content-type", documents::ACTIVITY_JSON);
         for (name, value) in headers.into_iter().filter(|(name, _)| *name != "host") {
             request = request.header(name, value);
         }
@@ -534,14 +626,25 @@ impl Federation {
             Outcome::Delivered => ("delivered", String::new(), None),
             Outcome::Cancelled(why) => ("cancelled", (*why).to_owned(), None),
             Outcome::Held => return Ok(()),
+            Outcome::Waits(until) => return self.postpone(delivery, *until).await,
             Outcome::Failed(why) => ("failed", why.clone(), None),
             Outcome::Retry(why) if attempts >= self.cfg.max_attempts => ("failed", why.clone(), None),
             Outcome::Retry(why) => ("retrying", why.clone(), Some(began + self.cfg.retry_delay(attempts))),
         };
         let mut tx = self.core.db.begin().await?;
+        // Locked before the delivery, as a replacement of the key does.
+        let key = match delivery.user_id {
+            Some(user_id) if matches!(delivery.kind.as_str(), "update_actor" | "delete_actor") => {
+                handover::lock(&mut tx, user_id).await?
+            }
+            _ => None,
+        };
+        // An `Update` of the account is its profile, which is not kept once it was sent: the account may be erased.
         sqlx::query(
             "UPDATE federation_deliveries SET status = $2, last_error = $3, attempt_count = $4, retry_at = $5, claimed_at = NULL,
-                    completed_at = CASE WHEN $5::timestamptz IS NULL THEN now() END
+                    completed_at = CASE WHEN $5::timestamptz IS NULL THEN now() END,
+                    activity = CASE WHEN $5::timestamptz IS NULL AND kind = 'update_actor'
+                                    THEN jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type') ELSE activity END
              WHERE id = $1",
         )
         .bind(delivery.id)
@@ -555,7 +658,23 @@ impl Federation {
         if next.is_none() && !matches!(outcome, Outcome::Cancelled(_)) {
             forget_inbox(&mut tx, delivery).await?;
         }
+        if let Some(key) = key {
+            handover::settle(&mut tx, delivery, outcome, next.is_none(), &key).await?;
+        }
         tx.commit().await?;
+        Ok(())
+    }
+
+    /// Puts a claimed delivery off, without counting an attempt.
+    async fn postpone(&self, delivery: &DeliveryRow, until: DateTime<Utc>) -> AppResult<()> {
+        sqlx::query(
+            "UPDATE federation_deliveries SET claimed_at = NULL, retry_at = $2
+             WHERE id = $1 AND status IN ('pending', 'retrying')",
+        )
+        .bind(delivery.id)
+        .bind(until)
+        .execute(&self.core.db)
+        .await?;
         Ok(())
     }
 
@@ -587,6 +706,7 @@ impl Federation {
         )
         .execute(&self.core.db)
         .await?;
+        self.forget_handovers().await?;
         let gone: Vec<Uuid> = sqlx::query_scalar(
             "DELETE FROM federation_accounts a WHERE NOT a.enabled AND a.disabled_at < now() - interval '1 day'
              AND NOT EXISTS (SELECT 1 FROM federation_deliveries d WHERE d.user_id = a.user_id AND d.status IN ('pending', 'retrying'))

@@ -68,6 +68,35 @@ once: community anonymous names, location blurring, attendance check-in codes an
 again on opening the app; a fixed `TOKULY_VAPID_PRIVATE_KEY` keeps them). Device logins, QR hand-overs and OAuth
 authorisations in progress start over.
 
+## A leaked federation key
+
+An account that federates signs what it sends with a key of its own. When one leaked, its owner replaces it in the
+settings (「ほかのサーバーとつながる」 → 「署名の鍵」).
+
+The replaced key is not deleted at once, because other servers believe the news of a new key only when it is signed with
+the one they know. It stays in the database (`federation_former_keys`, sealed with `TOKULY_SECRET`) until every server that
+knew it has the new one: minutes as a rule, and as long as a delivery is tried when a server is down, about 47 hours with the
+default `TOKULY_FEDERATION_MAX_ATTEMPTS` and `TOKULY_FEDERATION_RETRY_SECONDS`. Tokuly signs only that news and the
+account's farewell with it. The same holds for a deleted account: its replaced key stays until the servers that know no newer one
+were told that the account is gone. Backups made meanwhile contain it.
+
+To delete it now, once the owner has replaced the key:
+
+```bash
+docker compose run --rm api forget-replaced-keys <handle>   # without a handle: of every account
+```
+
+It prints how many keys were deleted. The handle of a deleted account is `deleted-` and the account's ID without hyphens; the run for every
+account covers it too.
+
+**What it costs:** servers that were not told by then get everything signed with the new key, and have to read the account again
+by themselves. Mastodon does so once its copy is a day old, and refuses the account's posts until then. Misskey does not:
+it takes nothing more from the account. A deleted account cannot be read again, so those servers do not believe that it is
+gone, and keep it and its posts.
+
+The command does not make other servers forget the old key. One that was told drops it, Misskey within twelve hours; one
+that was not goes on believing it.
+
 ## Who may sign up
 
 `TOKULY_REGISTRATION_OPEN` and `TOKULY_REGISTRATION_INVITE_ONLY` decide for everyone. To keep single people out,

@@ -39,7 +39,8 @@ export default {
     created: "Using the key made {{when}}",
     rotate: "Renew the key",
     confirmTitle: "Renew the key?",
-    confirmBody: "Your followers' servers get the new key. Use this if you think the key leaked.",
+    confirmBody:
+      "Use this if you think the key leaked. Other servers get the new key within minutes, one that is down within about two days, and your posts reach each server about ten minutes after it. Some servers, such as Misskey, may accept the old key for up to 12 more hours.",
     confirm: "Renew",
     rotated: "Key renewed!",
   },

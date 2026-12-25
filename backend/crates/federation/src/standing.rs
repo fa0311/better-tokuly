@@ -3,7 +3,7 @@
 //! ActivityPub has no word for it. Its only way to take an account back, `Delete`, is for good (6.4), and servers
 //! drop the account, its posts and every follow with it. Mastodon defined one, and this server says and hears the
 //! same: the actor's document stays, has `suspended` (`toot:suspended`) and shows nothing else of the account, and an
-//! `Update` of it tells whoever may hold something of the account ([`Audience::EveryoneTold`]). When the suspension
+//! `Update` of it tells every server that knows the account ([`Audience::KnowsKey`]). When the suspension
 //! ends the document is whole again and another `Update` tells the same servers. Followers and follows stay on both
 //! sides all along. The farewell is for an account that is erased, or turned off by its owner.
 //!
@@ -25,13 +25,13 @@ use crate::{
     Federation,
     accounts::digest_of,
     delivery::{self, Audience, Deliver, DeliverJob, DeliveryRow, Outgoing},
-    documents,
+    documents, handover,
     publishing::{Publication, Publish, PublishJob, VIDEO_WAIT},
 };
 
 /// How long after the `Update` that ends a suspension the rest follows: a server drops what an account it still
-/// takes for suspended sends. By then the `Update` was tried three times, so a server that restarts misses nothing.
-const AFTER_THE_UPDATE: chrono::Duration = chrono::Duration::minutes(10);
+/// takes for suspended sends. The same after one with a new key ([`crate::handover`]). By then the `Update` was tried three times, so a server that restarts misses nothing.
+pub(crate) const AFTER_THE_UPDATE: chrono::Duration = chrono::Duration::minutes(10);
 /// How long after a note an edit of it follows, where both waited.
 const EDITS_AFTER_NOTES: chrono::Duration = chrono::Duration::minutes(1);
 /// How many days a note waits for the end of a suspension. Mastodon deletes what it has of an account after as many
@@ -135,7 +135,7 @@ async fn drop_unaddressed(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()>
 }
 
 impl Federation {
-    /// Tells the servers that may hold something of the account that it is suspended, or no longer is, if they were
+    /// Tells the servers that know the account that it is suspended, or no longer is, if they were
     /// last told otherwise; with the end, what waited for it goes out. Idempotent.
     pub async fn sync_standing(&self, user_id: Uuid) -> AppResult<()> {
         loop {
@@ -163,7 +163,8 @@ impl Federation {
                     .execute(&mut *tx)
                     .await?;
                 let update = documents::update_actor(&self.urls, account.actor_id, person, new_id());
-                let inboxes = delivery::inboxes(&mut tx, user_id, Audience::EveryoneTold).await?;
+                let inboxes = delivery::inboxes(&mut tx, user_id, Audience::KnowsKey).await?;
+                handover::owe_again(&mut tx, user_id).await?;
                 let out = Outgoing { user_id, kind: "update_actor", activity: &update, note: None };
                 delivery::queue(&mut tx, &out, &inboxes).await?;
             }
