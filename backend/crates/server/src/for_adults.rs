@@ -725,6 +725,168 @@ async fn a_trending_hashtag_goes_with_its_last_note_for_everybody() {
     }
 }
 
+/// The names of the hashtags in an answer, of those that start with `prefix`.
+fn tags(answer: &Value, prefix: &str) -> Vec<String> {
+    let listed = answer["hashtags"].as_array().cloned().unwrap_or_default();
+    let tag = |listed: &Value| listed["tag"].as_str().or(listed["hashtag"]["tag"].as_str()).unwrap().to_owned();
+    listed.iter().map(tag).filter(|tag| tag.starts_with(prefix)).collect()
+}
+
+/// A list of hashtags is as long as there are hashtags for whoever looks: what is not for them takes no place in it.
+#[tokio::test]
+async fn a_list_of_hashtags_is_full_without_what_is_for_adults() {
+    let (app, _domains) = every_domain().await;
+    let (author, channel) = poster(&app, "author", 30).await;
+    let (young, their_channel) = poster(&app, "young", 17).await;
+    let adult = app.user_aged("adult", Some(18)).await;
+    let minor = app.user_aged("minor", Some(17)).await;
+    let prefix = unique("full");
+    let [first, second, third, fourth] = ["a", "b", "c", "d"].map(|end| format!("{prefix}{end}"));
+    // The two most used are for adults only.
+    for (tag, uses, adults_only) in [(&first, 4, true), (&second, 3, true), (&third, 2, false), (&fourth, 1, false)] {
+        for _ in 0..uses {
+            note_and_short(&app, &author, &channel, tag, adults_only).await;
+        }
+    }
+    // A moderator marked these: to their author the hashtag is the one with the most.
+    let own = format!("{prefix}e");
+    for _ in 0..3 {
+        let (note, short) = note_and_short(&app, &young, &their_channel, &own, false).await;
+        let mut tx = app.core.db.begin().await.unwrap();
+        for (kind, id) in [(SUBJECT_TYPE_NOTE, &note), (SUBJECT_TYPE_SHORT, &short)] {
+            let marks = app.core.subjects.marks(kind).unwrap();
+            adults_only::mark_by_staff(&mut tx, marks, kind, id.parse().unwrap(), true).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+    let expected = [
+        (Some(&adult), [&first, &second]),
+        (Some(&minor), [&third, &fourth]),
+        (None, [&third, &fourth]),
+        (Some(&young), [&own, &third]),
+    ];
+    for (viewer, expected) in expected {
+        for procedure in ["notes.v1.NoteService/SearchHashtags", "shorts.v1.ShortDiscoveryService/SuggestHashtags"] {
+            let typed = json!({ "prefix": prefix, "limit": 2 });
+            let answer = ask(&app, viewer, procedure, &typed).await.unwrap();
+            assert_eq!(tags(&answer, &prefix).iter().collect::<Vec<_>>(), expected, "{procedure}: {answer}");
+        }
+    }
+
+    sqlx::query(
+        "INSERT INTO hashtag_trends (language, hashtag_id, rank, score, recent_note_count, computed_at)
+         SELECT 'en', id, row_number() OVER (ORDER BY tag), 1, 1, now() FROM hashtags WHERE tag = ANY($1)",
+    )
+    .bind([&first, &second, &third, &fourth].map(String::as_str))
+    .execute(&app.core.db)
+    .await
+    .unwrap();
+    // The rankings that other tests run take a rank away that they did not give: held while the lists are read.
+    let mut held = loop {
+        let mut tx = app.core.db.begin().await.unwrap();
+        let ranked = [&first, &second, &third, &fourth].map(String::as_str);
+        sqlx::query("SELECT 1 FROM short_hashtags WHERE tag = ANY($1) ORDER BY tag FOR UPDATE")
+            .bind(ranked)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let sql = "SELECT count(*) FROM short_hashtags WHERE tag = ANY($1) AND trend_rank > 0";
+        let there: i64 = sqlx::query_scalar(sql).bind(ranked).fetch_one(&mut *tx).await.unwrap();
+        if there == 4 {
+            break tx;
+        }
+        sqlx::query(
+            "UPDATE short_hashtags h SET trend_rank = r.rank
+             FROM (SELECT id, row_number() OVER (ORDER BY tag) AS rank FROM short_hashtags WHERE tag = ANY($1)) r
+             WHERE h.id = r.id",
+        )
+        .bind(ranked)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    };
+    for (viewer, expected) in
+        [(Some(&adult), [&first, &second]), (Some(&minor), [&third, &fourth]), (None, [&third, &fourth])]
+    {
+        for (procedure, request) in [
+            ("notes.v1.NoteService/ListTrendingHashtags", json!({ "limit": 2, "language": "en" })),
+            ("shorts.v1.ShortDiscoveryService/ListTrendingHashtags", json!({ "limit": 2 })),
+        ] {
+            let answer = ask(&app, viewer, procedure, &request).await.unwrap();
+            assert_eq!(tags(&answer, &prefix).iter().collect::<Vec<_>>(), expected, "{procedure}: {answer}");
+        }
+    }
+    sqlx::query("SELECT 1").execute(&mut *held).await.unwrap();
+}
+
+/// The views on the page of a hashtag are those of the shorts that are there for whoever looks.
+#[tokio::test]
+async fn the_views_of_a_hashtag_are_those_of_the_shorts_one_may_see() {
+    let (app, domains) = every_domain().await;
+    let (author, channel) = poster(&app, "author", 30).await;
+    let (young, their_channel) = poster(&app, "young", 17).await;
+    let adult = app.user_aged("adult", Some(18)).await;
+    let minor = app.user_aged("minor", Some(17)).await;
+    let apart = app.user_aged("apart", Some(17)).await;
+    let block = json!({ "userId": author.id });
+    ask(&app, Some(&apart), "social.v1.FriendService/BlockUser", &block).await.expect("blocked");
+    let tag = unique("views");
+    let open = note_and_short(&app, &author, &channel, &tag, false).await;
+    let marked = note_and_short(&app, &author, &channel, &tag, true).await;
+    let theirs = note_and_short(&app, &young, &their_channel, &tag, false).await;
+    let mut tx = app.core.db.begin().await.unwrap();
+    let marks = app.core.subjects.marks(SUBJECT_TYPE_SHORT).unwrap();
+    adults_only::mark_by_staff(&mut tx, marks, SUBJECT_TYPE_SHORT, theirs.1.parse().unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    for ((_, short), views) in [(&open, 1_i64), (&marked, 20), (&theirs, 300)] {
+        let short: Uuid = short.parse().unwrap();
+        for sql in [
+            "INSERT INTO short_hourly_stats (short_id, hour, views) VALUES ($1, date_trunc('hour', now()), $2)",
+            "UPDATE shorts SET view_count = $2 WHERE id = $1",
+        ] {
+            sqlx::query(sql).bind(short).bind(views).execute(&app.core.db).await.unwrap();
+        }
+    }
+    domains.shorts.run_ranking().await.unwrap();
+
+    let expect = async |when: &str, of_minor: i64, of_young: i64, of_apart: i64| {
+        let viewers = [
+            (Some(&adult), 321),
+            (Some(&author), 321),
+            (Some(&minor), of_minor),
+            (None, of_minor),
+            (Some(&young), of_young),
+            (Some(&apart), of_apart),
+        ];
+        for (viewer, views) in viewers {
+            let who = viewer.map_or("a visitor", |viewer| viewer.handle.as_str());
+            let page = ask(&app, viewer, "shorts.v1.ShortDiscoveryService/GetHashtag", &json!({ "tag": tag })).await;
+            match page {
+                Ok(page) => assert_eq!(page["hashtag"]["viewCount"], json!(views.to_string()), "{when}, {who}: {page}"),
+                Err(reason) => assert_eq!((reason.as_str(), views), ("HASHTAG_NOT_FOUND", 0), "{when}, {who}"),
+            }
+        }
+    };
+    expect("counted by the ranking", 1, 301, 0).await;
+    // The marks move them at once, without a ranking.
+    mark(&app, &author, &marked, &tag, false).await;
+    expect("unmarked", 21, 321, 0).await;
+    mark(&app, &author, &marked, &tag, true).await;
+    expect("marked", 1, 301, 0).await;
+
+    // What the migration counts for the shorts from before it.
+    let migration = include_str!("../../../migrations/1012_shorts_hashtags_adults_only_views_counted.sql");
+    let mut tx = app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM short_hashtags ORDER BY tag FOR UPDATE").execute(&mut *tx).await.unwrap();
+    let forget = "UPDATE short_hashtags SET adults_only_view_count = 0 WHERE tag = $1";
+    sqlx::query(forget).bind(&tag).execute(&mut *tx).await.unwrap();
+    let backfill = &migration[migration.find("UPDATE ").expect("a backfill")..];
+    sqlx::raw_sql(sqlx::AssertSqlSafe(backfill)).execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+    expect("counted by the migration", 1, 301, 0).await;
+}
+
 /// A notification about something for adults is in no inbox of anybody else,
 /// and no webhook of theirs hears of it either.
 #[tokio::test]

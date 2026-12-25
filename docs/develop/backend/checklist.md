@@ -86,3 +86,7 @@ request which items led to a change.
     `@tokuly/core/hosts`; what stands before the `@` has to be ASCII) and for lists of domains. Wherever a
     change reads, compares, stores, shows or sends a host (links in mails, invitations, page cards and oEmbed,
     origins and cookies, sign-in addresses, deep links), its test uses a Japanese name.
+15. **A list cut before it is filtered.** What the viewer may not see is left out in the query, before its
+    `LIMIT`. Left out afterwards, the list comes back short or empty while there is more to show, and its length
+    tells that something was hidden. Where a condition is only known after the query, read more than asked for and
+    say why.

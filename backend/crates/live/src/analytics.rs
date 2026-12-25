@@ -134,7 +134,7 @@ pub async fn stream_analytics(core: &Core, stream: &StreamRow) -> AppResult<Stre
         average_watch_seconds: if unique_viewers > 0 { watch_seconds / unique_viewers as f64 } else { 0.0 },
         unique_chatters: unique_chatters as i64,
         viewer_samples: samples(core, stream.id, None).await?,
-        top_supporters: gifts::top_supporters(core, stream.id, 5).await?,
+        top_supporters: gifts::top_supporters(core, stream.id, &[], 5).await?,
         ..Default::default()
     })
 }

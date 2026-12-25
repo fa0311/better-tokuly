@@ -99,6 +99,10 @@ Vertical videos on the channels of [video](video.md).
   a short-lived snapshot of the order.
 - Trending hashtags are the summed `trending` of their public shorts, those
   carried by at least two channels.
+- The counts of a hashtag (shorts, views) are the viewer's: without marked
+  shorts they may not see and those of who is in a block with them. How many
+  are marked, and their views, are stored with the hashtag; the ranking pass
+  and the mark keep both.
 
 ## For other domains
 

@@ -783,6 +783,24 @@ async fn sounds_are_shared_while_their_short_allows_it() {
     assert_eq!(own.sound.as_option().unwrap().use_count, 3);
     let found: SuggestSoundsResponse = ctx.call(DISCOVERY, "SuggestSounds", Some(&carol), &search).await.unwrap();
     assert!(found.sounds.is_empty(), "only sounds the caller may use are suggested");
+    // However many there are that they may not use, and however much used: these take no place in the list.
+    for n in 0..4 {
+        let title = format!("{name}{n}");
+        let request = |request: &mut CreateShortRequest| {
+            request.sound = sound(sound_input::Sound::OriginalTitle(title));
+            request.allow_remix = Some(n == 0);
+        };
+        ctx.short_with(&alice, &a, "音", request).await;
+    }
+    sqlx::query("UPDATE short_sounds SET use_count = 9 WHERE title ~ ('^' || $1 || '[1-3]$')")
+        .bind(&name)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let one = SuggestSoundsRequest { limit: 1, ..search.clone() };
+    let found: SuggestSoundsResponse = ctx.call(DISCOVERY, "SuggestSounds", Some(&carol), &one).await.unwrap();
+    let titles: Vec<&str> = found.sounds.iter().map(|sound| sound.title.as_str()).collect();
+    assert_eq!(titles, [format!("{name}0")]);
 
     // The original goes: the sound stays a page for the shorts using it.
     ctx.delete(&alice, &original.id).await;
