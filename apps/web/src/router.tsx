@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { getGlobalStartContext } from "@tanstack/react-start";
 import { keepAnswered } from "@tokuly/core/chat/personas";
+import { holdNamed } from "@tokuly/core/identity/held";
 import { RouteError } from "#/components/route-error";
 import { notePageNavigation, pageScrollerToReset } from "#/components/ui/scroller";
 import { api } from "#/lib/api";
@@ -13,8 +14,11 @@ export function getRouter() {
   const queryClient = createQueryClient();
   if (typeof document !== "undefined") {
     hearBackFirst();
-    // The looks an answer brings are held before what asked for it draws its rows.
-    api().onAnswer((answer) => keepAnswered(queryClient, answer));
+    // Whom an answer or an event names is held before what asked for it draws its rows.
+    api().onAnswer((answer, schema) => {
+      holdNamed(queryClient, schema, answer);
+      keepAnswered(queryClient, answer);
+    });
   }
   const router = createTanStackRouter({
     routeTree,

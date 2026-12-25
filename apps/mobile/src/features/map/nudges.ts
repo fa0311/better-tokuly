@@ -1,6 +1,6 @@
 import { type common, errorReason, social } from "@tokuly/api";
 import { askForBump, claimProblem, PRECISE_ENOUGH_METERS } from "@tokuly/core/map";
-import { nameOf } from "#/components/identity";
+import { nameAsGiven } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
@@ -75,7 +75,7 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
     if (!bump) return;
     const other = bump.met?.participants.find((participant) => participant.id !== myId);
     if (!bump.met || !other) return void toast(t("bump.nobody"));
-    const name = nameOf({ user: other });
+    const name = nameAsGiven({ user: other });
     toast.success(
       bump.met.friendRequestCreated
         ? t("bump.requestSent", { name })

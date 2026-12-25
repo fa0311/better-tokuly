@@ -28,7 +28,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { reasonOf, withForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useTheme } from "#/lib/theme";
@@ -344,6 +344,7 @@ function TimeButton({
 }
 
 function InviteeRow({ user, onRemove }: { user: common.UserSummary; onRemove(): void }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("plans");
   const { colors } = useTheme();
   return (

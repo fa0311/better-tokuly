@@ -42,6 +42,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
+import { useNewest } from "#/components/identity";
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
@@ -262,6 +263,7 @@ function Composer({
   /** The place the note was started from. */
   about?: PlaceStart;
 }) {
+  const newest = useNewest();
   const { t } = useTranslation("notes");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
@@ -534,7 +536,9 @@ function Composer({
           {replyTo && (
             <ContextNote
               note={replyTo}
-              label={t("compose.replyingTo", { handle: replyTo.author?.handle ?? "" })}
+              label={t("compose.replyingTo", {
+                handle: newest({ user: replyTo.author }).user?.handle ?? "",
+              })}
             />
           )}
           {restored && (

@@ -6,12 +6,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
-import { friendName } from "./data";
+import { useFriendName } from "./data";
 import { useLocations } from "./locations-store";
 import { pinLabel } from "./pin-label";
 
@@ -44,6 +44,8 @@ export function FriendList({
   onSearch(value: string): void;
   onPick(userId: string): void;
 }) {
+  const friendName = useFriendName();
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const formatDistance = useFormatDistance();
   const { t: searchCopy } = useTranslation("search");

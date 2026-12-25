@@ -1,5 +1,6 @@
 import { common } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { type IdentityProps, identityOf } from "../identity";
 import { testI18n } from "../testing/i18n";
 import { type LinkCard, namedLink, ownLinkAlone, textInLine } from "./index";
 
@@ -14,22 +15,28 @@ const card = (fields: Partial<Extract<LinkCard, { status: "available" }>> = {}):
   ...fields,
 });
 
+const nameOf = (who: IdentityProps) => identityOf(who)?.name ?? "";
+
 describe("a link in a line of text", () => {
   const i18n = testI18n();
 
   it("is the thing's kind and title", () => {
-    expect(namedLink(i18n, NOTE, card())?.label).toBe("📝 ノート: はじめての ノート");
-    expect(namedLink(i18n, NOTE, card({ kind: "place", title: "" }))?.label).toBe("📍 スポット");
-    expect(namedLink(testI18n("en"), NOTE, card({ title: "Hi" }))?.label).toBe("📝 Note: Hi");
+    expect(namedLink(i18n, NOTE, card(), nameOf)?.label).toBe("📝 ノート: はじめての ノート");
+    expect(namedLink(i18n, NOTE, card({ kind: "place", title: "" }), nameOf)?.label).toBe(
+      "📍 スポット",
+    );
+    expect(namedLink(testI18n("en"), NOTE, card({ title: "Hi" }), nameOf)?.label).toBe(
+      "📝 Note: Hi",
+    );
   });
 
   it("never is the address while the thing is read, nor for one that names nothing a guess", () => {
-    expect(namedLink(i18n, NOTE, undefined)?.label).toBe("🔗 リンク");
-    expect(namedLink(i18n, NOTE, { status: "plain" })).toBeUndefined();
+    expect(namedLink(i18n, NOTE, undefined, nameOf)?.label).toBe("🔗 リンク");
+    expect(namedLink(i18n, NOTE, { status: "plain" }, nameOf)).toBeUndefined();
   });
 
   it("does not say what a thing the viewer may not see is", () => {
-    const label = namedLink(i18n, NOTE, { status: "unavailable", kind: "note" })?.label;
+    const label = namedLink(i18n, NOTE, { status: "unavailable", kind: "note" }, nameOf)?.label;
     expect(label).toBe("🫥 ここからは見られないよ");
   });
 

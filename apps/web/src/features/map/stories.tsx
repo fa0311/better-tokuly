@@ -3,7 +3,7 @@ import { toMillis } from "@tokuly/api";
 import { reelAt, reelQuery } from "@tokuly/core/happenings";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
@@ -24,6 +24,7 @@ const ITEM_MS = 6000;
 
 /** The row of friends with recent located activity: tap a face to play their reel along the map. */
 export function StoryTray() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { data, isLoading } = useStoryTray();
   const open = useMapUi((state) => state.open);
@@ -78,6 +79,7 @@ export function StoryTray() {
 
 /** One person's reel: each item in turn, with the map flying to where it happened. */
 export function StoryPanel({ userId }: { userId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id ?? "";

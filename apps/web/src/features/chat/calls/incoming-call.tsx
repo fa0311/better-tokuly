@@ -3,17 +3,19 @@ import { type chat, toMillis } from "@tokuly/api";
 import { isGroup } from "@tokuly/core/chat";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { useEffect, useState } from "react";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useUrgent } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversation } from "../conversations";
-import { titleOf } from "../people";
+import { useTitleOf } from "../people";
 import { ring } from "./ringtone";
 import { declineCall, joinCall } from "./session";
 
 /** The sheet that rings for an incoming call: who calls, decline, accept. */
 export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) {
+  const titleOf = useTitleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const conversation = useConversation(call.conversationId).data;

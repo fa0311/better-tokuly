@@ -14,7 +14,7 @@ import {
   UserX,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { nameOf, UserLink, UserName, UserRow } from "#/components/identity";
+import { UserLink, UserName, UserRow, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -43,6 +43,7 @@ export function StageTile({
   voices: Voices;
   onOpen(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const user = participant.user;
   const id = user?.id ?? "";
@@ -114,6 +115,7 @@ export function AudienceTile({
   voices: Voices;
   onOpen(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const raised = Boolean(participant.handRaisedAt);
   return (
@@ -162,6 +164,7 @@ export function PersonSheet({
   onClose(): void;
   run(action: RoomAction): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const myId = useMe()?.user?.id ?? "";
   const [confirming, setConfirming] = useState<"remove" | "ban" | "transfer" | null>(null);

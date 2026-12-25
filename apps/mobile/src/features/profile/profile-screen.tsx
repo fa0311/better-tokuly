@@ -9,7 +9,7 @@ import { Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useHeldAccount, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, ProfileSkeleton } from "#/components/page";
 import {
   ProfileBio,
@@ -51,15 +51,16 @@ export function ProfileScreen({ handle, hub }: { handle: string; hub?: ReactNode
     ...profileQuery(profileClient, handle),
     enabled: Boolean(handle),
   });
+  const profile = data?.profile;
+  const user = useHeldAccount(profile?.user);
   if (isPending) return <ProfileSkeleton />;
   // Offline or a server error is not "no such person": it says so and can be tried again.
   const gone =
     errorReason(error) === "USER_NOT_FOUND" || (isApiError(error) && error.code === Code.NotFound);
   if (error && !data && !gone)
     return <LoadFailed testID="profile-failed" error={error} retry={() => void refetch()} />;
-  const profile = data?.profile;
-  if (!profile?.user) return <EmptyState emoji="🫥" title={t("notFound")} />;
-  return <PersonProfile profile={profile} user={profile.user} hub={hub} />;
+  if (!profile || !user) return <EmptyState emoji="🫥" title={t("notFound")} />;
+  return <PersonProfile profile={profile} user={user} hub={hub} />;
 }
 
 function PersonProfile({
@@ -71,6 +72,7 @@ function PersonProfile({
   user: common.UserSummary;
   hub?: ReactNode;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("profile");
   const { colors } = useTheme();
   const { isSelf, isFriend } = relationshipOf(profile);

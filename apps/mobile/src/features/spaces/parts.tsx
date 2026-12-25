@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import { Headphones, Radio } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import i18n from "#/lib/i18n";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -61,6 +61,7 @@ export function Faces({
 
 /** A room on a list: live or planned, who is on stage, which friends are inside. */
 export function SpaceCard({ space, testID }: { space: spaces.Space; testID?: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const { colors } = useTheme();
   const live = space.state === spaces.SpaceState.LIVE;

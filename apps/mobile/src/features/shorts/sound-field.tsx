@@ -5,6 +5,7 @@ import { Music2, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { useNameOf } from "#/components/identity";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
@@ -25,6 +26,7 @@ export function SoundField({
   value: SoundChoice;
   onChange(value: SoundChoice): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("shorts");
   const { colors } = useTheme();
   const [query, setQuery] = useState("");
@@ -86,7 +88,7 @@ export function SoundField({
           >
             <Music2 color={colors.ink} size={20} />
             <Text className="flex-1 font-bold text-ink" numberOfLines={1}>
-              {soundTitle(picked, original)}
+              {soundTitle(picked, original, nameOf)}
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -121,7 +123,7 @@ export function SoundField({
                   </View>
                   <View className="flex-1">
                     <Text className="font-bold text-ink" numberOfLines={1}>
-                      {soundTitle(sound, original)}
+                      {soundTitle(sound, original, nameOf)}
                     </Text>
                     <Text className="text-xs text-ink-soft">
                       {t("sound.uses", {

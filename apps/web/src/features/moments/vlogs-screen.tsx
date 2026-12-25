@@ -10,7 +10,7 @@ import {
 } from "@tokuly/core/moments";
 import { CalendarDays, ChevronLeft, ChevronRight, Film, Play } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button, buttonLook } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -291,6 +291,7 @@ function Hour({ hour, today }: { hour: VlogHour; today?: string }) {
 const TILES = "grid grid-cols-3 gap-2 sm:grid-cols-4";
 
 function VlogTile({ vlog }: { vlog: moments.Vlog }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("moments");
   const { id, author, caption, mine, video } = vlog;
   const time = vlogTime(vlog, i18n.language);

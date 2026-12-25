@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { admin, errorReason, isApiError } from "@tokuly/api";
 import { toast } from "sonner";
 import * as v from "valibot";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -160,6 +161,7 @@ export function SettingHistoryDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("admin");
   const changes = useQuery({
     queryKey: [...settingsKey, "changes", setting.section, setting.key],
@@ -197,7 +199,8 @@ export function SettingHistoryDialog({
                   {shown(change.oldValue)} → {shown(change.newValue)}
                 </span>
                 <span className="block text-xs text-ink-soft">
-                  {change.actor && t("settings.historyBy", { name: change.actor.displayName })}
+                  {change.actor &&
+                    t("settings.historyBy", { name: nameOf({ user: change.actor }) })}
                   {" · "}
                   {formatDateTime(change.changedAt)}
                 </span>

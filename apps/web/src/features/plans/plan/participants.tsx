@@ -5,7 +5,7 @@ import { Crown, MoreHorizontal, ShieldCheck, ShieldMinus, UserMinus, UserPlus } 
 import { useState } from "react";
 import { toast } from "sonner";
 import { FriendPicker } from "#/components/friend-picker";
-import { nameOf, UserLink, UserName } from "#/components/identity";
+import { UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -27,6 +27,7 @@ const ORDER = [
 
 /** Everyone in the plan by answer, with what a host can do about each of them. */
 export function Participants({ plan }: { plan: plans.Plan }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("plans");
   const me = useMe();
   const queryClient = useQueryClient();

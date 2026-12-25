@@ -7,7 +7,7 @@ import { miniAppKeys, miniAppQueries } from "@tokuly/core/miniapps";
 import { Ban } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { handleOf } from "#/components/identity";
+import { useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -116,6 +116,7 @@ function List({ list, query }: { list: ReviewList; query: string }) {
 
 /** One mini app: the copy the list is about (the draft that waits, or the one people open), and what to do with it. */
 function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewList }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation(NS);
   const me = useMe();
   const manifest = list === "published" ? review.live : review.draft;
@@ -237,6 +238,7 @@ function AdultsOnlyRow({
 
 /** What staff decided on this one before, newest first. */
 function Decisions({ decisions }: { decisions: dev.MiniAppDecision[] }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation(NS);
   return (
     <section className="text-sm">

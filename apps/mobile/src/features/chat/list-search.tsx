@@ -29,7 +29,7 @@ import { useOpenAtMessage } from "./jump";
 import { MessageResult } from "./message-result";
 import { useGoToChat } from "./open-beside";
 import { useOpenDirect } from "./open-direct";
-import { titleOf } from "./text";
+import { useTitleOf } from "./text";
 
 /**
  * What the chat list's search finds beyond the conversations it holds, as rows under them in the
@@ -103,6 +103,7 @@ export function SearchItemRow({
   query: string;
   myId: string;
 }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const open = useOpenAtMessage();

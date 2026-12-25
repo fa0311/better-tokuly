@@ -15,7 +15,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { toast } from "#/components/toast";
 import type { Account } from "#/features/session/account";
@@ -66,6 +66,7 @@ export function FriendButton({
   size?: "sm" | "md";
   block?: boolean;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("friends");
   const queryClient = useQueryClient();
   // What the last tap made of it, until the profile that carries `relationship` has re-read.
@@ -171,6 +172,7 @@ export function useFriendMenu(
     onChange,
   }: { reach?: common.PersonReach; onChange?(next: identity.Relationship): void } = {},
 ): { message: SheetAction[]; remove: SheetAction[]; block: SheetAction[] } {
+  const nameOf = useNameOf();
   const { t } = useTranslation("friends");
   const { t: tp } = useTranslation("profile");
   const queryClient = useQueryClient();
@@ -252,6 +254,7 @@ export function FollowButton({
   size?: "sm" | "md";
   testID?: string;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
   const shown = relation?.following ?? social.FollowState.NONE;

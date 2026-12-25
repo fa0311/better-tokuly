@@ -13,7 +13,7 @@ import { type ClaimProblem, claimProblem, PRECISE_ENOUGH_METERS } from "@tokuly/
 import { Check, Radar, ScanQrCode, Search, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -150,6 +150,7 @@ function FriendList({ onFind }: { onFind(name: string): void }) {
 }
 
 function Requests() {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("friends");
   const queryClient = useQueryClient();
   const incoming = useQuery(friendQueries.incoming(friendClient));
@@ -192,7 +193,7 @@ function Requests() {
                   note={
                     // Whom both know is what helps decide: it may take a second line.
                     <span className="line-clamp-2 whitespace-normal">
-                      {requestNote(i18n, request)}
+                      {requestNote(i18n, request, nameOf)}
                     </span>
                   }
                   className="rounded-2xl px-3 py-2.5"

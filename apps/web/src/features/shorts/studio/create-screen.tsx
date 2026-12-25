@@ -18,7 +18,7 @@ import {
 import { Plus, Scissors, Shuffle, UploadCloud, X } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { handleOf } from "#/components/identity";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -88,6 +88,8 @@ const fileKey = (file: File, ...extra: number[]) =>
  * when "post" is pressed; the short is processed and goes live by itself.
  */
 export function CreateScreen({ search }: { search: CreateSearch }) {
+  const nameOf = useNameOf();
+  const handleOf = useHandleOf();
   const { t } = useTranslation("shorts");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -357,7 +359,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
           <Shuffle className="size-5 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">
             {t(search.kind === "duet" ? "create.duetOf" : "create.remixOf", {
-              name: remixOf.data.channel?.name ?? "",
+              name: nameOf({ channel: remixOf.data.channel }),
             })}
           </span>
         </p>
@@ -491,7 +493,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                   onChange={selectStudioChannel}
                   options={channels.map((entry) => ({
                     value: entry.summary?.id ?? "",
-                    label: entry.summary?.name ?? "",
+                    label: nameOf({ channel: entry.summary }),
                     hint: handleOf({ channel: entry.summary }),
                   }))}
                 />

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { plans, toDate } from "@tokuly/api";
 import { slotText } from "@tokuly/core/plans";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Chip } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -17,6 +17,7 @@ export function PollStatusChip({ poll }: { poll: plans.Poll }) {
 
 /** A date poll in a list: how far along it is and whether the caller still has to answer. */
 export function PollCard({ poll }: { poll: plans.Poll }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const open = poll.status === plans.PollStatus.OPEN;
   const best = poll.slots.find((slot) => slot.id === (poll.finalSlotId || poll.bestSlotId));

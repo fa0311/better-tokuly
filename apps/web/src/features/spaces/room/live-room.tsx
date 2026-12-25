@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -67,6 +67,7 @@ type Sheet = "pin" | "invites" | "bans" | "devices" | "edit" | "end" | "leave" |
  * itself, which keeps playing when the person goes elsewhere in the app.
  */
 export function LiveRoom({ space }: { space: spaces.Space }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
   const navigate = useNavigate();

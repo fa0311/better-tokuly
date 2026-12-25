@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type chat, toMillis } from "@tokuly/api";
 import { personId } from "@tokuly/core/chat";
 import { useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
@@ -32,6 +32,7 @@ export function ReactionsSheet({
   message: chat.Message | null;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { who } = useConversationContext();
   // The last message stays while the sheet animates out.
@@ -97,6 +98,7 @@ export function ReceiptsSheet({
   message: chat.Message | null;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const [shown, setShown] = useState(message);
   if (message && message !== shown) setShown(message);

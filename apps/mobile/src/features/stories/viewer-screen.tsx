@@ -23,7 +23,7 @@ import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanima
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -231,6 +231,7 @@ function Player({
   /** The story to open on, instead of the first one not yet seen (the archive, a highlight). */
   startStory?: string;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("stories");
   const queryClient = useQueryClient();
   const { colors } = useTheme();

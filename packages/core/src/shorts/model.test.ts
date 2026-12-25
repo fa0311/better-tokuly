@@ -1,3 +1,4 @@
+import { create } from "@bufbuild/protobuf";
 import { shorts } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
@@ -6,6 +7,7 @@ import {
   completeToken,
   playbackSource,
   slideLoad,
+  soundTitle,
   tokenAtCaret,
 } from "./model";
 import { contextOfSearch, searchOfContext, validateShortSearch } from "./search";
@@ -110,5 +112,17 @@ describe("clock", () => {
     expect(clock(0)).toBe("0:00");
     expect(clock(83.4)).toBe("1:23");
     expect(clock(180)).toBe("3:00");
+  });
+});
+
+describe("soundTitle", () => {
+  it("calls the channel of an original sound what it is called now", () => {
+    const sound = create(shorts.SoundSchema, {
+      kind: shorts.SoundKind.ORIGINAL,
+      channel: { id: "c1", name: "Before" },
+    });
+    const now = () => "After";
+    expect(soundTitle(sound, (name) => `Original: ${name}`, now)).toBe("Original: After");
+    expect(soundTitle({ ...sound, title: "Rain" }, () => "", now)).toBe("Rain · After");
   });
 });

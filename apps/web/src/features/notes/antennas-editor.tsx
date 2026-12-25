@@ -22,7 +22,7 @@ import { Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import { handleOf, nameOf, UserName } from "#/components/identity";
+import { UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -302,6 +302,8 @@ function UsersPicker({
   users: common.UserSummary[];
   onChange(users: common.UserSummary[]): void;
 }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("notelists");
   const [text, setText] = useState("");
   const [query] = useDebounce(text.trim(), 300);

@@ -3,7 +3,7 @@ import { type common, type identity, social, toDate } from "@tokuly/api";
 import { BellRing, Clock, UserMinus, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -56,6 +56,7 @@ export function FollowButton({
   quiet?: boolean;
   className?: string;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
   const shown = relation?.following ?? social.FollowState.NONE;
@@ -159,6 +160,7 @@ function FollowingSheet({
   unfollowing: boolean;
   onUnfollow(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("follows");
   const queryClient = useQueryClient();
   // The prefs are the viewer's own: read them when the sheet opens.

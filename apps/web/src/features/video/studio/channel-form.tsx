@@ -18,6 +18,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { OwnPicture } from "#/components/being-checked";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
+import { useNameOf } from "#/components/identity";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
@@ -113,6 +114,7 @@ function ChannelForm({
   channel?: video.Channel;
   continuation?: NewChannelSearch;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -134,6 +136,7 @@ function ChannelForm({
 
   const form = useAppForm({
     defaultValues: {
+      // biome-ignore lint/plugin: the form edits the channel's name as written.
       name: summary?.name ?? "",
       handle: summary?.handle ?? "",
       description: channel?.description ?? "",
@@ -422,7 +425,7 @@ function ChannelForm({
               onOpenChange={setDeleting}
               channelId={summary.id}
               handle={summary.handle}
-              name={summary.name}
+              name={nameOf({ channel: summary })}
               leave={guard.leave}
             />
           </section>

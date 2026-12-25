@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { nameOf, UserFace, UserHandle, UserName } from "#/components/identity";
+import { UserFace, UserHandle, UserName, useNameOf } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -48,6 +48,7 @@ export function BlockedUsersScreen() {
 }
 
 function BlockedUserRow({ user }: { user: common.UserSummary }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("settings");
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);

@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { PermissionNote } from "#/components/permission";
 import { Button } from "#/components/ui/button";
@@ -107,6 +108,7 @@ export function Stage({
   side: ReactNode;
   below: ReactNode;
 }) {
+  const nameOf = useNameOf();
   // With the words of the camera's permission: the stage opens on it (`Picture`).
   const { t, i18n } = useTranslation(["live", "permissions"]);
   const queryClient = useQueryClient();
@@ -126,7 +128,7 @@ export function Stage({
     ? streamForm(stream, zone, { now })
     : newStreamForm(
         fresh.last,
-        t("stage.defaultTitle", { name: fresh.channel?.name ?? "" }),
+        t("stage.defaultTitle", { name: nameOf({ channel: fresh.channel }) }),
         zone,
         { now },
       );

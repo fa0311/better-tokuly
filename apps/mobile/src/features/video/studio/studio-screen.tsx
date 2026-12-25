@@ -17,7 +17,7 @@ import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useHandleOf, useHeldChannel } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -93,9 +93,10 @@ function UploadButton() {
 
 /** The channel the studio works on: its face, handle and numbers. */
 function ChannelCard({ channel }: { channel: video.Channel }) {
+  const handleOf = useHandleOf();
   const { t, i18n } = useTranslation("video");
   const { colors } = useTheme();
-  const summary = channel.summary;
+  const summary = useHeldChannel(channel.summary);
   if (!summary) return null;
   return (
     <View testID="studio-channel" className="mx-4 gap-3 rounded-card bg-surface p-4">
@@ -112,7 +113,7 @@ function ChannelCard({ channel }: { channel: video.Channel }) {
               </View>
             )}
           </View>
-          <Text className="text-sm font-bold text-ink-soft">@{summary.handle}</Text>
+          <Text className="text-sm font-bold text-ink-soft">{handleOf({ channel: summary })}</Text>
           <Text className="text-xs font-bold text-ink-soft">
             {t("channel.subscribers", {
               count: Number(summary.subscriberCount),

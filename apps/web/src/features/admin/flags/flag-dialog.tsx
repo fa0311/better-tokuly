@@ -4,7 +4,7 @@ import { FLAG_DESCRIPTION_MAX, flagDescriptionRule, flagNameRule } from "@tokuly
 import { X } from "lucide-react";
 import { useId } from "react";
 import { toast } from "sonner";
-import { UserHandle } from "#/components/identity";
+import { UserHandle, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -28,6 +28,7 @@ export function FlagDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const newest = useNewest();
   const { t } = useTranslation(["admin", "common"]);
   const queryClient = useQueryClient();
   const rolloutId = useId();
@@ -189,7 +190,7 @@ export function FlagDialog({
                           <button
                             type="button"
                             aria-label={t("admin:flags.fields.allowRemove", {
-                              handle: user.handle,
+                              handle: newest({ user }).user?.handle ?? "",
                             })}
                             onClick={() => change(allowed.filter((held) => held.id !== user.id))}
                             className="grid size-6 place-items-center rounded-full hover:bg-surface-3"

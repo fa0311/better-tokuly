@@ -15,7 +15,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -61,6 +61,7 @@ function Fields({
   invited?: common.UserSummary[];
   onDone(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(["spaces", "plans"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();

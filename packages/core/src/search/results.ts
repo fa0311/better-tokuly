@@ -33,3 +33,17 @@ export function resultSections(
     elsewhere: KINDS.filter((kind) => counts.has(kind) && !byKind.has(kind)),
   };
 }
+
+const onOneLine = (name: string) => name.trim().split(/\s+/).join(" ");
+
+/**
+ * A person among the results, titled with the name they have now (`name`, "" for nobody). The index
+ * may still know an earlier one, which matched the words; then what matched is not marked.
+ */
+export function titledPerson<T extends Pick<search.SearchHit, "title" | "titleSegments">>(
+  hit: T,
+  name = "",
+): Pick<search.SearchHit, "title" | "titleSegments"> {
+  if (!name || onOneLine(name) === onOneLine(hit.title)) return hit;
+  return { title: name, titleSegments: [] };
+}

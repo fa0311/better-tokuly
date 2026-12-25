@@ -20,7 +20,7 @@ import {
 import { formatterLocale } from "@tokuly/i18n/language";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { handleOf, UserLink } from "#/components/identity";
+import { UserLink, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
@@ -36,11 +36,11 @@ import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import {
-  friendName,
   interactionClient,
   locationClient,
   mapKeys,
   tripClient,
+  useFriendName,
   useFriendPositions,
   useFriendsById,
   useFriendsKnown,
@@ -62,6 +62,8 @@ export function usePlaceText(): (location: geo.FriendLocation | undefined) => st
 
 /** The panel for a friend: who, where, how they are doing, and everything you can do with them. */
 export function FriendSheet({ userId }: { userId: string }) {
+  const friendName = useFriendName();
+  const handleOf = useHandleOf();
   const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("map");
   const friend = useFriendsById()[userId];

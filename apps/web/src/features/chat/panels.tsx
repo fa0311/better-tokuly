@@ -4,7 +4,7 @@ import { groupAsSender, whoById } from "@tokuly/core/chat";
 import { PinOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -227,6 +227,7 @@ const MEDIA_FILTER: Record<MediaTab, chat.SharedMediaFilter> = {
 
 /** Everything shared in the conversation: photos and videos as a grid, voice messages and files as lists. */
 export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { conversation, me, who } = useConversationContext();
   const [tab, setTab] = useState<MediaTab>("visual");

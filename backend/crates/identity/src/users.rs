@@ -53,6 +53,8 @@ pub struct UserRow {
     pub created_at: DateTime<Utc>,
     pub terms_agreed_version: i32,
     pub terms_agreed_at: Option<DateTime<Utc>>,
+    /// Which of two copies of the summary is newer; raised by the trigger `users_version`.
+    pub version: i64,
 }
 
 macro_rules! user_columns {
@@ -61,7 +63,7 @@ macro_rules! user_columns {
          avatar, avatar_video_url, banner, birthdate, birthdate_shown, locale, time_zone, roles, verified, school_name, \
          status_emoji, status_text, status_set_at, status_expires_at, totp_secret, totp_enabled_at, \
          privacy, appearance, profile_view_count, bot, bot_owner_id, banned_at, deletion_scheduled_at, deleted_at, created_at, \
-         terms_agreed_version, terms_agreed_at"
+         terms_agreed_version, terms_agreed_at, version"
     };
 }
 pub(crate) use user_columns;
@@ -76,19 +78,18 @@ impl UserRow {
     }
 
     pub fn summary(&self) -> UserSummary {
-        if self.deleted_at.is_some() {
-            return deleted_summary(self.id);
-        }
-        UserSummary {
-            id: self.id.to_string(),
+        SummaryRow {
+            id: self.id,
             handle: self.handle.clone(),
             display_name: self.display_name.clone(),
-            avatar: image_from_json(self.avatar.as_ref()).into(),
-            avatar_video_url: self.avatar_video_url.clone().unwrap_or_default(),
+            avatar: self.avatar.clone(),
+            avatar_video_url: self.avatar_video_url.clone(),
             verified: self.verified,
             bot: self.bot,
-            ..Default::default()
+            deleted_at: self.deleted_at,
+            version: self.version,
         }
+        .into_summary()
     }
 
     /// The private view of the account for its owner.
@@ -141,6 +142,8 @@ pub fn status_of(
     })
 }
 
+/// The placeholder of an account that is not shown. Without a version it is no copy of the
+/// account: a client draws it as it is, whatever it knows of the account otherwise.
 fn deleted_summary(id: Uuid) -> UserSummary {
     UserSummary { id: id.to_string(), handle: "deleted".into(), deleted: true, ..Default::default() }
 }
@@ -239,9 +242,11 @@ pub async fn find_by_identifier(core: &Core, identifier: &str) -> AppResult<Opti
     }
 }
 
+/// What a summary is made of. A column added here is added to the trigger `users_version` as well, which raises
+/// `version` with every change of one of them.
 #[derive(sqlx::FromRow)]
-struct SummaryRow {
-    id: Uuid,
+pub(crate) struct SummaryRow {
+    pub(crate) id: Uuid,
     handle: String,
     display_name: String,
     avatar: Option<serde_json::Value>,
@@ -249,6 +254,33 @@ struct SummaryRow {
     verified: bool,
     bot: bool,
     deleted_at: Option<DateTime<Utc>>,
+    version: i64,
+}
+
+macro_rules! summary_columns {
+    () => {
+        "id, handle::text AS handle, display_name, avatar, avatar_video_url, verified, bot, deleted_at, version"
+    };
+}
+pub(crate) use summary_columns;
+
+impl SummaryRow {
+    pub(crate) fn into_summary(self) -> UserSummary {
+        if self.deleted_at.is_some() {
+            return UserSummary { version: self.version, ..deleted_summary(self.id) };
+        }
+        UserSummary {
+            id: self.id.to_string(),
+            handle: self.handle,
+            display_name: self.display_name,
+            avatar: image_from_json(self.avatar.as_ref()).into(),
+            avatar_video_url: self.avatar_video_url.unwrap_or_default(),
+            verified: self.verified,
+            bot: self.bot,
+            version: self.version,
+            ..Default::default()
+        }
+    }
 }
 
 /// Summaries for a set of users, keyed by ID. Unknown IDs are simply absent;
@@ -257,32 +289,12 @@ pub async fn summaries(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Use
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows: Vec<SummaryRow> = sqlx::query_as(
-        "SELECT id, handle::text AS handle, display_name, avatar, avatar_video_url, verified, bot, deleted_at FROM users WHERE id = ANY($1)",
-    )
-    .bind(ids)
-    .fetch_all(&core.db)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|r| {
-            let summary = if r.deleted_at.is_some() {
-                deleted_summary(r.id)
-            } else {
-                UserSummary {
-                    id: r.id.to_string(),
-                    handle: r.handle,
-                    display_name: r.display_name,
-                    avatar: image_from_json(r.avatar.as_ref()).into(),
-                    avatar_video_url: r.avatar_video_url.unwrap_or_default(),
-                    verified: r.verified,
-                    bot: r.bot,
-                    ..Default::default()
-                }
-            };
-            (r.id, summary)
-        })
-        .collect())
+    let rows: Vec<SummaryRow> =
+        sqlx::query_as(concat!("SELECT ", summary_columns!(), " FROM users WHERE id = ANY($1)"))
+            .bind(ids)
+            .fetch_all(&core.db)
+            .await?;
+    Ok(rows.into_iter().map(|row| (row.id, row.into_summary())).collect())
 }
 
 /// The banned accounts among `ids`: their profile says the user does not

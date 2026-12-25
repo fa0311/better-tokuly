@@ -17,4 +17,5 @@ mod refresh;
 mod registration;
 mod secret_rotation;
 mod sign_out_cut_off;
+mod summary_version;
 mod verified_email;

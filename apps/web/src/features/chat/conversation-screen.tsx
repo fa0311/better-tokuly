@@ -30,7 +30,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -202,6 +202,7 @@ function OpenConversation({
   account: common.UserSummary;
   opening?: Opening;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const who = useWho(conversation.id);
   const me = viewerShown(conversation, account, who);

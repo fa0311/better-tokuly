@@ -4,7 +4,7 @@ import { messageTo } from "@tokuly/core/actions";
 import { canWrite, isGroup, peerOf, whoIn } from "@tokuly/core/chat";
 import { Check } from "lucide-react";
 import { useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -15,7 +15,7 @@ import { conversationClient } from "./api";
 import { ConversationAvatar } from "./conversation-avatar";
 import { putConversation, useConversationList } from "./conversations";
 import { SearchField, SectionTitle } from "./parts";
-import { matchesQuery, titleOf, useFriends } from "./people";
+import { matchesQuery, useFriends, useTitleOf } from "./people";
 
 /** Somewhere a message can be sent: a conversation, or a friend there is no conversation with yet. */
 export interface Target {
@@ -37,6 +37,8 @@ export function TargetPicker({
   onChange(selected: Target[]): void;
   limit: number;
 }) {
+  const titleOf = useTitleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const myId = useMe()?.user?.id ?? "";
   const queryClient = useQueryClient();

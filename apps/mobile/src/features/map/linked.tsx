@@ -7,7 +7,7 @@ import { placeEmoji } from "@tokuly/core/places";
 import { MapPin } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
@@ -29,6 +29,7 @@ export function GatheringPanel({
   now: number;
   onFriend(userId: string): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   const myId = useMe()?.user?.id;
   if (!gathering) return <Text className="text-sm text-ink-soft">{t("gathering.overBody")}</Text>;

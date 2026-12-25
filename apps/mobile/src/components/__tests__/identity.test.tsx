@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { StyleSheet, Text } from "react-native";
 import "#/lib/i18n";
-import { nameOf, UserFace, UserName, UserRow } from "../identity";
+import { nameAsGiven, UserFace, UserName, UserRow } from "../identity";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 
@@ -96,7 +96,7 @@ describe("UserName", () => {
     expect(screen.getByText("退会したユーザー")).toBeOnTheScreen();
     expect(screen.queryByText("Gone")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
-    expect(nameOf({ user: gone })).toBe("退会したユーザー");
+    expect(nameAsGiven({ user: gone })).toBe("退会したユーザー");
   });
 
   it("shows a channel's name with its verified mark", async () => {

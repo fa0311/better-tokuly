@@ -2,9 +2,8 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, type live } from "@tokuly/api";
 import {
-  authorName,
+  canMention,
   chatLineRights,
-  mentionOf,
   RESTRICT_DURATIONS,
   RESTRICT_REASON_LENGTH,
   rereadRestricted,
@@ -13,7 +12,7 @@ import { RESTRICT_FIELD_OF_REASON, restrictReasonRule } from "@tokuly/core/live/
 import { AtSign, Ban, Flag, Pin, Timer, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -39,6 +38,7 @@ export function RestrictDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const form = useAppForm({
@@ -146,6 +146,7 @@ export function MessageActions({
   onClose(): void;
   onMention(message: live.ChatMessage): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const [reporting, setReporting] = useState<live.ChatMessage | null>(null);
   const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
@@ -178,12 +179,12 @@ export function MessageActions({
       <Dialog
         open={message !== null}
         onOpenChange={(open) => !open && onClose()}
-        title={t("chat.actionsTitle", { name: message ? authorName(message) : "" })}
+        title={t("chat.actionsTitle", { name: message ? nameOf({ author: message.author }) : "" })}
         description={message?.text ? message.text.slice(0, 80) : undefined}
       >
         {message && (
           <div className="flex flex-col gap-1">
-            {mentionOf(message) && !own && (
+            {canMention(message) && !own && (
               <ActionRow
                 icon={<AtSign />}
                 label={t("chat.mention")}
@@ -245,7 +246,7 @@ export function MessageActions({
           subject={{ type: common.SubjectType.LIVE_CHAT_MESSAGE, id: reporting.id }}
           open
           onOpenChange={(open) => !open && setReporting(null)}
-          label={`${authorName(reporting)}: ${reporting.text.slice(0, 40)}`}
+          label={`${nameOf({ author: reporting.author })}: ${reporting.text.slice(0, 40)}`}
         />
       )}
     </>

@@ -6,7 +6,7 @@ import { FREE_ANSWER_MAX, freeAnswerRule } from "@tokuly/core/plans/rules";
 import { BellRing, CalendarPlus, MapPin, MessageCircle, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -36,6 +36,7 @@ export function FreeFriendSheet({
   draft?: PlanDraft;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const navigate = useNavigate();
   const now = useNow();
@@ -135,6 +136,7 @@ function AnswerForm({
   /** Gets the plan the server prepared for the two. */
   onSent(draft: PlanDraft | undefined): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("plans");
   const answer = useAnswerFree();
   const form = useAppForm({

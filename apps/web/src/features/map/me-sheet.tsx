@@ -3,7 +3,7 @@ import { reelQuery } from "@tokuly/core/happenings";
 import { alertsAskingMe, ghostSummary } from "@tokuly/core/map";
 import { BellRing, ChevronRight, Ghost, Link2, MapPinOff, Navigation, Play } from "lucide-react";
 import type { ReactNode } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { useTranslation } from "#/lib/use-translation";
@@ -115,6 +115,7 @@ function HubRow({
 
 /** My own sheet: whether I am sharing, who looked, and the way to everything about my own position. */
 export function MeSheet() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const me = useMe();
   const { stack, back, close, push } = useMapUi();

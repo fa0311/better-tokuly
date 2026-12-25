@@ -53,6 +53,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
+import { useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { PermissionNote, usePermission } from "#/components/permission";
 import { DarkStage } from "#/components/stage";
@@ -124,6 +125,7 @@ export function Stage({
   /** Its pane is shown, and no other screen is over it. */
   inFront: boolean;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -144,7 +146,7 @@ export function Stage({
     ? streamForm(stream, zone, { now })
     : newStreamForm(
         fresh.last,
-        t("stage.defaultTitle", { name: fresh.channel?.name ?? "" }),
+        t("stage.defaultTitle", { name: nameOf({ channel: fresh.channel }) }),
         zone,
         { now },
       );

@@ -1,6 +1,6 @@
 import type { geo } from "@tokuly/api";
 import { type Drawn, type Happening, joinedPairs, type PinHost } from "@tokuly/core/happenings";
-import { nameOf } from "#/components/identity";
+import { nameAsGiven } from "#/components/identity";
 import type { Crowd } from "../crowds";
 
 /** What the camera shows, as the map reports it. */
@@ -151,7 +151,7 @@ export function samePlaced(one: Placed, other: Placed): boolean {
     a.top.path === b.top.path &&
     a.top.startedAt === b.top.startedAt &&
     a.top.user?.avatar?.url === b.top.user?.avatar?.url &&
-    nameOf(a.top) === nameOf(b.top) &&
+    nameAsGiven(a.top) === nameAsGiven(b.top) &&
     a.faces.length === b.faces.length &&
     a.faces.every(
       ({ id, avatar }, index) =>

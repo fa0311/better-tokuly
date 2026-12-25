@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { useTakeOff } from "#/features/engagement/post-actions";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
@@ -86,6 +86,7 @@ function HappeningRow({
 
 /** Whose it is and when it was, or what it is and until when. */
 function useAbout(thing: Happening): (string | undefined)[] {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("map");
   const until = useUntil();
   const now = useNow();

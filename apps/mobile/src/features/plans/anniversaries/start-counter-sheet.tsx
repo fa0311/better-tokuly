@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -30,6 +30,7 @@ const EMPTY = {
  * The first day is optional: the day the two became friends, or today.
  */
 export function StartCounterSheet({ onClose }: { onClose(): void }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["plans", "mobile"]);
   const { colors } = useTheme();
   const zone = usePlanZone();

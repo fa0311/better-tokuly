@@ -9,10 +9,20 @@
  *   <UserRow user={user}>{button}</UserRow>      // face, name, handle, a detail; controls at the end
  *   <UserByline author={a} meta={time}>…</UserByline>  // who wrote it, at the head of a post
  *   <UserLink user={user}>…</UserLink>           // anything else that opens their page
- *   nameOf({ user })                             // plain text, for aria-label, toasts and t()
+ *   useNameOf()({ user })                        // plain text, for aria-label, toasts and t()
  */
 export { UserFace, type UserFaceProps } from "./face";
+export {
+  type NameOf,
+  nameAsGiven,
+  useHandleOf,
+  useHeldAccount,
+  useHeldChannel,
+  useIdentity,
+  useNameOf,
+  useNewest,
+} from "./held";
 export { UserLink, type UserLinkProps } from "./link";
 export { BotMark, VerifiedMark } from "./marks";
-export { handleOf, nameOf, UserHandle, UserName, type UserNameProps } from "./name";
+export { UserHandle, UserName, type UserNameProps } from "./name";
 export { UserByline, UserRow, type UserRowProps } from "./row";

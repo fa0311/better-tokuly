@@ -29,7 +29,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
@@ -76,6 +76,7 @@ const REPORT_CATEGORIES = [
  * else joins, says what they study, cheers, and leaves.
  */
 export function RoomScreen() {
+  const nameOf = useNameOf();
   const { roomId = "" } = useLocalSearchParams<{ roomId: string }>();
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
@@ -171,6 +172,7 @@ export function RoomScreen() {
 }
 
 function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();

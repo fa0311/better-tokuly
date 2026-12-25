@@ -8,7 +8,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { Download, FileArchive, Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { handleOf } from "#/components/identity";
+import { useHandleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -335,6 +335,7 @@ function ImportHistory({
   current: string | undefined;
   onOpen(importId: string): void;
 }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("emoji");
   const dateTime = useDateTime();
   const list = useInfiniteQuery({
@@ -397,6 +398,7 @@ const EXPORT_STATUS: Record<emojiApi.ExportStatus, string> = {
 };
 
 function Exports() {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("emoji");
   const queryClient = useQueryClient();
   const dateTime = useDateTime();
@@ -512,7 +514,7 @@ function Exports() {
                     {dateTime(file.createdAt)}
                     {file.status === emojiApi.ExportStatus.READY &&
                       ` · ${t("admin.exportMeta", { count: file.emojiCount, size: byteSize(file.sizeBytes) })}`}
-                    {file.requestedBy && ` · @${file.requestedBy.handle}`}
+                    {file.requestedBy && ` · ${handleOf({ user: file.requestedBy })}`}
                   </span>
                 </span>
                 {file.status === emojiApi.ExportStatus.READY ? (

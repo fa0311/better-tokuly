@@ -12,7 +12,7 @@ import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
-import { UserFace } from "#/components/identity";
+import { UserFace, useHeldChannel, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { FloatingBack } from "#/components/screen-header";
@@ -392,6 +392,7 @@ function RaidBanner({
   /** The raid just happened in front of the viewer: they are taken along unless they stay. */
   automatic: boolean;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const loaded = useStream(target ? "" : targetId);
   const summary = target ?? loaded.data?.summary;
@@ -411,7 +412,7 @@ function RaidBanner({
       <View className="flex-row items-center gap-2">
         <Swords size={16} color="#5f3df0" />
         <Text className="text-sm font-black text-brand-strong">
-          {t("raid.banner", { name: summary.channel?.name ?? "" })}
+          {t("raid.banner", { name: nameOf({ channel: summary.channel }) })}
         </Text>
       </View>
       <StreamCard summary={summary} width={220} />
@@ -449,15 +450,16 @@ function StreamLike({ stream }: { stream: live.Stream }) {
 
 /** The line under the picture: who, what, how many (a tap opens the details), and what can be done. */
 function StreamInfo({ stream }: { stream: live.Stream }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const [details, setDetails] = useState(false);
   const [polling, setPolling] = useState(false);
   const [viewing, setViewing] = useState(false);
   const summary = stream.summary;
+  const channel = useHeldChannel(summary?.channel);
   if (!summary) return null;
   const subject: Subject = { type: common.SubjectType.LIVE_STREAM, id: summary.id };
-  const channel = summary.channel;
   const onAir = summary.status === StreamStatus.LIVE;
   const ended = summary.status === StreamStatus.ENDED;
   const owner = Boolean(stream.viewer?.isOwner);
@@ -535,7 +537,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
               )}
               {channel && (
                 <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-faint">
-                  {channel.name}
+                  {nameOf({ channel })}
                 </Text>
               )}
             </View>

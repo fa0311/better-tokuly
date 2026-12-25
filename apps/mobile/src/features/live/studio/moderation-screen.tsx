@@ -21,7 +21,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { refuseField, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { LoadFailed, Page, Section, Skeleton, Spinner } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
@@ -46,6 +46,7 @@ import { useWrite } from "./write";
  * whose raids it takes. A moderator who is not the streamer gets what the server lets them do on it.
  */
 export function ModerationScreen({ asked }: { asked?: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const { query: own, channels: ownChannels, channel: studioChannel, select } = useStudioChannel();
@@ -193,6 +194,7 @@ function AddRow({
 
 /** The people who help keep the channel's chats in order: appointed by handle, dismissed. */
 function Moderators({ channelId }: { channelId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const query = useModerators(channelId);

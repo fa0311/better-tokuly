@@ -10,7 +10,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePostActions } from "#/features/engagement/post-actions";
@@ -25,6 +25,7 @@ import { useVlog, vlogSource } from "./data";
  * reacting to it, and what else can be done with it; as the web's.
  */
 export function VlogDetailScreen() {
+  const nameOf = useNameOf();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useTranslation("moments");
   const navigation = useNavigation();

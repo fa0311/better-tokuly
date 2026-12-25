@@ -26,14 +26,11 @@ export const KEPT_CONVERSATIONS = 20;
 /** This many of a window's newest messages. */
 export const KEPT_MESSAGES = 60;
 
-/** Kept queries live this long in memory unwatched, or a session would write back less than it restored. */
-export const KEPT_GC_MS = 24 * 60 * 60 * 1000;
-
 /**
  * A copy of another version is dropped. What is kept are messages of the API, so its MAJOR is part
  * of it; the number after it goes up when the apps' own part changes (which queries, how written).
  */
-export const KEPT_VERSION = `${API_MAJOR}.3`;
+export const KEPT_VERSION = `${API_MAJOR}.4`;
 
 /** Restored, this list is not read again whole: it looks for what is new and refreshes what it shows (`lookForNewEntries`). */
 export const looksForNewItself = (key: QueryKey): boolean => startsWith(key, "notes", "timeline");

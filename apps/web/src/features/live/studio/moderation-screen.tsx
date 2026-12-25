@@ -17,7 +17,7 @@ import { BANNED_WORD_FIELD_OF_REASON, bannedWordRule } from "@tokuly/core/live/r
 import { Plus, UserMinus, X } from "lucide-react";
 import { Fragment } from "react";
 import { toast } from "sonner";
-import { nameOf, UserName, UserRow } from "#/components/identity";
+import { UserName, UserRow, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
@@ -57,6 +57,7 @@ function Nothing({
 
 /** The people who help keep the channel's chats in order: appoint by handle, dismiss. */
 function Moderators({ channelId }: { channelId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const query = useQuery(liveQueries.moderators(chatClient, channelId));
@@ -325,6 +326,7 @@ function RaidSettings({ channelId }: { channelId: string }) {
  * raids. A moderator who is not the streamer gets what the server lets them do on it.
  */
 export function ModerationScreen({ asked }: { asked: string | undefined }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const navigate = useNavigate();
   const { query: own, channels: ownChannels, channel: studioChannel } = useStudioChannel();

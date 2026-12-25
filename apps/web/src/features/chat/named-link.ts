@@ -3,6 +3,7 @@ import { isSecret } from "@tokuly/core/chat";
 import { type NamedLink, namedLink } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { readMiniAppLink } from "@tokuly/core/miniapps";
+import { useNameOf } from "#/components/identity";
 import { linkCardOf, useLinkTarget } from "#/features/engagement/link-target";
 import { useMiniApp } from "#/features/miniapps";
 import i18n from "#/lib/i18n";
@@ -23,13 +24,14 @@ export function useNamedLink(
 ): NamedLink | undefined {
   // The words are in this namespace; the line is drawn again when they arrive.
   useTranslation("engagement");
+  const nameOf = useNameOf();
   const origin = window.location.origin;
   const url = isSecret(conversation) ? undefined : firstOwnLink(text ?? "", origin);
   const appId = url ? readMiniAppLink(url, origin)?.appId : undefined;
   const miniApp = useMiniApp(appId ?? "");
   const target = useLinkTarget(appId ? undefined : url);
   if (!url) return undefined;
-  if (!appId) return namedLink(i18n, url, linkCardOf(target));
+  if (!appId) return namedLink(i18n, url, linkCardOf(target), nameOf);
   if (miniApp.data?.miniApp) return miniAppLink(url, miniApp.data.miniApp.name);
   return miniApp.isPending ? miniAppLink(url, "") : undefined;
 }

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { type live, toMillis } from "@tokuly/api";
 import { liveQueries, tierByLevel } from "@tokuly/core/live";
 import { useState } from "react";
-import { UserByline } from "#/components/identity";
+import { UserByline, useNameOf } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -162,6 +162,7 @@ export function ReceivedGifts({
 }
 
 function ReceivedTab() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const channels = useMyChannels().data?.channels ?? [];
   const [chosen, setChosen] = useState("");
@@ -184,7 +185,7 @@ function ReceivedTab() {
           onChange={setChosen}
           options={channels.map((channel) => ({
             value: channel.summary?.id ?? "",
-            label: channel.summary?.name ?? "",
+            label: nameOf({ channel: channel.summary }),
           }))}
         />
       )}

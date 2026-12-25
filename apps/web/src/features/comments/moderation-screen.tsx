@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { chipClass } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -108,6 +108,7 @@ const STATUS_FILTERS = [
 
 /** Comments other people wrote on the viewer's content: the review queue (`queue`) or all of them with filters. */
 function Received({ queue }: { queue?: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("comments");
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<engagement.CommentStatus>(

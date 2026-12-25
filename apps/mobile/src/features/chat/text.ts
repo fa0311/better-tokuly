@@ -1,6 +1,7 @@
 import type { chat } from "@tokuly/api";
 import { chatSentences, chatTimes, isGroup, peerOf } from "@tokuly/core/chat";
-import { nameOf } from "#/components/identity";
+import { useCallback } from "react";
+import { useNameOf } from "#/components/identity";
 import i18n from "#/lib/i18n";
 
 /** Chat's sentences and times (`@tokuly/core/chat`) in the app's language. */
@@ -17,7 +18,13 @@ export const {
 export const { clock, dayLabel, listTime, dateTime } = chatTimes(i18n);
 
 /** What a conversation is called: the group's name, or the other person. */
-export function titleOf(conversation: chat.Conversation, myId: string): string {
-  if (isGroup(conversation)) return conversation.name || i18n.t("chat:group.unnamed");
-  return nameOf({ user: peerOf(conversation, myId) }) || i18n.t("common:identity.deleted");
+export function useTitleOf() {
+  const nameOf = useNameOf();
+  return useCallback(
+    (conversation: chat.Conversation, myId: string): string =>
+      isGroup(conversation)
+        ? conversation.name || i18n.t("chat:group.unnamed")
+        : nameOf({ user: peerOf(conversation, myId) }) || i18n.t("common:identity.deleted"),
+    [nameOf],
+  );
 }

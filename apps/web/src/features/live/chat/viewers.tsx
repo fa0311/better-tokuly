@@ -3,7 +3,7 @@ import type { common, live } from "@tokuly/api";
 import { liveQueries, mayRestrict, viewersOf } from "@tokuly/core/live";
 import { Timer } from "lucide-react";
 import { useState } from "react";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -18,6 +18,7 @@ import { RestrictDialog } from "./moderation";
 
 /** Who is watching right now, for the streamer and the channel's moderators. */
 export function ViewerList({ stream }: { stream: live.Stream }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
   const me = useMe();
   const streamId = stream.summary?.id ?? "";

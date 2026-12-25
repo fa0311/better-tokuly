@@ -4,7 +4,7 @@ import { whereQuery } from "@tokuly/core/map";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
 import { Suspense } from "react";
 import { AdultsRating } from "#/components/adults-rating";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -25,6 +25,7 @@ const StaticMapPreview = onDemand(
 
 /** One moment, as the caller may see it, with everyone who reacted. */
 export function MomentScreen({ momentId }: { momentId: string }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("moments");
   const { data: moment, isPending, error, refetch } = useMoment(momentId);
   const reactions = useReactions(momentId, Boolean(moment && !moment.locked));
@@ -115,6 +116,7 @@ export function MomentScreen({ momentId }: { momentId: string }) {
 
 /** Everything else that can be done with it: answering its author, passing it on, seeing it on the map. */
 function MomentActions({ moment }: { moment: moments.Moment }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("moments");
   const { offers, runs, dialogs } = usePostActions(
     {

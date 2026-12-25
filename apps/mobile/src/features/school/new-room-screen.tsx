@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { Page, Row, Section } from "#/components/page";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { asAccount, NS, roomClient } from "./data";
@@ -20,6 +20,7 @@ import { SubjectChoice } from "./subject-choice";
  * friends invited right away. The host is in it at once; its timer waits for them.
  */
 export function NewRoomScreen() {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const [picking, setPicking] = useState(false);

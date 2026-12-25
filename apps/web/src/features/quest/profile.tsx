@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { localized, profileQuest } from "@tokuly/core/quest";
 import { ChevronRight } from "lucide-react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
@@ -12,6 +12,7 @@ import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
  * a friend's profile — the streak the viewer has with them.
  */
 function QuestStatus({ profile, user, isSelf }: ProfileSectionProps) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("quest");
   const {
     shown,

@@ -4,7 +4,7 @@ import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { hostOf } from "@tokuly/core/links";
 import { ExternalLink, EyeOff, Flag, Globe, ImageIcon } from "lucide-react";
 import { useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ReportDialog } from "#/features/engagement";
 import { RemoteEmojiText } from "#/features/federation/remote-emoji-text";
@@ -23,6 +23,7 @@ import { useRemoteFile } from "./use-remote-file";
  * by it, both once it has looked at them; anything more stays on its server (a link says so).
  */
 export function RemoteNoteCard({ note, className }: { note: notes.Note; className?: string }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("federation");
   const [revealed, setRevealed] = useState(false);
   const [reporting, setReporting] = useState(false);

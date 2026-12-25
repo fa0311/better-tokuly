@@ -25,7 +25,7 @@ import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, setFavorite, storeClient } from "./data";
 import { StampMetaFields } from "./meta-form";
-import { creatorName, openPack, PackCover, PriceTag } from "./parts";
+import { openPack, PackCover, PriceTag, useCreatorName } from "./parts";
 import { StampImage } from "./stamp-image";
 
 /**
@@ -160,6 +160,7 @@ function OthersStamp({
   onLeave?(): void;
   onClose(): void;
 }) {
+  const creatorName = useCreatorName();
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();

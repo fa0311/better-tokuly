@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -78,6 +78,7 @@ export function SecretDevicesSheet({
   myId: string;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const { height } = useWindowDimensions();

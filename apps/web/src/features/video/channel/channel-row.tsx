@@ -1,13 +1,13 @@
 import type { common, video } from "@tokuly/api";
 import type { ReactNode } from "react";
-import { UserRow } from "#/components/identity";
+import { UserRow, useHeldChannel } from "#/components/identity";
 import { useTranslation } from "#/lib/use-translation";
 import { formatCount } from "../format";
 import { SubscribeButton } from "../subscribe-button";
 
 /** A channel in a list: face, name, subscribers, and the subscribe button (or `trailing` in its place). */
 export function ChannelRow({
-  channel,
+  channel: given,
   subscribed,
   notificationLevel,
   trailing,
@@ -18,6 +18,7 @@ export function ChannelRow({
   trailing?: ReactNode;
 }) {
   const { t } = useTranslation("video");
+  const channel = useHeldChannel(given);
   return (
     <UserRow
       data-testid="channel-row"

@@ -23,7 +23,7 @@ import QRCode from "react-native-qrcode-svg";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -64,6 +64,7 @@ function useTerms(conversation: chat.Conversation | undefined) {
  * them and how people get in.
  */
 export function GroupInvitesScreen({ conversationId }: { conversationId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();

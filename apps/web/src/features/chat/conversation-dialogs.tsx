@@ -7,7 +7,7 @@ import { ListRow } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
 import { type MuteFor, useConversationActions } from "./actions";
-import { titleOf } from "./people";
+import { useTitleOf } from "./people";
 
 const HOUR = 3_600_000;
 const MUTE_CHOICES: { key: string; forMs: MuteFor }[] = [
@@ -39,6 +39,7 @@ export function ConversationDialogs({
   onClose(): void;
   onGone?(conversation: chat.Conversation): void;
 }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const actions = useConversationActions();
   const [clearHistory, setClearHistory] = useState(false);

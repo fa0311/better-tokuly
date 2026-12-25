@@ -1,7 +1,7 @@
 import type { chat, common } from "@tokuly/api";
 import { groupAsSender, type Shown } from "@tokuly/core/chat";
 import { Check, ChevronDown, Hourglass } from "lucide-react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
 import { useTranslation } from "#/lib/use-translation";
@@ -21,6 +21,7 @@ export function PostAsChoice({
   asGroup: boolean;
   onChange(asGroup: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const group = groupAsSender(conversation);
   const shown = asGroup ? group : me;

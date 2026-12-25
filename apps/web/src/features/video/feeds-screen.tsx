@@ -14,7 +14,7 @@ import {
 import { Ban, Clapperboard, ThumbsDown, Undo2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { UserFace, UserLink, UserName } from "#/components/identity";
+import { UserFace, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Button, buttonLook } from "#/components/ui/button";
 import { chipClass } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -45,6 +45,7 @@ export function FeedsScreen({
   search: FeedSearch;
   onSearchChange(search: FeedSearch): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const feed = search.feed ?? "home";
   const category = search.category ?? VideoCategory.UNSPECIFIED;
@@ -159,7 +160,7 @@ export function FeedsScreen({
                     <Dismissed
                       key={summary.id}
                       kind={entry.kind}
-                      channelName={summary.channel?.name ?? ""}
+                      channelName={nameOf({ channel: summary.channel })}
                       onUndo={() => restore(summary)}
                     />
                   );

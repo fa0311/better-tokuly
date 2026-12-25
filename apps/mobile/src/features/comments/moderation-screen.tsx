@@ -20,7 +20,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
@@ -94,6 +94,7 @@ const STATUS_FILTERS = [
 
 /** Comments other people wrote on the viewer's content: the ones to review (`queue`), or all of them with filters. */
 function Received({ queue = false }: { queue?: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("comments");
   const { colors } = useTheme();
   const [status, setStatus] = useState<engagement.CommentStatus>(

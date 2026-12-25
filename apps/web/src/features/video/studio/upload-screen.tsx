@@ -15,6 +15,7 @@ import { CircleCheck, FileVideo, Plus, RotateCw, UploadCloud, X } from "lucide-r
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextArea, TextField } from "#/components/ui/field";
@@ -61,6 +62,7 @@ const VIDEO: MediaRules = {
  * left, it goes on and becomes a draft in the studio.
  */
 export function UploadScreen() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -135,7 +137,7 @@ export function UploadScreen() {
         {!job && <ChannelPicker channels={channels} selectedId={channel.summary?.id} />}
         {channels.length > 1 && (
           <p className="px-1 text-sm text-ink-soft">
-            {t("studio.upload.toChannel", { name: target?.summary?.name ?? "" })}
+            {t("studio.upload.toChannel", { name: nameOf({ channel: target?.summary }) })}
           </p>
         )}
 

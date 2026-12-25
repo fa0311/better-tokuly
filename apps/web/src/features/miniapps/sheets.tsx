@@ -3,6 +3,7 @@ import { shownAddress } from "@tokuly/core/hosts";
 import type { Card } from "@tokuly/miniapp/protocol";
 import { Check, Send } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useNewest } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FriendPicker } from "#/features/chat";
@@ -34,6 +35,7 @@ export function ConsentSheet({
   onAllow(): void;
   onDeny(): void;
 }) {
+  const newest = useNewest();
   const { t } = useTranslation(NS);
   return (
     <Dialog
@@ -51,7 +53,7 @@ export function ConsentSheet({
               <EmojiText text={miniApp.name} />
             </p>
             <p className="truncate text-sm text-ink-soft">
-              {t("byline", { handle: miniApp.developer?.handle ?? "" })} ·{" "}
+              {t("byline", { handle: newest({ user: miniApp.developer }).user?.handle ?? "" })} ·{" "}
               {shownAddress(miniApp.origin)}
             </p>
           </div>

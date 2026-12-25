@@ -24,7 +24,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { LoadFailed, Page, Skeleton } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
@@ -345,6 +345,7 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
 
 /** "Tell me when they are free": the friends the person asked to hear about. */
 function Alerts({ alerts }: { alerts: ReturnType<typeof useFreeAlerts> }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("plans");
   const { colors } = useTheme();
   const [picking, setPicking] = useState(false);

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { live } from "@tokuly/api";
 import { type ClipsOf, liveQueries } from "@tokuly/core/live";
 import { Loader, Scissors, TriangleAlert } from "lucide-react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -22,6 +22,7 @@ export const useClips = (of: ClipsOf, id: string) =>
 
 /** A clip as a card that leads to its page. */
 export function ClipCard({ clip, className }: { clip: live.Clip; className?: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const url = imageUrl(clip.thumbnail, 240);
   return (

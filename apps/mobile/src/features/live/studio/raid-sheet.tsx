@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
@@ -24,6 +24,7 @@ import { thumbnailOf, ViewerCount } from "../parts";
  * are the two steps; mounted when it opens, so nothing is picked from the last time.
  */
 export function RaidSheet({ streamId, onClose }: { streamId: string; onClose(): void }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
   const targets = useRaidTargets(streamId);
@@ -42,7 +43,7 @@ export function RaidSheet({ streamId, onClose }: { streamId: string; onClose(): 
       toast.success(
         t("raid.done", {
           count: Number(answer.viewerCount),
-          name: answer.target?.channel?.name ?? "",
+          name: nameOf({ channel: answer.target?.channel }),
           formatted: compactCount(Number(answer.viewerCount), i18n.language),
         }),
       );

@@ -1,7 +1,7 @@
 import type { common } from "@tokuly/api";
 import { BADGE_POINTS, BUBBLE_POINTS, badgeLook, type Drawn } from "@tokuly/core/happenings";
 import { faceTint } from "@tokuly/core/identity";
-import { nameOf } from "#/components/identity";
+import { nameAsGiven } from "#/components/identity";
 import { pictureUrl } from "#/lib/picture";
 
 /** The look the layer is drawn in, read from the page's tokens. */
@@ -370,7 +370,7 @@ export class Sprites {
     }
     context.fillStyle = DARK;
     context.font = `900 ${size * 0.55}px ${look.font}`;
-    context.fillText(Array.from(nameOf({ user }) || "?")[0]?.toUpperCase() ?? "?", x, y + 1);
+    context.fillText(Array.from(nameAsGiven({ user }) || "?")[0]?.toUpperCase() ?? "?", x, y + 1);
   }
 
   /** The house's sticker: a fill, an ink outline and a hard shadow below; a bubble has a tail, so far from its middle. */

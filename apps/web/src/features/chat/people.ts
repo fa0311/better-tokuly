@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { type chat, social } from "@tokuly/api";
 import { isGroup, peerOf, personasQuery, type Who, whoIs } from "@tokuly/core/chat";
 import { friendQueries } from "@tokuly/core/friends";
-import { nameOf } from "#/components/identity";
+import { useCallback, useMemo } from "react";
+import { useNameOf, useNewest } from "#/components/identity";
 import { api, profileClient } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { conversationClient } from "./api";
@@ -44,11 +45,19 @@ export async function resolveUserId(handleOrUserId: string): Promise<string> {
 
 /** Who the people of a conversation are now, for whatever draws or names one (`@tokuly/core/chat`). */
 export function useWho(conversationId: string): Who {
-  return whoIs(useQuery(personasQuery(conversationClient, conversationId)).data);
+  const { data } = useQuery(personasQuery(conversationClient, conversationId));
+  const newest = useNewest();
+  return useMemo(() => whoIs(data, newest), [data, newest]);
 }
 
 /** What a conversation is called: the group's name, or the other person. */
-export function titleOf(conversation: chat.Conversation, myId: string): string {
-  if (isGroup(conversation)) return conversation.name || i18n.t("group.unnamed", { ns: "chat" });
-  return nameOf({ user: peerOf(conversation, myId) });
+export function useTitleOf() {
+  const nameOf = useNameOf();
+  return useCallback(
+    (conversation: chat.Conversation, myId: string): string =>
+      isGroup(conversation)
+        ? conversation.name || i18n.t("group.unnamed", { ns: "chat" })
+        : nameOf({ user: peerOf(conversation, myId) }),
+    [nameOf],
+  );
 }

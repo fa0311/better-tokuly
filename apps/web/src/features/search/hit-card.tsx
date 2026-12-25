@@ -1,8 +1,22 @@
 import { search } from "@tokuly/api";
-import { extraFlag, extraNumber, extraText, type HitExtra, hitExtra } from "@tokuly/core/search";
+import {
+  extraFlag,
+  extraNumber,
+  extraText,
+  type HitExtra,
+  hitExtra,
+  titledPerson,
+} from "@tokuly/core/search";
 import { EyeOff, ListVideo, MessageCircle, Reply, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { BotMark, handleOf, nameOf, UserName, VerifiedMark } from "#/components/identity";
+import {
+  BotMark,
+  UserName,
+  useHandleOf,
+  useIdentity,
+  useNameOf,
+  VerifiedMark,
+} from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
@@ -73,7 +87,13 @@ interface FaceProps {
   extra: HitExtra;
 }
 
-function Title({ hit, className }: { hit: search.SearchHit; className?: string }) {
+function Title({
+  hit,
+  className,
+}: {
+  hit: Pick<search.SearchHit, "title" | "titleSegments">;
+  className?: string;
+}) {
   return (
     <Segments
       segments={hit.titleSegments}
@@ -107,17 +127,19 @@ function Meta({ children }: { children: ReactNode }) {
 const Dot = () => <span aria-hidden>·</span>;
 
 function PersonFace({ hit, extra }: FaceProps) {
+  const owner = useIdentity({ user: hit.owner });
+  const handleOf = useHandleOf();
   const handle = handleOf({
-    user: { ...hit.owner, handle: extraText(extra, "handle") || hit.owner?.handle },
+    user: hit.owner ?? { handle: extraText(extra, "handle") },
   });
   return (
     <>
       {hit.owner ? <Avatar user={hit.owner} outlined /> : <KindTile kind={hit.kind} />}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1">
-          <Title hit={hit} className="truncate" />
-          {(extraFlag(extra, "verified") || hit.owner?.verified) && <VerifiedMark />}
-          {hit.owner?.bot && <BotMark />}
+          <Title hit={titledPerson(hit, owner?.name)} className="truncate" />
+          {(owner?.verified ?? extraFlag(extra, "verified")) && <VerifiedMark />}
+          {owner?.bot && <BotMark />}
         </span>
         {handle && <span className="truncate text-sm text-ink-soft">{handle}</span>}
         <Snippet hit={hit} />
@@ -127,6 +149,7 @@ function PersonFace({ hit, extra }: FaceProps) {
 }
 
 function ChannelFace({ hit, extra }: FaceProps) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("search");
   const handle = handleOf({ channel: { handle: extraText(extra, "handle") } });
   const subscribers = extraNumber(extra, "subscriber_count");
@@ -221,6 +244,7 @@ function NoteFace({ hit, extra }: FaceProps) {
 }
 
 function MediaFace({ hit, extra }: FaceProps) {
+  const nameOf = useNameOf();
   const tall = hit.kind === K.SHORT;
   const duration = extraNumber(extra, "duration_seconds");
   const items = extraNumber(extra, "item_count");
@@ -379,6 +403,7 @@ function PlaceFace({ hit, extra }: FaceProps) {
 
 /** A public answer in someone's question box: the question, then what they said. */
 function AnswerFace({ hit, extra }: FaceProps) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("search");
   const answerer = hit.owner;
   const comments = extraNumber(extra, "comment_count");
@@ -524,6 +549,7 @@ function CommunityFace({ hit, extra }: FaceProps) {
 
 /** A thread of a public community. An anonymous one has no author to show, here or anywhere. */
 function ThreadFace({ hit, extra }: FaceProps) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("search");
   const community = extraText(extra, "community_name") || extraText(extra, "community_handle");
   const author = extraFlag(extra, "anonymous")
@@ -609,6 +635,7 @@ function SpaceFace({ hit, extra }: FaceProps) {
 
 /** News, and any kind this client has no layout of its own for yet. */
 function ArticleFace({ hit, extra }: FaceProps) {
+  const nameOf = useNameOf();
   const source = extraText(extra, "source_name") || nameOf({ user: hit.owner });
   return (
     <>

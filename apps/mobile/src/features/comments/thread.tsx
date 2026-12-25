@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
-import { nameOf, UserByline } from "#/components/identity";
+import { UserByline, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
@@ -63,6 +63,7 @@ export function CommentThread({
   layout = "page",
   closedNotice,
 }: CommentThreadProps) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("comments");
   const { t: te } = useTranslation("engagement");
   const signedIn = useMe() !== null;
@@ -243,6 +244,7 @@ function Composer({
   /** Sends the text; true once it was written (the field empties). */
   onSend(text: string): Promise<boolean>;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("comments");
   const { colors } = useTheme();
   const [text, setText] = useState("");
@@ -327,6 +329,7 @@ function CommentRow({
   onLike(comment: engagement.Comment, like: boolean): void;
   reply?: boolean;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("comments");
   const { colors } = useTheme();
   const [showReplies, setShowReplies] = useState(false);

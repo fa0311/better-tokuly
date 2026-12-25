@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { ContextActions, Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { StampImage } from "#/features/stamps";
@@ -226,6 +226,7 @@ function BubbleRow({
   highlighted: boolean;
   onOpenLocation(location: chat.LocationShare): void;
 }) {
+  const nameOf = useNameOf();
   const { message, pending } = row;
   const { t } = useTranslation("chat");
   const context = useConversationContext();
@@ -411,6 +412,7 @@ function Bubble({
   last: boolean;
   onOpenLocation(location: chat.LocationShare): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const context = useConversationContext();
   const queryClient = useQueryClient();

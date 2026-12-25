@@ -27,7 +27,7 @@ import {
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { OwnPicture } from "#/components/being-checked";
-import { nameOf, UserByline, UserLink } from "#/components/identity";
+import { UserByline, UserLink, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -146,6 +146,7 @@ export interface CommentItemProps {
  * subject's owner — and, for a top-level comment, its replies on demand.
  */
 export function CommentItem({ comment, focused, focusReply, onReply }: CommentItemProps) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["comments", "stamps"]);
   const thread = useThread();
   const queryClient = useQueryClient();

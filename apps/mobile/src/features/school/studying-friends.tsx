@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -23,6 +23,7 @@ const isBreak = (phase: school.TimerPhase) =>
  * 「がんばれ！」.
  */
 export function StudyingFriends() {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const { data, error, isPending, dataUpdatedAt, refetch } = useStudyingFriends();
   const { ms: now } = useAccountNow(30_000);

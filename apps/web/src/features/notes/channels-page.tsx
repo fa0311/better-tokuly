@@ -5,7 +5,7 @@ import { Archive, Pin, PinOff, Settings, Trash2, UserMinus } from "lucide-react"
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { OwnBackdrop } from "#/components/being-checked";
-import { handleOf } from "#/components/identity";
+import { useHandleOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -34,6 +34,7 @@ import { NoteCard } from "./note-card";
 
 /** A channel: its banner and description, follow, pinned notes, its notes and a way to post in. */
 export function ChannelPage({ channelId }: { channelId: string }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("channels");
   const me = useMe();
   const queryClient = useQueryClient();

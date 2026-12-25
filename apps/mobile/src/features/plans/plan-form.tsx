@@ -32,7 +32,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { withForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { FriendPicker } from "#/features/friends/friend-picker";
@@ -59,6 +59,7 @@ export const PlanFields = withForm({
   defaultValues: EMPTY_FORM,
   props: { withInvitees: false },
   render: function PlanFieldsRender({ form, withInvitees }) {
+    const nameOf = useNameOf();
     const { t, i18n } = useTranslation(["plans", "mobile"]);
     const { colors } = useTheme();
     const zone = usePlanZone();

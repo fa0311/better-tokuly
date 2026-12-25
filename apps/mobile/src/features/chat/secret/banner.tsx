@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { SecretDevicesSheet } from "./devices";
 import { secretTalks, useTalkStatus } from "./talk";
@@ -22,6 +22,7 @@ export function SecretBanner({
   conversation: chat.Conversation;
   myId: string;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const [devices, setDevices] = useState(false);

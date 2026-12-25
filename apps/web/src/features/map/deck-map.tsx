@@ -4,7 +4,7 @@ import { Maximize2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
-import { friendName, useFriendsById, useMapSync } from "./data";
+import { useFriendName, useFriendsById, useMapSync } from "./data";
 import { fitMapToPoints, MapView, useMap } from "./map-view";
 import { FriendMarker, useMapValue } from "./pins";
 
@@ -35,6 +35,7 @@ export function FriendsMapColumn() {
 }
 
 function Friends() {
+  const friendName = useFriendName();
   const map = useMap();
   const navigate = useNavigate();
   const friends = useFriendsById();

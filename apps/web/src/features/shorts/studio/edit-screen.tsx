@@ -13,6 +13,7 @@ import { BarChart3, Music2, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { BeingChecked } from "#/components/being-checked";
+import { useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { SoundLink } from "#/components/named-links";
 import { Button } from "#/components/ui/button";
@@ -72,6 +73,7 @@ function EditForm({
   /** Its upload is made and only being checked. */
   checking: boolean;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(["shorts", "media"]);
   const long = useTakesLong(checking);
   const picture = useOwnPicture(short.cover, true);
@@ -236,7 +238,9 @@ function EditForm({
             icon={<Music2 className="size-4 shrink-0" aria-hidden />}
           >
             <span className="truncate">
-              <EmojiText text={soundTitle(short.sound, (name) => t("sound.original", { name }))} />
+              <EmojiText
+                text={soundTitle(short.sound, (name) => t("sound.original", { name }), nameOf)}
+              />
             </span>
           </SoundLink>
         )}

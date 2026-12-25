@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
 import { completeToken, MAX_CAPTION, tokenAtCaret } from "@tokuly/core/shorts";
 import { useRef, useState } from "react";
+import { useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { TextArea } from "#/components/ui/field";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
@@ -25,6 +26,7 @@ export function CaptionField({
   value: string;
   onChange(value: string): void;
 }) {
+  const handleOf = useHandleOf();
   const { t, i18n } = useTranslation("shorts");
   const field = useRef<HTMLTextAreaElement | null>(null);
   const [caret, setCaret] = useState(0);
@@ -117,9 +119,10 @@ export function CaptionField({
               aria-selected={false}
               className={chip}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => complete(`@${user.handle}`)}
+              onClick={() => complete(handleOf({ user }))}
             >
-              <Avatar user={user} size="xs" />@{user.handle}
+              <Avatar user={user} size="xs" />
+              {handleOf({ user })}
             </button>
           ))}
         </div>

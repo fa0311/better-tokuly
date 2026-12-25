@@ -9,7 +9,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserFace, UserName, UserRow } from "#/components/identity";
+import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
@@ -203,6 +203,7 @@ function Members({
   own: boolean;
   header: React.ReactElement;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notelists");
   const { colors } = useTheme();
   const [adding, setAdding] = useState(false);

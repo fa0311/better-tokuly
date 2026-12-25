@@ -8,7 +8,7 @@ import { momentReply } from "@tokuly/core/moments";
 import { storyReply } from "@tokuly/core/stories";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { useFriendReach } from "#/features/map/data";
 import { api } from "#/lib/api";
@@ -59,6 +59,7 @@ export function usePostActions(
   { post, author, title, placeId, whereId, locked }: PostAtHand,
   surface: Surface,
 ): { offers: Offers; runs: ActionRuns; dialogs: ReactNode } {
+  const nameOf = useNameOf();
   const { t } = useTranslation(["map", "engagement"]);
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;

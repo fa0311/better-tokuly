@@ -22,7 +22,7 @@ import {
 } from "@tokuly/core/plans/rules";
 import { Check, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
@@ -53,6 +53,7 @@ export function ExpenseDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const me = useMe();
   const queryClient = useQueryClient();

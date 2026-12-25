@@ -3,7 +3,7 @@ import { toDate } from "@tokuly/api";
 import { emojiKeys } from "@tokuly/core/emoji";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { toast } from "sonner";
-import { nameOf, UserHandle, UserName } from "#/components/identity";
+import { UserHandle, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
@@ -14,6 +14,8 @@ import { emojiAdminClient, UserSearch, useAdminRefresh } from "./shared";
 
 /** Trusted submitters: people whose emoji join the catalogue without review. */
 export function TrustedSubmitters() {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("emoji");
   const refresh = useAdminRefresh();
   const list = useInfiniteQuery({
@@ -78,7 +80,7 @@ export function TrustedSubmitters() {
                       <p className="truncate text-xs text-ink-soft">
                         {t("admin.trustedMeta", { count: entry.approvedCount })}
                         {at && ` · ${format.format(at)}`}
-                        {entry.trustedBy && ` · @${entry.trustedBy.handle}`}
+                        {entry.trustedBy && ` · ${handleOf({ user: entry.trustedBy })}`}
                       </p>
                     </div>
                     <Button

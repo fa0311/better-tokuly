@@ -59,6 +59,7 @@ export {
   CHAT_MAX_LENGTH,
   CHAT_ROLE_KEYS,
   type ChatLineRights,
+  canMention,
   canSendGift,
   chatBlockReason,
   chatLineRights,

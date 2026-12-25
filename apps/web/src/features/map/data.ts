@@ -16,9 +16,9 @@ import {
 } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { nameAsGiven, useNameOf } from "#/components/identity";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { useLocations } from "#/stores/locations";
@@ -76,11 +76,13 @@ export function useFriendReach(userId: string | undefined): common.PersonReach |
 }
 
 /** What a friend is called here: the nickname I gave them, else their display name. */
-export function friendName(
-  friend: social.Friend | undefined,
-  user: common.UserSummary | undefined,
-): string {
-  return friend?.nickname || nameOf({ user });
+export function useFriendName() {
+  const nameOf = useNameOf();
+  return useCallback(
+    (friend: social.Friend | undefined, user: common.UserSummary | undefined): string =>
+      friend?.nickname || nameOf({ user }),
+    [nameOf],
+  );
 }
 
 export const useGhostSettings = (enabled = true) =>
@@ -109,7 +111,7 @@ export const useMapViews = () =>
   });
 
 /** What core needs to put the map's things into words. */
-export const words: MapWords = { t, nameOf: (user) => nameOf({ user }) };
+export const words: MapWords = { t, nameOf: (user) => nameAsGiven({ user }) };
 
 /** Brings the map's cached queries in line with a pushed `GeoEvent`, and says what is worth saying. */
 export function applyGeoEvent(

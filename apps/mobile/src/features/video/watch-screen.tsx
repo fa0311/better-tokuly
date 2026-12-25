@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useHeldChannel, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { VideoStage } from "#/components/video-stage";
 import { CommentsSheet } from "#/features/comments";
@@ -101,6 +101,7 @@ function Watch({
   item: video.Video;
   params: WatchParams;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   const { width } = useLayout();
@@ -137,7 +138,7 @@ function Watch({
       ? {
           uri,
           ...(item.playback?.hlsUrl ? { contentType: "hls" as const } : {}),
-          metadata: { title: summary.title, artist: channel?.name, artwork },
+          metadata: { title: summary.title, artist: nameOf({ channel }), artwork },
         }
       : null,
     (created) => {
@@ -226,7 +227,7 @@ function Watch({
               {audience ? t(audience) : ""}
             </Text>
           ) : null}
-          <Text className="text-xs font-bold text-ink-soft">{videoMeta(summary, false)}</Text>
+          <Text className="text-xs font-bold text-ink-soft">{videoMeta(summary)}</Text>
         </View>
 
         {channel ? (
@@ -322,8 +323,9 @@ function Watch({
   );
 }
 
-function SubscriberCount({ channel }: { channel: common.ChannelSummary }) {
+function SubscriberCount({ channel: given }: { channel: common.ChannelSummary }) {
   const { t, i18n } = useTranslation("video");
+  const channel = useHeldChannel(given);
   return (
     <>
       {t("channel.subscribers", {

@@ -31,6 +31,8 @@ describe("server frames", async () => {
     expect(change.case === "balanceChanged" && change.value.balance?.coins).toBe(1200n);
     expect(frame.topic).toBe("");
     expect(frame.replyTo).toBe(0n);
+    // What reads any message by its descriptor (`Api.tell`) is given the one of the event.
+    expect(frame.schema).toBe(wallet.WalletEventSchema);
   });
 
   it("keeps the topic of a topic-scoped event", async () => {
@@ -116,6 +118,7 @@ describe("server frames", async () => {
     // Field 99 of ServerFrame does not exist (yet): a newer server's addition to the envelope.
     const frame = await decodeServerFrame(new Uint8Array([0x9a, 0x06, 0x00]));
     expect(frame?.body.case).toBeUndefined();
+    expect(frame?.schema).toBeUndefined();
   });
 });
 

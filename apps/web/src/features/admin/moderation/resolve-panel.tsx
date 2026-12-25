@@ -7,6 +7,7 @@ import {
   staffNoteRule,
 } from "@tokuly/core/admin/rules";
 import { useState } from "react";
+import { useNewest } from "#/components/identity";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { useAppForm } from "#/components/ui/form";
@@ -76,6 +77,7 @@ export function ResolvePanel({
   loading: boolean;
   onResolve(resolution: Resolution): void;
 }) {
+  const newest = useNewest();
   const { t } = useTranslation("admin");
   const durationLabel = useDurationLabel();
   const form = useAppForm({
@@ -263,7 +265,7 @@ export function ResolvePanel({
             {isSanction && moderationCase.subjectOwner && (
               <li>
                 {t("moderation.resolve.effects.owner", {
-                  handle: moderationCase.subjectOwner.handle,
+                  handle: newest({ user: moderationCase.subjectOwner }).user?.handle ?? "",
                 })}
               </li>
             )}

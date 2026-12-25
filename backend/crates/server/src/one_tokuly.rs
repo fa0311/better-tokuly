@@ -251,10 +251,10 @@ async fn walk(app: &TestApp, viewer: Age, other: Age, tie: Tie, audience: &str) 
     pair.told.push(format!("{reached:#?}"));
     for told in &mut pair.told {
         *told = told.replace(&code, "<code>").replace(&school, "<school>").replace(&email, "<email>");
-        // The version of what a person has read is the time in microseconds.
-        if let Some((before, after)) = told.split_once("\"version\":\"") {
-            *told = format!("{before}{}", after.trim_start_matches(|c: char| c.is_ascii_digit()));
-        }
+        // The version of what a person has read is the time in microseconds, that of an account starts anywhere.
+        let mut parts = told.split("\"version\":\"");
+        let first = parts.next().unwrap_or_default().to_owned();
+        *told = parts.fold(first, |before, after| before + after.trim_start_matches(|c: char| c.is_ascii_digit()));
     }
     pair.told
 }

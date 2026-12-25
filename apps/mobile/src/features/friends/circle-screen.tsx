@@ -16,7 +16,7 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
-import { nameOf as nameOfUser, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
@@ -41,7 +41,8 @@ export function CircleScreen({ circleId }: { circleId: string }) {
   const { t } = useTranslation("circles");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const nameOf = useCircleName();
+  const circleName = useCircleName();
+  const nameOf = useNameOf();
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const circle = useQuery({
@@ -94,7 +95,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
     <Page testID="circle-screen" refresh={() => Promise.all([circle.refetch(), members.refetch()])}>
       <Stack.Screen
         options={{
-          title: current ? nameOf(current) : t("title"),
+          title: current ? circleName(current) : t("title"),
           headerRight: current
             ? () => (
                 <IconButton
@@ -122,7 +123,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
             <CircleBadge circle={current} large />
             <View className="min-w-0 flex-1">
               <Text numberOfLines={1} className="text-lg font-black text-ink">
-                {nameOf(current)}
+                {circleName(current)}
               </Text>
               <Text testID="circle-member-count" className="text-sm text-ink-soft">
                 {t("members", { count: current.memberCount })}
@@ -178,7 +179,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
                     >
                       <IconButton
                         testID={`circle-remove-${member.user.handle}`}
-                        label={t("removeMember", { name: nameOfUser({ user: member.user }) })}
+                        label={t("removeMember", { name: nameOf({ user: member.user }) })}
                         icon={<X size={18} color={colors.ink} />}
                         disabled={remove.isPending}
                         onPress={() => remove.mutate(member.user!.id)}

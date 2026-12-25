@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ask, common, create, isNotFound } from "@tokuly/api";
 import { hasEngagement, questionSubject } from "@tokuly/core/ask";
 import { MoreHorizontal, PenLine } from "lucide-react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
@@ -54,6 +54,7 @@ function QuestionView({
   question: ask.Question;
   focusCommentId?: string;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const me = useMe();
   const navigate = useNavigate();

@@ -31,6 +31,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
+import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
@@ -273,6 +274,7 @@ function PartyPlayer({
   canControl: boolean;
   onPickNext(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const summary = item.summary;
   const duration = summary?.durationSeconds ?? 0;
@@ -284,7 +286,11 @@ function PartyPlayer({
       ? {
           uri,
           ...(item.playback?.hlsUrl ? { contentType: "hls" as const } : {}),
-          metadata: { title: summary?.title, artist: summary?.channel?.name, artwork },
+          metadata: {
+            title: summary?.title,
+            artist: nameOf({ channel: summary?.channel }),
+            artwork,
+          },
         }
       : null,
     (created) => {

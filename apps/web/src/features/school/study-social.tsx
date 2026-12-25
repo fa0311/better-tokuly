@@ -12,7 +12,7 @@ import {
 import { ChevronLeft, ChevronRight, DoorOpen, Megaphone } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserLink, UserName } from "#/components/identity";
+import { UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -70,6 +70,7 @@ export function CheerButton({
 
 /** Friends who are studying right now, longest session first, each with a cheer button. */
 export function StudyingFriends() {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("school");
   const read = useQuery({
     queryKey: schoolKeys.studying,
@@ -151,6 +152,7 @@ const MEDALS = ["🥇", "🥈", "🥉"];
  * timed counts (the timer and study rooms); hand-logged time does not.
  */
 export function Ranking() {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("school");
   const queryClient = useQueryClient();
   const [anchor, setAnchor] = useState("");

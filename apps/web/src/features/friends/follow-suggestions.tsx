@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { social } from "@tokuly/api";
 import { X } from "lucide-react";
 import { toast } from "sonner";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -27,6 +27,7 @@ const known = (reason: string): reason is (typeof REASONS)[number] =>
  * `link={false}` where their pages cannot be opened (the first run stands in place of the app).
  */
 export function FollowSuggestions({ link = true }: { link?: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
   const suggestions = useQuery({
@@ -85,6 +86,7 @@ export function FollowSuggestions({ link = true }: { link?: boolean }) {
 }
 
 function Reasons({ suggestion }: { suggestion: social.FollowSuggestion }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const reasons = suggestion.reasons.filter(known).slice(0, 2);
   const first = suggestion.followedBy[0];

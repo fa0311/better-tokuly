@@ -6,7 +6,7 @@ import { talkDevicesQuery } from "@tokuly/secret-talk/devices";
 import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -68,6 +68,7 @@ export function SecretDevicesDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me } = useConversationContext();

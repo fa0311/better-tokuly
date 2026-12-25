@@ -3,7 +3,7 @@ import type { plans } from "@tokuly/api";
 import { freeBadge, freeExpiry, hasFreeEnded, isFreeRunning } from "@tokuly/core/plans";
 import { Check, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
@@ -71,6 +71,7 @@ function useFreeNow() {
  * first, each friend's with its "あそぼ！". The app's `FreeRow` is the same.
  */
 export function FreeRow({ className }: { className?: string }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const { now, statuses, mine, say, open, asobo, sheets } = useFreeNow();
   const quiet = !mine && statuses.length === 0;
@@ -256,6 +257,7 @@ function FriendTile({
   onOpen(): void;
   onAsobo(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const live = isFreeRunning(status, now);
   return (

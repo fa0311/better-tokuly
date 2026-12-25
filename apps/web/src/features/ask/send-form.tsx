@@ -6,7 +6,7 @@ import { askKeys, charCount, QUESTION_MAX } from "@tokuly/core/ask";
 import { QUESTION_FIELD_OF_REASON, questionRule } from "@tokuly/core/ask/rules";
 import { Send } from "lucide-react";
 import { useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { useBurst } from "#/features/engagement";
@@ -150,6 +150,7 @@ export function SendForm({
 
 /** Asking a question on someone's box, with the "sent!" moment afterwards. */
 export function AskForm({ box, initialText }: { box: ask.QuestionBox; initialText?: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const [sent, setSent] = useState(false);

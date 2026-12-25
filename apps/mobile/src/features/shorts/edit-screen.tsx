@@ -20,6 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
+import { useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { SoundLink } from "#/components/named-links";
@@ -72,6 +73,7 @@ export function EditShortScreen({ shortId }: { shortId: string }) {
 }
 
 function EditForm({ short }: { short: shorts.Short }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("shorts");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -180,7 +182,7 @@ function EditForm({ short }: { short: shorts.Short }) {
             testID="edit-sound"
             soundId={short.sound.id}
             icon="🎵 "
-            name={soundTitle(short.sound, (name) => t("sound.original", { name }))}
+            name={soundTitle(short.sound, (name) => t("sound.original", { name }), nameOf)}
             className="px-1 text-sm font-bold text-ink-soft"
             numberOfLines={1}
           />

@@ -42,7 +42,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { FriendPicker } from "#/components/friend-picker";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -121,6 +121,7 @@ export function PollScreen({ pollId }: { pollId: string }) {
 }
 
 function LoadedPoll({ poll }: { poll: plans.Poll }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const me = useMe();
   const myId = me?.user?.id ?? "";

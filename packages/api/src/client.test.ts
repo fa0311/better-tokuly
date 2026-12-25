@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "./client.js";
 import { errorReason } from "./errors.js";
 import { AuthResponseSchema } from "./gen/tokuly/identity/v1/identity_pb.js";
-import { GetAssetResponseSchema, MediaService } from "./gen/tokuly/media/v1/media_pb.js";
+import {
+  GetAssetResponseSchema,
+  MediaService,
+  type WatchAssetResponse,
+  WatchAssetResponseSchema,
+} from "./gen/tokuly/media/v1/media_pb.js";
 import { API_VERSION } from "./version.js";
 
 /** A server that takes the second token it hands out and refuses the first as expired. */
@@ -128,6 +133,48 @@ describe("who listens to the answers", () => {
     arrive();
     await late;
     expect(answers).toEqual([]);
+  });
+
+  it("hears each message of a stream before it is passed on, and what came another way", async () => {
+    const frame = (flag: number, bytes: Uint8Array) => {
+      const framed = new Uint8Array(5 + bytes.length);
+      framed[0] = flag;
+      new DataView(framed.buffer).setUint32(1, bytes.length);
+      framed.set(bytes, 5);
+      return framed;
+    };
+    const sent = ["a", "b"].map((id) =>
+      frame(
+        0,
+        toBinary(WatchAssetResponseSchema, create(WatchAssetResponseSchema, { asset: { id } })),
+      ),
+    );
+    const api = createApi({
+      baseUrl: "https://tokuly.test",
+      client: "web",
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/RefreshToken")) return server().fetch(input, init);
+        return new Response(
+          new Blob([...sent, frame(2, new TextEncoder().encode("{}"))] as BlobPart[]),
+          {
+            headers: { "content-type": "application/connect+proto" },
+          },
+        );
+      }) as typeof globalThis.fetch,
+    });
+    const heard: string[] = [];
+    api.onAnswer((answer, schema) => {
+      expect(schema.typeName).toBe(answer.$typeName);
+      heard.push(`heard ${(answer as WatchAssetResponse).asset?.id}`);
+    });
+    for await (const { asset } of api.service(MediaService).watchAsset({ assetId: "a" }))
+      heard.push(`read ${asset?.id}`);
+    expect(heard).toEqual(["heard a", "read a", "heard b", "read b"]);
+    api.tell(
+      create(WatchAssetResponseSchema, { asset: { id: "event" } }),
+      WatchAssetResponseSchema,
+    );
+    expect(heard.at(-1)).toBe("heard event");
   });
 });
 

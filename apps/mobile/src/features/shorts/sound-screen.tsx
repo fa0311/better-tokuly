@@ -1,12 +1,14 @@
 import { type FeedContext, soundTitle } from "@tokuly/core/shorts";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { useShortList, useSound } from "./data";
 import { ShortGrid, watch } from "./grid";
 
 /** A sound: what it is, and the public shorts using it, newest first. */
 export function SoundScreen({ soundId }: { soundId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("shorts");
   const context: FeedContext = { kind: "sound", key: soundId };
   const sound = useSound(soundId);
@@ -23,7 +25,10 @@ export function SoundScreen({ soundId }: { soundId: string }) {
         header={
           <View className="gap-1 px-4 py-4">
             <Text className="text-xl font-black text-ink">
-              🎵 {sound.data ? soundTitle(sound.data, (name) => t("sound.original", { name })) : ""}
+              🎵{" "}
+              {sound.data
+                ? soundTitle(sound.data, (name) => t("sound.original", { name }), nameOf)
+                : ""}
             </Text>
             {sound.data && (
               <Text className="text-sm text-ink-soft">

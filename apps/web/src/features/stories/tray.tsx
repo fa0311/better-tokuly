@@ -1,6 +1,6 @@
 import type { common, notes } from "@tokuly/api";
 import { type ReactNode, useState } from "react";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -44,6 +44,7 @@ const toViewerReel = (reel: notes.StoryReel): ViewerReel => ({
  * unseen before the rest. A tap plays from that person on.
  */
 export function StoryTray() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("stories");
   const me = useMe();
   const tray = useStoryTray();
@@ -132,6 +133,7 @@ export function StoryTray() {
  * viewer may see, the face gets the story ring and plays them on tap.
  */
 export function StoryRing({ user, children }: { user: common.UserSummary; children: ReactNode }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("stories");
   const stories = useUserStories(user.id);
   const live = stories.data ?? [];

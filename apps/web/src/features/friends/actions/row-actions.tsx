@@ -1,6 +1,6 @@
 import { type common, identity, type social } from "@tokuly/api";
 import { MoreHorizontal } from "lucide-react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Menu } from "#/components/ui/menu";
 import { HeaderButton } from "#/components/ui/page";
 import { useSlotMenu } from "#/features/engagement";
@@ -16,6 +16,7 @@ export function FriendRowActions({
   friend: social.Friend;
   user: common.UserSummary;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("common");
   const name = friend.nickname || nameOf({ user });
   const { offers, runs, dialogs } = useFriendActions(

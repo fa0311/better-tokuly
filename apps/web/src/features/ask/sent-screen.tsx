@@ -5,7 +5,7 @@ import { askKeys } from "@tokuly/core/ask";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -45,6 +45,7 @@ export function SentScreen() {
 }
 
 function SentRow({ question }: { question: ask.Question }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);

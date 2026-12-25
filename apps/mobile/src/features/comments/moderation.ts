@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { create, engagement } from "@tokuly/api";
 import { journal, nextCursor, pushTo } from "@tokuly/core/query";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
@@ -133,6 +133,7 @@ function decide(account: Account, decision: Decision, commentId: string): Promis
  * again before it counts as done, so the row shows (or leaves with) its new state.
  */
 export function useDecision() {
+  const nameOf = useNameOf();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
@@ -153,6 +154,7 @@ export function useDecision() {
 
 /** Lets someone comment again. */
 export function useUnblockCommenter() {
+  const nameOf = useNameOf();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (blocked: engagement.BlockedCommenter) => {

@@ -7,7 +7,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -47,6 +47,7 @@ export function SentScreen() {
 }
 
 function SentRow({ question }: { question: ask.Question }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const answered = question.sentState === ask.SentState.ANSWERED;

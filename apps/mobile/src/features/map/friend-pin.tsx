@@ -3,9 +3,9 @@ import { pinState } from "@tokuly/core/map";
 import { Ghost } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { friendName } from "./data";
+import { useFriendName } from "./data";
 import { pinLabel } from "./pin-label";
 
 /** A friend on the map: their face as a sticker, and a pill with how fresh the pin is. */
@@ -28,6 +28,7 @@ export function FriendPin({
   /** From the top of the face to the point it stands on: larger text makes the pill taller. */
   onHeight?(height: number): void;
 }) {
+  const friendName = useFriendName();
   const { colors } = useTheme();
   const faded = !sos && pinState(location, now) !== "live";
   const label = sos ? "SOS" : pinLabel(location, now);
@@ -96,6 +97,7 @@ export function GatheringPin({
   party: boolean;
   onPress(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const { colors } = useTheme();
   return (

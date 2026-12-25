@@ -6,7 +6,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { CountBadge, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
@@ -172,6 +172,7 @@ function Discover() {
 }
 
 function Hangouts() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const { colors } = useTheme();
   const queryClient = useQueryClient();

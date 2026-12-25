@@ -1,7 +1,7 @@
 import type { common } from "@tokuly/api";
 import { X } from "lucide-react";
 import { InlineFriendPicker } from "#/components/friend-picker";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
@@ -23,6 +23,7 @@ export function FriendPicker({
   /** At most this many can be chosen. */
   limit?: number;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const isSelected = (user: common.UserSummary) => selected.some((chosen) => chosen.id === user.id);
   const full = limit !== undefined && selected.length >= limit;

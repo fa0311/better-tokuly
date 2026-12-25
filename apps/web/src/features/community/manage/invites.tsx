@@ -14,7 +14,7 @@ import { Copy, Plus, QrCode, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { handleOf } from "#/components/identity";
+import { useHandleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -36,6 +36,7 @@ const linkOf = (invite: community.Invite) => `${window.location.origin}${inviteH
 
 /** Invites: one token usable as a code, a link and a QR code, with an optional expiry and use limit. */
 export function InvitesSection({ community: c }: { community: community.Community }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation(NS);
   const when = useWhen();
   const queryClient = useQueryClient();

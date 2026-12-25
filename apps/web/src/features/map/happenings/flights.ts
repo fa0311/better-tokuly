@@ -2,7 +2,7 @@ import type { common } from "@tokuly/api";
 import { bumpFlight, type Flight, giftFlight, takeOff } from "@tokuly/core/happenings";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -21,6 +21,7 @@ type Told = Flight & { said?: { user: common.UserSummary; words: string } };
  * own steps onto new ground, at their own pin. The effects layer plays them.
  */
 export function Flights() {
+  const nameOf = useNameOf();
   const { i18n } = useTranslation("map");
   const viewerId = useMe()?.user?.id ?? "";
 

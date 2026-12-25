@@ -139,13 +139,17 @@ export function clock(seconds: number): string {
   return durationClock(Math.round(seconds));
 }
 
-/** A sound's name as shown next to the note: the track, or "original sound" with whose it is. */
+/**
+ * A sound's name as shown next to the note: the track, or "original sound" with whose it is, as
+ * `nameOf` calls that channel now (the app's `useNameOf`).
+ */
 export function soundTitle(
   sound: Pick<shorts.Sound, "kind" | "title" | "artist" | "channel">,
   originalLabel: (channel: string) => string,
+  nameOf: (who: Pick<shorts.Sound, "channel">) => string,
 ): string {
   if (sound.kind === shorts.SoundKind.EXTERNAL)
     return sound.artist ? `${sound.title} · ${sound.artist}` : sound.title;
-  const name = sound.channel?.name ?? "";
+  const name = sound.channel ? nameOf({ channel: sound.channel }) : "";
   return sound.title ? (name ? `${sound.title} · ${name}` : sound.title) : originalLabel(name);
 }

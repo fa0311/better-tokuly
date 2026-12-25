@@ -5,7 +5,8 @@ import { type ReactNode, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { pictureUrl } from "#/lib/picture";
 import { sticker, useTheme } from "#/lib/theme";
-import { type IdentityProps, identityOf, nameOf, profileHref } from "./identity";
+import { useIdentity, useNameOf } from "./held";
+import { type IdentityProps, profileHref } from "./identity";
 import { faceRadius, initialColors, initialOf } from "./tint";
 
 const PIXELS = { xs: 24, sm: 32, md: 44, lg: 64, xl: 96 } as const;
@@ -53,7 +54,8 @@ export function UserFace({
   ...who
 }: UserFaceProps) {
   const { colors } = useTheme();
-  const identity = identityOf(who);
+  const nameOf = useNameOf();
+  const identity = useIdentity(who);
   const pixels = PIXELS[size];
   const deleted = identity?.deleted ?? false;
   const name = identity?.name || "?";

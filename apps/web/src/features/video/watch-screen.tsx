@@ -14,7 +14,7 @@ import { BarChart3, Clock3, ListPlus, PartyPopper, Pencil, ThumbsDown } from "lu
 import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { AdultsRating } from "#/components/adults-rating";
-import { UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useHeldChannel } from "#/components/identity";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { BackRow, EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
@@ -73,6 +73,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
   // Not theirs to see any more: what was read before it was narrowed does not stay.
   const item = isNotFound(query.error) ? undefined : query.data;
   const summary = item?.summary;
+  const channel = useHeldChannel(summary?.channel);
   const [theatre, setTheatre] = useState(
     () => typeof window !== "undefined" && window.localStorage.getItem(THEATRE_KEY) === "1",
   );
@@ -165,7 +166,6 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
     );
   }
 
-  const channel = summary.channel;
   const isOwner = item.viewer?.isOwner ?? false;
   const note = audienceNote(summary.visibility, item.allowLink, t);
 

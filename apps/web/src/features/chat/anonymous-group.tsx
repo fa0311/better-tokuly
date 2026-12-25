@@ -17,7 +17,7 @@ import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
@@ -88,6 +88,7 @@ export function SilenceDialog({
   onPick(member: Shown, forMs: number | null): void;
   onClose(): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   // The dialog keeps its content while it animates out.
   const [shown, setShown] = useState(member);
@@ -118,6 +119,7 @@ export function SilenceDialog({
 
 /** Who the viewer is to the others in an anonymous group, and the way to change it. */
 export function ShownAs({ conversation, me }: { conversation: chat.Conversation; me: Shown }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const [editing, setEditing] = useState(false);
   return (
@@ -151,6 +153,7 @@ function PersonaDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const [picking, setPicking] = useState(false);

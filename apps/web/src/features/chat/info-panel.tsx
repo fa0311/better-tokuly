@@ -32,7 +32,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
-import { nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
+import { UserHandle, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -61,7 +61,7 @@ import { GroupIconPicker } from "./group-icon";
 import { GroupDoor } from "./invites";
 import { useMembers } from "./members";
 import { SectionTitle } from "./parts";
-import { titleOf } from "./people";
+import { useTitleOf } from "./people";
 
 export type PanelKind = "info" | "search" | "pinned" | "media";
 
@@ -77,6 +77,7 @@ export function InfoPanel({
   onShow(panel: PanelKind): void;
   onDialog(dialog: ConversationDialog): void;
 }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const { conversation, me } = useConversationContext();
   const actions = useConversationActions();
@@ -174,6 +175,7 @@ export function InfoPanel({
 
 /** What the group can do together. */
 function GroupActions() {
+  const titleOf = useTitleOf();
   const { conversation, me } = useConversationContext();
   const { tiles, runs, dialogs } = useGroupActions();
   return (
@@ -199,6 +201,7 @@ function Shortcut({ icon, label, onClick }: { icon: ReactNode; label: string; on
 
 /** A group's icon and name; owner and admins can change both. */
 function GroupIdentity() {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me } = useConversationContext();
@@ -308,6 +311,7 @@ type MemberAction = { type: "remove" | "handOver"; member: chat.Member } | null;
 
 /** The members of a group with their roles, and what the viewer's own role lets them do. */
 function Members() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me, who, capabilities } = useConversationContext();

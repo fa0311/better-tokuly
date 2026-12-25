@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
@@ -51,6 +51,7 @@ type Kind = ChecklistKindKey;
  * item, and what is done. Ticks and claims show at once.
  */
 export function Checklist({ plan }: { plan: plans.Plan }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("plans");
   const me = useMe();
   const queryClient = useQueryClient();

@@ -23,7 +23,7 @@ import {
   Video,
 } from "lucide-react";
 import { toast } from "sonner";
-import { handleOf, nameOf, UserName } from "#/components/identity";
+import { type NameOf, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -49,7 +49,7 @@ import { useGroupActions } from "./group-actions";
 import type { PanelKind } from "./info-panel";
 import { useLive, useLiveCall, usePresent, useTyping } from "./live";
 import { useNamedLink } from "./named-link";
-import { titleOf, useOnline } from "./people";
+import { useOnline, useTitleOf } from "./people";
 import { useCountdown } from "./pov";
 import { contentText } from "./preview";
 import { SecretBanner } from "./secret/banner";
@@ -57,7 +57,12 @@ import { playTime } from "./text";
 
 /** The parts of an open conversation around its messages: the header, the notices under it, and the small overlays. */
 
-function namesOf(conversation: chat.Conversation, userIds: string[], who: Who): string {
+function namesOf(
+  conversation: chat.Conversation,
+  userIds: string[],
+  who: Who,
+  nameOf: NameOf,
+): string {
   const names = userIds.map((userId) => {
     const user = whoById(conversation, userId, who);
     return user ? nameOf({ user }) : "";
@@ -74,6 +79,9 @@ export function ConversationHeader({
   onDialog(dialog: ConversationDialog): void;
   onRequestPov?(): void;
 }) {
+  const nameOf = useNameOf();
+  const titleOf = useTitleOf();
+  const handleOf = useHandleOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me, who, writable, accepted } = useConversationContext();
@@ -108,7 +116,7 @@ export function ConversationHeader({
       ? {
           text: group
             ? t("typing.named", {
-                names: namesOf(conversation, typing, who) || t("people.someone"),
+                names: namesOf(conversation, typing, who, nameOf) || t("people.someone"),
               })
             : t("typing.short"),
           className: "text-brand",
@@ -117,7 +125,7 @@ export function ConversationHeader({
         ? {
             text: group
               ? t("presence.group", {
-                  names: namesOf(conversation, present, who) || t("people.someone"),
+                  names: namesOf(conversation, present, who, nameOf) || t("people.someone"),
                 })
               : t("presence.direct"),
             className: "text-success",
@@ -438,6 +446,7 @@ export function ConversationBanners({
 
 /** In place of the composer while a message request waits for the viewer's answer. */
 export function RequestBar({ onDeclined }: { onDeclined(): void }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { conversation, me } = useConversationContext();
   const actions = useConversationActions();

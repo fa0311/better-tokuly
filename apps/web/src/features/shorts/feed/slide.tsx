@@ -4,7 +4,7 @@ import { imageUrl, type SlideLoad, soundTitle } from "@tokuly/core/shorts";
 import type { TFunction } from "i18next";
 import { Heart, Music2, Play, Shuffle, Volume2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { nameOf, UserFace, UserLink, UserName } from "#/components/identity";
+import { type NameOf, UserFace, UserLink, UserName, useNameOf } from "#/components/identity";
 import { SoundLink } from "#/components/named-links";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
@@ -22,7 +22,7 @@ import { type ShortVideoState, setFeedMuted, useFeedSound } from "./use-short-vi
 const { FeedReason } = shorts;
 
 /** The line above the channel saying why the short is here. */
-function reasonText(entry: FeedEntry, t: TFunction<"shorts">): string {
+function reasonText(entry: FeedEntry, t: TFunction<"shorts">, nameOf: NameOf): string {
   if (entry.repeat) return t("reason.repeat");
   if (entry.friend) return t("reason.friend", { name: nameOf({ user: entry.friend }) });
   switch (entry.reason) {
@@ -101,7 +101,8 @@ export function ShortSlide({
   });
 
   const cover = imageUrl(short.cover, 400);
-  const reason = reasonText(entry, t);
+  const nameOf = useNameOf();
+  const reason = reasonText(entry, t, nameOf);
   const playState = !active
     ? "idle"
     : state.failed
@@ -117,7 +118,7 @@ export function ShortSlide({
       data-testid="short-slide"
       data-short-id={short.shortId}
       data-state={playState}
-      aria-label={t("slide.label", { name: channel?.name ?? "" })}
+      aria-label={t("slide.label", { name: nameOf({ channel }) })}
       className="relative size-full overflow-hidden bg-black text-white"
       style={short.cover?.dominantColor ? { background: short.cover.dominantColor } : undefined}
     >
@@ -250,7 +251,7 @@ export function ShortSlide({
               <span className="truncate">
                 {t(
                   short.remixOf.kind === shorts.RemixKind.DUET ? "slide.duetOf" : "slide.remixOf",
-                  { name: short.remixOf.channel?.name ?? "" },
+                  { name: nameOf({ channel: short.remixOf.channel }) },
                 )}
               </span>
             </Link>
@@ -264,7 +265,7 @@ export function ShortSlide({
             >
               <span className="truncate">
                 <EmojiText
-                  text={soundTitle(short.sound, (name) => t("sound.original", { name }))}
+                  text={soundTitle(short.sound, (name) => t("sound.original", { name }), nameOf)}
                 />
               </span>
             </SoundLink>

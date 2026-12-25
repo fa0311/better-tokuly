@@ -11,7 +11,7 @@ import { Check, ChevronRight, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
@@ -73,6 +73,7 @@ function useFreeNow() {
  * "あそぼ！".
  */
 export function FreeRow() {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
   const zone = usePlanZone();
@@ -193,6 +194,7 @@ function Asobo({
  * the moment they run out.
  */
 export function FreeStrip() {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
   const zone = usePlanZone();

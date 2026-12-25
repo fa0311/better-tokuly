@@ -18,6 +18,7 @@ import {
   openRooms,
   planHappenings,
   roomHappenings,
+  withNewest,
 } from "@tokuly/core/happenings";
 import { liveKeys } from "@tokuly/core/live";
 import { planQueries } from "@tokuly/core/plans";
@@ -25,6 +26,7 @@ import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { spacesKeys } from "@tokuly/core/spaces";
 import { storyQueries } from "@tokuly/core/stories";
 import { useEffect, useState } from "react";
+import { useNewest } from "#/components/identity";
 import { useCurrentCall } from "#/features/chat";
 import { useFriendStreams } from "#/features/live";
 import { useCurrentVenue, useFriendsInRooms } from "#/features/spaces";
@@ -81,6 +83,7 @@ function useArea(): Area | undefined {
  */
 export function useHappeningSources(viewerId: string): Sources {
   const queryClient = useQueryClient();
+  const newestCopy = useNewest();
   const newest = useQuery(happeningQueries.newest(happeningClient));
   const here = useQuery(happeningQueries.within(happeningClient, useArea()));
   const streams = useFriendStreams();
@@ -137,14 +140,17 @@ export function useHappeningSources(viewerId: string): Sources {
   const standing = { viewerId, streams: streams.data ?? [], reels: stories.data ?? [] };
   return {
     happenings: answered
-      ? merged(
-          together,
-          inRoom,
-          musicHappenings(listening.data ?? []),
-          listedHappenings(newest.data ?? [], standing),
-          listedHappenings(here.data ?? [], standing),
-          planHappenings(planned.data?.pages[0]?.plans ?? [], accountTimeZone()),
-          eventHappenings(events.data?.pages[0]?.items ?? []),
+      ? withNewest(
+          merged(
+            together,
+            inRoom,
+            musicHappenings(listening.data ?? []),
+            listedHappenings(newest.data ?? [], standing),
+            listedHappenings(here.data ?? [], standing),
+            planHappenings(planned.data?.pages[0]?.plans ?? [], accountTimeZone()),
+            eventHappenings(events.data?.pages[0]?.items ?? []),
+          ),
+          newestCopy,
         )
       : undefined,
     rooms: openRooms(call, inRooms.data ?? [], venue),

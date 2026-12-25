@@ -2,7 +2,7 @@ import { isSecret, peerOf } from "@tokuly/core/chat";
 import { membersOf } from "@tokuly/secret-talk/client";
 import { Lock } from "lucide-react";
 import { useState } from "react";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "../conversation-context";
@@ -14,6 +14,7 @@ import { secretTalks, useTalkStatus } from "./talk";
  * read what came before it, and how far its keys are, with the way to the devices that read it.
  */
 export function SecretBanner() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { conversation, me } = useConversationContext();
   const [devices, setDevices] = useState(false);

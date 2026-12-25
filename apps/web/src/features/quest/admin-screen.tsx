@@ -6,7 +6,7 @@ import { badgeReasonRule } from "@tokuly/core/quest/rules";
 import { requiredRule } from "@tokuly/core/text-rules";
 import { useState } from "react";
 import { toast } from "sonner";
-import { handleOf, UserRow } from "#/components/identity";
+import { UserRow, useHandleOf } from "#/components/identity";
 import { FieldRow } from "#/components/ui/field";
 import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -178,6 +178,7 @@ function AdminTools() {
 }
 
 function ActionLog({ player }: { player: common.UserSummary | null }) {
+  const handleOf = useHandleOf();
   const { t, i18n } = useTranslation("quest");
   const userId = player?.id ?? "";
   const { data, isPending, isLoadingError } = useQuery({

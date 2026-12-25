@@ -5,6 +5,7 @@ import { clipKeys } from "@tokuly/core/notes";
 import { Globe, Lock, Pencil, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useNewest } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -22,6 +23,7 @@ import { NoteCard } from "./note-card";
 
 /** One clip: what it is, the notes in it the reader may see, and for its owner editing it. */
 export function ClipPage({ clipId }: { clipId: string }) {
+  const newest = useNewest();
   const { t } = useTranslation("clips");
   const me = useMe();
   const queryClient = useQueryClient();
@@ -112,7 +114,7 @@ export function ClipPage({ clipId }: { clipId: string }) {
                 search={{ user: data.owner.handle }}
                 className="hover:underline"
               >
-                {t("by", { handle: data.owner.handle })}
+                {t("by", { handle: newest({ user: data.owner }).user?.handle ?? "" })}
               </Link>
             )}
           </p>

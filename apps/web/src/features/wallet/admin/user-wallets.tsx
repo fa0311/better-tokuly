@@ -8,7 +8,7 @@ import { ArrowLeft, Search, SlidersHorizontal } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
-import { handleOf, UserHandle, UserName } from "#/components/identity";
+import { UserHandle, UserName, useHandleOf, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -45,6 +45,7 @@ export function UserWallets({
   userId?: string;
   onSelect(userId?: string): void;
 }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("wallet");
   const wide = useIsWide();
   const [text, setText] = useState("");
@@ -326,6 +327,7 @@ function AdjustDialog({
   coins: bigint;
   earnings: bigint;
 }) {
+  const newest = useNewest();
   const { t } = useTranslation(["wallet", "common"]);
   const queryClient = useQueryClient();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
@@ -390,7 +392,7 @@ function AdjustDialog({
         title={step === "form" ? t("staff.adjust.title") : t("staff.adjust.reviewTitle")}
         description={
           step === "form"
-            ? t("staff.adjust.lead", { handle: user.handle })
+            ? t("staff.adjust.lead", { handle: newest({ user }).user?.handle ?? "" })
             : t("staff.adjust.reviewLead")
         }
         footer={

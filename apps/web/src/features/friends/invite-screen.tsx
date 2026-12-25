@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { errorReason, identity, social } from "@tokuly/api";
 import { friendInviteHref, friendKeys, friendQueries } from "@tokuly/core/friends";
 import { toast } from "sonner";
-import { nameOf, UserHandle } from "#/components/identity";
+import { UserHandle, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Logo } from "#/components/ui/logo";
@@ -25,6 +25,7 @@ const friendClient = () => api().service(social.FriendService);
  * the app can take over (`tokuly://invite/<code>`).
  */
 export function InviteScreen({ code }: { code: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("friends");
   const status = useSessionStatus();
   const queryClient = useQueryClient();

@@ -194,6 +194,21 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    `packages/core/src/chat/personas.ts`); custom emoji have the same shape: texts
    carry the code, one catalogue with a version has the pictures.
 
+   Accounts and channels (`UserSummary`, `ChannelSummary`) belong to the whole app: any answer
+   may name any of them, inside the rows. What is different for them:
+   - Every answer and event enters whole, in one place (`Api.onAnswer`, `Api.tell`): `holdNamed`
+     finds the summaries in it by the schema, so a new service has nothing to add.
+   - A row's copy is drawn as the newest one held (`useIdentity`, `useNameOf` of each app). A copy
+     without a version (somebody the viewer is not shown, a persona, an account elsewhere) is drawn
+     as given and never held, so nothing held shows who an answer left out.
+   - A change is not pushed: everybody could have the name on screen. The next answer that names
+     them brings it, to every place at once.
+   - Each is let go by itself: once nothing on screen asks for it and no answer has named it for as
+     long as the cache may keep a row that does (`HELD_VALUE_MS`). All of them go with the
+     account's cache.
+   - The version is the row's in the database, raised by a trigger on the columns behind the
+     summary. A column added to a summary is added to its trigger.
+
 The helpers, in `@tokuly/core/query`:
 
 | Helper | For |
@@ -208,6 +223,7 @@ The helpers, in `@tokuly/core/query`:
 | `pushAnswer(queryClient, keys, request, change)` | the same for one answer that changes several queries |
 | `holdNewest(queryClient, key, values)` | rule 5: values from an answer or a push into the store under `key` |
 | `heldOnceQuery(key, read, atOnce)` | rule 5: the store as a query, whose own read asks for the IDs it holds |
+| `heldValues(queryClient, key)` | rule 5 for a kind of the whole app: each value watched and let go by itself (accounts and channels: `@tokuly/core/identity/held`) |
 | `withoutUser`, `without`, `changePages` | an update that takes someone's rows out of a list, or of every page |
 
 State a feature keeps for a screen lives in the query cache too (the live

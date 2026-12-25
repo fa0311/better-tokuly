@@ -1,8 +1,7 @@
-import { identityOf } from "@tokuly/core/identity";
 import { Avatar, type AvatarProps } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
+import { useIdentity, useNameOf } from "./held";
 import { UserLink } from "./link";
-import { nameOf } from "./name";
 
 export interface UserFaceProps extends AvatarProps {
   /** Links to the page of who is shown (default). `false` inside a row that is one control. */
@@ -28,7 +27,8 @@ export function UserFace({
   ...avatar
 }: UserFaceProps) {
   const who = { user, channel, author };
-  const identity = identityOf(who);
+  const identity = useIdentity(who);
+  const nameOf = useNameOf();
   if (!link || !identity || identity.deleted || !identity.handle)
     return <Avatar {...who} className={className} {...avatar} />;
   return (

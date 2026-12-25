@@ -1,4 +1,4 @@
-import type { DescService, Message } from "@bufbuild/protobuf";
+import type { DescMessage, DescService, Message } from "@bufbuild/protobuf";
 import {
   type Client,
   Code,
@@ -36,17 +36,23 @@ export interface ApiOptions {
   versionGate?: VersionGate;
 }
 
+/** `schema` describes `answer`, a message of any service. */
+export type AnswerListener = (answer: Message, schema: DescMessage) => void;
+
 export interface Api {
   readonly session: Session;
   readonly transport: Transport;
   /** Whether the server still takes this build's version of the API. */
   readonly versionGate: VersionGate;
   /**
-   * Tells `listener` of the answer to every call (a stream's messages are read by who opened it)
-   * before the caller has it: what an answer brings beside its rows is held once the rows are drawn.
-   * An answer that comes after the session became another's is told to nobody. Returns what ends it.
+   * Tells `listener` of the answer to every call, of each message of a stream and of every event of
+   * the realtime connection (`tell`), before anybody else has it: what it says of accounts, or
+   * brings beside its rows, is held once the rows are drawn. An answer that comes after the session
+   * became another's is told to nobody. Returns what ends it.
    */
-  onAnswer(listener: (answer: Message) => void): () => void;
+  onAnswer(listener: AnswerListener): () => void;
+  /** Tells those who listen to answers of a message that came another way: a realtime event. */
+  tell: AnswerListener;
   /** A typed client for any generated service: `api.service(FriendService)`. */
   service<T extends DescService>(service: T): Client<T>;
 }
@@ -121,14 +127,20 @@ export function createApi(options: ApiOptions): Api {
     }
   };
 
-  const answerListeners = new Set<(answer: Message) => void>();
+  const answerListeners = new Set<AnswerListener>();
   const sessionId = () =>
     session.state.status === "signedIn" ? session.state.sessionId : undefined;
-  const tell: Interceptor = (next) => async (request) => {
+  const tell: AnswerListener = (answer, schema) => {
+    for (const listener of answerListeners) listener(answer, schema);
+  };
+  const tellAnswers: Interceptor = (next) => async (request) => {
     const asked = sessionId();
     const response = await next(request);
-    if (!response.stream && asked === sessionId())
-      for (const listener of answerListeners) listener(response.message);
+    const heard = (answer: Message) => {
+      if (asked === sessionId()) tell(answer, response.method.output);
+    };
+    if (response.stream) return { ...response, message: passing(response.message, heard) };
+    heard(response.message);
     return response;
   };
 
@@ -136,7 +148,7 @@ export function createApi(options: ApiOptions): Api {
     baseUrl: options.baseUrl,
     useBinaryFormat: true,
     fetch: withCredentials,
-    interceptors: [common, authenticate, tell],
+    interceptors: [common, authenticate, tellAnswers],
   });
   const transport = options.answerLimitMs
     ? withAnswerLimit(connect, options.answerLimitMs)
@@ -151,6 +163,7 @@ export function createApi(options: ApiOptions): Api {
       answerListeners.add(listener);
       return () => answerListeners.delete(listener);
     },
+    tell,
     service<T extends DescService>(service: T): Client<T> {
       let client = clients.get(service);
       if (!client) {
@@ -186,6 +199,17 @@ function withAnswerLimit(transport: Transport, limitMs: number): Transport {
       }
     },
   };
+}
+
+/** `messages`, telling `heard` of each before it is passed on. */
+async function* passing<T>(
+  messages: AsyncIterable<T>,
+  heard: (message: T) => void,
+): AsyncGenerator<T> {
+  for await (const message of messages) {
+    heard(message);
+    yield message;
+  }
 }
 
 /** `messages`, telling `notice` of the error they end with, if any. */

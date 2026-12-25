@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { noteMade } from "#/features/engagement/next-step";
@@ -40,6 +40,7 @@ import { PlanFields } from "./plan-form";
  * it opens in place of the form.
  */
 export function PlanNewScreen({ start }: { start: PlanStart }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("plans");
   const zone = usePlanZone();
   const queryClient = useQueryClient();

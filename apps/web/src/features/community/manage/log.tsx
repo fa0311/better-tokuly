@@ -8,7 +8,7 @@ import {
 } from "@tokuly/core/community";
 import { History } from "lucide-react";
 import { useState } from "react";
-import { handleOf, nameOf } from "#/components/identity";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -23,6 +23,8 @@ const M = community.ModerationAction;
 
 /** The moderation log, newest first: who did what to whom (never who wrote an anonymous post). */
 export function LogSection({ community: c }: { community: community.Community }) {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const when = useWhen();
   const [action, setAction] = useState<community.ModerationAction>(M.UNSPECIFIED);

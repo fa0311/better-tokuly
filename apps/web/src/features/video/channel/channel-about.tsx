@@ -2,12 +2,14 @@ import { toDate, type video } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { CalendarDays, ExternalLink, Eye, Film, Users } from "lucide-react";
 import type { ReactNode } from "react";
+import { useHeldChannel } from "#/components/identity";
 import { useTranslation } from "#/lib/use-translation";
 import { formatCount } from "../format";
 
 /** The channel's about tab: what it says about itself, its links and its numbers. */
 export function ChannelAbout({ channel }: { channel: video.Channel }) {
   const { t, i18n } = useTranslation("video");
+  const summary = useHeldChannel(channel.summary);
   const created = toDate(channel.createdAt);
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -54,7 +56,7 @@ export function ChannelAbout({ channel }: { channel: video.Channel }) {
           <Stat
             icon={<Users className="size-4" />}
             label={t("channel.about.subscribers")}
-            value={formatCount(channel.summary?.subscriberCount ?? 0n)}
+            value={formatCount(summary?.subscriberCount ?? 0n)}
           />
           <Stat
             icon={<Film className="size-4" />}

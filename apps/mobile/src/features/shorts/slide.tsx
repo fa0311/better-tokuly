@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
-import { UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { SoundLink } from "#/components/named-links";
 import { toast } from "#/components/toast";
 import {
@@ -223,6 +223,7 @@ function Player({
 }
 
 function Overlay({ entry }: { entry: FeedEntry }) {
+  const nameOf = useNameOf();
   const short = entry.short;
   const { t, i18n } = useTranslation("shorts");
   const { muted, toggle } = useShortsSound();
@@ -314,7 +315,7 @@ function Overlay({ entry }: { entry: FeedEntry }) {
             <SoundLink
               testID="short-sound-page"
               soundId={short.sound.id}
-              name={soundTitle(short.sound, (name) => t("sound.original", { name }))}
+              name={soundTitle(short.sound, (name) => t("sound.original", { name }), nameOf)}
               className="flex-shrink text-xs font-bold text-white"
               numberOfLines={1}
             />

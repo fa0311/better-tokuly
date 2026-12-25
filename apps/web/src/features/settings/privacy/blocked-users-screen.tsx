@@ -8,7 +8,7 @@ import type { common, social } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import { useState } from "react";
 import { toast } from "sonner";
-import { handleOf, nameOf } from "#/components/identity";
+import { useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -21,6 +21,8 @@ import { SettingsPage } from "../shell/settings-page";
 
 /** `/settings/privacy/blocked`: the people you blocked, most recent first, each with "unblock". */
 export function BlockedUsersScreen() {
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("settings");
   const queryClient = useQueryClient();
   const query = useInfiniteQuery({

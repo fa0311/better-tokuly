@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
 import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
-import { UserName } from "#/components/identity";
+import { UserName, useHandleOf, useHeldChannel, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
@@ -70,6 +70,8 @@ type Row =
  * owner edits it in the studio on the web.
  */
 export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: string }) {
+  const nameOf = useNameOf();
+  const handleOf = useHandleOf();
   const { t, i18n } = useTranslation("video");
   const { t: tLive } = useTranslation("live");
   const { t: tShorts } = useTranslation("shorts");
@@ -77,7 +79,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
   const { columns } = useShortTiles();
   const page = useChannelPage(handle);
   const channel = page.data?.channel;
-  const summary = channel?.summary;
+  const summary = useHeldChannel(channel?.summary);
   const isOwner = channel?.viewer?.isOwner ?? false;
   const ownBanner = useOwnPicture(channel?.banner, isOwner);
   const [tab, setTab] = useState<Tab>(TABS.find((key) => key === initial) ?? "videos");
@@ -147,7 +149,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
 
   return (
     <View className="flex-1 bg-bg" testID="channel-screen">
-      <Stack.Screen options={{ title: summary.name }} />
+      <Stack.Screen options={{ title: nameOf({ channel: summary }) }} />
       <FlashList
         data={rows}
         keyExtractor={(row, index) =>
@@ -174,7 +176,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
               // The channel's own page: its face and name are not links to it.
               face={<OwnFace mine={isOwner} link={false} channel={summary} size="xl" outlined />}
               name={<UserName testID="channel-name" link={false} channel={summary} size="xl" />}
-              handle={<ProfileHandle text={`@${summary.handle}`} />}
+              handle={<ProfileHandle text={handleOf({ channel: summary })} />}
               counts={
                 <ProfileCounts>
                   <ProfileCount
@@ -374,6 +376,7 @@ function PostShort({ label }: { label: string }) {
 
 function About({ channel }: { channel: video.Channel }) {
   const { t, i18n } = useTranslation("video");
+  const summary = useHeldChannel(channel.summary);
   const created = channel.createdAt ? new Date(toMillis(channel.createdAt)) : undefined;
   const stat = (label: string, value: string) => (
     <View className="flex-row justify-between py-1">
@@ -408,7 +411,7 @@ function About({ channel }: { channel: video.Channel }) {
         <Text className="pb-1 font-black text-ink">{t("channel.about.stats")}</Text>
         {stat(
           t("channel.about.subscribers"),
-          formatCount(i18n.language, channel.summary?.subscriberCount ?? 0n),
+          formatCount(i18n.language, summary?.subscriberCount ?? 0n),
         )}
         {stat(t("channel.about.videos"), formatCount(i18n.language, channel.videoCount))}
         {stat(t("channel.about.views"), formatCount(i18n.language, channel.viewCount))}

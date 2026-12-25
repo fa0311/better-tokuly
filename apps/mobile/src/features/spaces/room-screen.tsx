@@ -22,7 +22,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { HeadsetButton } from "#/components/headset-button";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { EmojiPicker } from "#/features/emoji/picker";
@@ -126,6 +126,7 @@ function RoomHeader({ space }: { space: spaces.Space }) {
 
 /** A live room: the stage, the hands and the audience, and the controls of the person inside. */
 function LiveRoom({ space }: { space: spaces.Space }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();

@@ -3,7 +3,7 @@ import type { ask } from "@tokuly/api";
 import { isNotFound } from "@tokuly/api";
 import { Inbox, Share2 } from "lucide-react";
 import { useState } from "react";
-import { nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
+import { UserHandle, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -60,6 +60,7 @@ export function BoxHeader({ box, guest }: { box: ask.QuestionBox; guest?: boolea
 
 /** Someone's question box inside the app: ask them something, read what they answered. */
 export function BoxScreen({ handle }: { handle: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const me = useMe();
   const { data: box, isPending, error, refetch } = useBox(handle);

@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card } from "#/components/card";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
@@ -18,6 +18,7 @@ import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
  * shows nothing but the streak.
  */
 function QuestCard({ profile, user, isSelf }: ProfileSectionProps) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("quest");
   const { colors } = useTheme();
   const badgeName = useBadgeName();

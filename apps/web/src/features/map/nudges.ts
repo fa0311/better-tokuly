@@ -1,6 +1,6 @@
 import type { common } from "@tokuly/api";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { nameAsGiven } from "#/components/identity";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { interactionClient } from "./data";
@@ -14,10 +14,10 @@ export { tryBump } from "./bump";
 /** `name`: what the friend is called where it was sent from. */
 type Whom = { user: common.UserSummary; name?: string };
 
-export const buzz = ({ user, name = nameOf({ user }) }: Whom): Promise<void> =>
+export const buzz = ({ user, name = nameAsGiven({ user }) }: Whom): Promise<void> =>
   send(() => interactionClient().buzz({ userId: user.id }), "nudge.buzzSent", { name });
 
-export const knock = ({ user, name = nameOf({ user }) }: Whom, count = 1): Promise<void> =>
+export const knock = ({ user, name = nameAsGiven({ user }) }: Whom, count = 1): Promise<void> =>
   send(() => interactionClient().knock({ userId: user.id, count }), "nudge.knockSent", {
     name,
     count,

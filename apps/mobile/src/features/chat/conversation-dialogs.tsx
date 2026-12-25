@@ -8,7 +8,7 @@ import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { useTheme } from "#/lib/theme";
 import { type MuteFor, useConversationActions } from "./actions";
-import { titleOf } from "./text";
+import { useTitleOf } from "./text";
 
 const HOUR = 3_600_000;
 const MUTE_CHOICES: { key: string; forMs: MuteFor }[] = [
@@ -41,6 +41,7 @@ export function ConversationDialogs({
   onClose(): void;
   onGone?(conversation: chat.Conversation): void;
 }) {
+  const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const actions = useConversationActions();

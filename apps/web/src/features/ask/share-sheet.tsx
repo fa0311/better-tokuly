@@ -3,7 +3,7 @@ import { ownAddress } from "@tokuly/core/hosts";
 import { Download, Link2, Send, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Skeleton } from "#/components/ui/page";
@@ -213,6 +213,7 @@ export function AnswerShareSheet({
   onOpenChange(open: boolean): void;
   question: ask.Question;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const handle = question.owner?.handle ?? "";
   return (

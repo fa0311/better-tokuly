@@ -1,16 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
-import {
-  activeHighlights,
-  authorName,
-  canSendGift,
-  mentionOf,
-  pollVisible,
-} from "@tokuly/core/live";
+import { activeHighlights, canSendGift, mentionOf, pollVisible } from "@tokuly/core/live";
 import { BarChart3, Pin, Settings2, Users, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
+import { UserName, useNameOf, useNewest } from "#/components/identity";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
@@ -77,6 +71,7 @@ function PinnedMessage({ stream }: { stream: live.Stream }) {
 
 /** The gifts that are still highlighted, as chips above the chat; a tap shows the whole gift. */
 function Highlights({ stream, tiers }: { stream: live.Stream; tiers: live.GiftTier[] }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const now = useNow(5000);
   const [open, setOpen] = useState<string | null>(null);
@@ -94,7 +89,7 @@ function Highlights({ stream, tiers }: { stream: live.Stream; tiers: live.GiftTi
             <button
               type="button"
               aria-expanded={open === gift.id}
-              aria-label={t("gift.highlightBy", { name: authorName(gift) })}
+              aria-label={t("gift.highlightBy", { name: nameOf({ author: gift.author }) })}
               onClick={() => setOpen(open === gift.id ? null : gift.id)}
             >
               <GiftBubble message={gift} tiers={tiers} compact />
@@ -164,7 +159,9 @@ export function LiveChat({
   const writable = status === StreamStatus.UPCOMING || status === StreamStatus.LIVE;
   const canGift = canSendGift(stream);
   const poll = pollVisible(stream.activePoll, now) ? stream.activePoll : undefined;
-  const mention = (message: live.ChatMessage) => composer.current?.insert(mentionOf(message));
+  const newest = useNewest();
+  const mention = (message: live.ChatMessage) =>
+    composer.current?.insert(mentionOf(message, newest));
 
   return (
     <section

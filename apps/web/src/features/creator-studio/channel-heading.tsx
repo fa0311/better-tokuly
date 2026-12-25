@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { video } from "@tokuly/api";
 import { Eye, Pencil, Star } from "lucide-react";
-import { handleOf, UserFace, UserLink, UserName } from "#/components/identity";
+import { UserFace, UserLink, UserName, useHandleOf, useHeldChannel } from "#/components/identity";
 import { formatCount } from "#/features/video";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -13,8 +13,9 @@ export function ChannelHeading({
   channel: video.Channel;
   compact?: boolean;
 }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("video");
-  const summary = channel.summary;
+  const summary = useHeldChannel(channel.summary);
   if (!summary) return null;
   return (
     <section

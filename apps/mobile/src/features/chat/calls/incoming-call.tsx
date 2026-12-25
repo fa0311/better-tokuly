@@ -6,11 +6,11 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, Vibration, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { Urgent } from "#/components/toast";
 import { useTheme } from "#/lib/theme";
 import { useConversation } from "../data";
-import { titleOf } from "../text";
+import { useTitleOf } from "../text";
 import { declineCall, joinCall } from "./session";
 
 /** Vibrate, pause, again: while a call rings. */
@@ -18,6 +18,8 @@ const RING = [0, 800, 800];
 
 /** The banner that rings for an incoming call: who calls, decline, accept. */
 export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) {
+  const titleOf = useTitleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();

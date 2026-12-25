@@ -17,7 +17,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { handleOf, VerifiedMark } from "#/components/identity";
+import { useHandleOf, useHeldAccount, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -51,6 +51,7 @@ import {
 
 /** `/admin/users/:userId`: an account as staff see it, and everything staff can do to it. */
 export function UserScreen({ userId }: { userId: string }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("admin");
   const queryClient = useQueryClient();
   const key = ["admin", "user", userId];
@@ -230,8 +231,9 @@ export function UserScreen({ userId }: { userId: string }) {
 }
 
 function Identity({ account }: { account: admin.AdminUser }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("admin");
-  const user = account.user;
+  const user = useHeldAccount(account.user);
   if (!user) return null;
   return (
     <Section label={t("users.columns.user")}>

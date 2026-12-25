@@ -5,7 +5,7 @@ import { accountKeys, canAddAccount, deviceAccountsQuery } from "@tokuly/core/se
 import { Check, LogOut, Plus, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserRow } from "#/components/identity";
+import { UserRow, useHeldAccount, useNewest } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
@@ -22,11 +22,13 @@ import { useSwitchAccount } from "./use-switch-account";
  * only that one out of this browser, and none of them can see the others.
  */
 export function AccountsSection() {
+  const newest = useNewest();
   const { t } = useTranslation("accounts");
   const queryClient = useQueryClient();
   const read = useQuery(deviceAccountsQuery(authClient));
   const { data, isPending } = read;
   const [removing, setRemoving] = useState<identity.DeviceAccount | null>(null);
+  const removed = useHeldAccount(removing?.user);
 
   const { switchTo, isSwitching, question } = useSwitchAccount();
   const remove = useMutation({
@@ -77,7 +79,9 @@ export function AccountsSection() {
                     <Button
                       size="icon-sm"
                       variant="ghost"
-                      aria-label={t("remove", { handle: account.user?.handle ?? "" })}
+                      aria-label={t("remove", {
+                        handle: newest({ user: account.user }).user?.handle ?? "",
+                      })}
                       onClick={() => setRemoving(account)}
                     >
                       <LogOut className="size-4" />
@@ -118,8 +122,8 @@ export function AccountsSection() {
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
-        title={t("remove", { handle: removing?.user?.handle ?? "" })}
-        description={t("removeConfirm", { handle: removing?.user?.handle ?? "" })}
+        title={t("remove", { handle: removed?.handle ?? "" })}
+        description={t("removeConfirm", { handle: removed?.handle ?? "" })}
         confirmLabel={t("removeAction")}
         danger
         loading={remove.isPending}

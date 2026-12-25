@@ -27,7 +27,7 @@ import {
 import { BarChart3, Plus, Smile, Sticker, Trash2, VenetianMask, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -520,6 +520,7 @@ export function ReplyComposer({
   replyTo: community.Reply | undefined;
   onClearReplyTo(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
   const [body, setBody] = useState("");

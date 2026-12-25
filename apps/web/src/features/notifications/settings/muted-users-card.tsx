@@ -3,7 +3,7 @@ import { type common, identity, toMillis } from "@tokuly/api";
 import { Search, UserPlus, VolumeX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
@@ -28,6 +28,7 @@ function useMutedUsers() {
 
 /** People whose notifications never arrive, with a way to add and remove them. */
 export function MutedUsersCard() {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notifications");
   const queryClient = useQueryClient();
   const now = useNow();
@@ -111,6 +112,7 @@ export function MutedUsersCard() {
 
 /** Search for someone and mute them. Stays open so several people can be muted in one go. */
 function MuteDialog({ mutedIds, onClose }: { mutedIds: ReadonlySet<string>; onClose(): void }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notifications");
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");

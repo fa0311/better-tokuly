@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { handleOf, nameOf, UserLink, UserName } from "#/components/identity";
+import { UserLink, UserName, useHandleOf, useNameOf, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -91,6 +91,9 @@ export function StoryViewer({
   startReel: number;
   startStoryId?: string;
 }) {
+  const newest = useNewest();
+  const handleOf = useHandleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("stories");
   const me = useMe();
   const queryClient = useQueryClient();
@@ -653,7 +656,7 @@ export function StoryViewer({
         subject={{ type: common.SubjectType.STORY, id: story.id }}
         open={sheet === "report"}
         onOpenChange={(open) => !open && setSheet(undefined)}
-        label={t("viewer.reportLabel", { handle: reel.user?.handle ?? "" })}
+        label={t("viewer.reportLabel", { handle: newest({ user: reel.user }).user?.handle ?? "" })}
       />
     </Sheet>
   );

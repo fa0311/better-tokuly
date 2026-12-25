@@ -24,7 +24,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
@@ -291,6 +291,7 @@ function ReplyRow({
   onReply?(): void;
   onMore?(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const quoted = reply.replyTo;
   const quote = useTextInLine(quoted?.excerpt ?? "");
@@ -381,6 +382,7 @@ function ReplyComposer({
   replyTo: community.Reply | null;
   onClearReplyTo(): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();

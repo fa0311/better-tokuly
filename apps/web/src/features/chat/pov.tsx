@@ -5,7 +5,7 @@ import { POV_FIELD_OF_REASON, POV_NOTE_MAX, povNoteRule } from "@tokuly/core/cha
 import { BookmarkCheck, Camera, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -41,6 +41,7 @@ export function PovRequestDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me, capabilities } = useConversationContext();
@@ -157,6 +158,7 @@ export function usePovActions(requestId: string | undefined) {
 
 /** A POV request in the conversation, with what the viewer can do about it. */
 export function PovRequestCard({ message }: { message: chat.Message }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { conversation, me, who, writable, jumpTo, answerPov } = useConversationContext();
   const request = message.povRequest;

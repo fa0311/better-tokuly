@@ -5,7 +5,7 @@ import { realmojiGlyph } from "@tokuly/core/moments";
 import { X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
@@ -102,6 +102,7 @@ export function MomentReactionsSheet({
 }
 
 function ReactionRow({ reaction }: { reaction: moments.MomentReaction }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("moments");
   const name = nameOf({ user: reaction.user }) || t("friends.someone");
   const value = reaction.reaction;

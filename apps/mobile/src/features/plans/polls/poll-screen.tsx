@@ -11,7 +11,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
@@ -57,6 +57,7 @@ export function PollScreen({ pollId }: { pollId: string }) {
 }
 
 function LoadedPoll({ poll }: { poll: plans.Poll }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["plans", "mobile", "common"]);
   const { colors } = useTheme();
   const zone = usePlanZone();

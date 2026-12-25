@@ -5,7 +5,7 @@ import { rereadOnWelcome } from "@tokuly/core/query";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient } from "./api";
@@ -24,6 +24,7 @@ import {
  * (a cheer, an invitation to a room, being out of a room).
  */
 export default function SchoolBackground() {
+  const nameOf = useNameOf();
   const { i18n } = useTranslation("school");
   const queryClient = useQueryClient();
   const router = useRouter();

@@ -57,9 +57,9 @@ import { useMe } from "#/stores/session";
 import { useShakeToBump } from "./bump";
 import { AIMED, onMoveStart, takeAim, useFlyTo, useFlyToUser } from "./camera";
 import {
-  friendName,
   placeClient,
   useActiveSos,
+  useFriendName,
   useFriendsById,
   useFriendsKnown,
   useGatherings,
@@ -405,6 +405,7 @@ function CreateHere() {
 
 /** Every friend's pin: alone, stacked with others that overlap, or as part of a gathering. */
 function FriendLayer() {
+  const friendName = useFriendName();
   const map = useMap();
   const friends = useFriendsById();
   const locations = useLocations((state) => state.friends);
@@ -1068,6 +1069,7 @@ function MapButtons() {
 
 /** On phones, with no sheet open: the row of friends to fly to — or the invitation to add some. */
 function BottomChrome() {
+  const friendName = useFriendName();
   const formatDistance = useFormatDistance();
   const wide = useIsWide();
   const sheetOpen = useMapUi((state) => state.stack.length > 0);

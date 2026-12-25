@@ -7,7 +7,7 @@ import { friendState, profileKeys } from "@tokuly/core/profile";
 import { Ban, MessageCircle, UserMinus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
@@ -50,6 +50,7 @@ export function FriendButton({
   /** Told the new relationship after a change, before the lists that carry it re-read. */
   onChange?(next: identity.Relationship): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("friends");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -173,6 +174,7 @@ export function useFriendMenu(
   block: MenuAction[];
   dialogs: ReactNode;
 } {
+  const nameOf = useNameOf();
   const { t } = useTranslation("friends");
   const { t: tp } = useTranslation("profile");
   const queryClient = useQueryClient();

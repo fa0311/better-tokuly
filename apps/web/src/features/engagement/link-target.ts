@@ -12,6 +12,7 @@ import {
 import { firstOwnLink } from "@tokuly/core/links";
 import { reread } from "@tokuly/core/query";
 import { useEffect } from "react";
+import { useNameOf } from "#/components/identity";
 import i18n from "#/lib/i18n";
 import { readFailed } from "#/lib/read-failed";
 import { realtime } from "#/lib/realtime";
@@ -47,9 +48,10 @@ export function linkCardOf(query: ReturnType<typeof useLinkTarget>): LinkCard | 
 export function useTextInLine(text: string): string {
   // The words are in this namespace; the line is drawn again when they arrive.
   useTranslation("engagement");
+  const nameOf = useNameOf();
   const url = firstOwnLink(text, window.location.origin);
   const target = useLinkTarget(url);
-  return textInLine(text, url ? namedLink(i18n, url, linkCardOf(target)) : undefined);
+  return textInLine(text, url ? namedLink(i18n, url, linkCardOf(target), nameOf) : undefined);
 }
 
 /**

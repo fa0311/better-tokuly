@@ -9,7 +9,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -34,6 +34,7 @@ import { WeekGrid } from "./week-grid";
  * already, and its options, stay on the web.
  */
 export function FriendScreen() {
+  const nameOf = useNameOf();
   const { userId = "" } = useLocalSearchParams<{ userId: string }>();
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();

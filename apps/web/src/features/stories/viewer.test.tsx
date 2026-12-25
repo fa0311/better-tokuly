@@ -21,8 +21,9 @@ vi.mock("#/features/engagement", () => ({
 vi.mock("#/features/map/data", () => ({ useFriendsById: () => ({}) }));
 vi.mock("#/features/notes", () => ({ isVideo: () => false, useAttachedVideo: vi.fn() }));
 vi.mock("#/components/identity", () => ({
-  handleOf: () => "",
-  nameOf: () => "",
+  useHandleOf: () => () => "",
+  useNameOf: () => () => "",
+  useNewest: () => (who: unknown) => who,
   UserLink: () => null,
   UserName: () => null,
 }));

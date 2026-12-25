@@ -2,7 +2,7 @@ import { completeToken, MAX_CAPTION, tokenAtCaret } from "@tokuly/core/shorts";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { UserFace } from "#/components/identity";
+import { UserFace, useHandleOf } from "#/components/identity";
 import { TextField } from "#/components/text-field";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { useMentionSearch } from "#/features/notes/data";
@@ -22,6 +22,7 @@ export function CaptionField({
   value: string;
   onChange(value: string): void;
 }) {
+  const handleOf = useHandleOf();
   const { t } = useTranslation("shorts");
   const [caret, setCaret] = useState(0);
   const token = tokenAtCaret(value, caret);
@@ -78,11 +79,11 @@ export function CaptionField({
               key={user.id}
               testID={`caption-mention-${user.handle}`}
               accessibilityRole="button"
-              onPress={() => complete(`@${user.handle}`)}
+              onPress={() => complete(handleOf({ user }))}
               className={CHIP}
             >
               <UserFace user={user} size="xs" link={false} />
-              <Text className="text-sm font-bold text-ink">@{user.handle}</Text>
+              <Text className="text-sm font-bold text-ink">{handleOf({ user })}</Text>
             </Pressable>
           ))}
         </ScrollView>

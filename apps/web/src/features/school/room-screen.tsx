@@ -32,7 +32,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { InlineFriendPicker } from "#/components/friend-picker";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -72,6 +72,7 @@ let burstId = 0;
  * study, cheers, and leaves.
  */
 export function RoomScreen({ roomId }: { roomId: string }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("school");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -566,6 +567,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
 
 /** Host: invites friends and takes invitations back. */
 function InviteDialog({ room, onClose }: { room: school.StudyRoom; onClose(): void }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("school");
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<string[]>([]);

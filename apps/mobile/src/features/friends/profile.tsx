@@ -4,7 +4,7 @@ import { Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useHeld } from "#/components/held";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { ProfileCount } from "#/components/profile";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
@@ -45,6 +45,7 @@ function FollowStats(props: ProfileSectionProps) {
 
 /** "フォローされているよ", the lock, and "followed by A, B and N others", as on the web. */
 function FollowContext(props: ProfileSectionProps) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("follows");
   const { colors } = useTheme();
   const { data: summary, isReading } = useProfileFollows(props);

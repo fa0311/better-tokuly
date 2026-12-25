@@ -7,7 +7,7 @@ import { SCHOOL_MEMO_MAX, schoolMemoRule } from "@tokuly/core/school/rules";
 import { DoorOpen, Pause, Play, RotateCw, SkipForward, Square } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -385,6 +385,7 @@ function StopDialog({ session, onClose }: { session: school.StudySession; onClos
 
 /** Who cheered during a session. */
 export function CheersDialog({ sessionId, onClose }: { sessionId: string; onClose(): void }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("school");
   const zone = useAccountTimeZone();
   const cheers = useQuery({

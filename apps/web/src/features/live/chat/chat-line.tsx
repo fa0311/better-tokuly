@@ -1,7 +1,7 @@
 import { live } from "@tokuly/api";
-import { mentionOf, tierByLevel } from "@tokuly/core/live";
+import { canMention, tierByLevel } from "@tokuly/core/live";
 import { MoreHorizontal, Swords } from "lucide-react";
-import { UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { CoinIcon } from "#/components/ui/coins";
 import { EmojiText } from "#/features/emoji";
 import { StampImage } from "#/features/stamps";
@@ -156,6 +156,7 @@ export function ChatLine({
   onMention?(message: live.ChatMessage): void;
   onOpenStamp?(stampId: string): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
 
   if (message.kind === ChatMessageKind.NOTICE) {
@@ -166,7 +167,7 @@ export function ChatLine({
         <p className="flex items-center justify-center gap-2 rounded-2xl bg-brand-soft px-3 py-2 text-center text-sm font-black text-brand-strong">
           <Swords className="size-4 shrink-0" />
           {t("chat.raidNotice", {
-            name: notice.channel?.name ?? "",
+            name: nameOf({ channel: notice.channel }),
             formatted: formatCount(notice.viewerCount, i18n.language),
           })}
         </p>
@@ -198,7 +199,7 @@ export function ChatLine({
     <button
       type="button"
       className="max-w-full text-left align-baseline disabled:cursor-default"
-      disabled={!onMention || !mentionOf(message)}
+      disabled={!onMention || !canMention(message)}
       onClick={() => onMention?.(message)}
     >
       <AuthorName message={message} />

@@ -4,7 +4,7 @@ import { listKeys } from "@tokuly/core/notes";
 import { Check, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
@@ -24,6 +24,7 @@ export function AddToListDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notelists");
   return (
     <Dialog
@@ -38,6 +39,7 @@ export function AddToListDialog({
 }
 
 function ListChoices({ user }: { user: common.UserSummary }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notelists");
   const queryClient = useQueryClient();
   const lists = useLists();

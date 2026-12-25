@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { spaces } from "@tokuly/api";
 import { Mic } from "lucide-react";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Held } from "#/components/ui/held";
 import { EmojiText } from "#/features/emoji";
@@ -55,6 +55,7 @@ export interface HangoutPresenceProps {
  * enter (or keeps their online status to themselves).
  */
 export function HangoutPresence({ userId, className }: HangoutPresenceProps) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const inRooms = useFriendsInRooms();
   if (inRooms.isLoading) return <Held />;
@@ -86,6 +87,7 @@ export function HangoutPresence({ userId, className }: HangoutPresenceProps) {
  * drop in on. Renders nothing while nobody is.
  */
 export function FriendsInRoomsStrip({ className }: { className?: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const inRooms = useFriendsInRooms();
   if (inRooms.isLoading) return <Held />;

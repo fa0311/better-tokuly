@@ -3,7 +3,7 @@ import { chat } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { accountOf, personId } from "@tokuly/core/chat";
 import { miniAppQueries } from "@tokuly/core/miniapps";
-import { nameOf } from "#/components/identity";
+import type { NameOf } from "#/components/identity";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
 
@@ -34,6 +34,7 @@ export function useConversation(conversationId: string) {
 export function conversationName(
   conversation: chat.Conversation | undefined,
   myId: string | undefined,
+  nameOf: NameOf,
 ): string {
   if (!conversation) return "";
   if (conversation.name) return conversation.name;

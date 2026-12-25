@@ -127,28 +127,33 @@
         "!apps/mobile/src/features/settings/profile-edit-screen.tsx",
         "!apps/mobile/src/features/settings/first-run.tsx"
       ],
-      "plugins": ["./apps/mobile/lint/no-display-name.grit"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "paths": {
-                  "@tokuly/core/plans": {
-                    "importNames": ["nameOf"],
-                    "message": "A person is shown by `UserName` and named in a sentence by `nameOf` from `#/components/identity`."
-                  },
-                  "@tokuly/core/spaces": {
-                    "importNames": ["nameOf"],
-                    "message": "A person is shown by `UserName` and named in a sentence by `nameOf` from `#/components/identity`."
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
+      "plugins": ["./apps/mobile/lint/no-display-name.grit"]
+    },
+    {
+      "includes": [
+        "apps/mobile/src/features/comments/**",
+        "apps/mobile/src/features/engagement/**",
+        "apps/mobile/src/features/live/**",
+        "apps/mobile/src/features/search/**",
+        "apps/mobile/src/features/shorts/**",
+        "apps/mobile/src/features/video/**",
+        "!apps/mobile/src/features/**/__tests__/**"
+      ],
+      "plugins": ["./apps/mobile/lint/no-channel-name.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/features/comments/**",
+        "apps/web/src/features/creator-studio/**",
+        "apps/web/src/features/engagement/**",
+        "apps/web/src/features/live/**",
+        "apps/web/src/features/search/**",
+        "apps/web/src/features/shorts/**",
+        "apps/web/src/features/video/**",
+        "!apps/web/src/features/**/*.test.ts",
+        "!apps/web/src/features/**/*.test.tsx"
+      ],
+      "plugins": ["./apps/web/lint/no-channel-name.grit"]
     },
     {
       "includes": [

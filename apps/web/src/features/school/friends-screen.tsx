@@ -5,7 +5,7 @@ import { messageTo } from "@tokuly/core/actions";
 import { clock, dayLabel, friendNow, schoolKeys, schoolQueries } from "@tokuly/core/school";
 import { ChevronRight, Copy, MessageCircle } from "lucide-react";
 import { useState } from "react";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -248,6 +248,7 @@ function FreePeriods() {
 
 /** A friend's timetable as they share it: what they are in now, their day, the weekly grid, and copying it. */
 export function FriendTimetableScreen({ userId }: { userId: string }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("school");
   const [termId, setTermId] = useState("");
   const [copying, setCopying] = useState(false);
@@ -378,6 +379,7 @@ function FreeFriend({
   user: common.UserSummary;
   reach: common.PersonReach | undefined;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("school");
   const face = (
     <>

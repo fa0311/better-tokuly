@@ -1,7 +1,7 @@
 import type { common } from "@tokuly/api";
 import type { GeoJSONSource, LayerSpecification } from "maplibre-gl";
 import { Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { usePreferredMapStyle } from "#/features/settings/preferences";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { decodePolyline } from "@tokuly/core/map";
@@ -490,6 +490,7 @@ export function MapPin({
 }
 
 function SimpleMarker({ marker }: { marker: MapMarker }) {
+  const nameOf = useNameOf();
   const body = (
     <>
       {marker.user ? (

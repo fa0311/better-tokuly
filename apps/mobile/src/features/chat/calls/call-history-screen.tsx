@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { nameOf, UserFace, UserName } from "#/components/identity";
+import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -17,7 +17,7 @@ import { useMe } from "#/features/session/store";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { callClient } from "../data";
-import { titleOf } from "../text";
+import { useTitleOf } from "../text";
 import { useCallAgain } from "./call-again";
 import { joinCall } from "./session";
 
@@ -79,6 +79,8 @@ function Calls({ filter }: { filter: Filter }) {
 }
 
 function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
+  const titleOf = useTitleOf();
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();

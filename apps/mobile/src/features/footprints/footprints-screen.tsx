@@ -15,7 +15,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
-import { nameOf, UserFace, UserRow } from "#/components/identity";
+import { UserFace, UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -118,6 +118,7 @@ function MyFootprints() {
 
 /** A friend's scratch map. Their numbers can be visible while their cells are not; then the card stays and the map does not. */
 function FriendFootprints({ userId }: { userId: string }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const profile = useQuery({
     queryKey: profileKeys.byId(userId),

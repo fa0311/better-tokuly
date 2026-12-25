@@ -4,7 +4,7 @@ import { liveKeys } from "@tokuly/core/live";
 import { Bell, BellOff, BellRing, UserMinus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { RelationButton, type RelationButtonProps } from "#/components/relation-button";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -37,6 +37,7 @@ export function SubscribeButton({
   size = "md",
   className,
 }: SubscribeButtonProps) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   // What the last tap made of it, until the server's answer has spread through the cache.
@@ -76,7 +77,7 @@ export function SubscribeButton({
       return { first };
     },
     onSuccess: (_response, _next, context) => {
-      if (context?.first) toast.success(t("subscribe.done", { name: channel.name }));
+      if (context?.first) toast.success(t("subscribe.done", { name: nameOf({ channel }) }));
       refresh();
     },
     onError,
@@ -85,7 +86,7 @@ export function SubscribeButton({
     mutationFn: () => channelClient().unsubscribe({ channelId: channel.id }),
     onMutate: () => setLocal({ subscribed: false, level: NotificationLevel.PERSONALIZED, basis }),
     onSuccess: () => {
-      toast.message(t("subscribe.undone", { name: channel.name }));
+      toast.message(t("subscribe.undone", { name: nameOf({ channel }) }));
       refresh();
     },
     onError,
@@ -108,7 +109,7 @@ export function SubscribeButton({
       loading={!isSubscribed && subscribe.isPending}
       onClick={() => subscribe.mutate(NotificationLevel.UNSPECIFIED)}
       activeIcon={<LevelIcon className="size-4" />}
-      aria-label={isSubscribed ? t("subscribe.manage", { name: channel.name }) : undefined}
+      aria-label={isSubscribed ? t("subscribe.manage", { name: nameOf({ channel }) }) : undefined}
       actions={
         isSubscribed
           ? [

@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import { Loader, Scissors, TriangleAlert } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { LoadFailed, Skeleton } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
@@ -26,6 +26,7 @@ export const useClips = (of: ClipsOf, id: string) =>
 
 /** A clip as a card that leads to its page: its picture and length, whether it is ready, its maker. */
 function ClipCard({ clip }: { clip: live.Clip }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const emojiText = useEmojiText();

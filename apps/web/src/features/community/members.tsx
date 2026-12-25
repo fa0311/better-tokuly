@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -116,6 +116,7 @@ function MemberRow({
   community: community.Community;
   member: community.Member;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation(NS);
   const when = useWhen();
   const me = useMe();

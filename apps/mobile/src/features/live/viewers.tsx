@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
-import { nameOf, UserRow } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
@@ -78,6 +78,7 @@ function ViewerList({
   query: ReturnType<typeof useViewers>;
   onRestrict(user: common.UserSummary): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
   const ink = useTheme().colors["ink-soft"];
   const selfId = useMe()?.user?.id;

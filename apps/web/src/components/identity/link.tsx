@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { type IdentityProps, identityOf } from "@tokuly/core/identity";
+import type { IdentityProps } from "@tokuly/core/identity";
 import type { ReactNode } from "react";
+import { useIdentity } from "./held";
 
 export interface UserLinkProps extends IdentityProps {
   children: ReactNode;
@@ -18,7 +19,7 @@ export interface UserLinkProps extends IdentityProps {
  * channel. A deleted account, or nobody, has no page: then the children are plain.
  */
 export function UserLink({ user, channel, author, children, className, ...rest }: UserLinkProps) {
-  const identity = identityOf({ user, channel, author });
+  const identity = useIdentity({ user, channel, author });
   if (!identity || identity.deleted || !identity.handle)
     return (
       <span className={className} aria-hidden={rest["aria-hidden"]}>

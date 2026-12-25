@@ -20,7 +20,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { nameOf, UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
@@ -66,6 +66,7 @@ type Change = Partial<
 >;
 
 function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["plans", "common"]);
   const { colors } = useTheme();
   const zone = usePlanZone();

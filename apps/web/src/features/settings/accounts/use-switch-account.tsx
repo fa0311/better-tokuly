@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useHeldAccount, useNameOf } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -19,8 +19,10 @@ export function useSwitchAccount(to?: string): {
   isSwitching(account: identity.DeviceAccount): boolean;
   question: ReactNode;
 } {
+  const nameOf = useNameOf();
   const { t } = useTranslation("accounts");
   const [asking, setAsking] = useState<identity.DeviceAccount | null>(null);
+  const asked = useHeldAccount(asking?.user);
   const enter = async (account: identity.DeviceAccount, totpCode: string) => {
     const response = await authClient().switchAccount({ sessionId: account.sessionId, totpCode });
     if (response.mfaRequired) {
@@ -41,7 +43,7 @@ export function useSwitchAccount(to?: string): {
       <Dialog
         open={asking !== null}
         onOpenChange={(open) => !open && setAsking(null)}
-        title={t("codeTitle", { handle: asking?.user?.handle ?? "" })}
+        title={t("codeTitle", { handle: asked?.handle ?? "" })}
         description={t("codeLead")}
       >
         {asking && <SwitchCodeForm onCode={(code) => enter(asking, code)} />}

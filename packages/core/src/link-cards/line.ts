@@ -1,5 +1,6 @@
 import type { i18n as I18n } from "i18next";
 import { SUBJECT_TYPE_EMOJI } from "../engagement/subjects";
+import type { IdentityProps } from "../identity";
 import { findLinks, isOwnLink } from "../links";
 import type { LinkCard } from "./targets";
 
@@ -21,12 +22,13 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
  * The words for a link in a line, from the card the app read for it
  * (`undefined` while it is on its way): its kind and its title. Nothing for a
  * link that names no thing, which is shown as it is. A thing the viewer may
- * not see, or that is gone, says only that, as its card does.
+ * not see, or that is gone, says only that, as its card does. `nameOf`: somebody's name as it is now.
  */
 export function namedLink(
   i18n: I18n,
   url: string,
   card: LinkCard | undefined,
+  nameOf: (who: IdentityProps) => string,
 ): NamedLink | undefined {
   const t = (key: string, options?: Record<string, unknown>) =>
     i18n.t(key, { ns: "engagement", ...options });
@@ -35,7 +37,7 @@ export function namedLink(
   if (card.status === "unavailable") return { url, label: `🫥 ${t("link.unavailable")}` };
   const kind = `${SUBJECT_TYPE_EMOJI[card.kind]} ${t(`subjects.${card.kind}`)}`;
   const person = card.kind === "user" ? card.owner : undefined;
-  const title = oneLine(person?.displayName || card.title);
+  const title = oneLine((person && nameOf({ user: person })) || card.title);
   return { url, label: title ? t("link.line", { kind, title }) : kind };
 }
 

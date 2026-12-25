@@ -5,7 +5,7 @@ import { rereadOnWelcome } from "@tokuly/core/query";
 import { ELSEWHERE_WINDOW_MS, exitReasonOf, onStage, spacesKeys } from "@tokuly/core/spaces";
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { realtime } from "#/lib/realtime";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
@@ -23,6 +23,7 @@ import { putOutside, roleChanged, useAudioSession } from "./session";
  * shows the mini player of the room they are inside.
  */
 export default function SpacesBackground() {
+  const nameOf = useNameOf();
   const queryClient = useQueryClient();
   const router = useRouter();
   const { i18n } = useTranslation("spaces");

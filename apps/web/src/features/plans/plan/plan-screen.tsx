@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { onDemand } from "#/components/on-demand";
 import { Button } from "#/components/ui/button";
@@ -110,6 +110,7 @@ export function PlanScreen({ planId }: { planId: string }) {
 }
 
 function LoadedPlan({ plan }: { plan: plans.Plan }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const navigate = useNavigate();
   const queryClient = useQueryClient();

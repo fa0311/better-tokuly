@@ -13,7 +13,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AdultsRating } from "#/components/adults-rating";
-import { UserFace, UserName, UserRow } from "#/components/identity";
+import { UserFace, UserName, UserRow, useHeldChannel, useNameOf } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -306,6 +306,7 @@ function RaidBanner({
   /** The raid just happened in front of the viewer: they are taken along unless they stay. */
   automatic: boolean;
 }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("live");
   const navigate = useNavigate();
   const loaded = useStream(target ? "" : targetId);
@@ -329,7 +330,7 @@ function RaidBanner({
     >
       <p className="flex items-center gap-2 text-sm font-black text-brand-strong">
         <Swords className="size-4" />
-        {t("raid.banner", { name: summary.channel?.name ?? "" })}
+        {t("raid.banner", { name: nameOf({ channel: summary.channel }) })}
       </p>
       <StreamCard stream={summary} layout="row" className="mt-2" />
       {left !== null && (
@@ -412,8 +413,8 @@ function StreamInfo({
   const subject = { type: common.SubjectType.LIVE_STREAM, id: summary?.id ?? "" };
   const owner = Boolean(stream.viewer?.isOwner);
   const now = useNow(30_000);
+  const channel = useHeldChannel(summary?.channel);
   if (!summary) return null;
-  const channel = summary.channel;
   const category = categoryOf(summary.category);
   const onAir = summary.status === StreamStatus.LIVE;
   const canClip = onAir && stream.dvrEnabled && isOpenVisibility(summary.visibility);

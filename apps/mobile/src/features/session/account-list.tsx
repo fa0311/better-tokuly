@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { UserFace, UserHandle, UserName } from "#/components/identity";
+import { UserFace, UserHandle, UserName, useNewest } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -19,6 +19,7 @@ import { useSwitchAccount } from "./use-switch-account";
  * it), and signing a parked one out of this device.
  */
 export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }) {
+  const newest = useNewest();
   const { t } = useTranslation("accounts");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -32,7 +33,7 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
 
   const confirmRemove = (account: identity.DeviceAccount) =>
     void confirm({
-      title: t("remove", { handle: account.user?.handle ?? "" }),
+      title: t("remove", { handle: newest({ user: account.user }).user?.handle ?? "" }),
       description: t("removeConfirm"),
       confirmLabel: t("removeAction"),
       danger: true,
@@ -75,7 +76,9 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
               </Button>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t("remove", { handle: account.user?.handle ?? "" })}
+                accessibilityLabel={t("remove", {
+                  handle: newest({ user: account.user }).user?.handle ?? "",
+                })}
                 onPress={() => confirmRemove(account)}
                 hitSlop={8}
                 className="p-1"

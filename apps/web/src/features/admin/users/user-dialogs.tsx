@@ -9,6 +9,7 @@ import {
 } from "@tokuly/core/admin/rules";
 import { toast } from "sonner";
 import * as v from "valibot";
+import { useHeldAccount } from "#/components/identity";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
@@ -32,9 +33,10 @@ interface DialogProps {
   onDone(account?: admin.AdminUser): void;
 }
 
-const handleOf = (account: admin.AdminUser) => account.user?.handle ?? "";
+const useHandle = (account: admin.AdminUser) => useHeldAccount(account.user)?.handle ?? "";
 
 export function WarnDialog({ account, open, onOpenChange, onDone }: DialogProps) {
+  const handle = useHandle(account);
   const { t } = useTranslation("admin");
   const warn = useMutation({
     mutationFn: (texts: { reason: string; note: string }) =>
@@ -49,7 +51,7 @@ export function WarnDialog({ account, open, onOpenChange, onDone }: DialogProps)
     <ActionDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t("users.warn.title", { handle: handleOf(account) })}
+      title={t("users.warn.title", { handle })}
       description={t("users.warn.description")}
       confirmLabel={t("users.warn.confirm")}
       danger
@@ -60,6 +62,7 @@ export function WarnDialog({ account, open, onOpenChange, onDone }: DialogProps)
 }
 
 export function SuspendDialog({ account, open, onOpenChange, onDone }: DialogProps) {
+  const handle = useHandle(account);
   const { t } = useTranslation("admin");
   const form = useAppForm({
     defaultValues: { permanent: false, seconds: 7 * 86_400, reason: "", note: "" },
@@ -86,7 +89,7 @@ export function SuspendDialog({ account, open, onOpenChange, onDone }: DialogPro
       <FormDialog
         open={open}
         onOpenChange={onOpenChange}
-        title={t("users.suspend.title", { handle: handleOf(account) })}
+        title={t("users.suspend.title", { handle })}
         description={t(
           account.suspension ? "users.suspend.descriptionReplace" : "users.suspend.description",
         )}
@@ -147,6 +150,7 @@ export function SuspendDialog({ account, open, onOpenChange, onDone }: DialogPro
 }
 
 export function UnsuspendDialog({ account, open, onOpenChange, onDone }: DialogProps) {
+  const handle = useHandle(account);
   const { t } = useTranslation("admin");
   const unsuspend = useMutation({
     mutationFn: (note: string) =>
@@ -161,7 +165,7 @@ export function UnsuspendDialog({ account, open, onOpenChange, onDone }: DialogP
     <ActionDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t("users.unsuspend.title", { handle: handleOf(account) })}
+      title={t("users.unsuspend.title", { handle })}
       description={t("users.unsuspend.description")}
       confirmLabel={t("users.unsuspend.confirm")}
       onConfirm={(texts) => unsuspend.mutateAsync(texts.note)}
@@ -170,6 +174,7 @@ export function UnsuspendDialog({ account, open, onOpenChange, onDone }: DialogP
 }
 
 export function VerifyDialog({ account, open, onOpenChange, onDone }: DialogProps) {
+  const handle = useHandle(account);
   const { t } = useTranslation("admin");
   const verified = !account.user?.verified;
   const setVerified = useMutation({
@@ -186,7 +191,7 @@ export function VerifyDialog({ account, open, onOpenChange, onDone }: DialogProp
       open={open}
       onOpenChange={onOpenChange}
       title={t(verified ? "users.verify.grantTitle" : "users.verify.removeTitle", {
-        handle: handleOf(account),
+        handle,
       })}
       description={t(verified ? "users.verify.grantDescription" : "users.verify.removeDescription")}
       confirmLabel={t(verified ? "users.verify.grant" : "users.verify.remove")}
@@ -197,6 +202,7 @@ export function VerifyDialog({ account, open, onOpenChange, onDone }: DialogProp
 }
 
 export function RevokeSessionsDialog({ account, open, onOpenChange, onDone }: DialogProps) {
+  const handle = useHandle(account);
   const { t } = useTranslation("admin");
   const revoke = useMutation({
     mutationFn: (note: string) =>
@@ -211,7 +217,7 @@ export function RevokeSessionsDialog({ account, open, onOpenChange, onDone }: Di
     <ActionDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t("users.revoke.title", { handle: handleOf(account) })}
+      title={t("users.revoke.title", { handle })}
       description={t("users.revoke.description", { count: account.activeSessionCount })}
       confirmLabel={t("users.revoke.confirm")}
       danger
@@ -234,6 +240,7 @@ const isoDate = (date: Date) =>
 
 /** Corrects the account's date of birth; says what the new age changes before it is saved. */
 export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogProps) {
+  const handle = useHandle(account);
   const { t } = useTranslation(["admin", "common"]);
   const form = useAppForm({
     defaultValues: { birthdate: account.birthdate, note: "" },
@@ -270,7 +277,7 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
       <FormDialog
         open={open}
         onOpenChange={onOpenChange}
-        title={t("admin:users.birthdate.title", { handle: handleOf(account) })}
+        title={t("admin:users.birthdate.title", { handle })}
         description={t("admin:users.birthdate.description")}
         submitLabel={t("admin:users.birthdate.confirm")}
         submitProps={{ disabled: !changed }}
@@ -318,6 +325,7 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
 
 /** Replaces the account's roles: the switches show the complete new set. */
 export function RolesDialog({ account, open, onOpenChange, onDone }: DialogProps) {
+  const handle = useHandle(account);
   const { t } = useTranslation(["admin", "common"]);
   const form = useAppForm({
     defaultValues: { roles: account.roles, note: "" },
@@ -345,7 +353,7 @@ export function RolesDialog({ account, open, onOpenChange, onDone }: DialogProps
       <FormDialog
         open={open}
         onOpenChange={onOpenChange}
-        title={t("admin:users.roles.title", { handle: handleOf(account) })}
+        title={t("admin:users.roles.title", { handle })}
         description={t("admin:users.roles.description")}
         submitLabel={t("admin:users.roles.confirm")}
         submitProps={{ disabled: !changed }}

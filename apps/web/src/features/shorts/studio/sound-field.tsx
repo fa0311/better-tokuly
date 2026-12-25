@@ -3,6 +3,7 @@ import type { shorts } from "@tokuly/api";
 import { type SoundChoice, soundTitle } from "@tokuly/core/shorts";
 import { Music2, X } from "lucide-react";
 import { useState } from "react";
+import { useNameOf } from "#/components/identity";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
 import { ListRow } from "#/components/ui/page";
@@ -19,6 +20,7 @@ export function SoundField({
   value: SoundChoice;
   onChange(value: SoundChoice): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("shorts");
   const [query, setQuery] = useState("");
   const search = query.trim();
@@ -85,7 +87,7 @@ export function SoundField({
           >
             <Music2 className="size-5 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 truncate font-bold">
-              <EmojiText text={soundTitle(picked, original)} />
+              <EmojiText text={soundTitle(picked, original, nameOf)} />
             </span>
             <button
               type="button"
@@ -116,7 +118,7 @@ export function SoundField({
                           <Music2 className="size-5" />
                         </span>
                       }
-                      title={<EmojiText text={soundTitle(sound, original)} />}
+                      title={<EmojiText text={soundTitle(sound, original, nameOf)} />}
                       subtitle={t("sound.uses", {
                         count: compactCount(Number(sound.useCount), i18n.language),
                       })}

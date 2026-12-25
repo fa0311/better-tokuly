@@ -1,6 +1,7 @@
 import { Code, errorReason, isApiError, live, toMillis } from "@tokuly/api";
 import { formatterLocale } from "@tokuly/i18n/language";
 import * as v from "valibot";
+import type { Newest } from "../identity/held";
 import { formatCoins } from "../wallet/format.js";
 
 /**
@@ -282,14 +283,20 @@ export function mayRestrict(
   );
 }
 
-/** Who a chat line is from, as text: the channel for the streamer, the person otherwise. */
+/** Whether a reply to this line can mention who wrote it: not the streamer (a channel has no account to mention). */
+export function canMention(message: live.ChatMessage): boolean {
+  const user = message.author?.user;
+  return user !== undefined && !user.deleted;
+}
+
+/** Who a chat line is from in the desktop studio, as text: the channel for the streamer, the person otherwise. */
 export function authorName(message: live.ChatMessage): string {
   return message.author?.channel?.name || message.author?.user?.displayName || "";
 }
 
-/** The `@handle` a reply to this line starts with; empty for the streamer (a channel has no account to mention). */
-export function mentionOf(message: live.ChatMessage): string {
-  const user = message.author?.user;
+/** The `@handle` a reply to this line starts with, as it is now; empty where nobody can be mentioned. */
+export function mentionOf(message: live.ChatMessage, newest: Newest): string {
+  const { user } = newest({ user: message.author?.user });
   return user && !user.deleted ? `@${user.handle} ` : "";
 }
 

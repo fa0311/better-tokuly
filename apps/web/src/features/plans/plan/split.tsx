@@ -4,7 +4,7 @@ import { canEditExpense, canWork, formatMoney, myNet, planQueries } from "@tokul
 import { ArrowRight, ChevronDown, HandCoins, Plus, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -25,6 +25,7 @@ import { ExpenseDialog } from "./expense-dialog";
  * money — nobody declares their own debt paid — and can be taken back by them.
  */
 export function CostSplit({ plan }: { plan: plans.Plan }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const me = useMe();
   const myId = me?.user?.id ?? "";

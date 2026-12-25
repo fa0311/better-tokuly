@@ -4,7 +4,7 @@ import { liveQueries, raidTargetGone } from "@tokuly/core/live";
 import { Swords } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -27,6 +27,7 @@ export function RaidDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
   const streamId = stream.summary?.id ?? "";
@@ -42,7 +43,7 @@ export function RaidDialog({
       toast.success(
         t("raid.done", {
           count: Number(response.viewerCount),
-          name: response.target?.channel?.name ?? "",
+          name: nameOf({ channel: response.target?.channel }),
           formatted: formatCount(response.viewerCount, i18n.language),
         }),
       );

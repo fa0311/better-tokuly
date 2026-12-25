@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { UserRow } from "#/components/identity";
+import { UserRow, useNewest } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
@@ -58,6 +58,7 @@ function MiniAppSheet({
 
 /** Who is asking: the mini app's icon and name, its developer and origin. */
 function Asker({ miniApp }: { miniApp: dev.MiniApp }) {
+  const newest = useNewest();
   const { t } = useTranslation("mobile");
   return (
     <View className="flex-row items-center gap-3">
@@ -67,8 +68,8 @@ function Asker({ miniApp }: { miniApp: dev.MiniApp }) {
           {miniApp.name}
         </Text>
         <Text numberOfLines={1} className="text-sm text-ink-soft">
-          {t("miniApps.byline", { handle: miniApp.developer?.handle ?? "" })} ·{" "}
-          {shownAddress(miniApp.origin)}
+          {t("miniApps.byline", { handle: newest({ user: miniApp.developer }).user?.handle ?? "" })}{" "}
+          · {shownAddress(miniApp.origin)}
         </Text>
       </View>
     </View>

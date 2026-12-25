@@ -4,7 +4,7 @@ import { membersOf } from "@tokuly/secret-talk/client";
 import { showSecret } from "@tokuly/secret-talk/view";
 import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { SERVER_URL } from "#/lib/config";
 import { useOutgoing } from "../outbox";
 import { secretTalks, useSecretPlain, useTalkDevices, useTalkStatus } from "./talk";
@@ -24,6 +24,7 @@ const messagesOf = (timeline: Timeline | undefined) => timeline?.messages ?? [];
  * with what an anonymous group posted as itself from the group.
  */
 export function useShown(conversation: chat.Conversation, me: common.UserSummary): Shown {
+  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { id } = conversation;
   const secret = isSecret(conversation);

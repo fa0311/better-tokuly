@@ -16,6 +16,7 @@ import {
 } from "@tokuly/core/live";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
@@ -49,6 +50,7 @@ export function GiftDialog({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
   const me = useMe();
@@ -109,7 +111,7 @@ export function GiftDialog({
   const maxLength = tier?.maxMessageLength ?? 0;
   const text = message.slice(0, maxLength).trim();
   const short = inRange && balance.coins !== undefined && balance.coins < coins;
-  const channelName = stream.summary?.channel?.name ?? "";
+  const channelName = nameOf({ channel: stream.summary?.channel });
   const asked = { streamId, coins: coins ?? 0n, message: text };
 
   const back = () => setConfirming(false);

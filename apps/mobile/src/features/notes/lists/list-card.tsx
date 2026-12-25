@@ -3,11 +3,12 @@ import { router } from "expo-router";
 import { Globe, Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { nameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { sticker, useTheme } from "#/lib/theme";
 
 /** One list as a row: its name, whether it is public, how many people, and whose it is. */
 export function ListCard({ list, showOwner }: { list: notes.NoteList; showOwner?: boolean }) {
+  const nameOf = useNameOf();
   const { t } = useTranslation("notelists");
   const { colors } = useTheme();
   const Icon = list.public ? Globe : Lock;

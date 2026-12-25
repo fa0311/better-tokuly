@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type moments, toMillis } from "@tokuly/api";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
-import { nameOf, UserName } from "#/components/identity";
+import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
@@ -16,6 +16,7 @@ import { ReactionPicker, ReactionStrip } from "./reactions";
  * (`canTake`), or wait for the prompt.
  */
 export function MomentCard({ moment, canTake }: { moment: moments.Moment; canTake: boolean }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("moments");
   const author = moment.author;
   const late = Number(moment.lateSeconds) > 0;

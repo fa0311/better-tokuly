@@ -300,4 +300,3 @@ export function useDurationLabel(): (seconds: number) => string {
 }
 
 /** A person in a line of facts: "@aoi". */
-export const atHandle = (user: common.UserSummary) => `@${user.handle}`;
