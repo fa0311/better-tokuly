@@ -840,3 +840,37 @@ async fn locking_channel_calls_from_one_account_do_not_starve_the_pool() {
     }
     assert_eq!(ctx.get_channel(None, &channel).await.unwrap().note_count, 0);
 }
+
+/// A deletion takes the hashtags of a note and then its channel. A post that had the channel and waited for the
+/// hashtags would wait for the deletion, and the deletion for it: PostgreSQL ends one of the two.
+#[tokio::test]
+async fn a_post_waiting_for_a_hashtag_does_not_hold_its_channel() {
+    let ctx = start().await;
+    let (owner, author) = (ctx.member("owner").await, ctx.member("author").await);
+    let channel = ctx.create_channel(&owner, &unique("channel")).await;
+    let text = format!("#{}", unique("tag"));
+    ctx.post_in(&owner, &channel, &text).await;
+
+    let mut deletion = ctx.app.core.db.begin().await.unwrap();
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM hashtags WHERE tag = $1 FOR UPDATE")
+        .bind(&text[1..])
+        .fetch_one(&mut *deletion)
+        .await
+        .unwrap();
+    let post = ctx.post_in(&author, &channel, &text);
+    let rest_of_the_deletion = async {
+        let waits = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                     WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid)))";
+        while !sqlx::query_scalar::<_, bool>(waits).bind(pid).fetch_one(&ctx.app.core.db).await.unwrap() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let taken = sqlx::query("SELECT 1 FROM note_channels WHERE id = $1 FOR NO KEY UPDATE NOWAIT")
+            .bind(channel.id.parse::<Uuid>().unwrap())
+            .execute(&mut *deletion)
+            .await;
+        deletion.rollback().await.unwrap();
+        taken.expect("the waiting post does not have the channel");
+    };
+    tokio::join!(post, rest_of_the_deletion);
+    assert_eq!(ctx.get_channel(None, &channel).await.unwrap().note_count, 2);
+}
