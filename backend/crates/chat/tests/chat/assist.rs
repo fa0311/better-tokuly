@@ -625,7 +625,7 @@ async fn consent(ctx: &Ctx, user: &TestUser, allow: bool) -> AssistSettings {
             "Assist",
             "SetAiMessageConsent",
             user,
-            &SetAiMessageConsentRequest { allow, wording: 4, ..Default::default() },
+            &SetAiMessageConsentRequest { allow, wording: 5, ..Default::default() },
         )
         .await
         .unwrap();
@@ -1018,7 +1018,7 @@ async fn settings_saved_at_once_from_one_account_end_up_as_one_row() {
         api_key: format!("sk-ant-concurrent-{n:04}"),
         ..Default::default()
     });
-    let consents = (0..6).map(|n| SetAiMessageConsentRequest { allow: n % 2 == 0, wording: 4, ..Default::default() });
+    let consents = (0..6).map(|n| SetAiMessageConsentRequest { allow: n % 2 == 0, wording: 5, ..Default::default() });
     let saved = futures::future::join_all(keys.map(|request| {
         let ctx = &ctx;
         let taro = &taro;
@@ -1377,7 +1377,7 @@ async fn an_answer_is_kept_with_its_wording_and_a_raised_one_asks_again() {
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
     let answer = |allow: bool, wording: i32| SetAiMessageConsentRequest { allow, wording, ..Default::default() };
     // 0: no wording named.
-    for wording in [0, 1, 2, 3, 5] {
+    for wording in [0, 1, 2, 3, 4, 6] {
         assert_eq!(
             ctx.reason("Assist", "SetAiMessageConsent", &hanako, &answer(true, wording)).await,
             "AI_QUESTION_OUTDATED"
@@ -1394,7 +1394,7 @@ async fn an_answer_is_kept_with_its_wording_and_a_raised_one_asks_again() {
     .fetch_one(&ctx.app.core.db)
     .await
     .unwrap();
-    assert_eq!((wording, recent), (4, true));
+    assert_eq!((wording, recent), (5, true));
 
     let direct = ctx.direct(&taro, &hanako).await;
     let message = ctx.text(&hanako, &direct.id, "おはよう").await;

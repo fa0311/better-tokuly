@@ -76,7 +76,7 @@ impl Bot {
         let mut bot = Self { app, chat: domains.chat.clone(), sent, asker, conversation_id: String::new() };
         let settings = bot.call("chat.v1.AssistService/GetAssistSettings", &GetAssistSettingsRequest::default()).await;
         let agreed =
-            json!({ "enabled": true, "agreedRecipient": settings["settings"]["recipient"], "agreedWording": 3 });
+            json!({ "enabled": true, "agreedRecipient": settings["settings"]["recipient"], "agreedWording": 4 });
         bot.call("chat.v1.AssistService/SetBotEnabled", &agreed).await;
         for tool in [BotTool::BOT_TOOL_PLANS, BotTool::BOT_TOOL_TIMETABLE, BotTool::BOT_TOOL_MAP] {
             bot.allow(tool, true).await;
@@ -107,7 +107,7 @@ impl Bot {
     async fn friend(&self, name: &str) -> TestUser {
         let friend = self.app.user(name).await;
         self.befriend(&friend).await;
-        let yes = SetAiMessageConsentRequest { allow: true, wording: 4, ..Default::default() };
+        let yes = SetAiMessageConsentRequest { allow: true, wording: 5, ..Default::default() };
         self.call_as(&friend, "chat.v1.AssistService/SetAiMessageConsent", &yes).await;
         friend
     }
@@ -322,7 +322,7 @@ async fn in_a_group_nothing_a_lookup_gave_one_member_goes_along_with_anothers_qu
     let group = group["conversation"]["id"].as_str().unwrap().to_owned();
     let joins = json!({ "conversationId": group, "userIds": [account.to_string()] });
     bot.call("chat.v1.ConversationService/AddMembers", &joins).await;
-    let yes = SetAiMessageConsentRequest { allow: true, wording: 4, ..Default::default() };
+    let yes = SetAiMessageConsentRequest { allow: true, wording: 5, ..Default::default() };
     bot.call("chat.v1.AssistService/SetAiMessageConsent", &yes).await;
     let copy = json!({ "messageIds": [answer], "conversationIds": [group], "clientId": Uuid::now_v7().to_string() });
     let copied = bot.call("chat.v1.MessageService/ForwardMessages", &copy).await;
@@ -333,7 +333,7 @@ async fn in_a_group_nothing_a_lookup_gave_one_member_goes_along_with_anothers_qu
     let asked = bot.ask("LOOK friend_timetables {} @tokuly_bot").await;
     assert!(!asked.contains("hanahana") && !asked.contains("\"tools\""), "{asked}");
     let settings = bot.call_as(&ren, "chat.v1.AssistService/GetAssistSettings", &json!({})).await;
-    let agreed = json!({ "enabled": true, "agreedRecipient": settings["settings"]["recipient"], "agreedWording": 3 });
+    let agreed = json!({ "enabled": true, "agreedRecipient": settings["settings"]["recipient"], "agreedWording": 4 });
     bot.call_as(&ren, "chat.v1.AssistService/SetBotEnabled", &agreed).await;
     bot.asker = ren;
     let asked = bot.ask("@tokuly_bot なんて言ってた？").await;
@@ -384,7 +384,7 @@ async fn a_long_list_is_cut_after_consent_and_says_that_it_is() {
     // All of them do: 30 fit, and the model reads how to ask for the others.
     sqlx::query(
         "INSERT INTO chat_ai_user_settings (user_id, allow_message_use, message_use_chosen, message_use_wording, message_use_answered_at)
-         SELECT id, true, true, 4, now() FROM unnest($1) id",
+         SELECT id, true, true, 5, now() FROM unnest($1) id",
     )
     .bind(&crowd)
     .execute(&bot.app.core.db)
@@ -400,7 +400,7 @@ async fn a_long_list_is_cut_after_consent_and_says_that_it_is() {
     assert!(hana_alone["friends"][0]["days"].is_array() && hana_alone.get("more_than_fit").is_none());
 
     // By name the model reads the same of a friend who shares nothing and of one who did not say yes.
-    let no = SetAiMessageConsentRequest { allow: false, wording: 4, ..Default::default() };
+    let no = SetAiMessageConsentRequest { allow: false, wording: 5, ..Default::default() };
     bot.call_as(&hana, "chat.v1.AssistService/SetAiMessageConsent", &no).await;
     let mut withheld = bot.look("friend_timetables", json!({ "friend": "はな" })).await;
     let mut unshared = bot.look("friend_timetables", json!({ "friend": "しずか" })).await;
@@ -460,7 +460,7 @@ async fn a_plan_names_nobody_and_goes_without_the_words_of_who_did_not_say_yes()
     assert!(!told.to_string().contains("mikamika") && !told.to_string().contains("guestguest"));
     assert!(bot.ask("ありがとう").await.contains("カラオケ"));
 
-    let no = SetAiMessageConsentRequest { allow: false, wording: 4, ..Default::default() };
+    let no = SetAiMessageConsentRequest { allow: false, wording: 5, ..Default::default() };
     bot.call_as(&mika, "chat.v1.AssistService/SetAiMessageConsent", &no).await;
     let told = bot.look("my_plans", json!({})).await;
     assert_eq!(keys(&told), ["hosting", "my_answer", "when", "withheld"]);

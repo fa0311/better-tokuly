@@ -5,6 +5,7 @@ mod assist;
 mod assist_admin;
 mod bot;
 mod bot_instructions;
+mod bot_pictures;
 mod bot_writing;
 mod calls;
 mod cleanup;

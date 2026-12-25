@@ -1728,3 +1728,65 @@ async fn files_elsewhere_do_not_fill_the_disk() {
     assert_eq!(kept, 50_000);
     assert_eq!(e.stands(Kind::Video, "clip.mp4?second").await, 404, "cases stay");
 }
+
+/// What Tokuly Bot shows an AI service (`crate::outside`).
+#[tokio::test]
+async fn a_picture_leaves_the_server_without_its_metadata_and_only_when_nothing_was_found_in_it() {
+    let s = start_screening().await;
+    let photo = async |orientation| {
+        let jpeg = jpeg_with_exif(1200, 800, orientation);
+        assert!(contains(&jpeg, b"Exif") && contains(&jpeg, GPS_MARKER));
+        let chat = AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE;
+        s.h.upload_and_process(&s.owner, chat, "photo.jpg", "image/jpeg", jpeg).await
+    };
+    let outside = async |asset: &Asset| s.h.media.picture_for_outside(asset_id(asset), 600).await.unwrap();
+
+    let sent = photo(6).await;
+    assert_eq!(sent.status, AssetStatus::ASSET_STATUS_READY, "a chat shows it at once");
+    assert!(outside(&sent).await.is_none(), "nobody looked at it yet");
+    let waited = std::time::Instant::now();
+    s.h.media.wait_screened(&[asset_id(&sent)], std::time::Duration::from_millis(300)).await.unwrap();
+    assert!(waited.elapsed().as_millis() >= 300);
+    s.screen(&sent).await;
+    s.h.media.wait_screened(&[asset_id(&sent)], std::time::Duration::from_secs(60)).await.unwrap();
+    let jpeg = outside(&sent).await.expect("nothing was found");
+    assert!(jpeg.starts_with(&[0xff, 0xd8]), "a JPEG");
+    assert!(!contains(&jpeg, b"Exif") && !contains(&jpeg, GPS_MARKER), "no place in it");
+    let seen = image::load_from_memory(&jpeg).unwrap();
+    assert_eq!((seen.width(), seen.height()), (400, 600), "upright, and no larger than asked for");
+
+    // What a score speaks against stays, though the chat goes on showing it, and also once somebody let it go.
+    for (sexual, violence) in [(0.85, 0.0), (0.95, 0.0), (0.0, 0.7)] {
+        s.say(sexual, violence);
+        let doubted = s.screen(&photo(1).await).await;
+        assert_eq!((doubted.check.as_known(), s.flagged(&doubted).await.len()), (Some(NOTHING), 0));
+        assert!(outside(&doubted).await.is_none(), "{sexual} {violence}");
+        sqlx::query("UPDATE media_screenings SET decided_at = now() WHERE asset_id = $1")
+            .bind(asset_id(&doubted))
+            .execute(&s.h.app.core.db)
+            .await
+            .unwrap();
+        assert!(outside(&doubted).await.is_none());
+    }
+
+    // Held, taken away, or no picture at all.
+    s.say(0.0, 0.0);
+    sqlx::query("UPDATE media_assets SET held_at = now() WHERE id = $1")
+        .bind(asset_id(&sent))
+        .execute(&s.h.app.core.db)
+        .await
+        .unwrap();
+    assert!(outside(&sent).await.is_none(), "held");
+    assert!(s.h.media.picture_for_outside(Uuid::now_v7(), 600).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn without_screening_a_picture_waits_for_nothing() {
+    let h = start_with(MediaConfig { screening_device: ScreeningDevice::Off, ..MediaConfig::default() }).await;
+    let owner = h.app.user("owner").await;
+    let chat = AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE;
+    let sent = h.upload_and_process(&owner, chat, "photo.png", "image/png", png_with_alpha(300, 200)).await;
+    let jpeg = h.media.picture_for_outside(asset_id(&sent), 1000).await.unwrap().expect("shown like everywhere");
+    let seen = image::load_from_memory(&jpeg).unwrap();
+    assert_eq!((seen.width(), seen.height()), (300, 200), "never made larger");
+}

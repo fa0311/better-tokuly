@@ -1278,11 +1278,12 @@
 # (TOKULY_CHAT_BOT_ENABLED; console; restart: api, worker)
 # bot_enabled = true
 
-# Answers of Tokuly Bot one user may get per hour (all conversations).
+# Answers of Tokuly Bot one user may get per hour (all conversations). A picture it is shown counts
+# for two more.
 # (TOKULY_CHAT_BOT_HOURLY_LIMIT; console; restart: api, worker)
 # bot_hourly_limit = 30
 
-# Answers of Tokuly Bot one conversation may get per hour (all members).
+# Answers of Tokuly Bot one conversation may get per hour (all members), counted the same.
 # (TOKULY_CHAT_BOT_CONVERSATION_HOURLY_LIMIT; console; restart: api, worker)
 # bot_conversation_hourly_limit = 60
 

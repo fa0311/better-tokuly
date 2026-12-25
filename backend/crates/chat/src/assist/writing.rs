@@ -29,6 +29,7 @@ use super::{
     agent::BotRun,
     bot::{Fixed, MAX_ANSWER_CHARS},
     consent::Origin,
+    sight::Prompt,
     tools::BotTools,
 };
 use crate::{
@@ -54,7 +55,7 @@ const CLOSING: Duration = Duration::from_secs(3);
 pub(crate) struct Asked {
     pub run: BotRun,
     pub system: String,
-    pub prompt: String,
+    pub prompt: Prompt,
     pub tools: BotTools,
     /// Whose words are in `prompt`.
     pub read: Origin,

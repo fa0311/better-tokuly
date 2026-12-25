@@ -53,6 +53,7 @@ mod ingest;
 mod janitor;
 mod lifecycle;
 pub mod link_preview;
+mod outside;
 mod paced;
 mod process;
 mod recipe;
