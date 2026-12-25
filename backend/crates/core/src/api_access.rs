@@ -165,6 +165,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("UnsuspendUser", Session, Staff),
         ("SetUserVerified", Session, Staff),
         ("SetUserBirthdate", Session, Staff),
+        ("PreviewUserBirthdate", Session, StaffLook),
         ("SetUserRoles", Session, Staff),
         ("RevokeUserSessions", Session, Staff),
     ]),

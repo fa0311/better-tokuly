@@ -63,6 +63,12 @@ async fn reads(app: &TestApp, admin: &tokuly_admin::Admin, person: &TestUser) ->
         of_user("tokuly.admin.v1.ModerationService/ListCases", "ownerId", "user.cases_viewed"),
         of_user("tokuly.admin.v1.ModerationService/ListModerationActions", "userId", "user.actions_viewed"),
         of_user("tokuly.admin.v1.UserAdminService/GetUser", "userId", "user.viewed"),
+        Read {
+            procedure: "tokuly.admin.v1.UserAdminService/PreviewUserBirthdate",
+            request: json!({ "userId": person.id, "birthdate": "2001-02-03" }),
+            action: "user.viewed",
+            target: user.clone(),
+        },
         of_user("tokuly.admin.v1.AccessBlockService/ListSuspendedUserAddresses", "userId", "user.addresses_viewed"),
         of_user("tokuly.admin.v1.SystemService/ListAuditLog", "targetUserId", "user.audit_viewed"),
         Read {

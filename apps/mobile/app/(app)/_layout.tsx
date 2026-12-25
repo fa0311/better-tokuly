@@ -18,7 +18,7 @@ import { BadgeSourceRunner } from "#/seams/badges";
  * Signed in: the tabs with their pages (`(pages)`), the screens that cover them and the tab bar
  * (`PageStack`), and what runs on every one of them.
  * All of it comes from the features (`#/seams`): nothing is listed here. An
- * account without a birthdate is asked for it first (`BirthdateGate`); one under 13
+ * account without a birthdate is asked for it first (`BirthdateGate`); one under the minimum age
  * sees nothing of the app, background work included (`TooYoungGate`), and neither does one
  * the server holds until it confirms its address (`VerifyEmailGate`). Terms the operator changed
  * are agreed to again first (`TermsGate`). Everything

@@ -516,7 +516,7 @@ test.describe("earnings", () => {
     await grantEarnings(request, teen, 2500);
     await signInAs(page, teen);
     await page.goto("/wallet/earnings");
-    const available = page.getByRole("region", { name: "出金できる収益" });
+    const available = page.getByRole("region", { name: "とってある収益" });
     await expect(available.getByText(coins(2500))).toBeVisible();
     await expect(available.getByRole("button", { name: "出金を申請する" })).toBeDisabled();
     await expect(available.getByTestId("payout-under-age")).toContainText(

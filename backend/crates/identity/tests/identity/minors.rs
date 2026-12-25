@@ -476,6 +476,34 @@ async fn sign_up_under_the_minimum_age_stores_nothing() {
     assert_eq!((err.code.as_str(), err.reason.as_str()), ("permission_denied", "AGE_RESTRICTED"));
 }
 
+/// The minimum age is a setting, and clients say the one of this server: it is in the refusal and in `Me`.
+#[tokio::test]
+async fn the_minimum_age_of_this_server_is_told() {
+    let cfg = tokuly_identity::IdentityConfig { min_age: 16, ..Default::default() };
+    let app = crate::common::start(cfg).await.app;
+    let request = |years: u32| {
+        let tag = unique("told");
+        SignUpRequest {
+            email: format!("{tag}@example.com"),
+            password: "correct horse battery".into(),
+            handle: tag,
+            display_name: "テスト".into(),
+            birthdate: born(years).to_string(),
+            accept_terms: true,
+            ..Default::default()
+        }
+    };
+    let path = "tokuly.identity.v1.AuthService/SignUp";
+    let (_, headers, body) = app.raw(path, None, &request(15)).await;
+    assert_eq!(headers["x-tokuly-error"], "AGE_RESTRICTED");
+    let told = serde_json::from_str::<serde_json::Value>(&body).unwrap()["details"][0].clone();
+    assert_eq!(told["type"], "tokuly.identity.v1.AgeRestricted");
+    // Field 1, 16.
+    assert_eq!(told["value"], "CBA");
+    let auth: AuthResponse = app.call(path, None, &request(16)).await.unwrap();
+    assert_eq!(auth.me.min_age, 16);
+}
+
 #[tokio::test]
 async fn two_answers_at_once_store_one_birthdate() {
     let app = app().await;

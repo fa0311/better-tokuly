@@ -1,8 +1,8 @@
 //! Changing a birthdate: the one path, whoever asks.
 //!
 //! - The person gives one where there was none ([`Identity::give_birthdate`]).
-//! - The person corrects it themselves, except across the minimum age or 18
-//!   ([`age::crosses_a_line`]): that waits for a moderator
+//! - The person corrects it themselves, except across an age this
+//!   server decides something by ([`Identity::age_lines`]): that waits for a moderator
 //!   ([`Identity::change_birthdate`], [`Identity::decide_birthdate_on`]):
 //!   `identity.birthdate.asked` opens a case in the admin domain, which decides.
 //! - A moderator corrects it of their own accord ([`Identity::correct_birthdate_on`]).
@@ -23,7 +23,7 @@ use sqlx::PgConnection;
 use tokuly_core::{calendar::day_of, events, prelude::*};
 use tokuly_proto::identity::{BirthdateChangeRoute, BirthdateLimits, BirthdateState, WaitingBirthdate};
 
-use crate::{Identity, age, answers, maintenance::BirthdateGiven, session_source::AccountChanged};
+use crate::{Identity, age, age::DecidedByAge, answers, maintenance::BirthdateGiven, session_source::AccountChanged};
 
 /// A person asked for another birthdate, which a moderator has to decide
 /// ([`BirthdateAsked`]).
@@ -139,15 +139,38 @@ impl History {
     }
 }
 
+/// What applies to an account by a birthdate, today: everything this server
+/// decides by an age, for the texts that say what a change brings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Standing {
+    /// The account cannot be used ([`Identity::too_young`]).
+    pub too_young: bool,
+    /// The limits of a minor ([`age::minor_on`]).
+    pub minor: bool,
+    /// Old enough to ask for a payout; `None` where no domain pays out.
+    pub payouts: Option<bool>,
+}
+
+/// What another birthdate would bring ([`Identity::preview_correction`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Correction {
+    /// Full years today, where the account is.
+    pub age: u32,
+    pub now: Standing,
+    pub then: Standing,
+    /// From which age a payout may be asked for.
+    pub payout_age: Option<u32>,
+}
+
 /// The limits that begin with a stricter date, for the person to read before
 /// they confirm: none when what applies to them today is as strict.
-fn limits_begun(identity: &Identity, account: &Account, strict: NaiveDate) -> BirthdateLimits {
-    let today = Utc::now().date_naive();
-    let young = |date| identity.too_young(date, &account.time_zone);
-    if young(Some(strict)) && !young(account.birthdate) {
+fn limits_begun(now: Standing, then: Standing) -> BirthdateLimits {
+    if then.too_young && !now.too_young {
         BirthdateLimits::BIRTHDATE_LIMITS_TOO_YOUNG
-    } else if age::minor_on(Some(strict), today) && !age::minor_on(account.birthdate, today) {
+    } else if then.minor && !now.minor {
         BirthdateLimits::BIRTHDATE_LIMITS_UNDER_18
+    } else if then.payouts == Some(false) && now.payouts == Some(true) {
+        BirthdateLimits::BIRTHDATE_LIMITS_NO_PAYOUTS
     } else {
         BirthdateLimits::BIRTHDATE_LIMITS_UNSPECIFIED
     }
@@ -200,6 +223,7 @@ impl Identity {
             birthdate: on_record.map(|date| date.to_string()).unwrap_or_default(),
             waiting: waiting.into(),
             next_request_at: opt_ts(history.next_request_at(Utc::now()).filter(|_| asked.is_none())),
+            moderated_ages: self.age_lines().into_iter().map(|age| age as i32).collect(),
             ..Default::default()
         })
     }
@@ -215,7 +239,37 @@ impl Identity {
         let mut tx = self.core.db.begin().await?;
         let account = lock(&mut tx, user_id).await?;
         let (route, dates) = self.route(&mut tx, user_id, &account, birthdate).await?;
-        Ok((route, limits_begun(self, &account, dates.strict())))
+        let standing = |date| self.standing(date, &account.time_zone);
+        Ok((route, limits_begun(standing(account.birthdate), standing(Some(dates.strict())))))
+    }
+
+    /// What applies to somebody born on `birthdate`, today; without one, what
+    /// applies until they give it.
+    fn standing(&self, birthdate: Option<NaiveDate>, time_zone: &str) -> Standing {
+        let today = Utc::now().date_naive();
+        Standing {
+            too_young: self.too_young(birthdate, time_zone),
+            minor: age::minor_on(birthdate, today),
+            payouts: self
+                .age_for(DecidedByAge::Payouts)
+                .map(|age| birthdate.is_some() && !age::too_young_on(birthdate, today, age)),
+        }
+    }
+
+    /// What [`Self::correct_birthdate_on`] with `birthdate` would bring, for
+    /// the moderator to read first. Changes nothing, and refuses what that
+    /// refuses.
+    pub async fn preview_correction(&self, user_id: Uuid, birthdate: NaiveDate) -> AppResult<Correction> {
+        // The lock is let go with the transaction, at once.
+        let mut tx = self.core.db.begin().await?;
+        let account = correctable(&mut tx, user_id).await?;
+        let today = day_of(Utc::now(), age::zone_of(&account.time_zone));
+        Ok(Correction {
+            age: today.years_since(birthdate).unwrap_or(0),
+            now: self.standing(account.birthdate, &account.time_zone),
+            then: self.standing(Some(birthdate), &account.time_zone),
+            payout_age: self.age_for(DecidedByAge::Payouts),
+        })
     }
 
     /// The person changes their birthdate: corrected at once, or asked for
@@ -282,7 +336,7 @@ impl Identity {
         ensure!(on_record != birthdate, invalid, "BIRTHDATE_UNCHANGED", "that is the birthdate on record");
         let now = Utc::now();
         let days = [now.date_naive(), day_of(now, age::zone_of(&account.time_zone))];
-        if !age::crosses_a_line(on_record, birthdate, &days, self.cfg.min_age) {
+        if !age::crosses_a_line(on_record, birthdate, &days, &self.age_lines()) {
             return Ok((Route::Correction, Dates::Settled(birthdate)));
         }
         let history = History::of(conn, user_id).await?;
@@ -358,14 +412,7 @@ impl Identity {
         moderator: Option<Uuid>,
         note: &str,
     ) -> AppResult<StoredBirthdate> {
-        let account = lock(&mut *conn, user_id).await?;
-        ensure!(!account.bot, precondition, "BOT_HAS_NO_BIRTHDATE", "a bot goes by the birthdate of its owner");
-        ensure!(
-            account.birthdate_asked.is_none(),
-            precondition,
-            "BIRTHDATE_REQUEST_WAITING",
-            "the person asked for a change: decide its case"
-        );
+        let account = correctable(&mut *conn, user_id).await?;
         let previous = account.birthdate_shown;
         if previous == Some(birthdate) {
             return Ok(StoredBirthdate { replaced: false, changed: AccountChanged::of(user_id) });
@@ -469,6 +516,19 @@ impl Identity {
         .await?;
         Ok(AccountChanged::of(user_id))
     }
+}
+
+/// The account's row, locked, if a moderator may correct its birthdate now.
+async fn correctable(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Account> {
+    let account = lock(conn, user_id).await?;
+    ensure!(!account.bot, precondition, "BOT_HAS_NO_BIRTHDATE", "a bot goes by the birthdate of its owner");
+    ensure!(
+        account.birthdate_asked.is_none(),
+        precondition,
+        "BIRTHDATE_REQUEST_WAITING",
+        "the person asked for a change: decide its case"
+    );
+    Ok(account)
 }
 
 async fn lock(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Account> {

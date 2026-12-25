@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use common::*;
 use tokuly_core::staff_looks::{Look, LookKind};
-use tokuly_proto::wallet::*;
+use tokuly_proto::{identity::*, wallet::*};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use tokuly_wallet::{WalletConfig, ledger};
 
@@ -815,6 +815,149 @@ async fn the_age_for_payouts_is_a_setting() {
             assert_eq!(answer.err().map(|e| e.reason), (!allowed).then(|| "PAYOUT_UNDER_AGE".to_owned()), "{years}");
         }
         assert_eq!(balance(&app, &creator).await.earnings, 1100);
+    }
+}
+
+/// The least it can be is the age this server is for, whatever that is.
+#[tokio::test]
+async fn the_age_for_payouts_is_not_under_the_minimum_age() {
+    let app = app_with_accounts(18).await;
+    for (min_age, payout_min_age, starts) in
+        [(13, 12, false), (13, 13, true), (10, 10, true), (16, 15, false), (16, 16, true), (20, 18, false)]
+    {
+        let cfg = tokuly_identity::IdentityConfig { min_age, ..Default::default() };
+        let identity = tokuly_identity::Identity::new(app.core.clone(), cfg).unwrap();
+        let named = identity.decide_by_age(tokuly_identity::age::DecidedByAge::Payouts, payout_min_age);
+        assert_eq!(named.is_ok(), starts, "payouts from {payout_min_age}, for people from {min_age}");
+    }
+}
+
+/// The wallet with payouts from `payout_min_age` on, and the accounts' own API beside it.
+async fn app_with_accounts(payout_min_age: u32) -> TestApp {
+    let cfg = WalletConfig { payout_min_age, ..Default::default() };
+    TestApp::start(MIGRATIONS, |core, identity, router| {
+        let wallet = tokuly_wallet::Wallet::new(core.clone(), identity.clone(), cfg).unwrap();
+        identity.register(wallet.register(router))
+    })
+    .await
+}
+
+/// Nobody makes themselves old enough: across the age for payouts, whatever
+/// the operator set, a birthdate is a moderator's to change, as across the
+/// minimum age and 18, and while that waits nothing is paid out.
+#[tokio::test]
+async fn nobody_corrects_their_birthdate_across_the_age_for_payouts() {
+    use BirthdateChangeRoute::{BIRTHDATE_CHANGE_ROUTE_CORRECTION as OWN, BIRTHDATE_CHANGE_ROUTE_REQUEST as ASKED};
+    use BirthdateLimits::*;
+    const ACCOUNT: &str = "tokuly.identity.v1.AccountService";
+    let born = |years: u32| {
+        let today = chrono::Utc::now().date_naive();
+        today.checked_sub_months(chrono::Months::new(12 * years + 1)).unwrap().to_string()
+    };
+    for (age, lines, changes) in [
+        (
+            16,
+            vec![13, 16, 18],
+            vec![
+                (15, 16, ASKED, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (16, 15, ASKED, BIRTHDATE_LIMITS_NO_PAYOUTS),
+                (14, 15, OWN, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (17, 16, OWN, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (18, 17, ASKED, BIRTHDATE_LIMITS_UNDER_18),
+            ],
+        ),
+        (
+            20,
+            vec![13, 18, 20],
+            vec![
+                (19, 20, ASKED, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (30, 19, ASKED, BIRTHDATE_LIMITS_NO_PAYOUTS),
+                (18, 19, OWN, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (21, 20, OWN, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (13, 12, ASKED, BIRTHDATE_LIMITS_TOO_YOUNG),
+                // Across two of them at once, and all three.
+                (21, 17, ASKED, BIRTHDATE_LIMITS_UNDER_18),
+                (17, 21, ASKED, BIRTHDATE_LIMITS_UNSPECIFIED),
+                (21, 12, ASKED, BIRTHDATE_LIMITS_TOO_YOUNG),
+            ],
+        ),
+        (18, vec![13, 18], vec![(19, 20, OWN, BIRTHDATE_LIMITS_UNSPECIFIED)]),
+    ] {
+        let app = app_with_accounts(age).await;
+        for (from, to, route, limits) in changes {
+            let creator = creator_with_earnings(&app, 2100).await;
+            app.aged(&creator, Some(from)).await;
+            let state: GetBirthdateResponse = app
+                .call(&format!("{ACCOUNT}/GetBirthdate"), Some(&creator), &GetBirthdateRequest::default())
+                .await
+                .unwrap();
+            assert_eq!(state.state.moderated_ages, lines);
+
+            let to_date = born(to as u32);
+            let ask = PreviewBirthdateChangeRequest { birthdate: to_date.clone(), ..Default::default() };
+            let seen: PreviewBirthdateChangeResponse =
+                app.call(&format!("{ACCOUNT}/PreviewBirthdateChange"), Some(&creator), &ask).await.unwrap();
+            assert_eq!((seen.route, seen.limits), (route.into(), limits.into()), "{from} -> {to}, payouts from {age}");
+
+            let change = |reason: &str| ChangeBirthdateRequest {
+                birthdate: to_date.clone(),
+                reason: reason.to_owned(),
+                ..Default::default()
+            };
+            let path = format!("{ACCOUNT}/ChangeBirthdate");
+            let alone = app.call::<_, ChangeBirthdateResponse>(&path, Some(&creator), &change("")).await;
+            if route == OWN {
+                alone.unwrap();
+                continue;
+            }
+            assert_eq!(alone.unwrap_err().reason, "BIRTHDATE_REASON_REQUIRED", "{from} -> {to}");
+            let _: ChangeBirthdateResponse = app.call(&path, Some(&creator), &change("まちがえた")).await.unwrap();
+            // Of the two ages the younger one counts until it is decided.
+            if (from.min(to) as u32) < age && to >= 13 {
+                assert_eq!(
+                    request(&app, &creator, 1000).await.unwrap_err().reason,
+                    "PAYOUT_UNDER_AGE",
+                    "{from} -> {to}"
+                );
+            }
+        }
+    }
+}
+
+/// What a moderator decides about a change across the age for payouts holds from then on: the age asked for if they
+/// accept, the one before if not.
+#[tokio::test]
+async fn a_moderator_decides_a_change_across_the_age_for_payouts() {
+    let app = app_with_accounts(20).await;
+    let staff = app.user_with_roles("mod", &["moderator"]).await;
+    let today = chrono::Utc::now().date_naive();
+    for (from, to) in [(19, 21), (21, 19), (21, 17)] {
+        for accept in [true, false] {
+            let case = format!("{from} -> {to}, accepted: {accept}");
+            let creator = creator_with_earnings(&app, 2100).await;
+            app.aged(&creator, Some(from)).await;
+            let asked = ChangeBirthdateRequest {
+                birthdate: today.checked_sub_months(chrono::Months::new(12 * to as u32 + 1)).unwrap().to_string(),
+                reason: "まちがえた".into(),
+                ..Default::default()
+            };
+            let path = "tokuly.identity.v1.AccountService/ChangeBirthdate";
+            let _: ChangeBirthdateResponse = app.call(path, Some(&creator), &asked).await.unwrap();
+            let waiting = request(&app, &creator, 1000).await.unwrap_err();
+            assert_eq!(waiting.reason, "PAYOUT_UNDER_AGE", "{case}, while it waits");
+
+            let record = app.identity.birthdate_record(creator.id).await.unwrap();
+            let mut tx = app.core.db.begin().await.unwrap();
+            let changed = app.identity.decide_birthdate_on(&mut tx, record[0].id, staff.id, accept).await.unwrap();
+            tx.commit().await.unwrap();
+            app.identity.account_changed(changed.expect("it waited")).await;
+
+            let open = if accept { to } else { from } >= 20;
+            let told = summary(&app, &creator, &GetEarningsSummaryRequest::default()).await.unwrap();
+            assert_eq!(told.payout_age_restricted, !open, "{case}");
+            let answer = request(&app, &creator, 1000).await;
+            assert_eq!(answer.err().map(|e| e.reason), (!open).then(|| "PAYOUT_UNDER_AGE".to_owned()), "{case}");
+        }
     }
 }
 

@@ -20,7 +20,7 @@ export function BirthdateQuestion({ onLater }: { onLater?: () => void }) {
         if (response.settings) queryClient.setQueryData(keys.settings, response.settings);
         void queryClient.invalidateQueries({ queryKey: keys.birthdate });
         adoptMe(response.me);
-        // Under 13: the next token is one that reaches only what such an account may.
+        // Under the minimum age: the next token is one that reaches only what such an account may.
         if (response.me?.tooYoung) await api().session.refresh();
       } catch (error) {
         showRefusal(formApi, error, BIRTHDATE_FIELD_OF_REASON);

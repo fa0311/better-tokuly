@@ -221,6 +221,12 @@ describe("a refusal of the server", () => {
     expect(last.state.meta.errorMap.onServer).toBeUndefined();
   });
 
+  it("says its own words where it tells more than its reason", () => {
+    const { form, last } = names();
+    expect(refusedField(form, taken, { LAST_TAKEN: "last" }, "taken since 1998")).toBe(true);
+    expect(shownProblem(last.state.meta, plain)).toBe("taken since 1998");
+  });
+
   it("is for the whole form when no field takes it, or the field is not there", () => {
     const { form } = names();
     expect(refusedField(form, taken, {})).toBe(false);

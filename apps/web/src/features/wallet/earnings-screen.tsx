@@ -149,13 +149,11 @@ function EarningsHero({
   const minimum = terms?.minCoins ?? 0n;
   const me = useMe();
   const { underAge, open, short, canRequest } = payoutBlock(summary, requests);
+  const title = t(underAge ? "earnings.kept" : "earnings.available");
 
   return (
-    <section
-      className="sticker-lg rounded-card bg-surface p-5"
-      aria-label={t("earnings.available")}
-    >
-      <p className="text-sm font-black text-ink-soft">{t("earnings.available")}</p>
+    <section className="sticker-lg rounded-card bg-surface p-5" aria-label={title}>
+      <p className="text-sm font-black text-ink-soft">{title}</p>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
         <Coins
           amount={summary.available}

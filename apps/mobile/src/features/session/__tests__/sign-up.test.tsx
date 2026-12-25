@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError } from "@tokuly/api";
+import { Code, ConnectError, create, identity } from "@tokuly/api";
 import * as WebBrowser from "expo-web-browser";
 import { chooseBirthday } from "#/testing/birthday";
 import { testQueryClient } from "#/testing/query";
@@ -122,12 +122,17 @@ test("an answer that belongs to no field stands in the room kept above the butto
 
 test("the server's refusal of an age stands at the birthday until it changes", async () => {
   mockSignUp.mockRejectedValue(
-    new ConnectError("too young", Code.FailedPrecondition, { "x-tokuly-error": "AGE_RESTRICTED" }),
+    new ConnectError("too young", Code.PermissionDenied, { "x-tokuly-error": "AGE_RESTRICTED" }, [
+      {
+        desc: identity.AgeRestrictedSchema,
+        value: create(identity.AgeRestrictedSchema, { minAge: 16 }),
+      },
+    ]),
   );
   await open();
   await fill("2020-01-01");
   await submit();
-  const refusal = "ごめんなさい、Tokulyは13歳から使えるよ";
+  const refusal = "ごめんなさい、Tokulyは16歳から使えるよ";
   expect(await screen.findByText(refusal)).toBeOnTheScreen();
   expect(mockEnter).not.toHaveBeenCalled();
 });

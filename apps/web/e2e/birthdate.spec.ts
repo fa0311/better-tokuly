@@ -12,7 +12,7 @@ import {
 } from "./support";
 
 // The two screens a minor may meet first: the question for the birthdate, asked of an account
-// made before sign-up asked for one, and the page an account under 13 sees in place of the app.
+// made before sign-up asked for one, and the page an account under the minimum age sees in place of the app.
 // And the page of the settings where the date is corrected, or a change is asked for.
 
 const ACCOUNT = "tokuly.identity.v1.AccountService";

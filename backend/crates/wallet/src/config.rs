@@ -42,8 +42,8 @@ pub struct WalletConfig {
     )]
     pub payout_min_coins: i64,
 
-    /// Age from which an account may ask for a payout, at least 13. What it
-    /// earns before is kept. Set it to what your law and your payment provider
+    /// Age from which an account may ask for a payout, at least the minimum
+    /// age (`TOKULY_MIN_AGE`). What it earns before is kept. Set it to what your law and your payment provider
     /// ask for. A protection: not changed from the console.
     #[arg(
         id = "wallet_payout_min_age",
@@ -134,10 +134,8 @@ impl WalletConfig {
     pub fn validate(&self) -> anyhow::Result<()> {
         anyhow::ensure!(self.platform_fee_percent <= 100, "TOKULY_WALLET_PLATFORM_FEE_PERCENT must be 0-100");
         anyhow::ensure!(self.payout_min_coins >= 1, "TOKULY_WALLET_PAYOUT_MIN_COINS must be at least 1");
-        anyhow::ensure!(
-            (13..=100).contains(&self.payout_min_age),
-            "TOKULY_WALLET_PAYOUT_MIN_AGE must be an age between 13 and 100"
-        );
+        // Not below the minimum age either: `Identity::decide_by_age` knows it.
+        anyhow::ensure!(self.payout_min_age <= 100, "TOKULY_WALLET_PAYOUT_MIN_AGE must be an age up to 100");
         anyhow::ensure!(
             self.payout_minor_per_100_coins >= 0,
             "TOKULY_WALLET_PAYOUT_MINOR_PER_100_COINS cannot be negative"
@@ -247,10 +245,9 @@ mod tests {
     #[test]
     fn validate_guards_money_settings() {
         assert!(WalletConfig::default().validate().is_ok());
-        let broken: [fn(&mut WalletConfig); 7] = [
+        let broken: [fn(&mut WalletConfig); 6] = [
             |c| c.platform_fee_percent = 101,
             |c| c.payout_min_coins = 0,
-            |c| c.payout_min_age = 12,
             |c| c.payout_min_age = 101,
             |c| c.payout_currency = "yen".to_owned(),
             |c| c.purchase_ttl_minutes = 0,

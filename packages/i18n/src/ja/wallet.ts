@@ -191,6 +191,7 @@ export default {
   earnings: {
     title: "収益",
     available: "出金できる収益",
+    kept: "とってある収益",
     pendingPayout: "申請中",
     lifetimeEarned: "これまでの収益",
     lifetimePaidOut: "出金済み",

@@ -733,7 +733,7 @@ export default {
       current: "The date on your account",
       formTitle: "If it is wrong",
       formLead:
-        "You can correct it yourself. Only a change across the ages of 13 or 18 is decided by the Tokuly team, who read your reason.",
+        "You can correct it yourself. Only a change across one of the age limits ({{ages}}) is decided by the Tokuly team, who read your reason.",
       field: "The right date of birth",
       fieldHint: "You see what happens before you decide",
       check: "See what happens",
@@ -748,8 +748,10 @@ export default {
         unchanged: "Your settings and what you can use do not change by themselves",
         under18:
           "From now on, also while you wait, things for adults are hidden and what you can spend in a month is limited. Whether you are old enough to ask for a payout goes by this date too",
+        noPayouts:
+          "From now on, also while you wait, you cannot ask for a payout. What you earned is kept",
         tooYoung:
-          "This makes you younger than 13: you can no longer use Tokuly, also while you wait",
+          "This makes you younger than {{age}}: you can no longer use Tokuly, also while you wait",
         private: "Nobody else is told that you changed it",
       },
       done: "Your date of birth is changed",
@@ -777,8 +779,8 @@ export default {
   },
 
   tooYoung: {
-    title: "Sorry, Tokuly is for 13 and up",
-    lead: "Your account opens up again on your 13th birthday. See you then!",
+    title: "Sorry, Tokuly is for {{age}} and up",
+    lead: "Your account opens up again on the day you turn {{age}}. See you then!",
     correct: "My date of birth is wrong",
     back: "Back",
     deleteLead: "Want to delete the account instead? You can do that here",

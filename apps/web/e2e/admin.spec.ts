@@ -256,6 +256,52 @@ test.describe("users", () => {
     expect((await refreshAccount(request, target)).roles).toEqual([]);
   });
 
+  test("correcting a birthdate says what the server answers for the date, before it can be saved", async ({
+    page,
+    request,
+  }) => {
+    await asAdmin(page, request);
+    const target = await createAccount(request, "born", { birthdate: "1990-01-01" });
+    const { me } = await rpc<{ me: { minAge: number } }>(
+      request,
+      "tokuly.identity.v1.AccountService/GetMe",
+      {},
+      target,
+    );
+    await page.goto(`/admin/users/${target.userId}`);
+    await page.getByRole("button", { name: "生年月日を修正する" }).click();
+    const dialog = page.getByRole("dialog");
+    const effects = dialog.getByTestId("birthdate-effects");
+    const save = dialog.getByRole("button", { name: "修正する", exact: true });
+    // Turned that age on the first of January, whatever today is.
+    const born = (age: number) => `${new Date().getFullYear() - age}-01-01`;
+    await expect(save).toBeDisabled();
+    await expect(effects).toHaveCount(0);
+
+    await dialog.getByLabel("生年月日").fill(born(me.minAge - 1));
+    await expect(effects).toContainText(`${me.minAge - 1}歳になるよ`);
+    await expect(effects).toContainText(`${me.minAge}歳の誕生日まで`);
+    await dialog.getByLabel("生年月日").fill(born(40));
+    await expect(effects).toContainText("使える機能も制限も、いまと同じまま");
+    await dialog.getByLabel("生年月日").fill(born(17));
+    await expect(effects).toContainText("17歳になるよ");
+    await expect(effects).toContainText("18歳以上向けのものは出てこなくて");
+
+    // Without the answer nothing is saved, and why is said.
+    await page.route("**/PreviewUserBirthdate", (route) => route.abort());
+    await dialog.getByLabel("生年月日").fill(born(20));
+    await expect(dialog.getByRole("alert").filter({ hasText: /./ })).toBeVisible();
+    await expect(effects).toHaveCount(0);
+    await expect(save).toBeDisabled();
+    await page.unroute("**/PreviewUserBirthdate");
+    await dialog.getByLabel("生年月日").fill(born(17));
+
+    await dialog.getByLabel("根拠").fill("e2e: 本人から連絡があった");
+    await save.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText(`${born(17)}（17歳）`)).toBeVisible();
+  });
+
   test("warning, the verified badge and signing out everywhere each ask first and show their result", async ({
     page,
     request,

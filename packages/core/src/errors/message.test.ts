@@ -1,4 +1,4 @@
-import { Code, ConnectError } from "@tokuly/api";
+import { Code, ConnectError, create, identity } from "@tokuly/api";
 import { ja } from "@tokuly/i18n";
 import { createInstance } from "i18next";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
@@ -54,6 +54,24 @@ describe("errorMessage", () => {
     // Another feature's wording is never borrowed: what a screen says does not depend on what else is loaded.
     expect(errorMessage(i18n, failure("SHARED_ONLY_HERE"))).toBe(
       i18n.t("generic", { ns: "errors" }),
+    );
+  });
+
+  it("says the age this server is for, as the answer names it", () => {
+    const refused = new ConnectError(
+      "too young",
+      Code.PermissionDenied,
+      new Headers({ "x-tokuly-error": "AGE_RESTRICTED" }),
+      [
+        {
+          desc: identity.AgeRestrictedSchema,
+          value: create(identity.AgeRestrictedSchema, { minAge: 16 }),
+        },
+      ],
+    );
+    expect(errorMessage(i18n, refused)).toBe("ごめんなさい、Tokulyは16歳から使えるよ");
+    expect(errorMessage(i18n, failure("AGE_RESTRICTED"))).toBe(
+      i18n.t("AGE_RESTRICTED", { ns: "errors" }),
     );
   });
 

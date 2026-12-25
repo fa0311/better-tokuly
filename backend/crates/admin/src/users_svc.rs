@@ -198,6 +198,32 @@ impl UserAdminService for Admin {
         .await
     }
 
+    async fn preview_user_birthdate(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, PreviewUserBirthdateRequest>,
+    ) -> ServiceResult<PreviewUserBirthdateResponse> {
+        handle(async {
+            let staff = Staff::moderator(&ctx)?;
+            let target = self.target(parse_id(request.user_id)?).await?;
+            Self::check_may_correct_birthdate(&staff, &target)?;
+            let birthdate = tokuly_identity::users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
+            let correction = self.identity.preview_correction(target.id, birthdate).await?;
+            self.core.staff_looks.record(&ctx, Look::at_person(LookKind::User, target.id)).await?;
+            ok(PreviewUserBirthdateResponse {
+                age: correction.age as i32,
+                nothing_changes: correction.now == correction.then,
+                too_young: correction.then.too_young,
+                min_age: self.identity.min_age() as i32,
+                minor: correction.then.minor,
+                payouts: correction.then.payouts == Some(true),
+                payout_age: correction.payout_age.unwrap_or(0) as i32,
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
     async fn set_user_birthdate(
         &self,
         ctx: RequestContext,
@@ -208,14 +234,7 @@ impl UserAdminService for Admin {
             let note = note_text(request.note)?;
             ensure!(!note.is_empty(), invalid, "NOTE_INVALID", "say what the birthdate is known from");
             let target = self.target(parse_id(request.user_id)?).await?;
-            // The age decides what an account may do and who reaches it: a
-            // moderator does not set their own or a colleague's.
-            ensure!(
-                staff.may_sanction(&target.roles),
-                denied,
-                "TARGET_IS_STAFF",
-                "only admins can change the birthdate of staff accounts"
-            );
+            Self::check_may_correct_birthdate(&staff, &target)?;
             // Any age: a date under the minimum age is how an account found
             // to be too young is held until that birthday.
             let birthdate = tokuly_identity::users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;

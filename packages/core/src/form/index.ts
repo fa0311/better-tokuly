@@ -148,16 +148,20 @@ export function refuseField<Name extends string>(
  * a submit of a field with a rule (`fieldOf` names only such fields);
  * `FORM_OPTIONS` keep it on a blur. (An `onSubmit` one would go on a blur
  * too.)
+ *
+ * The field keeps the reason, which it looks the words up by; `words` stand in its place where the
+ * error tells more than its reason (`detailText`).
  */
 export function refusedField<Name extends string>(
   form: RefusableForm<Name>,
   error: unknown,
   fieldOf: Partial<Record<string, Name>>,
+  words?: string,
 ): boolean {
   const reason = errorReason(error);
   const field = reason ? fieldOf[reason] : undefined;
   if (!field || !reason || !form.getFieldInfo(field).instance) return false;
-  refuseField(form, field, reason);
+  refuseField(form, field, words ?? reason);
   return true;
 }
 

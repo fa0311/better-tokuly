@@ -41,7 +41,7 @@ service AuthService {
   // (the server takes sign-ups by invitation only and `invite_code` is not the current code of an
   // account in good standing), EMAIL_INVALID, PASSWORD_TOO_WEAK,
   // HANDLE_INVALID, HANDLE_RESERVED, HANDLE_TAKEN, DISPLAY_NAME_INVALID,
-  // BIRTHDATE_INVALID, AGE_RESTRICTED (under the minimum age), EMAIL_TAKEN,
+  // BIRTHDATE_INVALID, AGE_RESTRICTED (with AgeRestricted), EMAIL_TAKEN,
   // TOO_MANY_ACCOUNTS (`add_account`).
   rpc SignUp(SignUpRequest) returns (AuthResponse);
   // Signs in with email or handle and password. With two-factor on and no
@@ -644,8 +644,8 @@ service AccountService {
   // RATE_LIMITED.
   rpc PreviewBirthdateChange(PreviewBirthdateChangeRequest) returns (PreviewBirthdateChangeResponse);
   // Changes a birthdate given before. The caller corrects it themselves,
-  // as often as it is wrong, unless the minimum age or 18 lies between the two
-  // dates: that a moderator decides. While it waits, the stricter
+  // as often as it is wrong, unless one of `BirthdateState.moderated_ages` lies
+  // between the two dates: that a moderator decides. While it waits, the stricter
   // of the two ages applies everywhere, and the birthday shown stays the one
   // on record. Settings, followers, requests and conversations stay as they
   // are. Nobody else is told. Reachable while too young.
@@ -815,6 +815,8 @@ message Me {
   // the client asks once to agree again (with links to the pages) and calls
   // AgreeToTerms. Nothing is held back on the server meanwhile.
   bool terms_agreement_required = 28;
+  // The age this server is for: under it an account is `too_young`.
+  int32 min_age = 29;
 }
 
 // Ephemeral mood/status shown on the profile and next to the map pin.
@@ -1277,6 +1279,12 @@ message SetBirthdateResponse {
   Settings settings = 2;
 }
 
+// Detail of AGE_RESTRICTED: the birthdate given is of somebody too young.
+message AgeRestricted {
+  // From which age this server can be used.
+  int32 min_age = 1;
+}
+
 // The caller's birthdate and what they may do about it.
 message BirthdateState {
   // YYYY-MM-DD, on record; empty when none was given (SetBirthdate gives one).
@@ -1287,6 +1295,10 @@ message BirthdateState {
   // After a refusal: when the caller may ask a moderator again. Unset when they
   // may. What takes no moderator is open meanwhile.
   google.protobuf.Timestamp next_request_at = 4;
+  // The ages this server decides something by, ascending: the minimum age, 18,
+  // and those its operator set (the one for payouts). A change that moves the
+  // caller across one of them is a moderator's to decide.
+  repeated int32 moderated_ages = 5;
 }
 
 message WaitingBirthdate {
@@ -1300,8 +1312,8 @@ message WaitingBirthdate {
 // What becomes of a change of the birthdate.
 enum BirthdateChangeRoute {
   BIRTHDATE_CHANGE_ROUTE_UNSPECIFIED = 0;
-  // Done at once: the caller's own correction, across neither the minimum age
-  // nor 18.
+  // Done at once: the caller's own correction, across none of
+  // `BirthdateState.moderated_ages`.
   BIRTHDATE_CHANGE_ROUTE_CORRECTION = 1;
   // It waits for a moderator.
   BIRTHDATE_CHANGE_ROUTE_REQUEST = 2;
@@ -1315,6 +1327,8 @@ enum BirthdateLimits {
   reserved "BIRTHDATE_LIMITS_UNDER_16";
   // Those of a minor.
   BIRTHDATE_LIMITS_UNDER_18 = 1;
+  // Too young to ask for a payout, by an age that is not 18.
+  BIRTHDATE_LIMITS_NO_PAYOUTS = 4;
   // The account cannot be used (`Me.too_young`).
   BIRTHDATE_LIMITS_TOO_YOUNG = 3;
 }

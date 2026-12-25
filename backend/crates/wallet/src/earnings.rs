@@ -103,7 +103,7 @@ impl Wallet {
             currency: self.cfg.payout_currency.clone(),
             minor_per_100_coins: self.cfg.payout_minor_per_100_coins,
             platform_fee_percent: self.cfg.platform_fee_percent as i32,
-            min_age: self.cfg.payout_min_age as i32,
+            min_age: self.payout_age.years() as i32,
             ..Default::default()
         }
     }
