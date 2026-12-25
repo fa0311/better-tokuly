@@ -37,7 +37,10 @@ export const isLivePanel = ({ kind }: Panel): boolean => LIVE.has(kind);
 export function startReplay(map: MapLibreMap, date: string): void {
   const { stack, close } = useMapUi.getState();
   // Asked for again while one plays: that one goes on.
-  if (isReplaying()) return close();
+  if (isReplaying()) {
+    close();
+    return;
+  }
   const before = {
     camera: {
       center: map.getCenter(),
