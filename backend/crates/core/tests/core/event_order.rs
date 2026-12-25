@@ -13,7 +13,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tokuly_core::{
     AppError, AppResult,
-    bus::{Bus, STREAM_ANALYTICS, STREAM_DEAD, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS, StartAt},
+    bus::{Bus, STREAM_ANALYTICS, STREAM_DEAD, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS},
     dead_letters,
     events::{self, ConsumeOptions, Event, Key},
 };
@@ -351,67 +351,14 @@ async fn a_long_handler_keeps_its_event_and_a_dead_process_loses_it_without_losi
     deployment.end().await;
 }
 
-/// What the release before published and had not handled yet.
+/// A consumer that was never there starts with what comes, in every
+/// partition.
 #[tokio::test(flavor = "multi_thread")]
-async fn old_events_are_drained_by_the_consumer_they_were_waiting_for() {
+async fn a_new_consumer_starts_with_what_comes() {
     let deployment = Deployment::start().await;
-    let bus = &deployment.bus;
-    let old = |n| {
-        let event = event(n);
-        async move {
-            let payload = serde_json::to_vec(&event).unwrap();
-            bus.publish_durable(format!("evt.{TOPIC}"), payload, Some(&event.id.to_string())).await.unwrap();
-        }
-    };
-    old(1).await; // handled before the update: from before the old consumer's start
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    let before = connect(&deployment.prefix).await;
-    before
-        .durable_consumer(
-            STREAM_EVENTS,
-            "worker",
-            vec!["evt.ordertest.>".to_owned()],
-            Duration::from_secs(30),
-            12,
-            StartAt::New,
-        )
-        .await
-        .unwrap();
-    for n in 2..=20 {
-        old(n).await;
-    }
-    // The new relay published before the new consumers were there.
-    deployment.publish(in_partition(6), 21).await;
-    tokio::time::sleep(Duration::from_millis(50)).await;
-
-    let seen = Seen::default();
-    let failed = Arc::new(AtomicUsize::new(0));
-    for _ in 0..2 {
-        let (seen, failed) = (seen.clone(), failed.clone());
-        deployment
-            .instance(ConsumeOptions::default(), move |event| {
-                let (seen, failed) = (seen.clone(), failed.clone());
-                async move {
-                    if number(&event) == 7 && failed.fetch_add(1, Ordering::SeqCst) == 0 {
-                        return Err(AppError::unavailable("DB_DOWN", "the database is restarting"));
-                    }
-                    seen.add(number(&event));
-                    Ok(())
-                }
-            })
-            .await;
-    }
-    seen.reaches(20, 20).await;
-    let stream = bus.js.get_stream(bus.stream_name(STREAM_EVENTS)).await.unwrap();
-    until("the old consumer is deleted", 20, async || stream.consumer_info("worker").await.is_err()).await;
-    let mut all = seen.all();
-    all.sort_unstable();
-    assert_eq!(all, (2..=21).collect::<Vec<_>>(), "each once, the retried one too");
-
-    // Afterwards only the new subjects are read, and a consumer that was
-    // never there before starts with what comes.
+    let stream = deployment.bus.js.get_stream(deployment.bus.stream_name(STREAM_EVENTS)).await.unwrap();
     deployment.publish(in_partition(6), 22).await;
-    seen.reaches(21, 10).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
     let (late, mine) = (connect(&deployment.prefix).await, Seen::default());
     let (stop, handled) = (deployment.stop.clone(), mine.clone());
     tokio::spawn(async move {

@@ -60,23 +60,11 @@ what counts.
 - The first release with migration 2412 reads every OAuth token and code sealed before it once, right after the migrations
   (`OAuthStore::read_earlier_records`, seconds), to learn which consent each is from. The step goes, and `scopes` becomes
   `NOT NULL`, once a stable release has it.
-- The first release with partitioned events (one entity's events in order): its worker also works off what the
-  release before had published (`drain_unpartitioned` in `backend/crates/core/src/events/drain.rs`), so all roles of
-  the server are updated together. Nothing is lost or handled twice while both run: a row both relays publish has one
-  ID, which the stream takes once; the old consumers read only the old subjects and the new ones only the new; the
-  numbering at the commit is the table's trigger (`0004_core_outbox_commit_order.sql`), so it holds for the old
-  processes' events too. An old and a new event of one entity can cross until the drain is done. Going back leaves the
-  events on the new subjects that were not handled yet unread.
-  The release after it removes `events/drain.rs` with its two uses in `events/consumer.rs` (`create_all` then starts
-  every partition at `ConsumeOptions::start`), its test (`old_events_are_drained_by_the_consumer_they_were_waiting_for`),
-  and this line. `events::parse_subject` and `redrive_subject` stop knowing subjects without a partition only once
-  the longest dead-letter retention has passed. The consumers' guards stay
-  ([which and why](../develop/backend/cross-domain.md#guards)).
-- The same release numbers events per partition and drops the `NOTIFY` of the outbox (`0006_core_outbox_partitions.sql`).
-  Old processes go on writing events, and the trigger numbers theirs too. But a worker of the release before is no longer
-  told of new events and looks every 2 seconds, so while it is the one that runs, and again after going back to it, events
-  and the notifications they end in come up to 2 seconds late. The migration waits for open transactions that have
-  written events and holds up new ones for that long. This line goes with the one above.
+- Events have partitions since v0.3.0-rc.11 (one entity's events in order), and only that release reads what the ones
+  before it published without one. A server older than it is updated to it first, and to a later release once its
+  worker has worked off the events that waited: the notes of every later pre-release say so. `events::parse_subject` and
+  `redrive_subject` stop knowing subjects without a partition once the longest dead-letter retention has passed.
+  The consumers' guards stay ([which and why](../develop/backend/cross-domain.md#guards)).
 - The first release with jobs in PostgreSQL: its worker carries over what the release before queued on the bus
   (`carry_over_from_bus` in `backend/crates/core/src/jobs/drain.rs`), and a trigger turns the webhook retries its
   instances still schedule into jobs (`2407_dev_webhook_jobs.sql`). The release after it removes that module,
