@@ -6,7 +6,11 @@
 //! before its first attempt and in the transaction that decides it ([`sent_to`]), and with what an account
 //! elsewhere did to it that this server took ([`heard_from`]: it asked to follow or blocked it, answered, liked or
 //! boosted a note, or voted in a poll). A row goes when that server took the account's farewell ([`gone_from`]), and with
-//! the account.
+//! the account's federation ([`forget`]).
+//!
+//! Where such a server is told is chosen when it is told ([`inboxes`]): whoever something went to first may be
+//! gone, and an inbox that answers 404 or 410 ends a delivery for good. The row keeps where the server was last
+//! reached, for the day no account of it is stored here any more.
 //!
 //! Not known: a server that only looked the account up and was sent nothing. What reads the actor without a
 //! signature leaves no name, and one with a signature that nothing else follows is no reason to write to it.
@@ -29,29 +33,33 @@ pub(crate) async fn heard_from(tx: &mut PgConnection, user_id: Uuid, actor: &Rem
 
 /// The account `actor_uri` did something to `user_id` that this server took, and only its name is at hand.
 pub(crate) async fn heard_from_uri(tx: &mut PgConnection, user_id: Uuid, actor_uri: &str) -> AppResult<()> {
-    sqlx::query(
-        "INSERT INTO federation_known_to (user_id, host, inbox)
-         SELECT $1, host, COALESCE(shared_inbox, inbox) FROM federation_remote_actors WHERE uri = $2
-         ON CONFLICT (user_id, host) DO NOTHING",
-    )
-    .bind(user_id)
-    .bind(actor_uri)
-    .execute(&mut *tx)
-    .await?;
-    Ok(())
+    let found: Option<(String, String)> =
+        sqlx::query_as("SELECT host, COALESCE(shared_inbox, inbox) FROM federation_remote_actors WHERE uri = $1")
+            .bind(actor_uri)
+            .fetch_optional(&mut *tx)
+            .await?;
+    match found {
+        Some((host, inbox)) => write(tx, user_id, &[host], &[&inbox]).await,
+        None => Ok(()),
+    }
 }
 
 /// Rows are written in the order of their hosts, so that two transactions that meet the same servers wait for
-/// each other in one direction.
+/// each other in one direction. A row keeps where its server was reached last: the shared inbox of its accounts
+/// if one stored here has one (a person's own inbox goes with the person), otherwise the inbox at hand.
 async fn write(tx: &mut PgConnection, user_id: Uuid, hosts: &[String], inboxes: &[&str]) -> AppResult<()> {
     if hosts.is_empty() {
         return Ok(());
     }
     sqlx::query(
-        "INSERT INTO federation_known_to (user_id, host, inbox)
-         SELECT DISTINCT ON (host) $1, host, inbox FROM unnest($2::text[], $3::text[]) AS t (host, inbox)
-         ORDER BY host, inbox
-         ON CONFLICT (user_id, host) DO NOTHING",
+        "INSERT INTO federation_known_to AS k (user_id, host, inbox)
+         SELECT DISTINCT ON (t.host) $1, t.host,
+                COALESCE((SELECT a.shared_inbox FROM federation_remote_actors a
+                          WHERE a.host = t.host AND a.shared_inbox IS NOT NULL ORDER BY a.fetched_at DESC, a.uri LIMIT 1),
+                         t.inbox)
+         FROM unnest($2::text[], $3::text[]) AS t (host, inbox)
+         ORDER BY t.host, t.inbox
+         ON CONFLICT (user_id, host) DO UPDATE SET inbox = EXCLUDED.inbox WHERE k.inbox IS DISTINCT FROM EXCLUDED.inbox",
     )
     .bind(user_id)
     .bind(hosts)
@@ -61,24 +69,38 @@ async fn write(tx: &mut PgConnection, user_id: Uuid, hosts: &[String], inboxes: 
     Ok(())
 }
 
-/// The server of `inbox` took the farewell of `user_id`: it has nothing of the account any more.
+/// The server of `inbox` took the farewell of `user_id`: it has nothing of the account any more. Unless the
+/// account is federated again by now: a farewell that was on its way when it was turned on again cannot be
+/// called back, and what the server did since (a follow) may be older or newer than its taking the farewell.
+/// Then it stays known, which costs one delivery and loses nobody.
 pub(crate) async fn gone_from(tx: &mut PgConnection, user_id: Uuid, inbox: &str) -> AppResult<()> {
     let Some(host) = host_of(inbox) else { return Ok(()) };
-    sqlx::query("DELETE FROM federation_known_to WHERE user_id = $1 AND host = $2")
-        .bind(user_id)
-        .bind(host)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "DELETE FROM federation_known_to WHERE user_id = $1 AND host = $2
+         AND NOT EXISTS (SELECT 1 FROM federation_accounts f WHERE f.user_id = $1 AND f.enabled)",
+    )
+    .bind(user_id)
+    .bind(host)
+    .execute(&mut *tx)
+    .await?;
     Ok(())
 }
 
-/// Where each server that knows `user_id` is told: the shared inbox of its accounts as last read, and without
-/// one the inbox something went to or came from first.
+/// The federation of `user_ids` is gone, with their actors: the next actor of such an account is another one,
+/// with a key of its own, and nobody knows it yet.
+pub(crate) async fn forget(tx: &mut PgConnection, user_ids: &[Uuid]) -> AppResult<()> {
+    sqlx::query("DELETE FROM federation_known_to WHERE user_id = ANY($1)").bind(user_ids).execute(&mut *tx).await?;
+    Ok(())
+}
+
+/// Where each server that knows `user_id` is told, by what is known of the server now: the shared inbox of its
+/// accounts as last read; without one the inbox of the account of it read last (an account that was deleted
+/// there is not stored here any more); and with no account of it stored, where it was reached last.
 pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
     Ok(sqlx::query_scalar(
         "SELECT DISTINCT COALESCE(
-                    (SELECT a.shared_inbox FROM federation_remote_actors a
-                     WHERE a.host = k.host AND a.shared_inbox IS NOT NULL ORDER BY a.fetched_at DESC, a.uri LIMIT 1),
+                    (SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_remote_actors a
+                     WHERE a.host = k.host ORDER BY a.shared_inbox IS NULL, a.fetched_at DESC, a.uri LIMIT 1),
                     k.inbox)
          FROM federation_known_to k WHERE k.user_id = $1",
     )

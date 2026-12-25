@@ -798,7 +798,8 @@ async fn the_servers_known_before_are_carried_over() {
     assert_eq!(carried_over(&ctx, &yui, 1).await, all);
 }
 
-/// Each place that names a server is enough on its own; a delivery that was cancelled is not one.
+/// Each place that names a server is enough on its own, an inbox also when no account of its server is stored any
+/// more; a delivery that was cancelled before any attempt is not one.
 #[tokio::test]
 async fn every_place_that_named_a_server_before_carries_it_over() {
     let ctx = start().await;
@@ -835,6 +836,17 @@ async fn every_place_that_named_a_server_before_carries_it_over() {
             "INSERT INTO federation_key_handovers (user_id, host, inbox, ready_at)
              VALUES ($1, $4, $3, now() + interval '1 hour')",
         ),
+        ("holds-unstored", "INSERT INTO federation_note_inboxes (note_id, inbox) VALUES ($5, $3)"),
+        (
+            "sent-unstored",
+            "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity, status, batch)
+             VALUES ($1, 'accept', $2, $3, '{}', 'failed', gen_random_uuid())",
+        ),
+        (
+            "tried",
+            "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity, status, attempt_count, batch)
+             VALUES ($1, 'accept', $2, $3, '{}', 'cancelled', 1, gen_random_uuid())",
+        ),
         (
             "cancelled",
             "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity, status, batch)
@@ -844,16 +856,24 @@ async fn every_place_that_named_a_server_before_carries_it_over() {
         // とくりー.ゆき.com, on the wire.
         let host = format!("{place}-{run}.xn--y8j6b9ett.xn--w8j2f.com:8443");
         let uri = format!("https://{host}/users/bob");
-        let inbox = format!("{uri}/inbox");
-        sqlx::query(
-            "INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem) VALUES ($1, $2, $3, $1, '')",
-        )
-        .bind(&uri)
-        .bind(&host)
-        .bind(&inbox)
-        .execute(db)
-        .await
-        .unwrap();
+        // As another server may write its own address: the name is the same server's.
+        let inbox = match host.rsplit_once(':') {
+            Some((name, port)) if place.ends_with("-unstored") => {
+                format!("https://{}.:{port}/users/bob/inbox", name.to_uppercase())
+            }
+            _ => format!("{uri}/inbox"),
+        };
+        if !place.ends_with("-unstored") {
+            sqlx::query(
+                "INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem) VALUES ($1, $2, $3, $1, '')",
+            )
+            .bind(&uri)
+            .bind(&host)
+            .bind(&inbox)
+            .execute(db)
+            .await
+            .unwrap();
+        }
         // Every statement is given all five, whichever it uses.
         let sql = format!("WITH given AS (SELECT $1::uuid, $2::text, $3::text, $4::text, $5::uuid) {sql}");
         sqlx::query(sqlx::AssertSqlSafe(sql))
@@ -896,4 +916,90 @@ async fn last_note(ctx: &Ctx, user: &TestUser) -> Uuid {
         .fetch_one(&ctx.app.core.db)
         .await
         .unwrap()
+}
+
+/// Where a known server is told is chosen when it is told. Each of these was first reached at the inbox of alice,
+/// who is gone from it since: a server with a shared inbox is told there, one without at the inbox of an account
+/// it still has, and one of which no account is stored where it was reached last.
+#[tokio::test]
+async fn a_known_server_is_told_where_its_accounts_are_now() {
+    let ctx = start().await;
+    let yui = ctx.federating("yui").await;
+    let db = &ctx.app.core.db;
+    let run = Uuid::now_v7().simple();
+    let mut expected = Vec::new();
+    for (name, shared) in [("shared", Some(true)), ("own", Some(false)), ("unstored", None)] {
+        let host = format!("{name}-{run}.example");
+        let of_alice = format!("https://{host}/users/alice/inbox");
+        sqlx::query("INSERT INTO federation_known_to (user_id, host, inbox) VALUES ($1, $2, $3)")
+            .bind(yui.id)
+            .bind(&host)
+            .bind(&of_alice)
+            .execute(db)
+            .await
+            .unwrap();
+        let (of_bob, of_all) = (format!("https://{host}/users/bob/inbox"), format!("https://{host}/inbox"));
+        if let Some(shared) = shared {
+            sqlx::query(
+                "INSERT INTO federation_remote_actors (uri, host, inbox, shared_inbox, key_id, public_key_pem)
+                 VALUES ($1, $2, $3, $4, $1, '')",
+            )
+            .bind(format!("https://{host}/users/bob"))
+            .bind(&host)
+            .bind(&of_bob)
+            .bind(shared.then_some(&of_all))
+            .execute(db)
+            .await
+            .unwrap();
+        }
+        expected.push(match shared {
+            Some(true) => of_all,
+            Some(false) => of_bob,
+            None => of_alice,
+        });
+    }
+    replace_key(&ctx, &yui).await;
+    let pending = ctx.pending(&yui).await.into_iter();
+    let mut told: Vec<String> =
+        pending.filter(|(_, kind, _)| kind == "update_actor").map(|(.., inbox)| inbox).collect();
+    told.sort();
+    expected.sort();
+    assert_eq!(told, expected);
+}
+
+/// The answer to a follow goes to the follower's own inbox, and the follower may leave: what is kept of the
+/// server is the inbox its accounts share.
+#[tokio::test]
+async fn a_known_server_is_kept_at_its_shared_inbox() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    let kept: Vec<String> = sqlx::query_scalar("SELECT inbox FROM federation_known_to WHERE user_id = $1")
+        .bind(yui.id)
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(kept.len(), 1);
+    assert!(kept[0].ends_with("/inbox") && !kept[0].contains("/users/"), "{kept:?}");
+}
+
+/// The next actor of an account whose federation was purged is another one: no server knows it.
+#[tokio::test]
+async fn the_known_servers_go_with_the_federation_of_the_account() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await.unwrap();
+    let farewell = pending_to(&ctx, &yui, &remote, "delete_actor").await[0];
+    last_attempt(&ctx, farewell).await;
+    remote.away(true);
+    assert!(matches!(deliver(&ctx, farewell).await, Outcome::Retry(_)));
+    assert_eq!(known_to(&ctx, &yui).await, [remote.host()], "the farewell was not taken");
+    sqlx::query("UPDATE federation_accounts SET disabled_at = now() - interval '2 days' WHERE user_id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.purge().await;
+    assert!(known_to(&ctx, &yui).await.is_empty());
 }

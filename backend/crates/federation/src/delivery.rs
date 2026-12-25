@@ -708,13 +708,16 @@ impl Federation {
         .execute(&self.core.db)
         .await?;
         self.forget_handovers().await?;
+        let mut tx = self.core.db.begin().await?;
         let gone: Vec<Uuid> = sqlx::query_scalar(
             "DELETE FROM federation_accounts a WHERE NOT a.enabled AND a.disabled_at < now() - interval '1 day'
              AND NOT EXISTS (SELECT 1 FROM federation_deliveries d WHERE d.user_id = a.user_id AND d.status IN ('pending', 'retrying'))
              RETURNING a.user_id",
         )
-        .fetch_all(&self.core.db)
+        .fetch_all(&mut *tx)
         .await?;
+        known_to::forget(&mut tx, &gone).await?;
+        tx.commit().await?;
         // Accounts elsewhere that follow nobody here, nobody here follows, did
         // nothing to our notes that is kept (their likes would go uncounted
         // and could not be undone), are named in none of them, and have not been heard of for a week.

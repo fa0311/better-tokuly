@@ -365,7 +365,12 @@ that `Update`. Everything else is signed with the account's own key.
   something of the account was ever queued for, and each one whose account asked to follow it, blocked it, answered,
   liked or boosted a note of it, or voted in a poll of it. Such a server has read the actor and keeps its key, whatever became of the follow or the note
   since. It is written down where it happens (`known_to.rs`), in the transaction that queues the delivery or takes
-  what came in, and forgotten when that server took the account's farewell, which goes to the same servers.
+  what came in, and forgotten when that server took the account's farewell, which goes to the same servers, and
+  when the account's federation is purged (its next actor is another one). A farewell taken after the account
+  federates again leaves the server known.
+  A server is told at the inbox its accounts share, as last read; without one at the inbox of an account of it
+  that is still stored here (a deleted one is not, and its inbox would answer 404 or 410, which ends a delivery);
+  and with no account of it stored, where it was reached last.
   Whatever else the account sends to a server waits until that server answered the `Update`, and ten minutes more:
   Misskey answers first and stores the key afterwards. A server that is down holds up only what goes to itself.
   Not known, and not told: a server that only looked the account up and was sent nothing. A Misskey among them
