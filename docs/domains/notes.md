@@ -56,7 +56,7 @@ Listed notes:
   (`note_audience_counts`, kept by triggers on `notes`): a request adds the audiences the viewer is in, picked by the
   same condition as the notes themselves (`visibility::sees_note`), and counts only the direct notes that name them.
   A lock not heard of yet takes the listed ones out at once, as from the lists.
-  Transactions lock notes first, then these counts, then hashtags.
+  Transactions lock notes first, then these counts, then hashtags, then channels.
 - The number of a hashtag, on its page, in completion and in search, is of the listed notes that are there for the
   reader: without those of who is in a block with them or was locked or suspended a moment ago, and without those for
   adults only where they may not see them. The number of recent notes beside a trending hashtag leaves the same people

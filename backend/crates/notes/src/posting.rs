@@ -722,9 +722,9 @@ impl Notes {
         let public = shared.visibility == visibility::PUBLIC;
         let (listed, author_locked) = (public && state.lists(), public && state.locked);
         // Rows are always locked notes first, then what counts them: the
-        // author's counts, which the insert moves, and the hashtags (deleting a
-        // note does the same). So a reply racing a change of the note it answers
-        // waits instead of deadlocking.
+        // author's counts, which the insert moves, the hashtags and last the
+        // channel (deleting a note and putting one back do the same). So a post
+        // racing a change of what it touches waits instead of deadlocking.
         let touched =
             bump_counters(&mut tx, parent.as_ref().map(|parent| parent.id), quoted.as_ref().map(|quoted| quoted.id))
                 .await?;
@@ -779,14 +779,14 @@ impl Notes {
         if let Some(poll) = &poll {
             polls::insert(&mut tx, note.id, poll).await?;
         }
-        if let Some(channel_id) = channel_id {
-            channels::count_new_note(&mut tx, channel_id).await?;
-        }
         for asset_id in &asset_ids {
             assets::attach(&mut *tx, *asset_id, &note_holder(note.id), shown).await?;
         }
         save_mentions(&mut tx, note.id, &mentioned).await?;
         hashtags::link(&mut tx, note.id, &note.hashtags, note.is_listed(), note.adults_only).await?;
+        if let Some(channel_id) = channel_id {
+            channels::count_new_note(&mut tx, channel_id).await?;
+        }
 
         events::emit(
             &mut *tx,
@@ -1019,7 +1019,7 @@ impl Notes {
             .filter(|note| note.listed)
             .map(|note| hashtags::Change::of_note(&note.hashtags, note.adults_only, -1))
             .collect();
-        // Notes first, hashtags second, as when a note is posted.
+        // Notes first, then hashtags, then the channel, as when a note is posted.
         let touched = apply_counter_deltas(tx, &deltas).await?;
         hashtags::adjust(tx, &uncounted).await?;
         channels::uncount_notes(tx, &channel_counts).await?;
@@ -1045,7 +1045,7 @@ impl Notes {
         if let Some(quoted) = note.quote_of_id {
             deltas.entry(quoted).or_default().1 += 1;
         }
-        // Notes first, hashtags second, as when a note is posted.
+        // Notes first, then hashtags, then the channel, as when a note is posted.
         let touched = apply_counter_deltas(tx, &deltas).await?;
         if note.is_listed() {
             hashtags::adjust(tx, &[hashtags::Change::of_note(&note.hashtags, note.adults_only, 1)]).await?;
