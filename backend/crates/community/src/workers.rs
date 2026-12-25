@@ -201,12 +201,8 @@ impl Community {
         loop {
             // What a chunk needs from elsewhere is read before its transaction
             // opens: a worker holding the thread's lock never asks the pool for
-            // a second connection.
+            // a second connection. Who wrote it never changes.
             let thread = self.thread_by_id(thread_id).await?;
-            let community = match &thread {
-                Some(thread) => self.community_by_id(thread.community_id).await?,
-                None => None,
-            };
             // Nobody hears from someone they have a block with — unless the
             // thread is anonymous, where the silence would name the author.
             let skip = match &thread {
@@ -232,8 +228,22 @@ impl Community {
                     .fetch_optional(&mut *tx)
                     .await?;
             let thread = thread.filter(|thread| thread.is_visible() && thread.announcement);
+            // Nor is anybody told of a thread whose community was closed.
+            let community: Option<CommunityRow> = match &thread {
+                Some(thread) => {
+                    sqlx::query_as(concat!(
+                        "SELECT ",
+                        community_columns!(),
+                        " FROM communities c WHERE c.id = $1 AND c.deleted_at IS NULL"
+                    ))
+                    .bind(thread.community_id)
+                    .fetch_optional(&mut *tx)
+                    .await?
+                }
+                None => None,
+            };
             let (Some(thread), Some(community)) = (thread, community) else {
-                // Deleted, hidden or no longer an announcement: nothing to tell.
+                // Deleted, hidden, no longer an announcement or its community closed: nothing to tell.
                 sqlx::query("UPDATE community_threads SET announce_done_at = now() WHERE id = $1")
                     .bind(thread_id)
                     .execute(&mut *tx)

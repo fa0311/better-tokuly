@@ -1085,7 +1085,8 @@ async fn a_block_hides_two_members_posts_from_each_other() {
         if created.thread_id == later.id && created.thread.as_option().is_none())));
 }
 
-/// The thread is hidden or deleted after the job that announces it has read it: nobody is told of it.
+/// The thread is hidden or deleted, or its community closed, after the job that announces it has read it: nobody is told
+/// of it.
 #[tokio::test]
 async fn a_thread_that_goes_right_before_it_is_announced_is_told_of_to_nobody() {
     let ctx = start().await;
@@ -1093,7 +1094,7 @@ async fn a_thread_that_goes_right_before_it_is_announced_is_told_of_to_nobody() 
     let community = ctx.public(&owner).await;
     ctx.join(&member, &community).await;
     let general = ctx.general(&owner, &community).await;
-    for goes in ["state = 2", "deleted_at = now()", "announcement = false"] {
+    for goes in ["state = 2", "deleted_at = now()", "announcement = false", "title = title"] {
         let thread = ctx.thread(&owner, &general, "おしらせ", "来週です").await;
         let thread_id: uuid::Uuid = thread.id.parse().unwrap();
         let announce =
@@ -1107,6 +1108,11 @@ async fn a_thread_that_goes_right_before_it_is_announced_is_told_of_to_nobody() 
             let waits = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))";
             while !sqlx::query_scalar::<_, bool>(waits).bind(holder).fetch_one(&ctx.app.core.db).await.unwrap() {
                 tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            if goes == "title = title" {
+                let closes = "UPDATE communities SET deleted_at = now() WHERE id = $1";
+                let community_id: uuid::Uuid = community.id.parse().unwrap();
+                sqlx::query(closes).bind(community_id).execute(&mut *change).await.unwrap();
             }
             change.commit().await.unwrap();
         };
