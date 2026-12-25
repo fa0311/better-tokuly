@@ -45,7 +45,7 @@ export function CommunityScreen({ handle }: { handle: string }) {
   const c = query.data;
   useCommunitySubject(c);
   const readable = canRead(c ?? undefined, useMe()?.roles);
-  useCommunityTopic(c, readable);
+  useCommunityTopic(c);
 
   if (!c) return <CommunityMissing query={query} />;
   return (

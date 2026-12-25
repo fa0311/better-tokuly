@@ -15,11 +15,16 @@
 //! Accounts holding the site-wide `moderator` role read everything, so a
 //! report about a post in a hidden community can be handled; they hold no
 //! community permission through that role except looking up an anonymous
-//! author.
+//! author. The role is asked last, only on calls that read
+//! ([`Caller::reading_with`]), and what it opens is in the audit log before it
+//! is read (`tokuly_core::staff_looks`).
 use std::collections::{HashMap, HashSet};
 
 use connectrpc::RequestContext;
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_looks::{Look, LookKind, OpenedByRole, SiteRole},
+};
 use tokuly_proto::community::{self as pb, MembershipStatus, Permission};
 use tokuly_social::graph;
 
@@ -41,51 +46,54 @@ pub fn permission_denied() -> AppError {
     AppError::denied("PERMISSION_DENIED", "your role in the community does not allow this")
 }
 
-/// The site-wide role that may read every community.
-const SITE_MODERATOR_ROLE: &str = "moderator";
-
 /// Who is asking.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct Caller {
     /// `None` for anonymous callers.
     pub user_id: Option<Uuid>,
-    /// The caller holds the site-wide moderator (or admin) role.
-    pub site_moderator: bool,
+    /// What site moderation may open for them, where this call is one that
+    /// reads (see [`Self::reading_with`]).
+    role: SiteRole,
 }
 
 impl Caller {
     /// The caller of a request that also works anonymously.
     pub fn of(ctx: &RequestContext) -> AppResult<Self> {
-        Ok(match ctx.maybe_auth()? {
-            Some(auth) => Self { user_id: Some(auth.user_id), site_moderator: auth.has_role(SITE_MODERATOR_ROLE) },
-            None => Self::default(),
-        })
+        Ok(Self::viewer(ctx.maybe_user_id()?))
     }
 
     /// The caller of a request that needs a signed-in user.
     pub fn signed_in(ctx: &RequestContext) -> AppResult<(Self, Uuid)> {
-        let auth = ctx.auth()?;
-        Ok((Self { user_id: Some(auth.user_id), site_moderator: auth.has_role(SITE_MODERATOR_ROLE) }, auth.user_id))
+        let user_id = ctx.user_id()?;
+        Ok((Self::user(user_id), user_id))
     }
 
     /// A member acting without site-wide powers (background work).
     pub fn user(user_id: Uuid) -> Self {
-        Self { user_id: Some(user_id), site_moderator: false }
+        Self::viewer(Some(user_id))
     }
 
-    /// A viewer known only by ID (subject resolvers, the topic guard): the
-    /// site-wide role is read from the account.
-    pub async fn load(core: &Core, user_id: Option<Uuid>) -> AppResult<Self> {
-        let Some(user_id) = user_id else { return Ok(Self::default()) };
-        let site_moderator: Option<bool> = sqlx::query_scalar(
-            "SELECT roles && ARRAY['admin', 'moderator'] FROM users
-             WHERE id = $1 AND deleted_at IS NULL AND banned_at IS NULL",
-        )
-        .bind(user_id)
-        .fetch_optional(&core.db)
-        .await?;
-        Ok(Self { user_id: Some(user_id), site_moderator: site_moderator.unwrap_or(false) })
+    /// A viewer known only by ID (subject resolvers).
+    pub fn viewer(user_id: Option<Uuid>) -> Self {
+        Self { user_id, role: SiteRole::default() }
     }
+
+    /// The caller of an RPC that reads one community, whom the site-wide role
+    /// may let into it. Every other call goes without: who changes something
+    /// does so as a member, and a list of one's own shows what is one's own.
+    pub fn reading_with(self, role: SiteRole) -> Self {
+        Self { role, ..self }
+    }
+}
+
+/// Why somebody may read what is in a community.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entry {
+    /// Everybody may.
+    Public,
+    Member,
+    /// Site moderation, with the look on record.
+    SiteRole(OpenedByRole),
 }
 
 /// A community as one caller stands to it.
@@ -93,7 +101,8 @@ impl Caller {
 pub struct Access {
     pub community: CommunityRow,
     pub user_id: Option<Uuid>,
-    pub site_moderator: bool,
+    /// Never asked before every other reason has failed: what it opens is a look.
+    role: SiteRole,
     pub member: Option<MemberRow>,
     /// A ban in force. Banned users are never members.
     pub ban: Option<BanRow>,
@@ -102,6 +111,16 @@ pub struct Access {
 }
 
 impl Access {
+    /// Somebody who has nothing to do with the community and no account.
+    pub fn outsider(community: CommunityRow) -> Self {
+        Self { community, user_id: None, role: SiteRole::default(), member: None, ban: None, requested: false }
+    }
+
+    /// The same, now that their membership is `member`.
+    pub fn as_member(&self, member: MemberRow) -> Self {
+        Self { member: Some(member), ..self.clone() }
+    }
+
     pub fn status(&self) -> MembershipStatus {
         if self.member.is_some() {
             MembershipStatus::MEMBERSHIP_STATUS_MEMBER
@@ -135,18 +154,50 @@ impl Access {
         if self.has(permission) { Ok(()) } else { Err(permission_denied()) }
     }
 
+    /// Opens something of this community by the site-wide role; `None` for
+    /// everybody who does not hold it.
+    async fn open_by_role(&self, kind: LookKind) -> AppResult<Option<OpenedByRole>> {
+        self.role.open(Look::at_community(kind, self.community.id)).await
+    }
+
     /// Whether the caller may know that the community exists.
-    pub fn may_know(&self) -> bool {
-        !self.community.is_hidden() || self.is_member() || self.site_moderator
+    pub async fn knows_of_it(&self) -> AppResult<bool> {
+        Ok(!self.community.is_hidden() || self.is_member() || self.open_by_role(LookKind::Community).await?.is_some())
     }
 
-    /// Whether the caller may read boards and events.
-    pub fn can_read(&self) -> bool {
-        self.community.is_public() || self.is_member() || self.site_moderator
+    /// Why the caller may read boards and events; `None` when they may not.
+    pub async fn entry(&self) -> AppResult<Option<Entry>> {
+        if self.community.is_public() {
+            return Ok(Some(Entry::Public));
+        }
+        if self.is_member() {
+            return Ok(Some(Entry::Member));
+        }
+        Ok(self.open_by_role(LookKind::Community).await?.map(Entry::SiteRole))
     }
 
-    pub fn require_read(&self) -> AppResult<()> {
-        if self.can_read() { Ok(()) } else { Err(not_a_member()) }
+    pub async fn require_read(&self) -> AppResult<Entry> {
+        self.entry().await?.ok_or_else(not_a_member)
+    }
+
+    /// Why the caller may read who is in the community and who comes to its
+    /// events, which is for members also where the rest is public.
+    pub async fn require_directory(&self) -> AppResult<Entry> {
+        if self.is_member() {
+            return Ok(Entry::Member);
+        }
+        self.open_by_role(LookKind::CommunityMembers).await?.map(Entry::SiteRole).ok_or_else(not_a_member)
+    }
+
+    /// Fails for whoever may not read the community's own moderation log: it is
+    /// for its staff, and for site moderation following up a report.
+    pub async fn require_log(&self) -> AppResult<()> {
+        if self.has(Permission::PERMISSION_VIEW_MODERATION_LOG)
+            || self.open_by_role(LookKind::CommunityLog).await?.is_some()
+        {
+            return Ok(());
+        }
+        Err(permission_denied())
     }
 
     pub fn require_member(&self) -> AppResult<&MemberRow> {
@@ -170,9 +221,25 @@ impl Access {
         self.has(Permission::PERMISSION_MODERATE_CONTENT)
     }
 
-    /// Whether hidden posts of other people are shown to the caller.
-    pub fn sees_hidden_posts(&self) -> bool {
-        self.moderates() || self.site_moderator
+    /// Whether a post that is hidden, or what a post said before, is shown to
+    /// the caller, who did not write it. Ask it about something that is there:
+    /// for site moderation the answer is a look at it.
+    pub async fn sees_hidden_posts(&self) -> AppResult<bool> {
+        Ok(self.moderates() || self.open_by_role(LookKind::CommunityHidden).await?.is_some())
+    }
+
+    /// What `found` finds of hidden posts, for site moderation only: it does
+    /// not run for anybody else, and what is not there is no look.
+    pub async fn hidden_by_role<T>(&self, found: impl Future<Output = AppResult<Option<T>>>) -> AppResult<Option<T>> {
+        let look = Look::at_community(LookKind::CommunityHidden, self.community.id);
+        Ok(self.role.open_found(look, found).await?.map(|(_, found)| found))
+    }
+
+    /// Names the author of an anonymous post by the site-wide role, once
+    /// `allowed` has said that nothing is against it.
+    pub async fn author_by_role(&self, look: Look, allowed: impl Future<Output = AppResult<()>>) -> AppResult<()> {
+        let opened = self.role.open_found(look, async { allowed.await.map(Some) }).await?;
+        opened.map(drop).ok_or_else(permission_denied)
     }
 
     /// The caller's relation to the community, without the counters that
@@ -256,6 +323,16 @@ impl Community {
         .await?)
     }
 
+    /// What these communities are called, the hidden and the closed ones too:
+    /// for the audit log of site moderation.
+    pub async fn names(&self, ids: &[Uuid]) -> AppResult<HashMap<Uuid, String>> {
+        let names: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, name FROM communities WHERE id = ANY($1)")
+            .bind(ids)
+            .fetch_all(&self.core.db)
+            .await?;
+        Ok(names.into_iter().collect())
+    }
+
     /// [`Self::community_retained`] by UUID. A closed community has given
     /// up its handle, so only its ID still names it.
     pub(crate) async fn find_retained_community(&self, reference: &str) -> AppResult<Option<CommunityRow>> {
@@ -295,7 +372,7 @@ impl Community {
         let mut access = Access {
             community,
             user_id: caller.user_id,
-            site_moderator: caller.site_moderator,
+            role: caller.role.clone(),
             member: None,
             ban: None,
             requested: false,
@@ -320,7 +397,7 @@ impl Community {
     /// community does not exist for outsiders.
     pub(crate) async fn access_to(&self, caller: &Caller, community: CommunityRow) -> AppResult<Access> {
         let access = self.stance(caller, community).await?;
-        if !access.may_know() {
+        if !access.knows_of_it().await? {
             return Err(community_not_found());
         }
         Ok(access)
@@ -360,19 +437,21 @@ impl Community {
         .await?;
         let mut members: HashMap<Uuid, MemberRow> =
             members.into_iter().map(|member| (member.community_id, member)).collect();
-        Ok(communities
-            .into_iter()
-            .map(|community| Access {
+        let mut readable = HashMap::new();
+        for community in communities {
+            let access = Access {
                 member: members.remove(&community.id),
                 community,
                 user_id: caller.user_id,
-                site_moderator: caller.site_moderator,
+                role: caller.role.clone(),
                 ban: None,
                 requested: false,
-            })
-            .filter(Access::may_know)
-            .map(|access| (access.community.id, access))
-            .collect())
+            };
+            if access.knows_of_it().await? {
+                readable.insert(access.community.id, access);
+            }
+        }
+        Ok(readable)
     }
 
     /// Everyone hidden from `user_id` by a block, in either direction.
@@ -551,7 +630,7 @@ impl Community {
                 let access = Access {
                     community: row.clone(),
                     user_id: caller.user_id,
-                    site_moderator: caller.site_moderator,
+                    role: SiteRole::default(),
                     member: members.get(&row.id).cloned(),
                     ban: bans.get(&row.id).cloned(),
                     requested: requested.contains(&row.id),
@@ -568,6 +647,10 @@ impl Community {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use tokuly_core::staff_looks::{LookLog, Looker, StaffLooks};
+
     use super::*;
     use crate::model::{level, visibility};
 
@@ -618,26 +701,59 @@ mod tests {
             }),
             community,
             user_id: Some(user_id),
-            site_moderator: false,
+            role: SiteRole::default(),
             ban: None,
             requested: false,
         }
     }
 
-    #[test]
-    fn outsiders_read_public_communities_only() {
-        assert!(access(visibility::PUBLIC, None).can_read());
-        assert!(!access(visibility::RESTRICTED, None).can_read());
-        assert!(!access(visibility::HIDDEN, None).can_read());
-        assert!(access(visibility::RESTRICTED, Some(1)).can_read());
-        assert_eq!(access(visibility::RESTRICTED, None).require_read().unwrap_err().reason, "NOT_A_MEMBER");
+    #[tokio::test]
+    async fn outsiders_read_public_communities_only() {
+        assert_eq!(access(visibility::PUBLIC, None).entry().await.unwrap(), Some(Entry::Public));
+        assert_eq!(access(visibility::RESTRICTED, None).entry().await.unwrap(), None);
+        assert_eq!(access(visibility::HIDDEN, None).entry().await.unwrap(), None);
+        assert_eq!(access(visibility::RESTRICTED, Some(1)).entry().await.unwrap(), Some(Entry::Member));
+        let refused = access(visibility::RESTRICTED, None).require_read().await.unwrap_err();
+        assert_eq!(refused.reason, "NOT_A_MEMBER");
     }
 
-    #[test]
-    fn site_moderators_read_everything_but_hold_no_community_permission() {
-        let mut outsider = access(visibility::HIDDEN, None);
-        outsider.site_moderator = true;
-        assert!(outsider.can_read() && outsider.sees_hidden_posts());
+    struct Kept(parking_lot::Mutex<Vec<LookKind>>);
+
+    #[async_trait::async_trait]
+    impl LookLog for Kept {
+        async fn record(&self, _by: &Looker, looks: &[Look]) -> AppResult<()> {
+            self.0.lock().extend(looks.iter().map(|look| look.kind));
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn site_moderators_read_everything_on_record_but_hold_no_community_permission() {
+        let (looks, log) = (StaffLooks::default(), Arc::new(Kept(Default::default())));
+        looks.plug_in(log.clone());
+        let by_role = |visibility, role| Access {
+            role: looks.role_of_staff(Looker { staff_id: Uuid::now_v7(), ip: String::new() }),
+            ..access(visibility, role)
+        };
+        let recorded = || std::mem::take(&mut *log.0.lock());
+
+        // As everybody, and as a member: no look.
+        assert_eq!(by_role(visibility::PUBLIC, None).entry().await.unwrap(), Some(Entry::Public));
+        let member = by_role(visibility::HIDDEN, Some(1));
+        assert_eq!(member.entry().await.unwrap(), Some(Entry::Member));
+        assert_eq!(member.require_directory().await.unwrap(), Entry::Member);
+        assert!(member.knows_of_it().await.unwrap());
+        assert!(by_role(visibility::PUBLIC, Some(2)).sees_hidden_posts().await.unwrap());
+        assert_eq!(recorded(), []);
+
+        let outsider = by_role(visibility::HIDDEN, None);
+        assert!(outsider.knows_of_it().await.unwrap());
+        assert!(matches!(outsider.entry().await.unwrap(), Some(Entry::SiteRole(_))));
+        assert_eq!(recorded(), [LookKind::Community]);
+        assert!(matches!(outsider.require_directory().await.unwrap(), Entry::SiteRole(_)));
+        assert!(outsider.sees_hidden_posts().await.unwrap());
+        outsider.require_log().await.unwrap();
+        assert_eq!(recorded(), [LookKind::CommunityMembers, LookKind::CommunityHidden, LookKind::CommunityLog]);
         assert!(!outsider.has(Permission::PERMISSION_MODERATE_CONTENT));
         assert!(!outsider.has(Permission::PERMISSION_POST));
         assert_eq!(outsider.require_member().unwrap_err().reason, "NOT_A_MEMBER");

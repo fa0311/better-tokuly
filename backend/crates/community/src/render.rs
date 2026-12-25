@@ -43,22 +43,21 @@ impl View<'_> {
 
     /// Whether the caller may see the thread at all (reading rights on the
     /// community are checked by the caller of this).
-    pub fn sees_thread(&self, thread: &ThreadRow) -> bool {
+    pub async fn sees_thread(&self, thread: &ThreadRow) -> AppResult<bool> {
         let mine = self.user_id() == Some(thread.author_id);
-        thread.deleted_at.is_none()
-            && (thread.state == state::VISIBLE || mine || self.access.sees_hidden_posts())
+        Ok(thread.deleted_at.is_none()
             && !self.hides(thread.author_id, thread.anonymous)
+            && (thread.state == state::VISIBLE || mine || self.access.sees_hidden_posts().await?))
     }
 
-    pub fn sees_reply(&self, reply: &ReplyRow) -> bool {
+    pub async fn sees_reply(&self, reply: &ReplyRow) -> AppResult<bool> {
         let mine = self.user_id() == Some(reply.author_id);
         let thread_mine = self.user_id() == Some(reply.thread_author_id);
-        let sees_hidden = self.access.sees_hidden_posts();
-        reply.deleted_at.is_none()
+        let in_view = (reply.state == state::VISIBLE || mine) && (reply.thread_state == state::VISIBLE || thread_mine);
+        Ok(reply.deleted_at.is_none()
             && reply.thread_deleted_at.is_none()
-            && (reply.state == state::VISIBLE || mine || sees_hidden)
-            && (reply.thread_state == state::VISIBLE || thread_mine || sees_hidden)
             && !self.hides(reply.author_id, reply.anonymous)
+            && (in_view || self.access.sees_hidden_posts().await?))
     }
 }
 
@@ -376,24 +375,20 @@ mod tests {
     fn access(role: Option<i32>) -> Access {
         let community = community();
         let user_id = Uuid::now_v7();
-        Access {
-            member: role.map(|role| MemberRow {
-                community_id: community.id,
-                user_id,
-                role,
-                notification_level: level::ALL,
-                show_on_profile: false,
-                timeout_until: None,
-                timeout_reason: String::new(),
-                read_all_at: None,
-                joined_at: now(),
-            }),
-            community,
-            user_id: Some(user_id),
-            site_moderator: false,
-            ban: None,
-            requested: false,
-        }
+        let mut access = Access::outsider(community);
+        access.user_id = Some(user_id);
+        access.member = role.map(|role| MemberRow {
+            community_id: access.community.id,
+            user_id,
+            role,
+            notification_level: level::ALL,
+            show_on_profile: false,
+            timeout_until: None,
+            timeout_reason: String::new(),
+            read_all_at: None,
+            joined_at: now(),
+        });
+        access
     }
 
     fn thread(author_id: Uuid, anonymous: bool, state: i32) -> ThreadRow {
@@ -430,31 +425,31 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_block_hides_named_posts_but_never_anonymous_ones() {
+    #[tokio::test]
+    async fn a_block_hides_named_posts_but_never_anonymous_ones() {
         let access = access(Some(1));
         let blocked_author = Uuid::now_v7();
         let blocked = [blocked_author];
         let view = View { access: &access, blocked: &blocked };
-        assert!(!view.sees_thread(&thread(blocked_author, false, state::VISIBLE)));
+        assert!(!view.sees_thread(&thread(blocked_author, false, state::VISIBLE)).await.unwrap());
         // Hiding it would tell the viewer who wrote the anonymous post.
-        assert!(view.sees_thread(&thread(blocked_author, true, state::VISIBLE)));
-        assert!(view.sees_thread(&thread(Uuid::now_v7(), false, state::VISIBLE)));
+        assert!(view.sees_thread(&thread(blocked_author, true, state::VISIBLE)).await.unwrap());
+        assert!(view.sees_thread(&thread(Uuid::now_v7(), false, state::VISIBLE)).await.unwrap());
     }
 
-    #[test]
-    fn hidden_posts_are_for_their_author_and_the_staff() {
+    #[tokio::test]
+    async fn hidden_posts_are_for_their_author_and_the_staff() {
         let member = access(Some(1));
         let view = View { access: &member, blocked: &[] };
-        assert!(!view.sees_thread(&thread(Uuid::now_v7(), false, state::HIDDEN)));
-        assert!(view.sees_thread(&thread(member.user_id.unwrap(), false, state::HIDDEN)));
+        assert!(!view.sees_thread(&thread(Uuid::now_v7(), false, state::HIDDEN)).await.unwrap());
+        assert!(view.sees_thread(&thread(member.user_id.unwrap(), false, state::HIDDEN)).await.unwrap());
 
         let moderator = access(Some(2));
         let view = View { access: &moderator, blocked: &[] };
-        assert!(view.sees_thread(&thread(Uuid::now_v7(), false, state::HIDDEN)));
+        assert!(view.sees_thread(&thread(Uuid::now_v7(), false, state::HIDDEN)).await.unwrap());
 
         let mut deleted = thread(member.user_id.unwrap(), false, state::VISIBLE);
         deleted.deleted_at = Some(now());
-        assert!(!View { access: &member, blocked: &[] }.sees_thread(&deleted));
+        assert!(!View { access: &member, blocked: &[] }.sees_thread(&deleted).await.unwrap());
     }
 }

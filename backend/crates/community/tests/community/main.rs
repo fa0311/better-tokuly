@@ -15,3 +15,4 @@ mod restores;
 mod retention;
 mod revocation;
 mod revocation_subjects;
+mod site_moderation;

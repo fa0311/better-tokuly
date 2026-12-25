@@ -51,7 +51,8 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   the periodic purge erases them. The picture of a question its sender withdrew is off its public address at once
   ([withdrawn](media.md#withdrawn-assets)). That of one the recipient deleted is not, while the sender still finds the
   question in their list: a picture that went would tell them.
-- **Moderators see the sender** through `AskModerationService.Inspect*` (and the resolver for takedowns), except
+- **Moderators see the sender** through `AskModerationService.Inspect*` (and the resolver when a case asks it with their
+  role), except
   for items sent to or by themselves (`CONFLICT_OF_INTEREST`); each look is in the audit log, about the
   sender, whom the log names to nobody (`ask.sender_revealed`, [admin](admin.md#behaviour)).
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it

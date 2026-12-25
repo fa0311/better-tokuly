@@ -4,7 +4,7 @@
 //!
 //! - the owner sees their short in every state but WITHDRAWN (deleted by
 //!   them after a report, and kept only for moderators: see
-//!   [`moderator_sees`]);
+//!   [`open_for_review`]);
 //! - nobody else sees a short that is not PUBLISHED, that belongs to a
 //!   suspended account, or whose owner is in a block relation with them;
 //! - the audiences are the video domain's (`tokuly_video::access`, the
@@ -35,7 +35,14 @@
 //! `$1`–`$6` (bound by `Viewer::query_as`, see `tokuly_video::access`). The
 //! integration test `visibility_decides_who_sees_a_short` runs both over
 //! every visibility and kind of viewer and requires them to agree.
-use tokuly_proto::{common::Visibility, shorts::ShortStatus};
+use tokuly_core::{
+    error::AppResult,
+    staff_looks::{Look, LookKind, OpenedByRole, SiteRole},
+};
+use tokuly_proto::{
+    common::{SubjectType, Visibility},
+    shorts::ShortStatus,
+};
 pub use tokuly_video::access::Viewer;
 use tokuly_video::access::is_open;
 use uuid::Uuid;
@@ -181,8 +188,15 @@ pub fn sees_public(viewer: &Viewer, short: &ShortFacts) -> bool {
 /// withdrew (there is something to review), and never their own (staff
 /// powers are not for one's own content). A moderator cannot open
 /// somebody's private or friends-only short just by knowing its ID.
-pub fn moderator_sees(moderator_id: Uuid, short: &crate::shorts::ShortRow) -> bool {
-    short.owner_id != moderator_id && (short.reported_at.is_some() || short.is_withdrawn())
+pub async fn open_for_review(
+    role: &SiteRole,
+    viewer: Option<Uuid>,
+    short: &crate::shorts::ShortRow,
+) -> AppResult<Option<OpenedByRole>> {
+    if viewer == Some(short.owner_id) || !(short.reported_at.is_some() || short.is_withdrawn()) {
+        return Ok(None);
+    }
+    role.open(Look::at_subject(LookKind::Short, SubjectType::SUBJECT_TYPE_SHORT, short.id, Some(short.owner_id))).await
 }
 
 #[cfg(test)]

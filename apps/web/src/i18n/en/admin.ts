@@ -938,6 +938,8 @@ export default {
       question: "Question",
       prompt_response: "Prompt response",
       flame: "🔥",
+      prompt: "Prompt",
+      community: "Community",
       access_block: "Sign-up block",
       flag: "Flag",
       announcement: "Announcement",
@@ -955,6 +957,9 @@ export default {
       wallet: "Wallets",
       badge: "Badges",
       ask: "Anonymous questions",
+      community: "Communities",
+      short: "Shorts",
+      stamp: "Stamps",
     },
     actions: {
       case: {
@@ -979,7 +984,19 @@ export default {
         adjustments_viewed: "Balance adjustments viewed",
       },
       badge: { actions_viewed: "Badges given and taken viewed" },
-      ask: { sender_revealed: "Anonymous sender viewed" },
+      ask: {
+        sender_revealed: "Anonymous sender viewed",
+        viewed: "Answer or prompt for friends viewed",
+      },
+      community: {
+        viewed: "Community viewed without joining",
+        hidden_viewed: "Hidden or removed posts, or earlier versions, viewed",
+        members_viewed: "Members or event attendees viewed",
+        log_viewed: "Community moderation log viewed",
+        author_revealed: "Anonymous author viewed",
+      },
+      short: { viewed: "Reported or deleted short viewed" },
+      stamp: { pack_viewed: "Unpublished stamp pack viewed" },
       content: { removed: "Content taken down" },
       user: {
         warned: "Warning",

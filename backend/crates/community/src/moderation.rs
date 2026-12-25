@@ -4,7 +4,11 @@
 use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events as core_events, outbound, prelude::*};
+use tokuly_core::{
+    events as core_events, outbound,
+    prelude::*,
+    staff_looks::{Look, LookKind},
+};
 use tokuly_proto::{
     common::{PageInfo, SubjectType, UserSummary},
     community::{self as pb, MemberRole, ModerationAction, Permission, ReviewDecision},
@@ -48,6 +52,16 @@ impl Post {
             Self::Thread(thread) => (thread.author_id, thread.anonymous),
             Self::Reply(reply) => (reply.author_id, reply.anonymous),
         }
+    }
+
+    /// A look of site moderation at who wrote it.
+    fn author_look(&self) -> Look {
+        let (kind, id) = match self {
+            Self::Thread(thread) => (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, thread.id),
+            Self::Reply(reply) => (SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, reply.id),
+        };
+        let author = Some(self.author().0);
+        Look::at_subject(LookKind::CommunityAuthor, kind, id, author).hiding(Some((kind as i32, id)))
     }
 
     fn state(&self) -> i32 {
@@ -867,23 +881,11 @@ impl Community {
         .await?)
     }
 
-    /// Names the author of an anonymous post to a staff member (or to site
-    /// moderation), leaving a trace: a log entry and a word to the rest of
-    /// the staff, neither of which names the author.
-    pub(crate) async fn reveal_author(
-        &self,
-        access: &Access,
-        post: &Post,
-        reason: &str,
-    ) -> AppResult<(UserSummary, MemberRole)> {
-        let as_staff = access.has(Permission::PERMISSION_REVEAL_AUTHOR);
-        if !as_staff && !access.site_moderator {
-            return Err(permission_denied());
-        }
-        let actor = access.user_id.ok_or_else(permission_denied)?;
-        let (author, anonymous) = post.author();
-        ensure!(anonymous, precondition, "POST_NOT_ANONYMOUS", "this post already names its author");
-        let reason = validate::reason(reason, true)?;
+    /// Whether nothing is against naming the author of `post` to `actor`, whose
+    /// role allows it.
+    async fn may_be_revealed(&self, actor: Uuid, post: &Post, reason: &str) -> AppResult<()> {
+        ensure!(post.author().1, precondition, "POST_NOT_ANONYMOUS", "this post already names its author");
+        validate::reason(reason, true)?;
         // Nobody unmasks someone they have a quarrel with: whoever is
         // involved in the post leaves the lookup to another staff member,
         // or to site moderation.
@@ -894,6 +896,28 @@ impl Community {
             "you are involved in this post; another moderator has to look"
         );
         self.limit("reveal", actor, REVEALS_PER_HOUR, Duration::from_secs(3600)).await?;
+        Ok(())
+    }
+
+    /// Names the author of an anonymous post to a staff member (or to site
+    /// moderation), leaving a trace: a log entry and a word to the rest of
+    /// the staff, neither of which names the author.
+    pub(crate) async fn reveal_author(
+        &self,
+        access: &Access,
+        post: &Post,
+        reason: &str,
+    ) -> AppResult<(UserSummary, MemberRole)> {
+        let actor = access.user_id.ok_or_else(permission_denied)?;
+        let (author, _) = post.author();
+        let allowed = self.may_be_revealed(actor, post, reason);
+        let as_staff = access.has(Permission::PERMISSION_REVEAL_AUTHOR);
+        if as_staff {
+            allowed.await?;
+        } else {
+            access.author_by_role(post.author_look(), allowed).await?;
+        }
+        let reason = validate::reason(reason, true)?;
         let community = &access.community;
         let actor_summary = tokuly_identity::summary(&self.core, actor).await?;
         let others: Vec<Uuid> =

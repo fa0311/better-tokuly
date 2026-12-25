@@ -932,6 +932,8 @@ export default {
       question: "質問",
       prompt_response: "お題への回答",
       flame: "🔥",
+      prompt: "お題",
+      community: "コミュニティ",
       access_block: "登録のブロック",
       flag: "フラグ",
       announcement: "お知らせ",
@@ -949,6 +951,9 @@ export default {
       wallet: "ウォレット",
       badge: "バッジ",
       ask: "匿名の質問など",
+      community: "コミュニティ",
+      short: "ショート",
+      stamp: "スタンプ",
     },
     actions: {
       case: {
@@ -973,7 +978,16 @@ export default {
         adjustments_viewed: "残高の調整の履歴を表示",
       },
       badge: { actions_viewed: "バッジの付与と取り消しの履歴を表示" },
-      ask: { sender_revealed: "匿名の送り主を表示" },
+      ask: { sender_revealed: "匿名の送り主を表示", viewed: "ともだち向けの回答やお題を表示" },
+      community: {
+        viewed: "参加していないコミュニティを表示",
+        hidden_viewed: "非表示や削除済みの投稿、編集前の内容を表示",
+        members_viewed: "メンバーやイベントの参加者を表示",
+        log_viewed: "コミュニティのモデレーションログを表示",
+        author_revealed: "匿名の投稿者を表示",
+      },
+      short: { viewed: "通報または削除されたショートを表示" },
+      stamp: { pack_viewed: "公開されていないスタンプを表示" },
       content: { removed: "コンテンツを削除" },
       user: {
         warned: "警告",

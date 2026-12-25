@@ -1830,15 +1830,18 @@ message AuditEntry {
   // Who did it. Unset for automatic actions and deleted staff accounts.
   tokuly.common.v1.UserSummary actor = 2;
   // Dotted name, e.g. `case.resolved`, `user.suspended`, `flag.updated`,
-  // `announcement.published`; a look of staff at one person's data ends in
-  // `viewed` or `revealed`, e.g. `wallet.viewed`, `case.author_revealed`.
+  // `announcement.published`; a look of staff at one person's data, or at a
+  // community that is for its members, ends in `viewed` or `revealed`, e.g.
+  // `wallet.viewed`, `case.author_revealed`, `community.viewed`.
   string action = 3;
   // Kind of thing acted on or looked at: `user`, `case`, `appeal`, `subject`,
   // `access_block`, `flag`, `announcement`, `setting`, `dead_letters`,
-  // `payout`, `question`, `prompt_response`, `flame`.
+  // `payout`, `question`, `prompt`, `prompt_response`, `flame`, `community`.
   string target_type = 4;
   // Its ID (a flag's name; `<subject type number>:<id>` for subjects).
   string target_id = 5;
+  // What a `community` is called now; empty once it is gone, and for every other kind.
+  string target_name = 15;
   // The account affected, when there is one. Unset while `target_withheld`
   // is set.
   tokuly.common.v1.UserSummary target_user = 6;

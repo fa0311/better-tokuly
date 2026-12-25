@@ -164,7 +164,7 @@ impl ModerationService for Admin {
                 None => None,
             };
             let actions = self.case_actions(&staff, &actions, !case.owner_hidden || owner_named).await?;
-            let uploads = if involved { Vec::new() } else { self.case_uploads(staff.id, &case).await? };
+            let uploads = if involved { Vec::new() } else { self.case_uploads(&staff, &case).await? };
             ok(GetCaseResponse {
                 chat_instructions: self.case_chat_instructions(case.id).await?.into(),
                 moderation_case: moderation_case.into(),

@@ -67,7 +67,7 @@ impl Community {
         let Some(community) = self.community_retained(community_id).await? else { return Ok(None) };
         let closed = community.deleted_at.is_some();
         let access = self.stance(caller, community).await?;
-        let staff = access.site_moderator || (!closed && access.moderates());
+        let staff = (!closed && access.moderates()) || access.hidden_by_role(async { Ok(Some(())) }).await?.is_some();
         Ok(staff.then_some(access))
     }
 
@@ -153,9 +153,6 @@ impl Community {
         content: Option<&pb::ContentRef>,
     ) -> AppResult<pb::GetContentHistoryResponse> {
         use pb::get_content_history_response::Current;
-        let staff_only = |access: &Access| {
-            if access.moderates() || access.site_moderator { Ok(()) } else { Err(permission_denied()) }
-        };
         match content.and_then(|content| content.content.as_ref()) {
             Some(ContentTarget::ThreadId(_) | ContentTarget::ReplyId(_)) => {
                 let post_ref = match content.and_then(|content| content.content.as_ref()) {
@@ -165,7 +162,9 @@ impl Community {
                 };
                 let post_ref = pb::PostRef { post: Some(post_ref), ..Default::default() };
                 let (post, access) = self.open_post_for_staff(caller, Some(&post_ref)).await?;
-                staff_only(&access)?;
+                if !access.sees_hidden_posts().await? {
+                    return Err(permission_denied());
+                }
                 let removed_at = post.removed_at().or(access.community.deleted_at);
                 let view = View { access: &access, blocked: &[] };
                 let (mut current, revisions) = match &post {
@@ -209,7 +208,9 @@ impl Community {
                     }
                     Err(error) => return Err(error),
                 };
-                staff_only(&access)?;
+                if !access.sees_hidden_posts().await? {
+                    return Err(permission_denied());
+                }
                 let removed_at = event.deleted_at.or(access.community.deleted_at);
                 let mut current = self.render_event(&access, &event).await?;
                 if removed_at.is_some() {

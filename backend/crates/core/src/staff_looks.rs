@@ -19,6 +19,15 @@
 //! set. A list that is a look only when it is narrowed to one person says
 //! [`at_nobody`] otherwise.
 //!
+//! **On an ordinary call the role opens nothing by itself.** Where a domain
+//! lets site moderation into what others may not read (a closed community, a
+//! withdrawn short), it asks [`StaffLooks::role_of`] for the caller's
+//! [`SiteRole`], which does not say whether they hold it. [`SiteRole::open`]
+//! is the only way to find out, and it writes the entry first: whoever has an
+//! [`OpenedByRole`] in hand has a look on record. Ask it only after every
+//! other reason to let them in has failed, so that a member reads as a member
+//! and what is public is no look.
+//!
 //! **A look is one entry**, however many pages and requests it takes: the
 //! same staff member, kind and thing looked at from the same address within
 //! one hour of the clock. An entry says who looked, at whom, at what, when
@@ -34,6 +43,8 @@ use std::sync::{
 
 use async_trait::async_trait;
 use connectrpc::{ConnectError, RequestContext};
+use tokio::sync::Mutex;
+use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
 use crate::{
@@ -96,6 +107,22 @@ kinds! {
     BadgeActions = "badge.actions_viewed",
     /// Who sent something anonymous (a question, an answer to a prompt, a vote).
     AskSender = "ask.sender_revealed",
+    /// An answer or a prompt that is for the friends of whoever wrote it.
+    AskItem = "ask.viewed",
+    /// A community that is for its members, read without being one.
+    Community = "community.viewed",
+    /// Posts of a community that are hidden or were removed, and what they said before.
+    CommunityHidden = "community.hidden_viewed",
+    /// Who is in a community or comes to its events, with timeouts and check-ins.
+    CommunityMembers = "community.members_viewed",
+    /// What the staff of a community did there.
+    CommunityLog = "community.log_viewed",
+    /// The author of an anonymous post, named by its community.
+    CommunityAuthor = "community.author_revealed",
+    /// A short that was reported or withdrawn.
+    Short = "short.viewed",
+    /// A stamp pack that is not (or no longer) in the store.
+    StampPack = "stamp.pack_viewed",
 }
 
 /// One look, about to be recorded.
@@ -125,6 +152,17 @@ impl Look {
     /// A look at something of `person`'s.
     pub fn at(kind: LookKind, target_type: &'static str, target_id: Uuid, person: Option<Uuid>) -> Self {
         Self { kind, target_type, target_id: target_id.to_string(), person, hidden: false, subject: None, part: None }
+    }
+
+    /// A look at a piece of content of `person`'s, by its subject.
+    pub fn at_subject(kind: LookKind, subject: SubjectType, id: Uuid, person: Option<Uuid>) -> Self {
+        let target_id = format!("{}:{id}", subject as i32);
+        Self { target_id, ..Self::at(kind, "subject", id, person) }
+    }
+
+    /// A look at a community: what is in it belongs to many.
+    pub fn at_community(kind: LookKind, community: Uuid) -> Self {
+        Self::at(kind, "community", community, None)
     }
 
     /// The person is the hidden author of what was opened.
@@ -183,15 +221,79 @@ impl StaffLooks {
         Ok(())
     }
 
-    /// Records a look of `staff_id` where there is no request to go by: a
-    /// `SubjectResolver` is told who asks, not how.
-    pub async fn record_for(&self, staff_id: Uuid, look: Look) -> AppResult<()> {
-        self.write(&Looker { staff_id, ip: String::new() }, &[look]).await
+    /// What the site role of whoever makes this ordinary call could open.
+    /// Fails only where the call's token does.
+    pub fn role_of(&self, ctx: &RequestContext) -> AppResult<SiteRole> {
+        Ok(match ctx.maybe_auth()? {
+            Some(auth) if auth.has_role("moderator") => {
+                self.role_of_staff(Looker { staff_id: auth.user_id, ip: ctx.client().ip })
+            }
+            _ => SiteRole::default(),
+        })
+    }
+
+    /// The site role of `by`, whom an RPC for staff already let in: for what it
+    /// asks of another domain on their behalf.
+    pub fn role_of_staff(&self, by: Looker) -> SiteRole {
+        SiteRole(Some(Arc::new(Held { looks: self.clone(), by, on_record: Mutex::default() })))
     }
 
     async fn write(&self, by: &Looker, looks: &[Look]) -> AppResult<()> {
         let log = self.0.get().ok_or_else(|| AppError::internal(anyhow::anyhow!("no audit log for looks of staff")))?;
         log.record(by, looks).await
+    }
+}
+
+/// The site-wide role of whoever makes a call, as far as a domain may know of
+/// it: what it opens, and only with the entry written. The default opens
+/// nothing (guests, members, everything that runs without a person asking).
+#[derive(Clone, Default)]
+pub struct SiteRole(Option<Arc<Held>>);
+
+struct Held {
+    looks: StaffLooks,
+    by: Looker,
+    /// What this call has recorded: one call counts once, however often the
+    /// domain asks on its way to the answer.
+    on_record: Mutex<Vec<Look>>,
+}
+
+/// Something was opened by the site role, and the look is on record. Only
+/// [`SiteRole::open`] makes one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenedByRole(());
+
+impl SiteRole {
+    /// Opens what `look` names: `None` for everybody without the role. Call it
+    /// with no transaction open.
+    pub async fn open(&self, look: Look) -> AppResult<Option<OpenedByRole>> {
+        Ok(self.open_found(look, async { Ok(Some(())) }).await?.map(|(opened, ())| opened))
+    }
+
+    /// As [`Self::open`], where it takes a query to know whether the role opens
+    /// anything (hidden posts among those of a page): `found` runs only for
+    /// whoever holds the role, and what it found is handed out once the look is
+    /// on record. Nothing found is no look.
+    pub async fn open_found<T>(
+        &self,
+        look: Look,
+        found: impl Future<Output = AppResult<Option<T>>>,
+    ) -> AppResult<Option<(OpenedByRole, T)>> {
+        let Some(held) = &self.0 else { return Ok(None) };
+        let Some(found) = found.await? else { return Ok(None) };
+        let mut on_record = held.on_record.lock().await;
+        if !on_record.contains(&look) {
+            held.looks.write(&held.by, std::slice::from_ref(&look)).await?;
+            on_record.push(look);
+        }
+        Ok(Some((OpenedByRole(()), found)))
+    }
+}
+
+/// Never says who holds it, nor whether anybody does.
+impl std::fmt::Debug for SiteRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SiteRole")
     }
 }
 
@@ -259,9 +361,35 @@ mod tests {
 
     #[tokio::test]
     async fn without_a_log_nothing_is_recorded_and_so_nothing_shown() {
-        let looks = StaffLooks::default();
-        let look = Look::at_person(LookKind::User, Uuid::now_v7());
-        assert_eq!(looks.record_for(Uuid::now_v7(), look).await.unwrap_err().reason, "INTERNAL");
+        let look = || Look::at_community(LookKind::Community, Uuid::now_v7());
+        let role = StaffLooks::default().role_of_staff(Looker { staff_id: Uuid::now_v7(), ip: String::new() });
+        assert_eq!(role.open(look()).await.unwrap_err().reason, "INTERNAL");
+        assert_eq!(SiteRole::default().open(look()).await.unwrap(), None);
+    }
+
+    #[derive(Default)]
+    struct Counting(std::sync::atomic::AtomicUsize);
+
+    #[async_trait]
+    impl LookLog for Arc<Counting> {
+        async fn record(&self, _by: &Looker, looks: &[Look]) -> AppResult<()> {
+            self.0.fetch_add(looks.len(), Ordering::Relaxed);
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn one_call_counts_a_look_once_and_nothing_found_is_none() {
+        let (looks, log) = (StaffLooks::default(), Arc::new(Counting::default()));
+        looks.plug_in(Arc::new(log.clone()));
+        let role = looks.role_of_staff(Looker { staff_id: Uuid::now_v7(), ip: String::new() });
+        let look = Look::at_community(LookKind::CommunityHidden, Uuid::now_v7());
+        assert!(role.open_found(look.clone(), async { Ok(None::<()>) }).await.unwrap().is_none());
+        assert_eq!(log.0.load(Ordering::Relaxed), 0);
+        for _ in 0..2 {
+            assert!(role.clone().open(look.clone()).await.unwrap().is_some());
+        }
+        assert_eq!(log.0.load(Ordering::Relaxed), 1);
     }
 
     #[test]

@@ -7,6 +7,8 @@
 //!
 //! Looks of staff at one person come from every domain through
 //! `tokuly_core::staff_looks`, for which this is the log ([`Looks`]).
+use std::{collections::HashMap, sync::Arc};
+
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -242,6 +244,18 @@ impl LookLog for Looks {
     }
 }
 
+/// `target_type` of the looks at a community.
+const COMMUNITY: &str = "community";
+
+/// What the communities in the log are called: the community domain knows, on
+/// which this one does not depend.
+#[async_trait]
+pub trait CommunityNames: Send + Sync + 'static {
+    /// The names of `ids`, the hidden ones and those that were closed too. One
+    /// that is gone altogether has none.
+    async fn names(&self, ids: &[Uuid]) -> AppResult<HashMap<Uuid, String>>;
+}
+
 /// Filters of `SystemService.ListAuditLog`.
 #[derive(Debug, Default)]
 pub(crate) struct AuditFilter {
@@ -287,6 +301,26 @@ fn scrubbed(mut value: Value) -> Value {
 }
 
 impl Admin {
+    /// Hands in who names communities (see [`CommunityNames`]). Call once at
+    /// startup; a second call is ignored.
+    pub fn set_community_names(&self, names: Arc<dyn CommunityNames>) {
+        let _ = self.community_names.set(names);
+    }
+
+    /// The names of the communities `rows` are about, by the target's ID.
+    async fn names_of_targets(&self, rows: &[AuditRow]) -> AppResult<HashMap<String, String>> {
+        let ids: Vec<Uuid> = rows
+            .iter()
+            .filter(|row| row.target_type == COMMUNITY)
+            .filter_map(|row| row.target_id.parse().ok())
+            .collect();
+        let names = match self.community_names.get() {
+            Some(names) if !ids.is_empty() => names.names(&ids).await?,
+            _ => return Ok(HashMap::new()),
+        };
+        Ok(names.into_iter().map(|(id, name)| (id.to_string(), name)).collect())
+    }
+
     /// The account whose history `filter` asks for: named as the person, or as the target.
     pub(crate) async fn audited_person(&self, filter: &AuditFilter) -> AppResult<Option<Uuid>> {
         if filter.target_user_id.is_some() || !["", "user"].contains(&filter.target_type.as_str()) {
@@ -349,6 +383,7 @@ impl Admin {
             .flatten()
             .collect();
         let people = tokuly_identity::summaries(&self.core, &ids).await?;
+        let names = self.names_of_targets(&rows).await?;
         let json = |value: Option<Value>, withheld: bool| {
             value.map(|v| if withheld { scrubbed(v) } else { v }.to_string()).unwrap_or_default()
         };
@@ -359,6 +394,7 @@ impl Admin {
                 id: row.id.to_string(),
                 actor: row.actor_id.and_then(|id| people.get(&id).cloned()).into(),
                 action: row.action,
+                target_name: names.get(&row.target_id).cloned().unwrap_or_default(),
                 target_id: if withheld && row.target_type == "user" { String::new() } else { row.target_id },
                 target_type: row.target_type,
                 target_user: row.target_user_id.filter(|_| !withheld).and_then(|id| people.get(&id).cloned()).into(),

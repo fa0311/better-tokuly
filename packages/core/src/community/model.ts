@@ -50,10 +50,16 @@ export function isSiteModerator(roles: readonly string[] | undefined): boolean {
  * caller: anyone in a public community, its members, and site moderation.
  */
 export function canRead(c: community.Community | undefined, roles?: readonly string[]): boolean {
-  if (!c) return false;
-  return (
-    c.visibility === community.CommunityVisibility.PUBLIC || isMember(c) || isSiteModerator(roles)
-  );
+  return !!c && (isFollowable(c) || isSiteModerator(roles));
+}
+
+/**
+ * Whether what happens in the community arrives by itself: its topic is open to
+ * anyone of a public community and to members, not to site moderation, whose
+ * every look is one they ask for.
+ */
+export function isFollowable(c: community.Community | null | undefined): boolean {
+  return !!c && (c.visibility === community.CommunityVisibility.PUBLIC || isMember(c));
 }
 
 /** The caller is timed out until this moment (epoch ms), or 0. */

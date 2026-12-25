@@ -153,7 +153,8 @@ impl StampStoreService for Stamp {
     ) -> ServiceResult<GetPackResponse> {
         handle(async {
             let viewer = Viewer::of(&ctx)?;
-            let (pack, _) = self.visible_pack(&viewer, request.pack_id).await?;
+            let role = self.core.staff_looks.role_of(&ctx)?;
+            let (pack, viewer) = self.pack_page(viewer, &role, request.pack_id).await?;
             ok(GetPackResponse { pack: self.detail(&viewer, &pack).await?.into(), ..Default::default() })
         })
         .await
@@ -169,9 +170,14 @@ impl StampStoreService for Stamp {
             let view = stamps::view(&self.core, viewer.user_id, parse_id(request.stamp_id)?)
                 .await?
                 .ok_or_else(stamps::not_found)?;
-            if !view.visible_to(&viewer) {
-                return Err(if view.reaches(&viewer) { adults_only::refused() } else { stamps::not_found() });
-            }
+            let viewer = if view.visible_to(&viewer) {
+                viewer
+            } else {
+                let refused = if view.reaches(&viewer) { adults_only::refused() } else { stamps::not_found() };
+                let pack_id = view.pack_id.ok_or_else(stamps::not_found)?;
+                let role = self.core.staff_looks.role_of(&ctx)?;
+                viewer.reviewing(role.open(packs::look(pack_id, view.pack_creator_id)).await?.ok_or(refused)?)
+            };
             // The pack card is shown only when the pack page itself would open.
             let pack = match view.pack_id {
                 Some(pack_id) => packs::find_by_id(&self.core.db, pack_id)

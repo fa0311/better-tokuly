@@ -110,7 +110,7 @@ impl CommunityEventService for Domain {
         request: ServiceRequest<'_, GetEventRequest>,
     ) -> ServiceResult<GetEventResponse> {
         handle(async {
-            let caller = Caller::of(&ctx)?;
+            let caller = Caller::of(&ctx)?.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let (event, access) = self.open_event(&caller, request.event_id).await?;
             ok(GetEventResponse { event: self.render_event(&access, &event).await?.into(), ..Default::default() })
         })
@@ -123,10 +123,10 @@ impl CommunityEventService for Domain {
         request: ServiceRequest<'_, ListEventsRequest>,
     ) -> ServiceResult<ListEventsResponse> {
         handle(async {
-            let caller = Caller::of(&ctx)?;
+            let caller = Caller::of(&ctx)?.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let req = request.to_owned_message();
             let access = self.access(&caller, &req.community_id).await?;
-            access.require_read()?;
+            access.require_read().await?;
             let range = match (req.from.as_option().map(from_ts), req.to.as_option().map(from_ts)) {
                 (Some(from), Some(to)) => Some((from, to)),
                 (None, None) => None,
@@ -178,7 +178,7 @@ impl CommunityEventService for Domain {
         request: ServiceRequest<'_, ListAttendeesRequest>,
     ) -> ServiceResult<ListAttendeesResponse> {
         handle(async {
-            let (caller, _) = Caller::signed_in(&ctx)?;
+            let caller = Caller::signed_in(&ctx)?.0.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let (event, access) = self.open_event(&caller, request.event_id).await?;
             let page = Page::from_view(request.page.as_option(), 100);
             let (attendees, info) =

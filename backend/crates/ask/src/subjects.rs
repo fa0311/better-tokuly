@@ -23,7 +23,8 @@
 //!   that was delivered to them, also after they deleted it or its sender
 //!   took it back: withdrawing abuse must not put it out of a report's
 //!   reach.
-//! - **not published, seen by staff**: the sender. This is how a takedown
+//! - **not published, asked for by staff** (`resolve_for_staff`, never an
+//!   ordinary lookup): the sender. This is how a takedown
 //!   reaches the account that wrote an anonymous question. Every time it
 //!   happens it is recorded in the audit log, like a lookup through
 //!   `AskModerationService`.
@@ -35,6 +36,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use tokuly_core::{
     prelude::*,
+    staff_looks::{Look, LookKind, SiteRole},
     subject::{Seen, SubjectInfo, SubjectResolver},
     text::excerpt,
 };
@@ -94,10 +96,11 @@ pub(crate) enum Owner {
     Nobody,
 }
 
-/// The two kinds of anonymous items the resolver can name a sender of.
+/// What the resolver answers for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Item {
     Question,
+    Prompt,
     PromptResponse,
 }
 
@@ -105,6 +108,8 @@ impl Item {
     fn sender_query(self) -> &'static str {
         match self {
             Self::Question => "SELECT sender_id FROM ask_questions WHERE id = $1",
+            // Nobody sent it: its owner wrote it.
+            Self::Prompt => "SELECT owner_id FROM ask_prompts WHERE id = $1",
             Self::PromptResponse => "SELECT sender_id FROM ask_prompt_responses WHERE id = $1",
         }
     }
@@ -113,6 +118,7 @@ impl Item {
     fn kind(self) -> &'static str {
         match self {
             Self::Question => "question",
+            Self::Prompt => "prompt",
             Self::PromptResponse => "prompt_response",
         }
     }
@@ -250,58 +256,73 @@ struct ResponseSubject {
     sent_by_viewer: bool,
 }
 
+/// Who asks, and whether they ask as site moderation.
+#[derive(Clone, Copy)]
+struct Asker<'a> {
+    viewer: Option<Uuid>,
+    role: Option<&'a SiteRole>,
+}
+
+/// Site moderation reading what is for the friends of whoever's page it is on.
+fn item_viewed(item: &'static str, id: Uuid, person: Option<Uuid>) -> Look {
+    Look::at(LookKind::AskItem, item, id, person)
+}
+
 impl AskSubjects {
-    /// Whether `user_id` is an active moderator or admin.
-    async fn is_staff(&self, user_id: Uuid) -> AppResult<bool> {
-        Ok(sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL AND banned_at IS NULL
-                           AND roles && ARRAY['admin', 'moderator']::text[])",
-        )
-        .bind(user_id)
-        .fetch_one(&self.core.db)
-        .await?)
+    async fn resolve_as(&self, id: &str, asker: Asker<'_>) -> AppResult<Option<SubjectInfo>> {
+        // A malformed ID names nothing; that is "not found", not a client error.
+        let Ok(id) = Uuid::parse_str(id.trim()) else { return Ok(None) };
+        // IDs are UUIDv7 from three tables; an ID is in at most one of them.
+        if let Some(question) = self.resolve_question(id, asker).await? {
+            return Ok(Some(question));
+        }
+        if let Some(prompt) = self.resolve_prompt(id, asker).await? {
+            return Ok(Some(prompt));
+        }
+        self.resolve_response(id, asker).await
     }
 
     /// What `viewer` is to something sent to `recipient`.
-    async fn viewer_of(&self, viewer: Option<Uuid>, recipient: Uuid, sent_by_viewer: bool) -> AppResult<Viewer> {
-        let Some(viewer) = viewer else { return Ok(Viewer::Other) };
+    async fn viewer_of(&self, asker: Asker<'_>, recipient: Uuid, sent_by_viewer: bool) -> AppResult<Viewer> {
+        let Some(viewer) = asker.viewer else { return Ok(Viewer::Other) };
         if viewer == recipient {
             return Ok(Viewer::Recipient);
         }
         if sent_by_viewer {
             return Ok(Viewer::Sender);
         }
-        if self.is_staff(viewer).await? {
+        if asker.role.is_some() {
             return Ok(Viewer::Staff);
         }
         Ok(if graph::are_friends(&self.core, recipient, viewer).await? { Viewer::Friend } else { Viewer::Other })
     }
 
-    /// The owner to report for a decision. Handing the sender to staff
-    /// leaves a trace first; if the trace cannot be written the subject
-    /// does not resolve.
+    /// The owner to report for a decision. What the site role opens leaves its
+    /// trace first; without the role, or if the trace cannot be written, the
+    /// subject does not resolve (`None`).
     async fn owner_id(
         &self,
+        who: Viewer,
         owner: Owner,
         recipient: Uuid,
-        staff: Option<Uuid>,
+        asker: Asker<'_>,
         item: Item,
         id: Uuid,
-    ) -> AppResult<Uuid> {
-        match owner {
-            Owner::Recipient => Ok(recipient),
-            Owner::Nobody => Ok(NO_OWNER),
+    ) -> AppResult<Option<Uuid>> {
+        let (owner_id, look) = match owner {
+            Owner::Nobody => (NO_OWNER, item_viewed(item.kind(), id, None)),
+            Owner::Recipient => (recipient, item_viewed(item.kind(), id, Some(recipient))),
+            // The one place outside `moderation_svc.rs` that reads the
+            // sender of an anonymous item.
             Owner::Sender => {
-                let Some(staff) = staff else { return Ok(NO_OWNER) };
-                // The one place outside `moderation_svc.rs` that reads the
-                // sender of an anonymous item.
                 let sender: Option<Uuid> =
                     sqlx::query_scalar(item.sender_query()).bind(id).fetch_optional(&self.core.db).await?.flatten();
-                let Some(sender) = sender else { return Ok(NO_OWNER) };
-                // Generic domains resolve a subject on every request: within the hour that is one look.
-                self.core.staff_looks.record_for(staff, sender_revealed(item.kind(), id, Some(sender))).await?;
-                Ok(sender)
+                (sender.unwrap_or(NO_OWNER), sender_revealed(item.kind(), id, sender))
             }
+        };
+        match asker.role {
+            Some(role) if who == Viewer::Staff => Ok(role.open(look).await?.map(|_| owner_id)),
+            _ => Ok(Some(owner_id)),
         }
     }
 
@@ -325,16 +346,17 @@ impl AskSubjects {
         .await?)
     }
 
-    async fn resolve_question(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        let row = self.questions(&[id], viewer).await?.pop();
+    async fn resolve_question(&self, id: Uuid, asker: Asker<'_>) -> AppResult<Option<SubjectInfo>> {
+        let row = self.questions(&[id], asker.viewer).await?.pop();
         let Some(row) = row else { return Ok(None) };
-        let who = self.viewer_of(viewer, row.owner_id, row.sent_by_viewer).await?;
+        let who = self.viewer_of(asker, row.owner_id, row.sent_by_viewer).await?;
         let facts = row.facts();
         let Some(decision) = decide_question(who, facts) else { return Ok(None) };
-        let staff = viewer.filter(|_| who == Viewer::Staff);
+        let owner = self.owner_id(who, decision.owner, row.owner_id, asker, Item::Question, id).await?;
+        let Some(owner_id) = owner else { return Ok(None) };
         Ok(Some(SubjectInfo {
             id,
-            owner_id: self.owner_id(decision.owner, row.owner_id, staff, Item::Question, id).await?,
+            owner_id,
             title: excerpt(&row.text, TITLE_CHARS),
             path: question_path(id),
             image_url: image_from_json(row.answer_image.as_ref())
@@ -348,20 +370,23 @@ impl AskSubjects {
     /// A prompt: its owner's own, signed words. Friends and staff can
     /// report it; nobody likes or comments on it (responses are the
     /// interaction).
-    async fn resolve_prompt(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+    async fn resolve_prompt(&self, id: Uuid, asker: Asker<'_>) -> AppResult<Option<SubjectInfo>> {
         let row: Option<PromptSubject> =
             sqlx::query_as("SELECT owner_id, text FROM ask_prompts WHERE id = $1 AND removed_at IS NULL")
                 .bind(id)
                 .fetch_optional(&self.core.db)
                 .await?;
         let Some(row) = row else { return Ok(None) };
-        let who = self.viewer_of(viewer, row.owner_id, false).await?;
+        let who = self.viewer_of(asker, row.owner_id, false).await?;
         if !matches!(who, Viewer::Recipient | Viewer::Staff | Viewer::Friend) {
             return Ok(None);
         }
+        let Some(owner_id) = self.owner_id(who, Owner::Recipient, row.owner_id, asker, Item::Prompt, id).await? else {
+            return Ok(None);
+        };
         Ok(Some(SubjectInfo {
             id,
-            owner_id: row.owner_id,
+            owner_id,
             title: excerpt(&row.text, TITLE_CHARS),
             path: prompt_path(id),
             image_url: None,
@@ -370,7 +395,7 @@ impl AskSubjects {
         }))
     }
 
-    async fn resolve_response(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+    async fn resolve_response(&self, id: Uuid, asker: Asker<'_>) -> AppResult<Option<SubjectInfo>> {
         // The owner's view of responses, and a prompt that still exists.
         let row: Option<ResponseSubject> = sqlx::query_as(concat!(
             "SELECT r.owner_id, r.prompt_id, r.text,
@@ -383,12 +408,12 @@ impl AskSubjects {
              FROM ask_prompt_responses r WHERE r.id = $1"
         ))
         .bind(id)
-        .bind(viewer)
+        .bind(asker.viewer)
         .bind(REMOVED_BY_MODERATION)
         .fetch_optional(&self.core.db)
         .await?;
         let Some(row) = row else { return Ok(None) };
-        let who = self.viewer_of(viewer, row.owner_id, row.sent_by_viewer).await?;
+        let who = self.viewer_of(asker, row.owner_id, row.sent_by_viewer).await?;
         let facts = ResponseFacts {
             received: row.received,
             in_box: row.in_box,
@@ -396,10 +421,11 @@ impl AskSubjects {
             published: row.published,
         };
         let Some(decision) = decide_response(who, facts) else { return Ok(None) };
-        let staff = viewer.filter(|_| who == Viewer::Staff);
+        let owner = self.owner_id(who, decision.owner, row.owner_id, asker, Item::PromptResponse, id).await?;
+        let Some(owner_id) = owner else { return Ok(None) };
         Ok(Some(SubjectInfo {
             id,
-            owner_id: self.owner_id(decision.owner, row.owner_id, staff, Item::PromptResponse, id).await?,
+            owner_id,
             title: excerpt(&row.text, TITLE_CHARS),
             path: prompt_path(row.prompt_id),
             image_url: None,
@@ -412,16 +438,17 @@ impl AskSubjects {
 #[async_trait]
 impl SubjectResolver for AskSubjects {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        // A malformed ID names nothing; that is "not found", not a client error.
-        let Ok(id) = Uuid::parse_str(id.trim()) else { return Ok(None) };
-        // IDs are UUIDv7 from three tables; an ID is in at most one of them.
-        if let Some(question) = self.resolve_question(id, viewer).await? {
-            return Ok(Some(question));
-        }
-        if let Some(prompt) = self.resolve_prompt(id, viewer).await? {
-            return Ok(Some(prompt));
-        }
-        self.resolve_response(id, viewer).await
+        self.resolve_as(id, Asker { viewer, role: None }).await
+    }
+
+    /// Site moderation: whose words these are, with the look on record.
+    async fn resolve_for_staff(
+        &self,
+        id: &str,
+        viewer: Option<Uuid>,
+        role: &SiteRole,
+    ) -> AppResult<Option<SubjectInfo>> {
+        self.resolve_as(id, Asker { viewer, role: Some(role) }).await
     }
 
     /// The questions and answers [`Self::resolve`] has something to say of:

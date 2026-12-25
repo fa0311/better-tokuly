@@ -21,6 +21,7 @@ use tokuly_core::{
     events::Event,
     outbound::Localized,
     prelude::*,
+    staff_looks::{Look, LookKind, SiteRole},
     subject::{SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_engagement::{ChannelDirectory, Engagement, EngagementConfig, SubjectKey};
@@ -179,6 +180,23 @@ impl SubjectResolver for FakeDomain {
             interactions_enabled: subject.interactions_enabled,
             own_replies: subject.own_replies,
         }))
+    }
+
+    /// As a closed community does: its domain opens it by the role, recorded.
+    async fn resolve_for_staff(
+        &self,
+        id: &str,
+        _viewer: Option<Uuid>,
+        role: &SiteRole,
+    ) -> AppResult<Option<SubjectInfo>> {
+        let named = |subject: &&FakeSubject| subject.id.to_string() == id || subject.short_id == id;
+        let found = self.subjects.lock().values().find(named).cloned();
+        let Some(subject) = found.filter(|subject| !subject.withdrawn) else { return Ok(None) };
+        let opened = role.open(Look::at_community(LookKind::Community, subject.id)).await?;
+        if opened.is_none() {
+            return Ok(None);
+        }
+        self.resolve_for_report(id, Some(subject.owner_id)).await
     }
 
     async fn state(&self, id: Uuid, _viewer: Option<Uuid>) -> AppResult<SubjectState> {

@@ -1,7 +1,7 @@
 //! Who may see, send and edit what. Every rule of the domain lives here as a
 //! pure function, so handlers only load the facts and ask.
 use connectrpc::RequestContext;
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, staff_looks::OpenedByRole};
 
 use crate::model::status;
 
@@ -10,7 +10,8 @@ use crate::model::status;
 pub struct Viewer {
     /// `None` for anonymous callers.
     pub user_id: Option<Uuid>,
-    /// Holds the `moderator` role (admins do too): sees every pack.
+    /// Sees every pack: a moderator in an RPC of staff ([`Self::staff`]), or
+    /// one who opened this pack by their role ([`Self::reviewing`]).
     pub moderator: bool,
     /// Holds the `admin` role: manages official packs.
     pub admin: bool,
@@ -24,7 +25,18 @@ impl Viewer {
     }
 
     fn from_auth(auth: &AuthContext) -> Self {
-        Self { user_id: Some(auth.user_id), moderator: auth.has_role("moderator"), admin: auth.has_role("admin") }
+        Self { user_id: Some(auth.user_id), moderator: false, admin: auth.has_role("admin") }
+    }
+
+    /// The moderator calling an RPC of staff, where what people submitted waits.
+    pub fn staff(ctx: &RequestContext) -> AppResult<(Self, Uuid)> {
+        let auth = ctx.require_role("moderator")?;
+        Ok((Self { moderator: true, ..Self::from_auth(auth) }, auth.user_id))
+    }
+
+    /// The viewer looking at what only their site role opened, which is on record.
+    pub fn reviewing(self, _by: OpenedByRole) -> Self {
+        Self { moderator: true, ..self }
     }
 
     /// The caller of a public RPC: signed in or anonymous.

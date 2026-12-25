@@ -159,8 +159,9 @@ async fn a_takedown_removes_a_question_for_everyone() {
             ctx.call::<_, GetQuestionResponse>(BOX, "GetQuestion", viewer, &request).await.unwrap_err().reason,
             "QUESTION_NOT_FOUND"
         );
+        let (subjects, role) = (&ctx.app.core.subjects, ctx.app.site_role(viewer));
         let resolved =
-            ctx.app.core.subjects.resolve(SubjectType::SUBJECT_TYPE_QUESTION, &taken.id, Some(viewer.id)).await;
+            subjects.resolve_asked_for(SubjectType::SUBJECT_TYPE_QUESTION, &taken.id, Some(viewer.id), &role).await;
         assert_eq!(resolved.unwrap_err().reason, "SUBJECT_NOT_FOUND");
     }
     let events = ctx.new_events().await;

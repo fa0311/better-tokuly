@@ -405,3 +405,30 @@ async fn cases_from_before_are_carried_over() {
         assert!(unnamed, "of the message and of the case alike");
     }
 }
+
+/// The ways of a moderator into a community they are not in, with every domain
+/// plugged in: the audit log has each, under the community's name.
+#[tokio::test]
+async fn the_audit_log_names_the_community_a_moderator_looked_into() {
+    let (app, _domains) = every_domain().await;
+    let (owner, staff) = (app.user("owner").await, app.user_with_roles("staff", &["moderator"]).await);
+    let boss = app.user_with_roles("boss", &["admin"]).await;
+    let handle = format!("c{}", &Uuid::new_v4().simple().to_string()[..12]);
+    let made = json!({
+        "handle": handle, "name": "ひみつの部屋", "visibility": "COMMUNITY_VISIBILITY_HIDDEN",
+        "category": "COMMUNITY_CATEGORY_OTHER",
+    });
+    let made = done(&app, &owner, "community.v1.CommunityService/CreateCommunity", made).await;
+    let community = json!({ "communityId": made["community"]["id"] });
+    done(&app, &staff, "community.v1.CommunityBoardService/ListThreads", community.clone()).await;
+    done(&app, &staff, "community.v1.CommunityBoardService/ListThreads", community.clone()).await;
+    done(&app, &staff, "community.v1.CommunityService/ListMembers", community).await;
+    let log = json!({ "actorId": staff.id });
+    let log = done(&app, &boss, "admin.v1.SystemService/ListAuditLog", log).await;
+    let entries = log["entries"].as_array().unwrap();
+    for (action, times) in [("community.viewed", 3), ("community.members_viewed", 1)] {
+        let of: Vec<_> = entries.iter().filter(|entry| entry["action"] == action).collect();
+        assert!(of.iter().all(|entry| entry["targetName"] == "ひみつの部屋"), "{log}");
+        assert_eq!(of.iter().map(|entry| entry["times"].as_i64().unwrap()).sum::<i64>(), times, "{action}: {log}");
+    }
+}

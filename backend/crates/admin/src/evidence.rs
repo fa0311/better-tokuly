@@ -23,13 +23,16 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use connectrpc::RequestContext;
 use sqlx::PgConnection;
-use tokuly_core::{prelude::*, staff_looks::LookKind};
+use tokuly_core::{
+    prelude::*,
+    staff_looks::{LookKind, SiteRole},
+};
 use tokuly_proto::{
     admin::{CaseUpload, ModerationActionKind, ViewCaseUploadResponse},
     common::SubjectType,
 };
 
-use crate::{Admin, cases::CaseRow};
+use crate::{Admin, cases::CaseRow, staff::Staff};
 
 /// Cases whose evidence is let go per pass of the maintenance timer.
 const RELEASE_BATCH: i64 = 200;
@@ -74,11 +77,13 @@ pub trait ReportEvidence: Send + Sync + 'static {
 
     /// The uploads of the subject, those `holder` holds and those kept of the
     /// `takedowns` ([`Self::keep_taken_down`]), for `staff_id`
-    /// working the case, and what screening found. Without URLs: those are
+    /// working the case, and what screening found; where a content domain lets
+    /// site moderation into what shows an upload, it opens with their `role`. Without URLs: those are
     /// given by [`Self::view_upload`].
     async fn uploads(
         &self,
         _staff_id: Uuid,
+        _role: &SiteRole,
         _subject_type: SubjectType,
         _subject_id: Uuid,
         _holder: &str,
@@ -160,14 +165,15 @@ impl Admin {
     }
 
     /// The uploads of a case, for a moderator who may look at it.
-    pub(crate) async fn case_uploads(&self, staff_id: Uuid, case: &CaseRow) -> AppResult<Vec<CaseUpload>> {
+    pub(crate) async fn case_uploads(&self, staff: &Staff, case: &CaseRow) -> AppResult<Vec<CaseUpload>> {
         let (Some(evidence), Some(subject_type)) =
             (self.evidence.get(), buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known())
         else {
             return Ok(Vec::new());
         };
         let takedowns = self.takedowns_of(case).await?;
-        evidence.uploads(staff_id, subject_type, case.subject_id, &case_holder(case.id), &takedowns).await
+        let role = staff.site_role(&self.core.staff_looks);
+        evidence.uploads(staff.id, &role, subject_type, case.subject_id, &case_holder(case.id), &takedowns).await
     }
 
     /// The takedowns that resolved the case.

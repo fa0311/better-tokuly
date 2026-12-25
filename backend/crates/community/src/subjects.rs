@@ -27,6 +27,7 @@ use connectrpc::ErrorCode;
 use tokuly_core::{
     prelude::*,
     realtime::TopicGuard,
+    staff_looks::SiteRole,
     subject::{Seen, SubjectInfo, SubjectResolver, SubjectState, seen_one_by_one},
     text::excerpt,
 };
@@ -212,22 +213,19 @@ impl Community {
         // The same people as before the removal: readers of the community
         // (for a community itself: whoever could know it existed)…
         let could_see = match kind {
-            SubjectType::SUBJECT_TYPE_COMMUNITY => {
-                !access.community.is_hidden() || access.is_member() || access.site_moderator
-            }
-            _ => access.can_read(),
+            SubjectType::SUBJECT_TYPE_COMMUNITY => access.knows_of_it().await?,
+            _ => access.entry().await?.is_some(),
         };
         // …a post that was hidden then is still only for its author and the
         // staff, and a block still hides named posts.
         let own = access.user_id.is_some_and(|user_id| Some(user_id) == named_author || user_id == owner_id);
-        let hidden = hidden_from_others && !own && !access.sees_hidden_posts();
         let blocked = match (access.user_id, named_author) {
             (Some(viewer), Some(author)) if viewer != author && kind != SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => {
                 self.blocked(Some(viewer)).await?.contains(&author)
             }
             _ => false,
         };
-        if !could_see || hidden || blocked {
+        if !could_see || blocked || (hidden_from_others && !own && !access.sees_hidden_posts().await?) {
             return Ok(None);
         }
         Ok(Some(removed(subject_id, owner_id, title, access.community.path())))
@@ -287,32 +285,47 @@ impl Community {
     }
 }
 
-#[async_trait]
-impl SubjectResolver for Resolver {
-    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+impl Resolver {
+    async fn resolve_as(&self, caller: &Caller, id: &str) -> AppResult<Option<SubjectInfo>> {
         let community = &self.community;
-        let caller = Caller::load(&community.core, viewer).await?;
         let resolved = match self.kind {
-            SubjectType::SUBJECT_TYPE_COMMUNITY => community.community_subject(&caller, id).await,
-            SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => community.thread_subject(&caller, id).await,
-            SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY => community.reply_subject(&caller, id).await,
-            SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => community.event_subject(&caller, id).await,
+            SubjectType::SUBJECT_TYPE_COMMUNITY => community.community_subject(caller, id).await,
+            SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => community.thread_subject(caller, id).await,
+            SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY => community.reply_subject(caller, id).await,
+            SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => community.event_subject(caller, id).await,
             _ => return Ok(None),
         };
         match resolved {
             Ok(info) => Ok(Some(info)),
             // "Does not exist" and "not for you" are the same answer here —
             // unless it was removed and is still retained.
-            Err(error) if is_out_of_sight(&error) => community.removed_subject(self.kind, &caller, id).await,
+            Err(error) if is_out_of_sight(&error) => community.removed_subject(self.kind, caller, id).await,
             Err(error) => Err(error),
         }
+    }
+}
+
+#[async_trait]
+impl SubjectResolver for Resolver {
+    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        self.resolve_as(&Caller::viewer(viewer), id).await
+    }
+
+    /// Site moderation reads every community, with the look on record.
+    async fn resolve_for_staff(
+        &self,
+        id: &str,
+        viewer: Option<Uuid>,
+        role: &SiteRole,
+    ) -> AppResult<Option<SubjectInfo>> {
+        self.resolve_as(&Caller::viewer(viewer).reading_with(role.clone()), id).await
     }
 
     /// A site moderator is anybody here: what they may look into for a report
     /// they do not come across.
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
         let community = &self.community;
-        let caller = viewer.map(Caller::user).unwrap_or_default();
+        let caller = Caller::viewer(viewer);
         match self.kind {
             SubjectType::SUBJECT_TYPE_COMMUNITY => {
                 let known = community.readable(&caller, ids).await?;
@@ -329,7 +342,7 @@ impl SubjectResolver for Resolver {
     /// An event is announced, on or over; the rest is there or removed.
     async fn state(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
         let community = &self.community;
-        let caller = Caller::load(&community.core, viewer).await?;
+        let caller = Caller::viewer(viewer);
         let id = id.to_string();
         let there = match self.kind {
             SubjectType::SUBJECT_TYPE_COMMUNITY => community.community_subject(&caller, &id).await.map(drop),
@@ -369,7 +382,8 @@ fn owner_of(author_id: Uuid, anonymous: bool) -> Uuid {
 }
 
 /// Who may follow `community:<id>`: everyone for a public community,
-/// members (and site moderation) otherwise.
+/// members otherwise. Site moderation reads a closed community by opening its
+/// pages, which is on record; following it would be a look without an end.
 struct Guard(Community);
 
 #[async_trait]
@@ -384,9 +398,6 @@ impl TopicGuard for Guard {
             return Ok(true);
         }
         let Some(user_id) = subscriber else { return Ok(false) };
-        if community.member(id, user_id).await?.is_some() {
-            return Ok(true);
-        }
-        Ok(Caller::load(&community.core, Some(user_id)).await?.site_moderator)
+        Ok(community.member(id, user_id).await?.is_some())
     }
 }

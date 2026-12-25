@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet } from "@tanstack/react-router";
 import { isNotFound } from "@tokuly/api";
-import { canRead, rereadCommunity } from "@tokuly/core/community";
+import { canRead, isFollowable, rereadCommunity } from "@tokuly/core/community";
 import { useEffect } from "react";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page } from "#/components/ui/page";
@@ -27,12 +27,13 @@ export function CommunityLayout({ handle }: { handle: string }) {
   const roles = useMe()?.roles;
   const readable = canRead(community ?? undefined, roles);
   const communityId = community?.id;
+  const follows = isFollowable(community);
   const refetch = query.refetch;
   useCreateSubject(() => (readable ? { community: community?.handle } : {}));
 
   // Board and calendar events of this community arrive while one of its pages is open.
   useEffect(() => {
-    if (!communityId || !readable) return;
+    if (!communityId || !follows) return;
     const { release } = realtime().subscribe(`community:${communityId}`, {
       // In effect (first, or again after a gap): its board, and a thread or event open on its own
       // address, as read before may lack what was posted in between.
@@ -43,7 +44,7 @@ export function CommunityLayout({ handle }: { handle: string }) {
     });
     realtime().start();
     return release;
-  }, [communityId, readable, refetch, queryClient]);
+  }, [communityId, follows, refetch, queryClient]);
 
   if (query.isPending) return <PaneSpinner />;
   if (!community) {

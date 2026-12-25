@@ -184,7 +184,7 @@ impl Community {
 
     /// Of the threads `ids`, those `caller` may see ([`Self::open_thread`] for many).
     pub(crate) async fn visible_threads(&self, caller: &Caller, ids: &[Uuid]) -> AppResult<Vec<ThreadRow>> {
-        let mut threads: Vec<ThreadRow> = sqlx::query_as(concat!(
+        let threads: Vec<ThreadRow> = sqlx::query_as(concat!(
             "SELECT ",
             thread_columns!(),
             " FROM community_threads t WHERE t.id = ANY($1) AND t.deleted_at IS NULL"
@@ -196,12 +196,14 @@ impl Community {
             threads.iter().map(|thread| thread.community_id).collect::<HashSet<_>>().into_iter().collect();
         let (communities, blocked) =
             tokio::try_join!(self.readable(caller, &communities), self.blocked(caller.user_id))?;
-        threads.retain(|thread| {
-            communities
-                .get(&thread.community_id)
-                .is_some_and(|access| access.can_read() && View { access, blocked: &blocked }.sees_thread(thread))
-        });
-        Ok(threads)
+        let mut visible = Vec::with_capacity(threads.len());
+        for thread in threads {
+            let Some(access) = communities.get(&thread.community_id) else { continue };
+            if access.entry().await?.is_some() && (View { access, blocked: &blocked }).sees_thread(&thread).await? {
+                visible.push(thread);
+            }
+        }
+        Ok(visible)
     }
 
     /// A thread by UUID or short ID, a removed one included for as long as
@@ -238,9 +240,9 @@ impl Community {
             Err(error) if error.is_not_found() => return Err(thread_not_found()),
             Err(error) => return Err(error),
         };
-        access.require_read()?;
+        access.require_read().await?;
         let blocked = self.blocked(caller.user_id).await?;
-        if !(View { access: &access, blocked: &blocked }).sees_thread(&thread) {
+        if !(View { access: &access, blocked: &blocked }).sees_thread(&thread).await? {
             return Err(thread_not_found());
         }
         Ok((thread, access, blocked))

@@ -3,11 +3,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::community::*;
 
-use crate::{
-    Community as Domain,
-    access::{Caller, permission_denied},
-    validate,
-};
+use crate::{Community as Domain, access::Caller, validate};
 
 #[protovalidate_buffa::connect_impl]
 impl CommunityModerationService for Domain {
@@ -215,7 +211,7 @@ impl CommunityModerationService for Domain {
         request: ServiceRequest<'_, RevealAuthorRequest>,
     ) -> ServiceResult<RevealAuthorResponse> {
         handle(async {
-            let (caller, _) = Caller::signed_in(&ctx)?;
+            let caller = Caller::signed_in(&ctx)?.0.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let req = request.to_owned_message();
             // A removed post still has an author: deleting it does not
             // put them out of the staff's reach.
@@ -232,7 +228,7 @@ impl CommunityModerationService for Domain {
         request: ServiceRequest<'_, GetContentHistoryRequest>,
     ) -> ServiceResult<GetContentHistoryResponse> {
         handle(async {
-            let (caller, _) = Caller::signed_in(&ctx)?;
+            let caller = Caller::signed_in(&ctx)?.0.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let req = request.to_owned_message();
             ok(self.content_history(&caller, req.content.as_option()).await?)
         })
@@ -245,12 +241,9 @@ impl CommunityModerationService for Domain {
         request: ServiceRequest<'_, ListModerationLogRequest>,
     ) -> ServiceResult<ListModerationLogResponse> {
         handle(async {
-            let (caller, _) = Caller::signed_in(&ctx)?;
+            let caller = Caller::signed_in(&ctx)?.0.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let access = self.access(&caller, request.community_id).await?;
-            // The log is for the staff, and for site moderation following up a report.
-            if !access.has(Permission::PERMISSION_VIEW_MODERATION_LOG) && !access.site_moderator {
-                return Err(permission_denied());
-            }
+            access.require_log().await?;
             let page = Page::from_view(request.page.as_option(), 100);
             let (entries, info) = self.moderation_log(access.community.id, request.action.to_i32(), &page).await?;
             ok(ListModerationLogResponse { entries, page: info.into(), ..Default::default() })

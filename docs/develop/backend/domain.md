@@ -49,6 +49,19 @@ out what would be one instead. An RPC that is a look only when its list is narro
 instead of giving out an answer of a `StaffLook` RPC that did neither, so its first test fails. What is recorded and
 when it is one entry: [admin](../../domains/admin.md#behaviour).
 
+On an RPC for everybody, where the role lets a moderator into what others may not read, nothing can ask whether the
+caller is one. The domain takes a `SiteRole` and opens with it, after every other reason to let them in has failed:
+
+```rust
+let role = self.core.staff_looks.role_of(&ctx)?;
+let opened = role.open(Look::at_community(LookKind::Community, id)).await?.ok_or_else(not_a_member)?;
+```
+
+`open` writes the entry and then hands out an `OpenedByRole`, the only proof there is that the role opened something; make
+the function that shows it take one. `open_found` is for what a query has to find first. A subject resolver answers
+`resolve` without a role and `resolve_for_staff` with the one it is given; `Subjects::resolve_asked_for` is for the RPCs
+that pass a caller's role on.
+
 ## Handlers
 
 ```rust
