@@ -18,7 +18,7 @@ who merges: `docs/agents/collaboration.md`; the machine's rules: `docs/agents/en
 | Android emulators | installs and Maestro runs only through `tools/agent/android.sh use <command…>`, which gives the command a free emulator of the machine's (`ANDROID_SERIAL`), or `small`/`fold <command…>` on other screens; one `use` for everything that belongs together. `android.sh status` lists them and who holds which; `start\|stop [<n>]`, `env`, `locale <ja-JP\|en-US>`, `shot <png>` |
 | Every screen of the web photographed in a seeded world, as one gallery to review (`$TOKULY_DEV_HOME/screens/<checkout>/<run>/index.html`) | `TOKULY_WEB_URL=<a production build> pnpm --filter @tokuly/web screens [--only <areas>] [--run <name>]` (docs/develop/testing.md#screenshot-gallery) |
 | The app's screens on an emulator, into the same gallery beside the web's | `tools/agent/android.sh use pnpm --filter @tokuly/mobile screens --run <name> [--only <areas>]` (the environment it needs: docs/agents/environments/linux.md#emulator-vm-gpu) |
-| Images in a PR (optional, test data only) | `gh pr create --attach <png>` when opening; later `tools/agent/pr-images.sh <pr> <png>...` |
+| Images in a PR (optional, test data only) | `gh pr create --attach <png>` when opening; later `tools/agent/pr-images.sh <pr> <png>...`; both need gh 2.99.0 |
 
 Rules for every agent (authors of issues, the public repository): `docs/agents/rules.md`. Never edit a script while a run executes it (bash reads scripts as it goes): write a
 new file and `mv` it into place.

@@ -131,6 +131,10 @@ if [ -f "$key" ]; then
   if git -C "$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)" grep -qF "$(cut -c1-24 "$key")" 2>/dev/null; then bad "the API key appears in the repository"; else ok "API key not in the repository"; fi
 fi
 
+# Images in a pull request (pr-images.sh) need a gh that can attach files.
+if gh pr comment --help 2>/dev/null | grep -q -- '--attach'; then ok "gh attaches images to pull requests"
+else note "gh is $(gh --version 2>/dev/null | awk 'NR == 1 {print $3}'): images in a pull request need 2.99.0 (tools/agent/pr-images.sh)"; fi
+
 # Facts about the machine that briefs and replies rely on.
 free_gb=$(df -Pk "$HOME" | awk 'END {printf "%d", $4 / 1048576}')
 [ "$free_gb" -ge 40 ] && ok "disk free ${free_gb} GB" || bad "disk free ${free_gb} GB (< 40)"
