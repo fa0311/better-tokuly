@@ -726,7 +726,7 @@ impl Shorts {
         // Both lists are sorted by user ID; everyone at ALL is also in the wider one.
         let listeners = channels::subscriber_ids(core, channel.id, NotifyLevel::Personalized).await?;
         let pushed = channels::subscriber_ids(core, channel.id, NotifyLevel::All).await?;
-        // Who is in the short's audience now (the lock as the social domain knows it).
+        // Who is in the short's audience now, for a locked account and for an open one.
         let context = listing::Context::load(self, &short).await?;
 
         let batch_size = self.cfg.announce_batch_size.max(1) as usize;
@@ -759,6 +759,11 @@ impl Shorts {
             .fetch_all(&core.db)
             .await?;
             let mut tx = core.db.begin().await?;
+            // How the account is, under the hold of every pass over its shorts.
+            let owner = locks::hold_owner(&mut tx, short.owner_id, Hold::Row).await?;
+            if owner.suspended {
+                return Ok(notified);
+            }
             // Claim the batch: whoever moves the cursor past it tells it.
             let claimed = sqlx::query("UPDATE shorts SET announce_cursor = $2 WHERE id = $1 AND announce_cursor = $3")
                 .bind(short.id)
@@ -772,7 +777,7 @@ impl Shorts {
                 // Another run of this job is ahead of us (or the short is gone).
                 return Ok(notified);
             }
-            let reached = context.reached_among(&mut tx, &short, context.locked, batch).await?;
+            let reached = context.reached_among(&mut tx, &short, owner.locked, batch).await?;
             for user_id in batch.iter().filter(|user_id| reached.contains(user_id)) {
                 let push = pushed.binary_search(user_id).is_ok() || engaged.contains(user_id);
                 outbound::notify(&mut *tx, &published_notification(*user_id, &short, &channel, push)).await?;

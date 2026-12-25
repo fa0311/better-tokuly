@@ -128,11 +128,8 @@ impl Federation {
     /// Who may see the note changed: withdrawn if it was published and is
     /// no longer everyone's, published again if it was withdrawn and is.
     pub async fn note_reach_changed(&self, note_id: Uuid, author_id: Uuid) -> AppResult<()> {
-        // Hidden with its suspended author it is still everyone's.
-        if self.everyones_note(note_id, author_id).await?.is_none()
-            && self.notes().hidden_by_suspension(note_id).await?.is_none()
-        {
-            return self.withdraw_note(note_id, author_id, false).await;
+        if self.withdraw_unless_everyones(note_id, author_id).await? {
+            return Ok(());
         }
         self.publish(note_id, author_id, Publication::Again, None).await
     }
@@ -260,7 +257,20 @@ impl Federation {
         let out = Outgoing { user_id: author_id, kind, activity: &activity, note: Some((note_id, generation)) };
         delivery::queue(&mut tx, &out, &inboxes).await?;
         tx.commit().await?;
-        Ok(())
+        // The note was read before, and other servers may have been asked since. Somebody who narrowed it or locked
+        // the account meanwhile found nothing published to withdraw: it is looked at once more, now that it is.
+        self.withdraw_unless_everyones(note_id, author_id).await.map(drop)
+    }
+
+    /// Withdraws the note if it is no longer everyone's. Says whether it is not.
+    async fn withdraw_unless_everyones(&self, note_id: Uuid, author_id: Uuid) -> AppResult<bool> {
+        // Hidden with its suspended author it is still everyone's.
+        let closed = self.everyones_note(note_id, author_id).await?.is_none()
+            && self.notes().hidden_by_suspension(note_id).await?.is_none();
+        if closed {
+            self.withdraw_note(note_id, author_id, false).await?;
+        }
+        Ok(closed)
     }
 
     /// Has the job look at the note again a little later.

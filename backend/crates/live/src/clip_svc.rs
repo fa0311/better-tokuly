@@ -7,6 +7,7 @@ use tokuly_proto::{
     common::SubjectType,
     live::{list_clips_request::Filter as RequestFilter, *},
 };
+use tokuly_social::lock_copies::Hold;
 use tokuly_video::{
     channels,
     videos::{self, VideoRow},
@@ -126,10 +127,8 @@ impl ClipService for Live {
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let renamed =
                 clips::ClipRow { title, adults_only: request.adults_only.unwrap_or(clip.adults_only), ..clip };
-            // Read before the transaction, which then needs no second connection.
-            let public =
-                clips::source_of(core, &Viewer::anonymous(), &renamed).await?.is_some_and(|source| source.public);
             let mut tx = core.db.begin().await?;
+            let owner = streams::hold_owner(&mut tx, renamed.owner_id, Hold::Row).await?;
             sqlx::query("UPDATE live_clips SET title = $2 WHERE id = $1")
                 .bind(renamed.id)
                 .bind(&renamed.title)
@@ -137,7 +136,8 @@ impl ClipService for Live {
                 .await?;
             let kind = SubjectType::SUBJECT_TYPE_CLIP;
             adults_only::mark_by_owner(&mut tx, CLIP_MARKS, kind, renamed.id, request.adults_only).await?;
-            search::sync_clip(&mut tx, &renamed, public).await?;
+            let public = clips::public_among_in(&mut tx, owner, std::slice::from_ref(&renamed)).await?;
+            search::sync_clip(&mut tx, &renamed, public.contains(&renamed.id)).await?;
             tx.commit().await?;
             ok(UpdateClipResponse {
                 clip: Some(clips::to_proto(core, &viewer, &renamed).await?).into(),

@@ -1,0 +1,283 @@
+//! An account is locked or suspended at the very moment something of its
+//! channels is written or told: after the write has read how the account is,
+//! before it holds the account. The write goes by how the account is when it
+//! holds it, so neither the pass that is over nor the one to come misses it.
+use crate::common;
+
+use common::*;
+use tokuly_live::{
+    clips,
+    events::{AnnounceJob, AnnouncePhase},
+};
+use tokuly_proto::{common::Visibility, live::*, media::AssetPurpose, video::Channel};
+use tokuly_social::lock_copies::{self, Hold};
+use tokuly_testkit::TestUser;
+use tokuly_video::videos::{self, NewVideo};
+
+/// Runs `work` up to where it holds `owner`; there the account is locked, or suspended.
+async fn changed_before<T>(ctx: &Ctx, owner: &TestUser, suspension: bool, work: impl Future<Output = T>) -> T {
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    lock_copies::hold(&mut held, "live", owner.id, Hold::Pass).await.unwrap();
+    ctx.app.once_it_waits(held, work, change(ctx, owner, suspension)).await
+}
+
+async fn change(ctx: &Ctx, owner: &TestUser, suspension: bool) {
+    match suspension {
+        true => ctx.app.set_suspended(owner, true).await,
+        false => ctx.set_locked(owner, true).await,
+    }
+}
+
+/// The pass of a lock, or of a suspension.
+async fn pass(ctx: &Ctx, owner: &TestUser, suspension: bool) {
+    match suspension {
+        true => ctx.live.sync_owner_suspension(owner.id).await.unwrap(),
+        false => drop(ctx.live.sync_owner_lock(owner.id).await.unwrap()),
+    }
+}
+
+async fn video(ctx: &Ctx, owner: &TestUser, channel: &Channel) -> videos::VideoRow {
+    let file =
+        tokuly_media::testing::ready_video(&ctx.app.core, owner.id, AssetPurpose::ASSET_PURPOSE_VIDEO).await.unwrap();
+    let new = NewVideo {
+        visibility: Visibility::VISIBILITY_PUBLIC,
+        publish: true,
+        ..NewVideo::new(id(&channel.summary.id), file.id, "元動画")
+    };
+    let video_id = videos::create_from_asset(&ctx.app.core, new).await.unwrap();
+    videos::find_by_id(&ctx.app.core, video_id).await.unwrap().unwrap()
+}
+
+fn cut_of(video: &videos::VideoRow) -> CreateClipRequest {
+    CreateClipRequest {
+        video_id: video.short_id.clone(),
+        title: "切り抜き".into(),
+        start_seconds: 0.0,
+        duration_seconds: 5.0,
+        ..Default::default()
+    }
+}
+
+/// A clip of `source` by `fan` whose upload is ready while the clip is not yet: what a cut leaves.
+async fn cut(ctx: &Ctx, fan: &TestUser, source: &videos::VideoRow) -> (uuid::Uuid, uuid::Uuid) {
+    let created: CreateClipResponse =
+        ctx.call(CLIPS, "CreateClip", Some(fan), &cut_of(source)).await.expect("the clip");
+    let clip_id = id(&created.clip.id);
+    let purpose = AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE;
+    let media = tokuly_media::testing::ready_video(&ctx.app.core, source.owner_id, purpose).await.unwrap().id;
+    sqlx::query("UPDATE live_clips SET asset_id = $2 WHERE id = $1")
+        .bind(clip_id)
+        .bind(media)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let shown = tokuly_media::assets::Shown::CHOSEN;
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    tokuly_media::assets::attach(&mut *tx, media, &clips::holder(clip_id), shown).await.unwrap();
+    tx.commit().await.unwrap();
+    (clip_id, media)
+}
+
+/// A clip everyone finds.
+async fn ready_clip(ctx: &Ctx, fan: &TestUser, source: &videos::VideoRow) -> (uuid::Uuid, uuid::Uuid) {
+    let (clip_id, media) = cut(ctx, fan, source).await;
+    ctx.live.sync_clip_asset(media).await.unwrap();
+    assert_eq!(open(ctx, clip_id, media).await, (true, true));
+    (clip_id, media)
+}
+
+/// Whether search finds the clip by its last document, and whether its media is shown to everyone.
+async fn open(ctx: &Ctx, clip_id: uuid::Uuid, media: uuid::Uuid) -> (bool, bool) {
+    let found = ctx.search_docs(&clip_id.to_string()).await.pop().flatten().is_some();
+    let shown = sqlx::query_scalar("SELECT open FROM media_asset_holders WHERE asset_id = $1 AND holder = $2")
+        .bind(media)
+        .bind(clips::holder(clip_id))
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    (found, shown)
+}
+
+#[tokio::test]
+async fn a_stream_created_right_after_a_lock_or_suspension_is_in_no_search() {
+    let ctx = start().await;
+    for suspension in [false, true] {
+        let owner = ctx.app.user("owner").await;
+        let channel = ctx.channel(&owner, "ch").await;
+        let stream = changed_before(&ctx, &owner, suspension, ctx.stream(&owner, &channel, "間に合わない")).await;
+        let row = ctx.row(&stream).await;
+        assert_eq!((row.owner_locked, row.suspended), (!suspension, suspension));
+        assert!(ctx.search_docs(&card(&stream).id).await.iter().all(Option::is_none));
+    }
+}
+
+/// The other way round: the stream is on its way in when the pass comes. The pass waits for it and finds it.
+#[tokio::test]
+async fn a_pass_waits_for_a_stream_that_is_being_created() {
+    let ctx = start().await;
+    for suspension in [false, true] {
+        let owner = ctx.app.user("owner").await;
+        let channel = ctx.channel(&owner, "ch").await;
+        // The create holds the owner and waits for this, the next lock in the order.
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(format!("live:streams:{}", id(&channel.summary.id).simple()))
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let (passing, passes) = tokio::sync::oneshot::channel();
+        let meanwhile = async {
+            change(&ctx, &owner, suspension).await;
+            passing.send(()).unwrap();
+            // Enough for the pass to get to the hold.
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        };
+        let passes = async {
+            passes.await.unwrap();
+            pass(&ctx, &owner, suspension).await;
+        };
+        let creates = ctx.app.once_it_waits(held, ctx.stream(&owner, &channel, "ぎりぎり"), meanwhile);
+        let (stream, ()) = tokio::join!(creates, passes);
+        let row = ctx.row(&stream).await;
+        assert_eq!((row.owner_locked, row.suspended), (!suspension, suspension));
+        assert!(ctx.search_docs(&card(&stream).id).await.pop().unwrap().is_none(), "the last word to search");
+    }
+}
+
+#[tokio::test]
+async fn nothing_is_cut_from_an_account_locked_or_suspended_at_that_moment() {
+    let ctx = start().await;
+    let fan = ctx.app.user("fan").await;
+    for suspension in [false, true] {
+        let owner = ctx.app.user("owner").await;
+        let source = video(&ctx, &owner, &ctx.channel(&owner, "ch").await).await;
+        let request = cut_of(&source);
+        let refused = changed_before(&ctx, &owner, suspension, ctx.reason(CLIPS, "CreateClip", Some(&fan), &request));
+        assert_eq!(refused.await, "CLIP_SOURCE_NOT_PUBLIC");
+    }
+}
+
+#[tokio::test]
+async fn a_clip_that_gets_ready_right_after_a_lock_or_suspension_is_not_found() {
+    let ctx = start().await;
+    let fan = ctx.app.user("fan").await;
+    for suspension in [false, true] {
+        let owner = ctx.app.user("owner").await;
+        let source = video(&ctx, &owner, &ctx.channel(&owner, "ch").await).await;
+        let (clip_id, media) = cut(&ctx, &fan, &source).await;
+        changed_before(&ctx, &owner, suspension, ctx.live.sync_clip_asset(media)).await.unwrap();
+        let clip = clips::find_by_id(&ctx.app.core, clip_id).await.unwrap().unwrap();
+        assert!(clip.is_ready());
+        assert_eq!(open(&ctx, clip_id, media).await, (false, false));
+        // The pass brings it back with the account.
+        ctx.app.set_suspended(&owner, false).await;
+        ctx.set_locked(&owner, false).await;
+        pass(&ctx, &owner, suspension).await;
+        assert_eq!(open(&ctx, clip_id, media).await, (true, true));
+    }
+}
+
+/// A new title, and a change of the source, write the document again.
+#[tokio::test]
+async fn a_clip_written_again_right_after_a_lock_or_suspension_is_not_found() {
+    let ctx = start().await;
+    let fan = ctx.app.user("fan").await;
+    for (suspension, renamed) in [(false, false), (false, true), (true, false), (true, true)] {
+        let owner = ctx.app.user("owner").await;
+        let source = video(&ctx, &owner, &ctx.channel(&owner, "ch").await).await;
+        let (clip_id, media) = ready_clip(&ctx, &fan, &source).await;
+        let writes = async {
+            if renamed {
+                let request =
+                    UpdateClipRequest {
+                        clip_id: clip_id.to_string(), title: "新しい題".into(), ..Default::default()
+                    };
+                let _: UpdateClipResponse = ctx.call(CLIPS, "UpdateClip", Some(&fan), &request).await.unwrap();
+            } else {
+                ctx.live.reindex_clips_of_video(source.id).await.unwrap();
+            }
+        };
+        changed_before(&ctx, &owner, suspension, writes).await;
+        assert!(!open(&ctx, clip_id, media).await.0, "suspension: {suspension}, renamed: {renamed}");
+    }
+}
+
+/// Who is told that a stream is on air: its subscribers, of whom a lock leaves the followers.
+#[tokio::test]
+async fn a_lock_or_suspension_right_before_an_announcement_is_heeded() {
+    let ctx = start().await;
+    for (suspension, expected) in [(false, 1), (true, 0)] {
+        let owner = ctx.app.user("owner").await;
+        let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+        ctx.follow(&follower, &owner).await;
+        let channel = ctx.channel(&owner, "ch").await;
+        for user in [&follower, &stranger] {
+            ctx.subscribe(user, &channel, tokuly_proto::video::NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let stream = ctx.on_air(&owner, &channel, "はじまるよ").await;
+        let job = |phase| AnnounceJob { stream_id: sid(&stream), phase, after: None };
+        assert_eq!(ctx.live.announce(job(AnnouncePhase::Reminders)).await.unwrap(), 0, "nobody asked");
+        let told =
+            changed_before(&ctx, &owner, suspension, ctx.live.announce(job(AnnouncePhase::Subscribers))).await.unwrap();
+        assert_eq!(told, expected);
+        assert_eq!(ctx.notifications(&follower, "live.started").await.len() as u64, expected);
+        assert!(ctx.notifications(&stranger, "live.started").await.is_empty());
+    }
+}
+
+/// Everything that takes several of the domain's locks, at once: nobody waits in a circle, and in the end each copy
+/// says what the account is.
+#[tokio::test]
+async fn passes_and_writes_at_once_take_their_locks_in_one_order() {
+    let ctx = start().await;
+    let (owner, fan) = (ctx.app.user("owner").await, ctx.app.user("fan").await);
+    let channel = ctx.channel(&owner, "ch").await;
+    let source = video(&ctx, &owner, &channel).await;
+    let stream = ctx.stream(&owner, &channel, "配信").await;
+    let mut made = Vec::new();
+    for _ in 0..4 {
+        made.push(ready_clip(&ctx, &fan, &source).await);
+    }
+    for round in 0..8 {
+        let (locked, suspended) = (round % 2 == 0, round % 4 == 1);
+        let changes = async {
+            ctx.set_locked(&owner, locked).await;
+            pass(&ctx, &owner, false).await;
+        };
+        let suspends = async {
+            ctx.app.set_suspended(&owner, suspended).await;
+            pass(&ctx, &owner, true).await;
+        };
+        let renames = futures::future::join_all(made.iter().rev().map(async |(clip_id, _)| {
+            let request =
+                UpdateClipRequest { clip_id: clip_id.to_string(), title: format!("{round}"), ..Default::default() };
+            let _: UpdateClipResponse = ctx.call(CLIPS, "UpdateClip", Some(&fan), &request).await.unwrap();
+        }));
+        // Refused while the account is suspended; what counts is that it ends.
+        let edit = UpdateStreamRequest {
+            stream_id: card(&stream).id.clone(),
+            title: Some(format!("{round}")),
+            ..Default::default()
+        };
+        let edits = ctx.call::<_, UpdateStreamResponse>(STREAMS, "UpdateStream", Some(&owner), &edit);
+        let (.., edited, first, second) = tokio::join!(
+            changes,
+            suspends,
+            renames,
+            edits,
+            ctx.live.reindex_clips_of_video(source.id),
+            ctx.live.reindex_clips_of_video(source.id),
+        );
+        first.unwrap();
+        second.unwrap();
+        if let Err(error) = edited {
+            assert_ne!(error.code, "internal", "{error:?}");
+        }
+        let row = ctx.row(&stream).await;
+        assert_eq!((row.owner_locked, row.suspended), (locked, suspended));
+        for (clip_id, media) in &made {
+            let public = !locked && !suspended;
+            assert_eq!(open(&ctx, *clip_id, *media).await, (public, public), "round {round}");
+        }
+    }
+}

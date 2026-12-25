@@ -42,7 +42,10 @@ use tokuly_proto::{
     live::{Clip, ClipStatus, live_event::Event},
     media::AssetPurpose,
 };
-use tokuly_social::graph::ContentAudience;
+use tokuly_social::{
+    graph::ContentAudience,
+    lock_copies::{Hold, Standing},
+};
 use tokuly_video::{
     access::Viewer,
     channels,
@@ -68,6 +71,8 @@ pub const FAILED: i32 = ClipStatus::CLIP_STATUS_FAILED as i32;
 /// A cut that starts within this many seconds of a keyframe is copied
 /// from that keyframe instead of being re-encoded.
 const KEYFRAME_TOLERANCE: f64 = 0.1;
+/// Clips brought in line with their owner's account per transaction.
+const CLIPS_PER_BATCH: i64 = 100;
 const CUT_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -246,9 +251,9 @@ pub struct Source {
     pub watchable: bool,
     /// Whether the viewer finds the source without having been given its link.
     pub listed: bool,
-    /// Whether everyone may find it by what is stored: what its search
-    /// document is written from. Says nothing about today (`watchable` does):
-    /// search asks about each hit ([`seen_among`]).
+    /// Whether everyone may find it by what is stored. Says nothing about today
+    /// (`watchable` does), nor is it what a search document is written from
+    /// ([`public_among_in`] is).
     pub public: bool,
     /// Who owns the source, and whether it is for adults only.
     pub owner_id: Uuid,
@@ -378,6 +383,71 @@ impl Sources {
             video_short_id: None,
         }))
     }
+}
+
+/// Of `clips`, those everyone may find: their source is public, and so is the
+/// account of its owner (`owner`, whom `tx` holds). What a search document is
+/// written from. The clips are locked by `tx`, so of two that write one's
+/// document the later reads the later source.
+pub(crate) async fn public_among_in(tx: &mut Tx<'_>, owner: Standing, clips: &[ClipRow]) -> AppResult<HashSet<Uuid>> {
+    if owner.locked || owner.suspended {
+        return Ok(HashSet::new());
+    }
+    // The account was asked: the copies on the rows may be behind it.
+    let video_ids: Vec<Uuid> = clips.iter().filter_map(|clip| clip.video_id).collect();
+    let stream_ids: Vec<Uuid> =
+        clips.iter().filter(|clip| clip.video_id.is_none()).filter_map(|clip| clip.stream_id).collect();
+    let videos = videos::find_many_in(tx, &video_ids).await?;
+    let streams = streams::find_many_in(tx, &stream_ids).await?;
+    Ok(clips
+        .iter()
+        .filter(|clip| match (clip.video_id, clip.stream_id) {
+            (Some(video_id), _) => {
+                videos.get(&video_id).is_some_and(|video| video.is_published() && video.visibility == access::PUBLIC)
+            }
+            (None, Some(stream_id)) => {
+                streams.get(&stream_id).is_some_and(|stream| stream.visibility == access::PUBLIC)
+            }
+            (None, None) => false,
+        })
+        .map(|clip| clip.id)
+        .collect())
+}
+
+/// Locks these clips for `tx`, by ID like everybody who locks several.
+async fn lock_many_in(tx: &mut Tx<'_>, clip_ids: &[Uuid]) -> AppResult<Vec<ClipRow>> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT ",
+        clip_columns!(),
+        " FROM live_clips c WHERE c.id = ANY($1) ORDER BY c.id FOR UPDATE"
+    ))
+    .bind(clip_ids)
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
+/// Brings who `clips` are shown to, their search documents and what is kept of
+/// their owner's account in line with their sources and with `owner`. `tx`
+/// holds the owner and has locked the clips.
+async fn settle_in(tx: &mut Tx<'_>, owner: Standing, mut clips: Vec<ClipRow>) -> AppResult<()> {
+    let public = public_among_in(tx, owner, &clips).await?;
+    let ids: Vec<Uuid> = clips.iter().map(|clip| clip.id).collect();
+    sqlx::query("UPDATE live_clips SET owner_locked = $2, suspended = $3 WHERE id = ANY($1)")
+        .bind(ids)
+        .bind(owner.locked)
+        .bind(owner.suspended)
+        .execute(&mut **tx)
+        .await?;
+    // The order in which assets are locked everywhere.
+    clips.sort_unstable_by_key(|clip| clip.asset_id);
+    for clip in &clips {
+        let public = public.contains(&clip.id);
+        assets::set_shown(tx, &holder(clip.id), assets::Shown::as_admitted(viewers_of(public))).await?;
+        if clip.is_ready() {
+            search::sync_clip(tx, clip, public).await?;
+        }
+    }
+    Ok(())
 }
 
 /// The source of one clip as `viewer` sees it.
@@ -729,13 +799,16 @@ impl Live {
             NewSource::Stream(stream) => (stream.visibility, stream.owner_id),
             NewSource::Video { video, .. } => (video.visibility, video.owner_id),
         };
+        let not_public = || {
+            AppError::precondition(
+                "CLIP_SOURCE_NOT_PUBLIC",
+                "friends-only and private streams and videos cannot be clipped",
+            )
+        };
         let source_locked = tokuly_video::access::is_locked_now(core, source_owner).await?;
-        ensure!(
-            access::open_to_everyone(source_visibility, source_locked),
-            precondition,
-            "CLIP_SOURCE_NOT_PUBLIC",
-            "friends-only and private streams and videos cannot be clipped"
-        );
+        if !access::open_to_everyone(source_visibility, source_locked) {
+            return Err(not_public());
+        }
         let (channel_id, owner_id, stream_id, video_id) = match &source {
             NewSource::Stream(stream) => {
                 ensure!(
@@ -770,6 +843,11 @@ impl Live {
 
         let clip_id = new_id();
         let mut tx = core.db.begin().await?;
+        // Asked again where nobody can lock the account in between.
+        let owner = streams::hold_owner(&mut tx, owner_id, Hold::Row).await?;
+        if owner.locked || owner.suspended {
+            return Err(not_public());
+        }
         sqlx::query(
             "INSERT INTO live_clips (id, short_id, creator_id, channel_id, owner_id, stream_id, video_id, title, start_seconds,
                                      duration_seconds, adults_only)
@@ -957,8 +1035,9 @@ impl Live {
         .await?;
         // A clip is for whoever may watch its source.
         let source = source_of(core, &Viewer::default(), clip).await?;
-        let shown = assets::admit(core, &[asset.id], viewers_of(source.is_some_and(|s| s.public))).await?;
+        let admitted = assets::admit(core, &[asset.id], viewers_of(source.is_some_and(|s| s.public))).await?;
         let mut tx = core.db.begin().await?;
+        let owner = streams::hold_owner(&mut tx, clip.owner_id, Hold::Row).await?;
         let stored =
             sqlx::query("UPDATE live_clips SET asset_id = $2 WHERE id = $1 AND status = 1 AND asset_id IS NULL")
                 .bind(clip.id)
@@ -968,6 +1047,9 @@ impl Live {
                 .rows_affected()
                 == 1;
         if stored {
+            // Closed since, or opened only since: then it is shown once it is READY.
+            let public = public_among_in(&mut tx, owner, std::slice::from_ref(clip)).await?;
+            let shown = if public.contains(&clip.id) { admitted } else { assets::Shown::CHOSEN };
             assets::attach(&mut *tx, asset.id, &holder(clip.id), shown).await?;
             tx.commit().await?;
         } else {
@@ -996,10 +1078,9 @@ impl Live {
         if !asset.is_playable() {
             return Ok(());
         }
-        // Read before the transaction, which then needs no second connection.
-        let public = source_of(core, &Viewer::anonymous(), &clip).await?.is_some_and(|source| source.public);
-        let shown = assets::admit_opened(core, &holder(clip.id), viewers_of(public)).await?;
+        self.admit_opened(std::slice::from_ref(&clip)).await?;
         let mut tx = core.db.begin().await?;
+        let owner = streams::hold_owner(&mut tx, clip.owner_id, Hold::Row).await?;
         // Only one caller makes a clip READY (and announces it).
         let ready: Option<ClipRow> = sqlx::query_as(concat!(
             "UPDATE live_clips c SET status = 2, error = '', thumbnail = $2 WHERE c.id = $1 AND c.status = 1 RETURNING ",
@@ -1010,22 +1091,82 @@ impl Live {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(ready) = ready else { return Ok(()) };
-        assets::set_shown(&mut tx, &holder(ready.id), shown).await?;
         core_events::emit(&mut *tx, CLIP_READY, Key::of("clip", ready.id), Some(ready.creator_id), &ready.event(false))
             .await?;
-        search::sync_clip(&mut tx, &ready, public).await?;
+        settle_in(&mut tx, owner, vec![ready.clone()]).await?;
         tx.commit().await?;
         self.push_clip(&ready).await;
         Ok(())
     }
 
+    /// Passes the media gate for those of `clips` everyone may see by what is
+    /// stored: before the transaction that shows them ([`settle_in`]), which
+    /// asks again whether they are.
+    async fn admit_opened(&self, clips: &[ClipRow]) -> AppResult<()> {
+        let core = &self.core;
+        let mut sources = Sources::of_all(core, &Viewer::anonymous(), clips).await?;
+        for clip in clips {
+            if sources.of(core, &Viewer::anonymous(), clip).await?.is_some_and(|source| source.public) {
+                assets::admit_opened(core, &holder(clip.id), viewers_of(true)).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Applies whether `owner_id` is locked or suspended to the clips cut from
+    /// their channels, whoever cut them: who their media is shown to and their
+    /// search documents, in batches, as [`tokuly_social::lock_copies`] describes.
+    /// Idempotent; returns how many clips changed.
+    pub(crate) async fn sync_clips_of(&self, owner_id: Uuid) -> AppResult<u64> {
+        let core = &self.core;
+        let mut changed = 0;
+        loop {
+            // Its turn first: whoever writes a clip holds the owner while they do,
+            // so each clip is there to be found or read the account as it is now.
+            let mut tx = core.db.begin().await?;
+            let owner = streams::hold_owner(&mut tx, owner_id, Hold::Pass).await?;
+            tx.commit().await?;
+            let behind: Vec<ClipRow> = sqlx::query_as(concat!(
+                "SELECT ",
+                clip_columns!(),
+                " FROM live_clips c WHERE c.owner_id = $1 AND (c.owner_locked <> $2 OR c.suspended <> $3)
+                  ORDER BY c.id LIMIT $4"
+            ))
+            .bind(owner_id)
+            .bind(owner.locked)
+            .bind(owner.suspended)
+            .bind(CLIPS_PER_BATCH)
+            .fetch_all(&core.db)
+            .await?;
+            if behind.is_empty() {
+                return Ok(changed);
+            }
+            changed += self.settle_clips(owner_id, &behind).await?;
+        }
+    }
+
+    /// Brings `clips`, all cut from channels of `owner_id`, in line with their
+    /// sources and that account. Returns how many are still there.
+    async fn settle_clips(&self, owner_id: Uuid, clips: &[ClipRow]) -> AppResult<u64> {
+        let core = &self.core;
+        self.admit_opened(clips).await?;
+        let ids: Vec<Uuid> = clips.iter().map(|clip| clip.id).collect();
+        let mut tx = core.db.begin().await?;
+        let owner = streams::hold_owner(&mut tx, owner_id, Hold::Pass).await?;
+        let locked = lock_many_in(&mut tx, &ids).await?;
+        let settled = locked.len() as u64;
+        settle_in(&mut tx, owner, locked).await?;
+        tx.commit().await?;
+        Ok(settled)
+    }
+
     /// Rewrites who the clips of a video are shown to, and their search
-    /// documents, after its visibility changed (or its owner was locked or unlocked).
+    /// documents, after its visibility changed.
     pub async fn reindex_clips_of_video(&self, video_id: Uuid) -> AppResult<()> {
         let clips: Vec<ClipRow> = sqlx::query_as(concat!(
             "SELECT ",
             clip_columns!(),
-            " FROM live_clips c WHERE c.video_id = $1 AND c.status = 2"
+            " FROM live_clips c WHERE c.video_id = $1 ORDER BY c.id"
         ))
         .bind(video_id)
         .fetch_all(&self.core.db)
@@ -1033,13 +1174,12 @@ impl Live {
         self.reindex_clips(clips).await
     }
 
-    /// The same for the clips cut from a stream (its owner was locked or
-    /// unlocked, or its audience changed).
+    /// The same for the clips cut from a stream.
     pub async fn reindex_clips_of_stream(&self, stream_id: Uuid) -> AppResult<()> {
         let clips: Vec<ClipRow> = sqlx::query_as(concat!(
             "SELECT ",
             clip_columns!(),
-            " FROM live_clips c WHERE c.stream_id = $1 AND c.status = 2"
+            " FROM live_clips c WHERE c.stream_id = $1 ORDER BY c.id"
         ))
         .bind(stream_id)
         .fetch_all(&self.core.db)
@@ -1047,26 +1187,14 @@ impl Live {
         self.reindex_clips(clips).await
     }
 
-    async fn reindex_clips(&self, mut clips: Vec<ClipRow>) -> AppResult<()> {
-        let core = &self.core;
-        if clips.is_empty() {
-            return Ok(());
+    /// `clips` in any state: one that becomes READY at this moment read its
+    /// source before this did.
+    async fn reindex_clips(&self, clips: Vec<ClipRow>) -> AppResult<()> {
+        // The clips of one source are cut from one channel.
+        let Some(owner_id) = clips.first().map(|clip| clip.owner_id) else { return Ok(()) };
+        for batch in clips.chunks(CLIPS_PER_BATCH as usize) {
+            self.settle_clips(owner_id, batch).await?;
         }
-        // The order in which assets are locked everywhere.
-        clips.sort_unstable_by_key(|clip| clip.asset_id);
-        // The sources are read first; the transaction only writes.
-        let mut sources = Sources::of_all(core, &Viewer::anonymous(), &clips).await?;
-        let mut public = Vec::with_capacity(clips.len());
-        for clip in &clips {
-            let open = sources.of(core, &Viewer::anonymous(), clip).await?.is_some_and(|source| source.public);
-            public.push((open, assets::admit_opened(core, &holder(clip.id), viewers_of(open)).await?));
-        }
-        let mut tx = core.db.begin().await?;
-        for (clip, (public, shown)) in clips.iter().zip(public) {
-            assets::set_shown(&mut tx, &holder(clip.id), shown).await?;
-            search::sync_clip(&mut tx, clip, public).await?;
-        }
-        tx.commit().await?;
         Ok(())
     }
 }

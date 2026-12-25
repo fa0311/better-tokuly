@@ -554,6 +554,7 @@ async fn a_playlists_picture_in_search_and_on_a_card_is_what_a_visitor_gets_now(
     let list = create(&ctx, &bob, "mix 3", Visibility::VISIBILITY_PUBLIC).await;
     add(&ctx, &bob, &list.id, &banned).await;
     assert_eq!(picture(&list).await, Some(image_of(&banned)));
+    ctx.app.set_suspended(&alice, true).await;
     ctx.deliver_event("identity.user.banned", None, serde_json::json!({ "user_id": alice.id })).await;
     assert_eq!(picture(&list).await, None);
 

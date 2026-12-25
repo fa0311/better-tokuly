@@ -4,7 +4,7 @@ use crate::common;
 use common::*;
 use tokuly_media::assets;
 use tokuly_proto::{common::SubjectType, shorts::*};
-use tokuly_testkit::TestUser;
+use tokuly_social::lock_copies::{self, Hold};
 
 /// When a row was written.
 const BUT: &[&str] = &["media_asset_holders.created_at"];
@@ -154,16 +154,6 @@ async fn a_short_of_an_account_locked_meanwhile_comes_back_unlisted() {
     assert!(!found(&ctx, &short).await.split_off(written).contains(&true));
 }
 
-/// Ends or begins the suspension of an account, as identity does it, without the event.
-async fn set_suspended(ctx: &Ctx, user: &TestUser, suspended: bool) {
-    sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
-        .bind(user.id)
-        .bind(suspended)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-}
-
 /// Waits until a statement waits for a lock that the backend `pid` holds.
 async fn somebody_waits_for(ctx: &Ctx, pid: i32) {
     let waits = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))";
@@ -183,12 +173,12 @@ async fn a_short_comes_back_as_suspended_as_its_account_is() {
     for suspended in [true, false] {
         // The second one is taken down while the account is suspended.
         let short = ctx.short(&alice, &channel, "消されて戻る").await;
-        set_suspended(&ctx, &alice, !suspended).await;
+        ctx.app.set_suspended(&alice, !suspended).await;
         ctx.shorts.sync_owner_suspension(alice.id).await.unwrap();
         let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_SHORT, &short.id).await;
         tokuly_media::testing::keep_taken_down(&ctx.app.core, takedown.action_id, &takedown.holders).await.unwrap();
         ctx.deliver_event("admin.content.removed", None, takedown.removed.clone()).await;
-        set_suspended(&ctx, &alice, suspended).await;
+        ctx.app.set_suspended(&alice, suspended).await;
         ctx.shorts.sync_owner_suspension(alice.id).await.unwrap();
         ctx.app.reverse_takedown(&takedown).await;
         tokuly_media::testing::put_back(&ctx.app.core, takedown.action_id).await.unwrap();
@@ -198,7 +188,7 @@ async fn a_short_comes_back_as_suspended_as_its_account_is() {
         assert_eq!((row.suspended, row.listed), (suspended, !suspended));
         assert_eq!(ctx.get(Some(&bob), &short.id).await.is_ok(), !suspended);
         assert_eq!(found(&ctx, &short).await.split_off(written).contains(&true), !suspended);
-        set_suspended(&ctx, &alice, false).await;
+        ctx.app.set_suspended(&alice, false).await;
         ctx.shorts.sync_owner_suspension(alice.id).await.unwrap();
     }
 }
@@ -232,7 +222,7 @@ async fn a_lock_or_suspension_while_a_short_is_being_restored_leaves_it_unlisted
                 kept.rollback().await.unwrap();
             };
             if suspension {
-                set_suspended(&ctx, &owner, true).await;
+                ctx.app.set_suspended(&owner, true).await;
                 let banned = serde_json::json!({ "user_id": owner.id });
                 tokio::join!(ctx.deliver_event("identity.user.banned", None, banned), let_go);
             } else {
@@ -258,21 +248,14 @@ async fn a_short_added_right_after_a_lock_or_suspension_is_never_listed() {
         let owner = ctx.app.user("owner").await;
         let channel = ctx.channel(&owner, "main").await;
         let mut kept = ctx.app.core.db.begin().await.unwrap();
-        let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *kept).await.unwrap();
-        tokuly_social::lock_copies::hold(&mut kept, "shorts", owner.id, tokuly_social::lock_copies::Hold::Pass)
-            .await
-            .unwrap();
+        lock_copies::hold(&mut kept, "shorts", owner.id, Hold::Pass).await.unwrap();
         let changes = async {
-            somebody_waits_for(&ctx, pid).await;
-            if suspension {
-                set_suspended(&ctx, &owner, true).await;
-            } else {
-                ctx.set_locked(&owner, true).await;
+            match suspension {
+                true => ctx.app.set_suspended(&owner, true).await,
+                false => ctx.set_locked(&owner, true).await,
             }
-            kept.rollback().await.unwrap();
         };
-        let both = async { tokio::join!(ctx.short(&owner, &channel, "間に合わない"), changes) };
-        let (short, ()) = tokio::time::timeout(LIMIT, both).await.expect("the short and the change");
+        let short = ctx.app.once_it_waits(kept, ctx.short(&owner, &channel, "間に合わない"), changes).await;
         let row = ctx.row(&short.id).await;
         assert_eq!((row.owner_locked, row.suspended, row.listed), (!suspension, suspension, false));
         assert!(!found(&ctx, &short).await.contains(&true));
@@ -313,4 +296,33 @@ async fn a_mention_added_while_the_account_is_locked_tells_no_stranger() {
     ctx.set_locked(&alice, false).await;
     ctx.deliver_lock_change(&alice).await;
     assert_eq!(ctx.notified(bob.id).await, ["shorts.mention"]);
+}
+
+/// The job that tells of a new short has read that the account is open; before it holds it, the account is locked or
+/// suspended, and the pass was here.
+#[tokio::test]
+async fn a_lock_or_suspension_right_before_an_announcement_is_heeded() {
+    let ctx = start().await;
+    for (suspension, expected) in [(false, 1), (true, 0)] {
+        let owner = ctx.app.user("owner").await;
+        let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+        ctx.follow(&follower, &owner).await;
+        let channel = ctx.channel(&owner, "main").await;
+        for user in [&follower, &stranger] {
+            ctx.subscribe(user, &channel, tokuly_proto::video::NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let short = ctx.short(&owner, &channel, "新作").await;
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        lock_copies::hold(&mut held, "shorts", owner.id, Hold::Pass).await.unwrap();
+        let changes = async {
+            match suspension {
+                true => ctx.app.set_suspended(&owner, true).await,
+                false => ctx.set_locked(&owner, true).await,
+            }
+        };
+        let job = tokuly_shorts::events::AnnounceJob { short_id: id(&short.id), after: None };
+        assert_eq!(ctx.app.once_it_waits(held, ctx.shorts.announce(job), changes).await.unwrap(), expected);
+        assert_eq!(ctx.notified(follower.id).await.len() as u64, expected);
+        assert!(ctx.notified(stranger.id).await.is_empty());
+    }
 }
