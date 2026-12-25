@@ -1,5 +1,11 @@
-import { type ReactNode, useEffect, useId } from "react";
-import { Platform, useWindowDimensions } from "react-native";
+import { type ReactNode, useEffect, useId, useRef } from "react";
+import {
+  type HostInstance,
+  Platform,
+  useWindowDimensions,
+  View,
+  type ViewProps,
+} from "react-native";
 import { FullWindowOverlay } from "react-native-screens";
 import { Toaster as SonnerToaster } from "sonner-native";
 import { create } from "zustand";
@@ -21,6 +27,33 @@ export { toast } from "sonner-native";
  * above all of these.
  */
 const useWindows = create<{ open: string[] }>(() => ({ open: [] }));
+
+/** How far down the window what is urgent reaches, by who says so. */
+const useUrgent = create<{ ends: Record<string, number> }>(() => ({ ends: {} }));
+/** Between it and the toasts under it. */
+const URGENT_GAP = 8;
+
+/**
+ * What has to be pressed now if at all (a ringing call, a running SOS): the toasts of the app's own
+ * window stand under it for as long as it is there and `on` (its screen is in front).
+ */
+export function Urgent({ on = true, ...view }: ViewProps & { on?: boolean }) {
+  const id = useId();
+  const box = useRef<HostInstance>(null);
+  const tell = () =>
+    box.current?.measureInWindow((_x, y, _width, height) => {
+      if (height > 0) useUrgent.setState(({ ends }) => ({ ends: { ...ends, [id]: y + height } }));
+    });
+  useEffect(() => {
+    if (!on) return;
+    tell();
+    return () =>
+      useUrgent.setState(({ ends: { [id]: _gone, ...ends } }) => ({
+        ends,
+      }));
+  }, [id, on]);
+  return <View ref={box} {...view} onLayout={on ? tell : undefined} />;
+}
 
 /** Where toasts are drawn: once, in the root layout, clear of the status bar. */
 export function Toaster() {
@@ -60,6 +93,7 @@ function Above({ children }: { children?: ReactNode }) {
 function Toasts({ inSheet = false }: { inSheet?: boolean }) {
   const { colors, dark } = useTheme();
   const { height } = useWindowDimensions();
+  const urgent = useUrgent(({ ends }) => Math.max(0, ...Object.values(ends)));
   return (
     <ToastArea>
       <SonnerToaster
@@ -69,7 +103,7 @@ function Toasts({ inSheet = false }: { inSheet?: boolean }) {
         swipeToDismissDirection="up"
         visibleToasts={3}
         duration={4000}
-        offset={inSheet ? 4 : undefined}
+        offset={inSheet ? 4 : urgent > 0 ? urgent + URGENT_GAP : undefined}
         // The toasts are laid out over this box, which has no height of its own: Android leaves
         // what lies outside its parent out of the accessibility tree. Touches pass through it.
         positionerStyle={{ height }}

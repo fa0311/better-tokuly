@@ -7,9 +7,9 @@ import type {
   Ref,
   RefObject,
 } from "react";
-import { setRef, useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { leftToAbove, useBackToClose } from "#/lib/overlay-history";
+import { setRef, useStandsOnBottom } from "#/lib/toast-room";
 
 type Popup = ComponentProps<typeof Drawer.Popup>;
 

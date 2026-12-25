@@ -38,9 +38,12 @@ const clients = {
 export function OpenSubject({
   subject,
   onTaken,
+  onFound,
 }: {
   subject: MapSubject | null;
   onTaken(): Promise<void>;
+  /** The map is on its way there, or stays where it is. */
+  onFound(): void;
 }) {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
@@ -71,56 +74,58 @@ export function OpenSubject({
       subject,
       myId,
     );
-    void Promise.all([finding, onTaken()]).then(
-      ([found]) => {
-        if (asked.current !== subject) return;
-        const { open } = useMapUi.getState();
-        const openAnd = (panel: Panel, userIds: string[]) => {
-          open(panel);
-          follow({ panel, userIds });
-        };
-        switch (found?.kind) {
-          case undefined:
-            toast(t("subject.gone"));
-            break;
-          case "mySos":
-            open({ kind: "safety" });
-            break;
-          case "friend":
-            openAnd({ kind: "friend", userId: found.userId }, [found.userId]);
-            break;
-          case "group":
-            openAnd({ kind: "friends", memberIds: found.userIds }, found.userIds);
-            break;
-          case "reel":
-            // It moves the map itself.
-            open({ kind: "story", userId: found.userId });
-            break;
-          case "gathering": {
-            const { id, center } = found.gathering;
-            open({ kind: "gathering", id });
-            if (center) flyTo(center.lng, center.lat, 16);
-            break;
+    void Promise.all([finding, onTaken()])
+      .then(
+        ([found]) => {
+          if (asked.current !== subject) return;
+          const { open } = useMapUi.getState();
+          const openAnd = (panel: Panel, userIds: string[]) => {
+            open(panel);
+            follow({ panel, userIds });
+          };
+          switch (found?.kind) {
+            case undefined:
+              toast(t("subject.gone"));
+              break;
+            case "mySos":
+              open({ kind: "safety" });
+              break;
+            case "friend":
+              openAnd({ kind: "friend", userId: found.userId }, [found.userId]);
+              break;
+            case "group":
+              openAnd({ kind: "friends", memberIds: found.userIds }, found.userIds);
+              break;
+            case "reel":
+              // It moves the map itself.
+              open({ kind: "story", userId: found.userId });
+              break;
+            case "gathering": {
+              const { id, center } = found.gathering;
+              open({ kind: "gathering", id });
+              if (center) flyTo(center.lng, center.lat, 16);
+              break;
+            }
+            case "place": {
+              const { center } = found.place;
+              open({ kind: "place", place: found.place });
+              if (center) flyTo(center.lng, center.lat, 16);
+              break;
+            }
+            case "post":
+              open({ kind: "post", thing: found.thing, post: found.post, point: found.point });
+              flyTo(found.point.lng, found.point.lat, 16);
+              break;
+            case "at":
+              open({ kind: "point", point: found.point });
+              flyTo(found.point.lng, found.point.lat, 16);
           }
-          case "place": {
-            const { center } = found.place;
-            open({ kind: "place", place: found.place });
-            if (center) flyTo(center.lng, center.lat, 16);
-            break;
-          }
-          case "post":
-            open({ kind: "post", thing: found.thing, post: found.post, point: found.point });
-            flyTo(found.point.lng, found.point.lat, 16);
-            break;
-          case "at":
-            open({ kind: "point", point: found.point });
-            flyTo(found.point.lng, found.point.lat, 16);
-        }
-      },
-      (error) => {
-        if (asked.current === subject) toast.error(errorMessage(error, { namespace: "map" }));
-      },
-    );
+        },
+        (error) => {
+          if (asked.current === subject) toast.error(errorMessage(error, { namespace: "map" }));
+        },
+      )
+      .finally(onFound);
   }, [kind, id]);
 
   useEffect(() => {

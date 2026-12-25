@@ -1,7 +1,7 @@
-import { render, screen, within } from "@testing-library/react-native";
-import { Platform, Text } from "react-native";
+import { act, render, screen, within } from "@testing-library/react-native";
+import { Platform, Text, View } from "react-native";
 import { Sheet } from "../sheet";
-import { Toaster } from "../toast";
+import { Toaster, Urgent } from "../toast";
 
 jest.mock("sonner-native", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
@@ -14,7 +14,11 @@ jest.mock("sonner-native", () => {
     dismiss: jest.fn(),
     __said: jest.fn(),
   });
-  return { toast, Toaster: () => createElement(View, { testID: "toasts" }) };
+  return {
+    toast,
+    Toaster: ({ offset }: { offset?: number }) =>
+      createElement(View, { testID: "toasts", accessibilityValue: { now: offset } }),
+  };
 });
 
 const app = (first: boolean, second: boolean) => (
@@ -50,5 +54,29 @@ describe("where toasts are drawn", () => {
     await render(app(true, false));
     expect(screen.getAllByTestId("toasts")).toHaveLength(1);
     expect(within_("first")).toBe(0);
+  });
+
+  it("is under what is urgent, while that is there and its screen in front", async () => {
+    jest
+      .spyOn(View.prototype as never as { measureInWindow: unknown }, "measureInWindow" as never)
+      .mockImplementation(((done: (...box: number[]) => void) => done(0, 200, 300, 60)) as never);
+    const page = (on: boolean | null) => (
+      <>
+        <Toaster />
+        {on !== null && <Urgent on={on} testID="urgent" />}
+      </>
+    );
+    const offset = () => screen.getByTestId("toasts").props.accessibilityValue.now;
+    const { rerender } = await render(page(null));
+    expect(offset()).toBeUndefined();
+    await rerender(page(true));
+    await act(async () => {});
+    expect(offset()).toBe(268);
+    await rerender(page(false));
+    expect(offset()).toBeUndefined();
+    await rerender(page(true));
+    expect(offset()).toBe(268);
+    await rerender(page(null));
+    expect(offset()).toBeUndefined();
   });
 });

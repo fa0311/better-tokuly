@@ -296,6 +296,9 @@ nobody can see is not worth work.
 - **A menu, sheet or dialog stays open and in place** until the person closes it or its answer arrives, whatever is
   read again behind it; if what it is about is gone, it says so inside itself. One exception: what the server takes
   off the viewer's map closes at once ([`geo.md`](../domains/geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).
+- **A name is not shown before it is the right one.** The map's title names a place once the map is where it opens
+  (the last view, the person's first position, what the address is about), and its room is empty until then; after
+  that it changes when the map moves, not when a sheet or a notice covers more of it.
 - **A list keeps its order and its place** across a reread.
 - **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
   the next video waits (`@tokuly/core/attention`; a composer says so with `useAttention`), and so does the card of a
@@ -385,6 +388,11 @@ an icon, a description or a third choice.
 - **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
+- **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
+  stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
+  device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
+  `#/lib/toast-room` on the web, `Urgent` of `#/components/toast` in the app), and the toasts hang under it and open
+  away from it. Whoever needs that button cannot wait four seconds for it.
 - **A card that floats over a page takes nothing from it**: while it is up the page scrolls further by its height
   (`FloatingOffer` on the web).
 - An error that belongs to a field, a form or a screen is shown there (`TextField`, `FormError`, `ErrorNote`), not as a

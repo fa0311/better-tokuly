@@ -12,7 +12,7 @@ import {
 } from "@tokuly/core/map";
 import { mapPanel } from "@tokuly/core/navigation";
 import { mayNamePlace } from "@tokuly/core/places";
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import {
   ChevronLeft,
   ChevronRight,
@@ -39,6 +39,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
+import { Urgent } from "#/components/toast";
 import { useCreateSubject } from "#/features/create/store";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
 import { SectionSwitcher } from "#/features/navigation/section-switcher";
@@ -175,6 +176,13 @@ export function MapScreen() {
   const overlayBottom = insets.bottom + 76;
   const camera = useRef<CameraRef>(null);
   const mapLoaded = useRef(false);
+  /** On its way somewhere: until then its middle is a place it is leaving. */
+  const flying = useRef(false);
+  /** The map is where it opens: at what a link is about, once that is found and the map got there. */
+  const [opened, setOpened] = useState(false);
+  const arrived = () => {
+    if (mapLoaded.current && !flying.current && !seeking.current) setOpened(true);
+  };
   /** Where the map was sent before it had loaded: it may not have heard, and is sent again then. */
   const sentTo = useRef<[lng: number, lat: number, withSheet: boolean] | null>(null);
   const now = useNow();
@@ -306,6 +314,7 @@ export function MapScreen() {
     ? { top: 0, right: 0, bottom: 0, left: side.left + insets.left + 8 + asideWidth }
     : { top: pinRoom.top, right: 0, bottom: pinRoom.bottom + pinSheetMax, left: 0 };
   const focus = (lng: number, lat: number, withSheet = false) => {
+    flying.current = true;
     if (!mapLoaded.current) sentTo.current = [lng, lat, withSheet];
     camera.current?.easeTo({
       center: [lng, lat],
@@ -357,9 +366,10 @@ export function MapScreen() {
         focus(found.point.lng, found.point.lat, true);
     }
   };
-  useMapSubject({
+  const seeking = useMapSubject({
     shown: selected ? [selected] : (panel?.kind === "list" && panel.memberIds) || [],
     onFound: (found) => openFound(found),
+    onAnswered: () => arrived(),
     onPins: (userIds) => showPins(pins.filter(({ userId }) => userIds.includes(userId))),
   });
   /** These pins, above the sheet that lists them. */
@@ -368,6 +378,7 @@ export function MapScreen() {
     // Closer together than this, their streets are looked at, not their doorsteps.
     if (Math.max(east - west, north - south) < 0.004)
       return focus((west + east) / 2, (south + north) / 2, true);
+    flying.current = true;
     camera.current?.fitBounds([west, south, east, north], {
       padding: {
         top: pinRoom.top,
@@ -550,6 +561,7 @@ export function MapScreen() {
           // Again whenever the style changes; only the first time is something owed.
           mapLoaded.current = true;
           if (sentTo.current) focus(...sentTo.current);
+          arrived();
           sentTo.current = null;
         }}
         // The map stays where it is: what was pressed is under the finger.
@@ -559,7 +571,13 @@ export function MapScreen() {
         }}
         // Quarter steps: the stacks are worked out again when the zoom moved enough to matter.
         onRegionIsChanging={(event) => setZoom(Math.round(event.nativeEvent.zoom * 4) / 4)}
+        onDidFailLoadingMap={() => {
+          mapLoaded.current = true;
+          arrived();
+        }}
         onRegionDidChange={({ nativeEvent: view }) => {
+          if (mapLoaded.current) flying.current = false;
+          arrived();
           setZoom(Math.round(view.zoom * 4) / 4);
           setMapView({
             center: view.center,
@@ -691,7 +709,7 @@ export function MapScreen() {
           className="ml-4 gap-2"
           onLayout={({ nativeEvent: { layout } }) => setTitleTop(layout.y)}
         >
-          <MapTitle center={mapView.center} zoom={mapView.zoom} />
+          <MapTitle center={opened ? mapView.center : null} zoom={mapView.zoom} />
           <SosLine
             now={now}
             onFriend={(theirs) => theirs.user && openFriend(theirs.user.id, theirs)}
@@ -1185,6 +1203,7 @@ function SharingStatus({
   const state = useSharingState();
   const stopOwed = useSharing((s) => s.stopOwed);
   const undelivered = useUndeliveredBody();
+  const focused = useIsFocused();
   if (state === "loading" || (!stopOwed && (state === "sharing" || state === "starting")))
     return null;
   const key = stopOwed ? "stopFailed" : state;
@@ -1231,31 +1250,34 @@ function SharingStatus({
   }[key];
   if (!notice) return null;
   return (
-    <Pressable
-      testID={`sharing-status-${key}`}
-      accessibilityRole={notice.action ? "button" : undefined}
-      onPress={notice.action ? onPress : undefined}
-      className={`flex-row flex-wrap items-center gap-x-2 gap-y-1.5 rounded-control px-3 py-2 ${stopOwed ? "bg-danger" : "bg-surface/90"}`}
-      style={sticker(colors, "sm")}
-    >
-      <Text className="text-lg">{notice.icon}</Text>
-      <View className="min-w-[130px] flex-1">
-        <Text className={`text-sm font-black ${stopOwed ? "text-white" : "text-ink"}`}>
-          {notice.title}
-        </Text>
-        <Text className={`text-xs font-bold ${stopOwed ? "text-white" : "text-ink-soft"}`}>
-          {notice.body}
-        </Text>
-      </View>
-      {notice.action && (
-        <View
-          className="ml-auto min-h-9 justify-center rounded-full bg-lime px-3"
-          style={sticker(colors, "sm")}
-        >
-          <Text className="text-xs font-black text-[#17122b]">{notice.action}</Text>
+    // Friends still see where this device was: the way to end that is under no toast.
+    <Urgent on={stopOwed && focused}>
+      <Pressable
+        testID={`sharing-status-${key}`}
+        accessibilityRole={notice.action ? "button" : undefined}
+        onPress={notice.action ? onPress : undefined}
+        className={`flex-row flex-wrap items-center gap-x-2 gap-y-1.5 rounded-control px-3 py-2 ${stopOwed ? "bg-danger" : "bg-surface/90"}`}
+        style={sticker(colors, "sm")}
+      >
+        <Text className="text-lg">{notice.icon}</Text>
+        <View className="min-w-[130px] flex-1">
+          <Text className={`text-sm font-black ${stopOwed ? "text-white" : "text-ink"}`}>
+            {notice.title}
+          </Text>
+          <Text className={`text-xs font-bold ${stopOwed ? "text-white" : "text-ink-soft"}`}>
+            {notice.body}
+          </Text>
         </View>
-      )}
-    </Pressable>
+        {notice.action && (
+          <View
+            className="ml-auto min-h-9 justify-center rounded-full bg-lime px-3"
+            style={sticker(colors, "sm")}
+          >
+            <Text className="text-xs font-black text-[#17122b]">{notice.action}</Text>
+          </View>
+        )}
+      </Pressable>
+    </Urgent>
   );
 }
 

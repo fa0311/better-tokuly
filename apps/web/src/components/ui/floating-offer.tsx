@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
-import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
+import { useStandsOnBottom } from "#/lib/toast-room";
 
 /**
  * A card that floats over a calm page above the tab bar and offers one thing (turn on push, get the

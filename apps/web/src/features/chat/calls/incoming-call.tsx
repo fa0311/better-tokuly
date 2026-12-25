@@ -5,6 +5,7 @@ import { Phone, PhoneOff, Video } from "lucide-react";
 import { useEffect, useState } from "react";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { useUrgent } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversation } from "../conversations";
 import { titleOf } from "../people";
@@ -16,6 +17,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const conversation = useConversation(call.conversationId).data;
+  const urgent = useUrgent<HTMLDivElement>();
   const [answered, setAnswered] = useState(false);
   // Should the "stopped ringing" event get lost, the ringing still ends on time.
   const [expired, setExpired] = useState(false);
@@ -39,7 +41,10 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
       className="pointer-events-none fixed inset-x-0 top-0 z-[80] flex justify-center px-3 pt-safe"
       data-testid="incoming-call"
     >
-      <div className="sticker-lg pointer-events-auto flex w-full max-w-sm animate-slide-up items-center gap-3 rounded-[2rem] bg-surface p-3">
+      <div
+        ref={urgent}
+        className="sticker-lg pointer-events-auto flex w-full max-w-sm animate-slide-up items-center gap-3 rounded-[2rem] bg-surface p-3"
+      >
         <span className="relative shrink-0">
           <span className="absolute inset-0 animate-pulse-ring rounded-[0.85rem] bg-success" />
           <Avatar user={caller} outlined className="relative" />

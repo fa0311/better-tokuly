@@ -23,6 +23,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
 import { Sheet } from "#/components/ui/sheet";
 import { cn } from "#/lib/cn";
+import { useStandsOnBottom } from "#/lib/toast-room";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -319,6 +320,7 @@ export function CallScreen({ active }: { active: ActiveCall }) {
   const conversation = useConversation(active.conversationId).data;
   const [view, setView] = useState<"speaker" | "grid">("speaker");
   const screen = useRef<HTMLDivElement>(null);
+  const pill = useStandsOnBottom<HTMLDivElement>();
   const line = callLine(active, call);
   const elapsed = useElapsed(line.kind === "talking" ? line.since : 0);
   const waitingForAnswer = active.startedByMe && call?.state !== chat.CallState.ACTIVE;
@@ -335,6 +337,7 @@ export function CallScreen({ active }: { active: ActiveCall }) {
   if (active.minimized) {
     return (
       <div
+        ref={pill}
         className="sticker fixed right-3 bottom-24 z-[60] flex items-center gap-2 rounded-full bg-success py-1.5 pr-1.5 pl-3 text-white md:bottom-6"
         data-testid="call-pill"
       >
