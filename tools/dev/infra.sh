@@ -84,13 +84,13 @@ fi
 # for servers, each of which takes up to 22.
 PG_MAX_CONNECTIONS=500
 
-NATS_VERSION=2.15.3
+NATS_VERSION=2.15.4
 MEILI_VERSION=1.57.0
 RUSTFS_VERSION=1.0.6
 CLICKHOUSE_VERSION=26.9.33.10
 MAILPIT_VERSION=1.34.0
 MEDIAMTX_VERSION=1.21.4
-LIVEKIT_VERSION=1.14.0 # the image of compose.yaml
+LIVEKIT_VERSION=1.14.1 # the image of compose.yaml
 PMTILES_VERSION=1.31.2
 CADDY_VERSION=2.11.9 # the edge image of compose.yaml
 ONNXRUNTIME_VERSION=1.32.0 # as infra/docker/backend.Dockerfile
@@ -122,8 +122,8 @@ fetch() { # url dest
 # The checksum of a service's build for this machine, where one is written down: change it with the version.
 release_sha256() { # service
   case "$1:$PLATFORM" in
-    livekit-server:linux-amd64) echo 9e1e8fccab70d0b5c0c9a507e94d0935fa8aead7aeef9bb4140a1127a1af793b ;;
-    livekit-server:darwin-arm64) echo 44ab7be959889f4d3ea1f273ac0b4c981be7d69eb1de9f558d348f9291e45216 ;;
+    livekit-server:linux-amd64) echo 29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54 ;;
+    livekit-server:darwin-arm64) echo 52b4edad3b8c1aef3a4b7be343de5e86b91ff6ae57e2d18fd7a7bab852f8fab3 ;;
   esac
 }
 
