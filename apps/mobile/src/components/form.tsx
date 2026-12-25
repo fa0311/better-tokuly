@@ -33,7 +33,7 @@ import { type Part, Reveal } from "#/components/reveal";
 import { Field, FieldMessage, TextField, type TextFieldProps } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useSessionStore } from "#/features/session/store";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { detailText, errorMessage, reasonText } from "#/lib/errors";
 
 /**
  * Forms on TanStack Form, as on the web (`components/ui/form.tsx` there; what both do is
@@ -462,7 +462,9 @@ export function refuseFields<Name extends string>(
   fieldOf: Partial<Record<string, Name>>,
   namespace?: string,
 ): string | undefined {
-  return refusedField(form, error, fieldOf) ? undefined : errorMessage(error, { namespace });
+  return refusedField(form, error, fieldOf, detailText(error))
+    ? undefined
+    : errorMessage(error, { namespace });
 }
 
 /** `refuseFields`, with the words for the whole form said in a toast. */

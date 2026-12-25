@@ -183,6 +183,18 @@ impl Admin {
         Ok(())
     }
 
+    /// The age decides what an account may do and who reaches it: a moderator
+    /// does not set their own or a colleague's.
+    pub(crate) fn check_may_correct_birthdate(staff: &Staff, target: &Target) -> AppResult<()> {
+        ensure!(
+            staff.may_sanction(&target.roles),
+            denied,
+            "TARGET_IS_STAFF",
+            "only admins can change the birthdate of staff accounts"
+        );
+        Ok(())
+    }
+
     /// Caps how many sanctions a moderator hands out per hour.
     pub(crate) async fn limit_sanctions(&self, staff: &Staff) -> AppResult<()> {
         if staff.is_admin {

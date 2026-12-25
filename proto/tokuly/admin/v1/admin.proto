@@ -903,6 +903,11 @@ service UserAdminService {
   // owner's), BIRTHDATE_REQUEST_WAITING (the person asked for a change:
   // decide its case), RATE_LIMITED.
   rpc SetUserBirthdate(SetUserBirthdateRequest) returns (SetUserBirthdateResponse);
+  // What SetUserBirthdate would bring, to read before it is done. Changes
+  // nothing. Role: `moderator`; a look at the account in the audit log, as
+  // GetUser is.
+  // Errors: as SetUserBirthdate, except NOTE_INVALID.
+  rpc PreviewUserBirthdate(PreviewUserBirthdateRequest) returns (PreviewUserBirthdateResponse);
   // Replaces the account's roles, from its next request on, on every device;
   // it stays signed in. Changes take turns, and each needs the caller
   // to still hold `admin` at that moment, so two admins demoting each other
@@ -1065,6 +1070,30 @@ message SetUserBirthdateRequest {
 
 message SetUserBirthdateResponse {
   AdminUser user = 1;
+}
+
+message PreviewUserBirthdateRequest {
+  string user_id = 1;
+  // `YYYY-MM-DD`, not in the future.
+  string birthdate = 2;
+}
+
+// What applies to the account by that date, from the moment it is saved.
+message PreviewUserBirthdateResponse {
+  // Full years today, where the account is.
+  int32 age = 1;
+  // The same applies as until now: the correction crosses none of the ages
+  // this server decides something by.
+  bool nothing_changes = 2;
+  // The account can only read why and delete itself until it is `min_age`.
+  bool too_young = 3;
+  int32 min_age = 4;
+  // The limits for people under 18.
+  bool minor = 5;
+  // Old enough to ask for a payout, which takes `payout_age`. That is 0 on a
+  // server that pays nothing out.
+  bool payouts = 6;
+  int32 payout_age = 7;
 }
 
 message SetUserRolesRequest {

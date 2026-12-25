@@ -8,7 +8,7 @@
 //! Neither says who reaches whom: that is everybody's same rule, whatever the
 //! two ages (`tokuly_social::reach`).
 //!
-//! An account under the minimum age ([`too_young_on`]) cannot use the app
+//! An account under the minimum age ([`crate::Identity::too_young`]) cannot use the app
 //! until that birthday, from midnight in the account's time zone: its
 //! sessions reach signing in and out, `GetMe` and the deletion of the
 //! account only (`tokuly_core::auth::reachable_while_too_young`).
@@ -18,7 +18,7 @@
 //! age an operator sets in another domain's settings. That domain gets an
 //! [`AgeLine`] for it ([`crate::Identity::decide_by_age`]) and can ask only
 //! through the line whether somebody has reached the age. Nobody moves
-//! themselves across a line by changing their birthdate ([`crosses_a_line`]).
+//! themselves across a line by changing their birthdate.
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{Datelike, Months, NaiveDate, Utc};
@@ -38,7 +38,7 @@ pub fn minor_on(birthdate: Option<NaiveDate>, today: NaiveDate) -> bool {
 
 /// Under the minimum age (`min_age`) on `today`. No birthdate is not too
 /// young: it counts as a minor ([`minor_on`]).
-pub fn too_young_on(birthdate: Option<NaiveDate>, today: NaiveDate, min_age: u32) -> bool {
+pub(crate) fn too_young_on(birthdate: Option<NaiveDate>, today: NaiveDate, min_age: u32) -> bool {
     birthdate.is_some_and(|born| today.years_since(born).is_none_or(|age| age < min_age))
 }
 
@@ -82,14 +82,14 @@ pub(crate) struct AgeLines(parking_lot::RwLock<BTreeMap<DecidedByAge, u32>>);
 /// Whether born on `a` and born on `b` are on different sides of one of
 /// `lines` ([`crate::Identity::age_lines`]) on any of `days` (the limits turn
 /// by the date in UTC, the minimum age by the one of the account's time zone).
-pub fn crosses_a_line(a: NaiveDate, b: NaiveDate, days: &[NaiveDate], lines: &BTreeSet<u32>) -> bool {
+pub(crate) fn crosses_a_line(a: NaiveDate, b: NaiveDate, days: &[NaiveDate], lines: &BTreeSet<u32>) -> bool {
     let reached = |born, day: &NaiveDate, line| !too_young_on(Some(born), *day, line);
     days.iter().any(|day| lines.iter().any(|line| reached(a, day, *line) != reached(b, day, *line)))
 }
 
 /// The first day someone born on `born` is no longer [`too_young_on`]: the
 /// birthday of `min_age`, the 1st of March for the 29th of February.
-pub fn old_enough_on(born: NaiveDate, min_age: u32) -> NaiveDate {
+pub(crate) fn old_enough_on(born: NaiveDate, min_age: u32) -> NaiveDate {
     let birthday = born.checked_add_months(Months::new(12 * min_age)).unwrap_or(NaiveDate::MAX);
     if birthday.day() == born.day() { birthday } else { birthday.succ_opt().unwrap_or(NaiveDate::MAX) }
 }
@@ -111,7 +111,7 @@ impl crate::Identity {
     }
 
     /// Every age this server decides something by. Only a moderator moves
-    /// somebody across one of them ([`crosses_a_line`]); every other change of
+    /// somebody across one of them; every other change of
     /// a birthdate is the person's own to make.
     pub fn age_lines(&self) -> BTreeSet<u32> {
         let named = self.age_lines.0.read();
@@ -123,8 +123,12 @@ impl crate::Identity {
         self.age_lines.0.read().get(&what).copied()
     }
 
-    /// [`too_young_on`] today in the account's time zone, by the minimum age
-    /// of this deployment. Other domains ask it for what acts for an account
+    /// The age this server is for (`TOKULY_MIN_AGE`), as it is told to people.
+    pub fn min_age(&self) -> u32 {
+        self.cfg.min_age
+    }
+
+    /// Under the minimum age today in the account's time zone; no birthdate is not. Other domains ask it for what acts for an account
     /// without a session of its own (API tokens, bots, webhooks, the
     /// applications it owns).
     pub fn too_young(&self, birthdate: Option<NaiveDate>, time_zone: &str) -> bool {
@@ -132,7 +136,7 @@ impl crate::Identity {
     }
 
     /// When a [`Self::too_young`] account is let in (`Me.too_young_until`):
-    /// the start of [`old_enough_on`] in its time zone.
+    /// the start of that birthday in its time zone.
     pub fn too_young_until(&self, birthdate: Option<NaiveDate>, time_zone: &str) -> Option<Time> {
         let born = birthdate.filter(|_| self.too_young(birthdate, time_zone))?;
         Some(start_of_day(old_enough_on(born, self.cfg.min_age), zone_of(time_zone)))

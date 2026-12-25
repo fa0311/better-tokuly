@@ -16,7 +16,7 @@ import { BirthdateChange } from "./birthdate-screen";
 import { DeletionScheduled } from "./deletion";
 
 /**
- * An account under 13 by the birthdate it gave sees only why it cannot use
+ * An account under the minimum age by the birthdate it gave sees only why it cannot use
  * Tokuly, and the way to delete itself, in place of the app (`children`,
  * background work included). The server lets such a session do nothing else.
  * On that birthday the app asks again by itself, and also when it comes back
@@ -74,8 +74,12 @@ function TooYoung({ me }: { me: identity.Me }) {
         <Text className="pt-4 text-center text-6xl" accessibilityElementsHidden>
           🎂
         </Text>
-        <Text className="text-2xl font-black text-ink">{t("tooYoung.title")}</Text>
-        <Text className="text-sm leading-relaxed text-ink-soft">{t("tooYoung.lead")}</Text>
+        <Text className="text-2xl font-black text-ink">
+          {t("tooYoung.title", { age: me.minAge })}
+        </Text>
+        <Text className="text-sm leading-relaxed text-ink-soft">
+          {t("tooYoung.lead", { age: me.minAge })}
+        </Text>
         <Button
           testID="too-young-correct"
           variant="secondary"

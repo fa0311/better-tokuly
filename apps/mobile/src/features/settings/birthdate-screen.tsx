@@ -236,7 +236,7 @@ function ConfirmChange({
       <View testID="birthdate-effects" className="gap-2 rounded-2xl bg-surface-2 p-4">
         {birthdateEffects(seen.answer, me).map((effect) => (
           <Text key={effect} className="text-sm leading-relaxed text-ink">
-            ・{t(`birthdate.change.effects.${effect}`)}
+            ・{t(`birthdate.change.effects.${effect}`, { age: me.minAge })}
           </Text>
         ))}
       </View>

@@ -1,5 +1,5 @@
 import { useStore } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type { admin } from "@tokuly/api";
 import {
   ACTION_REASON_MAX,
@@ -10,10 +10,12 @@ import {
 import { toast } from "sonner";
 import * as v from "valibot";
 import { useHeldAccount } from "#/components/identity";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
+import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { userAdminClient } from "../api";
 import { roleKey } from "../labels";
@@ -238,7 +240,40 @@ export function ageOn(birthdate: string, today: Date): number | undefined {
 const isoDate = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
-/** Corrects the account's date of birth; says what the new age changes before it is saved. */
+/** What applies by the date typed in, a sentence each: the server's answer, by every age it decides something by. */
+function CorrectionEffects({ effects }: { effects: admin.PreviewUserBirthdateResponse }) {
+  const { t } = useTranslation("admin");
+  const { age, tooYoung, nothingChanges, minor, minAge, payouts, payoutAge } = effects;
+  const lines = [t("users.birthdate.effects.age", { age })];
+  if (nothingChanges) lines.push(t("users.birthdate.effects.nothing"));
+  else if (tooYoung) lines.push(t("users.birthdate.effects.tooYoung", { age: minAge }));
+  else {
+    lines.push(t(`users.birthdate.effects.${minor ? "minor" : "adult"}`));
+    if (payoutAge > 0)
+      lines.push(
+        payouts
+          ? t("users.birthdate.effects.payouts")
+          : t("users.birthdate.effects.noPayouts", { age: payoutAge }),
+      );
+    lines.push(t("users.birthdate.effects.settings"));
+  }
+  return (
+    <ul
+      data-testid="birthdate-effects"
+      className={
+        tooYoung && !nothingChanges
+          ? "rounded-xl bg-sun px-3 py-2 text-sm font-bold text-[#17122b]"
+          : "text-sm text-ink-soft"
+      }
+    >
+      {lines.map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** Corrects the account's date of birth; says what the new age changes before it can be saved. */
 export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogProps) {
   const handle = useHandle(account);
   const { t } = useTranslation(["admin", "common"]);
@@ -266,11 +301,19 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
   });
   const birthdate = useStore(form.store, (state) => state.values.birthdate);
   const today = new Date();
-  const age = ageOn(birthdate, today);
-  // A year still being typed, or a day to come, is no age.
-  const known = age !== undefined && age >= 0 && age < 130;
-  const changed = known && birthdate !== account.birthdate;
-  const effect = !changed ? undefined : age < 13 ? "tooYoung" : age < 18 ? "under18" : "adult";
+  // A year still being typed, or a day to come, is no birthdate.
+  const changed =
+    birthdate >= "1900-01-01" && birthdate <= isoDate(today) && birthdate !== account.birthdate;
+  const userId = account.user?.id ?? "";
+  const preview = useQuery({
+    queryKey: ["admin", "birthdate-preview", userId, birthdate],
+    queryFn: ({ signal }) =>
+      userAdminClient().previewUserBirthdate({ userId, birthdate }, { signal }),
+    enabled: open && changed,
+    // What was read is what is confirmed: asked again each time the dialog opens.
+    gcTime: 0,
+  });
+  const effects = changed ? preview.data : undefined;
 
   return (
     <form.AppForm>
@@ -280,8 +323,8 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
         title={t("admin:users.birthdate.title", { handle })}
         description={t("admin:users.birthdate.description")}
         submitLabel={t("admin:users.birthdate.confirm")}
-        submitProps={{ disabled: !changed }}
-        danger={effect === "tooYoung"}
+        submitProps={{ disabled: !effects }}
+        danger={effects?.tooYoung}
       >
         <form.AppField name="birthdate" validators={{ onChange: v.string() }}>
           {(field) => (
@@ -294,17 +337,7 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
           )}
         </form.AppField>
 
-        {effect && (
-          <p
-            className={
-              effect === "tooYoung"
-                ? "rounded-xl bg-sun px-3 py-2 text-sm font-bold text-[#17122b]"
-                : "text-sm text-ink-soft"
-            }
-          >
-            {t(`admin:users.birthdate.effects.${effect}`, { age })}
-          </p>
-        )}
+        {effects && <CorrectionEffects effects={effects} />}
         <form.AppField
           name="note"
           validators={{ onChange: staffNoteRule(t("admin:users.birthdate.noteMissing")) }}
@@ -318,6 +351,13 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
             />
           )}
         </form.AppField>
+        <FormError
+          error={
+            changed && readFailed(preview)
+              ? errorMessage(preview.error, { namespace: "admin" })
+              : undefined
+          }
+        />
       </FormDialog>
     </form.AppForm>
   );

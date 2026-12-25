@@ -52,6 +52,7 @@ async fn user_administration_is_role_gated() {
         "UnsuspendUser",
         "SetUserVerified",
         "SetUserBirthdate",
+        "PreviewUserBirthdate",
         "RevokeUserSessions",
     ] {
         assert_role_gated(&app, &format!("{USERS}/{rpc}"), &[&user]).await;
@@ -675,6 +676,55 @@ async fn a_moderator_corrects_a_birthdate_and_the_account_is_of_that_age_from_th
         .unwrap();
     let audit = audit_by(&app, &boss, moderator.id).await;
     assert_eq!(audit.len(), 3);
+}
+
+/// What a correction brings is the server's to say, by every age it decides something by.
+#[tokio::test]
+async fn a_correction_is_previewed_by_the_ages_of_this_server() {
+    let (app, _admin) = start().await;
+    app.identity.decide_by_age(tokuly_identity::age::DecidedByAge::Payouts, 20).unwrap();
+    let moderator = app.user_with_roles("mod", &["moderator"]).await;
+    let colleague = app.user_with_roles("colleague", &["moderator"]).await;
+    let user = app.user("user").await;
+    let today = chrono::Utc::now().date_naive();
+    let seen = async |target: &TestUser, years: u32| {
+        let request = PreviewUserBirthdateRequest {
+            user_id: target.id.to_string(),
+            birthdate: today.checked_sub_months(chrono::Months::new(12 * years + 1)).unwrap().to_string(),
+            ..Default::default()
+        };
+        let path = format!("{USERS}/PreviewUserBirthdate");
+        app.call::<_, PreviewUserBirthdateResponse>(&path, Some(&moderator), &request).await
+    };
+    // From, to, and what applies then: the same as before, too young, a minor, payouts.
+    for (from, to, expected) in [
+        (Some(21), 30, (true, false, false, true)),
+        (Some(21), 19, (false, false, false, false)),
+        (Some(21), 17, (false, false, true, false)),
+        (Some(21), 12, (false, true, true, false)),
+        (Some(19), 21, (false, false, false, true)),
+        (Some(15), 17, (true, false, true, false)),
+        (None, 15, (true, false, true, false)),
+        (None, 30, (false, false, false, true)),
+    ] {
+        app.aged(&user, from).await;
+        let told = seen(&user, to).await.unwrap();
+        let got = (told.nothing_changes, told.too_young, told.minor, told.payouts);
+        assert_eq!(got, expected, "{from:?} -> {to}");
+        assert_eq!((told.age, told.min_age, told.payout_age), (to as i32, 13, 20));
+    }
+    assert!(app.identity.birthdate_record(user.id).await.unwrap().is_empty(), "nothing changed");
+
+    // What the correction would refuse.
+    assert_eq!(seen(&colleague, 30).await.unwrap_err().reason, "TARGET_IS_STAFF");
+    let request = PreviewUserBirthdateRequest {
+        user_id: user.id.to_string(),
+        birthdate: (today + chrono::Days::new(3)).to_string(),
+        ..Default::default()
+    };
+    let path = format!("{USERS}/PreviewUserBirthdate");
+    let refused = app.call::<_, PreviewUserBirthdateResponse>(&path, Some(&moderator), &request).await.unwrap_err();
+    assert_eq!(refused.reason, "BIRTHDATE_INVALID");
 }
 
 /// Migration 1608: the dates of the corrections made before `birthdate_changes` leave the audit log for it.

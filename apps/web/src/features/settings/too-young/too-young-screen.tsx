@@ -10,7 +10,7 @@ import { signOut } from "#/stores/session";
 import { BirthdateChange, useBirthdate } from "../birthdate/birthdate-change";
 import { DeletionDialog, DeletionScheduled } from "../your-data/deletion-card";
 
-/** What an account under 13 sees in place of the app (see `TooYoungGate`). */
+/** What an account under the minimum age sees in place of the app (see `TooYoungGate`). */
 export function TooYoungScreen({ me }: { me: identity.Me }) {
   const { t } = useTranslation("settings");
   const [deleting, setDeleting] = useState(false);
@@ -20,7 +20,10 @@ export function TooYoungScreen({ me }: { me: identity.Me }) {
   if (correcting) return <Correcting me={me} onBack={() => setCorrecting(false)} />;
 
   return (
-    <AuthLayout title={t("tooYoung.title")} lead={t("tooYoung.lead")}>
+    <AuthLayout
+      title={t("tooYoung.title", { age: me.minAge })}
+      lead={t("tooYoung.lead", { age: me.minAge })}
+    >
       <div className="flex flex-col gap-4" data-testid="too-young">
         <p className="text-center text-6xl" aria-hidden>
           🎂

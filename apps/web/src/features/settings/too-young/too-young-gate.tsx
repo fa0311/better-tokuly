@@ -12,7 +12,7 @@ const TooYoungScreen = onDemand(
 );
 
 /**
- * An account under 13 by the birthdate it gave sees only why it cannot use
+ * An account under the minimum age by the birthdate it gave sees only why it cannot use
  * Tokuly, and the way to delete itself, in place of the app (`children`).
  * The server lets such a session do nothing else. On that birthday the page
  * asks again by itself, and also when it is shown again after it.

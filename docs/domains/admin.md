@@ -141,12 +141,16 @@ about a request or about the account, and writes `case.birthdate_viewed` to the 
 nowhere else, and the audit log holds no date.
 
 `SetUserBirthdate` corrects the date of an account without a request (any date, also under the minimum age:
-that is how an account found to be too young is held until its 13th birthday). It needs the grounds as its note, kept
+that is how an account found to be too young is held until it reaches that age). It needs the grounds as its note, kept
 in the audit entry `user.birthdate_changed` and, with both dates, in the record, so that a wrong correction can be put
 back; it counts against a moderator's hourly limit of sanctions. While a request waits it answers
 `BIRTHDATE_REQUEST_WAITING`: the case is to be decided. The person gets the notice `system.birthdate_corrected`,
-which does not say the date. A bot has none: it goes by its owner's (`BOT_HAS_NO_BIRTHDATE`). The
-dialog says before saving what the new age changes.
+which does not say the date. A bot has none: it goes by its owner's (`BOT_HAS_NO_BIRTHDATE`).
+
+`PreviewUserBirthdate` answers for a date typed in what applies by it: the age, whether nothing changes, too young, under
+18, payouts, and the ages this server sets for them. The dialog draws that answer and holds no age itself; it saves only a
+date it has the answer for. It refuses whatever `SetUserBirthdate` would refuse for the account, and is a look
+(`user.viewed`).
 
 **Access blocks (「登録のブロック」).** Moderators keep a banned person from signing up again by blocking an address, a
 range or a mail domain, for a time or until it is lifted; stopping sign-ins there too is a choice of its own, since it
@@ -227,7 +231,7 @@ when and from which address, never what was seen. A call that is refused or find
 | `case.profile_viewed`, `case.birthdate_viewed`, `case.upload_viewed` | the reported profile, the birthdate record, an upload of a case |
 | `case.author_revealed`, `appeal.author_revealed` | a case or an appeal that names the author of an anonymous post |
 | `appeal.viewed` | an appeal (`GetAppeal`) |
-| `user.viewed` | an account (`GetUser`) |
+| `user.viewed` | an account (`GetUser`), or what another birthdate would change for it (`PreviewUserBirthdate`) |
 | `user.cases_viewed`, `user.actions_viewed`, `user.audit_viewed` | cases, moderation log or audit log, filtered by one account |
 | `user.found_by_mail` | the account search by a mail address, for each account it finds |
 | `user.addresses_viewed` | where a suspended account signed in from |

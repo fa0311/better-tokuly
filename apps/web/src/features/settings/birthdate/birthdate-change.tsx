@@ -204,7 +204,7 @@ function ConfirmChange({
           className="flex list-disc flex-col gap-2 rounded-2xl bg-surface-2 py-3 pr-4 pl-8 text-sm leading-relaxed"
         >
           {birthdateEffects(seen.answer, me).map((effect) => (
-            <li key={effect}>{t(`birthdate.change.effects.${effect}`)}</li>
+            <li key={effect}>{t(`birthdate.change.effects.${effect}`, { age: me.minAge })}</li>
           ))}
         </ul>
         {asks && (

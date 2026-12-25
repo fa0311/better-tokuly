@@ -41,7 +41,7 @@ service AuthService {
   // (the server takes sign-ups by invitation only and `invite_code` is not the current code of an
   // account in good standing), EMAIL_INVALID, PASSWORD_TOO_WEAK,
   // HANDLE_INVALID, HANDLE_RESERVED, HANDLE_TAKEN, DISPLAY_NAME_INVALID,
-  // BIRTHDATE_INVALID, AGE_RESTRICTED (under the minimum age), EMAIL_TAKEN,
+  // BIRTHDATE_INVALID, AGE_RESTRICTED (with AgeRestricted), EMAIL_TAKEN,
   // TOO_MANY_ACCOUNTS (`add_account`).
   rpc SignUp(SignUpRequest) returns (AuthResponse);
   // Signs in with email or handle and password. With two-factor on and no
@@ -815,6 +815,8 @@ message Me {
   // the client asks once to agree again (with links to the pages) and calls
   // AgreeToTerms. Nothing is held back on the server meanwhile.
   bool terms_agreement_required = 28;
+  // The age this server is for: under it an account is `too_young`.
+  int32 min_age = 29;
 }
 
 // Ephemeral mood/status shown on the profile and next to the map pin.
@@ -1275,6 +1277,12 @@ message SetBirthdateResponse {
   Me me = 1;
   // As they were: no setting follows the age.
   Settings settings = 2;
+}
+
+// Detail of AGE_RESTRICTED: the birthdate given is of somebody too young.
+message AgeRestricted {
+  // From which age this server can be used.
+  int32 min_age = 1;
 }
 
 // The caller's birthdate and what they may do about it.

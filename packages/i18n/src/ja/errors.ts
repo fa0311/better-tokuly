@@ -46,8 +46,10 @@ export default {
   ADULTS_ONLY: "これは大人向けだから、見られないよ",
   ADULTS_ONLY_BY_STAFF: "運営が大人向けにしたものだから、変えられないよ",
   STAMP_FOR_ADULTS: "このスタンプは大人向けだから、ここでは使えないよ",
-  AGE_RESTRICTED: "ごめんなさい、Tokulyは13歳から使えるよ",
-  ACCOUNT_TOO_YOUNG: "ごめんなさい、Tokulyは13歳から使えるよ",
+  AGE_RESTRICTED: "ごめんなさい、まだTokulyを使える年齢じゃないみたい",
+  // With the age this server is for, when the answer says it.
+  AGE_RESTRICTED_FROM: "ごめんなさい、Tokulyは{{age}}歳から使えるよ",
+  ACCOUNT_TOO_YOUNG: "ごめんなさい、このアカウントはまだTokulyを使える年齢じゃないみたい",
   INVALID_CLIENT_REPORT: "エラーの報告を送れなかったよ",
   EMAIL_UNVERIFIED: "先にメールアドレスを確認してね",
   CLIENT_OUTDATED: "このTokulyは古いバージョンだよ。新しくしてね",

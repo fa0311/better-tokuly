@@ -16,6 +16,11 @@ export function errorMessage(error: unknown, options: errors.ErrorMessageOptions
   return errors.errorMessage(i18n, error, { offline: !onlineManager.isOnline(), ...options });
 }
 
+/** The text of an error that tells more than its reason (`@tokuly/core/errors`); undefined for every other. */
+export function detailText(error: unknown): string | undefined {
+  return errors.detailText(i18n, error);
+}
+
 /** The text for a reason that came without an error (`@tokuly/core/errors`); undefined if unknown. */
 export function reasonText(
   reason: string,

@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { createStore, type StoreApi, useStore as useHolds } from "zustand";
 import { cn } from "#/lib/cn";
 import { formIsLive } from "#/lib/early-submit";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { detailText, errorMessage, reasonText } from "#/lib/errors";
 import { useHydrating } from "#/lib/use-hydrating";
 import { useTranslation } from "#/lib/use-translation";
 import { Button, type ButtonProps } from "./button";
@@ -439,7 +439,9 @@ export function refuseFields<Name extends string>(
   fieldOf: Partial<Record<string, Name>>,
   namespace?: string,
 ): string | undefined {
-  return refusedField(form, error, fieldOf) ? undefined : errorMessage(error, { namespace });
+  return refusedField(form, error, fieldOf, detailText(error))
+    ? undefined
+    : errorMessage(error, { namespace });
 }
 
 /** `refuseFields`, with the text for the whole form said in a toast. */

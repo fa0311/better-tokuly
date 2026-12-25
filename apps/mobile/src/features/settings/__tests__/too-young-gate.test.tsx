@@ -37,6 +37,7 @@ function account() {
           birthdate,
           minor: true,
           tooYoung: true,
+          minAge: 16,
         }),
       };
     },
@@ -80,14 +81,14 @@ describe("the too-young gate", () => {
     expect(screen.queryByTestId("too-young-screen")).toBeNull();
   });
 
-  it("shows an answer under 13 why, with a fresh token, and nothing of the app", async () => {
+  it("shows an answer under the minimum age why, with a fresh token, and nothing of the app", async () => {
     const { calls } = account();
     signIn({ birthdate: "" });
     await open();
     await chooseBirthday("birthdate-input", "2016-05-05");
     await fireEvent.press(screen.getByTestId("birthdate-submit"));
     await waitFor(() => expect(screen.getByTestId("too-young-screen")).toBeTruthy());
-    expect(screen.getByText("ごめんね、Tokulyは13歳からなんだ")).toBeTruthy();
+    expect(screen.getByText("ごめんね、Tokulyは16歳からなんだ")).toBeTruthy();
     expect(screen.queryByText("アプリ")).toBeNull();
     await waitFor(() => expect(calls).toEqual(["birthdate 2016-05-05", "refresh"]));
   });

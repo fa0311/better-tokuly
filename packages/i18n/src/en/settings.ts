@@ -751,7 +751,7 @@ export default {
         noPayouts:
           "From now on, also while you wait, you cannot ask for a payout. What you earned is kept",
         tooYoung:
-          "This makes you younger than 13: you can no longer use Tokuly, also while you wait",
+          "This makes you younger than {{age}}: you can no longer use Tokuly, also while you wait",
         private: "Nobody else is told that you changed it",
       },
       done: "Your date of birth is changed",
@@ -779,8 +779,8 @@ export default {
   },
 
   tooYoung: {
-    title: "Sorry, Tokuly is for 13 and up",
-    lead: "Your account opens up again on your 13th birthday. See you then!",
+    title: "Sorry, Tokuly is for {{age}} and up",
+    lead: "Your account opens up again on the day you turn {{age}}. See you then!",
     correct: "My date of birth is wrong",
     back: "Back",
     deleteLead: "Want to delete the account instead? You can do that here",

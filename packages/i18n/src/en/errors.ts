@@ -44,8 +44,10 @@ export default {
   ADULTS_ONLY: "This is for adults only, so you can't see it",
   ADULTS_ONLY_BY_STAFF: "Our team marked this as for adults, so it stays",
   STAMP_FOR_ADULTS: "This stamp is for adults only, so it can't be used here",
-  AGE_RESTRICTED: "Sorry, you need to be 13 or older to use Tokuly",
-  ACCOUNT_TOO_YOUNG: "Sorry, you need to be 13 or older to use Tokuly",
+  AGE_RESTRICTED: "Sorry, you are not old enough to use Tokuly yet",
+  // With the age this server is for, when the answer says it.
+  AGE_RESTRICTED_FROM: "Sorry, you need to be {{age}} or older to use Tokuly",
+  ACCOUNT_TOO_YOUNG: "Sorry, this account is not old enough to use Tokuly yet",
   INVALID_CLIENT_REPORT: "The error report could not be sent",
   EMAIL_UNVERIFIED: "Confirm your email address first",
   CLIENT_OUTDATED: "This version of Tokuly is too old. Please update it",

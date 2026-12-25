@@ -588,12 +588,15 @@ export default {
       noteHint: "What the date is known from. Kept in the audit log; not shown to the person.",
       noteMissing: "Say what the date is known from",
       effects: {
-        tooYoung:
-          "They will be {{age}}. Until their 13th birthday the account can only read why and delete itself.",
-        under18:
-          "They will be {{age}}. Things for adults are hidden from them, and what they can spend in a month is limited. Whether they may ask for a payout goes by this date too. Their settings stay as they are.",
-        adult:
-          "They will be {{age}}. Things for adults are shown and the monthly spending limit is gone. Whether they may ask for a payout goes by this date too. Their settings stay as they are.",
+        age: "They will be {{age}}.",
+        nothing: "What they can use and what is limited stays the same.",
+        tooYoung: "Until they turn {{age}} the account can only read why and delete itself.",
+        minor:
+          "Things for adults are hidden from them, and what they can spend in a month is limited.",
+        adult: "Things for adults are shown, and no spending limit applies because of their age.",
+        payouts: "They can ask for a payout of what they earned.",
+        noPayouts: "They cannot ask for a payout until they turn {{age}}.",
+        settings: "Their settings stay as they are.",
       },
     },
     revoke: {

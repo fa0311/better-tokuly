@@ -1,4 +1,4 @@
-import { Code, errorReason, isApiError } from "@tokuly/api";
+import { Code, errorReason, identity, isApiError } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { AssetFailedError } from "./asset-error";
 import { LocalFileError, NetworkError, TransferError } from "./transfer-error";
@@ -33,6 +33,16 @@ export function reasonText(
 }
 
 /**
+ * The text of an error that tells more than its reason, such as the age this server is for.
+ * Undefined for every other: its reason says it all (`reasonText`).
+ */
+export function detailText(i18n: I18n, error: unknown): string | undefined {
+  if (!isApiError(error) || errorReason(error) !== "AGE_RESTRICTED") return undefined;
+  const [told] = error.findDetails(identity.AgeRestrictedSchema);
+  return told && i18n.t("AGE_RESTRICTED_FROM", { ns: "errors", age: told.minAge });
+}
+
+/**
  * A message fit to show the user for any thrown value: the localized text
  * for the API's error reason when there is one, a network hint only when the
  * request never got an answer ("you're offline" when the device knows that it
@@ -47,6 +57,8 @@ export function errorMessage(
 ): string {
   if (error instanceof AssetFailedError) return assetFailureMessage(i18n, error, options);
   const reason = errorReason(error);
+  const detailed = detailText(i18n, error);
+  if (detailed) return detailed;
   const known = reason ? reasonText(i18n, reason, options) : undefined;
   if (known) return known;
   if (reason === "RATE_LIMITED" || (isApiError(error) && error.code === Code.ResourceExhausted))

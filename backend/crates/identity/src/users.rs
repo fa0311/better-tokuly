@@ -9,7 +9,7 @@ use tokuly_core::{mail::address_spelling, prelude::*};
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{
     common::UserSummary,
-    identity::{Me, Status},
+    identity::{AgeRestricted, Me, Status},
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
@@ -645,7 +645,11 @@ pub fn validate_birthdate(input: &str, min_age: u32, today: NaiveDate) -> AppRes
         "birthdate is out of range"
     );
     let age = today.years_since(date).unwrap_or(0);
-    ensure!(age >= min_age, denied, "AGE_RESTRICTED", "you must be at least {min_age} years old to use Tokuly");
+    if age < min_age {
+        let message = format!("you must be at least {min_age} years old to use Tokuly");
+        let told = AgeRestricted { min_age: min_age as i32, ..Default::default() };
+        return Err(AppError::denied("AGE_RESTRICTED", message).with_detail(&told));
+    }
     Ok(date)
 }
 
