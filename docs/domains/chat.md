@@ -336,6 +336,33 @@ writing assistant and Tokuly Bot.
   - To report instructions, report what the bot said because of them, or any message there: the report takes the text of
     that moment along, with who changed it last and when, for the moderators only.
 
+- What somebody missed in a group, summed up for them alone (`SummarizeUnread`, `assist/summary.rs`). The clients offer it at
+  "unread from here" from 20 unread messages on (`SUMMARY_FROM`, `packages/core/src/chat/summary.ts`), where the bot is on
+  for the person; it does not have to be a member of the group.
+  - **Nobody learns of it.** There is no message, line, event or notification, and no read marker moves, the asker's
+    included. A member whose messages were left out is not asked about it (`ask_ai_message_use`), which would tell them
+    that somebody there used an AI, and it counts against no limit of the group.
+  - **Nothing is kept.** The text goes out over the call that asks for it, as it is written, and ends with that call.
+    No table, queue or cache holds any of it; the data export and an erasure have nothing of it, and it is no source
+    of what the bot remembers. On the clients it lives in its sheet and is gone when that closes, so what disappears from the chat is
+    not kept in a summary either. The logs of a run name the AI provider, the model and why it failed, never a text, a person or the group.
+  - **The range** is fixed when it is asked for: from where the person had read to (the client names it, since
+    opening the conversation moves the marker; never from before they joined or cleared it) to the newest message. The
+    `bot_summary_max_messages` newest are read, 24,000 tokens at most; when that leaves out older ones,
+    `begins_at` says where the summary begins. What does not fit the model at once is summed up in parts and those
+    are put together (map-reduce). Tokens are estimated from the length in UTF-8 (three bytes each), since each service
+    counts with a tokenizer of its own.
+  - **Whose words** are in it is asked of the same check as for a question (above), and again right before each request: what was
+    deleted, disappeared or was taken back meanwhile goes no further, nor do the notes on a part it was in. When messages
+    were left out the sheet says so, never whose or how many. The summary names nobody: who is missing from
+    it would tell. No pictures are read; the model is told where one was.
+  - **Refused**: in a conversation of two (`SUMMARY_GROUPS_ONLY`), a secret talk and an anonymous group, where what is left
+    out would tell about the account behind a persona. No token, mini app or bot may ask for one.
+  - **Limits**: `bot_summary_hourly_limit` a person, each also one of their answers of the bot; `SUMMARY_LIMIT` carries
+    when the next is possible (`SummaryLimit`). One runs at a time for a person in a group: asked for
+    again, the newer goes on and the older ends (`SUMMARY_REPLACED`). A range without a word of somebody else that may
+    be read makes no request and costs nothing.
+
 ## Anonymous groups
 
 An anonymous group (`CONVERSATION_KIND_ANONYMOUS_GROUP`) is a group whose members are shown to each other as
@@ -382,7 +409,7 @@ disappearing messages, moderation.
 - **Nothing that others see moves with it.** Messages and stamps sent there earn no XP ([quest](quest.md)) and count for no
   ranking between friends.
 - **Read marks are counts.** `ReadReceipt` and `read_receipt` name nobody. Presence is not shown.
-- **Refused** (`NOT_IN_ANONYMOUS_GROUP`): calls, POV requests, photos that open once, Tokuly Bot, adding members, and AI help
+- **Refused** (`NOT_IN_ANONYMOUS_GROUP`): calls, POV requests, photos that open once, Tokuly Bot and its summary, adding members, and AI help
   that reads other members' messages. A disappearing timer asks nobody's setting, and joining does not turn it off.
 - **Two settings** (`UpdateGroup`): `only_managers_post` (the others read and react) and `members_hidden` (members see the
   number, `ListMembers` answers `MEMBERS_HIDDEN`, and the timeline has no lines about who came or went).

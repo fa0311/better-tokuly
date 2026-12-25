@@ -360,7 +360,7 @@ test("who was left out of what the bot read is asked there, and the asker is tol
     await rpc(
       request,
       `${ASSIST}/SetBotEnabled`,
-      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 5 },
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 6 },
       me,
     );
     await rpc(
@@ -604,7 +604,7 @@ test("a chat's members tell Tokuly Bot how to answer there, and see what the oth
     await rpc(
       request,
       `${ASSIST}/SetBotEnabled`,
-      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 5 },
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 6 },
       me,
     );
     const info = page.getByRole("button", { name: "軽音部のトーク情報" });
@@ -742,5 +742,75 @@ test("with the person's leave, Tokuly Bot remembers what they say, and they see 
       await expect(list).toContainText("まだなにも覚えてないよ");
     },
     { says: remembers },
+  );
+});
+
+test("what was missed in a group is summed up for the reader alone, and can be stopped", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  const summary = "・土曜の10時に駅の前に集合だよ\n・お昼はみんなで決めるって".repeat(6);
+  await withBot(
+    request,
+    async (stub) => {
+      const [aoi, ren] = [await createAccount(request, "aoi"), await createAccount(request, "ren")];
+      for (const friend of [aoi, ren]) await befriend(request, me, friend);
+      const { conversation } = await rpc<{ conversation: { id: string } }>(
+        request,
+        `${CONVERSATIONS}/CreateGroup`,
+        { name: "放課後メンバー", memberIds: [aoi.userId, ren.userId] },
+        me,
+      );
+      await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 5 }, aoi);
+      const say = (text: string, who: Account) =>
+        rpc(
+          request,
+          "tokuly.chat.v1.MessageService/SendMessage",
+          { conversationId: conversation.id, clientId: crypto.randomUUID(), text },
+          who,
+        );
+      for (let index = 0; index < 20; index++) await say(`土曜のはなし その${index}`, aoi);
+      await say("れんの秘密", ren);
+
+      await page.goto(`/chat/${conversation.id}`);
+      const divider = page.getByTestId("unread-divider");
+      const offer = page.getByTestId("summarize-unread");
+      await expect(offer).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("summary-offered.png") });
+      const before = await divider.boundingBox();
+      await offer.click();
+      await agree(page);
+      const sheet = page.getByTestId("summary");
+      await expect(sheet.getByTestId("summary-text")).toContainText("土曜の10時");
+      await expect(sheet.getByTestId("summary-left-out")).toBeVisible();
+      const height = (await sheet.boundingBox())?.height;
+      await page.screenshot({ path: testInfo.outputPath("summary-writing.png") });
+      await sheet.getByRole("button", { name: "とめる" }).click();
+      await expect(sheet.getByTestId("summary-state")).toHaveText("とめたよ");
+      const stopped = await sheet.getByTestId("summary-text").textContent();
+      expect(stopped?.length).toBeLessThan(summary.length);
+      expect((await sheet.boundingBox())?.height).toBe(height);
+      await page.screenshot({ path: testInfo.outputPath("summary-stopped.png") });
+
+      const sent = JSON.stringify(stub.requests.at(-1)?.body ?? {});
+      expect(sent).toContain("土曜のはなし その0");
+      expect(sent).not.toContain("れんの秘密");
+      expect(sent).not.toContain(aoi.handle);
+
+      // Closed, it is gone; nothing in the timeline moved, and nobody has a line of it.
+      await sheet.getByRole("button", { name: "閉じる" }).click();
+      await expect(sheet).toHaveCount(0);
+      expect(await divider.boundingBox()).toEqual(before);
+      await expect(page.getByTestId("message").filter({ hasText: "10時に駅" })).toHaveCount(0);
+      const theirs = await rpc<{ messages: { text: string }[] }>(
+        request,
+        "tokuly.chat.v1.MessageService/ListMessages",
+        { conversationId: conversation.id },
+        ren,
+      );
+      expect(JSON.stringify(theirs)).not.toContain("集合");
+    },
+    { says: () => summary, pace: 120 },
   );
 });

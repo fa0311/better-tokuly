@@ -7,6 +7,7 @@ mod bot;
 mod bot_instructions;
 mod bot_memory;
 mod bot_pictures;
+mod bot_summary;
 mod bot_writing;
 mod calls;
 mod cleanup;

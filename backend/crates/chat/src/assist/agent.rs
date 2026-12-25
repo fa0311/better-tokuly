@@ -24,7 +24,7 @@ use futures::StreamExt as _;
 use rig_agent::{AgentBuilder, agent::MultiTurnStreamItem, completion::PromptError};
 use rig_core::{
     DynModel,
-    catalog::Catalog,
+    catalog::{Catalog, ModelSpec},
     http_client::{self, BoxedStream, HttpClientExt, LazyBody, MultipartForm, StreamingResponse, framing::Framing},
     message::{AssistantContent, ImageMediaType, Message, UserContent},
     operation::Completion,
@@ -209,6 +209,7 @@ pub(crate) enum Failure {
 /// The asker's route (their choice, their key, the operator's URL) as a
 /// model, with the settings every AI request uses: the Anthropic version,
 /// effort and refusal fallback, OpenAI's reasoning effort.
+#[derive(Clone)]
 pub(crate) struct Connected {
     model: DynModel<Completion>,
     /// Body fields the wires have no option for (effort, fallbacks).
@@ -400,12 +401,21 @@ fn shown(prompt: &Prompt) -> Message {
 /// What the library's catalog says about a company's model looking at pictures; `None` for one it does
 /// not list, and for a compatible server, whose names for its models are its own.
 fn looks_at_pictures(provider: AiProvider, model: &str) -> Option<bool> {
+    catalogued(provider, model).map(|spec| spec.input.image)
+}
+
+fn catalogued(provider: AiProvider, model: &str) -> Option<&'static ModelSpec> {
     let vendor = match provider {
         AiProvider::AI_PROVIDER_ANTHROPIC => "anthropic",
         AiProvider::AI_PROVIDER_OPENAI => "openai",
         _ => return None,
     };
-    Catalog::builtin().resolve(&format!("{vendor}/{model}")).ok().map(|found| found.spec.input.image)
+    Catalog::builtin().resolve(&format!("{vendor}/{model}")).ok().map(|found| found.spec)
+}
+
+/// How many tokens the library's catalog says a company's model reads at once; `None` as [`looks_at_pictures`].
+fn context_window(provider: AiProvider, model: &str) -> Option<u32> {
+    catalogued(provider, model).and_then(|spec| spec.max_input_tokens.or(spec.context_window))
 }
 
 /// Whether a service that answered a question with pictures like this may have done so because of them.
@@ -419,6 +429,7 @@ fn pictures_to_blame(status: u16) -> bool {
 const BLIND_FOR: Duration = Duration::from_secs(3600);
 
 /// One answer of the bot, ready to run.
+#[derive(Clone)]
 pub(crate) struct BotRun {
     connected: Connected,
     cache: Cache,
@@ -444,6 +455,11 @@ impl BotRun {
             // Without an answer it is asked, and says so itself.
             None => !self.cache.exists(&self.blind_key()).await.unwrap_or(false),
         }
+    }
+
+    /// How many tokens the asker's model reads at once, where that is known.
+    pub(super) fn context_window(&self) -> Option<u32> {
+        context_window(self.connected.kind, &self.connected.model_name)
     }
 
     /// Runs the model on `prompt` with `tools` (and nothing else) at hand,

@@ -55,7 +55,7 @@ export function useOpenBot(): () => Promise<chat.Conversation | undefined> {
  * Switches the bot on for the account, asking first who may receive what they ask it
  * (`question`, which the caller draws). `enable` resolves to whether it is on for them.
  */
-function useEnableBot(done?: string): {
+export function useEnableBot(done?: string): {
   enable: () => Promise<boolean>;
   isPending: boolean;
   question: ReactNode;

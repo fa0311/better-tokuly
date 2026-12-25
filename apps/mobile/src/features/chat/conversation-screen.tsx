@@ -108,6 +108,7 @@ import { discard, type Outgoing, retry, send, useOutgoing } from "./outbox";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { SecretBanner } from "./secret/banner";
 import { useShown } from "./secret/shown";
+import { SummaryButton, useSummary } from "./summary";
 import { closedText, dayLabel, useTitleOf } from "./text";
 import { useOnceViewer } from "./view-once";
 
@@ -550,6 +551,7 @@ function Open({
     account,
     useShown(conversation, me),
   );
+  const summary = useSummary(conversation, window.missed);
   const outgoing = useOutgoing(conversation.id);
   const cursors = useLive((state) => state.cursors[conversation.id]);
   const list = useRef<FlashListRef<Row>>(null);
@@ -889,10 +891,11 @@ function Open({
         );
       case "unread":
         return (
-          <View className="flex-row items-center gap-2 px-6 py-2">
+          <View className="h-10 flex-row items-center gap-2 px-6">
             <View className="h-px flex-1 bg-brand" />
             <Text className="text-xs font-black text-brand">{t("message.unreadFrom")}</Text>
             <View className="h-px flex-1 bg-brand" />
+            {summary.ask && <SummaryButton onPress={summary.ask} />}
           </View>
         );
       case "message": {
@@ -1105,6 +1108,7 @@ function Open({
           ]}
           onClose={() => setUnsent(null)}
         />
+        {summary.sheet}
         {once.node}
         <ActionSheet visible={menuFor !== null} actions={actions} onClose={() => setMenuFor(null)}>
           {abilities?.react && menuFor && (
