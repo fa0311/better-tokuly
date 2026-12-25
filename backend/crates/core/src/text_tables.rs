@@ -47,8 +47,11 @@ pub struct TextTable {
 pub struct TextTables(RwLock<Vec<TextTable>>);
 
 impl TextTables {
+    /// One registration per table: a second one takes the place of the first.
     pub fn register(&self, table: TextTable) {
-        self.0.write().push(table);
+        let mut tables = self.0.write();
+        tables.retain(|known| known.table != table.table);
+        tables.push(table);
     }
 
     pub fn get(&self, table: &str) -> Option<TextTable> {

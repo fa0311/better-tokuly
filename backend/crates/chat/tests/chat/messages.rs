@@ -232,13 +232,7 @@ async fn text_carries_mentions_links_and_big_emoji() {
     let linking =
         sent(&ctx, &owner, &text_request(&group.id, "これ見て！http://localhost:8080/watch/dQw4w9WgXcQ。すごい")).await;
     assert_eq!(linking.link_preview.embed_id, "video/dQw4w9WgXcQ", "known by its address");
-    ctx.chat
-        .resolve_link_preview(tokuly_chat::LinkPreviewJob {
-            message_id: linking.id.parse().unwrap(),
-            before: Looks::default(),
-        })
-        .await
-        .unwrap();
+    ctx.look_up(linking.id.parse().unwrap(), Looks::default()).await.unwrap();
     let updates = updated_messages(&ctx.events(&mut jiro_events).await);
     assert_eq!(updates.len(), 1);
     assert_eq!(updates[0].1, MessageUpdateReason::MESSAGE_UPDATE_REASON_LINK_PREVIEW);
@@ -248,13 +242,7 @@ async fn text_carries_mentions_links_and_big_emoji() {
     assert_eq!(ctx.message(jiro, &linking.id).await.link_preview.embed_id, "video/dQw4w9WgXcQ");
     // Running the job again changes nothing.
     let mut jiro_events = ctx.listen(jiro).await;
-    ctx.chat
-        .resolve_link_preview(tokuly_chat::LinkPreviewJob {
-            message_id: linking.id.parse().unwrap(),
-            before: Looks::default(),
-        })
-        .await
-        .unwrap();
+    ctx.look_up(linking.id.parse().unwrap(), Looks::default()).await.unwrap();
     assert!(ctx.events(&mut jiro_events).await.is_empty());
 
     // A page no preview can be made of: the link's host, and nothing else, from the first moment.
@@ -265,13 +253,7 @@ async fn text_carries_mentions_links_and_big_emoji() {
     assert_eq!(player.link_preview.state, LinkPreviewState::LINK_PREVIEW_STATE_PENDING);
     assert_eq!(player.link_preview.embed_id, "dQw4w9WgXcQ");
     let mut jiro_events = ctx.listen(jiro).await;
-    ctx.chat
-        .resolve_link_preview(tokuly_chat::LinkPreviewJob {
-            message_id: unreachable.id.parse().unwrap(),
-            before: Looks::default(),
-        })
-        .await
-        .unwrap();
+    ctx.look_up(unreachable.id.parse().unwrap(), Looks::default()).await.unwrap();
     let plain = ctx.message(jiro, &unreachable.id).await.link_preview.as_option().cloned().expect("a plain preview");
     assert_eq!((plain.site_name.as_str(), plain.title.as_str()), ("127.0.0.1", ""));
     assert_eq!(plain.state, LinkPreviewState::LINK_PREVIEW_STATE_NONE);
@@ -551,13 +533,7 @@ async fn own_messages_can_be_edited_for_a_while() {
     assert_eq!(updates[0].1, MessageUpdateReason::MESSAGE_UPDATE_REASON_EDITED);
     assert_eq!(updates[0].0.text, edited.message.text);
     // The new link gets its preview.
-    ctx.chat
-        .resolve_link_preview(tokuly_chat::LinkPreviewJob {
-            message_id: message.id.parse().unwrap(),
-            before: Looks::default(),
-        })
-        .await
-        .unwrap();
+    ctx.look_up(message.id.parse().unwrap(), Looks::default()).await.unwrap();
     assert_eq!(ctx.message(&hanako, &message.id).await.link_preview.embed_id, "note/abc123");
     // Without the link, the preview goes too.
     let plain: EditMessageResponse =
@@ -891,10 +867,7 @@ async fn a_forwarded_link_that_is_not_known_is_looked_at() {
         let early = ctx.text(&hanako, &source.id, &url).await;
         if looked {
             let message_id = early.id.parse().unwrap();
-            ctx.chat
-                .resolve_link_preview(tokuly_chat::LinkPreviewJob { message_id, before: Looks::default() })
-                .await
-                .unwrap();
+            ctx.look_up(message_id, Looks::default()).await.unwrap();
         }
         let forward = ForwardMessagesRequest {
             message_ids: vec![early.id.clone()],
@@ -906,7 +879,7 @@ async fn a_forwarded_link_that_is_not_known_is_looked_at() {
         let copy = &copied.messages[0];
         assert_eq!(copy.link_preview.state, LinkPreviewState::LINK_PREVIEW_STATE_PENDING, "{looked}");
         let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM graphile_worker._private_jobs WHERE key = $1")
-            .bind(format!("chat.link_preview:{}", copy.id))
+            .bind(format!("media.text_link:chat_messages:{}", copy.id))
             .fetch_one(&ctx.app.core.db)
             .await
             .unwrap();
@@ -925,13 +898,7 @@ async fn messages_are_forwarded_into_other_conversations() {
     let group = ctx.group(&taro, "転送先", &[&jiro]).await;
 
     let text = ctx.text(&hanako, &source.id, "来週のライブ行く？ http://localhost:8080/live/abc123").await;
-    ctx.chat
-        .resolve_link_preview(tokuly_chat::LinkPreviewJob {
-            message_id: text.id.parse().unwrap(),
-            before: Looks::default(),
-        })
-        .await
-        .unwrap();
+    ctx.look_up(text.id.parse().unwrap(), Looks::default()).await.unwrap();
     let photo_id = ctx.photo(&hanako).await;
     let photo =
         sent(&ctx, &hanako, &SendMessageRequest { text: "チケット".into(), ..media_request(&source.id, &[&photo_id]) })

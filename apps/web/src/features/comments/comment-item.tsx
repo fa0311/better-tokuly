@@ -387,7 +387,9 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
               </button>
             )}
             {comment.text && <CommentText comment={comment} />}
-            {comment.text && <TextLinkCard text={comment.text} className="mt-1.5" />}
+            {comment.text && (
+              <TextLinkCard text={comment.text} preview={comment.linkPreview} className="mt-1.5" />
+            )}
             {comment.stamp &&
               (comment.stamp.imageUrl || comment.stamp.animationUrl ? (
                 <button

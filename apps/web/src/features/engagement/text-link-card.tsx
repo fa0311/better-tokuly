@@ -1,10 +1,13 @@
-import type { media } from "@tokuly/api";
-import { actedLink, embedOf } from "@tokuly/core/link-cards";
+import { useQuery } from "@tanstack/react-query";
+import { media } from "@tokuly/api";
+import { actedLink, embedOf, pendingPreviewQuery } from "@tokuly/core/link-cards";
 import { mayHaveOwnLink } from "@tokuly/core/links/names";
 import { type ReactNode, Suspense } from "react";
 import { onDemand } from "#/components/on-demand";
 import { Skeleton } from "#/components/ui/page";
+import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
+import { useMe } from "#/stores/session";
 import type { LinkCardProps } from "./link-card";
 
 // The card's code, and the link finder with it, load with the first text that names this app's address.
@@ -43,6 +46,20 @@ export function SiteCard({
 }
 
 /**
+ * `SiteCard` for a text whose changes nobody pushes: a preview that came before its site was asked
+ * is read once, by whoever is signed in, and fills the card in place.
+ */
+function ReadSiteCard({ preview, className }: { preview: media.LinkPreview; className?: string }) {
+  const signedIn = Boolean(useMe());
+  const pending = preview.state === media.LinkPreviewState.PENDING;
+  const { data } = useQuery({
+    ...pendingPreviewQuery(() => api().service(media.MediaService), preview.url),
+    enabled: pending && signedIn,
+  });
+  return <SiteCard preview={(pending && data) || preview} className={className} />;
+}
+
+/**
  * The room of a card whose link is being read (`pending` of `LinkCard`), as large as every card;
  * `actionsOf` is the link of one with `actions`, whose row has its room too.
  */
@@ -68,15 +85,23 @@ export function LinkCard(props: LinkCardProps): ReactNode {
 
 /**
  * The card of the first link in `text` that points at one of this app's own
- * things; `fallback` (or nothing) when the text has none. For every text
- * people write: messages, notes, replies, comments, threads, plans, bios,
- * answers.
+ * things; when the text has none, the card of `preview`, its first link to
+ * another site. For every text people write: messages, notes, replies,
+ * comments, threads, plans, bios, answers. `fallback` is for texts whose
+ * changes are pushed (messages, notes), which draw `SiteCard` themselves.
  */
 export function TextLinkCard({
   text,
-  fallback = null,
+  preview,
+  fallback: own,
   ...card
-}: { text: string; fallback?: ReactNode } & Omit<LinkCardProps, "url">): ReactNode {
+}: {
+  text: string;
+  preview?: media.LinkPreview;
+  fallback?: ReactNode;
+} & Omit<LinkCardProps, "url">): ReactNode {
+  const fallback =
+    own ?? (preview ? <ReadSiteCard preview={preview} className={card.className} /> : null);
   // Most texts hold no address of this app: those cost one string search and load nothing.
   if (!mayHaveOwnLink(text, window.location.origin)) return fallback;
   return (

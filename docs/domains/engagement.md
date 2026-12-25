@@ -1,6 +1,6 @@
 # engagement — コメント・リアクション・通報
 
-Crate `tokuly-engagement`, migration `1100_engagement.sql`, API `tokuly.engagement.v1` (`CommentService`,
+Crate `tokuly-engagement`, migrations `1100_engagement.sql` to `1102_engagement_comment_link_pending_index.sql`, API `tokuly.engagement.v1` (`CommentService`,
 `CommentModerationService`, `ReactionService`, `BookmarkService`, `EngagementService`, `ReportService`), realtime
 `EngagementEvent`. Depends on `identity`, `media` (comment images), `stamp` (comment stamps), `social` (blocks) and
 `emoji` (custom emoji reactions).
@@ -12,7 +12,7 @@ Engagement knows no content. Comments, reactions, bookmarks, shares and reports 
 ## Behaviour
 
 **Comments.** Threads with one level of replies; text with mentions, an optional stamp or image; edit, delete (author
-or subject owner), pin (owner), creator heart, like/dislike, sort top/new. Each subject owner can hold comments for
+or subject owner), a card for the [first link](media.md#links-in-texts), pin (owner), creator heart, like/dislike, sort top/new. Each subject owner can hold comments for
 review and set blocked words; held comments notify their audience once, when approved. A comment can be written as a
 channel identity (see [Channel identities](#registrations)); it never reveals its account: `Author.user` is unset
 for everyone but the author, and its notifications carry no actor. The same comment (text and stamp) cannot be

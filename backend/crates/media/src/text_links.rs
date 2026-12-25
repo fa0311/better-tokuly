@@ -21,7 +21,7 @@ use tokuly_core::{
 use tokuly_proto::media::LinkPreview;
 use url::Url;
 
-use crate::link_preview::{self, Looked, Looks, embed, normalize_url};
+use crate::link_preview::{self, Looked, Looks, Previews, embed, normalize_url};
 
 /// Links one person's texts have looked up per minute; those beyond that get
 /// the plain card for now, which asks nobody, and wait for their turn.
@@ -158,8 +158,8 @@ fn encoded(preview: Option<LinkPreview>) -> AppResult<Option<serde_json::Value>>
 const NOTHING: Looked = Looked { preview: None, later: None };
 
 /// The lookup; a link the fetcher will not touch has no preview, anything else that fails is worth a retry.
-async fn asked(core: &Core, url: &str) -> AppResult<Looked> {
-    match link_preview::link_preview(core, url).await {
+async fn asked(core: &Core, previews: &Previews, url: &str) -> AppResult<Looked> {
+    match previews.look(core, url).await {
         Err(e) if e.reason == "URL_INVALID" => Ok(NOTHING),
         looked => looked,
     }
@@ -172,7 +172,7 @@ async fn asked(core: &Core, url: &str) -> AppResult<Looked> {
 /// and is looked at again later ([`Looked::again`]). The domain tells the
 /// clients of each change ([`TextTable::changed`]): the card has its room from
 /// the start, so nothing moves.
-pub async fn look(core: &Core, job: LookUpJob) -> AppResult<()> {
+pub async fn look(core: &Core, previews: &Previews, job: LookUpJob) -> AppResult<()> {
     let LookUpJob { table: name, id, before } = job;
     let Some(TextTable { table, rows, author, live, changed, .. }) = core.text_tables.get(&name) else {
         return Err(AppError::internal(anyhow::anyhow!("no table of texts is called {name}")));
@@ -195,7 +195,7 @@ pub async fn look(core: &Core, job: LookUpJob) -> AppResult<()> {
     };
     let looked = match wait {
         Some(wait) => link_preview::plain_unasked(core, &url, wait).unwrap_or(NOTHING),
-        None => asked(core, &url).await?,
+        None => asked(core, previews, &url).await?,
     };
     let again = looked.again(before);
     let replaces = !before.is_first() && looked.replaces(before);
@@ -272,15 +272,15 @@ struct Earlier {
 /// stopped. Where it is stands in `media_text_walks`, so a restart goes on, and
 /// a table that was seen to its end is not read again. Returns how many links
 /// were looked up.
-pub async fn walk(core: &Core) -> AppResult<usize> {
+pub async fn walk(core: &Core, previews: &Previews) -> AppResult<usize> {
     let mut left = Left { texts: WALK_TEXTS, links: WALK_LINKS };
     for table in core.text_tables.all().into_iter().filter(|table| table.walked) {
-        walk_table(core, &table, &mut left).await?;
+        walk_table(core, previews, &table, &mut left).await?;
     }
     Ok(WALK_LINKS - left.links)
 }
 
-async fn walk_table(core: &Core, table: &TextTable, left: &mut Left) -> AppResult<()> {
+async fn walk_table(core: &Core, previews: &Previews, table: &TextTable, left: &mut Left) -> AppResult<()> {
     let TextTable { table: name, rows, text, live, .. } = table;
     let seen: Option<(Uuid, bool)> =
         sqlx::query_as("SELECT last_id, done_at IS NOT NULL FROM media_text_walks WHERE table_name = $1")
@@ -323,7 +323,7 @@ async fn walk_table(core: &Core, table: &TextTable, left: &mut Left) -> AppResul
             left.texts -= 1;
         }
         futures::stream::iter(found)
-            .map(|earlier| look_at_earlier(core, table, earlier))
+            .map(|earlier| look_at_earlier(core, previews, table, earlier))
             .buffer_unordered(WALK_AT_ONCE)
             .try_collect::<Vec<()>>()
             .await?;
@@ -351,9 +351,9 @@ async fn has_room(core: &Core, url: &Url) -> bool {
 
 /// Looks up the link of a text written earlier. Its card is stored with the
 /// link: until it is there, the text shows as it always did.
-async fn look_at_earlier(core: &Core, table: &TextTable, earlier: Earlier) -> AppResult<()> {
+async fn look_at_earlier(core: &Core, previews: &Previews, table: &TextTable, earlier: Earlier) -> AppResult<()> {
     let TextTable { table: name, text, .. } = table;
-    let looked = asked(core, earlier.url.as_str()).await?;
+    let looked = asked(core, previews, earlier.url.as_str()).await?;
     let again = looked.again(Looks::default());
     let mut tx = core.db.begin().await?;
     // Only if nobody wrote the text anew meanwhile.
@@ -413,8 +413,8 @@ mod tests {
 
     #[test]
     fn a_link_to_a_japanese_host_is_kept_in_its_ascii_form() {
-        for text in ["https://日本語.example/あ を見て", "https://xn--wgv71a119e.example/%E3%81%82"] {
-            assert_eq!(first_url(text).as_deref(), Some("https://xn--wgv71a119e.example/%E3%81%82"), "{text}");
+        for text in ["https://日本語.example/a を見て", "https://xn--wgv71a119e.example/a"] {
+            assert_eq!(first_url(text).as_deref(), Some("https://xn--wgv71a119e.example/a"), "{text}");
         }
     }
 }

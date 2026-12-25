@@ -9,7 +9,12 @@
 use std::time::Duration;
 
 use serde::{Serialize, de::DeserializeOwned};
-use tokuly_core::events::Event;
+use tokuly_core::{egress::Policy, error::AppResult, events::Event};
+use tokuly_media::{
+    Looks,
+    link_preview::Previews,
+    text_links::{self, LookUpJob},
+};
 use tokuly_notes::{Notes, NotesConfig};
 use tokuly_proto::{
     common::{PageRequest, Visibility},
@@ -84,6 +89,13 @@ pub fn note_texts(notes: &[Note]) -> Vec<&str> {
 }
 
 impl Ctx {
+    /// Looks up the link of `id` as the job does, after the looks `before`.
+    pub async fn look_up(&self, id: Uuid, before: Looks) -> AppResult<()> {
+        let core = &self.app.core;
+        let previews = Previews::new(Policy::default(), core.cfg.public_url()).unwrap();
+        text_links::look(core, &previews, LookUpJob { table: "notes".into(), id, before }).await
+    }
+
     /// Calls `tokuly.notes.v1.NoteService/<method>`.
     pub async fn note<Req: Serialize, Resp: DeserializeOwned>(
         &self,

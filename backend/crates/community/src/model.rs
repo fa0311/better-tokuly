@@ -520,6 +520,17 @@ pub struct AttendeeRow {
 
 pub const ATTENDEE_COLUMNS: &str = "user_id, status, responded_at, queued_at, checked_in_at";
 
+// ───────────────────────────── links in texts ─────────────────────────────
+
+/// What a community writes among the tables whose texts have cards: threads, replies, events.
+pub const THREAD_TEXTS: TextTable = texts("community_threads", "body", "author_id");
+pub const REPLY_TEXTS: TextTable = texts("community_replies", "body", "author_id");
+pub const EVENT_TEXTS: TextTable = texts("community_events", "description", "organizer_id");
+
+const fn texts(table: &'static str, text: &'static str, author: &'static str) -> TextTable {
+    TextTable { table, rows: table, text, author, live: "deleted_at IS NULL", walked: true, changed: None }
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::Duration;
@@ -590,15 +601,4 @@ mod tests {
         assert!(!InviteRow { revoked_at: Some(at), ..invite.clone() }.is_usable(at));
         assert!(InviteRow { max_uses: 0, use_count: 999, expires_at: None, ..invite }.is_usable(at));
     }
-}
-
-// ───────────────────────────── links in texts ─────────────────────────────
-
-/// What a community writes among the tables whose texts have cards: threads, replies, events.
-pub const THREAD_TEXTS: TextTable = texts("community_threads", "body", "author_id");
-pub const REPLY_TEXTS: TextTable = texts("community_replies", "body", "author_id");
-pub const EVENT_TEXTS: TextTable = texts("community_events", "description", "organizer_id");
-
-const fn texts(table: &'static str, text: &'static str, author: &'static str) -> TextTable {
-    TextTable { table, rows: table, text, author, live: "deleted_at IS NULL", walked: true, changed: None }
 }

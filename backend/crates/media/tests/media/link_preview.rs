@@ -14,7 +14,7 @@ use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::TcpListener,
 };
-use tokuly_core::{Core, egress::pauses};
+use tokuly_core::{Core, egress::pauses, jobs::Kind as _, text_tables::TextTable};
 use tokuly_media::{
     Looked, Looks, MediaConfig,
     link_preview::{
@@ -22,6 +22,7 @@ use tokuly_media::{
         image_proxy::{Kind, proxy_url},
     },
     remote,
+    text_links::{self, Link, LookUp, LookUpJob},
 };
 use tokuly_proto::media::*;
 
@@ -539,6 +540,7 @@ async fn requests_that_lead_inward_are_refused() {
     // outright: the local site is never contacted.
     let core = &h.app.core;
     let before = site.hits();
+    let strict = Previews::new(tokuly_core::egress::Policy::default(), core.cfg.public_url()).unwrap();
     for url in [
         site.url("/article"),
         "http://127.0.0.1/".to_owned(),
@@ -546,11 +548,11 @@ async fn requests_that_lead_inward_are_refused() {
         "http://[::1]/".to_owned(),
         "http://0x7f000001/".to_owned(),
     ] {
-        let found = tokuly_media::link_preview(core, &url).await.unwrap().preview.expect("a plain preview");
+        let found = strict.look(core, &url).await.unwrap().preview.expect("a plain preview");
         assert!(found.title.is_empty() && !found.site_name.is_empty(), "{url}: {found:?}");
     }
     assert_eq!(site.hits(), before);
-    assert_eq!(tokuly_media::link_preview(core, "ftp://example.com/x").await.unwrap_err().reason, "URL_INVALID");
+    assert_eq!(strict.look(core, "ftp://example.com/x").await.unwrap_err().reason, "URL_INVALID");
 }
 
 #[tokio::test]
@@ -1029,4 +1031,138 @@ fn rand_u16() -> u16 {
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
     hasher.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
     hasher.finish() as u16
+}
+
+/// A table of texts, as a domain registers one, with `texts` written before it had the columns of links.
+async fn texts_of_earlier(core: &Core, table: &'static str, texts: &[String]) -> Vec<uuid::Uuid> {
+    let made = sqlx::AssertSqlSafe(format!(
+        "CREATE TABLE {table} (id uuid PRIMARY KEY, author_id uuid, text text NOT NULL,
+             link_url text, link_preview jsonb, link_checked_at timestamptz, link_set_at timestamptz NOT NULL DEFAULT now())"
+    ));
+    sqlx::raw_sql(made).execute(&core.db).await.unwrap();
+    core.text_tables.register(TextTable {
+        table,
+        rows: table,
+        text: "text",
+        author: "author_id",
+        live: "true",
+        walked: true,
+        changed: None,
+    });
+    let ids: Vec<uuid::Uuid> = texts.iter().map(|_| uuid::Uuid::now_v7()).collect();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO {table} (id, text) SELECT * FROM unnest($1::uuid[], $2::text[])"
+    )))
+    .bind(&ids)
+    .bind(texts)
+    .execute(&core.db)
+    .await
+    .unwrap();
+    ids
+}
+
+/// The link of one text: its address, its card as clients get it, and whether it was looked up.
+async fn link_of(core: &Core, table: &str, id: uuid::Uuid) -> (Option<String>, Option<LinkPreview>, bool) {
+    let link: Link = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT link_url, link_preview, link_checked_at FROM {table} WHERE id = $1"
+    )))
+    .bind(id)
+    .fetch_one(&core.db)
+    .await
+    .unwrap();
+    (link.link_url.clone(), link.shown(core), link.link_checked_at.is_some())
+}
+
+/// Texts from before their table had cards are looked at once: a minute's
+/// worth for each site, on from there by the next run (of another process
+/// too), and never again after the end.
+#[tokio::test]
+async fn texts_written_earlier_are_looked_at_once() {
+    const TABLE: &str = "texts_walked";
+    let h = loopback_harness().await;
+    let core = &h.app.core;
+    let previews = loopback_previews(core);
+    let (busy, quiet) = (Site::start().await, Site::start().await);
+    let mut texts: Vec<String> = (0..18).map(|n| format!("見て {} ！", busy.url(&format!("/late-{n}")))).collect();
+    texts.insert(0, format!("記事 {}", quiet.url("/article")));
+    texts.insert(1, "リンクなし".into());
+    // What may not be asked is not asked, and costs the walk nothing but its place.
+    texts.insert(2, "http://10.0.0.1/router".into());
+    texts.push(format!("最後 {}", quiet.url("/for-crawlers")));
+    let ids = texts_of_earlier(core, TABLE, &texts).await;
+
+    text_links::walk(core, &previews).await.unwrap();
+    assert_eq!(busy.hits(), 15, "a server's share of one minute");
+    let (url, card, looked) = link_of(core, TABLE, ids[0]).await;
+    assert_eq!(url, Some(quiet.url("/article")));
+    assert_eq!(card.expect("a card").title, "今日のおでかけ & ごはん");
+    assert!(looked);
+    assert_eq!(link_of(core, TABLE, ids[1]).await, (None, None, false));
+    let (_, card, _) = link_of(core, TABLE, ids[2]).await;
+    assert_eq!(card, plain("http://10.0.0.1/router", "10.0.0.1"), "a private address is never reached");
+    assert_eq!(link_of(core, TABLE, ids[18]).await.0, None, "it waits for the next minute");
+
+    // The same minute has nothing left; the next one goes on where this one stopped, in whatever process.
+    text_links::walk(core, &previews).await.unwrap();
+    assert_eq!(busy.hits(), 15);
+    let server = busy.origin.strip_prefix("http://").unwrap();
+    core.cache.del(&format!("rl:media:text-walk:{server}")).await.unwrap();
+    text_links::walk(core, &previews).await.unwrap();
+    assert_eq!(busy.hits(), 18, "each once");
+    assert_eq!(link_of(core, TABLE, *ids.last().unwrap()).await.1.expect("a card").title, "今日のおでかけ & ごはん");
+
+    // The end was reached: what comes now is looked up as it is written, and nothing is read again.
+    let done: bool = sqlx::query_scalar("SELECT done_at IS NOT NULL FROM media_text_walks WHERE table_name = $1")
+        .bind(TABLE)
+        .fetch_one(&core.db)
+        .await
+        .unwrap();
+    assert!(done);
+    let before = quiet.hits();
+    sqlx::query("INSERT INTO texts_walked (id, text) VALUES ($1, $2)")
+        .bind(uuid::Uuid::now_v7())
+        .bind(quiet.url("/never"))
+        .execute(&core.db)
+        .await
+        .unwrap();
+    assert_eq!(text_links::walk(core, &previews).await.unwrap(), 0);
+    assert_eq!(quiet.hits(), before);
+}
+
+/// A lookup whose job was given up on is queued again for a day, whatever the table.
+#[tokio::test]
+async fn links_whose_lookup_was_given_up_on_are_queued_again() {
+    const TABLE: &str = "texts_swept";
+    let h = loopback_harness().await;
+    let core = &h.app.core;
+    let previews = loopback_previews(core);
+    let site = Site::start().await;
+    let ids = texts_of_earlier(core, TABLE, &["".into(), "".into(), "".into(), "".into()]).await;
+    // Lost, given up on, just written, and one from before the time of a look was kept.
+    for (id, age, kept) in [(0, 5, false), (1, 2 * 24 * 60, false), (2, 0, false), (3, 5, true)] {
+        sqlx::query(
+            "UPDATE texts_swept SET link_url = $2, link_set_at = now() - make_interval(mins => $3),
+                    link_preview = CASE WHEN $4 THEN '{}'::jsonb END WHERE id = $1",
+        )
+        .bind(ids[id])
+        .bind(site.url("/article"))
+        .bind(age)
+        .bind(kept)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    }
+    text_links::sweep(core).await.unwrap();
+    let mut waiting = Vec::new();
+    for id in &ids {
+        waiting.push(h.app.job_waits(LookUp::KIND, format!("{TABLE}:{id}")).await);
+    }
+    assert_eq!(waiting, [true, false, false, false]);
+    let job = LookUpJob { table: TABLE.into(), id: ids[0], before: Looks::default() };
+    text_links::look(core, &previews, job.clone()).await.unwrap();
+    text_links::look(core, &previews, job).await.unwrap();
+    assert_eq!(link_of(core, TABLE, ids[0]).await.1.expect("a card").title, "今日のおでかけ & ごはん");
+    assert_eq!(site.hits(), 1);
+    assert!(link_of(core, TABLE, ids[1]).await.2, "older than a day: given up on");
+    assert_eq!(link_of(core, TABLE, ids[1]).await.1, plain(&site.url("/article"), "127.0.0.1"));
 }

@@ -362,6 +362,7 @@ pub(crate) mod testing {
             notified_at: None,
             score: 0.0,
             created_at: Utc::now(),
+            link: Default::default(),
         }
     }
 }

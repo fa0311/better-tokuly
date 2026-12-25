@@ -308,7 +308,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
                 {plan.description}
               </p>
             )}
-            <TextLinkCard text={plan.description} className="mt-2" />
+            <TextLinkCard text={plan.description} preview={plan.linkPreview} className="mt-2" />
             <p className="mt-4 text-sm font-bold text-ink-faint">
               {t("plan.hostedBy", { name: nameOf({ user: host }) })}
             </p>

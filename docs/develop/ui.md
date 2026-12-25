@@ -579,11 +579,15 @@ and for someone who may not.
   Nothing is loaded from them until the person presses, and the player takes the same frame.
 - **A text has one card**: its first link to one of Tokuly's own things if it has one, otherwise its first link to another site.
   The text alone says which, so the number of cards is known at once.
-- **Where**: a chat message and a note. A secret talk has none, since asking would tell the server what was said; an
-  answer of Tokuly Bot has none, since the server would fetch an address nobody chose; and
-  neither has a text whose links nobody looks up (a comment, a bio, a description): there the link stands in the text.
+- **Where**: a chat message, a note, a comment, a bio, a plan's description, a community's threads, replies and
+  events. A secret talk has none, since asking would tell the server what was said; an
+  answer of Tokuly Bot has none, since the server would fetch an address nobody chose; an answer in the question box
+  has none, since nobody looks its links up: there the link stands in the text.
+- A chat message and a note are told when the page was read. The other texts are not: whoever opens one before that asks for
+  the rest once, and it takes its place in the card.
 
-`SiteCard` of `features/engagement` draws it in both apps, from `siteCard` of `@tokuly/core/link-cards`, which
+`SiteCard` of `features/engagement` draws it in both apps (`TextLinkCard` with the text's `preview`, for the
+texts nobody pushes), from `siteCard` of `@tokuly/core/link-cards`, which
 turns the server's `LinkPreview` ([its states](../domains/media.md#link-previews)) into lines, picture and
 frame; `firstPreview` gives a message being sent its card before the server has it. `e2e/link-cards.spec.ts`
 measures that nothing moves through the states, and `site-card.test.tsx` (app) that the frame is one.
