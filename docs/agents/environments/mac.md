@@ -88,8 +88,9 @@ and without it a map is empty and pictures are missing. `dev.sh stop` stops the 
   compresses memory and swaps before it kills anything. So count the heavy work yourself: two agents that build
   Rust or run browsers at once, besides whoever holds an emulator, and one type check at a time.
 - **Database tests** of several agents share PostgreSQL's connections as on Linux
-  ([`testing.md`](../../develop/testing.md#backend)). When `infra.sh up` says that PostgreSQL allows fewer than it
-  should, it was started by an older script: `tools/dev/infra.sh restart postgres` once nobody uses it.
+  ([`testing.md`](../../develop/testing.md#backend)). A PostgreSQL that an older script started allows fewer than it
+  should: `infra.sh up` starts it again when nobody is connected, and otherwise says who is (each server of `dev.sh`
+  has 22, in the database of its checkout): `tools/dev/infra.sh restart postgres` once those are stopped.
 - **Several emulators**: `android.sh use` gives a command one of its own ([`linux.md`](linux.md#how-many-emulators)). A Mac
   runs one for every 4 cores, and beyond the first one for every 6 GB of memory above 16, 3 at most: 3 with 12 cores
   and 36 GB. Measured there with flows running on two while a third was in use as well: each emulator takes 0.9 cores on average

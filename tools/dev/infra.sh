@@ -360,6 +360,23 @@ stop_postgres() {
   "$PG_BIN/pg_ctl" -D "$DATA/postgres" -m fast stop >/dev/null && echo "  stopped postgres"
 }
 
+start_postgres() {
+  # Given here and not in the file, so that a data directory of any age gets it. On macOS the server
+  # does not start in a shell that names no locale.
+  LC_ALL="$PG_LOCALE" "$DETACHED" "$PG_BIN/pg_ctl" -D "$DATA/postgres" -l "$LOGS/postgres.log" \
+    -o "-c max_connections=$PG_MAX_CONNECTIONS" -w start >/dev/null
+  echo "  started postgres"
+}
+
+ask_postgres() { "$PG_BIN/psql" -h 127.0.0.1 -p "$P_POSTGRES" -U tokuly -d postgres -tAc "$1"; }
+
+# Who has the connections: `tokuly_dev 22, tokuly_slot_4 22`; nothing when nobody has any.
+postgres_holders() {
+  ask_postgres "select string_agg(datname || ' ' || n, ', ' order by datname) from (
+    select datname, count(*) n from pg_stat_activity
+    where backend_type = 'client backend' and pid <> pg_backend_pid() group by 1) held"
+}
+
 up_postgres() {
   local dir="$DATA/postgres"
   if [ ! -f "$dir/PG_VERSION" ]; then
@@ -372,16 +389,21 @@ shared_buffers = 512MB
 EOF
   fi
   if ! postgres_alive; then
-    # Given here and not in the file, so that a data directory of any age gets it. On macOS the server
-    # does not start in a shell that names no locale.
-    LC_ALL="$PG_LOCALE" "$DETACHED" "$PG_BIN/pg_ctl" -D "$dir" -l "$LOGS/postgres.log" \
-      -o "-c max_connections=$PG_MAX_CONNECTIONS" -w start >/dev/null
-    echo "  started postgres"
+    start_postgres
   else
     echo "  postgres already running"
-    local has; has="$("$PG_BIN/psql" -h 127.0.0.1 -p "$P_POSTGRES" -U tokuly -d postgres -tAc "show max_connections" 2>/dev/null || true)"
-    [ "${has:-$PG_MAX_CONNECTIONS}" = "$PG_MAX_CONNECTIONS" ] \
-      || echo "  postgres allows $has connections, not $PG_MAX_CONNECTIONS: \`tools/dev/infra.sh restart postgres\` once nobody uses it"
+    # One started by an older script or by hand has another limit, which only a start changes: at once when
+    # nobody is connected, never under somebody.
+    local has holders
+    has="$(ask_postgres "show max_connections" 2>/dev/null || true)"
+    if [ "${has:-$PG_MAX_CONNECTIONS}" != "$PG_MAX_CONNECTIONS" ]; then
+      if holders="$(postgres_holders 2>/dev/null)" && [ -z "$holders" ]; then
+        echo "  postgres allows $has connections, not $PG_MAX_CONNECTIONS, and nobody uses it: starting it again"
+        stop_postgres; start_postgres
+      else
+        echo "  postgres allows $has connections, not $PG_MAX_CONNECTIONS, and is in use (${holders:-unknown}): \`tools/dev/infra.sh restart postgres\` once those are stopped"
+      fi
+    fi
   fi
   postgres_alive && protect "$(head -1 "$dir/postmaster.pid")"
   "$PG_BIN/psql" -h 127.0.0.1 -p "$P_POSTGRES" -U tokuly -d postgres -tAc "select 1 from pg_database where datname='tokuly'" | grep -q 1 \
@@ -529,7 +551,7 @@ down() {
 
 status() {
   if [ -x "$PG_BIN/pg_isready" ] && postgres_alive; then
-    echo "postgres    up   :$P_POSTGRES"
+    echo "postgres    up   :$P_POSTGRES ($(ask_postgres "show max_connections" 2>/dev/null || echo "?") connections at most; in use: $(postgres_holders 2>/dev/null | grep . || echo none))"
   else
     echo "postgres    down"
   fi

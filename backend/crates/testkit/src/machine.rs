@@ -29,19 +29,34 @@ use crate::run::{Run, STALE_AFTER};
 /// in the middle of a test.
 pub(crate) const OF_A_TEST: usize = 16;
 
+/// The runs' own housekeeping, one for a moment each.
+const HOUSEKEEPING: usize = 6;
+
 /// What stays for servers beside the tests however small the limit is: two of
-/// them, 22 each, and the runs' own housekeeping, one for a moment.
-const OF_OTHERS: usize = 50;
+/// them, 22 each, and the housekeeping.
+const OF_OTHERS: usize = 2 * 22 + HOUSEKEEPING;
 
 /// How long a test waits for a seat before it says who has them.
 const SAY_AFTER: Duration = Duration::from_secs(20);
 const LOOK_EVERY: Duration = Duration::from_millis(10);
 
-/// How many tests may run at once, on all of the machine, against a server
-/// with `max_connections`: a quarter of them stays for others.
-fn seats_of(max_connections: usize) -> usize {
-    let others = (max_connections / 4).max(OF_OTHERS);
-    (max_connections.saturating_sub(others) / OF_A_TEST).max(1)
+/// A test may wait for a second run beside its own (`tests/testkit/at_exit.rs`): with one seat it would
+/// wait for itself.
+const FEWEST: usize = 2;
+
+/// The connections of a PostgreSQL server, as a run finds it.
+#[derive(Clone, Copy)]
+pub(crate) struct Room {
+    pub max_connections: usize,
+    /// Those that something else than a test has: servers people run.
+    pub held: usize,
+}
+
+/// How many tests may run at once, on all of the machine: a quarter of the
+/// connections stays for others, and more when they already have more.
+fn seats_of(Room { max_connections, held }: Room) -> usize {
+    let others = (max_connections / 4).max(OF_OTHERS).max(held + HOUSEKEEPING);
+    (max_connections.saturating_sub(others) / OF_A_TEST).max(FEWEST)
 }
 
 /// The machine's directory for the test runs against the server of
@@ -101,15 +116,15 @@ impl Machine {
         Ok(Self { directory, turn: tokio::sync::Mutex::new(()), seats: OnceLock::new() })
     }
 
-    /// Waits until fewer tests run than the server carries. `max_connections`
-    /// asks the server; one process of the machine asks at a time.
-    pub(crate) async fn seat<F: Future<Output = usize>>(&self, max_connections: impl FnOnce() -> F) -> Seat {
+    /// Waits until fewer tests run than the server carries. `room` asks the
+    /// server; one process of the machine asks at a time.
+    pub(crate) async fn seat<F: Future<Output = Room>>(&self, room: impl FnOnce() -> F) -> Seat {
         let _turn = self.turn.lock().await;
         let seats = match self.seats.get() {
             Some(seats) => *seats,
             None => {
                 let door = self.door().await;
-                let seats = seats_of(max_connections().await);
+                let seats = seats_of(room().await);
                 drop(door);
                 *self.seats.get_or_init(|| seats)
             }
@@ -252,16 +267,31 @@ mod tests {
         Machine::at(machine.directory.clone()).expect("the same directory")
     }
 
+    /// A server nobody is connected to.
+    fn quiet(max_connections: usize) -> Room {
+        Room { max_connections, held: 0 }
+    }
+
+    #[test]
+    fn servers_that_run_already_keep_what_they_have() {
+        for servers in 0..=3 {
+            let room = Room { max_connections: 100, held: servers * 22 };
+            assert!(seats_of(room) * OF_A_TEST + room.held <= 100, "{servers} servers");
+        }
+        assert_eq!(seats_of(Room { max_connections: 500, held: 66 }), seats_of(quiet(500)), "a quarter is enough");
+        assert_eq!(seats_of(Room { max_connections: 100, held: 95 }), FEWEST);
+    }
+
     #[test]
     fn the_tests_leave_room_for_servers() {
         for max_connections in [100, 200, 300, 400, 500, 1000] {
-            let taken = seats_of(max_connections) * OF_A_TEST;
+            let taken = seats_of(quiet(max_connections)) * OF_A_TEST;
             assert!(max_connections - taken >= OF_OTHERS.max(max_connections / 4), "{max_connections}: {taken}");
         }
-        assert_eq!(seats_of(100), 3);
-        assert_eq!(seats_of(500), 23);
-        // However small the server, one test at a time runs.
-        assert_eq!(seats_of(20), 1);
+        assert_eq!(seats_of(quiet(100)), 3);
+        assert_eq!(seats_of(quiet(500)), 23);
+        // However small the server, a test and what it starts run.
+        assert_eq!(seats_of(quiet(20)), FEWEST);
     }
 
     #[test]
@@ -278,13 +308,19 @@ mod tests {
         let other = beside(&one);
         let mut seats = Vec::new();
         for n in 0..3 {
-            seats.push(if n % 2 == 0 { one.seat(async || 100).await } else { other.seat(async || 100).await });
+            seats.push(if n % 2 == 0 {
+                one.seat(async || quiet(100)).await
+            } else {
+                other.seat(async || quiet(100)).await
+            });
         }
-        let waits = tokio::time::timeout(Duration::from_millis(200), other.seat(async || 100)).await;
+        let waits = tokio::time::timeout(Duration::from_millis(200), other.seat(async || quiet(100))).await;
         assert!(waits.is_err(), "all three seats are taken");
         assert!(one.holders(3).contains(&format!("pid {}", std::process::id())));
         seats.pop();
-        tokio::time::timeout(Duration::from_secs(5), other.seat(async || 100)).await.expect("a seat is free again");
+        tokio::time::timeout(Duration::from_secs(5), other.seat(async || quiet(100)))
+            .await
+            .expect("a seat is free again");
         let _ = std::fs::remove_dir_all(&one.directory);
     }
 
