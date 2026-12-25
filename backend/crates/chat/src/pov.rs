@@ -485,11 +485,11 @@ impl Chat {
                 .bind(reply_id)
                 .execute(&mut *tx)
                 .await?;
+                release_uploads(&mut tx, &[reply_id]).await?;
                 sqlx::query("DELETE FROM chat_message_assets WHERE message_id = $1")
                     .bind(reply_id)
                     .execute(&mut *tx)
                     .await?;
-                release_uploads(&mut tx, &[reply_id]).await?;
             }
             tx.commit().await?;
             self.push_pov_messages(&gone, true).await;

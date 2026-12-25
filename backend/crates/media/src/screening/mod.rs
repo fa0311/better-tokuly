@@ -247,6 +247,18 @@ pub(crate) async fn settle(
     Ok(())
 }
 
+/// Which of these uploads screening has asked for a case about. Final once the
+/// caller holds their rows (whoever detached them does): [`settle`] takes the
+/// same lock.
+pub async fn asked_about(conn: &mut PgConnection, assets: &[Uuid]) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT asset_id FROM media_screenings WHERE asset_id = ANY($1) AND case_opened_at IS NOT NULL",
+    )
+    .bind(assets)
+    .fetch_all(conn)
+    .await?)
+}
+
 /// The gate stopped an upload on its way to everyone, because of its score:
 /// from now on it is a case, and withheld where [`settle`] says so. On a
 /// transaction of its own, since the caller's request is refused.

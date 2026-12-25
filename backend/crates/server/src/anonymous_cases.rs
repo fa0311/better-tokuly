@@ -96,10 +96,14 @@ impl Scene {
 
     /// The case of the report, once admin hears of it.
     async fn case(&self) -> String {
+        self.case_events().await;
+        self.case_about(&self.message).await
+    }
+
+    async fn case_events(&self) {
         for event in self.app.events("engagement.report.created").await {
             self.domains.admin.handle_event(event).await.unwrap();
         }
-        self.case_about(&self.message).await
     }
 
     fn names_author(&self, answer: &Value) -> bool {
@@ -117,6 +121,12 @@ impl Scene {
             let seen = &opened["moderationCase"];
             assert_eq!((&seen["ownerWithheld"], &seen["conflictOfInterest"]), (&json!(true), &json!(true)), "{who}");
             assert!(!self.names_author(&opened), "{who} is shown the author: {opened}");
+            // Who reported it is in the group too.
+            let of_case = json!({ "caseId": case });
+            let reports = done(&self.app, moderator, &format!("{MODERATION}/ListCaseReports"), of_case).await;
+            for answer in [&opened, &reports] {
+                assert!(!answer.to_string().contains(&self.reporter.id.to_string()), "{who}: {answer}");
+            }
             let decide = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
             let refused = ask(&self.app, moderator, &format!("{MODERATION}/ResolveCase"), decide).await;
             assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST", "{who}");
@@ -158,6 +168,15 @@ async fn a_moderator_of_the_group_is_not_shown_who_wrote_there() {
     .await
     .unwrap();
     assert_eq!(revealed, [scene.outside.id], "every reveal is in the audit log");
+    // The one who handles it sees who reported it and what was noted; the others do not.
+    let note = json!({ "caseId": case, "body": format!("@{} は前にも", scene.author.handle) });
+    done(&scene.app, &scene.outside, &format!("{MODERATION}/AddCaseNote"), note).await;
+    let of_case = json!({ "caseId": case });
+    let handled = done(&scene.app, &scene.outside, &format!("{MODERATION}/GetCase"), of_case.clone()).await;
+    assert_eq!(handled["reports"][0]["reporter"]["id"], json!(scene.reporter.id.to_string()));
+    assert_eq!(handled["notes"].as_array().map(Vec::len), Some(1));
+    let involved = done(&scene.app, &scene.inside[0], &format!("{MODERATION}/GetCase"), of_case).await;
+    assert_eq!((&involved["reports"], &involved["notes"]), (&Value::Null, &Value::Null));
     // Nor by taking the message down without its case.
     let subject = json!({ "type": "SUBJECT_TYPE_CHAT_MESSAGE", "id": scene.message });
     let takedown = json!({ "subject": subject, "reason": "なし" });
@@ -217,6 +236,82 @@ async fn a_picture_screening_asks_about_names_nobody_to_them_either() {
     scene.assert_shown_outside_only(&case).await;
     scene.everything_goes().await;
     scene.assert_shown_outside_only(&case).await;
+}
+
+/// Screening asked for a case, and the message goes before the case is opened.
+#[tokio::test]
+async fn a_picture_unsent_before_its_case_is_opened_is_no_way_around() {
+    let scene = scene().await;
+    sqlx::query(
+        "INSERT INTO media_screenings (asset_id, matched, verdict, model, case_opened_at) VALUES ($1, true, 2, '', now())
+         ON CONFLICT (asset_id) DO UPDATE SET matched = true, verdict = 2, case_opened_at = now()",
+    )
+    .bind(scene.photo)
+    .execute(&scene.app.core.db)
+    .await
+    .unwrap();
+    scene.everything_goes().await;
+    let flagged = json!({ "asset_id": scene.photo, "kind": 1, "matched": true, "held": true, "refused": false });
+    let flagged = Event {
+        id: Uuid::now_v7(),
+        topic: "media.asset.flagged".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: flagged,
+    };
+    scene.domains.admin.handle_event(flagged).await.unwrap();
+    let case = scene.case_about(&scene.photo.to_string()).await;
+    scene.assert_shown_outside_only(&case).await;
+}
+
+/// A stamp of the author's own making, sent there: its case would name the persona that uses it.
+#[tokio::test]
+async fn a_stamp_made_by_who_sent_it_there_names_nobody_to_them_either() {
+    let scene = scene().await;
+    let picture =
+        ready_asset(&scene.app.core, scene.author.id, AssetPurpose::ASSET_PURPOSE_STAMP, AssetKind::ASSET_KIND_IMAGE);
+    let picture = picture.await.unwrap().id;
+    let made = json!({ "assetId": picture, "name": "ひどい絵" });
+    let made = done(&scene.app, &scene.author, "stamp.v1.StampLibraryService/CreatePersonalStamp", made).await;
+    let stamp = made["stamp"]["stampRef"]["id"].as_str().unwrap().to_owned();
+    let words = json!({ "conversationId": scene.group, "clientId": Uuid::new_v4(), "stampId": stamp });
+    let sent = done(&scene.app, &scene.author, "chat.v1.MessageService/SendMessage", words).await;
+    let subject = json!({ "type": "SUBJECT_TYPE_STAMP", "id": stamp });
+    let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
+    done(&scene.app, &scene.reporter, "engagement.v1.ReportService/CreateReport", report).await;
+    scene.case_events().await;
+    let case = scene.case_about(&stamp).await;
+    scene.assert_shown_outside_only(&case).await;
+
+    // As a case about it was stored before.
+    let as_before = format!(
+        "UPDATE moderation_cases SET owner_hidden = false WHERE id = '{case}';
+         DELETE FROM chat_moderated WHERE subject_id = '{stamp}';"
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&scene.app.core.db).await.unwrap();
+    let carry_over = include_str!("../../../migrations/1612_admin_anonymous_group_cases.sql");
+    for _ in 0..2 {
+        sqlx::raw_sql(carry_over).execute(&scene.app.core.db).await.unwrap();
+    }
+    scene.assert_shown_outside_only(&case).await;
+
+    let unsend = json!({ "messageId": sent["message"]["id"] });
+    done(&scene.app, &scene.author, "chat.v1.MessageService/DeleteMessage", unsend).await;
+    scene.everything_goes().await;
+    scene.assert_shown_outside_only(&case).await;
+}
+
+/// Taking down what they wrote themselves would put them in the log, under the message.
+#[tokio::test]
+async fn a_moderator_does_not_take_down_what_they_wrote_there() {
+    let scene = scene().await;
+    let member = &scene.inside[0];
+    let words = json!({ "conversationId": scene.group, "clientId": Uuid::new_v4(), "text": "わたしのひとこと" });
+    let sent = done(&scene.app, member, "chat.v1.MessageService/SendMessage", words).await;
+    let subject = json!({ "type": "SUBJECT_TYPE_CHAT_MESSAGE", "id": sent["message"]["id"] });
+    let takedown = json!({ "subject": subject, "reason": "なし" });
+    let refused = ask(&scene.app, member, &format!("{MODERATION}/TakedownContent"), takedown).await;
+    assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST");
 }
 
 #[tokio::test]

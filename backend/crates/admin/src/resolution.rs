@@ -359,7 +359,7 @@ impl Admin {
         // An anonymous post: whoever is involved in it leaves the case to
         // another moderator, as they would inside the community.
         ensure!(
-            !(case.owner_hidden && self.is_party_to_hidden(staff.id, case.subject_type, case.subject_id).await?),
+            !self.involved_in(staff, case).await?,
             denied,
             "CONFLICT_OF_INTEREST",
             "you are involved in this post; another moderator has to handle the case"

@@ -103,16 +103,13 @@ impl SubjectResolver for StampSubjects {
     /// is not told whose it is (`StampRef`), and a subject with an owner is kept
     /// from people in a block with them: blocking somebody would show whether
     /// the stamp is theirs, and who the persona in an anonymous group is that sent it.
+    /// A report names nobody either: its case asks for the owner (`tokuly_admin::HiddenOwners`).
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let found = self.lookup(id, viewer).await?;
         Ok(found.map(|(view, info)| {
             let told = view.pack_id.is_some() || view.owner_id == viewer;
             if told { info } else { SubjectInfo { owner_id: NO_OWNER, ..info } }
         }))
-    }
-
-    async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        Ok(self.lookup(id, viewer).await?.map(|(_, info)| info))
     }
 }
 

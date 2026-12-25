@@ -61,7 +61,7 @@ impl UserAdminService for Admin {
                 user: user.into(),
                 moderation: self.moderation_summary(user_id, None).await?.into(),
                 // Not what was done about an anonymous post: here it would say whose post that was.
-                recent_actions: self.actions_listed(&staff, &actions, Some(user_id)).await?,
+                recent_actions: self.actions_listed(&staff, &actions).await?,
                 ..Default::default()
             })
         })

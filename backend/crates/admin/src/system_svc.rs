@@ -60,7 +60,7 @@ impl SystemService for Admin {
             let mut rows = self.list_audit(&filter, &page).await?;
             let info = page.finish(&mut rows, |r| r.id);
             ok(ListAuditLogResponse {
-                entries: self.audit_entries(&filter, rows).await?,
+                entries: self.audit_entries(rows).await?,
                 page: info.into(),
                 ..Default::default()
             })

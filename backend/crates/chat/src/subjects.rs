@@ -201,8 +201,9 @@ impl MessageSubjects {
         };
         // What engagement holds back because of who owns it (the card of a link,
         // from a blocked account) would tell who a persona is. Only they are told
-        // that it is theirs; a case asks `crate::moderated`.
-        let owner_told = row.sender_id == Some(viewer)
+        // that it is theirs, and only as they report it: a takedown resolves it
+        // too, and would log whose it is. A case asks `crate::moderated`.
+        let owner_told = (for_report && row.sender_id == Some(viewer))
             || access::find_conversation(&self.core, row.conversation_id)
                 .await?
                 .is_some_and(|conv| !conv.is_anonymous());

@@ -338,7 +338,8 @@ impl SocialGraph for SocialGraphForDevelopers {
 ///
 /// An upload that screening asks about hides its owner where what shows it
 /// does (an anonymous post, a question asked without a name). A personal stamp
-/// names its owner to nobody but them and a report.
+/// names its owner to nobody but them; involved in it is whoever is in an
+/// anonymous group where they sent it.
 struct AnonymousAuthors {
     core: Core,
     community: Community,
@@ -357,14 +358,19 @@ impl HiddenOwners for AnonymousAuthors {
             return self.chat.author_for_moderation(subject_id).await;
         }
         if subject_type == SubjectType::SUBJECT_TYPE_STAMP {
-            return tokuly_stamp::personal::owner_of(&self.core, subject_id).await;
+            let owner = tokuly_stamp::personal::owner_of(&self.core, subject_id).await?;
+            if let Some(owner) = owner {
+                self.chat.keep_stamp_for_moderation(subject_id, owner).await?;
+            }
+            return Ok(owner);
         }
         self.community.author_for_moderation(subject_type, subject_id).await
     }
 
     async fn is_party(&self, subject_type: SubjectType, subject_id: Uuid, user_id: Uuid) -> AppResult<bool> {
         if subject_type == SubjectType::SUBJECT_TYPE_STAMP {
-            return Ok(false);
+            let owner = tokuly_stamp::personal::owner_of(&self.core, subject_id).await?;
+            return self.chat.is_party_to_stamp(subject_id, owner, user_id).await;
         }
         if subject_type == SubjectType::SUBJECT_TYPE_CHAT_MESSAGE {
             return self.chat.is_party_for_moderation(subject_id, user_id).await;

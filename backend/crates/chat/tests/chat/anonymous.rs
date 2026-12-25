@@ -417,7 +417,8 @@ async fn nothing_tells_who_a_persona_is() {
         let asked = subjects.resolve(kind, &stamp, Some(waiting.id)).await.unwrap();
         assert!(asked.owner_id.is_nil(), "a stamp somebody made names them");
         assert_eq!(subjects.resolve(kind, &stamp, Some(sender)).await.unwrap().owner_id, sender);
-        assert_eq!(subjects.resolve_for_report(kind, &stamp, Some(waiting.id)).await.unwrap().owner_id, sender);
+        let reported = subjects.resolve_for_report(kind, &stamp, Some(waiting.id)).await.unwrap();
+        assert!(reported.owner_id.is_nil(), "nor does a report about it");
     }
     ctx.app.flush_analytics().await;
     let events = &ctx.app.core.analytics.ch;

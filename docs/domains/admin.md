@@ -102,7 +102,8 @@ no other URLs: `ViewCaseUpload` gives those of one upload, for the click with wh
 it has not kept up (`screening_stalled_since`). An upload shown without its author's name is handled as below.
 
 **Content without an owner.** A post in an anonymous community channel and a message in an anonymous group of
-[chat](chat.md#anonymous-groups) resolve with nobody as their owner. The case
+[chat](chat.md#anonymous-groups) resolve with nobody as their owner, and so does a
+[stamp somebody made themselves](stamp.md#registrations). The case
 asks the owner from the bridged `HiddenOwners` lookup and marks it (`moderation_cases.owner_hidden`); without a
 lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is handled as the community does
 (see [community](community.md)):
@@ -112,8 +113,10 @@ lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is h
 - `GetCase` by a moderator who is **not involved** names the owner and their moderation record and writes
   `case.author_revealed` to the audit log every time. Involved means: reported the subject to site moderation, or
   `HiddenOwners::is_party` says so (in the community: wrote in the thread, is mentioned or answered there, reported
-  it to the community's staff, or wrote the post; in chat: is, was or asked to be in the group). An involved moderator gets `owner_withheld` and
-  `conflict_of_interest`; `ResolveCase` and `TakedownContent` answer `CONFLICT_OF_INTEREST` whatever the action.
+  it to the community's staff, or wrote the post; in chat: is, was or asked to be in the group, also
+  where its owner sent a stamp of their own making). An involved moderator gets `owner_withheld` and
+  `conflict_of_interest`; `ResolveCase` and `TakedownContent` answer `CONFLICT_OF_INTEREST` whatever the action. They get no
+  notes and no report but their own: who reported it is somebody of the same thread or group.
 - Everywhere else an entry about such a post carries no account and nothing matchable against the account's own
   record: the moderation log, audit log and resolved cases cut times to the day and withhold reason, note and
   expiry; the account's own history leaves them out; a suspension for such a post has no `case_id`. What stays

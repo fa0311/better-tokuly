@@ -135,7 +135,7 @@ impl Admin {
     async fn appeals_listed(&self, staff: &Staff, rows: &[AppealRow]) -> AppResult<Vec<Appeal>> {
         let ids: Vec<Uuid> = rows.iter().map(|row| row.action_id).collect();
         let actions = self.actions_by_id(&ids).await?;
-        let shown = self.actions_listed(staff, &actions, None).await?;
+        let shown = self.actions_listed(staff, &actions).await?;
         let mut actions: HashMap<Uuid, (ActionRow, ModerationAction)> =
             actions.into_iter().zip(shown).map(|(row, action)| (row.id, (row, action))).collect();
         let people: Vec<Uuid> =

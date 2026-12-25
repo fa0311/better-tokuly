@@ -285,12 +285,19 @@ impl Admin {
         Ok(self.cases_to_proto(std::slice::from_ref(row)).await?.remove(0))
     }
 
+    /// Whether the case hides its author and `staff` is involved in what it is about: another moderator handles it, and
+    /// this one learns neither the author nor who else reported it. Reporters are people of that thread or group too,
+    /// and in an anonymous group nobody is told who is in it.
+    pub(crate) async fn involved_in(&self, staff: &Staff, case: &CaseRow) -> AppResult<bool> {
+        Ok(case.owner_hidden && self.is_party_to_hidden(staff.id, case.subject_type, case.subject_id).await?)
+    }
+
     /// A case as the moderator who opened it sees it, and whether that view
     /// names its owner. A hidden owner is named to a moderator who is not
     /// involved in the post, which the audit log records; a moderator who is
     /// involved is told that another one has to handle the case.
     pub(crate) async fn opened_case(&self, staff: &Staff, row: &CaseRow) -> AppResult<(ModerationCase, bool)> {
-        let involved = row.owner_hidden && self.is_party_to_hidden(staff.id, row.subject_type, row.subject_id).await?;
+        let involved = self.involved_in(staff, row).await?;
         let reveal = !involved;
         if row.owner_hidden && reveal && row.subject_owner_id.is_some() {
             self.limit_reveals(staff, row.id).await?;
@@ -322,22 +329,26 @@ impl Admin {
         Ok(())
     }
 
-    /// One page of a case's reports, newest first.
+    /// One page of a case's reports, newest first; `only_by` one reporter, where the reader must not learn who else
+    /// reported it ([`Self::involved_in`]).
     pub(crate) async fn case_reports(
         &self,
         case_id: Uuid,
+        only_by: Option<Uuid>,
         page: &Page,
     ) -> AppResult<(Vec<CaseReport>, tokuly_proto::common::PageInfo)> {
         let cursor = page.decode::<(DateTime<Utc>, Uuid)>()?;
         let mut rows: Vec<ReportRow> = sqlx::query_as(
             "SELECT id, reporter_id, category, text, created_at FROM moderation_reports
              WHERE case_id = $1 AND ($2::timestamptz IS NULL OR (created_at, id) < ($2, $3))
+               AND ($5::uuid IS NULL OR reporter_id = $5)
              ORDER BY created_at DESC, id DESC LIMIT $4",
         )
         .bind(case_id)
         .bind(cursor.map(|c| c.0))
         .bind(cursor.map(|c| c.1))
         .bind(page.fetch())
+        .bind(only_by)
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |r| (r.created_at, r.id));
