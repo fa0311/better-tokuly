@@ -643,7 +643,10 @@ async fn a_trends_number_leaves_a_just_locked_or_suspended_account_out() {
     }
     ctx.follow(&follower, &author).await;
     let stem = unique("just");
-    let (hot, warm) = (format!("{stem}hot"), format!("{stem}warm"));
+    let (hot, warm, cool) = (format!("{stem}hot"), format!("{stem}warm"), format!("{stem}cool"));
+    for person in [&author, &carol] {
+        ctx.post(person, &format!("#{cool}")).await;
+    }
     for person in [&author, &bob, &carol] {
         ctx.post(person, &format!("#{hot}")).await;
     }
@@ -653,6 +656,8 @@ async fn a_trends_number_leaves_a_just_locked_or_suspended_account_out() {
     let told = async |viewer: Option<&TestUser>| {
         let request = ListTrendingHashtagsRequest { limit: 50, ..Default::default() };
         let trending: ListTrendingHashtagsResponse = ctx.note("ListTrendingHashtags", viewer, &request).await.unwrap();
+        // What is left out leaves no gap in the ranks.
+        assert!(trending.hashtags.iter().map(|trend| trend.rank).eq(1..=trending.hashtags.len() as i32));
         [&hot, &warm].map(|tag| {
             let trend = trending.hashtags.iter().find(|trend| trend.hashtag.tag == *tag);
             trend.map_or(0, |trend| trend.recent_note_count)

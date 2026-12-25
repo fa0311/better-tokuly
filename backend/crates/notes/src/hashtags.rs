@@ -391,7 +391,8 @@ fn counts(u: &str, min_age_hours: i64) -> String {
 /// order is everybody's, the counts are what `viewer` may see: of the recent
 /// notes, too, those of who was locked or suspended since the ranking was made
 /// or is in a block with them are taken off (`hashtag_trend_authors`), and a
-/// hashtag that trended by nothing else is not there. One whose
+/// hashtag that trended by nothing else is not there; the ranks are numbered
+/// without it, so no gap tells of it. One whose
 /// notes were all marked since is there for those who see them.
 pub(crate) async fn trending(
     core: &Core,
@@ -411,7 +412,7 @@ pub(crate) async fn trending(
         core,
         viewer,
         "t.id IN (SELECT hashtag_id FROM hashtag_trends WHERE language = $4)",
-        "SELECT h.id, h.tag, h.note_count, r.rank, recent.notes AS recent_note_count, r.computed_at
+        "SELECT h.id, h.tag, h.note_count, (row_number() OVER (ORDER BY r.rank))::int AS rank, recent.notes AS recent_note_count, r.computed_at
          FROM hashtag_trends r JOIN h ON h.id = r.hashtag_id
          CROSS JOIN LATERAL (
              SELECT r.recent_note_count - COALESCE(sum(a.notes), 0)::bigint AS notes FROM hashtag_trend_authors a
