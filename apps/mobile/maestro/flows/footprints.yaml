@@ -29,6 +29,7 @@ env:
 - scrollUntilVisible:
     element: { id: "footprints-recap-seen" }
     direction: UP
+    centerElement: true
 - tapOn: { id: "footprints-recap-seen" }
 - extendedWaitUntil:
     notVisible: { id: "footprints-recap" }

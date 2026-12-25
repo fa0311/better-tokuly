@@ -42,10 +42,11 @@ env:
     visible: "(管理者|Admin)"
     timeout: 15000
 
-# Muted for an hour.
+# Muted for an hour. Brought to the middle: a switch half under the header counts as in view.
 - scrollUntilVisible:
     element: { id: "info-muted" }
     direction: UP
+    centerElement: true
 - tapOn: { id: "info-muted" }
 - tapOn: { id: "sheet-mute-hour" }
 - extendedWaitUntil:

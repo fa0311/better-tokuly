@@ -67,6 +67,7 @@ env:
 - scrollUntilVisible:
     element: { id: "timer-stop" }
     direction: UP
+    centerElement: true
 - tapOn: { id: "timer-stop" }
 - tapOn: "記録しておわる|Log and finish"
 - extendedWaitUntil:
@@ -75,3 +76,4 @@ env:
 - scrollUntilVisible:
     element: { id: "timer-start" }
     direction: UP
+    centerElement: true

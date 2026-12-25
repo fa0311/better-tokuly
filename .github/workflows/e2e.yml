@@ -447,7 +447,9 @@ jobs:
           # The phone `tools/agent/android.sh` runs, so a flow that passes there passes here
           # (without it, a 320x640 screen hides what the flows tap).
           profile: pixel_6
-          ram-size: 3072M
+          # With 3 GB the system was swapping, and once it had no block of memory left for adb: the
+          # connection ended, and the forwarded ports below with it, for every flow after.
+          ram-size: 4096M
           disable-animations: true
           # Both cameras are the emulated ones: a call flow turns its camera on and flips it.
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-front emulated -camera-back emulated
