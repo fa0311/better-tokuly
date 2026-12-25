@@ -242,7 +242,7 @@ describe("checking in", () => {
     jest.mocked(positionSoon).mockResolvedValueOnce(null);
     const written = signIn();
     await show(<CheckInScreen />);
-    expect(await screen.findByText(/いまどこにいるか、わからなかったよ/)).toBeTruthy();
+    expect(await screen.findByText(/現在地がわからないよ/)).toBeTruthy();
     expect(screen.getByTestId("check-in-submit").props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(screen.getByTestId("check-in-retry-position"));
     // The retry is asynchronous: "here" comes back before the check-in can use it.
@@ -260,6 +260,6 @@ describe("checking in", () => {
     } as never);
     signIn();
     await show(<CheckInScreen />);
-    expect(await screen.findByText(/いまどこにいるか、わからなかったよ/)).toBeTruthy();
+    expect(await screen.findByText(/現在地がわからないよ/)).toBeTruthy();
   });
 });
