@@ -26,10 +26,12 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+    api_access::{Access, access_for},
     api_tokens::{self, ApiGate, ApiToken, ApiTokens, Guarded, Refusal, Scopes},
     cache::Cache,
     error::{AppError, AppResult},
     keys::Keys,
+    origins::AllowedOrigins,
     request_limits::{RequestGate, RequestLimits},
     session_state::{Refused, SessionSource, SessionStates, Standing},
     time::Time,
@@ -318,6 +320,10 @@ impl Tokens {
 /// try again.
 pub const SESSION_UNVERIFIABLE: &str = "SESSION_UNVERIFIABLE";
 
+/// Why a page of another site is refused what takes a session
+/// ([`AuthLayer::with_origins`]).
+pub const ORIGIN_NOT_ALLOWED: &str = "ORIGIN_NOT_ALLOWED";
+
 /// Why a session of an account under the minimum age is refused
 /// ([`reachable_while_too_young`]).
 pub const ACCOUNT_TOO_YOUNG: &str = "ACCOUNT_TOO_YOUNG";
@@ -417,18 +423,27 @@ pub struct AuthLayer {
     trusted_proxies: std::sync::Arc<crate::proxies::TrustedProxies>,
     api: ApiGate,
     requests: RequestGate,
+    origins: std::sync::Arc<AllowedOrigins>,
 }
 
 impl AuthLayer {
     /// A layer that knows sessions only; every API token is invalid until
-    /// [`Self::with_api_tokens`] names their registry.
+    /// [`Self::with_api_tokens`] names their registry, and every web page is
+    /// a foreign one until [`Self::with_origins`] names Tokuly's own.
     pub fn new(tokens: Tokens, trusted_proxies: crate::proxies::TrustedProxies) -> Self {
         Self {
             tokens,
             trusted_proxies: std::sync::Arc::new(trusted_proxies),
             api: ApiGate::default(),
             requests: RequestGate::default(),
+            origins: std::sync::Arc::new(AllowedOrigins::default()),
         }
+    }
+
+    /// The pages whose requests may count as a session.
+    pub fn with_origins(mut self, origins: AllowedOrigins) -> Self {
+        self.origins = std::sync::Arc::new(origins);
+        self
     }
 
     /// Holds sessions and callers without one to the overall `limits`,
@@ -486,6 +501,12 @@ pub fn from_our_web(headers: &http::HeaderMap) -> bool {
 /// the token's rate limit and scopes first, and may end here (see
 /// [`crate::api_tokens`]).
 ///
+/// A page of another origin than Tokuly's own is served as nobody or by its
+/// API token, never as a session: its cookies are not looked at, and a
+/// session token or an RPC that takes a session is refused
+/// ([`ORIGIN_NOT_ALLOWED`]). CORS lets every origin read the answers, so this
+/// is what keeps another site from acting as the person who visits it.
+///
 /// The client address is the TCP peer, or — when the peer is one of our
 /// proxies — the client that proxy names in `X-Forwarded-For`. Serve the
 /// router with `into_make_service_with_connect_info::<SocketAddr>()` so the
@@ -502,13 +523,15 @@ pub async fn auth_middleware(
         .extensions()
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
         .map(|peer| layer.trusted_proxies.client_of(peer.0.ip(), headers));
+    let foreign = layer.origins.is_foreign(headers);
     let meta = ClientMeta {
         ip: address.map(|address| address.to_string()).unwrap_or_default(),
         user_agent: text("user-agent"),
-        is_web: from_our_web(headers),
-        cookies: cookie_header(headers),
+        is_web: !foreign && from_our_web(headers),
+        cookies: if foreign { String::new() } else { cookie_header(headers) },
         language: preferred_language(&text("accept-language")),
     };
+    let mut session_refused = foreign && access_for(req.uri().path()) == Some(Access::SessionOnly);
     let (state, admitted) = match bearer_token(headers.get(http::header::AUTHORIZATION)) {
         Bearer::Absent => (AuthState::Anonymous, None),
         Bearer::Malformed => (AuthState::Invalid("TOKEN_INVALID"), None),
@@ -520,6 +543,10 @@ pub async fn auth_middleware(
                 Err(Refusal::Unauthenticated(reason)) => (AuthState::Invalid(reason), None),
                 Err(Refusal::Respond(response)) => return response,
             }
+        }
+        Bearer::Token(_) if foreign => {
+            session_refused = true;
+            (AuthState::Anonymous, None)
         }
         Bearer::Token(token) => (layer.tokens.authenticate(&token).await, None),
     };
@@ -534,6 +561,15 @@ pub async fn auth_middleware(
         let mut response = api_tokens::render(refused.error, headers);
         refused.status.write_headers(response.headers_mut());
         return response;
+    }
+    // An API token was told above that it takes a session.
+    if session_refused {
+        let error = AppError::denied(
+            ORIGIN_NOT_ALLOWED,
+            "a page of another site calls with an API token only; whoever runs this server names the other \
+             addresses of Tokuly's own pages in TOKULY_CORS_ORIGINS",
+        );
+        return api_tokens::render(error, headers);
     }
     if let AuthState::Authenticated(ctx) = &state
         && ctx.too_young
@@ -1152,6 +1188,71 @@ mod tests {
         assert!(auth.is_session() && auth.scopes().is_none() && auth.allows("geo:write"));
         let auth = AuthContext::from_api_token(api_token(&["geo:read"]));
         assert!(!auth.is_session() && auth.allows("geo:read") && !auth.allows("geo:write") && !auth.is_staff());
+    }
+
+    /// Another site's page is nobody, whatever it sends along, unless it brings an API token.
+    #[tokio::test]
+    async fn a_page_of_another_origin_never_counts_as_a_session() {
+        use tower::ServiceExt as _;
+        const REFRESH: &str = "/tokuly.identity.v1.AuthService/RefreshToken";
+        let one = OneSession::new(&["admin"]);
+        let (session_tokens, jwt) = one.sign_in();
+        let known = [("tkl_pat_reader", Ok(api_token(&["notes:read"])))].into();
+        let registry = ApiTokens::default();
+        registry.register(Arc::new(FakeVerifier { known, ..Default::default() }));
+        let layer = AuthLayer::new(session_tokens, crate::proxies::TrustedProxies::parse(&[]).unwrap())
+            .with_api_tokens(registry, None)
+            .with_origins(AllowedOrigins::new(["https://とくりー.ゆき.com"], false));
+        let app = axum::Router::new()
+            .fallback(|req: Request| async move {
+                let who = match req.extensions().get::<AuthState>() {
+                    Some(AuthState::Authenticated(ctx)) if ctx.is_session() => "session",
+                    Some(AuthState::Authenticated(_)) => "token",
+                    _ => "nobody",
+                };
+                let meta = req.extensions().get::<ClientMeta>().unwrap();
+                format!("{who} web={} cookies={}", meta.is_web, meta.cookies)
+            })
+            .layer(axum::middleware::from_fn_with_state(layer, auth_middleware));
+        let ask = |origins: &[&str], path: &str, bearer: Option<&str>| {
+            let mut request = Request::post(path)
+                .header("content-type", "application/json")
+                .header("x-tokuly-client", "web")
+                .header("cookie", "tokuly_rt=secret");
+            for origin in origins {
+                request = request.header("origin", *origin);
+            }
+            if let Some(bearer) = bearer {
+                request = request.header("authorization", format!("Bearer {bearer}"));
+            }
+            let (app, request) = (app.clone(), request.body(axum::body::Body::empty()).unwrap());
+            async move {
+                let response = app.oneshot(request).await.unwrap();
+                let reason =
+                    response.headers().get(crate::error::REASON_HEADER).map(|r| r.to_str().unwrap().to_owned());
+                let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+                reason.unwrap_or_else(|| String::from_utf8(body.to_vec()).unwrap())
+            }
+        };
+        const OWN: &str = "https://xn--y8j6b9ett.xn--w8j2f.com";
+        // Tokuly's own page, and an app, which names no origin.
+        for own in [&[OWN][..], &[]] {
+            assert_eq!(ask(own, LIST_NOTES, Some(&jwt)).await, "session web=true cookies=tokuly_rt=secret");
+            assert_eq!(ask(own, REFRESH, None).await, "nobody web=true cookies=tokuly_rt=secret");
+        }
+        for foreign in [&["https://xn--w8j2f.com"][..], &["null"], &[""], &[OWN, "https://evil.example"]] {
+            // The session's own token, and the cookie that would start one.
+            assert_eq!(ask(foreign, LIST_NOTES, Some(&jwt)).await, ORIGIN_NOT_ALLOWED, "{foreign:?}");
+            assert_eq!(ask(foreign, REFRESH, None).await, ORIGIN_NOT_ALLOWED, "{foreign:?}");
+            assert_eq!(ask(foreign, LIST_NOTES, None).await, "nobody web=false cookies=", "{foreign:?}");
+            // The same request with an API token works, within what tokens may do.
+            assert_eq!(
+                ask(foreign, LIST_NOTES, Some("tkl_pat_reader")).await,
+                "token web=false cookies=",
+                "{foreign:?}"
+            );
+            assert_eq!(ask(foreign, REFRESH, Some("tkl_pat_reader")).await, "SESSION_REQUIRED", "{foreign:?}");
+        }
     }
 
     #[tokio::test]

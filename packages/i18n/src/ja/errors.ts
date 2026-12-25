@@ -475,6 +475,7 @@ export default {
   TOO_MANY_PEOPLE: "一度にわたせるのは20人までだよ",
   RECIPIENT_NOT_FOUND: "送れない相手がいるよ",
   REDIRECT_URI_INVALID: "使えないリダイレクトURIがあるよ",
+  ORIGIN_NOT_ALLOWED: "ほかのサイトからはできないよ。Tokulyを開いてやってみてね",
   REDIRECT_URI_MISMATCH: "もどり先のアドレスが、アプリに登録されたものとちがうよ",
   REDIRECT_URI_REQUIRED: "リダイレクトURIを1つ以上入力してね",
   REVIEW_OUTDATED: "審査のあいだに内容が変わったか、もう決まっているよ。読みなおしてね",

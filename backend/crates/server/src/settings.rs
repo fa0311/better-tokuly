@@ -48,7 +48,8 @@ pub struct ApiConfig {
     /// Address the API listens on.
     #[arg(long, env = "TOKULY_API_LISTEN", default_value = "0.0.0.0:8081")]
     pub listen: std::net::SocketAddr,
-    /// Extra origins allowed to call the API from browsers (comma separated).
+    /// Extra origins whose pages may use a person's session (comma separated);
+    /// pages of any other site call the API with an API token only.
     /// The public URL is always allowed; in development so is any localhost port.
     #[arg(long, env = "TOKULY_CORS_ORIGINS", value_parser = tokuly_core::host::setting, value_delimiter = ',', default_value = "")]
     pub cors_origins: Vec<String>,

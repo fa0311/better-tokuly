@@ -344,6 +344,13 @@ every process, without a new token.
   the write, it fails, with everything revoked in the database. Without the
   database as well (2 s) every session is refused with `SESSION_UNVERIFIABLE`
   (`unavailable`: the apps keep the session and try again).
+- **Pages of other sites.** A request whose `Origin` is outside the allowed list
+  (the public URL, `TOKULY_CORS_ORIGINS`, this machine's pages in development)
+  never counts as a session: its cookies are not looked at, and a session token
+  or an RPC that takes a session is refused with `ORIGIN_NOT_ALLOWED`
+  (`tokuly_core::auth::auth_middleware`). CORS answers every origin, with
+  credentials only for the list, so an application's page calls the API with its
+  API token. A request without an `Origin` (an app, a server) is not concerned.
 - **What lasts longer than a request** asks the same question again: a stream
   every 30 s, a realtime connection every `revocation_check` (10 s). It ends
   when the session is refused, its account is held back, or (a stream) lacks a

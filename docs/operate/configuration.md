@@ -123,7 +123,7 @@ docker compose run --rm --no-deps web node -p "new URL('https://とくりー.ゆ
 | `TOKULY_PUBLIC_URL` | `https://xn--y8j6b9ett.xn--w8j2f.com` |
 | `TOKULY_SITE_ADDRESS` (Caddy) | `xn--y8j6b9ett.xn--w8j2f.com` |
 | Where media, calls and live streams are reached (`TOKULY_S3_PUBLIC_ENDPOINT`, `TOKULY_LIVEKIT_PUBLIC_URL`, `TOKULY_LIVE_*`) | `wss://calls.xn--y8j6b9ett.xn--w8j2f.com` |
-| Other sites allowed to call the server (`TOKULY_CORS_ORIGINS`, `TOKULY_RT_ALLOWED_ORIGINS`) | `https://xn--y8j6b9ett.xn--w8j2f.com` |
+| [Other addresses people open Tokuly at](#more-than-one-address) (`TOKULY_CORS_ORIGINS`, `TOKULY_RT_ALLOWED_ORIGINS`) | `https://xn--y8j6b9ett.xn--w8j2f.com` |
 | Mail: `TOKULY_MAIL_FROM`, `TOKULY_ALERT_EMAIL_*`, the SPF, DKIM and DMARC records | `Tokuly <no-reply@xn--y8j6b9ett.xn--w8j2f.com>` |
 | The app's build: `EXPO_PUBLIC_TOKULY_URL` ([links that open the app](#tokuly-links-open-the-app)) | `https://xn--y8j6b9ett.xn--w8j2f.com` |
 
@@ -142,6 +142,20 @@ plain text: the certificate alert asks Caddy for the name in `TOKULY_PUBLIC_URL`
 With `TOKULY_PUBLIC_URL=http://192.168.1.10`, **passkeys do not work**: WebAuthn needs a domain name. The server
 warns at start and the apps hide the passkey button; passwords and two-factor work. `http://localhost` counts as a
 domain.
+
+## More than one address
+
+People sign in on the web at `TOKULY_PUBLIC_URL`. At any other address of the same server (its IP address, a second
+name) the pages open, but signing in is refused with `ORIGIN_NOT_ALLOWED` until the address is listed, scheme and
+port included, in `TOKULY_CORS_ORIGINS`, and in `TOKULY_RT_ALLOWED_ORIGINS` for live updates:
+
+```sh
+TOKULY_CORS_ORIGINS=http://192.168.1.10,https://tokuly.internal.example
+TOKULY_RT_ALLOWED_ORIGINS=http://192.168.1.10,https://tokuly.internal.example
+```
+
+A page at a listed address can act as the person signed in there, so list only addresses that serve Tokuly. Mini
+apps and other applications need no entry: they call with an API token. The mobile app is not concerned.
 
 ## Behind a CDN
 
