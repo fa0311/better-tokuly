@@ -355,14 +355,15 @@ pub(crate) async fn publish_now(core: &Core, asset_id: Uuid, back: bool) -> AppR
 
 /// Screened, let go or released, and the process died before it was
 /// announced. Those whose objects are still to be moved back come after that.
-pub(crate) async fn unpublished(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
+pub(crate) async fn unpublished(core: &Core, after: Uuid, limit: i64) -> AppResult<Vec<Uuid>> {
     Ok(sqlx::query_scalar(
         "SELECT id FROM media_assets
          WHERE status = $1 AND deleted_at IS NULL AND processed_at IS NOT NULL AND screening_since IS NULL
            AND held_at IS NULL AND withdrawn_at IS NULL AND (timed OR NOT objects_held)
-         LIMIT $2",
+           AND id > $2 ORDER BY id LIMIT $3",
     )
     .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
+    .bind(after)
     .bind(limit)
     .fetch_all(&core.db)
     .await?)

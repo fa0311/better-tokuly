@@ -14,6 +14,7 @@ use chrono_tz::Tz;
 use tokuly_core::{
     analytics::AnalyticsEvent,
     calendar,
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -202,7 +203,8 @@ impl Quest {
             month = previous_month(month);
         }
         let mut finalized = Vec::new();
-        // Oldest first, so "seasons won" counts in order.
+        // Oldest first, so "seasons won" counts in order: a month that fails
+        // holds up the ones after it, on purpose.
         for month in due.into_iter().rev() {
             self.finalize_season(month).await?;
             finalized.push(month);
@@ -213,7 +215,9 @@ impl Quest {
     /// Finalizes one season. Safe to run in several processes at once: each
     /// participant is settled by whichever gets to them first (the update
     /// that records a rank decides), so nothing is awarded twice — and no
-    /// lock, and no connection, is held across the work.
+    /// lock, and no connection, is held across the work. A participant who
+    /// fails keeps no other from their result; the season is final once
+    /// everyone has theirs.
     pub async fn finalize_season(&self, month: NaiveDate) -> AppResult<()> {
         let db = &self.core.db;
         sqlx::query("INSERT INTO quest_seasons (month) VALUES ($1) ON CONFLICT (month) DO NOTHING")
@@ -234,21 +238,24 @@ impl Quest {
         .bind(clock::month_end(month))
         .execute(db)
         .await?;
+        let mut turns = Turns::new("settling a season result");
+        let mut after = Uuid::nil();
         loop {
             let pending: Vec<(Uuid, i64)> = sqlx::query_as(
-                "SELECT user_id, xp FROM quest_season_results WHERE month = $1 AND rank = 0 ORDER BY user_id LIMIT $2",
+                "SELECT user_id, xp FROM quest_season_results WHERE month = $1 AND rank = 0 AND user_id > $2 ORDER BY user_id LIMIT $3",
             )
             .bind(month)
+            .bind(after)
             .bind(RANK_BATCH)
             .fetch_all(db)
             .await?;
-            if pending.is_empty() {
-                break;
-            }
+            let Some((last, _)) = pending.last() else { break };
+            after = *last;
             for (user_id, xp) in pending {
-                self.settle_season_result(month, user_id, xp).await?;
+                turns.took(user_id, self.settle_season_result(month, user_id, xp).await);
             }
         }
+        turns.end()?;
         sqlx::query("UPDATE quest_seasons SET finalized_at = now(), participants = (SELECT count(*) FROM quest_season_results WHERE month = $1) WHERE month = $1").bind(month).execute(db).await?;
         tracing::info!(season = %clock::month_id(month), "quest: season finalized");
         Ok(())

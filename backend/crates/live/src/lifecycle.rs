@@ -34,7 +34,7 @@ use chrono::Duration;
 use sqlx::PgExecutor;
 use tokuly_core::{
     events as core_events,
-    jobs::{self, EnqueueOptions},
+    jobs::{self, EnqueueOptions, Turns},
     outbound::{self, ActivityAudience, ActivityEntry, Localized},
     prelude::*,
 };
@@ -45,7 +45,7 @@ use crate::{
     Live,
     access::{self, FRIENDS, PUBLIC},
     audience,
-    events::{Archive, ArchiveJob, STREAM_ENDED, STREAM_STARTED},
+    events::{Archive, ArchiveJob, STREAM_STARTED},
     media_server::MediaPath,
     polls, recordings, search,
     streams::{self, ARCHIVE_NONE, ARCHIVE_PENDING, Aftermath, StreamRow, Tx, stream_columns},
@@ -275,10 +275,9 @@ impl Live {
         stream_id: Uuid,
         reason: EndReason,
         raid_target: Option<Uuid>,
-        actor: Option<Uuid>,
     ) -> AppResult<Option<StreamRow>> {
         let mut tx = self.core.db.begin().await?;
-        let Some(finished) = self.finish_in(&mut tx, stream_id, reason, raid_target, actor).await? else {
+        let Some(finished) = self.finish_in(&mut tx, stream_id, reason, raid_target).await? else {
             return Ok(None);
         };
         tx.commit().await?;
@@ -295,7 +294,6 @@ impl Live {
         stream_id: Uuid,
         reason: EndReason,
         raid_target: Option<Uuid>,
-        actor: Option<Uuid>,
     ) -> AppResult<Option<Finished>> {
         let Some(stream) = streams::lock(tx, stream_id).await? else { return Ok(None) };
         if stream.is_ended() {
@@ -323,7 +321,6 @@ impl Live {
         }
         let closed_polls = polls::close_open_in(tx, stream.id).await?;
         let ended = streams::lock(tx, stream_id).await?.ok_or_else(streams::not_found)?;
-        core_events::emit(&mut **tx, STREAM_ENDED, Key::of("stream", ended.id), actor, &ended.event()).await?;
         // On a trip, it happened along the way until here.
         self.core.wheres.finish(tx, ended.owner_id, (streams::SUBJECT as i32, ended.id)).await?;
         // An ended stream is not searchable: this only removes its document.
@@ -424,7 +421,7 @@ impl Live {
         match self.media_paths().await {
             Ok(paths) => {
                 cache.del(MEDIA_DOWN_KEY).await?;
-                let report = self.apply_media_state(Some(&paths)).await?;
+                let report = self.apply_media_state(Some(&paths)).await;
                 // Every so often, look whether everyone reading a stream may
                 // still do so (the events that take access away are acted on
                 // at once; this catches what they missed, and an owner who
@@ -454,7 +451,7 @@ impl Live {
                         }
                     }
                 }
-                Ok(report)
+                report
             }
             Err(error) => {
                 let now = now().timestamp();
@@ -483,6 +480,7 @@ impl Live {
         let core = &self.core;
         let mut report = Reconciled::default();
         let mut readers: HashMap<Uuid, i64> = HashMap::new();
+        let mut turns = Turns::new("bringing a stream in line with the media server");
 
         if let Some(paths) = observed {
             let online: HashMap<&str, &MediaPath> = paths
@@ -516,11 +514,12 @@ impl Live {
                     Some(stream) if !stream.is_ended() && !stream.suspended => {
                         if !stream.encoder_connected {
                             report.connected += 1;
-                            if self.encoder_connected(stream, path.protocol()).await? {
-                                report.started += 1;
-                            }
+                            let started = self.encoder_connected(stream, path.protocol()).await;
+                            report.started += u32::from(turns.took(stream.id, started).unwrap_or(false));
                         }
-                        readers.insert(stream.id, self.viewing_readers(stream, path).await?);
+                        if let Some(viewing) = turns.took(stream.id, self.viewing_readers(stream, path).await) {
+                            readers.insert(stream.id, viewing);
+                        }
                     }
                     // Nobody may publish here: the stream is over, suspended or gone.
                     _ => match self.kick(path).await {
@@ -536,8 +535,8 @@ impl Live {
                 .iter()
                 .filter(|stream| stream.encoder_connected && !online.contains_key(stream.short_id.as_str()))
             {
-                self.encoder_disconnected(stream).await?;
-                report.disconnected += 1;
+                let went = self.encoder_disconnected(stream).await;
+                report.disconnected += u32::from(turns.took(stream.id, went).is_some());
             }
             // A stream on air without an encoder and without a running
             // grace period (it was put on air by hand, or the note of its
@@ -560,9 +559,8 @@ impl Live {
         .fetch_all(&core.db)
         .await?;
         for stream_id in lost {
-            if self.finish_stream(stream_id, EndReason::END_REASON_ENCODER_GONE, None, None).await?.is_some() {
-                report.ended += 1;
-            }
+            let went = self.finish_stream(stream_id, EndReason::END_REASON_ENCODER_GONE, None).await;
+            report.ended += u32::from(turns.took(stream_id, went).flatten().is_some());
         }
         let overdue: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM live_streams WHERE status = 2 AND started_at <= now() - make_interval(hours => $1)",
@@ -571,13 +569,12 @@ impl Live {
         .fetch_all(&core.db)
         .await?;
         for stream_id in overdue {
-            if self.finish_stream(stream_id, EndReason::END_REASON_TOO_LONG, None, None).await?.is_some() {
-                report.ended += 1;
-            }
+            let went = self.finish_stream(stream_id, EndReason::END_REASON_TOO_LONG, None).await;
+            report.ended += u32::from(turns.took(stream_id, went).flatten().is_some());
         }
 
-        self.sample_viewers(&readers).await?;
-        Ok(report)
+        turns.took("viewer counts", self.sample_viewers(&readers).await);
+        turns.end().map(|()| report)
     }
 
     /// Counts the viewers of every stream on air, keeps the peak, stores

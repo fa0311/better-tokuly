@@ -87,16 +87,42 @@ pub(super) async fn hand_over(db: &PgPool, id: i64) -> AppResult<()> {
 }
 
 /// The jobs that were given up on, oldest first, as letters with their IDs.
-pub(crate) async fn list(db: &PgPool, consumer_prefix: Option<&str>, limit: i64) -> AppResult<Vec<(i64, DeadLetter)>> {
+pub(crate) async fn list(
+    db: &PgPool,
+    consumer_prefix: Option<&str>,
+    limit: usize,
+) -> AppResult<Vec<(i64, DeadLetter)>> {
+    page(db, consumer_prefix, now(db).await?, None, limit).await
+}
+
+/// The time by the clock that dates the jobs.
+pub(crate) async fn now(db: &PgPool) -> AppResult<DateTime<Utc>> {
+    Ok(sqlx::query_scalar("SELECT now()").fetch_one(db).await?)
+}
+
+/// [`list`] of those given up on until `before`, from behind `after`: when the
+/// last one of the page before was given up on, and its ID.
+pub(crate) async fn page(
+    db: &PgPool,
+    consumer_prefix: Option<&str>,
+    before: DateTime<Utc>,
+    after: Option<(DateTime<Utc>, i64)>,
+    limit: usize,
+) -> AppResult<Vec<(i64, DeadLetter)>> {
     type Row = (i64, String, String, Option<String>, i16, DateTime<Utc>, serde_json::Value);
+    let (after_time, after_id) = after.unzip();
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT j.id, {CONSUMER}, 'job.' || t.identifier, j.last_error, j.attempts, j.updated_at, j.payload
          FROM graphile_worker._private_jobs j JOIN graphile_worker._private_tasks t ON t.id = j.task_id
-         WHERE {GIVEN_UP} AND starts_with({CONSUMER}, $1)
-         ORDER BY j.updated_at, j.id LIMIT $2"
+         WHERE {GIVEN_UP} AND starts_with({CONSUMER}, $1) AND j.updated_at <= $2
+           AND ($3::timestamptz IS NULL OR (j.updated_at, j.id) > ($3, $4::bigint))
+         ORDER BY j.updated_at, j.id LIMIT $5"
     )))
     .bind(consumer_prefix.unwrap_or_default())
-    .bind(limit)
+    .bind(before)
+    .bind(after_time)
+    .bind(after_id)
+    .bind(i64::try_from(limit).unwrap_or(i64::MAX))
     .fetch_all(db)
     .await?;
     Ok(rows
@@ -114,6 +140,23 @@ pub(crate) async fn list(db: &PgPool, consumer_prefix: Option<&str>, limit: i64)
             (id, letter)
         })
         .collect())
+}
+
+/// How many [`page`] goes through.
+pub(crate) async fn count_before(
+    db: &PgPool,
+    consumer_prefix: Option<&str>,
+    before: DateTime<Utc>,
+) -> AppResult<usize> {
+    let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM graphile_worker._private_jobs j JOIN graphile_worker._private_tasks t ON t.id = j.task_id
+         WHERE {GIVEN_UP} AND starts_with({CONSUMER}, $1) AND j.updated_at <= $2"
+    )))
+    .bind(consumer_prefix.unwrap_or_default())
+    .bind(before)
+    .fetch_one(db)
+    .await?;
+    Ok(usize::try_from(count).unwrap_or_default())
 }
 
 pub(crate) async fn count(db: &PgPool) -> AppResult<u64> {

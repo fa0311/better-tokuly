@@ -41,8 +41,13 @@ export function DeadLettersScreen({ search }: { search: DeadLettersSearch }) {
   const redrive = useMutation({
     mutationFn: () => systemClient().redriveDeadLetters({ consumerPrefix: prefix }),
     onSuccess: (done) => {
-      const counts = { sent: Number(done.sent), failed: Number(done.failed) };
-      if (counts.failed > 0) toast.warning(t("deadLetters.redrive.partly", counts));
+      const counts = {
+        sent: Number(done.sent),
+        failed: Number(done.failed),
+        left: Number(done.left),
+      };
+      if (counts.left > 0) toast.warning(t("deadLetters.redrive.unfinished", counts));
+      else if (counts.failed > 0) toast.warning(t("deadLetters.redrive.partly", counts));
       else toast.success(t("deadLetters.redrive.done", counts));
       setConfirming(false);
       return queryClient.invalidateQueries({ queryKey: ["admin"] });

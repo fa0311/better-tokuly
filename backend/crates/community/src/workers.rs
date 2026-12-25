@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions},
-    jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick, Turns},
     outbound,
     prelude::*,
 };
@@ -424,12 +424,22 @@ impl Community {
     /// enough to be asked again are deleted; removed content whose
     /// retention is over is purged.
     pub async fn run_maintenance(&self) -> AppResult<()> {
-        let db = &self.core.db;
-        self.purge_removed().await?;
-        sqlx::query("DELETE FROM community_bans WHERE expires_at <= now()").execute(db).await?;
+        let mut turns = Turns::new("community maintenance");
+        turns.took("removed content", self.purge_removed().await);
+        turns.took("bans that ran out", self.forget_ended_bans().await);
+        turns.took("declined requests", self.forget_declined_requests().await);
+        turns.end()
+    }
+
+    async fn forget_ended_bans(&self) -> AppResult<()> {
+        sqlx::query("DELETE FROM community_bans WHERE expires_at <= now()").execute(&self.core.db).await?;
+        Ok(())
+    }
+
+    async fn forget_declined_requests(&self) -> AppResult<()> {
         sqlx::query("DELETE FROM community_join_requests WHERE declined_at < now() - make_interval(days => $1)")
             .bind(DECLINED_REQUEST_DAYS)
-            .execute(db)
+            .execute(&self.core.db)
             .await?;
         Ok(())
     }

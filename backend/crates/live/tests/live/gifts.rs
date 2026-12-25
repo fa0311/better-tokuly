@@ -436,7 +436,7 @@ async fn a_stream_and_a_gift_wait_for_each_other_and_the_chat_for_neither() {
     let id = sid(stream);
     ctx.coins(bob, 200).await;
     ctx.coins(alice, 1).await;
-    let end = || ctx.live.finish_stream(id, EndReason::END_REASON_STREAMER, None, Some(alice.id));
+    let end = || ctx.live.finish_stream(id, EndReason::END_REASON_STREAMER, None);
 
     // The gift is held up at the streamer's wallet.
     let mut holder = scene.db().begin().await.unwrap();
@@ -484,7 +484,7 @@ async fn a_stream_and_a_gift_wait_for_each_other_and_the_chat_for_neither() {
         };
         tokio::join!(ctx.gift(bob, stream, 100, "", "gift-while-02"), release).0
     };
-    let end = ctx.live.finish_stream(id, EndReason::END_REASON_STREAMER, None, Some(alice.id));
+    let end = ctx.live.finish_stream(id, EndReason::END_REASON_STREAMER, None);
     let (ended, sent) = tokio::join!(end, meanwhile);
     assert!(ended.unwrap().is_some());
     assert_eq!(sent.unwrap_err().reason, "STREAM_NOT_LIVE");
@@ -515,7 +515,7 @@ async fn gifts_chat_and_the_end_at_once_do_not_deadlock() {
         }));
         let end = async {
             tokio::time::sleep(Duration::from_millis(round * 8)).await;
-            ctx.live.finish_stream(id, EndReason::END_REASON_STREAMER, None, Some(alice.id)).await
+            ctx.live.finish_stream(id, EndReason::END_REASON_STREAMER, None).await
         };
         let (gifts, chat, end) = tokio::join!(gifts, chat, end);
         assert!(chat.iter().all(Result::is_ok), "{chat:?}");

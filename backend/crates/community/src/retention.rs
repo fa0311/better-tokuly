@@ -20,7 +20,7 @@
 //!   content, releases the uploads and drops the edit history; a closed
 //!   community is then deleted altogether, memberships and log included.
 use sqlx::{PgConnection, Postgres, Transaction};
-use tokuly_core::{outbound, prelude::*};
+use tokuly_core::{jobs::Turns, outbound, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::{
     common::{Image, SubjectType},
@@ -38,9 +38,6 @@ use crate::{
     posting::{reply_holder, thread_holder},
     render::View,
 };
-
-/// Rows purged per kind and pass of the maintenance timer.
-const PURGE_BATCH: i64 = 200;
 
 impl Post {
     pub(crate) fn community_id(&self) -> Uuid {
@@ -234,131 +231,70 @@ impl Community {
     /// The clock starts at the removal — of the post, or of the community
     /// it was in. Returns how many threads, replies and events were
     /// purged. What a moderator took down waits until the takedown can no
-    /// longer be reversed (`tokuly_core::takedown`). Safe to run on several
-    /// workers.
+    /// longer be reversed (`tokuly_core::takedown`). What fails keeps nothing
+    /// else from being purged. Safe to run on several workers.
     pub async fn purge_removed(&self) -> AppResult<u64> {
         let db = &self.core.db;
         let days = self.cfg.removed_retention_days as i32;
         let mut purged = 0;
+        let mut turns = Turns::new("purging removed content of communities");
 
         // A closed community's content was never marked removed one by one:
         // once the community's own retention is over, it is — as of the
         // closing — and the passes below pick it up.
         let closed: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM communities
-             WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL ORDER BY deleted_at LIMIT $2",
+             WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL ORDER BY deleted_at",
         )
         .bind(days)
-        .bind(PURGE_BATCH)
         .fetch_all(db)
         .await?;
         for community_id in closed {
-            let mut tx = db.begin().await?;
-            assets::detach_holder(&mut tx, &icon_holder(community_id)).await?;
-            assets::detach_holder(&mut tx, &banner_holder(community_id)).await?;
-            for statement in [
-                "UPDATE community_threads t SET deleted_at = c.deleted_at FROM communities c
-                 WHERE c.id = $1 AND t.community_id = c.id AND t.deleted_at IS NULL",
-                "UPDATE community_replies r SET deleted_at = c.deleted_at FROM communities c
-                 WHERE c.id = $1 AND r.community_id = c.id AND r.deleted_at IS NULL",
-                "UPDATE community_events e SET deleted_at = c.deleted_at FROM communities c
-                 WHERE c.id = $1 AND e.community_id = c.id AND e.deleted_at IS NULL",
-                "UPDATE communities SET icon = NULL, icon_asset_id = NULL, banner = NULL, banner_asset_id = NULL,
-                        description = '', rules = '[]', purged_at = now()
-                 WHERE id = $1",
-            ] {
-                sqlx::query(statement).bind(community_id).execute(&mut *tx).await?;
-            }
-            outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_COMMUNITY, community_id).await?;
-            tx.commit().await?;
+            let went = self.purge_community(community_id).await;
+            turns.took(format_args!("community {community_id}"), went);
         }
 
         let threads: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM community_threads p
              WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL
-               AND NOT EXISTS (SELECT 1 FROM content_takedowns k WHERE k.subject_type = $3 AND k.subject_id = p.id)
-             ORDER BY deleted_at LIMIT $2",
+               AND NOT EXISTS (SELECT 1 FROM content_takedowns k WHERE k.subject_type = $2 AND k.subject_id = p.id)
+             ORDER BY deleted_at",
         )
         .bind(days)
-        .bind(PURGE_BATCH)
         .bind(SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD as i32)
         .fetch_all(db)
         .await?;
         for thread_id in threads {
-            let mut tx = db.begin().await?;
-            let replies: Vec<Uuid> =
-                sqlx::query_scalar("SELECT id FROM community_replies WHERE thread_id = $1 AND purged_at IS NULL")
-                    .bind(thread_id)
-                    .fetch_all(&mut *tx)
-                    .await?;
-            moderated::keep_parties(&mut tx, thread_id).await?;
-            assets::detach_holder(&mut tx, &thread_holder(thread_id)).await?;
-            for reply_id in &replies {
-                purge_reply(&mut tx, *reply_id).await?;
-            }
-            forget(&mut tx, revised::THREAD, SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, thread_id).await?;
-            for statement in [
-                "DELETE FROM community_polls WHERE thread_id = $1",
-                "DELETE FROM community_thread_follows WHERE thread_id = $1",
-                "DELETE FROM community_thread_reads WHERE thread_id = $1",
-                "UPDATE community_threads SET title = '', body = '', mentions = '[]', images = '[]', asset_ids = '{}',
-                        stamp_id = NULL, tags = '{}', purged_at = now()
-                 WHERE id = $1",
-            ] {
-                sqlx::query(statement).bind(thread_id).execute(&mut *tx).await?;
-            }
-            tx.commit().await?;
-            purged += 1 + replies.len() as u64;
+            let went = self.purge_thread(thread_id).await;
+            purged += turns.took(format_args!("thread {thread_id}"), went).unwrap_or(0);
         }
 
         // Replies removed on their own, in threads that are still there.
         let replies: Vec<(Uuid, Uuid)> = sqlx::query_as(
             "SELECT id, thread_id FROM community_replies p
              WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL
-               AND NOT EXISTS (SELECT 1 FROM content_takedowns k WHERE k.subject_type = $3 AND k.subject_id = p.id)
-             ORDER BY deleted_at LIMIT $2",
+               AND NOT EXISTS (SELECT 1 FROM content_takedowns k WHERE k.subject_type = $2 AND k.subject_id = p.id)
+             ORDER BY deleted_at",
         )
         .bind(days)
-        .bind(PURGE_BATCH)
         .bind(SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY as i32)
         .fetch_all(db)
         .await?;
         for (reply_id, thread_id) in replies {
-            let mut tx = db.begin().await?;
-            moderated::keep_parties(&mut tx, thread_id).await?;
-            purge_reply(&mut tx, reply_id).await?;
-            tx.commit().await?;
-            purged += 1;
+            let went = self.purge_reply_alone(reply_id, thread_id).await;
+            purged += u64::from(turns.took(format_args!("reply {reply_id}"), went).is_some());
         }
 
         let events: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM community_events
-             WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL ORDER BY deleted_at LIMIT $2",
+             WHERE deleted_at < now() - make_interval(days => $1) AND purged_at IS NULL ORDER BY deleted_at",
         )
         .bind(days)
-        .bind(PURGE_BATCH)
         .fetch_all(db)
         .await?;
         for event_id in events {
-            let mut tx = db.begin().await?;
-            assets::detach_holder(&mut tx, &cover_holder(event_id)).await?;
-            sqlx::query("DELETE FROM community_revisions WHERE kind = $2 AND content_id = $1")
-                .bind(event_id)
-                .bind(revised::EVENT)
-                .execute(&mut *tx)
-                .await?;
-            for statement in [
-                "DELETE FROM community_event_attendees WHERE event_id = $1",
-                "UPDATE community_events SET title = '', description = '', place_name = '', place_address = '',
-                        place_lat = NULL, place_lng = NULL, place_id = '', online_url = '', cover = NULL, cover_asset_id = NULL,
-                        cancel_reason = '', purged_at = now()
-                 WHERE id = $1",
-            ] {
-                sqlx::query(statement).bind(event_id).execute(&mut *tx).await?;
-            }
-            outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, event_id).await?;
-            tx.commit().await?;
-            purged += 1;
+            let went = self.purge_event(event_id).await;
+            purged += u64::from(turns.took(format_args!("event {event_id}"), went).is_some());
         }
 
         // A closed community whose content has all been purged goes
@@ -375,7 +311,88 @@ impl Community {
         )
         .execute(db)
         .await?;
-        Ok(purged)
+        turns.end().map(|()| purged)
+    }
+
+    /// Marks the content of a closed community removed, as of the closing.
+    async fn purge_community(&self, community_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        assets::detach_holder(&mut tx, &icon_holder(community_id)).await?;
+        assets::detach_holder(&mut tx, &banner_holder(community_id)).await?;
+        for statement in [
+            "UPDATE community_threads t SET deleted_at = c.deleted_at FROM communities c
+             WHERE c.id = $1 AND t.community_id = c.id AND t.deleted_at IS NULL",
+            "UPDATE community_replies r SET deleted_at = c.deleted_at FROM communities c
+             WHERE c.id = $1 AND r.community_id = c.id AND r.deleted_at IS NULL",
+            "UPDATE community_events e SET deleted_at = c.deleted_at FROM communities c
+             WHERE c.id = $1 AND e.community_id = c.id AND e.deleted_at IS NULL",
+            "UPDATE communities SET icon = NULL, icon_asset_id = NULL, banner = NULL, banner_asset_id = NULL,
+                    description = '', rules = '[]', purged_at = now()
+             WHERE id = $1",
+        ] {
+            sqlx::query(statement).bind(community_id).execute(&mut *tx).await?;
+        }
+        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_COMMUNITY, community_id).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Purges a thread with its replies, and says how many posts that were.
+    async fn purge_thread(&self, thread_id: Uuid) -> AppResult<u64> {
+        let mut tx = self.core.db.begin().await?;
+        let replies: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM community_replies WHERE thread_id = $1 AND purged_at IS NULL")
+                .bind(thread_id)
+                .fetch_all(&mut *tx)
+                .await?;
+        moderated::keep_parties(&mut tx, thread_id).await?;
+        assets::detach_holder(&mut tx, &thread_holder(thread_id)).await?;
+        for reply_id in &replies {
+            purge_reply(&mut tx, *reply_id).await?;
+        }
+        forget(&mut tx, revised::THREAD, SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, thread_id).await?;
+        for statement in [
+            "DELETE FROM community_polls WHERE thread_id = $1",
+            "DELETE FROM community_thread_follows WHERE thread_id = $1",
+            "DELETE FROM community_thread_reads WHERE thread_id = $1",
+            "UPDATE community_threads SET title = '', body = '', mentions = '[]', images = '[]', asset_ids = '{}',
+                    stamp_id = NULL, tags = '{}', purged_at = now()
+             WHERE id = $1",
+        ] {
+            sqlx::query(statement).bind(thread_id).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(1 + replies.len() as u64)
+    }
+
+    async fn purge_reply_alone(&self, reply_id: Uuid, thread_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        moderated::keep_parties(&mut tx, thread_id).await?;
+        purge_reply(&mut tx, reply_id).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn purge_event(&self, event_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        assets::detach_holder(&mut tx, &cover_holder(event_id)).await?;
+        sqlx::query("DELETE FROM community_revisions WHERE kind = $2 AND content_id = $1")
+            .bind(event_id)
+            .bind(revised::EVENT)
+            .execute(&mut *tx)
+            .await?;
+        for statement in [
+            "DELETE FROM community_event_attendees WHERE event_id = $1",
+            "UPDATE community_events SET title = '', description = '', place_name = '', place_address = '',
+                    place_lat = NULL, place_lng = NULL, place_id = '', online_url = '', cover = NULL, cover_asset_id = NULL,
+                    cancel_reason = '', purged_at = now()
+             WHERE id = $1",
+        ] {
+            sqlx::query(statement).bind(event_id).execute(&mut *tx).await?;
+        }
+        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, event_id).await?;
+        tx.commit().await?;
+        Ok(())
     }
 }
 

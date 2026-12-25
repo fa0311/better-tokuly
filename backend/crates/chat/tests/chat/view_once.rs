@@ -27,12 +27,12 @@ fn view(message_id: &str, view_id: &str) -> OpenViewOnceRequest {
 }
 
 impl Ctx {
-    async fn send_once(&self, sender: &TestUser, conversation_id: &str, asset_id: &str) -> Message {
+    pub(crate) async fn send_once(&self, sender: &TestUser, conversation_id: &str, asset_id: &str) -> Message {
         let sent = self.send(sender, &once(conversation_id, asset_id)).await.expect("send");
         sent.message.as_option().expect("message").clone()
     }
 
-    async fn open(&self, user: &TestUser, message_id: &str, view_id: &str) -> OpenViewOnceResponse {
+    pub(crate) async fn open(&self, user: &TestUser, message_id: &str, view_id: &str) -> OpenViewOnceResponse {
         self.call("Message", "OpenViewOnce", user, &view(message_id, view_id)).await.expect("open")
     }
 
@@ -45,7 +45,7 @@ impl Ctx {
     }
 
     /// The last view of this message is over (the clock moves for it alone).
-    async fn views_end(&self, message_id: &str) {
+    pub(crate) async fn views_end(&self, message_id: &str) {
         let changed =
             sqlx::query("UPDATE chat_view_once SET closes_at = now() - interval '1 second' WHERE message_id = $1 AND closes_at IS NOT NULL")
                 .bind(message_id.parse::<Uuid>().unwrap())

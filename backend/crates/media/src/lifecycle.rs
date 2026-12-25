@@ -578,13 +578,14 @@ pub(crate) async fn release(core: &Core, mine: &AssetRow) -> AppResult<()> {
 }
 
 /// Uploads somebody should be working on and nobody is, oldest first.
-pub(crate) async fn stalled(core: &Core, limit: i64) -> AppResult<Vec<AssetRow>> {
+pub(crate) async fn stalled(core: &Core, after: Uuid, limit: i64) -> AppResult<Vec<AssetRow>> {
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ASSET_COLUMNS} FROM media_assets
          WHERE {UPLOAD_AWAITS} AND COALESCE(heartbeat_at, updated_at) < now() - make_interval(secs => $1)
-         ORDER BY updated_at LIMIT $2"
+         AND id > $2 ORDER BY id LIMIT $3"
     )))
     .bind(STALLED_AFTER_SECONDS as f64)
+    .bind(after)
     .bind(limit)
     .fetch_all(&core.db)
     .await?;
@@ -893,14 +894,15 @@ pub(crate) async fn delete_unheld_of(core: &Core, owner_id: Uuid) -> AppResult<u
 
 /// Assets that can be used and that nothing has held for `ttl_seconds`: never
 /// attached since they became so, or released by their last holder that long ago.
-pub(crate) async fn unattached(core: &Core, ttl_seconds: f64, limit: i64) -> AppResult<Vec<AssetRow>> {
+pub(crate) async fn unattached(core: &Core, ttl_seconds: f64, after: Uuid, limit: i64) -> AppResult<Vec<AssetRow>> {
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ASSET_COLUMNS} FROM media_assets
          WHERE status IN (3, 5) AND deleted_at IS NULL AND holder_count = 0
            AND GREATEST(ready_at, detached_at) < now() - make_interval(secs => $1)
-         ORDER BY ready_at LIMIT $2"
+         AND id > $2 ORDER BY id LIMIT $3"
     )))
     .bind(ttl_seconds)
+    .bind(after)
     .bind(limit)
     .fetch_all(&core.db)
     .await?;
@@ -909,15 +911,17 @@ pub(crate) async fn unattached(core: &Core, ttl_seconds: f64, limit: i64) -> App
 
 /// Withdrawn assets nothing keeps any more. One that still waits for its
 /// screening gets it first ([`unattached`] takes it in the end).
-pub(crate) async fn withdrawn(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
-    Ok(sqlx::query_scalar(
-        "SELECT id FROM media_assets
+pub(crate) async fn withdrawn(core: &Core, after: Uuid, limit: i64) -> AppResult<Vec<AssetRow>> {
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {ASSET_COLUMNS} FROM media_assets
          WHERE withdrawn_at IS NOT NULL AND holder_count = 0 AND deleted_at IS NULL AND screening_since IS NULL
-         ORDER BY withdrawn_at LIMIT $1",
-    )
+           AND id > $1 ORDER BY id LIMIT $2"
+    )))
+    .bind(after)
     .bind(limit)
     .fetch_all(&core.db)
-    .await?)
+    .await?;
+    Ok(rows)
 }
 
 /// Removes everything a deleted asset stored, what screening found in it
@@ -952,11 +956,27 @@ pub(crate) async fn purge(core: &Core, row: &AssetRow) -> AppResult<()> {
     Ok(())
 }
 
-/// Purged assets whose second purge is due.
-pub(crate) async fn due_for_repurge(core: &Core, limit: i64) -> AppResult<Vec<AssetRow>> {
+/// Deleted assets whose objects are still there, of one owner or of everyone.
+pub(crate) async fn unpurged(core: &Core, owner_id: Option<Uuid>, after: Uuid, limit: i64) -> AppResult<Vec<AssetRow>> {
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {ASSET_COLUMNS} FROM media_assets WHERE repurge_after < now() AND deleted_at IS NOT NULL ORDER BY repurge_after LIMIT $1"
+        "SELECT {ASSET_COLUMNS} FROM media_assets
+         WHERE deleted_at IS NOT NULL AND purged_at IS NULL AND holder_count = 0 AND id > $1 AND ($2::uuid IS NULL OR owner_id = $2)
+         ORDER BY id LIMIT $3"
     )))
+    .bind(after)
+    .bind(owner_id)
+    .bind(limit)
+    .fetch_all(&core.db)
+    .await?;
+    Ok(rows)
+}
+
+/// Purged assets whose second purge is due.
+pub(crate) async fn due_for_repurge(core: &Core, after: Uuid, limit: i64) -> AppResult<Vec<AssetRow>> {
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {ASSET_COLUMNS} FROM media_assets WHERE repurge_after < now() AND deleted_at IS NOT NULL AND id > $1 ORDER BY id LIMIT $2"
+    )))
+    .bind(after)
     .bind(limit)
     .fetch_all(&core.db)
     .await?;
@@ -965,10 +985,11 @@ pub(crate) async fn due_for_repurge(core: &Core, limit: i64) -> AppResult<Vec<As
 
 /// Live assets completed while their upload URL was still valid, now that
 /// it has expired: whatever a late PUT stored under the upload key can go.
-pub(crate) async fn due_for_upload_cleanup(core: &Core, limit: i64) -> AppResult<Vec<AssetRow>> {
+pub(crate) async fn due_for_upload_cleanup(core: &Core, after: Uuid, limit: i64) -> AppResult<Vec<AssetRow>> {
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {ASSET_COLUMNS} FROM media_assets WHERE repurge_after < now() AND deleted_at IS NULL ORDER BY repurge_after LIMIT $1"
+        "SELECT {ASSET_COLUMNS} FROM media_assets WHERE repurge_after < now() AND deleted_at IS NULL AND id > $1 ORDER BY id LIMIT $2"
     )))
+    .bind(after)
     .bind(limit)
     .fetch_all(&core.db)
     .await?;
@@ -991,14 +1012,20 @@ pub(crate) async fn remove_upload_object(core: &Core, row: &AssetRow) -> AppResu
 
 /// FAILED assets that nothing holds and nobody deleted for
 /// `older_than_seconds`. They can never be used, so they are only clutter.
-pub(crate) async fn old_failures(core: &Core, older_than_seconds: i64, limit: i64) -> AppResult<Vec<AssetRow>> {
+pub(crate) async fn old_failures(
+    core: &Core,
+    older_than_seconds: i64,
+    after: Uuid,
+    limit: i64,
+) -> AppResult<Vec<AssetRow>> {
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ASSET_COLUMNS} FROM media_assets
          WHERE status = $1 AND deleted_at IS NULL AND holder_count = 0 AND updated_at < now() - make_interval(secs => $2)
-         ORDER BY updated_at LIMIT $3"
+         AND id > $3 ORDER BY id LIMIT $4"
     )))
     .bind(AssetStatus::ASSET_STATUS_FAILED as i32)
     .bind(older_than_seconds as f64)
+    .bind(after)
     .bind(limit)
     .fetch_all(&core.db)
     .await?;
