@@ -440,6 +440,16 @@ impl Ctx {
         self.update(owner, &request).await.expect("change visibility")
     }
 
+    /// Changes the row alone, for a moment at which the owner is held: the API would wait.
+    pub async fn set_visibility_row(&self, short_id: Uuid, visibility: Visibility) {
+        sqlx::query("UPDATE shorts SET visibility = $2 WHERE id = $1")
+            .bind(short_id)
+            .bind(visibility as i32)
+            .execute(&self.app.core.db)
+            .await
+            .unwrap();
+    }
+
     pub async fn delete(&self, owner: &TestUser, short_id: &str) {
         let request = DeleteShortRequest { short_id: short_id.to_owned(), ..Default::default() };
         let _: DeleteShortResponse =

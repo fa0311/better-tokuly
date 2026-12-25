@@ -609,10 +609,14 @@ impl ClipDirectory for ClipsForShorts {
         tokuly_live::clips::cut_from(&self.core, source_type, source_id).await
     }
 
-    async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
-        let tokuly_live::clips::ClipReach { only, hidden, adults_only } =
-            tokuly_live::clips::reach_now(&self.core, clip_id).await?;
-        Ok(ClipReach { only, hidden, adults_only })
+    async fn reach_in(&self, tx: &mut Transaction<'_, Postgres>, clip_id: Uuid) -> AppResult<Option<ClipReach>> {
+        Ok(tokuly_live::clips::reach_in(tx, clip_id).await?.map(|clip| ClipReach {
+            owner_id: clip.owner_id,
+            owner_locked: clip.owner_locked,
+            audience: clip.audience,
+            creator_id: clip.creator_id,
+            adults_only: clip.adults_only,
+        }))
     }
 }
 

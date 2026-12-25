@@ -15,6 +15,7 @@ use tokuly_proto::{
     media::AssetPurpose,
     video::NotificationLevel,
 };
+use tokuly_social::graph;
 use tokuly_testkit::TestUser;
 use tokuly_video::{
     access::Viewer,
@@ -576,8 +577,10 @@ async fn a_clip_of_a_video_for_adults_is_there_for_whoever_may_see_the_video() {
     let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&fan), &cut).await.unwrap();
     let clip = created.clip.as_option().unwrap().clone();
     // Whom one is told to: adults alone.
-    let told = clips::reach_now(&ctx.app.core, id(&clip.id)).await.unwrap();
-    assert!(told.only.is_none() && told.adults_only);
+    let mut tx = db.begin().await.unwrap();
+    let told = clips::reach_in(&mut tx, id(&clip.id)).await.unwrap().unwrap();
+    drop(tx);
+    assert!(told.audience == graph::ContentAudience::Public && !told.owner_locked && told.adults_only);
     let purpose = tokuly_proto::media::AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE;
     let media = tokuly_media::testing::ready_video(&ctx.app.core, fan.id, purpose).await.unwrap().id;
     sqlx::query("UPDATE live_clips SET status = 2, asset_id = $2 WHERE id = $1")
@@ -1936,16 +1939,20 @@ async fn what_is_posted_from_a_clip_follows_the_audience_its_source_has_now() {
     let (fans, own) = (clip_by(&fan).await, clip_by(&streamer).await);
     let everyone = [Some(&streamer), Some(&fan), Some(&friend), Some(&follower), Some(&stranger), Some(&blocked), None];
     let reached = async |clip: Uuid| {
-        let told = clips::reach_now(&ctx.app.core, clip).await.unwrap();
+        let ids: Vec<Uuid> = everyone.iter().flatten().map(|user| user.id).collect();
+        let mut tx = ctx.app.core.db.begin().await.unwrap();
+        let clip_reach = clips::reach_in(&mut tx, clip).await.unwrap().unwrap();
+        let (owner, audience, locked) = (clip_reach.owner_id, clip_reach.audience, clip_reach.owner_locked);
+        let mut told = graph::reached_among_in(&mut tx, owner, audience, locked, &ids).await.unwrap();
+        told.extend([owner, clip_reach.creator_id]);
+        drop(tx);
         let mut reached = Vec::new();
         for viewer in everyone {
             let user_id = viewer.map(|user| user.id);
             let loaded = tokuly_video::access::Viewer::load(&ctx.app.core, user_id).await.unwrap();
             let open = clips::closed_to(&ctx.app.core, &loaded, &[clip]).await.unwrap().is_empty();
             if let Some(user_id) = user_id.filter(|_| clip == fans) {
-                let tells =
-                    !told.hidden.contains(&user_id) && told.only.as_ref().is_none_or(|only| only.contains(&user_id));
-                assert_eq!(tells, open, "whom one is told to: the same people");
+                assert_eq!(told.contains(&user_id), open, "whom one is told to: the same people");
                 let asked = [(SubjectType::SUBJECT_TYPE_CLIP as i32, clip)];
                 let kept = ctx.app.core.subjects.withheld(asked, Some(user_id)).await.unwrap();
                 assert_eq!(kept.is_empty(), open, "the clip itself");

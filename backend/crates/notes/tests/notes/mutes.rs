@@ -4,6 +4,7 @@ use crate::common;
 
 use common::*;
 use tokuly_proto::{
+    common::Visibility,
     notes::*,
     social::{FollowNotifyLevel, UpdateFollowPrefsRequest, UpdateFollowPrefsResponse},
 };
@@ -312,5 +313,51 @@ async fn followers_who_left_and_notes_that_went_are_not_told_of_while_telling() 
     assert_eq!(ctx.notes.notify_post_page(id(&deleted.id), after, 1).await.unwrap(), (0, None));
     for (fan, times) in fans.iter().zip([2, 0, 1]) {
         assert_eq!(ctx.notifications_for(fan.id, "notes.post").await.len(), times);
+    }
+}
+
+/// Who was told of a note before it is shown to fewer, or its author suspended, stays told; the next page goes by how
+/// both are when it is written.
+#[tokio::test]
+async fn a_note_shown_to_fewer_right_before_a_page_is_told_of_to_nobody_else() {
+    let ctx = start().await;
+    for suspension in [false, true] {
+        let author = ctx.member("author").await;
+        let mut fans = [ctx.member("one").await, ctx.member("two").await];
+        fans.sort_by_key(|fan| fan.id);
+        for fan in &fans {
+            ctx.follow(fan, &author).await;
+            let prefs = UpdateFollowPrefsRequest {
+                user_id: author.id.to_string(),
+                notify_level: Some(FollowNotifyLevel::FOLLOW_NOTIFY_LEVEL_ALL.into()),
+                ..Default::default()
+            };
+            let _: UpdateFollowPrefsResponse =
+                ctx.app.call("tokuly.social.v1.FollowService/UpdateFollowPrefs", Some(fan), &prefs).await.unwrap();
+        }
+        let note = id(&ctx.post(&author, "やっぱり").await.id);
+        let (told, after) = ctx.notes.notify_post_page(note, None, 1).await.unwrap();
+        assert_eq!((told, after), (1, Some(fans[0].id)));
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        let pass = tokuly_social::lock_copies::Hold::Pass;
+        tokuly_social::lock_copies::hold(&mut held, "notes", author.id, pass).await.unwrap();
+        let changes = async {
+            if suspension {
+                ctx.app.set_suspended(&author, true).await;
+                return;
+            }
+            // The row alone: with the author held the API would wait.
+            sqlx::query("UPDATE notes SET visibility = $2, listed = false WHERE id = $1")
+                .bind(note)
+                .bind(Visibility::VISIBILITY_FRIENDS as i32)
+                .execute(&ctx.app.core.db)
+                .await
+                .unwrap();
+        };
+        let next = ctx.app.once_it_waits(held, ctx.notes.notify_post_page(note, after, 1), changes).await.unwrap();
+        assert_eq!(next, (0, Some(fans[1].id)));
+        for (fan, times) in fans.iter().zip([1, 0]) {
+            assert_eq!(ctx.notifications_for(fan.id, "notes.post").await.len(), times);
+        }
     }
 }

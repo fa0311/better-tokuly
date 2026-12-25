@@ -46,7 +46,6 @@ use tokuly_video::channels::{self, ChannelRow, NotifyLevel};
 
 use crate::{
     Shorts,
-    access::{self, FRIENDS, PUBLIC},
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, CHANNEL_DELETED,
         CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, CLIP_DELETED, COMMENT_PUBLISHED, CONTENT_REMOVED, ChannelDeleted,
@@ -376,6 +375,7 @@ impl Shorts {
         for short in covered {
             let context = listing::Context::load(self, &short).await?;
             let mut tx = core.db.begin().await?;
+            let held = self.hold(&mut tx, &short, Hold::Row).await?;
             sqlx::query(
                 "UPDATE shorts SET cover_asset_id = NULL, cover_kind = 1, cover_offset_ms = NULL, cover = poster
                  WHERE id = $1 AND cover_asset_id = $2",
@@ -384,7 +384,7 @@ impl Shorts {
             .bind(asset_id)
             .execute(&mut *tx)
             .await?;
-            if after_change_if_present(core, &mut tx, short.id, &context).await? {
+            if after_change_if_present(core, &mut tx, short.id, &context, &held).await? {
                 tx.commit().await?;
             }
         }
@@ -544,7 +544,8 @@ impl Shorts {
         // Also when the event comes twice: listing a listed short changes nothing.
         let context = Context::load(self, &short).await?;
         let mut tx = self.core.db.begin().await?;
-        listing::after_change_in(&self.core, &mut tx, short.id, false, &context).await?;
+        let held = self.hold(&mut tx, &short, Hold::Row).await?;
+        listing::after_change_in(&self.core, &mut tx, short.id, false, &context, &held).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -709,13 +710,7 @@ impl Shorts {
     pub async fn announce(&self, job: AnnounceJob) -> AppResult<u64> {
         let core = &self.core;
         let Some(short) = shorts::find_by_id(core, job.short_id).await? else { return Ok(0) };
-        let audience_exists = short.is_published()
-            && !short.suspended
-            && matches!(
-                short.visibility,
-                PUBLIC | FRIENDS | access::FOLLOWERS | access::CLOSE_FRIENDS | access::CIRCLE
-            );
-        if !audience_exists || !short.notify_subscribers {
+        if !short.is_announceable() || !short.notify_subscribers {
             return Ok(0);
         }
         let Some(channel) = channels::find_by_id(core, short.channel_id).await? else { return Ok(0) };
@@ -729,9 +724,6 @@ impl Shorts {
         // Both lists are sorted by user ID; everyone at ALL is also in the wider one.
         let listeners = channels::subscriber_ids(core, channel.id, NotifyLevel::Personalized).await?;
         let pushed = channels::subscriber_ids(core, channel.id, NotifyLevel::All).await?;
-        // Who is in the short's audience now, for a locked account and for an open one.
-        let context = listing::Context::load(self, &short).await?;
-
         let batch_size = self.cfg.announce_batch_size.max(1) as usize;
         let mut notified = 0;
         for nth in 1..=ANNOUNCE_BATCHES_PER_JOB {
@@ -762,9 +754,12 @@ impl Shorts {
             .fetch_all(&core.db)
             .await?;
             let mut tx = core.db.begin().await?;
-            // How the account is, under the hold of every pass over its shorts.
-            let owner = locks::hold_owner(&mut tx, short.owner_id, Hold::Row).await?;
-            if owner.suspended {
+            // From here on everything goes by how it is now (`lock_copies`): the
+            // accounts, held, and the short, which its owner may have shown to
+            // fewer or taken back since the last batch.
+            let held = self.hold(&mut tx, &short, Hold::Row).await?;
+            let Some(short) = shorts::find_in(&mut tx, short.id).await? else { return Ok(notified) };
+            if held.owner.suspended || !short.is_announceable() || !short.notify_subscribers {
                 return Ok(notified);
             }
             // Claim the batch: whoever moves the cursor past it tells it.
@@ -780,7 +775,7 @@ impl Shorts {
                 // Another run of this job is ahead of us (or the short is gone).
                 return Ok(notified);
             }
-            let reached = context.reached_among(&mut tx, &short, owner.locked, batch).await?;
+            let reached = held.reached_among(&mut tx, &short, batch).await?;
             for user_id in batch.iter().filter(|user_id| reached.contains(user_id)) {
                 let push = pushed.binary_search(user_id).is_ok() || engaged.contains(user_id);
                 outbound::notify(&mut *tx, &published_notification(*user_id, &short, &channel, push)).await?;
@@ -864,8 +859,9 @@ async fn after_change_if_present(
     tx: &mut shorts::Tx<'_>,
     short_id: Uuid,
     context: &listing::Context,
+    held: &locks::Held,
 ) -> AppResult<bool> {
-    match listing::after_change_in(core, tx, short_id, false, context).await {
+    match listing::after_change_in(core, tx, short_id, false, context, held).await {
         Ok(_) => Ok(true),
         Err(error) if error.is_not_found() => Ok(false),
         Err(error) => Err(error),

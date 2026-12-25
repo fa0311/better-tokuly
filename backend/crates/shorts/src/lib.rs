@@ -38,10 +38,12 @@ use std::{collections::HashSet, ops::Deref, sync::Arc};
 
 use async_trait::async_trait;
 use parking_lot::RwLock;
+use sqlx::{Postgres, Transaction};
 use tokuly_core::{Core, copies::Copied, prelude::*, takedown::Kept};
 use tokuly_identity::Identity;
 use tokuly_media::Ffmpeg;
 use tokuly_proto::common::SubjectType;
+use tokuly_social::graph::ContentAudience;
 
 pub mod access;
 pub mod analytics;
@@ -110,20 +112,23 @@ pub trait ClipDirectory: Send + Sync + 'static {
     async fn cut_from(&self, source_type: SubjectType, source_id: Uuid) -> AppResult<Vec<Uuid>>;
 
     /// [`Self::closed_to`] and [`Self::withheld`] the other way round, for
-    /// telling people about a short: whom the clip reaches right now.
-    async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach>;
+    /// telling people about a short: whom the clip reaches, as its source and
+    /// that one's owner are in `tx`, which holds that owner in the live domain
+    /// from here on. `None` once the clip or its source is gone. Asked by
+    /// `Shorts::hold` alone, before `tx` locks a row or an upload.
+    async fn reach_in(&self, tx: &mut Transaction<'_, Postgres>, clip_id: Uuid) -> AppResult<Option<ClipReach>>;
 }
 
-/// Whom a clip reaches right now ([`ClipDirectory::reach_now`]). The default
-/// is everyone.
-#[derive(Debug, Clone, Default)]
+/// Whom a clip reaches ([`ClipDirectory::reach_in`]).
+#[derive(Debug, Clone)]
 pub struct ClipReach {
-    /// Everyone it reaches while its source is not open to everyone (nobody
-    /// once it is gone); `None` while it is.
-    pub only: Option<HashSet<Uuid>>,
-    /// Whom it does not reach in any case: a block between them and the
-    /// source's owner.
-    pub hidden: HashSet<Uuid>,
+    /// The owner of its source, and whether their account is locked.
+    pub owner_id: Uuid,
+    pub owner_locked: bool,
+    /// The audience its source has.
+    pub audience: ContentAudience,
+    /// Whoever cut it: it reaches them whatever became of the source.
+    pub creator_id: Uuid,
     /// Only adults: it or its source is marked so.
     pub adults_only: bool,
 }
@@ -131,7 +136,7 @@ pub struct ClipReach {
 impl ClipReach {
     /// Whether it reaches everyone (blocks aside).
     pub fn is_open(&self) -> bool {
-        self.only.is_none() && !self.adults_only
+        self.audience == ContentAudience::Public && !self.owner_locked && !self.adults_only
     }
 }
 

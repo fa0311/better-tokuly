@@ -21,9 +21,20 @@
 //!
 //! A suspension is copied the same way (`suspended`), under the same hold:
 //! [`hold_account`] answers both, and [`owners_suspended_behind`] finds whom it
-//! missed. Whoever tells people about something holds the owner the same way
-//! ([`Hold::Row`]) and reads both under it: told before the pass of a lock, the
-//! event of the pass takes it back; told after a pass, nobody outside the audience is.
+//! missed.
+//!
+//! Whoever tells people about something goes by how it is where the telling is
+//! written, never by what was read before that transaction, batch by batch:
+//!
+//! 1. it holds the owner the same way ([`Hold::Row`]) and tells nobody while
+//!    they are suspended;
+//! 2. it reads the thing again, locked, and stops when it is not to be told any
+//!    more;
+//! 3. it asks who of the batch is reached by the audience it has now
+//!    ([`crate::graph::reached_among_in`]).
+//!
+//! Told before a lock or a narrower audience, the event of that takes it back;
+//! told after, nobody outside the audience is.
 //!
 //! The notes domain takes the lock with a suspension in the same pass, and
 //! keeps per author what it applied (`note_authors`): it shares [`hold`] and

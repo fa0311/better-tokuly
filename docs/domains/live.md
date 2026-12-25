@@ -47,7 +47,7 @@ becomes a video.
   READY, for `CreateShort` (which checks through the clip), and empty for everyone else. A clip the owner cut from
   their own channel is the channel's: `Clip.creator` is empty for everyone else and search leaves the hit's owner out
   (`extra.channel_clip`). A source that becomes restricted, or whose owner is locked, hides the clip from everyone it
-  does not reach, and with it what others posted from the clip (`clips::closed_to`; `clips::reach_now` is the same
+  does not reach, and with it what others posted from the clip (`clips::closed_to`; `clips::reach_in` is the same
   rule as a list of people, for telling them).
 - A stream and a clip can each be marked
   [for adults only](../develop/backend/cross-domain.md#content-for-adults-only). The recording of a marked
@@ -350,14 +350,19 @@ A transaction takes its locks in this order, several of one kind by ID, so that 
 6. uploads, by asset ID.
 
 The other domains begin the same way, each holding the owner under a name of its own: [video](video.md) goes on to its
-rows and uploads (`crates/video/src/locks.rs`), shorts to the short and then its hashtags and counts. The archive writes a
+rows and uploads (`crates/video/src/locks.rs`), shorts to the short and then its hashtags and counts. A short made from a
+clip follows a second account, the owner of the clip's source: the transaction holds the short's owner in the shorts domain,
+then that one here (`clips::reach_in`), and only then takes rows or uploads. No transaction holds two owners in one domain.
+The archive writes a
 video while it has its stream: it holds the owner in the video domain after the stream, and nothing that holds an owner
 there waits for a stream.
 
 ## Background work
 
 - Job `live.announce` — one page of reminders, subscribers or friends; how far it got is on the stream
-  (`announce_phase`, `announce_cursor`) and moves in the transaction that tells the page and queues the next.
+  (`announce_phase`, `announce_cursor`) and moves in the transaction that tells the page and queues the next. That
+  transaction holds the owner and reads the stream again, locked: a page goes to whom the stream reaches then, and none
+  is told once it is over, off the lists or its owner suspended.
 - Job `live.archive` (media role) — queued with the end of the stream; joins the recording segments from going on air to the end and creates the asset; then,
   in one transaction under the lock of the stream's row, writes the video (same title, description, tags, audience,
   circle included; `VIDEO_ORIGIN_LIVE_ARCHIVE`) and the links of the stream and its clips to it, so an archive never

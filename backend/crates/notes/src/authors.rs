@@ -37,7 +37,7 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events, outbound, prelude::*};
+use tokuly_core::{adults_only, events, outbound, prelude::*};
 use tokuly_proto::common::UserSummary;
 use tokuly_social::{
     graph::{self, ContentAudience},
@@ -144,31 +144,68 @@ pub(crate) async fn relist(
     Ok(updated)
 }
 
+/// A transaction in which people are told about a note ([`Notes::begin_telling`]).
+pub(crate) struct Telling {
+    pub tx: Transaction<'static, Postgres>,
+    /// The note as it is now.
+    pub note: NoteRow,
+    /// Whom of those asked about it reaches, sorted.
+    pub reached: Vec<Uuid>,
+}
+
+/// Of `people`, those besides the author who may see `note`, by its audience
+/// and whether its author is `locked`: whom it is addressed to, whom it
+/// answers, and adults only when it is marked so.
+async fn reached_among_in(
+    tx: &mut Transaction<'_, Postgres>,
+    note: &NoteRow,
+    locked: bool,
+    people: &[Uuid],
+) -> AppResult<Vec<Uuid>> {
+    let among = |ids: &[Uuid]| -> Vec<Uuid> { ids.iter().copied().filter(|id| people.contains(id)).collect() };
+    // Named by the note: it reaches them whatever ties they have.
+    let named = match note.visibility {
+        visibility::PUBLIC => Vec::new(),
+        visibility::PRIVATE => among(&note.direct_user_ids),
+        _ => among(note.reply_to_author_id.as_slice()),
+    };
+    // One kept off the lists is told to nobody but its author's followers and friends either.
+    let ties_only = locked || note.visibility != visibility::PUBLIC;
+    let mut reached = graph::reached_among_in(tx, note.author_id, note.audience(), ties_only, people).await?;
+    reached.extend(graph::reached_among_in(tx, note.author_id, ContentAudience::Public, false, &named).await?);
+    let mut reached: Vec<Uuid> = reached.into_iter().collect();
+    if note.adults_only {
+        reached = adults_only::who_may_see(&mut **tx, &reached).await?;
+    }
+    reached.sort_unstable();
+    Ok(reached)
+}
+
 impl Notes {
-    /// Opens the transaction that tells `people` about `note`, and says which of
-    /// them it reaches: read before it opens, for the author's account as it
-    /// seems to be, and again under the author's lock, which the transaction
-    /// holds. A lock or suspension at this moment is either seen here, or its
-    /// pass comes after what is told and takes it back.
+    /// Opens the transaction that tells `people` about the note, and says which
+    /// of them it reaches, all of it read there ([`lock_copies`]): the author's
+    /// account under their lock, which the transaction holds, then the note,
+    /// which nobody shows to fewer or deletes until the transaction is over. A
+    /// lock, a suspension or a narrower audience at this moment is either seen
+    /// here, or comes after what is told and takes it back. `None` once the note
+    /// is gone.
     pub(crate) async fn begin_telling(
         &self,
-        note: &NoteRow,
+        note_id: Uuid,
+        author: Uuid,
         people: &[Uuid],
-    ) -> AppResult<(Transaction<'static, Postgres>, Vec<Uuid>)> {
-        let mut listed = note.is_listed() && !self.is_locked_now(note.author_id).await?;
-        loop {
-            let reached = self.still_reaching(&NoteRow { listed, ..note.clone() }, people).await?;
-            let mut tx = self.core.db.begin().await?;
-            match state_now(&mut tx, note.author_id, Hold::Row).await? {
-                Some(state) if !state.suspended => {
-                    if !(listed && state.locked) {
-                        return Ok((tx, reached));
-                    }
-                }
-                _ => return Ok((tx, Vec::new())), // suspended or erased: it reaches nobody
-            }
-            listed = false; // only its followers and friends now
-        }
+    ) -> AppResult<Option<Telling>> {
+        let mut tx = self.core.db.begin().await?;
+        let state = state_now(&mut tx, author, Hold::Row).await?;
+        let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1 FOR KEY SHARE");
+        let note: Option<NoteRow> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note_id).fetch_optional(&mut *tx).await?;
+        let Some(note) = note else { return Ok(None) };
+        let reached = match state {
+            Some(state) if !state.suspended => reached_among_in(&mut tx, &note, state.locked, people).await?,
+            _ => Vec::new(), // suspended or erased: it reaches nobody
+        };
+        Ok(Some(Telling { tx, note, reached }))
     }
 
     /// Whether the social domain says `author` is locked, right now.

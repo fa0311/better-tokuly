@@ -168,6 +168,17 @@ macro_rules! short_columns {
 pub(crate) use short_columns;
 
 impl ShortRow {
+    /// Published to an audience that subscribers and friends are told about
+    /// (once, [`listing::after_change_in`]): PUBLIC or one of the social audiences.
+    pub fn is_announceable(&self) -> bool {
+        self.is_published()
+            && !self.suspended
+            && matches!(
+                self.visibility,
+                access::PUBLIC | access::FRIENDS | access::FOLLOWERS | access::CLOSE_FRIENDS | access::CIRCLE
+            )
+    }
+
     /// The clip whose media the short plays. An upload that only names a clip
     /// as its source is its owner's own footage and plays none.
     pub fn clip_played(&self) -> Option<Uuid> {
@@ -945,6 +956,7 @@ impl Shorts {
         let core = &self.core;
         let context = listing::Context::load(self, short).await?;
         let mut tx = core.db.begin().await?;
+        let held = self.hold(&mut tx, short, Hold::Row).await?;
         // Until a cover of the creator's choosing exists, the poster stands in.
         let updated: Option<Uuid> = sqlx::query_scalar(
             "UPDATE shorts SET status = 2, processing_error = '', poster = $2, duration_seconds = $3, width = $4,
@@ -968,7 +980,7 @@ impl Shorts {
             // A silent video has no sound of its own to offer.
             sounds::drop_own_original_in(&mut tx, short.id).await?;
         }
-        let row = listing::after_change_in(&self.core, &mut tx, short.id, true, &context).await?;
+        let row = listing::after_change_in(&self.core, &mut tx, short.id, true, &context, &held).await?;
         if let (COVER_FRAME, Some(offset_ms)) = (row.cover_kind, row.cover_offset_ms) {
             queue_cover(&mut tx, row.id, offset_ms).await?;
         }
@@ -1121,6 +1133,7 @@ impl Shorts {
         }
         let mut aftermath = Aftermath::default();
         let mut tx = core.db.begin().await?;
+        let held = self.hold(&mut tx, short, Hold::Row).await?;
         let current =
             find_in(&mut tx, short.id).await?.filter(|current| !current.is_withdrawn()).ok_or_else(not_found)?;
         // The visibility under the lock, which another edit may have changed since.
@@ -1181,7 +1194,7 @@ impl Shorts {
         if edit.visibility.is_some() {
             assets::set_shown(&mut tx, &holder(short.id), shown).await?;
         }
-        let row = listing::after_change_in(&self.core, &mut tx, short.id, false, &context).await?;
+        let row = listing::after_change_in(&self.core, &mut tx, short.id, false, &context, &held).await?;
         listing::announce_audience_in(&mut tx, &current, &row, &context).await?;
         if let (Some(CoverPlan::Frame(offset_ms)), true) = (&cover, row.is_published()) {
             queue_cover(&mut tx, row.id, *offset_ms).await?;

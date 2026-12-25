@@ -32,7 +32,7 @@ use tokuly_proto::identity::{Audience, Relationship};
 
 pub use crate::audience::{
     AudienceViewer, ContentAudience, audience_member_ids, ensure_circle_of, is_close_friend, is_locked_in,
-    locked_among, may_see, may_see_many,
+    locked_among, may_see, may_see_many, reached_among_in,
 };
 use crate::{
     idcache::{self, Record},

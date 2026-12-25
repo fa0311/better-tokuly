@@ -178,8 +178,8 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
   lists that count (search, hashtag counts), or puts them back, as its lock says; no event, since every domain hides a
   suspended account by itself.
 - Both states are read again under the author's lock for every batch of notes, never taken from the event, so of a lock,
-  a suspension and their ends in quick succession the last one holds. Who is told of a poll that ended, and whose
-  antennas take a new note, is decided under the same lock. The timer `notes.author_standing` finds an account
+  a suspension and their ends in quick succession the last one holds. Who is told of a new note or of a poll that
+  ended, and whose antennas take a note, is decided under the same lock. The timer `notes.author_standing` finds an account
   whose event was missed or whose notes were only partly brought in line.
 - `social.user.blocked` — removes the one standing grant between the two (the chosen friends of a close-friends story);
   every read already asks social who is blocked.
@@ -241,7 +241,8 @@ The event consumer and:
 - job `notes.link_preview` — fetches the preview of a note's first link and pushes `link_preview_resolved` at every
   look that changes it;
 - job `notes.post_notify` — `notes.post` notifications, 100 followers per transaction; who was told is in
-  `note_recipients`, written with the notification, so nobody is told twice;
+  `note_recipients`, written with the notification, so nobody is told twice. Who may see the note is read in that
+  transaction, with the author held (`Notes::begin_telling`, as for a poll that ended and for antennas);
 - job `notes.antenna_match` — queued once per new note, idempotent; cost does not grow with the number of antennas
   (all three are queued in the transaction that posts the note);
 - timer `notes.expire_stories` — marks stories past their day as archived and emits `notes.story.expired` once each; visibility never

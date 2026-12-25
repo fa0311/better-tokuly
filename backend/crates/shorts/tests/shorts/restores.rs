@@ -269,6 +269,8 @@ async fn a_mention_added_while_the_account_is_locked_tells_no_stranger() {
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     let short = ctx.short(&alice, &ctx.channel(&alice, "main").await, "まだ").await;
     let mut pass = ctx.app.core.db.begin().await.unwrap();
+    // As every pass does it: the owner, alone, and then the short.
+    lock_copies::hold(&mut pass, "shorts", alice.id, Hold::Pass).await.unwrap();
     let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM shorts WHERE id = $1 FOR UPDATE")
         .bind(id(&short.id))
         .fetch_one(&mut *pass)

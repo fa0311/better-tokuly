@@ -124,8 +124,9 @@ short from a clip" accepts only media the caller owns.
 `ClipDirectory::withheld(viewer, [(clip, media)])` answers with the media the viewer may not play today
 (`tokuly_live::clips::withheld_media`: the clip or its source is for adults only and they are none, or the clip is gone).
 `ClipDirectory::closed_to(&viewer, [clip])` answers with the clips whose source does not reach the viewer today: its
-audience, its owner locked, a block (`tokuly_live::clips::closed_to`). `ClipDirectory::reach_now(clip)` answers both the other way round, for telling people
-(`tokuly_live::clips::reach_now`): a mention and the announcement to subscribers go only to whom the clip reaches (adults
+audience, its owner locked, a block (`tokuly_live::clips::closed_to`). `ClipDirectory::reach_in(tx, clip)` answers both the other way round, for telling people
+(`tokuly_live::clips::reach_in`), in the transaction that tells them, which holds the owner of the clip's source from then on
+(after the short's own owner and before any row, `Shorts::hold`): a mention and the announcement to subscribers go only to whom the clip reaches (adults
 when it or its source is for adults only), and while that is not everyone the short's activity entry is the owner's alone.
 
 ## Events
@@ -226,7 +227,9 @@ moved).
 
 ## Background work
 
-- `shorts.announce` — subscriber notifications in batches.
+- `shorts.announce` — subscriber notifications in batches. The transaction of a batch holds the short's owner and that of
+  the clip it plays, and reads the short again, locked: it goes to whom the short reaches then, and to nobody once it is
+  off the lists or its owner suspended.
 - `shorts.cover` (media role) — queued as the short goes out or its cover changes; cuts a cover frame from the original (through the media domain's ffmpeg).
 - `shorts.reindex` — republishes search documents.
 - `shorts.flush` (`TOKULY_SHORTS_FLUSH_INTERVAL_SECONDS`) — moves buffered

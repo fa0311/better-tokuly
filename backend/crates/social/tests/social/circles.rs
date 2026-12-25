@@ -348,6 +348,14 @@ async fn the_audience_api_covers_followers_friends_and_circles() {
                     );
                     assert_eq!(many[i], wanted, "may_see_many {audience:?} for {:?}", viewer.map(|v| &v.handle));
                     assert_eq!(loaded.sees(owner.id, *audience, locked), wanted, "AudienceViewer {audience:?}");
+                    // Whom one is told by: the same, without the owner.
+                    if let Some(viewer) = viewer_id.filter(|viewer| *viewer != owner.id) {
+                        let mut conn = core.db.acquire().await.unwrap();
+                        let told =
+                            graph::reached_among_in(&mut conn, owner.id, *audience, locked, &[viewer, owner.id]).await;
+                        let expected: Vec<Uuid> = wanted.then_some(viewer).into_iter().collect();
+                        assert_eq!(Vec::from_iter(told.unwrap()), expected, "reached_among_in {audience:?}");
+                    }
                 }
             }
         }
