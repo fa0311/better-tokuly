@@ -336,12 +336,12 @@ impl Ask {
         Ok((rows, info))
     }
 
-    /// How many answers of `owner` have one of `audiences`.
+    /// How many answers of `owner` have one of `audiences`, as the triggers on
+    /// the questions keep it.
     pub(crate) async fn answer_count(&self, owner: Uuid, audiences: &[i16]) -> AppResult<i64> {
-        Ok(sqlx::query_scalar(concat!(
-            "SELECT count(*) FROM ask_questions q WHERE q.owner_id = $1 AND q.folder = 2 AND q.answer_audience = ANY($2) AND ",
-            in_box!()
-        ))
+        Ok(sqlx::query_scalar(
+            "SELECT COALESCE(sum(answers), 0)::bigint FROM ask_answer_counts WHERE owner_id = $1 AND audience = ANY($2)",
+        )
         .bind(owner)
         .bind(audiences)
         .fetch_one(&self.core.db)
