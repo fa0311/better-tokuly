@@ -44,21 +44,28 @@ pub(crate) async fn heard_from_uri(tx: &mut PgConnection, user_id: Uuid, actor_u
     }
 }
 
-/// Rows are written in the order of their hosts, so that two transactions that meet the same servers wait for
-/// each other in one direction. A row keeps where its server was reached last: the shared inbox of its accounts
-/// if one stored here has one (a person's own inbox goes with the person), otherwise the inbox at hand.
+/// A row keeps where its server was reached last: the shared inbox of its accounts if one stored here has one (a
+/// person's own inbox goes with the person), otherwise the inbox at hand.
+///
+/// A row that says so already is not touched: `ON CONFLICT DO UPDATE` locks a row also when it changes nothing, every
+/// delivery comes here, and whoever turns federation off holds the rows while waiting for the notes a publication
+/// holds. The others are written in the order of their hosts, so that two transactions that meet the same servers
+/// wait for each other in one direction.
 async fn write(tx: &mut PgConnection, user_id: Uuid, hosts: &[String], inboxes: &[&str]) -> AppResult<()> {
     if hosts.is_empty() {
         return Ok(());
     }
     sqlx::query(
         "INSERT INTO federation_known_to AS k (user_id, host, inbox)
-         SELECT DISTINCT ON (t.host) $1, t.host,
-                COALESCE((SELECT a.shared_inbox FROM federation_remote_actors a
-                          WHERE a.host = t.host AND a.shared_inbox IS NOT NULL ORDER BY a.fetched_at DESC, a.uri LIMIT 1),
-                         t.inbox)
-         FROM unnest($2::text[], $3::text[]) AS t (host, inbox)
-         ORDER BY t.host, t.inbox
+         SELECT $1, t.host, t.inbox FROM (
+             SELECT DISTINCT ON (g.host) g.host,
+                    COALESCE((SELECT a.shared_inbox FROM federation_remote_actors a
+                              WHERE a.host = g.host AND a.shared_inbox IS NOT NULL ORDER BY a.fetched_at DESC, a.uri LIMIT 1),
+                             g.inbox) AS inbox
+             FROM unnest($2::text[], $3::text[]) AS g (host, inbox)
+             ORDER BY g.host, g.inbox) t
+         WHERE NOT EXISTS (SELECT 1 FROM federation_known_to o WHERE o.user_id = $1 AND o.host = t.host AND o.inbox = t.inbox)
+         ORDER BY t.host
          ON CONFLICT (user_id, host) DO UPDATE SET inbox = EXCLUDED.inbox WHERE k.inbox IS DISTINCT FROM EXCLUDED.inbox",
     )
     .bind(user_id)

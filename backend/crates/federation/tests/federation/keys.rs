@@ -358,21 +358,24 @@ async fn an_account_that_moves_after_its_key_was_replaced_says_so_before_the_mov
     }
 }
 
-/// How many statements of this test's database wait for a lock.
-async fn blocked(ctx: &Ctx, count: i64) {
+/// Waits until `count` statements wait for the transaction of `holder`, or for one that does.
+async fn behind(ctx: &Ctx, holder: i32, count: i64) {
     for _ in 0..600 {
         let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            "WITH first AS (SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))
+             SELECT count(*) FROM pg_stat_activity a
+             WHERE a.pid IN (SELECT pid FROM first) OR pg_blocking_pids(a.pid) && ARRAY(SELECT pid FROM first)",
         )
+        .bind(holder)
         .fetch_one(&ctx.app.core.db)
         .await
         .unwrap();
         if waiting == count {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    panic!("nobody waits for the account's row");
+    panic!("not {count} wait");
 }
 
 /// Both made the account's document before either got its row; the second has to make it again, or its `Update` says
@@ -386,21 +389,22 @@ async fn a_key_replaced_while_the_account_moves_is_told_with_the_move() {
         let (yui, old) = followed_from(&ctx, &[&there]).await;
         new.alias("yui", &ctx.actor_url(&yui).await);
         let mut row = ctx.app.core.db.begin().await.unwrap();
-        sqlx::query("SELECT 1 FROM federation_accounts WHERE user_id = $1 FOR UPDATE")
-            .bind(yui.id)
-            .execute(&mut *row)
-            .await
-            .unwrap();
+        let holder: i32 =
+            sqlx::query_scalar("SELECT pg_backend_pid() FROM federation_accounts WHERE user_id = $1 FOR UPDATE")
+                .bind(yui.id)
+                .fetch_one(&mut *row)
+                .await
+                .unwrap();
         let replace = async {
-            blocked(&ctx, i64::from(!key_first)).await;
+            behind(&ctx, holder, i64::from(!key_first)).await;
             ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
         };
         let move_away = async {
-            blocked(&ctx, i64::from(key_first)).await;
+            behind(&ctx, holder, i64::from(key_first)).await;
             ctx.rpc("MoveAccount", Some(&yui), json!({ "account": new.actor("yui") })).await.unwrap();
         };
         tokio::join!(replace, move_away, async {
-            blocked(&ctx, 2).await;
+            behind(&ctx, holder, 2).await;
             row.commit().await.unwrap();
         });
 
@@ -1002,4 +1006,51 @@ async fn the_known_servers_go_with_the_federation_of_the_account() {
         .unwrap();
     ctx.purge().await;
     assert!(known_to(&ctx, &yui).await.is_empty());
+}
+
+/// The farewell cannot be called back once it is on its way. The account federates again when it is taken, and the
+/// server may have read it anew since: it stays known.
+#[tokio::test]
+async fn a_farewell_taken_after_it_was_turned_on_again_leaves_the_server_known() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await.unwrap();
+    let farewell = pending_to(&ctx, &yui, &remote, "delete_actor").await[0];
+    remote.takes(Duration::from_secs(2));
+    tokio::join!(async { assert_eq!(deliver(&ctx, farewell).await, Outcome::Delivered) }, async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": true })).await.unwrap();
+    });
+    assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
+}
+
+/// Turning it off writes the known servers and then the notes; an edit going out has its note and then writes the
+/// known servers. Neither waits for the other's rows of the known servers, which say what they said before.
+#[tokio::test]
+async fn an_edit_that_goes_out_while_federation_is_turned_off_stops_neither() {
+    let ctx = start().await;
+    let _counted = no_pass().await;
+    let remote = Remote::start().await;
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    let (note, _) = published(&ctx, &yui).await;
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM federation_notes WHERE note_id = $1 FOR UPDATE")
+        .bind(note)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    let (edit, off, ()) = tokio::join!(
+        ctx.fed.note_edited(note, yui.id, Some(1)),
+        async {
+            behind(&ctx, holder, 1).await;
+            ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await
+        },
+        async {
+            behind(&ctx, holder, 2).await;
+            held.commit().await.unwrap();
+        }
+    );
+    edit.unwrap();
+    off.unwrap();
 }

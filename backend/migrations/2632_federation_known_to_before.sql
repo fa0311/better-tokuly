@@ -26,7 +26,7 @@ WITH places AS (
     WHERE user_id IS NOT NULL AND (status <> 'cancelled' OR attempt_count > 0 OR claimed_at IS NOT NULL)
 ), named AS (
     SELECT o.user_id, o.inbox, COALESCE(p.host, regexp_replace(
-               regexp_replace(lower(substring(o.inbox FROM '^https?://([^/?#@\\]+)')),
+               regexp_replace(lower(substring(o.inbox FROM '^https?://([^/?#@\\]+)(?:[/?#]|$)')),
                               CASE WHEN o.inbox ILIKE 'https:%' THEN ':0*443$' ELSE ':0*80$' END, ''),
                '\.(:[0-9]+)?$', '\1')) AS host
     FROM of_inboxes o LEFT JOIN places p USING (inbox)
