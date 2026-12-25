@@ -17,6 +17,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { setBadge } from "#/stores/badges";
 import { useSessionStore } from "#/stores/session";
 import { applyInboxChange, applyUnread, notifyKeys, rereadInbox, useUnread } from "./api";
+import { EntryText } from "./entry-text";
 import { NotificationFace } from "./notification-face";
 import {
   closeEndedNotifications,
@@ -303,9 +304,13 @@ function NotificationToast({
       >
         <NotificationFace entry={entry} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-black">{entry.title}</span>
+          <span className="block truncate font-black">
+            <EntryText entry={entry} text={entry.title} />
+          </span>
           {entry.body && (
-            <span className="line-clamp-2 text-sm font-normal text-ink-soft">{entry.body}</span>
+            <span className="line-clamp-2 text-sm font-normal text-ink-soft">
+              <EntryText entry={entry} text={entry.body} />
+            </span>
           )}
         </span>
       </button>

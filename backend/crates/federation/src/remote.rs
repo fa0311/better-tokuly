@@ -143,7 +143,40 @@ pub(crate) fn prefixed_actor_columns(alias: &str) -> String {
     ACTOR_COLUMNS.split(',').map(|column| format!("{alias}.{}", column.trim())).collect::<Vec<_>>().join(", ")
 }
 
+/// `@name@host` as a person is shown it: the host in its own alphabet ([`Site::shown`]).
+pub(crate) fn shown_address(username: &str, host: &str) -> String {
+    let site = url::Url::parse(&format!("https://{host}/")).ok().as_ref().and_then(Site::of);
+    site.map_or_else(|| format!("@{username}@{host}"), |site| format!("@{username}@{}", site.shown()))
+}
+
 impl RemoteActor {
+    /// `bob` of `host`.
+    #[cfg(test)]
+    pub(crate) fn for_test(host: &str) -> Self {
+        Self {
+            id: Uuid::nil(),
+            uri: format!("https://{host}/users/bob"),
+            host: host.into(),
+            inbox: String::new(),
+            shared_inbox: None,
+            key_id: String::new(),
+            public_key_pem: String::new(),
+            username: "bob".into(),
+            display_name: String::new(),
+            profile_url: String::new(),
+            summary: String::new(),
+            bot: false,
+            avatar_url: String::new(),
+            header_url: String::new(),
+            fields: sqlx::types::Json(Vec::new()),
+            emojis: sqlx::types::Json(Vec::new()),
+            moved_at: None,
+            moved_to: None,
+            also_known_as: Vec::new(),
+            fetched_at: now(),
+        }
+    }
+
     /// Where deliveries for this account go: its server's shared inbox if it has one.
     pub fn delivery_inbox(&self) -> &str {
         self.shared_inbox.as_deref().unwrap_or(&self.inbox)
@@ -154,10 +187,9 @@ impl RemoteActor {
         format!("@{}@{}", self.username, self.host)
     }
 
-    /// [`Self::address`] as a person is shown it: the host in its own alphabet ([`Site::shown`]).
+    /// [`Self::address`] as a person is shown it ([`shown_address`]).
     pub fn shown_address(&self) -> String {
-        let site = url::Url::parse(&format!("https://{}/", self.host)).ok().as_ref().and_then(Site::of);
-        site.map_or_else(|| self.address(), |site| format!("@{}@{}", self.username, site.shown()))
+        shown_address(&self.username, &self.host)
     }
 
     /// Whether it is where `old` says it moved to, and says itself that it is `old`:
@@ -572,7 +604,9 @@ impl Federation {
         requester: Option<&str>,
     ) -> Result<RemoteActor, FetchError> {
         // `http` only for loopback in development, as every URL here.
-        let loopback = host.starts_with("127.") || host.starts_with("localhost") || host.starts_with("[::1]");
+        let loopback = host.starts_with("127.")
+            || host.starts_with("[::1]")
+            || host.split(':').next().is_some_and(|name| name == "localhost" || name.ends_with(".localhost"));
         let scheme = if self.cfg.allow_loopback && loopback { "http" } else { "https" };
         let query = WebFingerRequest::builder(format!("acct:{name}@{host}"))
             .map_err(|_| FetchError::Invalid("not an address"))?

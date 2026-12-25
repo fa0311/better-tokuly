@@ -5,7 +5,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::federation::*;
 
-use crate::Federation;
+use crate::{Federation, following::emojis_view, notes};
 
 /// Reads one account may make per minute.
 const READS_PER_MINUTE: u32 = 120;
@@ -20,6 +20,7 @@ struct FollowerRow {
     host: String,
     username: String,
     display_name: String,
+    emojis: sqlx::types::Json<Vec<notes::RemoteEmoji>>,
     profile_url: String,
 }
 
@@ -86,7 +87,7 @@ impl FederationService for Federation {
             let page = Page::from_view(request.page.as_option(), 100);
             let before: Option<Uuid> = page.decode()?;
             let mut rows: Vec<FollowerRow> = sqlx::query_as(
-                "SELECT f.id, f.created_at, a.uri, a.host, a.username, a.display_name, a.profile_url
+                "SELECT f.id, f.created_at, a.uri, a.host, a.username, a.display_name, a.emojis, a.profile_url
                  FROM federation_current_followers f JOIN federation_remote_actors a ON a.uri = f.actor_uri
                  WHERE f.user_id = $1 AND ($2::uuid IS NULL OR f.id < $2)
                  ORDER BY f.id DESC LIMIT $3",
@@ -104,6 +105,7 @@ impl FederationService for Federation {
                     address: format!("@{}@{}", row.username, row.host),
                     actor_url: row.uri,
                     display_name: row.display_name,
+                    emojis: emojis_view(&self.core, &row.emojis),
                     profile_url: row.profile_url,
                     followed_at: ts(row.created_at),
                     ..Default::default()

@@ -10,10 +10,13 @@ import { RelationButton } from "#/components/relation-button";
 import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { ReportDialog } from "#/features/engagement";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, reasonText } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { federationClient, federationKeys } from "./data";
 import { RemoteEmojiText } from "./remote-emoji-text";
+
+/** Why a follow is refused that the profile says itself when it is read again. */
+const STALE = ["REMOTE_ACCOUNT_MOVED", "REMOTE_SERVER_LIMITED"];
 
 /** The first letter of an account elsewhere, where a picture would be (none is fetched). */
 export function RemoteInitial({
@@ -86,8 +89,8 @@ function useAccountActions(account: federation.RemoteAccount) {
       },
       onError: (error) => {
         failed(error);
-        // It moved after it was looked up: the profile says where to.
-        if (errorReason(error) === "REMOTE_ACCOUNT_MOVED")
+        // It moved, or its server was limited, after it was looked up: the profile says so.
+        if (STALE.includes(errorReason(error) ?? ""))
           return Promise.all(
             [account.address, actorUrl].map((key) =>
               queryClient.invalidateQueries({ queryKey: federationKeys.account(key) }),
@@ -179,6 +182,9 @@ export function RemoteAccountCard({
   const following = state !== federation.RemoteFollowState.UNSPECIFIED;
   const busy = Object.values(actions).some((action) => action.isPending);
 
+  /** Why nobody newly follows it. */
+  const refused =
+    account.followRefused && !following ? reasonText("REMOTE_SERVER_LIMITED") : undefined;
   const followButton = account.blocked ? (
     <Button variant="secondary" size="sm" disabled={busy} onClick={() => actions.unblock.mutate()}>
       {t("account.unblock")}
@@ -208,6 +214,7 @@ export function RemoteAccountCard({
       }
       size="sm"
       disabled={busy}
+      refused={refused}
       onClick={following ? () => actions.unfollow.mutate() : () => actions.follow.mutate()}
       actions={
         following
@@ -333,7 +340,7 @@ export function RemoteAccountCard({
           </a>
         )}
       </div>
-      {!account.blocked && !account.moved && (
+      {!account.blocked && !account.moved && !refused && (
         <p className="text-xs text-ink-soft">{t("account.postsHint")}</p>
       )}
       <div className="flex flex-wrap items-center gap-2 border-t-2 border-line pt-3">

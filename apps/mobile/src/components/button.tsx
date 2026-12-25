@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { toast } from "#/components/toast";
 import { type ColorName, INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 
 /** The web's button variants: what fills the pill, what is written on it, and whether it is a sticker. */
@@ -45,6 +46,8 @@ export interface ButtonProps {
   labels?: readonly ButtonLabel[];
   loading?: boolean;
   disabled?: boolean;
+  /** Why it cannot be done now: it stays where it is, dimmed, and says so when it is pressed. */
+  refused?: string;
   block?: boolean;
   /** In the middle of a column whose contents are centred: by itself a button stands at the column's start. */
   center?: boolean;
@@ -87,6 +90,7 @@ export function Button({
   labels,
   loading,
   disabled,
+  refused,
   block,
   center,
   wrap,
@@ -113,8 +117,9 @@ export function Button({
       // again, so the button would be read (and found by tests) as "busy" for good.
       accessibilityLabel={accessibilityLabel ?? wordsOf(children)}
       accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(loading) }}
+      accessibilityHint={refused}
       disabled={inactive}
-      onPress={onPress}
+      onPress={refused ? () => toast(refused) : onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       style={[
@@ -128,7 +133,7 @@ export function Button({
           borderRadius: 999,
           backgroundColor: fill,
           alignSelf: block ? "stretch" : center ? "center" : "flex-start",
-          opacity: inactive && !loading ? 0.5 : 1,
+          opacity: inactive && !loading ? 0.5 : refused ? 0.55 : 1,
           // The outline's room, also without one: a button may turn from one look into the other.
           borderWidth: 2,
           borderColor: "transparent",

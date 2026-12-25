@@ -7,7 +7,7 @@ import {
   normalizeAddress,
   unavailableText,
 } from "@tokuly/core/federation";
-import { ownAccount } from "@tokuly/core/hosts";
+import { ownAccount, shownName } from "@tokuly/core/hosts";
 import { router } from "expo-router";
 import { KeyRound, Share2 } from "lucide-react-native";
 import { useState } from "react";
@@ -198,7 +198,7 @@ function HiddenServers() {
       await service(account.api).unhideRemoteServer({ host });
       if (!isActive(account)) return;
       void query.invalidateQueries({ queryKey: federationKeys.all });
-      toast(t("servers.shown", { host }));
+      toast(t("servers.shown", { host: shownName(host) }));
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
     }
@@ -209,7 +209,7 @@ function HiddenServers() {
         <Row
           key={host}
           testID="hidden-server"
-          label={host}
+          label={shownName(host)}
           hint={t("servers.unhide")}
           onPress={() => void show(host)}
         />

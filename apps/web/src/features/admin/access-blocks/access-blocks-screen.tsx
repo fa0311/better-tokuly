@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { admin, toMillis } from "@tokuly/api";
+import { shownName } from "@tokuly/core/hosts";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -67,7 +68,7 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
                 : "whitespace-nowrap",
             )}
           >
-            {row.target}
+            {shownName(row.target)}
           </code>
           <span className="text-xs font-normal whitespace-nowrap text-ink-soft">
             {t(
@@ -137,7 +138,7 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
         <Button
           size="sm"
           variant="secondary"
-          aria-label={t("accessBlocks.lift.open", { target: row.target })}
+          aria-label={t("accessBlocks.lift.open", { target: shownName(row.target) })}
           onClick={() => setLifting(row)}
         >
           {t("accessBlocks.lift.confirm")}
@@ -199,7 +200,7 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
       <ActionDialog
         open={lifting !== null}
         onOpenChange={(open) => !open && setLifting(null)}
-        title={t("accessBlocks.lift.title", { target: lifting?.target })}
+        title={t("accessBlocks.lift.title", { target: shownName(lifting?.target ?? "") })}
         description={t("accessBlocks.lift.description")}
         confirmLabel={t("accessBlocks.lift.confirm")}
         onConfirm={async ({ note }) => {

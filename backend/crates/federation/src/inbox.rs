@@ -35,7 +35,7 @@ use serde_json::Value;
 use tokuly_core::prelude::*;
 
 use crate::{
-    Federation, RemoteImage, RemoteMedia, RemoteMediaKind, RemotePost,
+    Federation, RemoteEmoji, RemoteImage, RemoteMedia, RemoteMediaKind, RemotePost,
     as2::{self, id_of, ids_of, is_public, time_of},
     delivery::{self, Outgoing},
     documents, html,
@@ -311,6 +311,7 @@ impl Federation {
                     url: "",
                     text: "",
                     warning: None,
+                    emojis: &[],
                     edited_at: None,
                 };
                 self.interacted(signer, incoming).await
@@ -396,7 +397,12 @@ impl Federation {
         // them; an edit of one is quoted as it reads now.
         if edit {
             let (text, warning) = self.quoted_text(signer, object);
-            let post = Quoted { text: &text, warning: warning.as_deref(), edited_at: edited_at(object) };
+            let post = Quoted {
+                text: &text,
+                warning: warning.as_deref(),
+                emojis: &self.post_emojis(object),
+                edited_at: edited_at(object),
+            };
             self.post_edited(signer, uri, post).await?;
         } else {
             self.replied_or_mentioned(signer, uri, object).await?;
@@ -436,6 +442,7 @@ impl Federation {
     /// [`MAX_MENTIONS`], each once, the replied-to author not twice).
     async fn replied_or_mentioned(&self, signer: &RemoteActor, uri: &str, object: &Value) -> AppResult<()> {
         let (text, warning) = self.quoted_text(signer, object);
+        let emojis = self.post_emojis(object);
         let edited_at = edited_at(object);
         let url = self.original_url(signer, uri, object);
         let reply_to = id_of(&object["inReplyTo"]).and_then(|parent| self.our_note(parent));
@@ -449,6 +456,7 @@ impl Federation {
                 url: &url,
                 text: &text,
                 warning: warning.as_deref(),
+                emojis: &emojis,
                 edited_at,
             };
             self.interacted(signer, incoming).await?;
@@ -484,6 +492,7 @@ impl Federation {
                 url: &url,
                 text: &text,
                 warning: warning.as_deref(),
+                emojis: &emojis,
                 edited_at,
             };
             self.interacted(signer, incoming).await?;
@@ -531,14 +540,17 @@ impl Federation {
             .unwrap_or_else(|| uri.to_owned())
     }
 
+    /// A post's own custom emoji (its `tag`), drawn where the text names them.
+    fn post_emojis(&self, object: &Value) -> Vec<RemoteEmoji> {
+        remote::emojis_of(&object["tag"], |url| self.check_remote_url(url).ok().map(|url| url.to_string()))
+    }
+
     /// A post as the following timelines show it.
     fn post_of(&self, signer: &RemoteActor, uri: &str, object: &Value) -> RemotePost {
         let now = chrono::Utc::now();
         // Mastodon puts the content warning's line in `summary`.
         let content_warning = content_warning(object);
-        // Its own custom emoji (its `tag`), drawn where the text names them.
-        let emojis =
-            remote::emojis_of(&object["tag"], |url| self.check_remote_url(url).ok().map(|url| url.to_string()));
+        let emojis = self.post_emojis(object);
         let text = html::emojify(
             html::read_post(as2::text(object, "content").map_or("", |(text, _)| text), &signer.host),
             &emojis,

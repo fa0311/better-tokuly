@@ -11,6 +11,8 @@
 //! - [`subject_deleted`] → `subject.deleted` → whatever other domains attached to the subject
 //! - [`subject_restricted`] → `subject.restricted` → whoever shows it on something that is open
 //! - [`subject_unrestricted`] → `subject.unrestricted` → whoever took it back from others then
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use sqlx::PgExecutor;
 use tokuly_proto::common::SubjectType;
@@ -113,6 +115,23 @@ pub struct NotificationRequest {
     /// sent once the subject is gone. `body` is a line that quotes nothing.
     #[serde(default)]
     pub quoting: Option<Localized>,
+    /// The custom emoji of another server that the title and the body name as `:name:`.
+    #[serde(default)]
+    pub emojis: Emojis,
+}
+
+/// Custom emoji of another server: each name (without colons) and the address its picture is served at here.
+pub type Emojis = BTreeMap<String, String>;
+
+/// Those of `emojis` that one of `texts` names as `:name:`.
+pub fn named_emojis(emojis: impl IntoIterator<Item = (String, String)>, texts: &[&Localized]) -> Emojis {
+    emojis
+        .into_iter()
+        .filter(|(name, _)| {
+            let named = format!(":{name}:");
+            texts.iter().any(|text| text.ja.contains(&named) || text.en.contains(&named))
+        })
+        .collect()
 }
 
 /// A notification that says where somebody was, and what is left of it for a
@@ -167,6 +186,7 @@ impl NotificationRequest {
             shown_until: None,
             tells_where: None,
             quoting: None,
+            emojis: Emojis::new(),
         }
     }
 
@@ -194,6 +214,13 @@ impl NotificationRequest {
 
     pub fn collapse(mut self, key: impl Into<String>) -> Self {
         self.collapse_key = Some(key.into());
+        self
+    }
+
+    /// The title and body come from another server, whose custom emoji these are
+    /// (see [`Self::emojis`](field@Self::emojis)): those they name are kept.
+    pub fn emojis(mut self, emojis: impl IntoIterator<Item = (String, String)>) -> Self {
+        self.emojis = named_emojis(emojis, &[&self.title, &self.body]);
         self
     }
 

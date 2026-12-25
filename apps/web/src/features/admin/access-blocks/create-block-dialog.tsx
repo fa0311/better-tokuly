@@ -7,6 +7,7 @@ import {
   BLOCK_TARGET_MAX,
   blockTargetRule,
 } from "@tokuly/core/admin/rules";
+import { shownName } from "@tokuly/core/hosts";
 import { toast } from "sonner";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -54,7 +55,7 @@ export function CreateBlockDialog({
           });
           return;
         }
-        toast.success(t("accessBlocks.toast.created", { target: response.target }));
+        toast.success(t("accessBlocks.toast.created", { target: shownName(response.target) }));
         onOpenChange(false);
         void queryClient.invalidateQueries({ queryKey: ["admin"] });
       } catch (error) {

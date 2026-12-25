@@ -178,6 +178,8 @@ message RemoteFollower {
   // Its profile page on its own server, when it gave one.
   string profile_url = 5;
   google.protobuf.Timestamp followed_at = 6;
+  // The custom emoji its server gives for `:name:`s in its display name.
+  repeated RemoteEmoji emojis = 7;
 }
 
 message ListRemoteFollowersRequest {
@@ -245,6 +247,10 @@ message RemoteAccount {
   // The account it moved to, when that one says so too; unset otherwise
   // (nobody confirms it, or the account cannot be had here).
   RemoteAccountRef moved_to = 16;
+  // The operators of this server decided that nobody newly follows accounts
+  // of its server (or that it is suspended): FollowRemoteAccount answers
+  // REMOTE_SERVER_LIMITED.
+  bool follow_refused = 17;
 }
 
 // An account elsewhere, named by another one.

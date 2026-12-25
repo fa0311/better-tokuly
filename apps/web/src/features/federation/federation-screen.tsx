@@ -21,6 +21,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { federationClient, federationKeys, federationQueries, unavailableText } from "./data";
 import { RemoteAccountCard } from "./remote-account";
+import { RemoteEmojiText } from "./remote-emoji-text";
 
 /** A follower about to be removed, and whether for good. */
 type Removal = { follower: federation.RemoteFollower; block: boolean };
@@ -338,8 +339,11 @@ function Followers() {
             <li key={follower.id} className="flex items-center gap-3 rounded-2xl px-3 py-2">
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">
-                  {/* biome-ignore lint/plugin: a remote account is no Tokuly person; it has no marks or profile here. */}
-                  {follower.displayName || shownAccount(follower.address)}
+                  <RemoteEmojiText
+                    // biome-ignore lint/plugin: a remote account is no Tokuly person; it has no marks or profile here.
+                    text={follower.displayName || shownAccount(follower.address)}
+                    emojis={follower.emojis}
+                  />
                 </span>
                 <span className="block truncate text-sm text-ink-soft">
                   {shownAccount(follower.address)}

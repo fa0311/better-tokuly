@@ -30,6 +30,8 @@ export interface RelationButtonProps {
   actionsHeader?: ReactNode;
   loading?: boolean;
   disabled?: boolean;
+  /** Why the tie cannot be made now: the button stays, dimmed, and says so when it is pressed. */
+  refused?: string;
   size?: "sm" | "md";
   block?: boolean;
   /**
@@ -61,6 +63,7 @@ export function RelationButton({
   actionsHeader,
   loading,
   disabled,
+  refused,
   size = "md",
   block,
   quiet,
@@ -94,6 +97,7 @@ export function RelationButton({
         }
         loading={loading}
         disabled={disabled}
+        refused={refused}
         onPress={onPress}
       >
         {label}

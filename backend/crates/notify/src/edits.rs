@@ -30,9 +30,17 @@
 //! nothing is updated to a version older than the one it shows.
 use serde::Deserialize;
 use sqlx::PgExecutor;
-use tokuly_core::{events::Event, outbound::Localized, prelude::*};
+use tokuly_core::{
+    events::Event,
+    outbound::{Emojis, Localized, named_emojis},
+    prelude::*,
+};
 
-use crate::{Notify, locks, sanitize::clean_body, withdraw::UNWITHDRAWABLE_CATEGORY};
+use crate::{
+    Notify, locks,
+    sanitize::{clean_body, clean_emojis},
+    withdraw::UNWITHDRAWABLE_CATEGORY,
+};
 
 pub const COMMENT_EDITED_TOPIC: &str = "engagement.comment.edited";
 pub const INTERACTION_EDITED_TOPIC: &str = "federation.interaction.edited";
@@ -76,6 +84,9 @@ struct InteractionEdited {
     /// The account here it is for.
     user_id: Uuid,
     body: Localized,
+    /// The custom emoji of its server the body names.
+    #[serde(default)]
+    emojis: Emojis,
     #[serde(default)]
     edited_at: Option<Time>,
 }
@@ -88,6 +99,8 @@ struct Edit<'a> {
     /// from elsewhere, the account here it is for).
     author_id: Uuid,
     body: Localized,
+    /// The custom emoji of another server the body names.
+    emojis: Emojis,
     mentioned: Vec<Uuid>,
     owner: Option<(Uuid, String, Localized)>,
     edited_at: Time,
@@ -120,29 +133,32 @@ fn quoted(kind: &str, data: &serde_json::Value) -> Option<(Uuid, Option<Time>)> 
 pub(crate) enum Current {
     /// It quotes the latest known version.
     Unchanged,
-    /// The comment was edited since: this is its body now, of this version,
+    /// The comment was edited since: this is its body now (with the emoji it names), of this version,
     /// and — for the subject owner's mention the edit took out — the kind
     /// and title of the ordinary notification it becomes.
-    Edited { body: Localized, edited_at: Time, becomes: Option<(String, Localized)> },
+    Edited { body: Localized, emojis: Emojis, edited_at: Time, becomes: Option<(String, Localized)> },
     /// It announces a mention the comment no longer contains.
     Unmentioned,
 }
 
 impl Current {
-    /// Brings a notification's kind, title, body and data up to date.
+    /// Brings a notification's kind, title, body, emoji and data up to date.
     /// `false` when it is to be dropped.
     pub(crate) fn apply(
         self,
         kind: &mut String,
         title: &mut Localized,
         body: &mut Localized,
+        emojis: &mut Emojis,
         data: &mut serde_json::Value,
     ) -> bool {
         match self {
             Current::Unchanged => true,
             Current::Unmentioned => false,
-            Current::Edited { body: current, edited_at, becomes } => {
+            Current::Edited { body: current, emojis: of_body, edited_at, becomes } => {
                 *body = current;
+                *emojis = named_emojis(std::mem::take(emojis), &[title]);
+                emojis.extend(of_body);
                 if let Some((new_kind, new_title)) = becomes {
                     *kind = new_kind;
                     *title = new_title;
@@ -160,6 +176,7 @@ impl Current {
 struct EditRow {
     body_ja: String,
     body_en: String,
+    emojis: sqlx::types::Json<Emojis>,
     mentioned: Vec<Uuid>,
     edited_at: Time,
     owner_id: Option<Uuid>,
@@ -179,7 +196,7 @@ pub(crate) async fn current<'e, E: PgExecutor<'e>>(
         return Ok(Current::Unchanged);
     };
     let edit: Option<EditRow> = sqlx::query_as(
-        "SELECT body_ja, body_en, mentioned, edited_at, owner_id, owner_kind, owner_title_ja, owner_title_en
+        "SELECT body_ja, body_en, emojis, mentioned, edited_at, owner_id, owner_kind, owner_title_ja, owner_title_en
          FROM notify_edits WHERE ref_id = $1 AND ($2::timestamptz IS NULL OR edited_at > $2)",
     )
     .bind(ref_id)
@@ -187,13 +204,14 @@ pub(crate) async fn current<'e, E: PgExecutor<'e>>(
     .fetch_optional(executor)
     .await?;
     let Some(edit) = edit else { return Ok(Current::Unchanged) };
-    let body = Localized::new(edit.body_ja, edit.body_en);
+    let (body, emojis) = (Localized::new(edit.body_ja, edit.body_en), edit.emojis.0);
     if kind != MENTION_KIND || edit.mentioned.contains(&user_id) {
-        return Ok(Current::Edited { body, edited_at: edit.edited_at, becomes: None });
+        return Ok(Current::Edited { body, emojis, edited_at: edit.edited_at, becomes: None });
     }
     Ok(match (edit.owner_id, edit.owner_kind, edit.owner_title_ja, edit.owner_title_en) {
         (Some(owner), Some(owner_kind), Some(ja), Some(en)) if owner == user_id => {
-            Current::Edited { body, edited_at: edit.edited_at, becomes: Some((owner_kind, Localized::new(ja, en))) }
+            let becomes = Some((owner_kind, Localized::new(ja, en)));
+            Current::Edited { body, emojis, edited_at: edit.edited_at, becomes }
         }
         _ => Current::Unmentioned,
     })
@@ -220,6 +238,7 @@ impl Notify {
             ref_id: edit.comment_id,
             author_id: edit.author_id,
             body: clean_body(&edit.body),
+            emojis: Emojis::new(),
             mentioned: edit.mentioned,
             owner,
             edited_at: edit.edited_at.unwrap_or(event.occurred_at),
@@ -233,11 +252,13 @@ impl Notify {
     /// out (a post narrowed or deleted there is withdrawn instead).
     pub async fn handle_interaction_edited(&self, event: &Event) -> AppResult<()> {
         let edit: InteractionEdited = event.data()?;
+        let body = clean_body(&edit.body);
         self.apply_edit(Edit {
             quoting: &INTERACTIONS,
             ref_id: edit.interaction_id,
             author_id: edit.user_id,
-            body: clean_body(&edit.body),
+            emojis: clean_emojis(edit.emojis, &[&body]),
+            body,
             mentioned: Vec::new(),
             owner: None,
             edited_at: edit.edited_at.unwrap_or(event.occurred_at),
@@ -246,16 +267,17 @@ impl Notify {
     }
 
     async fn apply_edit(&self, edit: Edit<'_>) -> AppResult<()> {
-        let Edit { quoting, ref_id, author_id, body, mentioned, owner, edited_at } = edit;
+        let Edit { quoting, ref_id, author_id, body, emojis, mentioned, owner, edited_at } = edit;
         let mut tx = self.core.db.begin().await?;
         locks::lock(&mut tx, locks::key(ref_id)).await?;
         let latest: bool = sqlx::query_scalar(
             "INSERT INTO notify_edits AS e
-                 (ref_id, author_id, body_ja, body_en, mentioned, edited_at, owner_id, owner_kind, owner_title_ja, owner_title_en)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                 (ref_id, author_id, body_ja, body_en, mentioned, edited_at, owner_id, owner_kind, owner_title_ja, owner_title_en,
+                  emojis)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
              ON CONFLICT (ref_id) DO UPDATE SET
                  author_id = EXCLUDED.author_id, body_ja = EXCLUDED.body_ja, body_en = EXCLUDED.body_en,
-                 mentioned = EXCLUDED.mentioned, edited_at = EXCLUDED.edited_at,
+                 emojis = EXCLUDED.emojis, mentioned = EXCLUDED.mentioned, edited_at = EXCLUDED.edited_at,
                  owner_id = EXCLUDED.owner_id, owner_kind = EXCLUDED.owner_kind,
                  owner_title_ja = EXCLUDED.owner_title_ja, owner_title_en = EXCLUDED.owner_title_en,
                  recorded_at = now()
@@ -272,6 +294,7 @@ impl Notify {
         .bind(owner.as_ref().map(|(_, kind, _)| kind.as_str()))
         .bind(owner.as_ref().map(|(_, _, title)| title.ja.as_str()))
         .bind(owner.as_ref().map(|(_, _, title)| title.en.as_str()))
+        .bind(sqlx::types::Json(&emojis))
         .fetch_optional(&mut *tx)
         .await?
         .unwrap_or(false);
@@ -312,10 +335,13 @@ impl Notify {
             .execute(&mut *tx)
             .await?;
         }
+        // Of the emoji an entry had, those its title names stay with those of the new body.
         // A comment or post reaches a handful of people (the owner, the
         // people it answers and mentions), so this is one statement each.
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE notifications n SET body_ja = $3, body_en = $5,
+                 emojis = $10 || (SELECT COALESCE(jsonb_object_agg(e.key, e.value), '{{}}') FROM jsonb_each(n.emojis) e
+                                  WHERE strpos(n.title_ja || n.title_en, ':' || e.key || ':') > 0),
                  data = jsonb_set(data, '{{edited_at}}', to_jsonb($4::timestamptz))
              WHERE {QUOTES} AND starts_with(kind, $6) AND category <> $7
                AND NOT (kind = $8 AND NOT user_id = ANY($9))
@@ -330,6 +356,7 @@ impl Notify {
         .bind(UNWITHDRAWABLE_CATEGORY)
         .bind(MENTION_KIND)
         .bind(&mentioned)
+        .bind(sqlx::types::Json(&emojis))
         .execute(&mut *tx)
         .await?;
         let removed: Vec<(Uuid, Uuid)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -372,17 +399,27 @@ mod tests {
     #[test]
     fn an_edit_replaces_the_body_and_the_version() {
         let at = now();
-        let (mut kind, mut title) = ("engagement.mention".to_owned(), Localized::same("mentioned you"));
+        let (mut kind, mut title) = ("engagement.mention".to_owned(), Localized::same(":wave: mentioned you"));
         let (mut body, mut data) =
             (Localized::same("old"), serde_json::json!({ "comment_id": "x", "edited_at": null }));
-        let edited = Current::Edited { body: Localized::same("new"), edited_at: at, becomes: None };
-        assert!(edited.apply(&mut kind, &mut title, &mut body, &mut data));
-        assert_eq!((kind.as_str(), body.ja.as_str()), ("engagement.mention", "new"));
+        let emoji = |names: &[&str]| -> Emojis {
+            names.iter().map(|name| ((*name).to_owned(), format!("/remote/{name}"))).collect()
+        };
+        let mut emojis = emoji(&["wave", "gone"]);
+        let edited = Current::Edited {
+            body: Localized::same("new :cat:"),
+            emojis: emoji(&["cat"]),
+            edited_at: at,
+            becomes: None,
+        };
+        assert!(edited.apply(&mut kind, &mut title, &mut body, &mut emojis, &mut data));
+        assert_eq!(emojis, emoji(&["cat", "wave"]), "the title's stay, the old body's go");
+        assert_eq!((kind.as_str(), body.ja.as_str()), ("engagement.mention", "new :cat:"));
         assert_eq!(serde_json::from_value::<Time>(data["edited_at"].clone()).unwrap(), at);
         let becomes = Some(("engagement.comment".to_owned(), Localized::same("commented")));
-        let converted = Current::Edited { body: Localized::same("new"), edited_at: at, becomes };
-        assert!(converted.apply(&mut kind, &mut title, &mut body, &mut data));
+        let converted = Current::Edited { body: Localized::same("new"), emojis: Emojis::new(), edited_at: at, becomes };
+        assert!(converted.apply(&mut kind, &mut title, &mut body, &mut emojis, &mut data));
         assert_eq!((kind.as_str(), title.ja.as_str()), ("engagement.comment", "commented"));
-        assert!(!Current::Unmentioned.apply(&mut kind, &mut title, &mut body, &mut data));
+        assert!(!Current::Unmentioned.apply(&mut kind, &mut title, &mut body, &mut emojis, &mut data));
     }
 }

@@ -18,10 +18,11 @@ use axum::http::StatusCode;
 use serde_json::Value;
 use sqlx::PgConnection;
 use tokuly_core::{
-    outbound::{self, Localized, NotificationRequest},
+    outbound::{self, Localized, NotificationRequest, named_emojis},
     prelude::*,
     text::excerpt,
 };
+use tokuly_media::remote::{self as remote_files, Kind as PictureKind};
 use tokuly_proto::common::SubjectType;
 
 use crate::{
@@ -29,6 +30,7 @@ use crate::{
     events::{INTERACTION_EDITED, INTERACTION_WITHDRAWN, InteractionEdited, InteractionWithdrawn},
     inbox::Answer,
     instances::covering_hosts,
+    notes::RemoteEmoji,
     remote::RemoteActor,
 };
 
@@ -75,6 +77,8 @@ pub(crate) struct Incoming<'a> {
     /// Its content warning (a reply or mention), when it has one: a
     /// notification quotes that instead (empty: a warning without words).
     pub warning: Option<&'a str>,
+    /// The custom emoji of its text and warning.
+    pub emojis: &'a [RemoteEmoji],
     /// The version of its post (`updated`), when it has been edited.
     pub edited_at: Option<Time>,
 }
@@ -83,6 +87,7 @@ pub(crate) struct Incoming<'a> {
 pub(crate) struct Quoted<'a> {
     pub text: &'a str,
     pub warning: Option<&'a str>,
+    pub emojis: &'a [RemoteEmoji],
     pub edited_at: Option<Time>,
 }
 
@@ -162,7 +167,8 @@ impl Federation {
             self.recount(&mut tx, &[note_id]).await?;
         }
         if announce {
-            outbound::notify(&mut *tx, &notice(signer, &incoming, user_id, interaction_id)).await?;
+            let emojis = self.served_emojis(signer.emojis.iter().chain(incoming.emojis));
+            outbound::notify(&mut *tx, &notice(signer, &incoming, user_id, interaction_id, emojis)).await?;
         }
         tx.commit().await?;
         Ok((StatusCode::ACCEPTED, "taken"))
@@ -225,9 +231,11 @@ impl Federation {
         .fetch_all(&mut *tx)
         .await?;
         let body = preview(post.text, post.warning);
+        let emojis = named_emojis(self.served_emojis(post.emojis), &[&body]);
         let edited_at = post.edited_at.unwrap_or_else(now);
         for (interaction_id, user_id) in told {
-            let payload = InteractionEdited { interaction_id, user_id, body: body.clone(), edited_at };
+            let payload =
+                InteractionEdited { interaction_id, user_id, body: body.clone(), emojis: emojis.clone(), edited_at };
             tokuly_core::events::emit(
                 &mut *tx,
                 INTERACTION_EDITED,
@@ -258,6 +266,14 @@ impl Federation {
             self.timeline().set_counts(tx, note_id, likes, boosts, replies).await?;
         }
         Ok(())
+    }
+
+    /// `emojis` as notifications carry them: the pictures served by this server.
+    pub(crate) fn served_emojis<'a>(&self, emojis: impl IntoIterator<Item = &'a RemoteEmoji>) -> Vec<(String, String)> {
+        emojis
+            .into_iter()
+            .map(|emoji| (emoji.name.clone(), remote_files::proxy_url(&self.core, PictureKind::Icon, &emoji.url)))
+            .collect()
     }
 
     /// The account elsewhere is gone, or its server suspended: its
@@ -292,21 +308,29 @@ fn preview(text: &str, warning: Option<&str>) -> Localized {
     }
 }
 
-/// The notification of interaction `interaction_id` for `user_id`.
-fn notice(actor: &RemoteActor, incoming: &Incoming<'_>, user_id: Uuid, interaction_id: Uuid) -> NotificationRequest {
-    let name = if actor.display_name.is_empty() { actor.address() } else { actor.display_name.clone() };
+/// The notification of interaction `interaction_id` for `user_id`; `emojis`: those of the actor and the post.
+fn notice(
+    actor: &RemoteActor,
+    incoming: &Incoming<'_>,
+    user_id: Uuid,
+    interaction_id: Uuid,
+    emojis: Vec<(String, String)>,
+) -> NotificationRequest {
+    let name = if actor.display_name.is_empty() { actor.shown_address() } else { actor.display_name.clone() };
     let quoted = preview(incoming.text, incoming.warning);
+    // Read by a person; what opens it and what travels keep the name on the wire.
+    let shown = actor.shown_address();
     let address = actor.address();
     let (kind, title, body) = match incoming.kind {
         Kind::Like => (
             "note.remote_like",
             Localized::new(format!("{name}さんがいいねしたよ！"), format!("{name} liked your note")),
-            Localized::same(address.clone()),
+            Localized::same(shown),
         ),
         Kind::Announce => (
             "note.remote_boost",
             Localized::new(format!("{name}さんがブーストしたよ！"), format!("{name} boosted your note")),
-            Localized::same(address.clone()),
+            Localized::same(shown),
         ),
         Kind::Reply => (
             "note.remote_reply",
@@ -332,7 +356,7 @@ fn notice(actor: &RemoteActor, incoming: &Incoming<'_>, user_id: Uuid, interacti
         data["interaction_id"] = serde_json::json!(interaction_id);
         data["edited_at"] = serde_json::json!(incoming.edited_at);
     }
-    let mut request = NotificationRequest::new(user_id, kind, title, body, path).data(data);
+    let mut request = NotificationRequest::new(user_id, kind, title, body, path).data(data).emojis(emojis);
     if let Some(note_id) = incoming.note_id {
         request = request.subject(SubjectType::SUBJECT_TYPE_NOTE, note_id);
         // Likes and boosts of one note gather into one notification.
@@ -341,4 +365,38 @@ fn notice(actor: &RemoteActor, incoming: &Incoming<'_>, user_id: Uuid, interacti
         }
     }
     request
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_person_reads_the_server_in_its_own_alphabet_and_a_path_keeps_its_wire_name() {
+        let mut actor = RemoteActor::for_test("xn--w8j2f.com");
+        let mut incoming = Incoming {
+            kind: Kind::Like,
+            activity_id: "",
+            note_id: Some(Uuid::nil()),
+            user_id: None,
+            url: "",
+            text: "",
+            warning: None,
+            emojis: &[],
+            edited_at: None,
+        };
+        let request = notice(&actor, &incoming, Uuid::nil(), Uuid::nil(), Vec::new());
+        assert_eq!(request.title.ja, "@bob@ゆき.comさんがいいねしたよ！");
+        assert_eq!(request.body.ja, "@bob@ゆき.com");
+        assert_eq!(request.data["address"], "@bob@xn--w8j2f.com");
+
+        (incoming.kind, incoming.text) = (Kind::Reply, "やあ :blobcat:");
+        actor.display_name = "ボブ :wave:".into();
+        let served = |name: &str| (name.to_owned(), format!("/remote/{name}"));
+        let emojis = ["wave", "blobcat", "unused"].map(served).into();
+        let request = notice(&actor, &incoming, Uuid::nil(), Uuid::nil(), emojis);
+        assert_eq!(request.path, "/fediverse/@bob@xn--w8j2f.com");
+        assert_eq!(request.title.ja, "ボブ :wave:さんから返信がきたよ！");
+        assert_eq!(request.emojis, ["wave", "blobcat"].map(served).into(), "those the text names");
+    }
 }

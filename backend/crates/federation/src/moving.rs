@@ -318,6 +318,7 @@ impl Federation {
                 if self.hides(&mut tx, user_id, &old.host).await? { request.inbox_only() } else { request }
             }
         };
+        let request = request.emojis(self.served_emojis(old.emojis.iter()));
         outbound::notify(&mut *tx, &request).await?;
         tx.commit().await?;
         Ok(())
@@ -330,29 +331,12 @@ mod tests {
 
     #[test]
     fn a_person_reads_the_new_server_in_its_own_alphabet() {
-        let actor = |host: &str| RemoteActor {
-            id: Uuid::nil(),
-            uri: format!("https://{host}/users/bob"),
-            host: host.into(),
-            inbox: String::new(),
-            shared_inbox: None,
-            key_id: String::new(),
-            public_key_pem: String::new(),
-            username: "bob".into(),
-            display_name: String::new(),
-            profile_url: String::new(),
-            summary: String::new(),
-            bot: false,
-            avatar_url: String::new(),
-            header_url: String::new(),
-            fields: sqlx::types::Json(Vec::new()),
-            emojis: sqlx::types::Json(Vec::new()),
-            moved_at: None,
-            moved_to: None,
-            also_known_as: Vec::new(),
-            fetched_at: now(),
-        };
-        let request = notice(Uuid::nil(), &actor("old.example"), Some(&actor("xn--w8j2f.com")), true);
+        let request = notice(
+            Uuid::nil(),
+            &RemoteActor::for_test("old.example"),
+            Some(&RemoteActor::for_test("xn--w8j2f.com")),
+            true,
+        );
         assert_eq!(request.title.ja, "@bob@old.exampleさんが引っ越したよ");
         assert_eq!(request.body.ja, "フォローは @bob@ゆき.com に引きついだよ");
         assert_eq!(request.path, "/fediverse/@bob@xn--w8j2f.com", "a link has the name as it travels");

@@ -8,6 +8,7 @@ import { Menu } from "#/components/ui/menu";
 import { SwipeableRow } from "#/components/ui/swipeable-row";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { EntryText } from "./entry-text";
 import { NotificationFace } from "./notification-face";
 import { resolveTargetPath } from "./target";
 import { formatWhen } from "./when";
@@ -42,7 +43,7 @@ export function NotificationRow({
             </span>
           )}
           <span className={cn("min-w-0 truncate", entry.read ? "font-bold" : "font-black")}>
-            {entry.title}
+            <EntryText entry={entry} text={entry.title} />
           </span>
         </span>
         {entry.body && (
@@ -52,7 +53,7 @@ export function NotificationRow({
               entry.read ? "text-ink-soft" : "text-ink",
             )}
           >
-            {entry.body}
+            <EntryText entry={entry} text={entry.body} />
           </span>
         )}
         <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-faint">

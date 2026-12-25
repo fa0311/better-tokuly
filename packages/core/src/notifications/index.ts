@@ -6,6 +6,7 @@
  */
 export { applyInboxChange, rereadInbox, storeUnread, updateInboxLists } from "./cache";
 export { NOTIFY_CATEGORIES, type NotifyCategory } from "./categories";
+export { fromAnotherServer } from "./elsewhere";
 export {
   entriesOf,
   type InboxFilter,

@@ -108,7 +108,8 @@ Emitted:
   longer counts: its post was deleted or narrowed there, or its account or
   server is gone.
 - `federation.interaction.edited` — the post of a reply or mention was edited
-  there and is still public: `body` is what its notifications quote now,
+  there and is still public: `body` is what its notifications quote now, `emojis` the
+  custom emoji of its server that the body names (name and picture, served here),
   `edited_at` the post's `updated` (never later than its arrival).
 
 Consumed (durable consumers `federation-notes`, `federation-accounts`,
@@ -148,7 +149,10 @@ are handled while the server's switch is off too, publications are not):
 Through `outbound::notify`, in the notes category, subject the note
 (`SUBJECT_TYPE_NOTE`) where there is one; `data` carries `actor_url`, `address`
 and `url`, and for a reply or mention also `interaction_id` (what the events
-above name) and `edited_at`.
+above name) and `edited_at`. A person reads the server's name in its own alphabet
+(`RemoteActor::shown_address`); `path` and `data.address` keep it as it travels. The custom emoji
+that the name and the quoted post use go along (`NotificationRequest::emojis`), their pictures
+served by this server; a push keeps their `:name:`, as Mastodon's and Misskey's do.
 
 | Kind | To | When |
 |---|---|---|

@@ -27,7 +27,7 @@
 //! (`github.io`, `ngrok-free.app`) are services that hand out names: a
 //! decision about the service covers every name it hands out, one about a
 //! name it handed out (`alice.github.io`) never another (`bob.github.io`).
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use tokuly_core::{host::Host, prelude::*};
 use tokuly_proto::{
@@ -202,11 +202,29 @@ impl Federation {
     /// What staff decided about `host`: the strictest decision about it or
     /// a domain it is under ([`covering_hosts`]).
     pub async fn policy_of(&self, host: &str) -> AppResult<Policy> {
-        let policies: Vec<String> = sqlx::query_scalar("SELECT policy FROM federation_instances WHERE host = ANY($1)")
-            .bind(covering_hosts(host))
-            .fetch_all(&self.core.db)
-            .await?;
-        Ok(policies.iter().map(|policy| Policy::parse(policy)).max().unwrap_or(Policy::None))
+        Ok(self.policies_of([host]).await?.remove(host).unwrap_or(Policy::None))
+    }
+
+    /// [`Self::policy_of`] each of `hosts`.
+    pub(crate) async fn policies_of<'a>(
+        &self,
+        hosts: impl IntoIterator<Item = &'a str>,
+    ) -> AppResult<HashMap<String, Policy>> {
+        let covering: HashMap<&str, Vec<String>> = hosts.into_iter().map(|host| (host, covering_hosts(host))).collect();
+        let decided: HashMap<String, String> =
+            sqlx::query_as::<_, (String, String)>("SELECT host, policy FROM federation_instances WHERE host = ANY($1)")
+                .bind(covering.values().flatten().collect::<Vec<_>>())
+                .fetch_all(&self.core.db)
+                .await?
+                .into_iter()
+                .collect();
+        let strictest = |names: Vec<String>| {
+            names.iter().filter_map(|name| decided.get(name)).map(|policy| Policy::parse(policy)).max()
+        };
+        Ok(covering
+            .into_iter()
+            .map(|(host, names)| (host.to_owned(), strictest(names).unwrap_or(Policy::None)))
+            .collect())
     }
 
     /// The server of an account was heard from.

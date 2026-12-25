@@ -18,6 +18,7 @@ async fn a_signed_follow_is_accepted_and_undone() {
     let follower = &list["followers"][0];
     assert_eq!(follower["address"], format!("@alice@{}", remote.host()));
     assert_eq!(follower["displayName"], "alice (remote)");
+    assert_eq!(follower["emojis"][0]["name"], "wave");
     assert_eq!(follower["actorUrl"], remote.actor("alice"));
     // Nobody else does.
     let other = ctx.member("other").await;
