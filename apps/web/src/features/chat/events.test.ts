@@ -1,6 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
-import { chat, create, fromDate, type MessageInitShape } from "@tokuly/api";
-import type { Timeline } from "@tokuly/core/chat";
+import { chat, common, create, fromDate, type MessageInitShape } from "@tokuly/api";
+import { accountPerson, type Timeline } from "@tokuly/core/chat";
 import { beforeEach, describe, expect, it } from "vitest";
 import { chatKeys } from "./api";
 import { type ListPage, readConversation } from "./conversations";
@@ -9,7 +9,8 @@ import { useLive } from "./live";
 import { make } from "./test-support";
 
 const ME = "me";
-const user = (id: string) => ({ id, handle: id, displayName: id });
+const user = (id: string) => create(common.UserSummarySchema, { id, handle: id, displayName: id });
+const person = (id: string) => accountPerson(user(id));
 
 function conversation(
   id: string,
@@ -21,7 +22,7 @@ function conversation(
     {
       id,
       kind: chat.ConversationKind.DIRECT,
-      members: [user(ME), user("aoi")],
+      members: [person(ME), person("aoi")],
       lastSeq: 2n,
       lastActivityAt: fromDate(new Date(2026, 10, 3, 10)),
       viewer: make(
@@ -45,7 +46,7 @@ function message(
       id: `m${seq}`,
       conversationId: "c1",
       seq: BigInt(seq),
-      sender: user(sender),
+      sender: person(sender),
       kind: chat.MessageKind.TEXT,
       text: `text ${seq}`,
       createdAt: fromDate(new Date(2026, 10, 3, 10, seq)),

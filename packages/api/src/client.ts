@@ -1,4 +1,4 @@
-import type { DescService } from "@bufbuild/protobuf";
+import type { DescService, Message } from "@bufbuild/protobuf";
 import {
   type Client,
   Code,
@@ -41,6 +41,12 @@ export interface Api {
   readonly transport: Transport;
   /** Whether the server still takes this build's version of the API. */
   readonly versionGate: VersionGate;
+  /**
+   * Tells `listener` of the answer to every call (a stream's messages are read by who opened it)
+   * before the caller has it: what an answer brings beside its rows is held once the rows are drawn.
+   * An answer that comes after the session became another's is told to nobody. Returns what ends it.
+   */
+  onAnswer(listener: (answer: Message) => void): () => void;
   /** A typed client for any generated service: `api.service(FriendService)`. */
   service<T extends DescService>(service: T): Client<T>;
 }
@@ -115,11 +121,22 @@ export function createApi(options: ApiOptions): Api {
     }
   };
 
+  const answerListeners = new Set<(answer: Message) => void>();
+  const sessionId = () =>
+    session.state.status === "signedIn" ? session.state.sessionId : undefined;
+  const tell: Interceptor = (next) => async (request) => {
+    const asked = sessionId();
+    const response = await next(request);
+    if (!response.stream && asked === sessionId())
+      for (const listener of answerListeners) listener(response.message);
+    return response;
+  };
+
   const connect = createConnectTransport({
     baseUrl: options.baseUrl,
     useBinaryFormat: true,
     fetch: withCredentials,
-    interceptors: [common, authenticate],
+    interceptors: [common, authenticate, tell],
   });
   const transport = options.answerLimitMs
     ? withAnswerLimit(connect, options.answerLimitMs)
@@ -130,6 +147,10 @@ export function createApi(options: ApiOptions): Api {
     session,
     transport,
     versionGate,
+    onAnswer(listener) {
+      answerListeners.add(listener);
+      return () => answerListeners.delete(listener);
+    },
     service<T extends DescService>(service: T): Client<T> {
       let client = clients.get(service);
       if (!client) {

@@ -19,7 +19,7 @@ import type { LocalMedia } from "#/features/media/posts";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { povClient, useCapabilities } from "./data";
+import { povClient, useCapabilities, useWho } from "./data";
 import { useLive } from "./live";
 import { type OutgoingFile, send } from "./outbox";
 
@@ -215,6 +215,7 @@ export function PovRequestCard({ message, myId }: { message: chat.Message; myId:
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const context = useContext(PovContext);
+  const who = useWho(message.conversationId);
   const request = message.povRequest;
   const actions = usePovActions(request?.id);
   const left = useCountdown(
@@ -223,7 +224,7 @@ export function PovRequestCard({ message, myId }: { message: chat.Message; myId:
   if (!request) return null;
   const mine = request.requesterId === myId;
   const group = context?.group ?? false;
-  const name = nameOf({ user: group ? message.sender : context?.peer });
+  const name = nameOf({ user: group ? who(message.sender) : context?.peer });
   const open = request.state === chat.PovState.OPEN && left > 0;
   const answered = request.answeredBy.includes(myId);
 

@@ -62,6 +62,7 @@ mod groups;
 mod invites;
 mod invites_svc;
 mod links;
+mod looks;
 mod members;
 mod message_svc;
 mod messages;

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { chat, type common, media, toMillis } from "@tokuly/api";
+import { chat, media, toMillis } from "@tokuly/api";
 import {
   draftsOf,
   isAnonymous,
@@ -10,6 +10,7 @@ import {
   mayShowOnce,
   mentionNameOf,
   nextPostAt,
+  type Shown,
 } from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
@@ -80,7 +81,7 @@ const TYPING_EVERY_MS = 3_000;
 interface MentionChoice {
   key: string;
   handle: string;
-  user?: common.UserSummary;
+  user?: Shown;
 }
 
 /**
@@ -111,7 +112,7 @@ export function Composer({
 }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const { conversation, me, capabilities, closed } = useConversationContext();
+  const { conversation, me, who, reader, capabilities, closed } = useConversationContext();
   const { has: assists } = useFeature("assistEnabled");
   // Drafts are the account's, whoever it is shown as here.
   const accountId = useMe()?.user?.id ?? "";
@@ -222,9 +223,10 @@ export function Composer({
         ...("all".startsWith(mention.query.toLowerCase()) ? [{ key: "all", handle: "all" }] : []),
         ...(members.data?.pages ?? [])
           .flatMap((page) => page.members)
-          .flatMap((member) =>
-            member.user && member.user.id !== me.id && !member.user.deleted ? [member.user] : [],
-          )
+          .flatMap((member) => {
+            const user = who(member.user);
+            return user && user.id !== me.id && !user.deleted ? [user] : [];
+          })
           .filter(
             (user) =>
               mentionNameOf(user).toLowerCase().startsWith(mention.query.toLowerCase()) ||
@@ -510,10 +512,10 @@ export function Composer({
             <p className="truncate font-black text-brand">
               {editing
                 ? t("composer.editing")
-                : t("composer.replyingTo", { name: nameOf({ user: replyTo?.sender }) })}
+                : t("composer.replyingTo", { name: nameOf({ user: who(replyTo?.sender) }) })}
             </p>
             <p className="truncate text-ink-soft">
-              {contentText(editing ?? replyTo!, me.id, aboutLink)}
+              {contentText(editing ?? replyTo!, reader, aboutLink)}
             </p>
           </div>
           <button

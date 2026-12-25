@@ -1,16 +1,16 @@
 import { Code, ConnectError, chat, create, type MessageInitShape } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { make } from "../testing/make";
+import { account } from "../testing/person";
 import { abilitiesOf } from "./model";
 import { draftsOf, mayShowOnce, OnceViews, onceStatus } from "./view-once";
 
 const { ViewOnceState: State } = chat;
-const user = (id: string, bot = false) => ({ id, handle: id, displayName: id, bot });
 const message = (sender: string, state: chat.ViewOnceState, openedByIds: string[] = []) =>
   create(chat.MessageSchema, {
     id: "m",
     kind: chat.MessageKind.VIEW_ONCE,
-    sender: user(sender),
+    sender: account(sender),
     viewOnce: { state, openedByIds },
   });
 
@@ -45,7 +45,7 @@ describe("sending", () => {
       chat.ConversationSchema,
       {
         kind: chat.ConversationKind.DIRECT,
-        members: [user("me"), user("aoi")],
+        members: [account("me"), account("aoi")],
         viewer: { requestMessagesLeft: -1 },
       },
       extra,
@@ -60,9 +60,13 @@ describe("sending", () => {
     expect(mayShowOnce(talk(), "me", [photo, { kind: "file" }])).toBe(false);
     expect(mayShowOnce(talk({ kind: chat.ConversationKind.SECRET }), "me", [photo])).toBe(false);
     expect(mayShowOnce(talk({ viewer: { requestMessagesLeft: 2 } }), "me", [photo])).toBe(false);
-    expect(mayShowOnce(talk({ members: [user("me"), user("tokuly", true)] }), "me", [photo])).toBe(
-      false,
-    );
+    expect(
+      mayShowOnce(
+        talk({ members: [account("me"), account("tokuly", "tokuly", { bot: true })] }),
+        "me",
+        [photo],
+      ),
+    ).toBe(false);
   });
 
   it("makes a message of each file, and an ordinary one of the text", () => {

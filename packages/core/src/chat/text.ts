@@ -3,6 +3,7 @@ import type { i18n as I18n } from "i18next";
 import { durationClock } from "../format";
 import { shownAddress } from "../hosts";
 import { findLinks } from "../links";
+import type { Who } from "./person";
 
 /** Text and time formatting for chat. The times speak the language of the i18next instance given. */
 
@@ -97,10 +98,11 @@ export function tokenize(
  */
 export function tokenizeMessage(
   message: Pick<chat.Message, "text" | "mentions" | "mentionsEveryone">,
+  who: Who,
 ): Token[] {
   const names = (personas: boolean) =>
     message.mentions
-      .filter(({ user }) => !user?.deleted && Boolean(user?.persona) === personas)
+      .filter(({ user }) => !who(user)?.deleted && (user?.who.case === "personaId") === personas)
       .map((mention) => mention.handle);
   return tokenize(message.text, names(false), message.mentionsEveryone, names(true));
 }

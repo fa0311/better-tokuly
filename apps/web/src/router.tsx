@@ -1,15 +1,21 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { getGlobalStartContext } from "@tanstack/react-start";
+import { keepAnswered } from "@tokuly/core/chat/personas";
 import { RouteError } from "#/components/route-error";
 import { notePageNavigation, pageScrollerToReset } from "#/components/ui/scroller";
+import { api } from "#/lib/api";
 import { followOverlays, hearBackFirst } from "#/lib/overlay-history";
 import { type Answers, answersOf, createQueryClient, takeAnswers } from "#/lib/query";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
   const queryClient = createQueryClient();
-  if (typeof document !== "undefined") hearBackFirst();
+  if (typeof document !== "undefined") {
+    hearBackFirst();
+    // The looks an answer brings are held before what asked for it draws its rows.
+    api().onAnswer((answer) => keepAnswered(queryClient, answer));
+  }
   const router = createTanStackRouter({
     routeTree,
     context: { queryClient },

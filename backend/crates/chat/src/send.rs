@@ -33,7 +33,7 @@ use tokuly_media::{
     Looks,
     assets::{self, AssetRow},
 };
-use tokuly_proto::{chat as pb, common::UserSummary};
+use tokuly_proto::chat as pb;
 use tokuly_social::{InteractionKind, graph};
 use tokuly_stamp::SendContext;
 
@@ -103,7 +103,7 @@ pub(crate) async fn release_uploads(conn: &mut PgConnection, message_ids: &[Uuid
 #[derive(Debug, Clone)]
 pub(crate) struct NotifyContext {
     /// Who it is from; `None` = the group itself.
-    sender: Option<UserSummary>,
+    sender: Option<String>,
     /// Members looking at the conversation right now: they see the message arrive.
     present: HashSet<Uuid>,
     /// In a group: people in a block with the sender, who hear nothing from
@@ -253,7 +253,7 @@ impl Chat {
         as_group: bool,
     ) -> AppResult<NotifyContext> {
         let core = &self.core;
-        let sender = if as_group { None } else { Some(self.shown_person(conv.id, sender_id).await?) };
+        let sender = if as_group { None } else { Some(self.shown_name(conv.id, sender_id).await?) };
         let present = self.present_users(conv.id).await.unwrap_or_default().into_iter().collect();
         let hidden = if conv.is_group() && !conv.is_anonymous() {
             graph::blocked_ids_either(core, sender_id).await?.into_iter().collect()
@@ -615,7 +615,7 @@ pub(crate) async fn request_message_notifications(
             if by_name || row.mention_all { notices::KIND_MENTION } else { notices::KIND_MESSAGE }
         };
         let request =
-            notices::message(recipient.user_id, kind, context.sender.as_ref(), sender_id, conv, row, image.clone());
+            notices::message(recipient.user_id, kind, context.sender.as_deref(), sender_id, conv, row, image.clone());
         outbound::notify(&mut **tx, &request).await?;
     }
     Ok(())

@@ -1,6 +1,7 @@
 import { chat, create, fromDate, type MessageInitShape } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { make } from "../testing/make";
+import { account } from "../testing/person";
 import {
   abilitiesOf,
   compareConversations,
@@ -12,6 +13,7 @@ import {
   peerOf,
   ringsFor,
 } from "./model";
+import { whoIs } from "./person";
 
 const user = (id: string) => ({ id, handle: id, displayName: id });
 
@@ -25,7 +27,7 @@ function conversation(
     {
       id,
       kind: chat.ConversationKind.DIRECT,
-      members: [user("me"), user("aoi")],
+      members: [account("me"), account("aoi")],
       lastSeq: 3n,
       lastActivityAt: fromDate(new Date(2026, 10, 3, 10)),
       viewer: make(
@@ -106,7 +108,7 @@ describe("messages", () => {
       chat.MessageSchema,
       {
         id: "m",
-        sender: user(sender),
+        sender: account(sender),
         kind: chat.MessageKind.TEXT,
         text: "こんにちは",
         createdAt: fromDate(new Date(now - 60_000)),
@@ -209,7 +211,7 @@ describe("messages", () => {
 
   it("knows who a message mentions", () => {
     expect(
-      mentionsUser(text("aoi", { mentions: [{ handle: "me", user: user("me") }] }), "me"),
+      mentionsUser(text("aoi", { mentions: [{ handle: "me", user: account("me") }] }), "me"),
     ).toBe(true);
     expect(mentionsUser(text("aoi", { mentionsEveryone: true }), "me")).toBe(true);
     expect(mentionsUser(text("aoi"), "me")).toBe(false);
@@ -275,19 +277,19 @@ describe("matchesQuery", () => {
     {
       kind: chat.ConversationKind.GROUP,
       name: "放課後メンバー",
-      members: [user("me"), { id: "aoi", handle: "aoi_23", displayName: "あおい" }],
+      members: [account("me"), account("aoi", "あおい", { handle: "aoi_23" })],
     },
   );
 
   it("finds a conversation by its name, a member's name or handle, with or without the @", () => {
-    expect(matchesQuery(group, "me", "")).toBe(true);
-    expect(matchesQuery(group, "me", "放課後")).toBe(true);
-    expect(matchesQuery(group, "me", "あお")).toBe(true);
-    expect(matchesQuery(group, "me", "@AOI_")).toBe(true);
-    expect(matchesQuery(group, "me", "ren")).toBe(false);
+    expect(matchesQuery(group, "me", "", whoIs())).toBe(true);
+    expect(matchesQuery(group, "me", "放課後", whoIs())).toBe(true);
+    expect(matchesQuery(group, "me", "あお", whoIs())).toBe(true);
+    expect(matchesQuery(group, "me", "@AOI_", whoIs())).toBe(true);
+    expect(matchesQuery(group, "me", "ren", whoIs())).toBe(false);
   });
 
   it("does not find a conversation by the viewer's own name", () => {
-    expect(matchesQuery(group, "me", "me")).toBe(false);
+    expect(matchesQuery(group, "me", "me", whoIs())).toBe(false);
   });
 });

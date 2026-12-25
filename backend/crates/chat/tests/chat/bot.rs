@@ -233,7 +233,7 @@ pub(crate) async fn answers(ctx: &Ctx, viewer: &TestUser, conversation_id: &str,
     ctx.latest(viewer, conversation_id)
         .await
         .into_iter()
-        .filter(|message| message.sender.as_option().is_some_and(|sender| sender.id == bot))
+        .filter(|message| message.sender.as_option().is_some_and(|sender| sender.id() == bot))
         .collect()
 }
 
@@ -289,7 +289,7 @@ async fn the_bot_answers_in_its_direct_conversation() {
     let direct = open_bot(&ctx, &taro).await;
     assert_eq!(open_bot(&ctx, &taro).await.id, direct.id, "one conversation");
     assert_eq!(ctx.direct(&taro, &TestUser { id: bot.id.parse().unwrap(), ..taro.clone() }).await.id, direct.id);
-    assert!(direct.members.iter().any(|member| member.id == bot.id && member.bot));
+    assert!(direct.members.iter().any(|member| member.id() == bot.id && member.account().bot));
 
     ctx.text(&taro, &direct.id, "こんにちは").await;
     let question = ask(&ctx, &taro, &direct.id, "おすすめの映画ある？").await;
@@ -365,7 +365,7 @@ async fn in_a_group_the_bot_answers_mentions_with_the_messages_of_people_who_all
         )
         .await
         .unwrap();
-    assert!(listed.members.iter().any(|member| member.user.as_option().is_some_and(|user| user.bot)));
+    assert!(listed.members.iter().any(|member| member.user.as_option().is_some_and(|user| user.account().bot)));
 
     // The adult said yes, as did the one in a block with the owner; the minor was never asked.
     consent(&ctx, adult, true).await;

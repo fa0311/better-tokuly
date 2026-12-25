@@ -4,6 +4,7 @@ import type { i18n } from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeKept, encodeKept, KEPT_VERSION } from "../query";
 import { noteServerTime } from "../server/clock";
+import { account } from "../testing/person";
 import { readConversation } from "./conversation-cache";
 import { messagesExpired, watchDisappearing } from "./disappeared";
 import { canSetDisappearing, disappearingTimes } from "./disappearing";
@@ -26,7 +27,7 @@ const message = (seq: number, minutes?: number, more: Partial<chat.Message> = {}
     conversationId: "c",
     kind: chat.MessageKind.TEXT,
     text: `text ${seq}`,
-    sender: { id: "aoi", handle: "aoi" },
+    sender: account("aoi"),
     createdAt: fromDate(new Date(NOW)),
     expiresAt: minutes === undefined ? undefined : fromDate(new Date(NOW + minutes * MINUTE)),
   }),

@@ -251,7 +251,7 @@ impl Chat {
         core.cache
             .rate_limit(&format!("chat-group-create:{user_id}"), 20, std::time::Duration::from_secs(3600))
             .await?;
-        let creator = tokuly_identity::summary(core, user_id).await?;
+        let creator = notices::name_of(&tokuly_identity::summary(core, user_id).await?);
         let group_kind = if anonymous { kind::ANONYMOUS } else { kind::GROUP };
 
         let conversation_id = new_id();
@@ -662,7 +662,7 @@ impl Chat {
                     marked_unread: me.marked_unread,
                     version: me.state_version,
                     reach: other.map(|id| reach.get(&id).cloned().unwrap_or_default()).into(),
-                    shown_as: conv.is_anonymous().then(|| shown.person(conv.id, me.user_id)).into(),
+                    persona_id: if conv.is_anonymous() { shown.id(conv.id, me.user_id) } else { String::new() },
                     silenced: standing.is_some_and(Standing::silenced_now),
                     silenced_until: opt_ts(standing.and_then(Standing::silenced_until)),
                     next_post_at: opt_ts(standing.and_then(|standing| standing.next_post_at(conv))),
@@ -702,7 +702,10 @@ impl Chat {
         let conversation_id = access.conv.id;
         if access.conv.is_anonymous() {
             return Ok(vec![pb::ReadCursor {
-                user_id: self.shown_person(conversation_id, access.me.user_id).await?.id,
+                user_id: self
+                    .shown_in(conversation_id, &[access.me.user_id])
+                    .await?
+                    .id(conversation_id, access.me.user_id),
                 read_seq: access.me.read_seq,
                 read_at: opt_ts(access.me.read_at),
                 ..Default::default()

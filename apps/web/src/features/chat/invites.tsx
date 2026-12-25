@@ -10,6 +10,7 @@ import {
   groupInviteSubject,
   isAnonymous,
   manages,
+  personId,
 } from "@tokuly/core/chat";
 import { ownAddress } from "@tokuly/core/hosts";
 import {
@@ -502,7 +503,7 @@ function RequestsDialog({
 }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const { conversation } = useConversationContext();
+  const { conversation, who } = useConversationContext();
   const requests = useQuery({
     ...groupInviteQueries.requests(inviteClient, conversation.id),
     enabled: open,
@@ -517,13 +518,13 @@ function RequestsDialog({
     }) =>
       inviteClient().respondToGroupJoinRequest({
         conversationId: conversation.id,
-        userId: request.user?.id ?? "",
+        userId: personId(request.user) ?? "",
         approve,
       }),
     onSuccess: (_answer, { request, approve }) =>
       toast.success(
         approve
-          ? t("invite.approved", { name: nameOf({ user: request.user }) })
+          ? t("invite.approved", { name: nameOf({ user: who(request.user) }) })
           : t("invite.declined"),
       ),
     onError: (error) => toast.error(errorMessage(error)),
@@ -548,11 +549,11 @@ function RequestsDialog({
       ) : requests.data?.length ? (
         <ul className="flex flex-col gap-3" data-testid="join-requests">
           {requests.data.map((request) => {
-            const name = nameOf({ user: request.user });
+            const name = nameOf({ user: who(request.user) });
             return (
-              <li key={request.user?.id}>
+              <li key={personId(request.user)}>
                 <UserRow
-                  user={request.user}
+                  user={who(request.user)}
                   detail={request.message ? dateTime(toMillis(request.createdAt)) : undefined}
                   note={
                     request.message ? (
@@ -604,7 +605,7 @@ function RemovedDialog({
 }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const { conversation } = useConversationContext();
+  const { conversation, who } = useConversationContext();
   const removed = useInfiniteQuery({
     ...groupInviteQueries.removed(inviteClient, conversation.id),
     enabled: open,
@@ -613,10 +614,10 @@ function RemovedDialog({
     mutationFn: (member: groupInvites.RemovedMember) =>
       inviteClient().allowRemovedMember({
         conversationId: conversation.id,
-        userId: member.user?.id ?? "",
+        userId: personId(member.user) ?? "",
       }),
     onSuccess: (_answer, member) =>
-      toast.success(t("invite.allowed", { name: nameOf({ user: member.user }) })),
+      toast.success(t("invite.allowed", { name: nameOf({ user: who(member.user) }) })),
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: chatKeys.removedMembers(conversation.id) }),
@@ -639,8 +640,8 @@ function RemovedDialog({
       ) : (
         <ul className="flex flex-col gap-4" data-testid="removed-members">
           {rows.map((member) => (
-            <li key={member.user?.id} className="flex flex-col gap-2">
-              <UserRow user={member.user} detail={dateTime(toMillis(member.removedAt))} />
+            <li key={personId(member.user)} className="flex flex-col gap-2">
+              <UserRow user={who(member.user)} detail={dateTime(toMillis(member.removedAt))} />
               <Button
                 size="sm"
                 variant="secondary"

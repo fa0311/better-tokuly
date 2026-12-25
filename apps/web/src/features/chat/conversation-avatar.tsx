@@ -1,10 +1,10 @@
 import type { chat } from "@tokuly/api";
-import { isGroup, peerOf } from "@tokuly/core/chat";
+import { isGroup, peerOf, personId } from "@tokuly/core/chat";
 import { Users } from "lucide-react";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
-import { useOnline } from "./people";
+import { useOnline, useWho } from "./people";
 
 const BOX = {
   sm: "size-8 rounded-[0.6rem]",
@@ -32,6 +32,7 @@ export function ConversationAvatar({
 }) {
   const peer = peerOf(conversation, myId);
   const online = useOnline(peer?.id);
+  const who = useWho(conversation.id);
   if (!isGroup(conversation))
     return (
       <Avatar
@@ -82,11 +83,11 @@ export function ConversationAvatar({
       {faces.map((member, index) => (
         // Three faces: the first takes the whole left half.
         <span
-          key={member.id}
+          key={personId(member)}
           className={cn("overflow-hidden", faces.length === 3 && index === 0 && "row-span-2")}
         >
           <Avatar
-            user={member}
+            user={who(member)}
             size="xl"
             className="!block size-full [&>span]:!size-full [&>span]:!rounded-none [&>span]:!text-[0.7em]"
           />

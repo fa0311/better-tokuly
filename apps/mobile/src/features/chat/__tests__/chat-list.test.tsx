@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { ChatListScreen } from "../chat-list-screen";
 import { showMessage } from "../data";
@@ -48,8 +49,8 @@ const direct = (handle: string) =>
     id: `with-${handle}`,
     kind: chat.ConversationKind.DIRECT,
     members: [
-      { id: "me", handle: "me" },
-      { id: handle, handle, displayName: handle },
+      person({ id: "me", handle: "me" }),
+      person({ id: handle, handle, displayName: handle }),
     ],
     lastSeq: 1n,
     viewer: { requestState: chat.RequestState.ACCEPTED, readSeq: 1n, version: 1n },
@@ -152,7 +153,7 @@ const hit = (id: string, conversationId: string, text: string) => ({
   conversationId,
   kind: chat.MessageKind.TEXT,
   text,
-  sender: { id: "aoi", handle: "aoi", displayName: "あおい" },
+  sender: person({ id: "aoi", handle: "aoi", displayName: "あおい" }),
 });
 
 test("a search finds messages by conversation, and a hit opens its conversation there", async () => {

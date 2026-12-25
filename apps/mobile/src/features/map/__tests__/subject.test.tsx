@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { said } from "#/testing/overlays";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { useLocations } from "../locations-store";
 import { MapScreen } from "../map-screen";
@@ -141,7 +142,7 @@ describe("a link to the map", () => {
       friends: [aoi, ren, mio].map((user) => create(social.FriendSchema, { user })),
     });
     mockListMembers.mockResolvedValue({
-      members: ["me", "aoi", "ren", "stranger"].map((id) => ({ user: { id } })),
+      members: ["me", "aoi", "ren", "stranger"].map((id) => ({ user: person({ id }) })),
     });
     await openWith({ group: "c1" });
     await waitFor(() => expect(screen.getByTestId("map-friend-aoi")).toBeOnTheScreen());

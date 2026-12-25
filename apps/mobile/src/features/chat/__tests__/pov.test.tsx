@@ -4,6 +4,7 @@ import { Code, ConnectError, chat, create, fromDate } from "@tokuly/api";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { said } from "#/testing/overlays";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { leavesAfterSending } from "#/testing/session";
 import { useLive } from "../live";
@@ -29,6 +30,7 @@ let mockAdded: ((media: unknown[]) => void) | undefined;
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("../outbox", () => ({ send: jest.fn() }));
 jest.mock("../data", () => ({
+  useWho: () => jest.requireActual("@tokuly/core/chat").whoIs(),
   povClient: () => mockPov,
   useCapabilities: () => ({ povAnswerSeconds: 7200 }),
 }));
@@ -236,7 +238,7 @@ describe("a POV request in a group", () => {
   const groupAsk = (fields: Record<string, unknown> = {}) =>
     create(chat.MessageSchema, {
       ...asked({ targetId: "", ...fields }),
-      sender: { id: "u2", handle: "mio", displayName: "みお" },
+      sender: person({ id: "u2", handle: "mio", displayName: "みお" }),
     } as never);
 
   it("is answered once by each member, and never declined", async () => {
@@ -276,7 +278,7 @@ describe("a POV answer", () => {
       id: "m2",
       conversationId: "c1",
       kind: chat.MessageKind.MEDIA,
-      sender: { id: senderId },
+      sender: person({ id: senderId }),
       povReply: { requestId: "r1", requesterId: "me", expiresAt: soon(), ...fields },
     } as never);
 

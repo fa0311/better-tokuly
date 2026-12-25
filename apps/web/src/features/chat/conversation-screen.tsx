@@ -13,9 +13,11 @@ import {
   OPENS_BEHIND_MS,
   opensBehind,
   peerOf,
+  personId,
   reachedSeq,
   signed,
   viewerIn,
+  viewerShown,
   whyNotWrite,
 } from "@tokuly/core/chat";
 import { showSecret } from "@tokuly/secret-talk/view";
@@ -90,6 +92,7 @@ import type { Opening } from "./opening";
 import { send, useOutgoing } from "./outbox";
 import { MediaPanel, PinnedPanel, SearchPanel, SidePanel } from "./panels";
 import { previewMessage } from "./pending-message";
+import { useWho } from "./people";
 import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
@@ -173,13 +176,7 @@ export function ConversationScreen({
       </ScreenFrame>
     );
   }
-  return (
-    <OpenConversation
-      conversation={conversation.data}
-      me={viewerIn(conversation.data, me)}
-      opening={opening}
-    />
-  );
+  return <OpenConversation conversation={conversation.data} account={me} opening={opening} />;
 }
 
 function ScreenFrame({
@@ -197,15 +194,18 @@ function ScreenFrame({
 
 function OpenConversation({
   conversation,
-  me,
+  account,
   opening = {},
 }: {
   conversation: chat.Conversation;
-  /** Who the viewer is here: their account, or their persona. */
-  me: common.UserSummary;
+  /** The viewer's account; the others here may see a persona. */
+  account: common.UserSummary;
   opening?: Opening;
 }) {
   const { t } = useTranslation("chat");
+  const who = useWho(conversation.id);
+  const me = viewerShown(conversation, account, who);
+  const reader = { myId: me.id, who };
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const capabilities = useCapabilities();
@@ -296,7 +296,7 @@ function OpenConversation({
   const secretPlain = useSecretPlain(conversationId);
   const talkStatus = useTalkStatus(conversationId);
   const talkDevices = useTalkDevices(conversationId);
-  const memberIds = conversation.members.map((member) => member.id).join(",");
+  const memberIds = conversation.members.map(personId).join(",");
   useEffect(() => {
     if (secret && accepted) secretTalks.sync(conversationId, memberIds.split(","), me.id);
   }, [secret, accepted, conversationId, memberIds, me.id]);
@@ -358,8 +358,9 @@ function OpenConversation({
       setArrived(0);
     } else if (seenSeq.current !== undefined) {
       setArrived(
-        messages.filter((message) => message.seq > seenSeq.current! && message.sender?.id !== me.id)
-          .length,
+        messages.filter(
+          (message) => message.seq > seenSeq.current! && personId(message.sender) !== me.id,
+        ).length,
       );
     }
     // Counted when the newest message or the position changes.
@@ -418,11 +419,11 @@ function OpenConversation({
   // ── Message actions that need the screen ──
   const onceViewer = useOnceViewer();
   const openMedia = ({ message, index }: MediaTarget) => {
-    const sender = nameOf({ user: message.sender });
+    const sender = nameOf({ user: who(message.sender) });
     const items = message.attachments.filter(isVisual).map((attachment, position) => ({
       key: `${message.id}:${position}`,
       attachment,
-      mine: message.sender?.id === me.id,
+      mine: personId(message.sender) === me.id,
       caption: [sender, message.text].filter(Boolean).join(" · "),
     }));
     setMedia({ items, index });
@@ -460,6 +461,8 @@ function OpenConversation({
   const context: ConversationContextValue = {
     conversation,
     me,
+    who,
+    reader,
     capabilities,
     writable,
     closed,
@@ -498,9 +501,9 @@ function OpenConversation({
           before: t("secret.before"),
           decrypting: t("secret.decrypting"),
           device: (change, person) =>
-            person?.id === me.id
+            personId(person) === me.id
               ? t(`secret.devices.${change}You`)
-              : t(`secret.devices.${change}`, { name: nameOf({ user: person }) }),
+              : t(`secret.devices.${change}`, { name: nameOf({ user: who(person) }) }),
         },
         devices: talkDevices,
         hasOlder: loaded?.hasOlder ?? false,
@@ -515,10 +518,10 @@ function OpenConversation({
       .filter(
         (item) =>
           !messages.some(
-            (message) => message.clientId === item.clientId && message.sender?.id === me.id,
+            (message) => message.clientId === item.clientId && personId(message.sender) === me.id,
           ),
       )
-      .map((item) => previewMessage(item, me, secret)),
+      .map((item) => previewMessage(item, viewerIn(conversation, account), secret)),
     unreadAfterSeq: unreadAfter ?? undefined,
     myId: me.id,
   });
@@ -683,10 +686,10 @@ function OpenConversation({
             subject={{ type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
             open
             onOpenChange={(open) => !open && setReporting(null)}
-            label={`${nameOf({ user: reporting.sender })}: ${contentText(reporting, me.id, reportedLink)}`}
+            label={`${nameOf({ user: who(reporting.sender) })}: ${contentText(reporting, reader, reportedLink)}`}
             attached={
               reporting.encrypted
-                ? `${nameOf({ user: reporting.sender })}: ${reporting.stamp ? `[${reporting.stamp.name}]` : reporting.text}`
+                ? `${nameOf({ user: who(reporting.sender) })}: ${reporting.stamp ? `[${reporting.stamp.name}]` : reporting.text}`
                 : undefined
             }
           />
@@ -698,7 +701,7 @@ function OpenConversation({
           onOpenChange={(open) => !open && setRemoving(null)}
           title={t("message.deleteTitle")}
           description={
-            removing && removing.sender?.id !== me.id
+            removing && personId(removing.sender) !== me.id
               ? t("message.deleteOthersLead")
               : t("message.deleteLead")
           }

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
+import { accountOf, personId } from "@tokuly/core/chat";
 import { miniAppQueries } from "@tokuly/core/miniapps";
 import { nameOf } from "#/components/identity";
 import { api } from "#/lib/api";
@@ -37,8 +38,8 @@ export function conversationName(
   if (!conversation) return "";
   if (conversation.name) return conversation.name;
   return conversation.members
-    .filter((member) => member.id !== myId)
-    .map((member) => nameOf({ user: member }))
+    .filter((member) => personId(member) !== myId)
+    .map((member) => nameOf({ user: accountOf(member) }))
     .join("、");
 }
 

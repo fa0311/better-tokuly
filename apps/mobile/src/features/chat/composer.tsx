@@ -10,6 +10,7 @@ import {
   needsConversion,
   nextPostAt,
   playTime,
+  type Shown,
 } from "@tokuly/core/chat";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
@@ -51,7 +52,7 @@ import { useTheme } from "#/lib/theme";
 import { PostAsChoice, SlowModeLine, SlowModeWait } from "./anonymous-posting";
 import { useAssistant } from "./assist";
 import { BotMentionHint } from "./bot";
-import { editMessage, useCapabilities, useFeature } from "./data";
+import { editMessage, useCapabilities, useFeature, useWho } from "./data";
 import { loadDraft, saveDraft, secretDraft, useDrafts } from "./drafts";
 import { useMembers } from "./members";
 import { useNamedLink } from "./named-link";
@@ -73,7 +74,7 @@ const MENTION_CHOICES = 6;
 interface MentionChoice {
   key: string;
   handle: string;
-  user?: common.UserSummary;
+  user?: Shown;
 }
 
 function fileOf(media: LocalMedia): OutgoingFile {
@@ -132,7 +133,7 @@ export function Composer({
    * An anonymous group, and who the viewer is there: an `@` takes its members' names, the AI gets
    * nothing they wrote, and it may make them wait between messages or be posted as.
    */
-  among?: { conversation: chat.Conversation; me: common.UserSummary };
+  among?: { conversation: chat.Conversation; me: Shown };
 }) {
   const { t, i18n } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
@@ -352,6 +353,7 @@ export function Composer({
 
   // ── Mentions ──
   const mention = group ? mentionAt(text, Math.min(caret, text.length), anonymous) : null;
+  const who = useWho(conversationId);
   const members = useMembers(conversationId, mention !== null);
   const asked = mention?.query.toLowerCase() ?? "";
   const choices: MentionChoice[] = mention
@@ -359,9 +361,10 @@ export function Composer({
         ...("all".startsWith(asked) ? [{ key: "all", handle: "all" }] : []),
         ...(members.data?.pages ?? [])
           .flatMap((page) => page.members)
-          .flatMap((member) =>
-            member.user && member.user.id !== myId && !member.user.deleted ? [member.user] : [],
-          )
+          .flatMap((member) => {
+            const user = who(member.user);
+            return user && user.id !== myId && !user.deleted ? [user] : [];
+          })
           .filter(
             (user) =>
               mentionNameOf(user).toLowerCase().startsWith(asked) ||
@@ -412,11 +415,11 @@ export function Composer({
 
   const aboutLink = useNamedLink(secret ? undefined : (editing ?? replyTo)?.text);
   const banner = editing
-    ? { title: t("composer.editing"), body: contentText(editing, myId, aboutLink) }
+    ? { title: t("composer.editing"), body: contentText(editing, { myId, who }, aboutLink) }
     : replyTo
       ? {
-          title: t("composer.replyingTo", { name: nameOf({ user: replyTo.sender }) }),
-          body: contentText(replyTo, myId, aboutLink),
+          title: t("composer.replyingTo", { name: nameOf({ user: who(replyTo.sender) }) }),
+          body: contentText(replyTo, { myId, who }, aboutLink),
         }
       : null;
 

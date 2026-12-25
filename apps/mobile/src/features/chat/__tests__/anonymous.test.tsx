@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create, groupInvites } from "@tokuly/api";
+import { keepPersonas, personaPerson } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -22,13 +23,11 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() },
 }));
 
-const persona = (id: string, displayName: string, emoji: string) => ({
-  id,
-  displayName,
-  persona: { emoji, color: 2 },
-});
-const mine = persona("p1", "のんびりギツネ", "🦊");
-const other = persona("p2", "きらきらペンギン", "🐧");
+const persona = (id: string, name: string, emoji: string) =>
+  create(chat.PersonaSchema, { id, conversationId: "g1", name, emoji, color: 2, version: 1 });
+const PERSONAS = [persona("p1", "のんびりギツネ", "🦊"), persona("p2", "きらきらペンギン", "🐧")];
+const mine = personaPerson("p1");
+const other = personaPerson("p2");
 
 const group = (role: chat.MemberRole, extra: object = {}) =>
   create(chat.ConversationSchema, {
@@ -36,7 +35,7 @@ const group = (role: chat.MemberRole, extra: object = {}) =>
     kind: chat.ConversationKind.ANONYMOUS_GROUP,
     name: "そうだん室",
     memberCount: 2,
-    viewer: { requestState: chat.RequestState.ACCEPTED, role, shownAs: mine },
+    viewer: { requestState: chat.RequestState.ACCEPTED, role, personaId: "p1" },
     ...extra,
   });
 
@@ -75,21 +74,21 @@ function server(answers: Record<string, unknown>) {
   return sent;
 }
 
-const show = (page: ReactNode) =>
-  render(
+const show = (page: ReactNode) => {
+  const queryClient = testQueryClient({ defaultOptions: { queries: { retry: false } } });
+  // What came beside the rows of an answer (`Api.onAnswer`).
+  keepPersonas(queryClient, PERSONAS);
+  return render(
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 320, height: 640 },
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider
-        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        {page}
-      </QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{page}</QueryClientProvider>
     </SafeAreaProvider>,
   );
+};
 
 afterEach(() => jest.clearAllMocks());
 

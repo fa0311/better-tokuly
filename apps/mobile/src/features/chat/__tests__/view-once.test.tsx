@@ -4,6 +4,7 @@ import { Code, ConnectError, chat, create, media } from "@tokuly/api";
 import { Image } from "expo-image";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { said } from "#/testing/overlays";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { MessageBubble } from "../message-bubble";
 import { onceViews } from "../once-views";
@@ -39,7 +40,7 @@ const message = (openedByIds: string[] = [], sender = "haru") =>
     id: "m1",
     conversationId: "c1",
     kind: chat.MessageKind.VIEW_ONCE,
-    sender: { id: sender, handle: sender, displayName: sender },
+    sender: person({ id: sender, handle: sender, displayName: sender }),
     viewOnce: { state: chat.ViewOnceState.READY, openedByIds },
   });
 const photo = create(media.AttachmentSchema, {

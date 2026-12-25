@@ -1,6 +1,7 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type AnyRouter, useRouter, useRouterState } from "@tanstack/react-router";
 import type { notify } from "@tokuly/api";
+import { personId } from "@tokuly/core/chat";
 import { withRead, withReceived, withRemoved } from "@tokuly/core/notifications";
 import { reread } from "@tokuly/core/query";
 import { X } from "lucide-react";
@@ -79,7 +80,8 @@ export default function NotificationsBackground() {
     const offFrame = client.onFrame((frame) => {
       if (frame.body.case === "chat") {
         const event = frame.body.value.event;
-        const sender = event?.case === "messageCreated" ? event.value.message?.sender?.id : "";
+        const sender =
+          event?.case === "messageCreated" ? personId(event.value.message?.sender) : "";
         const me = useSessionStore.getState().state;
         if (sender && me.status === "signedIn" && sender !== me.me.user?.id)
           pushMomentArrived("message");

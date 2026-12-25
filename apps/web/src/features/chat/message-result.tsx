@@ -3,6 +3,7 @@ import { shownSender, viewerIdIn } from "@tokuly/core/chat";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useNamedLink } from "./named-link";
+import { useWho } from "./people";
 import { contentText } from "./preview";
 import { dateTime } from "./text";
 
@@ -18,7 +19,8 @@ export function MessageSummary({
   myId: string;
 }) {
   const link = useNamedLink(message.text, conversation);
-  const sender = shownSender(message, conversation);
+  const who = useWho(conversation.id);
+  const sender = who(shownSender(message, conversation));
   return (
     <>
       <Avatar user={sender} size="sm" />
@@ -32,7 +34,7 @@ export function MessageSummary({
           </span>
         </span>
         <span className="line-clamp-2 text-sm text-ink-soft [overflow-wrap:anywhere]">
-          {contentText(message, viewerIdIn(conversation, myId), link)}
+          {contentText(message, { myId: viewerIdIn(conversation, myId), who }, link)}
         </span>
       </span>
     </>

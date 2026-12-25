@@ -1,6 +1,7 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
-import { type ListFilter, matchesQuery } from "@tokuly/core/chat";
+import { type ListFilter, matchesQuery, whoIn } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import {
   Archive,
@@ -123,10 +124,13 @@ type Item = { type: "conversation"; conversation: chat.Conversation } | SearchIt
 function ConversationList({ filter, query }: { filter: ListFilter; query: string }) {
   const { t } = useTranslation("chat");
   const myId = useMe()?.user?.id ?? "";
+  const queryClient = useQueryClient();
   const list = useConversationList(filter);
   const refresh = usePullRefresh(() => list.refetch());
   const held = list.data?.pages.flatMap((page) => page.conversations) ?? [];
-  const conversations = query ? held.filter((each) => matchesQuery(each, myId, query)) : held;
+  const conversations = query
+    ? held.filter((each) => matchesQuery(each, myId, query, whoIn(queryClient, each.id)))
+    : held;
   const search = useListSearch(query, conversations);
   const items: Item[] = [
     ...conversations.map((conversation) => ({ type: "conversation" as const, conversation })),

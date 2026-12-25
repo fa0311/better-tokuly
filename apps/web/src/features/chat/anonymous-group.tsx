@@ -1,6 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { chat, common } from "@tokuly/api";
-import { isAnonymous, manages, SILENCE_TIMES, SLOW_MODE_TIMES } from "@tokuly/core/chat";
+import type { chat } from "@tokuly/api";
+import {
+  isAnonymous,
+  manages,
+  type Shown,
+  SILENCE_TIMES,
+  SLOW_MODE_TIMES,
+} from "@tokuly/core/chat";
 import {
   PERSONA_FIELD_OF_REASON,
   PERSONA_NAME_MAX,
@@ -77,9 +83,9 @@ export function SilenceDialog({
   onPick,
   onClose,
 }: {
-  member: common.UserSummary | undefined;
+  member: Shown | undefined;
   /** `null`: until it is lifted. */
-  onPick(member: common.UserSummary, forMs: number | null): void;
+  onPick(member: Shown, forMs: number | null): void;
   onClose(): void;
 }) {
   const { t } = useTranslation("chat");
@@ -111,13 +117,7 @@ export function SilenceDialog({
 }
 
 /** Who the viewer is to the others in an anonymous group, and the way to change it. */
-export function ShownAs({
-  conversation,
-  me,
-}: {
-  conversation: chat.Conversation;
-  me: common.UserSummary;
-}) {
+export function ShownAs({ conversation, me }: { conversation: chat.Conversation; me: Shown }) {
   const { t } = useTranslation("chat");
   const [editing, setEditing] = useState(false);
   return (
@@ -147,7 +147,7 @@ function PersonaDialog({
   onOpenChange,
 }: {
   conversation: chat.Conversation;
-  me: common.UserSummary;
+  me: Shown;
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
@@ -196,7 +196,7 @@ function PersonaDialog({
               className="relative mx-auto rounded-[1.6rem]"
               data-testid="persona-emoji"
             >
-              <Avatar user={{ ...me, persona: { emoji, color } as common.Persona }} size="xl" />
+              <Avatar user={{ ...me, persona: { emoji, color } }} size="xl" />
               <span className="absolute -right-1.5 -bottom-1.5 grid size-8 place-items-center rounded-full bg-ink text-surface">
                 <Pencil className="size-4" />
               </span>

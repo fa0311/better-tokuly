@@ -158,7 +158,7 @@ export function usePovActions(requestId: string | undefined) {
 /** A POV request in the conversation, with what the viewer can do about it. */
 export function PovRequestCard({ message }: { message: chat.Message }) {
   const { t } = useTranslation("chat");
-  const { conversation, me, writable, jumpTo, answerPov } = useConversationContext();
+  const { conversation, me, who, writable, jumpTo, answerPov } = useConversationContext();
   const request = message.povRequest;
   const actions = usePovActions(request?.id);
   const left = useCountdown(
@@ -167,7 +167,7 @@ export function PovRequestCard({ message }: { message: chat.Message }) {
   if (!request) return null;
   const mine = request.requesterId === me.id;
   const group = isGroup(conversation);
-  const peer = group ? message.sender : peerOf(conversation, me.id);
+  const peer = group ? who(message.sender) : peerOf(conversation, me.id);
   const open = request.state === chat.PovState.OPEN && left > 0;
   const answered = request.answeredBy.includes(me.id);
 

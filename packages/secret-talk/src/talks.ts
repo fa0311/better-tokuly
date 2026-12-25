@@ -5,6 +5,7 @@
  * cryptography with it.
  */
 import { ConnectError, type chat, errorReason, fromDate } from "@tokuly/api";
+import { personId } from "@tokuly/core/chat";
 import type { ClientSource } from "@tokuly/core/query";
 import {
   type Claimed,
@@ -52,7 +53,7 @@ function wire(message: chat.Message): WireMessage {
   return {
     id: message.id,
     seq: Number(message.seq),
-    senderId: message.sender?.id ?? "",
+    senderId: personId(message.sender) ?? "",
     clientId: message.clientId,
     deleted: message.deleted,
     encrypted: message.encrypted && {

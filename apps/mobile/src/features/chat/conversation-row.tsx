@@ -8,7 +8,7 @@ import { type FaceSize, UserFace, UserName } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
-import { useUnreadOf } from "./data";
+import { useUnreadOf, useWho } from "./data";
 import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { useGoToChat, useIsBeside } from "./open-beside";
@@ -52,6 +52,7 @@ export function ConversationRow({
   const goTo = useGoToChat();
   const beside = useIsBeside(conversation.id);
   const myId = viewerIdIn(conversation, accountId);
+  const who = useWho(conversation.id);
   const viewer = conversation.viewer;
   const unread = useUnreadOf(conversation);
   const muted = isMuted(viewer);
@@ -120,7 +121,12 @@ export function ConversationRow({
                 ? t("typing.short")
                 : isSecret(conversation)
                   ? t("secret.preview")
-                  : previewText(conversation.lastMessage, myId, isGroup(conversation), link)}
+                  : previewText(
+                      conversation.lastMessage,
+                      { myId, who },
+                      isGroup(conversation),
+                      link,
+                    )}
           </Text>
           {unread.count > 0 && (
             <View

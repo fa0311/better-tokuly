@@ -1,4 +1,5 @@
-import { isAnonymous, isGroup, peerOf, viewerIn } from "@tokuly/core/chat";
+import type { chat, common } from "@tokuly/api";
+import { isAnonymous, isGroup, peerOf, viewerShown } from "@tokuly/core/chat";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useIncomingShare } from "expo-sharing";
@@ -11,7 +12,7 @@ import { nameOf, UserName } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ConversationAvatar } from "#/features/chat/conversation-row";
-import { useConversationList } from "#/features/chat/data";
+import { useConversationList, useWho } from "#/features/chat/data";
 import { titleOf } from "#/features/chat/text";
 import { composeHref } from "#/features/notes/compose-href";
 import { useMe } from "#/features/session/store";
@@ -21,6 +22,23 @@ import { isEmpty, readShared, type Shared, type ShareTarget, useHanded } from ".
 
 /** This many of the chats written in last are offered; the rest are a search away in the app. */
 const CHATS = 12;
+
+/** Who the viewer is to the others of an anonymous group. */
+function ShownAs({
+  conversation,
+  account,
+}: {
+  conversation: chat.Conversation;
+  account: common.UserSummary;
+}) {
+  const { t } = useTranslation("mobile");
+  const who = useWho(conversation.id);
+  return (
+    <Text numberOfLines={1} className="text-xs text-ink-soft">
+      {t("shareIn.as", { name: nameOf({ user: viewerShown(conversation, account, who) }) })}
+    </Text>
+  );
+}
 
 /**
  * What another app shared with Tokuly, and where it goes on: one of the chats written in last,
@@ -180,11 +198,7 @@ export function ShareScreen() {
                       {titleOf(conversation, myId)}
                     </Text>
                     {me?.user && isAnonymous(conversation) && (
-                      <Text numberOfLines={1} className="text-xs text-ink-soft">
-                        {t("shareIn.as", {
-                          name: nameOf({ user: viewerIn(conversation, me.user) }),
-                        })}
-                      </Text>
+                      <ShownAs conversation={conversation} account={me.user} />
                     )}
                   </View>
                 ) : (

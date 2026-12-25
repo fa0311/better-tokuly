@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
-import { chatKeys, putAnswer } from "@tokuly/core/chat";
+import { chatKeys, personId, putAnswer } from "@tokuly/core/chat";
 import { groupMembersRule } from "@tokuly/core/chat/rules";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,7 +21,9 @@ export function useAddMembers(conversation: chat.Conversation): { open(): void; 
   const [busy, setBusy] = useState(false);
   const members = useMembers(conversation.id, open);
   const memberIds =
-    members.data?.pages.flatMap((page) => page.members.flatMap(({ user }) => user?.id ?? [])) ?? [];
+    members.data?.pages.flatMap((page) =>
+      page.members.flatMap(({ user }) => personId(user) ?? []),
+    ) ?? [];
   const room = capabilities.maxGroupMembers - conversation.memberCount;
   const add = async (users: common.UserSummary[]) => {
     const checked = v.safeParse(groupMembersRule<common.UserSummary>(room), users);

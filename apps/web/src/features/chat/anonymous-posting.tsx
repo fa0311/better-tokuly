@@ -1,5 +1,5 @@
 import type { chat, common } from "@tokuly/api";
-import { groupAsSender } from "@tokuly/core/chat";
+import { groupAsSender, type Shown } from "@tokuly/core/chat";
 import { Check, ChevronDown, Hourglass } from "lucide-react";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -17,7 +17,7 @@ export function PostAsChoice({
   onChange,
 }: {
   conversation: chat.Conversation;
-  me: common.UserSummary;
+  me: Shown;
   asGroup: boolean;
   onChange(asGroup: boolean): void;
 }) {

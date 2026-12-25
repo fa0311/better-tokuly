@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { chat, type common, fromDate } from "@tokuly/api";
+import { chat, fromDate } from "@tokuly/api";
 import {
   isAnonymous,
   isGroup,
@@ -7,6 +7,7 @@ import {
   isSilenced,
   manages,
   peerOf,
+  personId,
   seesMembers,
 } from "@tokuly/core/chat";
 import { GROUP_NAME_MAX, groupNameRule, RENAME_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
@@ -309,12 +310,12 @@ type MemberAction = { type: "remove" | "handOver"; member: chat.Member } | null;
 function Members() {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const { conversation, me, capabilities } = useConversationContext();
+  const { conversation, me, who, capabilities } = useConversationContext();
   const visible = seesMembers(conversation);
   const members = useMembers(conversation.id, visible);
   const [adding, setAdding] = useState(false);
   const [pending, setPending] = useState<MemberAction>(null);
-  const [silencing, setSilencing] = useState<common.UserSummary>();
+  const [silencing, setSilencing] = useState<chat.Person>();
   const [busy, setBusy] = useState(false);
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
   const myRole = conversation.viewer?.role;
@@ -338,7 +339,7 @@ function Members() {
     run(async () => {
       await conversationClient().setMemberRole({
         conversationId: conversation.id,
-        userId: member.user!.id,
+        userId: personId(member.user),
         role,
       });
     }, done);
@@ -347,17 +348,17 @@ function Members() {
       await putAnswer(queryClient, conversation.id, () =>
         conversationClient().removeMember({
           conversationId: conversation.id,
-          userId: member.user!.id,
+          userId: personId(member.user),
         }),
       );
     }, t("toast.memberRemoved"));
 
-  const silence = (user: common.UserSummary, silenced: boolean, forMs: number | null = null) =>
+  const silence = (userId: string, silenced: boolean, forMs: number | null = null) =>
     run(
       async () => {
         await conversationClient().silenceMember({
           conversationId: conversation.id,
-          userId: user.id,
+          userId,
           silenced,
           silencedUntil: forMs === null ? undefined : fromDate(new Date(Date.now() + forMs)),
         });
@@ -366,7 +367,7 @@ function Members() {
     );
 
   const menuFor = (member: chat.Member): MenuAction[] => {
-    if (!member.user || member.user.id === me.id) return [];
+    if (!member.user || personId(member.user) === me.id) return [];
     const user = member.user;
     const entries: MenuAction[] = [];
     // A silence holds for no manager.
@@ -376,7 +377,7 @@ function Members() {
           ? {
               label: t("anonymous.unsilence"),
               icon: <MessageCircle />,
-              onSelect: () => void silence(user, false),
+              onSelect: () => void silence(personId(user) ?? "", false),
             }
           : {
               label: t("anonymous.silence"),
@@ -428,7 +429,7 @@ function Members() {
           <>
             <InviteBotButton
               conversationId={conversation.id}
-              memberIds={rows.flatMap((member) => (member.user ? [member.user.id] : []))}
+              memberIds={rows.flatMap((member) => personId(member.user) ?? [])}
               onAdded={refresh}
             />
             <Button
@@ -455,26 +456,27 @@ function Members() {
       ) : (
         <ul className="-mx-2 flex flex-col" data-testid="member-list">
           {rows.map((member) => {
-            if (!member.user) return null;
+            const user = who(member.user);
+            if (!user) return null;
             const menu = menuFor(member);
             return (
               <li
-                key={member.user.id}
+                key={user.id}
                 className="flex items-center gap-3 rounded-2xl px-2 py-1.5 hover:bg-surface-2"
                 data-testid="member-row"
               >
-                <UserLink user={member.user} className="flex min-w-0 flex-1 items-center gap-3">
-                  <Avatar user={member.user} size="sm" />
+                <UserLink user={user} className="flex min-w-0 flex-1 items-center gap-3">
+                  <Avatar user={user} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5 text-sm font-bold">
                       <span className="truncate">
-                        <UserName user={member.user} link={false} />
-                        {member.user.id === me.id && (
+                        <UserName user={user} link={false} />
+                        {user.id === me.id && (
                           <span className="text-ink-faint"> ({t("people.you")})</span>
                         )}
                       </span>
                     </span>
-                    <UserHandle user={member.user} className="block text-xs text-ink-soft" />
+                    <UserHandle user={user} className="block text-xs text-ink-soft" />
                   </span>
                 </UserLink>
                 {isSilenced(member) && !manages(member.role) && (
@@ -488,12 +490,12 @@ function Members() {
                 )}
                 {menu.length > 0 && (
                   <Menu
-                    title={nameOf({ user: member.user })}
+                    title={nameOf({ user })}
                     actions={menu}
                     trigger={
                       <button
                         type="button"
-                        aria-label={t("members.manage", { name: nameOf({ user: member.user }) })}
+                        aria-label={t("members.manage", { name: nameOf({ user }) })}
                         className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3"
                       >
                         <MoreHorizontal className="size-4" />
@@ -509,8 +511,8 @@ function Members() {
       {visible && <LoadMore query={members} />}
 
       <SilenceDialog
-        member={silencing}
-        onPick={(user, forMs) => void silence(user, true, forMs)}
+        member={who(silencing)}
+        onPick={(user, forMs) => void silence(user.id, true, forMs)}
         onClose={() => setSilencing(undefined)}
       />
       <AddMembersDialog open={adding} onOpenChange={setAdding} />
@@ -519,8 +521,8 @@ function Members() {
         onOpenChange={(open) => !open && setPending(null)}
         title={
           pending?.type === "handOver"
-            ? t("members.handOverTitle", { name: nameOf({ user: pending.member.user }) })
-            : t("members.removeTitle", { name: nameOf({ user: pending?.member.user }) })
+            ? t("members.handOverTitle", { name: nameOf({ user: who(pending.member.user) }) })
+            : t("members.removeTitle", { name: nameOf({ user: who(pending?.member.user) }) })
         }
         description={
           pending?.type === "handOver" ? t("members.handOverLead") : t("members.removeLead")

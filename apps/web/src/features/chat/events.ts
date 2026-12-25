@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import * as sync from "@tokuly/core/chat";
-import { viewerIdIn } from "@tokuly/core/chat";
+import { personId, viewerIdIn } from "@tokuly/core/chat";
 import { loadModule } from "#/lib/load-module";
 import { chatKeys } from "./api";
 import { callEnded } from "./calls/session";
@@ -37,7 +37,7 @@ function noteLive(
       const message = event.value.message;
       if (!message) break;
       const conversation = readConversation(queryClient, message.conversationId);
-      if (message.sender?.id === viewerIdIn(conversation, context.myId) && message.clientId)
+      if (personId(message.sender) === viewerIdIn(conversation, context.myId) && message.clientId)
         settle(message.conversationId, message.clientId);
       if (message.kind === chat.MessageKind.POV_REQUEST)
         live.setOpenPov(message.conversationId, message.povRequest);
@@ -88,7 +88,7 @@ function secretMessage(message: chat.Message, myId: string): void {
 function noteSecretTalk(queryClient: QueryClient, conversationId: string, myId: string): void {
   const conversation = readConversation(queryClient, conversationId);
   if (!conversation || conversation.viewer?.requestState !== chat.RequestState.ACCEPTED) return;
-  const members = conversation.members.map((member) => member.id);
+  const members = conversation.members.flatMap((member) => personId(member) ?? []);
   secretTalk((talk) => talk.secretTalks.sync(conversationId, members, myId));
 }
 

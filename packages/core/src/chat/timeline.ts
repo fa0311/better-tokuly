@@ -1,6 +1,7 @@
 import { chat, create, toMillis } from "@tokuly/api";
 import { grown, withLaterAnswer } from "./answer";
 import { reachedSeq } from "./model";
+import { personId } from "./person";
 
 /**
  * The messages of one conversation the client holds: one unbroken stretch,
@@ -261,9 +262,8 @@ export type Row =
  * message that replaces it.
  */
 export function rowKey(message: chat.Message): string {
-  return message.clientId && message.sender
-    ? `c:${message.sender.id}:${message.clientId}`
-    : message.id;
+  const sender = personId(message.sender);
+  return message.clientId && sender ? `c:${sender}:${message.clientId}` : message.id;
 }
 
 /** Messages by the same person less than this apart are drawn as one run. */
@@ -295,7 +295,7 @@ export interface RowPlace {
 }
 
 export const placeOf = (message: chat.Message): RowPlace => ({
-  senderId: message.sender?.id,
+  senderId: personId(message.sender),
   asGroup: message.asGroup,
   at: toMillis(message.createdAt),
   bubble: isBubble(message),

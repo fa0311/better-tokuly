@@ -48,7 +48,7 @@ async fn friends_share_one_direct_conversation() {
     assert_eq!(opened.kind, ConversationKind::CONVERSATION_KIND_DIRECT);
     assert_eq!(opened.member_count, 2);
     assert!(opened.name.is_empty() && !opened.read_only);
-    let mut members: Vec<&str> = opened.members.iter().map(|member| member.id.as_str()).collect();
+    let mut members: Vec<&str> = opened.members.iter().map(|member| member.id()).collect();
     members.sort_unstable();
     let mut expected = vec![taro.id.to_string(), hanako.id.to_string()];
     expected.sort_unstable();
@@ -304,7 +304,11 @@ async fn groups_are_created_with_friends() {
     assert_eq!(group.member_count, 3, "duplicates and the creator themselves are not counted twice");
     assert_eq!(group.icon.asset_id, avatar);
     assert_eq!(group.viewer.role, MemberRole::MEMBER_ROLE_OWNER);
-    assert_eq!(group.members[0].id, owner.id.to_string(), "the avatar collage starts with the longest standing member");
+    assert_eq!(
+        group.members[0].id(),
+        owner.id.to_string(),
+        "the avatar collage starts with the longest standing member"
+    );
     assert!(
         tokuly_media::assets::is_attached(&ctx.app.core, avatar.parse().unwrap()).await.unwrap(),
         "the icon upload is held"
@@ -313,7 +317,7 @@ async fn groups_are_created_with_friends() {
     // The story starts with a system message, which everyone receives.
     let system = group.last_message.system.as_option().expect("a system message");
     assert_eq!(system.r#type, SystemEventType::SYSTEM_EVENT_TYPE_GROUP_CREATED);
-    assert_eq!(system.actor.id, owner.id.to_string());
+    assert_eq!(system.actor.id(), owner.id.to_string());
     assert_eq!(system.targets.len(), 2);
     assert_eq!(system.text, "放課後メンバー");
     let received = created_messages(&ctx.events(&mut hanako_events).await);
@@ -454,7 +458,7 @@ async fn the_list_shows_pinned_conversations_first_then_the_latest() {
     assert_eq!(ids(&inbox.conversations), order, "latest activity first");
     let newest = &inbox.conversations[0];
     assert_eq!(newest.last_message.text, "third より");
-    assert_eq!(newest.last_message.sender.id, conversations[2].1.id.to_string(), "the preview says who wrote it");
+    assert_eq!(newest.last_message.sender.id(), conversations[2].1.id.to_string(), "the preview says who wrote it");
     assert_eq!(newest.viewer.unread_count, 1);
     let unread = ctx.unread(&me).await;
     assert_eq!((unread.badge, unread.unread_conversations), (3, 3));
@@ -463,7 +467,7 @@ async fn the_list_shows_pinned_conversations_first_then_the_latest() {
     ctx.text(&me, &conversations[0].0, "了解！").await;
     let inbox = ctx.list(&me, ConversationFilter::CONVERSATION_FILTER_INBOX).await;
     assert_eq!(inbox.conversations[0].id, conversations[0].0);
-    assert_eq!(inbox.conversations[0].last_message.sender.id, me.id.to_string());
+    assert_eq!(inbox.conversations[0].last_message.sender.id(), me.id.to_string());
     assert_eq!(inbox.conversations[0].viewer.unread_count, 0);
     assert_eq!(ctx.unread(&me).await.badge, 2);
 
@@ -617,7 +621,7 @@ async fn friends_are_added_and_see_the_conversation_from_then_on() {
         ctx.call("Conversation", "AddMembers", member, &add(&[&newcomer, &owner])).await.unwrap();
     assert_eq!(added.conversation.member_count, 3);
     assert_eq!(added.added.len(), 1, "people who are already members are skipped");
-    assert_eq!(added.added[0].user.id, newcomer.id.to_string());
+    assert_eq!(added.added[0].user.id(), newcomer.id.to_string());
     assert_eq!(added.added[0].added_by_id, member.id.to_string());
     let again: AddMembersResponse = ctx.call("Conversation", "AddMembers", member, &add(&[&newcomer])).await.unwrap();
     assert!(again.added.is_empty());
@@ -682,8 +686,8 @@ async fn members_are_removed_by_those_above_them() {
     ));
     let story = created_messages(&ctx.events(&mut other_events).await);
     assert_eq!(story[0].system.r#type, SystemEventType::SYSTEM_EVENT_TYPE_MEMBER_REMOVED);
-    assert_eq!(story[0].system.actor.id, admin.id.to_string());
-    assert_eq!(story[0].system.targets[0].id, plain.id.to_string());
+    assert_eq!(story[0].system.actor.id(), admin.id.to_string());
+    assert_eq!(story[0].system.targets[0].id(), plain.id.to_string());
     assert_eq!(
         ctx.reason("Conversation", "GetConversation", plain, &conversation_request(&group.id)).await,
         "CONVERSATION_NOT_FOUND"
@@ -750,7 +754,7 @@ async fn roles_change_and_the_group_can_be_handed_over() {
         .await
         .unwrap();
     let order: Vec<(String, MemberRole)> =
-        listed.members.iter().map(|member| (member.user.id.clone(), member.role.as_known().unwrap())).collect();
+        listed.members.iter().map(|member| (member.user.id().to_owned(), member.role.as_known().unwrap())).collect();
     assert_eq!(
         order,
         vec![
@@ -777,7 +781,7 @@ async fn roles_change_and_the_group_can_be_handed_over() {
     };
     let second_page: ListMembersResponse = ctx.call("Conversation", "ListMembers", second, &rest).await.unwrap();
     assert_eq!(second_page.members.len(), 1);
-    assert_eq!(second_page.members[0].user.id, second.id.to_string());
+    assert_eq!(second_page.members[0].user.id(), second.id.to_string());
 
     // Handing the group over makes the old owner an admin.
     let handed: SetMemberRoleResponse =
@@ -1352,7 +1356,7 @@ async fn the_server_can_open_conversations_and_post_in_them() {
     let received = created_messages(&ctx.events(&mut customer_events).await);
     assert_eq!(received.len(), 1);
     assert_eq!(received[0].id, message_id.to_string());
-    assert_eq!(received[0].sender.id, shop.id.to_string());
+    assert_eq!(received[0].sender.id(), shop.id.to_string());
     assert_eq!(ctx.notification_kinds(&customer).await, vec!["chat.message"]);
     assert_eq!(ctx.unread(&customer).await.badge, 1);
 

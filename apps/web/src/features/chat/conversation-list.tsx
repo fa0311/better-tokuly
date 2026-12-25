@@ -1,6 +1,16 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type chat, toMillis } from "@tokuly/api";
-import { isGroup, isMuted, isSecret, isUnread, peerOf, viewerIdIn } from "@tokuly/core/chat";
+import {
+  isGroup,
+  isMuted,
+  isSecret,
+  isUnread,
+  peerOf,
+  personId,
+  viewerIdIn,
+  whoIn,
+} from "@tokuly/core/chat";
 import { HEADER_MENUS } from "@tokuly/core/navigation";
 import {
   ArrowUpToLine,
@@ -39,7 +49,7 @@ import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { NewChatDialog } from "./new-chat-dialog";
 import { SearchField } from "./parts";
-import { matchesQuery, titleOf } from "./people";
+import { matchesQuery, titleOf, useWho } from "./people";
 import { previewText } from "./preview";
 import { listTime } from "./text";
 
@@ -62,6 +72,7 @@ export function ConversationList({
   const me = useMe();
   const myId = me?.user?.id ?? "";
   const [filter, setFilter] = useState<ListFilter>("inbox");
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [dialog, setDialog] = useState<ConversationDialog>(null);
@@ -70,7 +81,9 @@ export function ConversationList({
   const conversations = list.data?.pages.flatMap((page) => page.conversations) ?? [];
   const searching = query.trim().length > 0;
   const shown = searching
-    ? conversations.filter((conversation) => matchesQuery(conversation, myId, query))
+    ? conversations.filter((conversation) =>
+        matchesQuery(conversation, myId, query, whoIn(queryClient, conversation.id)),
+      )
     : conversations;
 
   return (
@@ -149,7 +162,9 @@ export function ConversationList({
             query={query}
             myId={myId}
             shownIds={shown.flatMap((conversation) =>
-              isGroup(conversation) ? [] : conversation.members.map((member) => member.id),
+              isGroup(conversation)
+                ? []
+                : conversation.members.flatMap((member) => personId(member) ?? []),
             )}
             empty={shown.length === 0}
             onOpen={onOpen}
@@ -192,6 +207,7 @@ function ConversationRow({
   const actions = useConversationActions();
   const menu = useConversationMenu(conversation, onDialog, { inList: true });
   const myId = viewerIdIn(conversation, accountId);
+  const who = useWho(conversation.id);
   const typing = useTyping(conversation.id, myId);
   const link = useNamedLink(conversation.lastMessage?.text, conversation);
   const viewer = conversation.viewer;
@@ -205,7 +221,7 @@ function ConversationRow({
       ? t("typing.short")
       : isSecret(conversation)
         ? t("secret.preview")
-        : previewText(conversation.lastMessage, myId, group, link);
+        : previewText(conversation.lastMessage, { myId, who }, group, link);
 
   return (
     <div className="group relative">

@@ -1,6 +1,7 @@
 import { chat, errorReason } from "@tokuly/api";
 import type { AttachmentKind } from "./attachments";
 import { isGroup, isSecret, peerOf } from "./model";
+import { personId } from "./person";
 import { isAnonymous } from "./shown";
 
 /**
@@ -19,7 +20,7 @@ export function onceStatus(
   underWay = false,
 ): OnceStatus {
   const { state, openedByIds = [] } = message.viewOnce ?? {};
-  const mine = message.sender?.id === myId;
+  const mine = personId(message.sender) === myId;
   if (mine && openedByIds.length > 0) return "seen";
   if (!mine && openedByIds.includes(myId)) return underWay ? "ready" : "opened";
   switch (state) {
