@@ -17,7 +17,7 @@ if (request.message !== "from class one") throw new Error(`the owner reads: ${re
 if (JSON.stringify(waiting).includes(output.me)) throw new Error("the owner is told the handle");
 call(
   `${INVITES}/RespondToGroupJoinRequest`,
-  { conversationId, userId: request.user.id, approve: true },
+  { conversationId, userId: request.user.personaId, approve: true },
   output.ownerToken,
 );
 call(
