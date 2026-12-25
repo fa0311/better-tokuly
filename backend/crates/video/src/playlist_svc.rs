@@ -155,7 +155,7 @@ impl PlaylistService for Video {
             .await?;
             playlists::sync_search_in(&mut tx, playlist.is_public(), playlist.id).await?;
             tx.commit().await?;
-            let viewer = Viewer { user_id: Some(user_id), ..Default::default() };
+            let viewer = Viewer::load(core, Some(user_id)).await?;
             ok(UpdatePlaylistResponse {
                 playlist: self.playlist_response(&viewer, playlist.id).await?.into(),
                 ..Default::default()
@@ -345,23 +345,17 @@ impl PlaylistService for Video {
             let mut tx = core.db.begin().await?;
             // The item will hold on to the video, and a video goes before a playlist (`crate::locks`).
             sqlx::query("SELECT 1 FROM videos WHERE id = $1 FOR KEY SHARE").bind(video.id).execute(&mut *tx).await?;
-            let locked = playlists::find_in(&mut tx, playlist.id)
-                .await?
-                .or_not_found("PLAYLIST_NOT_FOUND", "playlist not found")?;
+            playlists::find_in(&mut tx, playlist.id).await?.or_not_found("PLAYLIST_NOT_FOUND", "playlist not found")?;
             let max = self.cfg.max_playlist_items;
-            let present: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM playlist_items WHERE playlist_id = $1 AND video_id = $2)",
+            // Everything in it, also what the owner cannot watch any more: this is what the list holds.
+            let (held, present): (i64, bool) = sqlx::query_as(
+                "SELECT count(*), COALESCE(bool_or(video_id = $2), false) FROM playlist_items WHERE playlist_id = $1",
             )
             .bind(playlist.id)
             .bind(video.id)
             .fetch_one(&mut *tx)
             .await?;
-            ensure!(
-                present || i64::from(locked.item_count) < max,
-                precondition,
-                "PLAYLIST_FULL",
-                "a playlist holds at most {max} videos"
-            );
+            ensure!(present || held < max, precondition, "PLAYLIST_FULL", "a playlist holds at most {max} videos");
             playlists::add_item_in(&mut tx, playlist.id, video.id).await?;
             tx.commit().await?;
             ok(AddPlaylistItemResponse {
@@ -392,7 +386,7 @@ impl PlaylistService for Video {
                 playlists::remove_item_in(&mut tx, playlist.id, video.id).await?;
                 tx.commit().await?;
             }
-            let viewer = Viewer { user_id: Some(user_id), ..Default::default() };
+            let viewer = Viewer::load(core, Some(user_id)).await?;
             ok(RemovePlaylistItemResponse {
                 playlist: self.playlist_response(&viewer, playlist.id).await?.into(),
                 ..Default::default()

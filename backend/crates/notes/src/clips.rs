@@ -27,6 +27,7 @@ use tokuly_social::sight;
 use crate::{
     Notes,
     model::{NOTE_COLUMNS, NoteRow},
+    note_counts::lock_notes,
     text,
     visibility::{Viewer, sees_note},
 };
@@ -124,17 +125,6 @@ async fn lock_own_clip(tx: &mut Transaction<'_, Postgres>, owner: Uuid, clip_id:
             .fetch_optional(&mut **tx)
             .await?;
     public.or_not_found("CLIP_NOT_FOUND", "clip not found")
-}
-
-/// Locks notes in ID order and returns the ones that still exist.
-async fn lock_notes(tx: &mut Transaction<'_, Postgres>, note_ids: &[Uuid]) -> AppResult<Vec<Uuid>> {
-    if note_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    Ok(sqlx::query_scalar("SELECT id FROM notes WHERE id = ANY($1) ORDER BY id FOR UPDATE")
-        .bind(note_ids)
-        .fetch_all(&mut **tx)
-        .await?)
 }
 
 /// Moves the public clip count of notes (already locked) by `delta` and

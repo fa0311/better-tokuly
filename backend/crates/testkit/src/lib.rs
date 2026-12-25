@@ -200,6 +200,35 @@ impl FrameListener {
         }
     }
 
+    /// Every event of type `E` that arrives within `window`, by which of
+    /// `users` a gateway hands it to (`None`: a visitor): a topic frame may
+    /// leave some out or be for some alone.
+    pub async fn events_for<E: RealtimeEvent + Clone>(
+        &mut self,
+        users: &[Option<Uuid>],
+        window: Duration,
+    ) -> Vec<Vec<E>> {
+        let deadline = tokio::time::Instant::now() + window;
+        let mut theirs: Vec<Vec<E>> = vec![Vec::new(); users.len()];
+        while let Some(message) = self.next_message(deadline).await {
+            let headers = message.headers.as_ref();
+            let (except, only) = (tokuly_core::realtime::except_of(headers), tokuly_core::realtime::only_of(headers));
+            let Some(event) =
+                ServerFrame::decode_from_slice(&message.payload).ok().and_then(|frame| frame.event::<E>())
+            else {
+                continue;
+            };
+            for (user, got) in users.iter().zip(&mut theirs) {
+                let left_out = user.is_some_and(|user| except.contains(&user));
+                let meant = only.as_ref().is_none_or(|only| user.is_some_and(|user| only.contains(&user)));
+                if meant && !left_out {
+                    got.push(event.clone());
+                }
+            }
+        }
+        theirs
+    }
+
     /// Every event of type `E` that arrives within `window`.
     pub async fn events<E: RealtimeEvent>(&mut self, window: Duration) -> Vec<E> {
         self.drain(window).await.iter().filter_map(ServerFrame::event).collect()

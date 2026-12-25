@@ -6,7 +6,7 @@
 //! search document, the activity entry and the notifications — is written
 //! in the transaction that stores the note.
 use std::{
-    collections::{HashMap, hash_map::Entry},
+    collections::{HashMap, HashSet, hash_map::Entry},
     time::Duration,
 };
 
@@ -26,7 +26,7 @@ use tokuly_media::{Looks, assets};
 use tokuly_proto::{
     common::{SubjectType, UserSummary, Visibility},
     media::{AssetKind, AssetPurpose, Attachment},
-    notes::{AttachmentDetailsInput, Mention, NoteCounters, PlaceTag, PollInput, notes_event::Event as Push},
+    notes::{AttachmentDetailsInput, Mention, PlaceTag, PollInput, notes_event::Event as Push},
 };
 use tokuly_social::{InteractionKind, graph, lock_copies::Hold, reach};
 use tokuly_stamp::SendContext;
@@ -39,6 +39,7 @@ use crate::{
     },
     hashtags,
     model::{NOTE_COLUMNS, NoteRow, note_holder, note_path, note_topic, to_json},
+    note_counts::{self, Moved},
     polls, rules, text,
     visibility::{self, Viewer},
 };
@@ -147,38 +148,12 @@ struct Place {
     place_id: Option<Uuid>,
 }
 
-/// Counters of notes that changed as a side effect, to announce once the
-/// transaction has committed.
+/// What a deletion leaves to announce once the transaction has committed.
 #[derive(Debug, Default)]
 pub(crate) struct Removed {
     pub note_ids: Vec<Uuid>,
-    pub touched: Vec<NoteCounters>,
-}
-
-#[derive(sqlx::FromRow)]
-struct CounterRow {
-    id: Uuid,
-    reply_count: i64,
-    renote_count: i64,
-    quote_count: i64,
-    like_count: i64,
-    view_count: i64,
-    remote_reply_count: i64,
-}
-
-impl From<CounterRow> for NoteCounters {
-    fn from(row: CounterRow) -> Self {
-        Self {
-            note_id: row.id.to_string(),
-            reply_count: row.reply_count,
-            renote_count: row.renote_count,
-            quote_count: row.quote_count,
-            like_count: row.like_count,
-            view_count: row.view_count,
-            remote_reply_count: row.remote_reply_count,
-            ..Default::default()
-        }
-    }
+    /// The numbers of what they answered and quoted.
+    pub moved: Moved,
 }
 
 /// Most people one direct note is addressed to.
@@ -718,13 +693,11 @@ impl Notes {
         let (state, behind) = authors::hold_author(&mut tx, author).await?;
         let public = shared.visibility == visibility::PUBLIC;
         let (listed, author_locked) = (public && state.lists(), public && state.locked);
-        // Rows are always locked notes first, then what counts them: the
-        // author's counts, which the insert moves, the hashtags and last the
-        // channel (deleting a note and putting one back do the same). So a post
-        // racing a change of what it touches waits instead of deadlocking.
-        let touched =
-            bump_counters(&mut tx, parent.as_ref().map(|parent| parent.id), quoted.as_ref().map(|quoted| quoted.id))
-                .await?;
+        // What the insert counts the note towards is locked in the order everything
+        // does ([`note_counts`]), so a post racing a change of what it touches
+        // waits instead of deadlocking.
+        let about: Vec<Uuid> = parent.iter().chain(&quoted).map(|note| note.id).collect();
+        note_counts::lock_notes(&mut tx, &about).await?;
         let sql = format!(
             "INSERT INTO notes AS n (id, author_id, text, attachments, asset_ids, stamp_id, place_name, place_lat, place_lng, place_id,
                                      visibility, content_warning, reply_to_id, reply_to_author_id, quote_of_id, hashtags, mentions, link_url,
@@ -782,7 +755,7 @@ impl Notes {
         save_mentions(&mut tx, note.id, &mentioned).await?;
         hashtags::link(&mut tx, note.id, &note.hashtags, note.is_listed(), note.adults_only).await?;
         if let Some(channel_id) = channel_id {
-            channels::count_new_note(&mut tx, channel_id).await?;
+            channels::admit_new_note(&mut tx, channel_id).await?;
         }
 
         events::emit(
@@ -827,6 +800,17 @@ impl Notes {
                 .execute(&mut *tx)
                 .await?;
         }
+        let moved = match note.is_open() {
+            true => {
+                let counters = note_counts::stored(&mut tx, &about).await?;
+                Moved { counters, by: Some(author), ..Default::default() }
+            }
+            false => {
+                let people: HashSet<Uuid> = readers.iter().copied().chain([author]).collect();
+                let outdated_for = about.iter().map(|id| (*id, people.clone())).collect();
+                Moved { outdated_for, ..Default::default() }
+            }
+        };
         let mut tell = |user_id: Uuid| {
             let position = readers.iter().position(|reader| *reader == user_id)?;
             Some(readers.swap_remove(position))
@@ -869,13 +853,11 @@ impl Notes {
         if behind {
             // This domain's copy is behind (an event still on its way, or
             // missed): bring the author's notes in line now.
-            if let Err(e) = self.sync_author(author).await {
-                tracing::warn!(error = %e, %author, "re-listing an author's notes failed");
-            }
+            self.sync_now(author).await;
         }
 
         // From here on nothing can fail the post.
-        self.push_counters(touched).await;
+        self.push_moved(moved).await;
         if !said.facts.emoji.is_empty()
             && let Err(e) = tokuly_emoji::catalog::record_use(core, author, &said.facts.emoji).await
         {
@@ -910,14 +892,6 @@ impl Notes {
         }
     }
 
-    /// Pushes fresh counters to the clients watching those notes.
-    pub(crate) async fn push_counters(&self, counters: impl IntoIterator<Item = NoteCounters>) {
-        for counters in counters {
-            let Ok(note_id) = Uuid::parse_str(&counters.note_id) else { continue };
-            self.push_topic(&note_topic(note_id), Push::CountersChanged(Box::new(counters))).await;
-        }
-    }
-
     /// The note for one of its author's own operations. A note of someone
     /// else is `NOT_NOTE_AUTHOR` only if the caller can see it at all.
     pub(crate) async fn own_note(&self, user_id: Uuid, note_id: Uuid) -> AppResult<NoteRow> {
@@ -946,7 +920,6 @@ impl Notes {
             author_id: Uuid,
             listed: bool,
             adults_only: bool,
-            channel_id: Option<Uuid>,
             reply_to_id: Option<Uuid>,
             quote_of_id: Option<Uuid>,
             hashtags: Vec<String>,
@@ -962,39 +935,38 @@ impl Notes {
                 .bind(note_ids)
                 .fetch_all(&mut **tx)
                 .await?;
-        for author in authors {
-            authors::lock_author(tx, author, Hold::Row).await?;
+        for author in &authors {
+            authors::lock_author(tx, *author, Hold::Row).await?;
         }
-        // Locked in ID order, like every other statement that takes several notes, and with them those they answer
-        // and quote: the deletion moves the counts of their authors, which come after every note.
-        sqlx::query(
-            "SELECT 1 FROM notes WHERE id = ANY(ARRAY(
-                 SELECT unnest(ARRAY[id, reply_to_id, quote_of_id]) FROM notes WHERE id = ANY($1)
-             )) ORDER BY id FOR UPDATE",
+        note_counts::lock_around(tx, note_ids).await?;
+        // Those who were told of one that is not open are told that a number of theirs changed.
+        let told: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT r.note_id, r.user_id FROM note_recipients r JOIN notes n ON n.id = r.note_id
+             WHERE r.note_id = ANY($1) AND NOT (n.listed AND NOT n.adults_only)",
         )
         .bind(note_ids)
-        .execute(&mut **tx)
+        .fetch_all(&mut **tx)
         .await?;
         let gone: Vec<Gone> = sqlx::query_as(
             "DELETE FROM notes WHERE id = ANY($1)
-             RETURNING id, author_id, listed, adults_only, CASE WHEN channel_removed_at IS NULL THEN channel_id END AS channel_id,
-                       reply_to_id, quote_of_id, hashtags, (asset_ids <> '{}') AS has_assets",
+             RETURNING id, author_id, listed, adults_only, reply_to_id, quote_of_id, hashtags,
+                       (asset_ids <> '{}') AS has_assets",
         )
         .bind(note_ids)
         .fetch_all(&mut **tx)
         .await?;
 
-        let mut deltas: HashMap<Uuid, (i32, i32)> = HashMap::new();
-        let mut channel_counts: HashMap<Uuid, i64> = HashMap::new();
+        // The numbers of what they answered and quoted moved with them.
+        let mut about: HashSet<Uuid> = HashSet::new();
+        let mut moved = Moved::default();
         for note in &gone {
-            if let Some(channel_id) = note.channel_id {
-                *channel_counts.entry(channel_id).or_default() += 1;
-            }
-            if let Some(parent) = note.reply_to_id {
-                deltas.entry(parent).or_default().0 -= 1;
-            }
-            if let Some(quoted) = note.quote_of_id {
-                deltas.entry(quoted).or_default().1 -= 1;
+            for id in [note.reply_to_id, note.quote_of_id].into_iter().flatten() {
+                if note.listed && !note.adults_only {
+                    about.insert(id);
+                } else {
+                    let people = told.iter().filter(|(told_of, _)| *told_of == note.id).map(|(_, person)| *person);
+                    moved.outdated_for.entry(id).or_default().extend(people.chain([note.author_id]));
+                }
             }
             if note.listed {
                 outbound::unindex(&mut **tx, "note", note.id).await?;
@@ -1016,40 +988,35 @@ impl Notes {
             .filter(|note| note.listed)
             .map(|note| hashtags::Change::of_note(&note.hashtags, note.adults_only, -1))
             .collect();
-        // Notes first, then hashtags, then the channel, as when a note is posted.
-        let touched = apply_counter_deltas(tx, &deltas).await?;
+        // Of one author each reader counted all or none of them, unless the account itself is going.
+        match authors[..] {
+            [author] if !matches!(reason, RemovalReason::AccountDeleted) => {
+                moved.counters = note_counts::stored(tx, &Vec::from_iter(about)).await?;
+                moved.by = Some(author);
+            }
+            _ => moved.outdated = about,
+        }
         hashtags::adjust(tx, &uncounted).await?;
-        channels::uncount_notes(tx, &channel_counts).await?;
         let note_ids: Vec<Uuid> = gone.into_iter().map(|note| note.id).collect();
         // What the generic domains attached (emoji reactions, bookmarks, shares) goes with them.
         outbound::subjects_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_NOTE, &note_ids).await?;
-        Ok(Removed { note_ids, touched })
+        Ok(Removed { note_ids, moved })
     }
 
     /// Undoes what [`Self::delete_notes`] did around a note that is back:
-    /// the counters of what it answers or quotes, of its hashtags and its
-    /// channel, and its search document.
+    /// the counts of its hashtags and its search document. (The numbers of what
+    /// it answers and quotes, and of its channel, moved as it was listed again.)
     pub(crate) async fn count_again(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         note: &NoteRow,
         author: &UserSummary,
-    ) -> AppResult<Vec<NoteCounters>> {
-        let mut deltas: HashMap<Uuid, (i32, i32)> = HashMap::new();
-        if let Some(parent) = note.reply_to_id {
-            deltas.entry(parent).or_default().0 += 1;
-        }
-        if let Some(quoted) = note.quote_of_id {
-            deltas.entry(quoted).or_default().1 += 1;
-        }
-        // Notes first, then hashtags, then the channel, as when a note is posted.
-        let touched = apply_counter_deltas(tx, &deltas).await?;
+    ) -> AppResult<()> {
         if note.is_listed() {
             hashtags::adjust(tx, &[hashtags::Change::of_note(&note.hashtags, note.adults_only, 1)]).await?;
             outbound::index(&mut **tx, search_doc(note, author)).await?;
         }
-        channels::count_restored_note(tx, note.id).await?;
-        Ok(touched)
+        Ok(())
     }
 
     /// Tells clients watching the deleted notes (and the notes whose
@@ -1060,7 +1027,7 @@ impl Notes {
             // Then the topic ends: nothing more comes for a deleted note.
             self.core.rt.close_topic(&note_topic(note_id)).await;
         }
-        self.push_counters(removed.touched).await;
+        self.push_moved(removed.moved).await;
     }
 
     /// Deletes one of `user_id`'s notes.
@@ -1101,7 +1068,8 @@ impl Notes {
         // Changes of one note apply one after the other, each starting from
         // what the previous one left: two narrowings at once must not both
         // take the note's hashtags out of the public counts.
-        let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1 FOR UPDATE");
+        note_counts::lock_around(&mut tx, &[note.id]).await?;
+        let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1");
         let note: NoteRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(note.id)
             .fetch_optional(&mut *tx)
@@ -1137,6 +1105,16 @@ impl Notes {
         // note that left PUBLIC; `relist` puts what followed from it right.)
         let updated = NoteRow { listed: note.listed, ..updated };
         let updated = authors::relist(&mut tx, updated, listed, &actor).await?;
+        let told: HashSet<Uuid> = match note.is_open() || updated.is_open() {
+            true => HashSet::new(), // everybody is
+            false => sqlx::query_scalar("SELECT user_id FROM note_recipients WHERE note_id = $1")
+                .bind(updated.id)
+                .fetch_all(&mut *tx)
+                .await?
+                .into_iter()
+                .chain([user_id])
+                .collect(),
+        };
         events::emit(
             &mut *tx,
             NOTE_VISIBILITY_CHANGED,
@@ -1160,6 +1138,13 @@ impl Notes {
         // Whoever follows the note's counters and comments without being in
         // its audience any more stops (the gateways ask every follower again).
         self.core.rt.recheck_topic(&note_topic(updated.id)).await;
+        if note.is_open() != updated.is_open() {
+            self.push_reach_changed(&updated).await;
+        } else if !told.is_empty() {
+            let about = [updated.reply_to_id, updated.quote_of_id].into_iter().flatten();
+            let outdated_for = about.map(|id| (id, told.clone())).collect();
+            self.push_moved(Moved { outdated_for, ..Default::default() }).await;
+        }
         Ok(updated)
     }
 
@@ -1303,56 +1288,6 @@ impl Notes {
         }
         Ok(())
     }
-}
-
-/// Adds one reply to `parent` and one quote to `quoted` and returns their
-/// new counters. The rows are locked in ID order first, so two posts that
-/// touch the same pair of notes cannot wait on each other.
-async fn bump_counters(
-    tx: &mut Transaction<'_, Postgres>,
-    parent: Option<Uuid>,
-    quoted: Option<Uuid>,
-) -> AppResult<Vec<NoteCounters>> {
-    let mut deltas: HashMap<Uuid, (i32, i32)> = HashMap::new();
-    if let Some(parent) = parent {
-        deltas.entry(parent).or_default().0 += 1;
-    }
-    if let Some(quoted) = quoted {
-        deltas.entry(quoted).or_default().1 += 1;
-    }
-    apply_counter_deltas(tx, &deltas).await
-}
-
-/// Applies `(replies, quotes)` deltas to notes that still exist and returns
-/// their new counters.
-async fn apply_counter_deltas(
-    tx: &mut Transaction<'_, Postgres>,
-    deltas: &HashMap<Uuid, (i32, i32)>,
-) -> AppResult<Vec<NoteCounters>> {
-    if deltas.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut targets: Vec<Uuid> = deltas.keys().copied().collect();
-    targets.sort();
-    let replies: Vec<i32> = targets.iter().map(|id| deltas[id].0).collect();
-    let quotes: Vec<i32> = targets.iter().map(|id| deltas[id].1).collect();
-    let rows: Vec<CounterRow> = sqlx::query_as(
-        "WITH locked AS (
-             SELECT id FROM notes WHERE id = ANY($1) ORDER BY id FOR UPDATE
-         )
-         UPDATE notes n
-         SET reply_count = GREATEST(n.reply_count + d.replies, 0), quote_count = GREATEST(n.quote_count + d.quotes, 0)
-         FROM unnest($1::uuid[], $2::int[], $3::int[]) AS d(id, replies, quotes)
-         WHERE n.id = d.id AND n.id IN (SELECT id FROM locked)
-         RETURNING n.id, n.reply_count + n.remote_reply_count AS reply_count, n.renote_count + n.remote_renote_count AS renote_count,
-                   n.quote_count, n.like_count + n.remote_like_count AS like_count, n.view_count, n.remote_reply_count",
-    )
-    .bind(&targets)
-    .bind(&replies)
-    .bind(&quotes)
-    .fetch_all(&mut **tx)
-    .await?;
-    Ok(rows.into_iter().map(NoteCounters::from).collect())
 }
 
 #[cfg(test)]

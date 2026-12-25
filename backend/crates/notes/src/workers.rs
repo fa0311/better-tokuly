@@ -5,10 +5,12 @@ use std::time::Duration;
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
     jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
+    outbound::{SUBJECT_RESTRICTED_TOPIC, SUBJECT_UNRESTRICTED_TOPIC, SubjectDeleted},
     prelude::*,
     takedown::RESTORED_TOPIC,
 };
 use tokuly_identity::maintenance::UserRef;
+use tokuly_proto::common::SubjectType;
 use tokuly_social::events::BlockChanged;
 
 use crate::{
@@ -153,7 +155,7 @@ impl Notes {
 
     /// Starts the notes workers (worker processes only): the consumer of
     /// `identity.user.deleted`, `.banned`, `.unbanned`, `social.user.blocked`, `media.asset.deleted`,
-    /// `admin.content.removed` and `admin.content.restored`.
+    /// `admin.content.removed`, `admin.content.restored`, `subject.restricted` and `.unrestricted`.
     pub fn spawn_workers(&self) {
         let notes = self.clone();
         tokio::spawn(async move {
@@ -170,6 +172,8 @@ impl Notes {
                     ASSET_DELETED,
                     CONTENT_REMOVED,
                     RESTORED_TOPIC,
+                    SUBJECT_RESTRICTED_TOPIC,
+                    SUBJECT_UNRESTRICTED_TOPIC,
                 ],
                 // Erasing a prolific account takes a while.
                 ConsumeOptions { time_limit: Duration::from_secs(15 * 60), ..Default::default() },
@@ -200,6 +204,13 @@ impl Notes {
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             RESTORED_TOPIC => self.on_content_restored(event.data()?).await,
+            SUBJECT_RESTRICTED_TOPIC | SUBJECT_UNRESTRICTED_TOPIC => {
+                let subject: SubjectDeleted = event.data()?;
+                match subject.subject_type == SubjectType::SUBJECT_TYPE_NOTE as i32 {
+                    true => self.on_mark_changed(subject.subject_id).await,
+                    false => Ok(()),
+                }
+            }
             _ => Ok(()),
         }
     }

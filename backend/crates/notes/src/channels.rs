@@ -65,7 +65,7 @@ pub fn in_followed_channel(n: &str) -> String {
 
 /// A channel `author` is about to post into: it must exist for them (its
 /// owner in good standing, no block between the two). Whether it is
-/// archived is checked again when the note is counted ([`count_new_note`]),
+/// archived is checked again when the note is stored ([`admit_new_note`]),
 /// inside the posting transaction.
 pub(crate) async fn require_open(core: &Core, channel_id: Uuid, author: Uuid) -> AppResult<()> {
     let found: Option<(Uuid, bool, bool)> = sqlx::query_as(
@@ -86,49 +86,22 @@ pub(crate) async fn require_open(core: &Core, channel_id: Uuid, author: Uuid) ->
     Ok(())
 }
 
-/// Counts a new note towards its channel, refusing (`CHANNEL_ARCHIVED`) a
-/// channel archived since it was checked.
-pub(crate) async fn count_new_note(tx: &mut Transaction<'_, Postgres>, channel_id: Uuid) -> AppResult<()> {
-    let counted = sqlx::query(
-        "UPDATE note_channels SET note_count = note_count + 1, last_note_at = now() WHERE id = $1 AND archived_at IS NULL",
-    )
-    .bind(channel_id)
-    .execute(&mut **tx)
-    .await?
-    .rows_affected();
-    ensure!(counted == 1, precondition, "CHANNEL_ARCHIVED", "this channel is archived");
-    Ok(())
+/// SQL condition: the note in alias `n` is in the channel it was posted into (no
+/// moderator took it out). With whom it is for (`sees_note`) this is what a
+/// channel's list has, and what the number beside it counts.
+pub(crate) fn in_its_channel(n: &str) -> String {
+    format!("{n}.channel_removed_at IS NULL")
 }
 
-/// Takes notes that left their channels (deleted, or taken out) off the
-/// channels' counts: `(channel, how many)`.
-pub(crate) async fn uncount_notes(tx: &mut Transaction<'_, Postgres>, gone: &HashMap<Uuid, i64>) -> AppResult<()> {
-    if gone.is_empty() {
-        return Ok(());
-    }
-    let mut ids: Vec<Uuid> = gone.keys().copied().collect();
-    ids.sort();
-    let counts: Vec<i64> = ids.iter().map(|id| gone[id]).collect();
-    sqlx::query(
-        "UPDATE note_channels c SET note_count = GREATEST(c.note_count - d.n, 0)
-         FROM unnest($1::uuid[], $2::bigint[]) AS d(id, n) WHERE c.id = d.id",
-    )
-    .bind(&ids)
-    .bind(&counts)
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
-}
-
-/// Counts a note that is back in its channel, unless it had been taken out of it.
-pub(crate) async fn count_restored_note(tx: &mut Transaction<'_, Postgres>, note_id: Uuid) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE note_channels c SET note_count = c.note_count + 1
-         FROM notes n WHERE n.id = $1 AND n.channel_removed_at IS NULL AND c.id = n.channel_id",
-    )
-    .bind(note_id)
-    .execute(&mut **tx)
-    .await?;
+/// Says in the channel a new note went into, which the insert locked, that it is
+/// its latest, refusing (`CHANNEL_ARCHIVED`) a channel archived since it was checked.
+pub(crate) async fn admit_new_note(tx: &mut Transaction<'_, Postgres>, channel_id: Uuid) -> AppResult<()> {
+    let open = sqlx::query("UPDATE note_channels SET last_note_at = now() WHERE id = $1 AND archived_at IS NULL")
+        .bind(channel_id)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+    ensure!(open == 1, precondition, "CHANNEL_ARCHIVED", "this channel is archived");
     Ok(())
 }
 
@@ -404,6 +377,7 @@ impl Notes {
              ORDER BY p.pinned_at DESC, p.note_id DESC",
             sees_note("n")
         );
+        let apart = self.channels_apart(viewer, &ids).await?;
         let pins: Vec<(Uuid, Uuid)> = viewer.query_as(sql).bind(&ids).fetch_all(db).await?;
         let mut pinned: HashMap<Uuid, Vec<String>> = HashMap::new();
         for (channel_id, note_id) in pins {
@@ -419,7 +393,7 @@ impl Notes {
                 banner: row.banner().into(),
                 color: row.color.clone(),
                 follower_count: row.follower_count,
-                note_count: row.note_count,
+                note_count: (row.note_count + apart.get(&row.id).copied().unwrap_or_default()).max(0),
                 archived: row.archived_at.is_some(),
                 last_note_at: opt_ts(row.last_note_at),
                 created_at: ts(row.created_at),
@@ -873,7 +847,6 @@ impl Notes {
             .bind(note.id)
             .execute(&mut *tx)
             .await?;
-        uncount_notes(&mut tx, &HashMap::from([(channel.id, 1)])).await?;
         sqlx::query("DELETE FROM note_channel_pins WHERE channel_id = $1 AND note_id = $2")
             .bind(channel.id)
             .bind(note.id)
@@ -895,11 +868,11 @@ impl Notes {
         page: &Page,
     ) -> AppResult<(Vec<TimelineEntry>, tokuly_proto::common::PageInfo, Vec<Note>)> {
         let channel = self.channel_for(viewer, channel_id).await?;
-        let visible = sees_note("n");
+        let (there, visible) = (in_its_channel("n"), sees_note("n"));
         let sql = format!(
             "SELECT n.id AS entry_id, NULL::uuid AS renoter_id, NULL::timestamptz AS renoted_at, {NOTE_COLUMNS}
              FROM notes n
-             WHERE n.channel_id = $7 AND n.channel_removed_at IS NULL AND ($8::uuid IS NULL OR n.id < $8) AND {visible}
+             WHERE n.channel_id = $7 AND {there} AND ($8::uuid IS NULL OR n.id < $8) AND {visible}
              ORDER BY n.id DESC LIMIT $9"
         );
         let first_page = page.cursor.is_none();
@@ -943,7 +916,7 @@ impl Notes {
         for channel_id in owned {
             let mut tx = db.begin().await?;
             // The notes first (they lose their channel), then the channel.
-            sqlx::query("SELECT id FROM notes WHERE channel_id = $1 ORDER BY id FOR UPDATE")
+            sqlx::query("SELECT id FROM notes WHERE channel_id = $1 ORDER BY id DESC FOR UPDATE")
                 .bind(channel_id)
                 .execute(&mut *tx)
                 .await?;

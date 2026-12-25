@@ -1095,7 +1095,7 @@ message Playlist {
   // PUBLIC, UNLISTED, FOLLOWERS (the owner's followers and friends) or
   // PRIVATE.
   tokuly.common.v1.Visibility visibility = 6;
-  // Videos in the list, including ones the caller cannot see.
+  // Videos in the list the caller may see: as many as ListPlaylistItems has.
   int32 item_count = 7;
   // Thumbnail of the first video the caller may see.
   tokuly.common.v1.Image thumbnail = 8;

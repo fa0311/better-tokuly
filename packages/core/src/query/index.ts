@@ -9,7 +9,15 @@ export {
   holdNewest,
   type Versioned,
 } from "./held-once";
-export { journal, pushAfter, pushAnswer, pushTo, pushToAll, type Update } from "./journal";
+export {
+  journal,
+  pushAfter,
+  pushAnswer,
+  pushTo,
+  pushToAll,
+  readBeside,
+  type Update,
+} from "./journal";
 export { changePages, everyPage, without, withoutUser } from "./lists";
 export {
   decodeKept,

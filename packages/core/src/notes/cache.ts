@@ -40,7 +40,7 @@ export function mapNotes<T>(value: T, update: (note: notes.Note) => notes.Note):
 
 /**
  * Applies `update` to a note wherever it is cached: timelines, threads, quote
- * lists, single notes, quote embeds — and to their reads in flight (`pushTo`).
+ * lists, single notes, quote embeds — and to their reads in flight (`pushTo`), those of the note alone too.
  */
 export function patchNote(
   queryClient: QueryClient,
@@ -48,6 +48,7 @@ export function patchNote(
   update: (note: notes.Note) => notes.Note,
 ): void {
   const apply = (note: notes.Note) => (note.id === noteId ? update(note) : note);
+  pushTo<notes.Note>(queryClient, notesKeys.noteChanges(noteId), apply);
   pushToAll<unknown>(queryClient, notesKeys.all, (data) => mapNotes(data, apply));
 }
 
@@ -64,11 +65,32 @@ export function findCachedNote(queryClient: QueryClient, noteId: string): notes.
   return undefined;
 }
 
+/** The note with the counters of an answer, which are the viewer's own. */
 export function withCounters(note: notes.Note, counters: notes.NoteCounters): notes.Note {
   return { ...note, counters };
 }
 
 export type NoteCounter = "likeCount" | "renoteCount" | "replyCount" | "quoteCount";
+
+/**
+ * The note with pushed counters. Those are everybody's: the viewer's own are as far from them as the
+ * last read of the note said (`countersApart`).
+ */
+export function withPushedCounters(note: notes.Note, open: notes.NoteCounters): notes.Note {
+  const apart = note.countersApart;
+  if (!apart) return withCounters(note, open);
+  const own = (counter: NoteCounter) => {
+    const count = open[counter] + apart[counter];
+    return count < 0n ? 0n : count;
+  };
+  return withCounters(note, {
+    ...open,
+    likeCount: own("likeCount"),
+    renoteCount: own("renoteCount"),
+    replyCount: own("replyCount"),
+    quoteCount: own("quoteCount"),
+  });
+}
 
 /** The note's counters with one of them moved by `delta`: the guess shown before the server answers. */
 export function bumpCounter(

@@ -155,6 +155,12 @@ impl NoteRow {
         self.listed
     }
 
+    /// Everyone may see it, whatever their age: what the numbers beside a
+    /// list count for everybody ([`crate::note_counts`]).
+    pub fn is_open(&self) -> bool {
+        self.listed && !self.adults_only
+    }
+
     /// A private note addressed to people.
     pub fn is_direct(&self) -> bool {
         self.visibility == visibility::PRIVATE && !self.direct_user_ids.is_empty()
