@@ -146,6 +146,7 @@ export default {
       resultsAlways: "いつでも",
       resultsAfterVoting: "投票したあと",
       resultsAfterEnd: "終わったあと",
+      resultsElsewhere: "ほかのサーバーの人には、終わるまで結果は見えないよ",
       remove: "アンケートをやめる",
       durations: {
         "300": "5分",

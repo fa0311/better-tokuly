@@ -678,6 +678,7 @@ function Composer({
           {poll && (
             <PollEditor
               poll={poll}
+              forEveryone={(inChannel || shownAudience?.key === "public") && !adultsOnly}
               onChange={(next) => {
                 setPoll(next);
                 setTouched(true);

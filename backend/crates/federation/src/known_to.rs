@@ -4,8 +4,9 @@
 //! the follow or the note it read the actor for. So which servers know an account is written down where it
 //! happens, and not worked out from what still points there: with every delivery that is queued for the account,
 //! before its first attempt and in the transaction that decides it ([`sent_to`]), and with what an account
-//! elsewhere did to it that this server took ([`heard_from`]: it asked to follow, or answered, liked or boosted
-//! a note). A row goes when that server took the account's farewell ([`gone_from`]), and with the account.
+//! elsewhere did to it that this server took ([`heard_from`]: it asked to follow, answered, liked or boosted
+//! a note, or voted in a poll). A row goes when that server took the account's farewell ([`gone_from`]), and with
+//! the account.
 //!
 //! Not known: a server that only looked the account up and was sent nothing. What reads the actor without a
 //! signature leaves no name, and one with a signature that nothing else follows is no reason to write to it.
@@ -24,6 +25,20 @@ pub(crate) async fn sent_to(tx: &mut PgConnection, user_id: Uuid, inboxes: &[&st
 /// `actor` did something to `user_id` that this server took.
 pub(crate) async fn heard_from(tx: &mut PgConnection, user_id: Uuid, actor: &RemoteActor) -> AppResult<()> {
     write(tx, user_id, std::slice::from_ref(&actor.host), &[actor.delivery_inbox()]).await
+}
+
+/// The account `actor_uri` did something to `user_id` that this server took, and only its name is at hand.
+pub(crate) async fn heard_from_uri(tx: &mut PgConnection, user_id: Uuid, actor_uri: &str) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO federation_known_to (user_id, host, inbox)
+         SELECT $1, host, COALESCE(shared_inbox, inbox) FROM federation_remote_actors WHERE uri = $2
+         ON CONFLICT (user_id, host) DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(actor_uri)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
 
 /// Rows are written in the order of their hosts, so that two transactions that meet the same servers wait for

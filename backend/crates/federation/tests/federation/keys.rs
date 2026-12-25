@@ -778,7 +778,7 @@ async fn the_servers_known_before_are_carried_over() {
 
     let db = &ctx.app.core.db;
     sqlx::query("DELETE FROM federation_known_to WHERE user_id = $1").bind(yui.id).execute(db).await.unwrap();
-    sqlx::raw_sql(include_str!("../../../../migrations/2631_federation_known_to_before.sql"))
+    sqlx::raw_sql(include_str!("../../../../migrations/2632_federation_known_to_before.sql"))
         .execute(db)
         .await
         .unwrap();

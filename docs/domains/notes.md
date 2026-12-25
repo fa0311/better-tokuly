@@ -25,6 +25,8 @@ Posts and stories:
 - Polls: votes are final and private, never shown to anyone including the author. Counts show per
   `results_visibility` and never move when a voter's account is deleted. A vote says which choices it was picked from
   (`choices_version`, a digest of them); one for others than the poll has is refused (`POLL_CHANGED`), whoever's poll it is.
+  Accounts of other servers vote in public ones by the same rules, naming the choice itself
+  ([federation.md](federation.md#polls)); who did is kept until the poll ends (`note_poll_remote_votes`).
 - Stories: a title and items, visible to friends (or a chosen subset, close friends) while live, then the owner's
   archive by day; viewer list, reactions (replies are DMs), highlights on the profile.
 - An item of a story is an upload or a thing of this instance (a note, a video, a place), and a story may be things

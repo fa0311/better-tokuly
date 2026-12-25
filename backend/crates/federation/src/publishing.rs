@@ -8,6 +8,9 @@
 //! and published again if it becomes everyone's once more. Notes older than
 //! the opt-in are never sent, only listed in the outbox.
 //!
+//! The new counts of its poll go out as an `Update` too ([`crate::polls`] says when). Of several `Update`s on their way
+//! to a server only the newest is sent.
+//!
 //! Other servers take a post's files once, when it arrives. A note whose video
 //! is still being made therefore waits for its file ([`Publish`]), for
 //! [`VIDEO_WAIT`] at most; then it goes out with a link in the video's place.
@@ -34,6 +37,7 @@ use crate::{
     delivery::{self, Audience, Outgoing},
     documents, mentions,
     notes::PublicNote,
+    polls,
 };
 
 /// The notes events this domain follows.
@@ -69,6 +73,8 @@ pub(crate) enum Publication {
     Again,
     /// Its text or pictures changed; the version tells edits apart.
     Edit { version: i32 },
+    /// The counts of its poll changed; `ended`: for the last time.
+    Counts { ended: bool },
 }
 
 /// The job that publishes a note once its video's file is there. A note has one
@@ -166,7 +172,7 @@ impl Federation {
     /// Sends the note as it is now, if this publication is due: for the first
     /// time to nobody who had it, again only what was withdrawn, an edit only of
     /// what stands. `waited_until`: it waited for its video, until then at most.
-    async fn publish(
+    pub(crate) async fn publish(
         &self,
         note_id: Uuid,
         author_id: Uuid,
@@ -174,14 +180,17 @@ impl Federation {
         waited_until: Option<Time>,
     ) -> AppResult<()> {
         let Some(actor) = self.presented(author_id).await? else { return Ok(()) };
-        let state: Option<String> = sqlx::query_scalar("SELECT state FROM federation_notes WHERE note_id = $1")
-            .bind(note_id)
-            .fetch_optional(&self.core.db)
-            .await?;
+        // Before the note is read: whether an `Update` was stored since is asked again under the lock.
+        let known: Option<(String, Option<String>)> =
+            sqlx::query_as("SELECT state, newest_update FROM federation_notes WHERE note_id = $1")
+                .bind(note_id)
+                .fetch_optional(&self.core.db)
+                .await?;
+        let (state, newest_update) = known.unzip();
         let due = match publication {
             Publication::First => state.is_none(),
             Publication::Again => state.as_deref() == Some("withdrawn"),
-            Publication::Edit { .. } => state.as_deref() == Some("published"),
+            Publication::Edit { .. } | Publication::Counts { .. } => state.as_deref() == Some("published"),
         };
         if !due {
             // Published already: this may be the repeat of a publication that broke off before its second look (below).
@@ -215,11 +224,22 @@ impl Federation {
             }
             return Ok(());
         }
-        if note.is_being_made() && chrono::Utc::now() < until {
+        if let Publication::Counts { ended } = publication {
+            // Counts nobody is shown yet stay here, and of a poll that is over the end tells them.
+            let due = note.poll.as_ref().is_some_and(|poll| poll.results_visible && (ended || !poll.closed));
+            if !due {
+                return Ok(());
+            }
+        } else if note.is_being_made() && chrono::Utc::now() < until {
             return self.look_again(&job).await;
         }
-        // Other servers may be asked who is named: before the transaction.
-        let (mentioned, found) = self.find_mentioned(&note).await?;
+        let (mentioned, found) = match publication {
+            Publication::Counts { .. } => {
+                (self.mentioned_in([&note]).await?.remove(&note_id).unwrap_or_default(), Vec::new())
+            }
+            // Other servers may be asked who is named: before the transaction.
+            _ => self.find_mentioned(&note).await?,
+        };
         let mut tx = self.core.db.begin().await?;
         // Decided by one conditional statement, whatever came in between.
         let generation: Option<i32> = sqlx::query_scalar(match publication {
@@ -234,9 +254,9 @@ impl Federation {
                    AND EXISTS (SELECT 1 FROM federation_accounts WHERE user_id = $2 AND enabled)
                  RETURNING generation"
             }
-            Publication::Edit { .. } => {
+            Publication::Edit { .. } | Publication::Counts { .. } => {
                 "SELECT generation FROM federation_notes
-                 WHERE note_id = $1 AND author_id = $2 AND state = 'published' FOR SHARE"
+                 WHERE note_id = $1 AND author_id = $2 AND state = 'published' FOR UPDATE"
             }
         })
         .bind(note_id)
@@ -244,6 +264,17 @@ impl Federation {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(generation) = generation else { return Ok(()) };
+        // Nothing that says the poll runs is stored after its results, and no text or counts from before an `Update`
+        // after that one, which would not be sent any more.
+        let newest_now: Option<String> =
+            sqlx::query_scalar("SELECT newest_update FROM federation_notes WHERE note_id = $1")
+                .bind(note_id)
+                .fetch_one(&mut *tx)
+                .await?;
+        if polls::ended_since(&note) || newest_now != newest_update.flatten() {
+            tx.rollback().await?;
+            return Box::pin(self.publish(note_id, author_id, publication, waited_until)).await;
+        }
         mentions::remember(&mut tx, note_id, &found).await?;
         let (kind, activity, audience) = match publication {
             Publication::Edit { version } => {
@@ -252,11 +283,29 @@ impl Federation {
                 let update = documents::update(&self.urls, actor.actor_id, &note, &mentioned, stamp);
                 ("update", update, Audience::NoteEdited(note_id))
             }
+            Publication::Counts { ended } => {
+                let stamp = if ended { format!("{generation}.ended") } else { format!("{generation}.{}", new_id()) };
+                let update = documents::update(&self.urls, actor.actor_id, &note, &mentioned, stamp);
+                ("update", update, Audience::NoteEdited(note_id))
+            }
             _ => {
                 let create = documents::create(&self.urls, actor.actor_id, &note, &mentioned, generation);
                 ("create", create, Audience::Note(note_id))
             }
         };
+        if kind == "update" {
+            let newer = sqlx::query(
+                "UPDATE federation_notes SET newest_update = $2
+                 WHERE note_id = $1 AND NOT EXISTS (SELECT 1 FROM federation_deliveries WHERE activity_id = $2)",
+            )
+            .bind(note_id)
+            .bind(activity["id"].as_str().unwrap_or_default())
+            .execute(&mut *tx)
+            .await?;
+            if newer.rows_affected() == 0 {
+                return Ok(()); // its event came again: it was sent
+            }
+        }
         let inboxes = delivery::inboxes(&mut tx, author_id, audience).await?;
         let out = Outgoing { user_id: author_id, kind, activity: &activity, note: Some((note_id, generation)) };
         delivery::queue(&mut tx, &out, &inboxes).await?;

@@ -27,7 +27,7 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_federation::{
     Federation, FederationConfig, People, Polled, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost,
-    RemoteTimeline, RemoteVote, Taken,
+    RemoteTimeline, RemoteVote, Taken, TallyChange,
     html::Inline,
     keys::SigningKey,
     signatures::{self, SignedRequest},
@@ -43,7 +43,7 @@ pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "0700"
 pub const HERE: &str = "http://localhost:8080";
 
 /// The bridge the server gives this domain, for the tests.
-struct NotesBridge(Notes);
+pub struct NotesBridge(pub Notes);
 
 fn public(note: tokuly_notes::listed::ListedNote) -> PublicNote {
     PublicNote {
@@ -54,6 +54,7 @@ fn public(note: tokuly_notes::listed::ListedNote) -> PublicNote {
         language: note.language,
         reply_to_id: note.reply_to_id,
         media: note.media.iter().map(|(shown, details)| PublicMedia::of(shown, details)).collect(),
+        poll: note.poll,
         has_more: note.has_more,
         created_at: note.created_at,
         edited_at: note.edited_at,
@@ -76,6 +77,10 @@ impl PublicNotes for NotesBridge {
 
     async fn count_by(&self, author_id: Uuid) -> AppResult<i64> {
         self.0.listed_note_count(author_id).await
+    }
+
+    async fn vote(&self, note_id: Uuid, actor_uri: &str, choice: &str) -> AppResult<bool> {
+        self.0.vote_from_elsewhere(note_id, actor_uri, choice).await
     }
 }
 
@@ -223,6 +228,10 @@ impl RemoteTimeline for TimelineBridge {
         tokuly_notes::remote::forget_author(tx, actor_uri).await
     }
 
+    async fn forget_voter(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
+        tokuly_notes::remote::forget_voter(tx, actor_uri).await
+    }
+
     async fn set_counts(
         &self,
         tx: &mut PgConnection,
@@ -268,6 +277,20 @@ impl RemoteVotes for VotesElsewhere {
         };
         self.federation.send_vote(tx, &vote).await
     }
+
+    async fn tally_changed(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        change: &tokuly_notes::remote_polls::TallyChange,
+    ) -> AppResult<()> {
+        let change = TallyChange {
+            note_id: change.note_id,
+            voter: change.voter.clone(),
+            public: change.public,
+            ended: change.ended,
+        };
+        self.federation.tally_changed(tx, &change).await
+    }
 }
 
 /// And the third: who here follows and blocked whom.
@@ -303,6 +326,8 @@ impl People for PeopleBridge {
 pub struct Ctx {
     pub app: TestApp,
     pub fed: Federation,
+    /// The notes domain itself; its API is [`Ctx::notes`].
+    pub notes_domain: Notes,
     pub notify: Notify,
     pub routes: Router,
     /// Whose following timeline `timeline_len` counts.
@@ -339,7 +364,7 @@ pub async fn start_with(cfg: FederationConfig) -> Ctx {
 
 /// A server whose own address is `public_url`.
 pub async fn start_at(public_url: &str, cfg: FederationConfig) -> Ctx {
-    let (mut domain, mut notifications) = (None, None);
+    let (mut domain, mut notifications, mut notes_domain) = (None, None, None);
     let configure = |core: &mut tokuly_core::config::Config| core.public_url = public_url.to_owned();
     let app = TestApp::start_with(MIGRATIONS, configure, |core, identity, router| {
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social");
@@ -351,13 +376,14 @@ pub async fn start_at(public_url: &str, cfg: FederationConfig) -> Ctx {
         fed.set_people(Arc::new(PeopleBridge(social.clone())));
         let notify = Notify::new(core.clone(), identity.clone(), NotifyConfig::default()).expect("notify");
         let router = fed.register(notes.register(social.register(identity.register(notify.register(router)))));
-        (domain, notifications) = (Some(fed), Some(notify));
+        (domain, notifications, notes_domain) = (Some(fed), Some(notify), Some(notes));
         router
     })
     .await;
     let (fed, notify) = (domain.expect("register ran"), notifications.expect("register ran"));
     let routes = fed.http_routes();
-    Ctx { app, fed, notify, routes, reader: Mutex::default() }
+    let notes_domain = notes_domain.expect("register ran");
+    Ctx { app, fed, notes_domain, notify, routes, reader: Mutex::default() }
 }
 
 /// A transaction that has `tables` to itself, for a test that takes their triggers away; roll it back. It gets all of

@@ -345,6 +345,13 @@ pub async fn forget_author(tx: &mut PgConnection, actor_uri: &str) -> AppResult<
     delete_authors(tx, &gone).await
 }
 
+/// An account of another server deleted itself. Its votes stay counted, like those of an account of this server that goes
+/// (`cleanup`). One that is only suspended is not forgotten before the poll ends: let back, it would vote again.
+pub async fn forget_voter(tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
+    sqlx::query("DELETE FROM note_poll_remote_votes WHERE actor_uri = $1").bind(actor_uri).execute(&mut *tx).await?;
+    Ok(())
+}
+
 /// Takes a new post (`edit` false) or a new version of one already taken
 /// (`edit` true). Nothing happens when nobody reads its author, when an
 /// edit names a post not taken, or when a moderator took it down.

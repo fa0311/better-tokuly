@@ -74,6 +74,14 @@ impl remote_polls::RemoteVotes for Slow {
         self.go_on.notified().await;
         self.outbox.send(tx, vote).await
     }
+
+    async fn tally_changed(
+        &self,
+        _: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        _: &remote_polls::TallyChange,
+    ) -> AppResult<()> {
+        Ok(())
+    }
 }
 
 #[async_trait::async_trait]
@@ -88,6 +96,14 @@ impl remote_polls::RemoteVotes for Outbox {
         vote: &remote_polls::RemoteVote,
     ) -> AppResult<()> {
         self.0.lock().unwrap().push(vote.clone());
+        Ok(())
+    }
+
+    async fn tally_changed(
+        &self,
+        _: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        _: &remote_polls::TallyChange,
+    ) -> AppResult<()> {
         Ok(())
     }
 }

@@ -1,19 +1,33 @@
+import { useQuery } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
+import { federationQueries } from "@tokuly/core/federation";
 import { POLL_DURATIONS, POLL_MAX_CHOICES, type PollDraft } from "@tokuly/core/notes";
 import { Plus, X } from "lucide-react";
+import { federationClient } from "#/features/federation/data";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
 const FIELD =
   "h-9 min-w-0 rounded-xl border-2 border-line bg-surface px-3 text-sm font-bold outline-none focus:border-ink";
 
+/** Other servers cannot show the results to those who voted alone: they get them when the poll ends. */
+function ResultsElsewhere() {
+  const { t } = useTranslation("notes");
+  const { data } = useQuery(federationQueries.settings(federationClient));
+  if (!data?.settings?.enabled) return null;
+  return <p className="text-xs font-bold text-ink-soft">{t("compose.poll.resultsElsewhere")}</p>;
+}
+
 /** The poll editor under the text: 2–10 choices, single or multiple, how long, who sees the results when. */
 export function PollEditor({
   poll,
+  forEveryone,
   onChange,
   onRemove,
 }: {
   poll: PollDraft;
+  /** Everyone may see the note, so it goes to other servers if the account federates. */
+  forEveryone: boolean;
   onChange(poll: PollDraft): void;
   onRemove(): void;
 }) {
@@ -105,6 +119,9 @@ export function PollEditor({
           {t("compose.poll.remove")}
         </button>
       </div>
+      {forEveryone && poll.results === notes.PollResultsVisibility.AFTER_VOTING && (
+        <ResultsElsewhere />
+      )}
     </fieldset>
   );
 }

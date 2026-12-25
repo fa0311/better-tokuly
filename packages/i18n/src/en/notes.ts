@@ -149,6 +149,7 @@ export default {
       resultsAlways: "Always",
       resultsAfterVoting: "After voting",
       resultsAfterEnd: "After it ends",
+      resultsElsewhere: "People on other servers see the results only once the poll ends",
       remove: "Remove poll",
       durations: {
         "300": "5 minutes",
