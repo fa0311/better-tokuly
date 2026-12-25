@@ -355,7 +355,7 @@ impl Community {
             "DELETE FROM community_polls WHERE thread_id = $1",
             "DELETE FROM community_thread_follows WHERE thread_id = $1",
             "DELETE FROM community_thread_reads WHERE thread_id = $1",
-            "UPDATE community_threads SET title = '', body = '', mentions = '[]', images = '[]', asset_ids = '{}',
+            "UPDATE community_threads SET title = '', body = '', link_url = NULL, link_preview = NULL, mentions = '[]', images = '[]', asset_ids = '{}',
                     stamp_id = NULL, tags = '{}', purged_at = now()
              WHERE id = $1",
         ] {
@@ -383,7 +383,7 @@ impl Community {
             .await?;
         for statement in [
             "DELETE FROM community_event_attendees WHERE event_id = $1",
-            "UPDATE community_events SET title = '', description = '', place_name = '', place_address = '',
+            "UPDATE community_events SET title = '', description = '', link_url = NULL, link_preview = NULL, place_name = '', place_address = '',
                     place_lat = NULL, place_lng = NULL, place_id = '', online_url = '', cover = NULL, cover_asset_id = NULL,
                     cancel_reason = '', purged_at = now()
              WHERE id = $1",
@@ -418,7 +418,7 @@ async fn purge_reply(tx: &mut Transaction<'_, Postgres>, reply_id: Uuid) -> AppR
     assets::detach_holder(tx, &reply_holder(reply_id)).await?;
     forget(tx, revised::REPLY, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, reply_id).await?;
     sqlx::query(
-        "UPDATE community_replies SET body = '', mentions = '[]', images = '[]', asset_ids = '{}', stamp_id = NULL,
+        "UPDATE community_replies SET body = '', link_url = NULL, link_preview = NULL, mentions = '[]', images = '[]', asset_ids = '{}', stamp_id = NULL,
                 deleted_at = coalesce(deleted_at, now()), purged_at = now()
          WHERE id = $1",
     )

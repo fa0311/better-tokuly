@@ -5,12 +5,8 @@
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use tokuly_core::{
-    adults_only, events,
-    jobs::{self, EnqueueOptions},
-    outbound,
-    prelude::*,
-};
+use tokuly_core::{adults_only, events, outbound, prelude::*};
+use tokuly_media::text_links;
 use tokuly_proto::{
     common::SubjectType,
     notes::{
@@ -23,9 +19,9 @@ use tokuly_social::lock_copies::Hold;
 use crate::{
     Notes, authors, content, copy, counts, drafts,
     events::RemovalReason,
-    hashtags,
+    hashtags, links,
     model::{NOTE_COLUMNS, NoteRow, note_topic, to_json},
-    posting::{LinkPreview, LinkPreviewJob, Mentioned, save_mentions, search_doc},
+    posting::{Mentioned, save_mentions, search_doc},
     subjects::NOTE_MARKS,
     visibility::Viewer,
 };
@@ -140,11 +136,13 @@ impl Notes {
         let kind = SubjectType::SUBJECT_TYPE_NOTE;
         adults_only::mark_by_owner(&mut tx, NOTE_MARKS, kind, current.id, edit.adults_only).await?;
         let mentions: Vec<tokuly_proto::notes::Mention> = mentioned.iter().map(Mentioned::to_proto).collect();
-        let link_changed = link_url != current.link_url;
+        let link_changed = link_url != current.link.link_url;
         let sql = format!(
             "UPDATE notes AS n SET text = $2, body = $3, content_warning = $4, content_warning_text = $5,
                     attachment_details = $6, hashtags = $7, mentions = $8, language = $9,
                     link_url = $10, link_preview = CASE WHEN $11 THEN NULL ELSE n.link_preview END,
+                    link_checked_at = CASE WHEN $11 THEN NULL ELSE n.link_checked_at END,
+                    link_set_at = CASE WHEN $11 THEN now() ELSE n.link_set_at END,
                     edited_at = now(), edit_count = n.edit_count + 1
              WHERE n.id = $1 RETURNING {NOTE_COLUMNS}"
         );
@@ -197,10 +195,7 @@ impl Notes {
             },
         )
         .await?;
-        if link_changed && updated.link_url.is_some() {
-            let job = LinkPreviewJob { note_id: updated.id, before: tokuly_media::Looks::default() };
-            jobs::enqueue(&mut tx, LinkPreview, &job, EnqueueOptions::default()).await?;
-        }
+        text_links::queue(&mut tx, links::TABLE, updated.id, &updated.link).await?;
         tx.commit().await?;
 
         let edited =

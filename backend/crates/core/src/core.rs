@@ -35,6 +35,7 @@ use crate::{
     storage::Storage,
     subject::Subjects,
     takedown::{self, Takedowns},
+    text_tables::TextTables,
     view_events::ViewEvents,
     wheres::Wheres,
 };
@@ -78,6 +79,8 @@ pub struct CoreInner {
     pub takedowns: Takedowns,
     /// What the domains have that staff see counted.
     pub content_tables: ContentTables,
+    /// The tables whose texts have the card of their first link.
+    pub text_tables: TextTables,
     /// Which columns repeat addresses of uploads.
     pub copies: Copies,
     /// Where a look of staff at one person goes on record before it is answered.
@@ -191,6 +194,7 @@ impl Core {
             hashtags: Hashtags::default(),
             takedowns: Takedowns::default(),
             content_tables: ContentTables::default(),
+            text_tables: TextTables::default(),
             copies: Copies::default(),
             staff_looks: StaffLooks::default(),
             settings,

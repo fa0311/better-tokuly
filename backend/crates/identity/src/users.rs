@@ -5,8 +5,8 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
-use tokuly_core::{mail::address_spelling, prelude::*};
-use tokuly_media::assets::image_from_json;
+use tokuly_core::{mail::address_spelling, prelude::*, text_tables::TextTable};
+use tokuly_media::{assets::image_from_json, text_links};
 use tokuly_proto::{
     common::UserSummary,
     identity::{AgeRestricted, Me, Status},
@@ -55,7 +55,20 @@ pub struct UserRow {
     pub terms_agreed_at: Option<DateTime<Utc>>,
     /// Which of two copies of the summary is newer; raised by the trigger `users_version`.
     pub version: i64,
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
 }
+
+/// The bios among the tables whose texts have cards.
+pub(crate) const TEXTS: TextTable = TextTable {
+    table: "users",
+    rows: "users",
+    text: "bio",
+    author: "id",
+    live: "deleted_at IS NULL",
+    walked: true,
+    changed: None,
+};
 
 macro_rules! user_columns {
     () => {
@@ -63,7 +76,8 @@ macro_rules! user_columns {
          avatar, avatar_video_url, banner, birthdate, birthdate_shown, locale, time_zone, roles, verified, school_name, \
          status_emoji, status_text, status_set_at, status_expires_at, totp_secret, totp_enabled_at, \
          privacy, appearance, profile_view_count, bot, bot_owner_id, banned_at, deletion_scheduled_at, deleted_at, created_at, \
-         terms_agreed_version, terms_agreed_at, version"
+         terms_agreed_version, terms_agreed_at, version, \
+         link_url, link_preview, link_checked_at"
     };
 }
 pub(crate) use user_columns;

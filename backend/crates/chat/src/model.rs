@@ -5,6 +5,7 @@
 //! so the column lists below can be dropped into any of them.
 use serde::{Deserialize, Serialize};
 use tokuly_core::{outbound::Localized, prelude::*};
+use tokuly_media::text_links;
 use tokuly_proto::chat as pb;
 
 /// `tokuly.chat.v1.ConversationKind` as stored.
@@ -265,9 +266,8 @@ pub(crate) struct MessageRow {
     pub stamp_id: Option<Uuid>,
     pub attachments: serde_json::Value,
     pub location: Option<serde_json::Value>,
-    pub link_url: Option<String>,
-    pub link_preview: Option<serde_json::Value>,
-    pub link_checked_at: Option<Time>,
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
     pub reply_to_id: Option<Uuid>,
     pub forwarded: bool,
     /// Internal: the original author of a forwarded message, when known.

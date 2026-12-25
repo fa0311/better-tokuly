@@ -1,10 +1,10 @@
 //! Database rows and the pieces of them that map straight onto API messages.
 use chrono::{DateTime, Utc};
 use tokuly_core::{outbound::Localized, prelude::*, text::excerpt};
-use tokuly_media::assets::preview_url;
+use tokuly_media::{assets::preview_url, text_links};
 use tokuly_proto::{
     common::{Image, LatLng},
-    media::{Attachment, LinkPreview},
+    media::Attachment,
     notes::{Mention, NoteCounters, PlaceTag, StoryItem, story_item::Content},
 };
 
@@ -82,7 +82,7 @@ pub const NOTE_COLUMNS: &str = "n.id, n.author_id, n.text, n.attachments, n.asse
      n.place_name, n.place_lat, n.place_lng, n.place_id, n.visibility, n.circle_id, n.direct_user_ids, n.listed, n.author_locked, \
      n.adults_only, n.content_warning, n.content_warning_text, n.attachment_details, n.body, n.language, \
      n.channel_id, n.channel_removed_at, n.reply_to_id, n.reply_to_author_id, n.thread_root_id, n.quote_of_id, \
-     n.hashtags, n.mentions, n.link_url, n.link_preview, \
+     n.hashtags, n.mentions, n.link_url, n.link_preview, n.link_checked_at, \
      n.reply_count, n.renote_count, n.quote_count, n.like_count, n.view_count, n.clip_count, \
      n.remote_reply_count, n.remote_renote_count, n.remote_like_count, \
      n.pinned_at, n.edited_at, n.edit_count, n.created_at";
@@ -124,8 +124,8 @@ pub struct NoteRow {
     pub quote_of_id: Option<Uuid>,
     pub hashtags: Vec<String>,
     pub mentions: serde_json::Value,
-    pub link_url: Option<String>,
-    pub link_preview: Option<serde_json::Value>,
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
     pub reply_count: i64,
     pub renote_count: i64,
     pub quote_count: i64,
@@ -175,10 +175,6 @@ impl NoteRow {
 
     pub fn mentions(&self) -> Vec<Mention> {
         serde_json::from_value(self.mentions.clone()).unwrap_or_default()
-    }
-
-    pub fn link_preview(&self) -> Option<LinkPreview> {
-        self.link_preview.clone().and_then(|value| serde_json::from_value(value).ok())
     }
 
     pub fn place(&self) -> Option<PlaceTag> {

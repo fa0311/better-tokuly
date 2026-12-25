@@ -65,6 +65,7 @@ pub mod shown;
 mod store;
 pub mod takedown;
 pub mod testing;
+pub mod text_links;
 mod timed;
 mod upload;
 mod weights;
@@ -324,6 +325,28 @@ impl Media {
         self.core.jobs.every(Screening, Schedule::EveryMinutes(1, 0), move || {
             let media = media.clone();
             async move { media.sweep_screening().await }
+        });
+
+        let core = self.core.clone();
+        // Again after success: the link was looked up.
+        let options = ServeOptions { concurrency: 8, time_limit: Duration::from_secs(120) };
+        self.core.jobs.serve(text_links::LookUp, options, move |job: text_links::LookUpJob| {
+            let core = core.clone();
+            async move { text_links::look(&core, job).await }
+        });
+
+        let core = self.core.clone();
+        // Again after success: a text has one waiting job.
+        self.core.jobs.every(text_links::Sweep, Schedule::EveryMinutes(5, 1), move || {
+            let core = core.clone();
+            async move { text_links::sweep(&core).await.map(drop) }
+        });
+
+        let core = self.core.clone();
+        // Again after success: it goes on from where it was.
+        self.core.jobs.every(text_links::Walk, Schedule::EveryMinutes(1, 0), move || {
+            let core = core.clone();
+            async move { text_links::walk(&core).await.map(drop) }
         });
 
         let media = self.clone();

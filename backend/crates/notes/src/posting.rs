@@ -16,13 +16,13 @@ use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     analytics::AnalyticsEvent,
     events,
-    jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
+    jobs::{self, EnqueueOptions, JobKind, Kind},
     outbound::{self, SearchDoc},
     prelude::*,
     wheres::NamedPlace,
 };
 use tokuly_identity::settings;
-use tokuly_media::{Looks, assets};
+use tokuly_media::{assets, text_links};
 use tokuly_proto::{
     common::{SubjectType, UserSummary, Visibility},
     media::{AssetKind, AssetPurpose, Attachment},
@@ -37,7 +37,7 @@ use crate::{
         NOTE_CREATED, NOTE_DELETED, NOTE_VISIBILITY_CHANGED, NoteCreated, NoteDeleted, NoteVisibilityChanged,
         RemovalReason,
     },
-    hashtags,
+    hashtags, links,
     model::{NOTE_COLUMNS, NoteRow, note_holder, note_path, note_topic, to_json},
     polls, rules, text,
     visibility::{self, Viewer},
@@ -55,20 +55,6 @@ const VISIBILITY_CHANGES_PER_MINUTE: u32 = 30;
 pub const MAX_PINNED: i64 = 5;
 /// How long a retried request finds the note it created the first time.
 const IDEMPOTENCY_WINDOW: Duration = Duration::from_secs(600);
-
-/// The job that fetches a note's link preview.
-pub struct LinkPreview;
-
-impl Kind for LinkPreview {
-    type Payload = LinkPreviewJob;
-    const KIND: JobKind = JobKind::worker("notes.link_preview");
-    /// A page that does not answer is not worth many attempts.
-    const RETRIES: Retries = Retries { tries: 3, ..Retries::DEFAULT };
-
-    fn key(job: &LinkPreviewJob) -> Option<String> {
-        Some(job.note_id.to_string())
-    }
-}
 
 /// The job that puts a new note into the antennas it matches.
 pub struct AntennaMatch;
@@ -105,13 +91,6 @@ pub struct PostNotifyJob {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AntennaMatchJob {
     pub note_id: Uuid,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LinkPreviewJob {
-    pub note_id: Uuid,
-    #[serde(flatten)]
-    pub before: Looks,
 }
 
 /// What a user asks to post.
@@ -850,15 +829,7 @@ impl Notes {
             }
         }
         let at_once = EnqueueOptions::default();
-        if note.link_url.is_some() {
-            jobs::enqueue(
-                &mut tx,
-                LinkPreview,
-                &LinkPreviewJob { note_id: note.id, before: Looks::default() },
-                at_once,
-            )
-            .await?;
-        }
+        text_links::queue(&mut tx, links::TABLE, note.id, &note.link).await?;
         // Followers who asked to hear of every post are told in the background.
         if note.reply_to_id.is_none() && note.visibility != visibility::PRIVATE {
             jobs::enqueue(&mut tx, PostNotify, &PostNotifyJob { note_id: note.id }, at_once).await?;
@@ -1244,65 +1215,6 @@ impl Notes {
             .await?;
         Ok(())
     }
-
-    /// Fetches the preview of a note's first link, stores it and tells the
-    /// clients showing the note (the `notes.link_preview` job).
-    ///
-    /// A page that was not read for a reason that may pass gets its plain link
-    /// now and is looked at again later ([`tokuly_media::Looked::again`]).
-    /// The clients are told of each change: the card has its room from the start, so nothing moves.
-    pub async fn resolve_link_preview(&self, job: LinkPreviewJob) -> AppResult<()> {
-        let LinkPreviewJob { note_id, before } = job;
-        let pending: Option<(Uuid, String, bool)> =
-            sqlx::query_as("SELECT author_id, link_url, listed FROM notes WHERE id = $1 AND link_url IS NOT NULL AND (link_preview IS NULL OR $2)")
-                .bind(note_id)
-                .bind(!before.is_first())
-                .fetch_optional(&self.core.db)
-                .await?;
-        let Some((author_id, url, listed)) = pending else { return Ok(()) };
-        let looked = tokuly_media::link_preview(&self.core, &url).await?;
-        let again = looked.again(before);
-        let replaces = !before.is_first() && looked.replaces(before);
-        let Some(preview) = looked.preview else { return Ok(()) };
-        let mut tx = self.core.db.begin().await?;
-        // Only if the link is still the one that was looked up.
-        let stored = sqlx::query(
-            "UPDATE notes SET link_preview = $2
-             WHERE id = $1 AND link_url = $3 AND (link_preview IS NULL OR ($4 AND link_preview IS DISTINCT FROM $2))",
-        )
-        .bind(note_id)
-        .bind(to_json(&preview)?)
-        .bind(&url)
-        .bind(replaces)
-        .execute(&mut *tx)
-        .await?;
-        if let Some((before, after)) = again {
-            let next = LinkPreviewJob { note_id, before };
-            jobs::enqueue(&mut tx, LinkPreview, &next, EnqueueOptions { run_at: Some(now() + after) }).await?;
-        }
-        tx.commit().await?;
-        if stored.rows_affected() == 0 {
-            return Ok(()); // nothing to tell, deleted meanwhile, or another worker was faster
-        }
-        let shown = tokuly_media::link_preview::shown(&self.core, Some(&url), Some(preview), true);
-        let event = || {
-            Push::LinkPreviewResolved(Box::new(tokuly_proto::notes::NoteLinkPreview {
-                note_id: note_id.to_string(),
-                link_preview: shown.clone().into(),
-                ..Default::default()
-            }))
-        };
-        // Only the preview of a note everyone may see goes to the topic: the guard admits
-        // more than the note's audience for a moment after the audience
-        // narrows (the gateways ask every follower again within their
-        // re-check budget), and a preview is content. The author gets it
-        // either way.
-        self.push_user(author_id, event()).await;
-        if listed {
-            self.push_topic(&note_topic(note_id), event()).await;
-        }
-        Ok(())
-    }
 }
 
 /// Adds one reply to `parent` and one quote to `quoted` and returns their
@@ -1392,8 +1304,7 @@ mod tests {
             quote_of_id: None,
             hashtags: vec![],
             mentions: serde_json::json!([]),
-            link_url: None,
-            link_preview: None,
+            link: Default::default(),
             reply_count: 0,
             renote_count: 0,
             quote_count: 0,

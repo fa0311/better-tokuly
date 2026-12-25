@@ -12,9 +12,10 @@ workspace = true
 
 [dependencies]
 tokuly-core.workspace = true
-tokuly-proto = { workspace = true, features = ["common", "identity", "plans"] }
+tokuly-proto = { workspace = true, features = ["common", "identity", "media", "plans"] }
 tokuly-identity.workspace = true
 tokuly-social.workspace = true
+tokuly-media.workspace = true
 tokio.workspace = true
 async-trait.workspace = true
 connectrpc.workspace = true

@@ -145,13 +145,7 @@ impl Context<'_> {
             quote: quote.into(),
             hashtags: row.hashtags.clone(),
             mentions: row.mentions(),
-            link_preview: tokuly_media::link_preview::shown(
-                self.core,
-                row.link_url.as_deref(),
-                row.link_preview(),
-                false,
-            )
-            .into(),
+            link_preview: row.link.shown(self.core).into(),
             counters: row.counters().into(),
             viewer: self
                 .viewer

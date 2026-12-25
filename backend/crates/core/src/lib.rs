@@ -66,6 +66,7 @@ pub mod subject;
 pub mod takedown;
 pub mod telemetry;
 pub mod text;
+pub mod text_tables;
 pub mod time;
 mod to_end;
 pub mod validation;
