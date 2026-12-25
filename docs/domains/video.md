@@ -214,7 +214,8 @@ Consumed (durable consumer `video`, every handler idempotent):
   subscriptions, ratings, history, settings, "not interested" marks and party
   seats go; hosting is handed over or the party ends.
 - `identity.user.banned` / `.unbanned` — the account's channels, videos and
-  playlists read as not found for everyone else and leave search.
+  playlists read as not found for everyone else and leave search. The event
+  says to look: whether the account is suspended is read with the owner held.
 - `social.user.blocked` — subscriptions between the two end in both
   directions (lists and lookups hide the other's content without the event).
 - `social.follow.settings_changed` — re-reads whether the account is locked
@@ -313,8 +314,9 @@ players that show only what a playlist names. It is empty for a video without su
   event was missed, and deletes files replaced more than ten minutes ago.
 - Timer `video.trending` — recomputes `trending_score` from the last week's views and
   likes with a half-life, and prunes old hourly stats.
-- Timer `video.owner_locks`, hourly — finds accounts whose videos or playlists say something else of their lock than
-  the account (a missed event, a pass that broke off) and applies it.
+- Timer `video.owner_locks`, hourly — finds accounts whose videos or playlists say something else of their lock, or whose
+  channels or videos say something else of their suspension, than the account (a missed event, a pass that broke off)
+  and applies it.
 - Timer `video.parties`, every 10 seconds — drops members without a heartbeat (hosting is handed over),
   ends parties past their lifetime, deletes ended parties after a day.
 

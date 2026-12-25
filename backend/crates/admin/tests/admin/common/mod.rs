@@ -7,7 +7,7 @@ use tokuly_admin::{Admin, AdminConfig, events::ContentRemoved};
 use tokuly_core::{events::Event, outbound::NotificationRequest};
 use tokuly_proto::{
     admin::*,
-    common::{SubjectRef, SubjectType},
+    common::{PageInfo, PageRequest, SubjectRef, SubjectType},
 };
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use uuid::Uuid;
@@ -130,6 +130,52 @@ pub async fn resolve(
 pub fn names(text: &str, word: &str) -> bool {
     let number = word.starts_with(|c: char| c.is_ascii_digit());
     text.match_indices(word).any(|(at, _)| !number || !text[..at].ends_with(|c: char| c.is_ascii_digit()))
+}
+
+/// The item of a list that is `wanted`, on whichever page it is: all tests of the binary share the lists, and what
+/// they add moves it down.
+pub async fn in_list<T>(
+    list: impl AsyncFn(PageRequest) -> (Vec<T>, PageInfo),
+    wanted: impl Fn(&T) -> bool,
+) -> Option<T> {
+    let mut cursor = String::new();
+    loop {
+        let (items, page) = list(PageRequest { limit: 100, cursor, ..Default::default() }).await;
+        if let Some(found) = items.into_iter().find(&wanted) {
+            return Some(found);
+        }
+        cursor = page.next_cursor;
+        if cursor.is_empty() {
+            return None;
+        }
+    }
+}
+
+/// The case as `staff` finds it among all those with `status`.
+pub async fn case_in_list(
+    app: &TestApp,
+    staff: &TestUser,
+    status: CaseStatus,
+    case_id: &str,
+) -> Option<ModerationCase> {
+    let list = async |page: PageRequest| {
+        let request = ListCasesRequest { status: status.into(), page: page.into(), ..Default::default() };
+        let listed: ListCasesResponse =
+            app.call(&format!("{MODERATION}/ListCases"), Some(staff), &request).await.unwrap();
+        (listed.cases, listed.page.into_option().unwrap_or_default())
+    };
+    in_list(list, |case| case.id == case_id).await
+}
+
+/// The appeal as `staff` finds it among all those that wait.
+pub async fn appeal_in_list(app: &TestApp, staff: &TestUser, appeal_id: &str) -> Option<Appeal> {
+    let list = async |page: PageRequest| {
+        let request = ListAppealsRequest { page: page.into(), ..Default::default() };
+        let listed: ListAppealsResponse =
+            app.call("tokuly.admin.v1.AppealService/ListAppeals", Some(staff), &request).await.unwrap();
+        (listed.appeals, listed.page.into_option().unwrap_or_default())
+    };
+    in_list(list, |appeal| appeal.id == appeal_id).await
 }
 
 /// Notification requests currently in the outbox for `user_id`.

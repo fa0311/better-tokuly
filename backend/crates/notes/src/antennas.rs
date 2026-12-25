@@ -609,7 +609,7 @@ impl Notes {
         }
 
         // Who may see the note is decided once, from the author's side (its
-        // audience, blocks, a lock that only just happened), for all
+        // audience, blocks, a lock that happens right now), for all
         // matching owners together; at most MAX_OWNERS_PER_NOTE of them.
         let mut owners: Vec<Uuid> = Vec::new();
         for index in &matched {
@@ -621,14 +621,7 @@ impl Notes {
                 owners.push(owner);
             }
         }
-        let locked_now = note.listed && graph::locked_among(core, &[author]).await?.contains(&author);
-        let reaching = if locked_now {
-            // Listed a moment ago, locked now: followers and friends only.
-            let tied: Vec<Uuid> = owners.iter().copied().filter(|owner| followers.contains(owner)).collect();
-            self.still_reaching(&NoteRow { listed: false, ..note.clone() }, &tied).await?
-        } else {
-            self.still_reaching(&note, &owners).await?
-        };
+        let (mut tx, reaching) = self.begin_telling(&note, &owners).await?;
         let seeing: HashSet<Uuid> = reaching.into_iter().collect();
         let watches: Vec<&Watch> = matched
             .iter()
@@ -640,7 +633,6 @@ impl Notes {
         }
 
         let ids: Vec<Uuid> = watches.iter().map(|watch| watch.id).collect();
-        let mut tx = core.db.begin().await?;
         // Antennas deleted since the matcher was built are skipped by the join.
         let collected: Vec<Uuid> = sqlx::query_scalar(
             "INSERT INTO antenna_notes (antenna_id, note_id)

@@ -208,19 +208,7 @@ async fn another_moderator_answers_and_the_person_sees_how_it_goes() {
     assert_eq!(seen.appeal.state, AppealState::APPEAL_STATE_IN_REVIEW);
 
     // Listed without what was written, opened with it.
-    let listed: ListAppealsResponse = s
-        .app
-        .call(
-            &format!("{APPEALS}/ListAppeals"),
-            Some(&s.second),
-            &ListAppealsRequest {
-                page: tokuly_proto::common::PageRequest { limit: 100, ..Default::default() }.into(),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-    let listed = listed.appeals.into_iter().find(|appeal| appeal.id == id).unwrap();
+    let listed = appeal_in_list(&s.app, &s.second, &id).await.expect("listed");
     assert!(listed.text.is_empty() && listed.appellant.id == s.user.id.to_string());
     assert_eq!(get_appeal(&s.app, &s.second, &id).await.text, "誤解だと思います");
 

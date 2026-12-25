@@ -23,6 +23,7 @@ import { cn } from "#/lib/cn";
 import { createHls, loadHls, onWeakConnection } from "#/lib/hls";
 import { useTranslation } from "#/lib/use-translation";
 import { keepsUp, type Received, receivedOf, WATCHED_SECONDS } from "./keeps-up";
+import { loadableCap } from "./loadable-cap";
 import { patientAbr } from "./patient-abr";
 
 /** What other code can ask of a mounted live player. */
@@ -66,8 +67,8 @@ const WITH_POINTER =
 const LIVE_EDGE_SECONDS = 4;
 /** How long a stream in one quality may stand still before its qualities are read again. */
 const STILL_ALONE_MS = 6000;
-/** How long after a quality failed the player goes back to what the viewer chose and its size asks for. */
-const USUAL_AGAIN_MS = 4000;
+/** How long a quality that could not be loaded is left out of the player's own choice. */
+const PENALTY_MS = 30_000;
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
 
@@ -155,7 +156,9 @@ export function LivePlayer({
     let retry: ReturnType<typeof setTimeout> | undefined;
     let latencyTimer: ReturnType<typeof setInterval> | undefined;
     let watchTimer: ReturnType<typeof setInterval> | undefined;
-    let usualTimer: ReturnType<typeof setTimeout> | undefined;
+    let chosenTimer: ReturnType<typeof setTimeout> | undefined;
+    /** How often in a row the quality the viewer chose was not there. */
+    let missed = 0;
     const urls = latest.current.playback;
     setWaiting(true);
     setLatency(null);
@@ -248,6 +251,8 @@ export function LivePlayer({
             lowLatencyMode: true,
             backBufferLength: 30,
             abrController: patientAbr(HlsPlayer),
+            capLevelController: loadableCap(HlsPlayer),
+            errorPenaltyExpireMs: PENALTY_MS,
             // About a second is loaded ahead: a connection that slows down has to show before that.
             abrEwmaFastLive: 0.5,
             abrEwmaSlowLive: 2,
@@ -272,31 +277,26 @@ export function LivePlayer({
             playChosen();
             start();
           });
-          player.on(HlsPlayer.Events.LEVEL_SWITCHED, (_event, { level }) => setPlayingLevel(level));
+          player.on(HlsPlayer.Events.LEVEL_SWITCHED, (_event, { level }) => {
+            setPlayingLevel(level);
+            const plays = offered().find(({ index }) => index === level);
+            if (plays?.height === chosenNow.current) missed = 0;
+          });
           player.on(HlsPlayer.Events.ERROR, (_event, data) => {
             // Refused by the media server: the viewer may have lost access (unfriended, blocked,
             // the stream made private). The page reads the stream again to find out.
             const status = data.response?.code ?? 0;
             const refused = status === 401 || status === 403;
-            const { LEVEL_LOAD_ERROR, LEVEL_LOAD_TIMEOUT } = HlsPlayer.ErrorDetails;
-            // No other quality is as small as this player: a larger one rather than none.
-            const unfitting =
-              data.fatal &&
-              (data.details === LEVEL_LOAD_ERROR || data.details === LEVEL_LOAD_TIMEOUT) &&
-              player.capLevelToPlayerSize &&
-              player.levels.length > 1;
-            if (!refused && (!data.fatal || unfitting)) {
-              if (unfitting) {
-                player.capLevelToPlayerSize = false;
-                player.startLoad();
-              }
+            if (!refused && !data.fatal) {
               // hls.js goes on in another quality and chooses by itself from then on (its
-              // `preserveManualLevelOnError` would let the picture stand still instead).
-              clearTimeout(usualTimer);
-              usualTimer = setTimeout(() => {
-                player.capLevelToPlayerSize = true;
+              // `preserveManualLevelOnError` would let the picture stand still instead). The one the
+              // viewer chose is asked for again, at longer and longer intervals while it is away.
+              if (chosenNow.current === null || !player.autoLevelEnabled || chosenTimer) return;
+              missed += 1;
+              chosenTimer = setTimeout(() => {
+                chosenTimer = undefined;
                 playChosen();
-              }, USUAL_AGAIN_MS);
+              }, retryDelay(missed));
               return;
             }
             player.destroy();
@@ -321,7 +321,7 @@ export function LivePlayer({
       clearTimeout(retry);
       clearInterval(latencyTimer);
       clearInterval(watchTimer);
-      clearTimeout(usualTimer);
+      clearTimeout(chosenTimer);
       hlsPlayer.current = null;
       setPlayingLevel(-1);
       session?.close();

@@ -651,6 +651,51 @@ impl TestApp {
         found.try_into().unwrap_or_else(|found: Vec<Event>| panic!("testkit: {} events, not two", found.len()))
     }
 
+    /// Forces the order in which a write read something, somebody else changed it,
+    /// and the write goes on: runs `work` until it waits for a lock that `held`
+    /// has, then `meanwhile`, then lets `held` go and `work` finish. Panics when
+    /// `work` never waits.
+    pub async fn once_it_waits<T>(
+        &self,
+        mut held: sqlx::Transaction<'_, sqlx::Postgres>,
+        work: impl Future<Output = T>,
+        meanwhile: impl Future<Output = ()>,
+    ) -> T {
+        let holder: i32 =
+            sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *held).await.expect("testkit: who holds");
+        let changes = async {
+            let waits = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))";
+            while !sqlx::query_scalar::<_, bool>(waits)
+                .bind(holder)
+                .fetch_one(&self.core.db)
+                .await
+                .expect("testkit: look who waits")
+            {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            meanwhile.await;
+            held.rollback().await.expect("testkit: let go");
+        };
+        let both = async {
+            tokio::pin!(work, changes);
+            tokio::select! {
+                _ = &mut work => panic!("testkit: the work was done without waiting for what is held"),
+                () = &mut changes => work.await,
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(60), both).await.expect("testkit: the work and the change end")
+    }
+
+    /// Suspends an account or ends its suspension as identity does it, without the event.
+    pub async fn set_suspended(&self, user: &TestUser, suspended: bool) {
+        sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+            .bind(user.id)
+            .bind(suspended)
+            .execute(&self.core.db)
+            .await
+            .expect("testkit: suspend");
+    }
+
     /// Whether `subject.deleted` is in the outbox for this subject (`id`:
     /// its UUID, as the API gives it).
     pub async fn subject_deleted(&self, subject_type: SubjectType, id: &str) -> bool {
