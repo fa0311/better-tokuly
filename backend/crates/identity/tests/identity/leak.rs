@@ -199,7 +199,7 @@ async fn everyone_whose_recovery_codes_were_forgotten_gets_one_mail() {
     // The mail server does not answer: nothing is noted, the next delivery sends it.
     let unreachable = TestApp::start_with(
         MIGRATIONS,
-        |cfg| cfg.smtp_url = "smtp://127.0.0.1:9".to_owned(),
+        |cfg| cfg.smtp_url = format!("smtp://{}", tokuly_testkit::nobody_listens()),
         |_, identity, router| identity.register(router),
     )
     .await;

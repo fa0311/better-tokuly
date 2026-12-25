@@ -8,6 +8,8 @@
       "!**/routeTree.gen.ts",
       "!backend",
       "!secrets",
+      "!sdk",
+      "!infra/grafana/dashboards/Infrastructure",
       "!**/src-tauri/gen",
       "!**/src-tauri/target",
       "!**/*.md",

@@ -108,8 +108,9 @@ async fn an_inbox_holds_a_note_from_the_first_attempt_until_the_deletion_is_sett
     let yui = ctx.federating("yui").await;
     let db = &ctx.app.core.db;
     follower(&ctx, &yui, &remote, "alice").await;
+    let silent = &format!("http://{}/inbox", tokuly_testkit::nobody_listens());
     let answers = |answers: bool| async move {
-        let inbox = if answers { shared_inbox(&remote) } else { "http://127.0.0.1:9/inbox".to_owned() };
+        let inbox = if answers { shared_inbox(&remote) } else { silent.clone() };
         sqlx::query("UPDATE federation_remote_actors SET shared_inbox = $2 WHERE uri = $1")
             .bind(remote.actor("alice"))
             .bind(inbox)
@@ -133,7 +134,7 @@ async fn an_inbox_holds_a_note_from_the_first_attempt_until_the_deletion_is_sett
 
     // Tried without an answer: it may have it.
     let (note, _) = published(&ctx, &yui).await;
-    assert_eq!(held_at(&ctx, note).await, ["http://127.0.0.1:9/inbox"]);
+    assert_eq!(held_at(&ctx, note).await, [silent.as_str()]);
 
     // The deletion is tried like everything, and the inbox forgotten when that is given up.
     ctx.notes("DeleteNote", &yui, json!({ "noteId": note })).await;

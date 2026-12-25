@@ -85,6 +85,11 @@ fi
 # Three quarters are for test runs, which share them out (backend/crates/testkit/src/machine.rs), the rest
 # for servers, each of which takes up to 22.
 PG_MAX_CONNECTIONS=500
+# Every setting given at the start, as in compose.dev.yaml. Without waiting for the disk: what is in here can be made
+# again, and every CREATE and DROP DATABASE of a test run waits for a checkpoint of the whole server, which took up to
+# minutes while many runs wrote. If the machine itself goes down (not only PostgreSQL), the data directory may be
+# damaged, and is then removed and made again.
+PG_SETTINGS="max_connections=$PG_MAX_CONNECTIONS fsync=off synchronous_commit=off full_page_writes=off"
 
 # The versions are written down once, where the stack takes them from: the images of compose.yaml and the
 # Dockerfiles. Dependabot moves them there.
@@ -364,7 +369,7 @@ start_postgres() {
   # Given here and not in the file, so that a data directory of any age gets it. On macOS the server
   # does not start in a shell that names no locale.
   LC_ALL="$PG_LOCALE" "$DETACHED" "$PG_BIN/pg_ctl" -D "$DATA/postgres" -l "$LOGS/postgres.log" \
-    -o "-c max_connections=$PG_MAX_CONNECTIONS" -w start >/dev/null
+    -o "-c ${PG_SETTINGS// / -c }" -w start >/dev/null
   echo "  started postgres"
 }
 
@@ -392,16 +397,19 @@ EOF
     start_postgres
   else
     echo "  postgres already running"
-    # One started by an older script or by hand has another limit, which only a start changes: at once when
+    # One started by an older script or by hand has other settings, which a start changes: at once when
     # nobody is connected, never under somebody.
-    local has holders
-    has="$(ask_postgres "show max_connections" 2>/dev/null || true)"
-    if [ "${has:-$PG_MAX_CONNECTIONS}" != "$PG_MAX_CONNECTIONS" ]; then
+    local setting has other="" holders
+    for setting in $PG_SETTINGS; do
+      has="$(ask_postgres "show ${setting%%=*}" 2>/dev/null || true)"
+      [ "${has:-${setting#*=}}" = "${setting#*=}" ] || other+="${other:+, }${setting%%=*}=$has, not ${setting#*=}"
+    done
+    if [ -n "$other" ]; then
       if holders="$(postgres_holders 2>/dev/null)" && [ -z "$holders" ]; then
-        echo "  postgres allows $has connections, not $PG_MAX_CONNECTIONS, and nobody uses it: starting it again"
+        echo "  postgres runs with $other, and nobody uses it: starting it again"
         stop_postgres; start_postgres
       else
-        echo "  postgres allows $has connections, not $PG_MAX_CONNECTIONS, and is in use (${holders:-unknown}): \`tools/dev/infra.sh restart postgres\` once those are stopped"
+        echo "  postgres runs with $other, and is in use (${holders:-unknown}): \`tools/dev/infra.sh restart postgres\` once those are stopped"
       fi
     fi
   fi

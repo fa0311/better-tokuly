@@ -27,7 +27,7 @@ static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// A media server that is configured (but, here, never reachable).
 fn with_media_server() -> LiveConfig {
     LiveConfig {
-        mediamtx_api_url: "http://127.0.0.1:9".into(),
+        mediamtx_api_url: format!("http://{}", tokuly_testkit::nobody_listens()),
         hook_secret: "test-hook-secret-0123456789".into(),
         mediamtx_api_secret: "test-api-secret-9876543210".into(),
         ..test_config()

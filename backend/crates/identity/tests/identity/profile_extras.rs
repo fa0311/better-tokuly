@@ -1075,7 +1075,7 @@ async fn a_page_without_an_answer_keeps_the_mark_and_is_looked_at_again_soon() {
 
     // A dropped connection: nobody listens there.
     let (user, _page) = verified_links(&ext, "Dropped", 1).await;
-    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+    let closed = tokuly_testkit::nobody_listens();
     sqlx::query("UPDATE profile_links SET url = $2 WHERE user_id = $1")
         .bind(user.id)
         .bind(format!("http://{closed}/"))
