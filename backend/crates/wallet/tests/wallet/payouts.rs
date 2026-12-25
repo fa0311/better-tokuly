@@ -4,6 +4,7 @@ use crate::common;
 use std::time::Duration;
 
 use common::*;
+use tokuly_core::staff_looks::{Look, LookKind};
 use tokuly_proto::wallet::*;
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use tokuly_wallet::ledger;
@@ -618,7 +619,9 @@ async fn the_review_queue_is_worked_oldest_first() {
         "oldest first"
     );
     assert_eq!(mine[0].user.as_option().unwrap().handle, first_creator.handle);
-    assert_eq!(mine[0].destination, BANK, "reviewers see where the money goes");
+    assert_eq!(mine[0].coins, first.coins);
+    let written = [&mine[0].destination, &mine[0].note, &mine[0].review_note, &mine[0].payment_reference];
+    assert!(written.iter().all(|text| text.is_empty()), "where it goes is for the one who opens it: {written:?}");
     assert!(pending.payouts.iter().all(|payout| payout.status.as_known() == PENDING));
 
     approve(&app, &moderator, &first.id).await.unwrap();
@@ -648,6 +651,10 @@ async fn the_review_queue_is_worked_oldest_first() {
             .reason,
         "PAYOUT_NOT_FOUND"
     );
+    // Opening a request is a look at who made it; the queue is none.
+    let opened = uuid::Uuid::parse_str(&second.id).unwrap();
+    let look = Look::at(LookKind::Payout, "payout", opened, Some(second_creator.id));
+    assert_eq!(app.looks_of(&moderator), [look]);
 }
 
 #[tokio::test]

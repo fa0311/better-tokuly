@@ -4,7 +4,10 @@
 use std::{collections::HashMap, time::Duration};
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_looks::{Look, LookKind},
+};
 use tokuly_proto::{
     admin::*,
     common::{SubjectRef, UserSummary},
@@ -14,7 +17,6 @@ use crate::{
     Admin,
     actions::{ActionRow, Shown},
     appeals::{AppealRow, MayAnswer, Verdict, kind_of},
-    audit::Audit,
     staff::Staff,
 };
 
@@ -156,14 +158,19 @@ impl Admin {
     /// One appeal as the moderator who opened it sees it. The author of an
     /// anonymous post is named as in `GetCase`: to a moderator who is not
     /// involved, counted and on record.
-    async fn opened_appeal(&self, staff: &Staff, appeal_id: Uuid) -> AppResult<Appeal> {
+    async fn opened_appeal(&self, ctx: &RequestContext, staff: &Staff, appeal_id: Uuid) -> AppResult<Appeal> {
         let row = self.appeal_row(appeal_id).await?;
         let decided = self.action_of(&row).await?;
         let may = self.may_answer(staff, &decided).await?;
         let party = may.block == AppealBlock::APPEAL_BLOCK_CONFLICT_OF_INTEREST;
+        let look = |kind| {
+            let look = Look::at(kind, "appeal", row.id, decided.target_user_id);
+            if decided.target_hidden { look.hiding(decided.subject()) } else { look }
+        };
+        self.core.staff_looks.record(ctx, look(LookKind::Appeal)).await?;
         if decided.target_hidden && !party {
             self.limit_reveals(staff, decided.case_id.unwrap_or(decided.id)).await?;
-            Audit::by(staff, "appeal.author_revealed").appeal(row.id, &decided).record(&self.core.db).await?;
+            self.core.staff_looks.record(ctx, look(LookKind::AppealAuthor)).await?;
         }
         let replacement = self.replacements_of(&[decided.id]).await?.pop().map(|(_, action)| action);
         let mut entries = vec![decided.clone()];
@@ -260,7 +267,7 @@ impl AppealService for Admin {
     ) -> ServiceResult<GetAppealResponse> {
         handle(async {
             let staff = Staff::moderator(&ctx)?;
-            let appeal = self.opened_appeal(&staff, parse_id(request.appeal_id)?).await?;
+            let appeal = self.opened_appeal(&ctx, &staff, parse_id(request.appeal_id)?).await?;
             ok(GetAppealResponse { appeal: appeal.into(), ..Default::default() })
         })
         .await
@@ -275,7 +282,10 @@ impl AppealService for Admin {
             let staff = Staff::moderator(&ctx)?;
             let appeal_id = parse_id(request.appeal_id)?;
             self.take_appeal(&staff, appeal_id).await?;
-            ok(TakeAppealResponse { appeal: self.opened_appeal(&staff, appeal_id).await?.into(), ..Default::default() })
+            ok(TakeAppealResponse {
+                appeal: self.opened_appeal(&ctx, &staff, appeal_id).await?.into(),
+                ..Default::default()
+            })
         })
         .await
     }
@@ -297,7 +307,7 @@ impl AppealService for Admin {
             )?;
             self.answer_appeal(&staff, appeal_id, &verdict).await?;
             ok(AnswerAppealResponse {
-                appeal: self.opened_appeal(&staff, appeal_id).await?.into(),
+                appeal: self.opened_appeal(&ctx, &staff, appeal_id).await?.into(),
                 ..Default::default()
             })
         })

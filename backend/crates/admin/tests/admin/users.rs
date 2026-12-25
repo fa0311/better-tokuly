@@ -81,8 +81,6 @@ async fn search_matches_handle_name_email_and_id() {
     let email = format!("{}@test.tokuly.localhost", alice.handle);
     let by_email = search(&app, &moderator, SearchUsersRequest { query: email.clone(), ..Default::default() }).await;
     assert_eq!(ids(&by_email), vec![alice.id.to_string()]);
-    assert_eq!(by_email.users[0].email, email);
-    assert!(by_email.users[0].email_verified);
     let by_prefix =
         search(&app, &moderator, SearchUsersRequest { query: format!("{}@test", alice.handle), ..Default::default() })
             .await;
@@ -91,8 +89,6 @@ async fn search_matches_handle_name_email_and_id() {
     let by_id = search(&app, &moderator, SearchUsersRequest { query: bob.id.to_string(), ..Default::default() }).await;
     assert_eq!(ids(&by_id), vec![bob.id.to_string()]);
     assert_eq!(by_id.users[0].state, AccountState::ACCOUNT_STATE_ACTIVE);
-    assert_eq!(by_id.users[0].active_session_count, 1);
-    assert!(by_id.users[0].last_active_at.is_set());
 
     // LIKE wildcards in the query are literal.
     assert!(
@@ -363,9 +359,9 @@ async fn timed_suspension_locks_the_account_until_the_worker_lifts_it() {
         .unwrap();
     assert_eq!(
         audit.entries.iter().map(|e| e.action.as_str()).collect::<Vec<_>>(),
-        vec!["user.suspension_expired", "user.suspended"]
+        vec!["user.audit_viewed", "user.viewed", "user.suspension_expired", "user.suspended"]
     );
-    assert!(audit.entries[0].actor.is_unset());
+    assert!(audit.entries[2].actor.is_unset());
     assert_eq!(
         app.events("identity.user.unbanned").await.iter().filter(|e| e.data["user_id"] == user.id.to_string()).count(),
         1
@@ -954,10 +950,10 @@ async fn ensure_admin_bootstraps_the_first_admin() {
         )
         .await
         .unwrap();
-    assert_eq!(audit.entries.len(), 1);
-    assert_eq!(audit.entries[0].action, "user.roles_changed");
-    assert!(audit.entries[0].actor.is_unset());
-    assert_eq!(audit.entries[0].after_json, r#"{"roles":["admin"]}"#);
+    let actions: Vec<&str> = audit.entries.iter().map(|entry| entry.action.as_str()).collect();
+    assert_eq!(actions, ["user.audit_viewed", "user.roles_changed"]);
+    assert!(audit.entries[1].actor.is_unset());
+    assert_eq!(audit.entries[1].after_json, r#"{"roles":["admin"]}"#);
 }
 
 /// `identity.user.created` as identity emits it.

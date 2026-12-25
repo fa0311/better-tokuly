@@ -4,7 +4,12 @@ import { parseChoice, parseText } from "../params";
 export const TARGET_TYPES = [
   "user",
   "case",
+  "appeal",
   "subject",
+  "payout",
+  "question",
+  "prompt_response",
+  "flame",
   "access_block",
   "flag",
   "announcement",

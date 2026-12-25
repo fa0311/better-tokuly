@@ -1,5 +1,6 @@
 //! The integration tests of `tokuly-server` as one test binary. Each module has an environment of its own (database,
 //! streams, buckets, indexes), as if it were a binary of its own.
+mod ask_looks_migration;
 mod backlog;
 mod config_file;
 mod event_keys;

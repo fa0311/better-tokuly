@@ -7,8 +7,12 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
+use connectrpc::RequestContext;
 use sqlx::{PgConnection, Postgres, QueryBuilder};
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_looks::{Look, LookKind},
+};
 use tokuly_proto::{
     admin::{
         AssigneeFilter, CaseNote, CaseReport, CaseSort, CaseStatus, ModerationCase, ReportCategory,
@@ -17,7 +21,7 @@ use tokuly_proto::{
     common::{SubjectRef, SubjectType, UserSummary},
 };
 
-use crate::{Admin, audit::Audit, staff::Staff};
+use crate::{Admin, staff::Staff};
 
 pub(crate) const STATUS_OPEN: &str = "open";
 pub(crate) const STATUS_RESOLVED: &str = "resolved";
@@ -76,6 +80,12 @@ impl CaseRow {
     pub fn is_about(&self, user_id: Uuid) -> bool {
         self.subject_owner_id == Some(user_id)
             || (self.subject_type == SubjectType::SUBJECT_TYPE_USER as i32 && self.subject_id == user_id)
+    }
+
+    /// A look at this case, for the audit log.
+    pub fn look(&self, kind: LookKind) -> Look {
+        let look = Look::at(kind, "case", self.id, self.subject_owner_id);
+        if self.owner_hidden { look.hiding(Some((self.subject_type, self.subject_id))) } else { look }
     }
 
     /// The owner as far as a view may name them: a hidden owner only when
@@ -188,11 +198,15 @@ pub(crate) struct NoteRow {
 impl Admin {
     /// A case by ID, or `CASE_NOT_FOUND`.
     pub(crate) async fn case(&self, case_id: Uuid) -> AppResult<CaseRow> {
-        sqlx::query_as(concat!("SELECT ", case_columns!(), " FROM moderation_cases WHERE id = $1"))
+        self.find_case(Some(case_id)).await?.or_not_found("CASE_NOT_FOUND", "moderation case not found")
+    }
+
+    /// The case a filter names, if there is one.
+    pub(crate) async fn find_case(&self, case_id: Option<Uuid>) -> AppResult<Option<CaseRow>> {
+        Ok(sqlx::query_as(concat!("SELECT ", case_columns!(), " FROM moderation_cases WHERE id = $1"))
             .bind(case_id)
             .fetch_optional(&self.core.db)
-            .await?
-            .or_not_found("CASE_NOT_FOUND", "moderation case not found")
+            .await?)
     }
 
     /// Locks a case for the rest of the transaction, so two moderators
@@ -296,12 +310,17 @@ impl Admin {
     /// names its owner. A hidden owner is named to a moderator who is not
     /// involved in the post, which the audit log records; a moderator who is
     /// involved is told that another one has to handle the case.
-    pub(crate) async fn opened_case(&self, staff: &Staff, row: &CaseRow) -> AppResult<(ModerationCase, bool)> {
+    pub(crate) async fn opened_case(
+        &self,
+        ctx: &RequestContext,
+        staff: &Staff,
+        row: &CaseRow,
+    ) -> AppResult<(ModerationCase, bool)> {
         let involved = self.involved_in(staff, row).await?;
         let reveal = !involved;
         if row.owner_hidden && reveal && row.subject_owner_id.is_some() {
             self.limit_reveals(staff, row.id).await?;
-            Audit::by(staff, "case.author_revealed").case(row).record(&self.core.db).await?;
+            self.core.staff_looks.record(ctx, row.look(LookKind::CaseAuthor)).await?;
         }
         let ids: Vec<Uuid> = row.people(reveal).collect();
         let people = tokuly_identity::summaries(&self.core, &ids).await?;

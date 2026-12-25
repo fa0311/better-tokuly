@@ -1,6 +1,6 @@
 # ask — 質問箱・ほめ投票
 
-Crate `tokuly-ask`, migrations `1800_ask.sql` to `1803_ask_withdrawn_uploads.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
+Crate `tokuly-ask`, migrations `1800_ask.sql` to `1804_ask_looks_in_audit_log.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
 `ComplimentService`, `AskModerationService`, realtime `AskEvent`). Depends on `identity`, `social`, `media`,
 `stamp` and `wallet` (ledger functions only).
 
@@ -52,7 +52,8 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   ([withdrawn](media.md#withdrawn-assets)). That of one the recipient deleted is not, while the sender still finds the
   question in their list: a picture that went would tell them.
 - **Moderators see the sender** through `AskModerationService.Inspect*` (and the resolver for takedowns), except
-  for items sent to or by themselves (`CONFLICT_OF_INTEREST`); each lookup is recorded in `ask_inspections`.
+  for items sent to or by themselves (`CONFLICT_OF_INTEREST`); each look is in the audit log, about the
+  sender, whom the log names to nobody (`ask.sender_revealed`, [admin](admin.md#behaviour)).
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it
   needs first and takes the lock last, and code holding a transaction uses only that connection. A round's reward
   that could not be paid when it ended is paid by the next `GetRound`; a bot's round ends with no reward.
@@ -155,7 +156,7 @@ runs before the first poll of a process).
   | public or friends answer: anyone the audience includes, asker, owner, staff | yes | box owner | yes |
   | unpublished question: its recipient (if ever delivered) | yes | nil | no |
   | privately answered question: its asker | yes | box owner | no |
-  | unpublished question: staff not party to it | yes | the sender, recorded in `ask_inspections` | no |
+  | unpublished question: staff not party to it | yes | the sender, recorded in the audit log | no |
   | unpublished question: anyone else; taken down by moderation | no | | |
   | prompt: owner, friends, staff | yes | prompt owner | no |
   | response: prompt owner (if ever delivered) / friends (published) / staff | yes | nil or the prompt owner / the sender while unpublished (recorded) | no |

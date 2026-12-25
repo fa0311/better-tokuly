@@ -3,7 +3,10 @@
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_looks::{Look, LookKind, at_nobody},
+};
 use tokuly_proto::quest::*;
 use tokuly_social::graph;
 
@@ -338,6 +341,12 @@ impl QuestAdminService for Quest {
         handle(async {
             ctx.require_role("admin")?;
             let user_id = if request.user_id.is_empty() { None } else { Some(parse_id(request.user_id)?) };
+            match user_id {
+                Some(person) => {
+                    self.core.staff_looks.record(&ctx, Look::at_person(LookKind::BadgeActions, person)).await?;
+                }
+                None => at_nobody(&ctx),
+            }
             let limit = if request.limit <= 0 { DEFAULT_ACTIONS } else { (request.limit as i64).min(MAX_ACTIONS) };
             let rows: Vec<(Uuid, Uuid, Uuid, String, i16, String, Option<bool>, Time)> = sqlx::query_as(
                 "SELECT id, staff_id, user_id, badge_key, action, reason, changed, created_at FROM quest_badge_actions

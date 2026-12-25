@@ -3,6 +3,7 @@
 use crate::common;
 
 use common::*;
+use tokuly_core::staff_looks::{Look, LookKind};
 use tokuly_proto::wallet::*;
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 
@@ -104,6 +105,8 @@ async fn adjustments_move_coins_and_are_logged() {
         app.call(&format!("{ADMIN}/ListAdjustments"), Some(&admin), &ListAdjustmentsRequest::default()).await.unwrap();
     assert!(everyone.adjustments.len() >= 3);
     assert_eq!(postings_sum(&app).await, 0);
+    // The adjustments of one account are a look at it; those of everyone are none.
+    assert_eq!(app.looks_of(&admin), [Look::at_person(LookKind::WalletAdjustments, user.id)]);
 }
 
 #[tokio::test]
@@ -291,6 +294,9 @@ async fn support_can_look_into_a_wallet() {
             .unwrap_err();
         assert_eq!(err.reason, expected);
     }
+    // The wallet, and twice its history; not the accounts that do not exist.
+    assert_eq!(app.looks_of(&moderator), vec![Look::at_person(LookKind::Wallet, creator.id); 3]);
+    assert!(app.looks_of(&creator).is_empty());
 }
 
 #[tokio::test]

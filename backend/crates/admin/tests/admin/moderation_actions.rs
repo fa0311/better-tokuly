@@ -700,14 +700,14 @@ async fn the_author_of_an_anonymous_post_is_withheld_from_moderators_who_are_inv
         "nobody has been shown the author yet"
     );
 
-    // The moderator who is not involved sees the author, and every look is on record.
+    // The moderator who is not involved sees the author, and that is on record: once, for opening the case again is the same look.
     let opened = get_case(&app, &neutral, &case_id).await;
     let case = opened.moderation_case.as_option().unwrap();
     assert_eq!(case.subject_owner.id, author.id.to_string());
     assert!(!case.owner_withheld && !case.conflict_of_interest);
     assert!(opened.owner_record.is_set());
     get_case(&app, &neutral, &case_id).await;
-    assert_eq!(audit_of_case(&app, &case_id, "case.author_revealed").await, vec![(neutral.id, Some(author.id)); 2]);
+    assert_eq!(audit_of_case(&app, &case_id, "case.author_revealed").await, vec![(neutral.id, Some(author.id))]);
     let boss = app.user_with_roles("boss", &["admin"]).await;
     let entries = audit_by(&app, &boss, neutral.id).await;
     let entry =
@@ -874,7 +874,14 @@ async fn lists_never_name_a_hidden_author_and_a_dismissal_does_not_record_one() 
     }
     let audit: ListAuditLogResponse =
         app.call(&format!("{SYSTEM}/ListAuditLog"), Some(&boss), &ListAuditLogRequest::default()).await.unwrap();
-    assert!(audit.entries.iter().all(|entry| entry.target_user.id != author.id.to_string()));
+    // Both opened the account, which is on record as what it was; nothing about the post names it.
+    let naming: Vec<&str> = audit
+        .entries
+        .iter()
+        .filter(|entry| entry.target_user.id == author.id.to_string())
+        .map(|entry| entry.action.as_str())
+        .collect();
+    assert_eq!(naming, ["user.viewed", "user.viewed"]);
     // The one look at the case is the one record of the author being named.
     let reveals: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM admin_audit_log WHERE action = 'case.author_revealed' AND target_user_id = $1",
@@ -1276,16 +1283,69 @@ async fn the_audit_log_does_not_name_a_hidden_author_to_an_involved_admin() {
         ListAuditLogRequest { target_user_id: author.id.to_string(), ..Default::default() },
         ListAuditLogRequest { target_type: "user".into(), target_id: author.id.to_string(), ..Default::default() },
     ] {
-        assert!(audit(&involved, request.clone()).await.is_empty(), "{request:?}");
-        assert!(audit(&neutral, request.clone()).await.is_empty());
+        for staff in [&involved, &neutral] {
+            let about_author = audit(staff, request.clone()).await;
+            // That somebody asked for it is all there is.
+            assert!(about_author.iter().all(|entry| entry.action == "user.audit_viewed"), "{about_author:?}");
+        }
         let first = ListAuditLogRequest {
-            page: tokuly_proto::common::PageRequest { limit: 1, ..Default::default() }.into(),
+            page: tokuly_proto::common::PageRequest { limit: 2, ..Default::default() }.into(),
             ..request
         };
         let listed: ListAuditLogResponse =
             app.call(&format!("{SYSTEM}/ListAuditLog"), Some(&involved), &first).await.unwrap();
         assert!(listed.page.next_cursor.is_empty(), "an empty page with another after it says that there is one");
     }
+}
+
+/// What a colleague does after they were shown a hidden author stands in the log with the author's name: nothing says
+/// that it came after, not the time of the entry about the post, nor its place, its ID, the cursor or a filter.
+#[tokio::test]
+async fn the_audit_log_does_not_time_a_look_at_a_hidden_author() {
+    let (app, admin) = start().await;
+    let (author, bystander) = (app.user("author").await, app.user("bystander").await);
+    let involved = app.user_with_roles("involved", &["admin"]).await;
+    let neutral = app.user_with_roles("neutral", &["admin"]).await;
+    let case_id = anonymous_case(&app, &admin, author.id, vec![involved.id]).await;
+    staff_view_of(&app, &neutral, bystander.id).await;
+    get_case(&app, &neutral, &case_id).await;
+    staff_view_of(&app, &neutral, author.id).await;
+
+    let list = async |request: ListAuditLogRequest| -> ListAuditLogResponse {
+        let request = ListAuditLogRequest { actor_id: neutral.id.to_string(), ..request };
+        app.call(&format!("{SYSTEM}/ListAuditLog"), Some(&involved), &request).await.unwrap()
+    };
+    let (mut entries, mut cursor) = (Vec::new(), String::new());
+    loop {
+        let page = tokuly_proto::common::PageRequest { limit: 1, cursor, ..Default::default() };
+        let listed = list(ListAuditLogRequest { page: page.into(), ..Default::default() }).await;
+        cursor = listed.page.next_cursor.clone();
+        entries.extend(listed.entries);
+        if cursor.is_empty() {
+            break;
+        }
+    }
+    // The looks at accounts in their order, then those at the case, wherever they were among them.
+    let actions: Vec<&str> = entries.iter().map(|entry| entry.action.as_str()).collect();
+    assert_eq!(actions[..2], ["user.viewed", "user.viewed"], "{actions:?}");
+    let mut about_case = actions[2..].to_vec();
+    about_case.sort_unstable();
+    assert_eq!(about_case, ["case.author_revealed", "case.viewed"]);
+    for entry in &entries[2..] {
+        assert_eq!(entry.id.parse::<Uuid>().unwrap().get_version_num(), 4, "an ID that says when: {entry:?}");
+        assert_eq!(entry.created_at.as_option().unwrap().seconds % 86_400, 0);
+    }
+
+    // Any time of the day asks for them all, so none is narrowed down to.
+    let time = |seconds: i64| {
+        let at = chrono::Utc::now() + chrono::TimeDelta::seconds(seconds);
+        tokuly_core::prelude::ts(at)
+    };
+    let to_come = ListAuditLogRequest { since: time(1), until: time(2), ..Default::default() };
+    let withheld = list(to_come).await.entries;
+    let same_day = chrono::Utc::now().date_naive() == (chrono::Utc::now() + chrono::TimeDelta::seconds(2)).date_naive();
+    assert!(!same_day || withheld.len() == 2, "{withheld:?}");
+    assert!(withheld.iter().all(|entry| entry.target_withheld), "{withheld:?}");
 }
 
 /// Every community thread is an anonymous post by `author`, and nobody is involved.

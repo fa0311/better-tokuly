@@ -2,7 +2,11 @@
 //! except `SetUserRoles` which needs `admin`.
 use chrono::Utc;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{outbound, prelude::*};
+use tokuly_core::{
+    outbound,
+    prelude::*,
+    staff_looks::{Look, LookKind, at_nobody},
+};
 use tokuly_proto::admin::*;
 
 use crate::{
@@ -37,8 +41,14 @@ impl UserAdminService for Admin {
             };
             let page = Page::from_view(request.page.as_option(), 100);
             let (rows, info) = self.search_accounts(&filter, &page).await?;
+            if matches!(filter.query, UserQuery::Email(_)) {
+                let found: Vec<Look> = rows.iter().map(|row| Look::at_person(LookKind::UserByMail, row.id)).collect();
+                self.core.staff_looks.record_each(&ctx, &found).await?;
+            } else {
+                at_nobody(&ctx);
+            }
             ok(SearchUsersResponse {
-                users: self.accounts_to_proto(&rows).await?,
+                users: self.accounts_listed(&rows).await?,
                 page: info.into(),
                 ..Default::default()
             })
@@ -55,6 +65,7 @@ impl UserAdminService for Admin {
             let staff = Staff::moderator(&ctx)?;
             let user_id = parse_id(request.user_id)?;
             let user = self.admin_user(user_id).await?;
+            self.core.staff_looks.record(&ctx, Look::at_person(LookKind::User, user_id)).await?;
             let history = ActionFilter { target_user_id: Some(user_id), ..Default::default() };
             let (actions, _) = self.list_actions(&history, &first_page(RECENT_ACTIONS)).await?;
             ok(GetUserResponse {

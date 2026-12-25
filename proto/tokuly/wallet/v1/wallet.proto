@@ -673,6 +673,8 @@ message ListPayoutQueueRequest {
 }
 
 message ListPayoutQueueResponse {
+  // Without `destination`, `note`, `review_note` and `payment_reference`:
+  // `GetPayoutRequest` has them, and is in the audit log.
   repeated PayoutRequest payouts = 1;
   tokuly.common.v1.PageInfo page = 2;
   // Requests waiting for review right now, whatever the filter.

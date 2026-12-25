@@ -494,6 +494,31 @@ impl Wallet {
         Ok((rows, info))
     }
 
+    /// Requests as the queue lists them: who asks for how much, and nothing of
+    /// where it goes or what was written (`GetPayoutRequest` has that, and is a
+    /// look on record).
+    pub(crate) async fn payouts_listed(&self, rows: &[PayoutRow]) -> AppResult<Vec<PayoutRequest>> {
+        let payouts = self.payouts_for_staff(rows).await?;
+        Ok(payouts
+            .into_iter()
+            .map(|payout| PayoutRequest {
+                id: payout.id,
+                status: payout.status,
+                coins: payout.coins,
+                payout_minor: payout.payout_minor,
+                currency: payout.currency,
+                method: payout.method,
+                created_at: payout.created_at,
+                reviewed_at: payout.reviewed_at,
+                paid_at: payout.paid_at,
+                user: payout.user,
+                reviewer: payout.reviewer,
+                user_suspended: payout.user_suspended,
+                ..Default::default()
+            })
+            .collect())
+    }
+
     /// Requests as staff sees them: with the requester (and whether they are
     /// suspended) and the reviewer.
     pub(crate) async fn payouts_for_staff(&self, rows: &[PayoutRow]) -> AppResult<Vec<PayoutRequest>> {

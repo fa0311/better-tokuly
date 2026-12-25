@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use common::*;
 use tokuly_ask::AskConfig;
 use tokuly_core::events::Event;
+use tokuly_core::staff_looks::{Look, LookKind};
 use tokuly_proto::ask::{ask_event::Event as Push, *};
 use tokuly_testkit::{RpcError, TestUser};
 use uuid::Uuid;
@@ -432,6 +433,9 @@ async fn a_friend_who_blocked_the_voter_is_no_longer_among_the_choices() {
         ctx.call::<_, InspectFlameResponse>(MODERATION, "InspectFlame", &moderator, &missing).await.unwrap_err().reason,
         "FLAME_NOT_FOUND"
     );
+    let look = Look::at(LookKind::AskSender, "flame", Uuid::parse_str(&flame.id).unwrap(), Some(voter.id));
+    assert_eq!(ctx.app.looks_of(&moderator), [look.hiding(None)]);
+    assert!(ctx.app.looks_of(blocker).is_empty());
 }
 
 #[tokio::test]

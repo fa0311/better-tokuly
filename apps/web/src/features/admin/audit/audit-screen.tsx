@@ -10,7 +10,7 @@ import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { systemClient } from "../api";
 import { SUBJECT_TYPES } from "../filter-values";
-import { formatDateTime, fromLocalInput } from "../format";
+import { formatDate, formatDateTime, fromLocalInput } from "../format";
 import { subjectTypeKey } from "../labels";
 import { parseChoice } from "../params";
 import { ConsolePage } from "../ui/console-page";
@@ -38,8 +38,13 @@ const ACTIONS: Record<string, string[]> = {
     "case.note_added",
     "case.resolved",
     "case.reopened",
+    "case.viewed",
+    "case.author_revealed",
+    "case.profile_viewed",
     "case.birthdate_viewed",
+    "case.upload_viewed",
   ],
+  "appeal.": ["appeal.viewed", "appeal.author_revealed"],
   "content.": ["content.removed"],
   "user.": [
     "user.warned",
@@ -50,8 +55,16 @@ const ACTIONS: Record<string, string[]> = {
     "user.birthdate_changed",
     "user.roles_changed",
     "user.sessions_revoked",
+    "user.viewed",
+    "user.cases_viewed",
+    "user.actions_viewed",
+    "user.audit_viewed",
+    "user.found_by_mail",
     "user.addresses_viewed",
   ],
+  "wallet.": ["wallet.viewed", "wallet.payout_viewed", "wallet.adjustments_viewed"],
+  "badge.": ["badge.actions_viewed"],
+  "ask.": ["ask.sender_revealed"],
   "flag.": ["flag.created", "flag.updated", "flag.deleted"],
   "announcement.": [
     "announcement.created",
@@ -125,7 +138,7 @@ export function AuditScreen({ search }: { search: AuditSearch }) {
       key: "time",
       header: t("audit.columns.time"),
       className: "whitespace-nowrap",
-      cell: (row) => <span className="text-ink-soft">{formatDateTime(row.createdAt)}</span>,
+      cell: (row) => <EntryTime entry={row} />,
     },
     {
       key: "actor",
@@ -189,6 +202,26 @@ export function AuditScreen({ search }: { search: AuditSearch }) {
         </>
       )}
     </ConsolePage>
+  );
+}
+
+/**
+ * When it was; for a look that went on, also how often and when last. An entry about somebody hidden has only its day.
+ */
+function EntryTime({ entry }: { entry: admin.AuditEntry }) {
+  const { t } = useTranslation("admin");
+  const format = entry.targetWithheld ? formatDate : formatDateTime;
+  return (
+    <span className="flex flex-col text-ink-soft">
+      <span>{format(entry.createdAt)}</span>
+      {entry.times > 1 && (
+        <span className="text-xs">
+          {entry.targetWithheld
+            ? t("audit.times", { count: entry.times })
+            : t("audit.timesUntil", { count: entry.times, last: format(entry.lastAt) })}
+        </span>
+      )}
+    </span>
   );
 }
 

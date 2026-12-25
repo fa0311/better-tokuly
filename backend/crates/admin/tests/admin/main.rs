@@ -10,6 +10,7 @@ mod common;
 mod concurrency;
 mod dead_letters;
 mod flags;
+mod looks;
 mod mails;
 mod moderation_actions;
 mod moderation_queue;

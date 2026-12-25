@@ -96,9 +96,7 @@ impl StampStudioService for Stamp {
     ) -> ServiceResult<ListMyPacksResponse> {
         handle(async {
             let (viewer, user_id) = Viewer::signed_in(&ctx)?;
-            if request.official {
-                ctx.require_role("admin")?;
-            }
+            ensure!(!request.official || viewer.admin, denied, "FORBIDDEN", "requires role admin");
             let page = Page::from_view(request.page.as_option(), 100);
             let before: Option<Uuid> = page.decode()?;
             let mut rows: Vec<PackRow> = sqlx::query_as(concat!(
@@ -135,9 +133,7 @@ impl StampStudioService for Stamp {
     ) -> ServiceResult<CreatePackResponse> {
         handle(async {
             let (viewer, user_id) = Viewer::signed_in(&ctx)?;
-            if request.official {
-                ctx.require_role("admin")?;
-            }
+            ensure!(!request.official || viewer.admin, denied, "FORBIDDEN", "requires role admin");
             let name = validate::pack_name(request.name)?;
             let description = validate::description(request.description)?;
             let tags = validate::tags(&request.tags.iter().copied().collect::<Vec<&str>>())?;

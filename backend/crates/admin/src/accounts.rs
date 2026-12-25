@@ -171,6 +171,25 @@ impl Admin {
             .or_not_found("USER_NOT_FOUND", "user not found")
     }
 
+    /// Accounts as a list shows them: enough to find one, and nothing that is a
+    /// look at the person (`GetUser` is, and goes on record).
+    pub(crate) async fn accounts_listed(&self, rows: &[AdminUserRow]) -> AppResult<Vec<AdminUser>> {
+        let accounts = self.accounts_to_proto(rows).await?;
+        Ok(accounts
+            .into_iter()
+            .map(|account| AdminUser {
+                user: account.user,
+                roles: account.roles,
+                state: account.state,
+                suspension: account.suspension,
+                created_at: account.created_at,
+                deletion_scheduled_at: account.deletion_scheduled_at,
+                deleted_at: account.deleted_at,
+                ..Default::default()
+            })
+            .collect())
+    }
+
     /// Accounts as API messages, with summaries and suspending moderators resolved.
     pub(crate) async fn accounts_to_proto(&self, rows: &[AdminUserRow]) -> AppResult<Vec<AdminUser>> {
         let ids: Vec<Uuid> = rows.iter().flat_map(|r| [Some(r.id), r.suspension_moderator_id]).flatten().collect();

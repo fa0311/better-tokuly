@@ -133,10 +133,6 @@ impl Ask {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
-        sqlx::query("UPDATE ask_inspections SET staff_id = NULL WHERE staff_id = $1")
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
         tx.commit().await?;
         Ok(())
     }

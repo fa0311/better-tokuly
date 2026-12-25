@@ -11,8 +11,9 @@
 //! they did is in the audit log.
 use std::collections::HashMap;
 
+use connectrpc::RequestContext;
 use sqlx::PgConnection;
-use tokuly_core::{events::Event, outbound, prelude::*};
+use tokuly_core::{events::Event, outbound, prelude::*, staff_looks::LookKind};
 use tokuly_identity::{birthdate::BirthdateAsked, session_source::AccountChanged};
 use tokuly_proto::{
     admin::{BirthdateChange, BirthdateChangeOrigin, BirthdateChangeState, ModerationActionKind},
@@ -137,14 +138,19 @@ impl Admin {
     }
 
     /// The record of the birthdate of the account an open `case` is about.
-    pub(crate) async fn case_birthdate(&self, staff: &Staff, case: &CaseRow) -> AppResult<Vec<BirthdateChange>> {
+    pub(crate) async fn case_birthdate(
+        &self,
+        ctx: &RequestContext,
+        staff: &Staff,
+        case: &CaseRow,
+    ) -> AppResult<Vec<BirthdateChange>> {
         let person = match case.subject_owner_id {
             Some(person) if case.is_birthdate_request() => person,
             _ => self.account_to_look_into(case)?,
         };
         self.may_look_into(staff, case).await?;
         // On record before anything is shown.
-        Audit::by(staff, "case.birthdate_viewed").case(case).record(&self.core.db).await?;
+        self.core.staff_looks.record(ctx, case.look(LookKind::CaseBirthdate)).await?;
         let changes = self.identity.birthdate_record(person).await?;
         let moderators: Vec<Uuid> = changes.iter().filter_map(|change| change.decided_by).collect();
         let people = tokuly_identity::summaries(&self.core, &moderators).await?;

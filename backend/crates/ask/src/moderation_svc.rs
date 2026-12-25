@@ -8,16 +8,18 @@
 //! - nobody looks up what was sent to themselves, or what they sent
 //!   themselves (`CONFLICT_OF_INTEREST`): a moderator's own inbox is as
 //!   anonymous to them as anyone's, and a colleague handles the report;
-//! - the lookup is written to `ask_inspections` in the same transaction as
-//!   the read, before anything is returned. If the trace cannot be written,
-//!   nothing is revealed.
+//! - the look is in the audit log before anything is returned
+//!   (`tokuly_core::staff_looks`). If it cannot be written, nothing is
+//!   revealed.
 //!
 //! The row types below carry the raw sender ID and are private to this
 //! module, so no other code can come by them.
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use sqlx::{Postgres, Transaction};
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_looks::{Look, LookKind},
+};
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{ask::*, common::UserSummary};
 
@@ -97,6 +99,12 @@ fn refuse_own(staff: Uuid, sender: Option<Uuid>, recipient: Uuid, kind: &str, ta
     Ok(())
 }
 
+/// Staff learning who sent something: about its sender, whom the audit log
+/// keeps and names to nobody.
+pub(crate) fn sender_revealed(item: &'static str, id: Uuid, sender: Option<Uuid>) -> Look {
+    Look::at(LookKind::AskSender, item, id, sender).hiding(None)
+}
+
 /// `EXISTS` clause telling whether the sender's account is banned; `x` is
 /// the table alias of the inspected row.
 macro_rules! sender_banned {
@@ -110,22 +118,6 @@ macro_rules! sender_banned {
 }
 
 impl Ask {
-    /// Leaves the trace of a lookup. Runs on the transaction of the read.
-    async fn record_inspection(
-        tx: &mut Transaction<'_, Postgres>,
-        staff: Uuid,
-        kind: &str,
-        target: Uuid,
-    ) -> AppResult<()> {
-        sqlx::query("INSERT INTO ask_inspections (staff_id, kind, target_id) VALUES ($1, $2, $3)")
-            .bind(staff)
-            .bind(kind)
-            .bind(target)
-            .execute(&mut **tx)
-            .await?;
-        Ok(())
-    }
-
     async fn sender_record(&self, parties: Parties) -> AppResult<SenderRecord> {
         let ids: Vec<Uuid> = parties.sender_id.into_iter().chain([parties.recipient_id]).collect();
         let mut users = tokuly_identity::summaries(&self.core, &ids).await?;
@@ -151,7 +143,6 @@ impl AskModerationService for Ask {
         handle(async {
             let staff = ctx.require_role(MODERATOR)?.user_id;
             let question_id = parse_id(request.question_id)?;
-            let mut tx = self.core.db.begin().await?;
             // Removed questions are found too: a report may be
             // about something its recipient has since deleted.
             let row: Option<InspectedQuestion> = sqlx::query_as(concat!(
@@ -162,12 +153,11 @@ impl AskModerationService for Ask {
                  FROM ask_questions q WHERE q.id = $1"
             ))
             .bind(question_id)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&self.core.db)
             .await?;
             let row = row.or_not_found("QUESTION_NOT_FOUND", "question not found")?;
             refuse_own(staff, row.sender_id, row.owner_id, "question", question_id)?;
-            Self::record_inspection(&mut tx, staff, "question", question_id).await?;
-            tx.commit().await?;
+            self.core.staff_looks.record(&ctx, sender_revealed("question", question_id, row.sender_id)).await?;
 
             let answer = match row.answered_at {
                 Some(answered_at) => {
@@ -215,7 +205,6 @@ impl AskModerationService for Ask {
         handle(async {
             let staff = ctx.require_role(MODERATOR)?.user_id;
             let response_id = parse_id(request.response_id)?;
-            let mut tx = self.core.db.begin().await?;
             let row: Option<InspectedResponse> = sqlx::query_as(concat!(
                 "SELECT r.sender_id, r.owner_id, r.signed, ",
                 sender_banned!("r"),
@@ -223,12 +212,11 @@ impl AskModerationService for Ask {
                  FROM ask_prompt_responses r JOIN ask_prompts p ON p.id = r.prompt_id WHERE r.id = $1"
             ))
             .bind(response_id)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&self.core.db)
             .await?;
             let row = row.or_not_found("RESPONSE_NOT_FOUND", "response not found")?;
             refuse_own(staff, row.sender_id, row.owner_id, "prompt_response", response_id)?;
-            Self::record_inspection(&mut tx, staff, "prompt_response", response_id).await?;
-            tx.commit().await?;
+            self.core.staff_looks.record(&ctx, sender_revealed("prompt_response", response_id, row.sender_id)).await?;
 
             let parties = Parties {
                 sender_id: row.sender_id,
@@ -260,7 +248,6 @@ impl AskModerationService for Ask {
         handle(async {
             let staff = ctx.require_role(MODERATOR)?.user_id;
             let flame_id = parse_id(request.flame_id)?;
-            let mut tx = self.core.db.begin().await?;
             let row: Option<InspectedFlame> = sqlx::query_as(concat!(
                 "SELECT f.sender_id, f.receiver_id, ",
                 sender_banned!("f"),
@@ -269,12 +256,11 @@ impl AskModerationService for Ask {
                  FROM ask_flames f JOIN ask_poll_questions p ON p.id = f.question_id WHERE f.id = $1"
             ))
             .bind(flame_id)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&self.core.db)
             .await?;
             let row = row.or_not_found("FLAME_NOT_FOUND", "flame not found")?;
             refuse_own(staff, row.sender_id, row.receiver_id, "flame", flame_id)?;
-            Self::record_inspection(&mut tx, staff, "flame", flame_id).await?;
-            tx.commit().await?;
+            self.core.staff_looks.record(&ctx, sender_revealed("flame", flame_id, row.sender_id)).await?;
 
             let parties = Parties {
                 sender_id: row.sender_id,

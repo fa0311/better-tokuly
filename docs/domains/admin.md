@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1612_admin_anonymous_group_cases.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1613_admin_audit_log_looks.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
 `AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -111,7 +111,7 @@ lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is h
 - Lists and the answers to changes never name a hidden owner (`owner_withheld`, `target_withheld`);
   `ListCases` by `owner_id` leaves such cases out.
 - `GetCase` by a moderator who is **not involved** names the owner and their moderation record and writes
-  `case.author_revealed` to the audit log every time. Involved means: reported the subject to site moderation, or
+  `case.author_revealed` to the [audit log](#behaviour). Involved means: reported the subject to site moderation, or
   `HiddenOwners::is_party` says so (in the community: wrote in the thread, is mentioned or answered there, reported
   it to the community's staff, or wrote the post; in chat: is, was or asked to be in the group, also
   where its owner sent a stamp of their own making). An involved moderator gets `owner_withheld` and
@@ -216,6 +216,39 @@ references as the affected account, never as the actor. `SystemService.ListAudit
 prefix ending in a dot (`user.`). Role changes need the caller to still be an admin at that moment, so two admins
 demoting each other leave one of them. Redriving dead letters is recorded too (`dead_letters.redriven`; see
 [dead letters](../develop/backend/cross-domain.md#dead-letters)).
+
+**Looks of staff.** A call of a staff member that shows what one person keeps to themselves is in the audit log before
+it is answered: who looked, at whom, at what kind of thing, when and from which address, never what was seen. A call
+that is refused or finds nothing leaves no entry.
+
+| Action | Recorded when a staff member opens |
+|---|---|
+| `case.viewed` | a case, its reports, or what was done in it (`GetCase`, `ListCaseReports`, `ListModerationActions` by case) |
+| `case.profile_viewed`, `case.birthdate_viewed`, `case.upload_viewed` | the reported profile, the birthdate record, an upload of a case |
+| `case.author_revealed`, `appeal.author_revealed` | a case or an appeal that names the author of an anonymous post |
+| `appeal.viewed` | an appeal (`GetAppeal`) |
+| `user.viewed` | an account (`GetUser`) |
+| `user.cases_viewed`, `user.actions_viewed`, `user.audit_viewed` | cases, moderation log or audit log, filtered by one account |
+| `user.found_by_mail` | the account search by a mail address, for each account it finds |
+| `user.addresses_viewed` | where a suspended account signed in from |
+| `wallet.viewed`, `wallet.payout_viewed`, `wallet.adjustments_viewed` | a wallet or its history, a payout request, the adjustments of one account ([wallet](wallet.md)) |
+| `badge.actions_viewed` | the badges given to and taken from one account ([quest](quest.md)) |
+| `ask.sender_revealed` | who sent an anonymous question, prompt response or 🔥 ([ask](ask.md)) |
+
+- **One look is one entry that counts.** The calls of one staff member for the same kind and target, from the same
+  address and in the same hour of the clock, are one entry: it says when the first and the last were and how many there
+  were (`times`, `last_at`). The next page and the screen loading again are calls too.
+- **A list is no look and shows nothing that would be one.** `SearchUsers` leaves out the mail address, birthdate, language
+  and devices, `ListPayoutQueue` the destination and what was written; opening a row is the look. A search by mail address
+  says whose it is, so everyone it finds has an entry.
+- **One way for every domain**: `core.staff_looks.record(&ctx, Look::…)`
+  ([writing a domain](../develop/backend/domain.md#reads-of-staff)). The entry is committed before anything is read
+  for the answer, and an answer whose look is not on record is not given out.
+- Only admins read the log. An anonymous author or sender is withheld from them too (`target_withheld`), and so is when it
+  was: the entry has a random ID and the day, stands after the others of its day in no order, and a filter by time takes it
+  by its day (`shown_at`). Otherwise a colleague's look at an account right after a case would say whose post it was. What
+  is left: that both were on that day.
+- No RPC changes or removes an entry. A staff account that is erased stays its actor.
 
 **Server settings (「サーバー設定」).** `ServerSettingsService` is the console layer of the settings system
 ([settings](../develop/backend/settings.md)): every setting with value, default and source. Precedence: environment,

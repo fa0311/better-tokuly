@@ -323,7 +323,9 @@ async fn cases_are_assigned_unassigned_and_audited() {
     assert_eq!((closed.code.as_str(), closed.reason.as_str()), ("failed_precondition", "CASE_ALREADY_RESOLVED"));
 
     let actions: Vec<String> = audit_by(&app, &boss, moderator.id).await.into_iter().map(|e| e.action).collect();
-    assert_eq!(actions, vec!["case.resolved", "case.unassigned", "case.assigned", "case.assigned"]);
+    // The first is how the test found the case: by its owner.
+    let expected = ["case.resolved", "case.unassigned", "case.assigned", "case.assigned", "user.cases_viewed"];
+    assert_eq!(actions, expected);
 }
 
 #[tokio::test]

@@ -38,6 +38,7 @@ mod buckets;
 mod clickhouse;
 mod env;
 mod links;
+mod looks;
 mod machine;
 pub mod mail;
 mod models_process;
@@ -54,6 +55,7 @@ mod warnings;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    sync::Arc,
     time::Duration,
 };
 
@@ -72,6 +74,7 @@ use tokuly_core::{
     Core,
     auth::ClientMeta,
     events::{self, Event, Key},
+    staff_looks::Look,
     validation::RequestChecks,
 };
 use tokuly_identity::{Identity, IdentityConfig, UserRow};
@@ -209,6 +212,7 @@ pub struct TestApp {
     /// Fake client IP for this app instance, so rate limits never collide
     /// across tests. A test about addresses sets the one its next calls come from.
     pub ip: std::net::IpAddr,
+    looks: Arc<looks::Kept>,
 }
 
 impl TestApp {
@@ -248,6 +252,9 @@ impl TestApp {
         });
         let identity = Identity::new(core.clone(), IdentityConfig::default()).expect("identity");
         let connect = register(&core, &identity, connectrpc::Router::new());
+        // Where the audit log of the admin domain is not among the parts under test.
+        let looks = Arc::new(looks::Kept::default());
+        core.staff_looks.plug_in(looks.clone());
         let router = axum::Router::new()
             .fallback_service(
                 connect
@@ -263,7 +270,7 @@ impl TestApp {
             rng.random_range(0..255u8),
             rng.random_range(1..255u8),
         ]);
-        Self { core, identity, router, ip }
+        Self { core, identity, router, ip, looks }
     }
 
     /// Creates an active, email-verified user and signs them in. The handle
@@ -330,6 +337,13 @@ impl TestApp {
             .await
             .expect("testkit: set roles");
         self.sign_in(user.id).await
+    }
+
+    /// The looks at people `staff` left on record, in order: each call's,
+    /// also where the audit log makes one of several. Only without the admin
+    /// domain, which keeps them in its log.
+    pub fn looks_of(&self, staff: &TestUser) -> Vec<Look> {
+        self.looks.0.lock().iter().filter(|(by, _)| by.staff_id == staff.id).map(|(_, look)| look.clone()).collect()
     }
 
     /// A fresh session (and token) for an existing user.
