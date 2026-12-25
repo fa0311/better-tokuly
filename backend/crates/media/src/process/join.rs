@@ -66,18 +66,22 @@ impl Media {
             Some(audio) => input.arg("-i").arg(internal_media_url(&self.core, audio)),
             None => input.args(["-f", "lavfi", "-i"]).arg(format!("anullsrc=r={SAMPLE_RATE}:cl=stereo")),
         };
-        // The sound is as long as the picture, or the pieces after it would drift apart.
-        let input = input.args(["-map", "0:v:0", "-map", "1:a:0", "-af", "apad", "-shortest"]).args([
-            "-ar",
-            SAMPLE_RATE,
-            "-ac",
-            "2",
-        ]);
+        // Picture and sound both go on for ever and are cut at one moment, or the pieces after it would drift
+        // apart. Not `-shortest`: it cuts where ffmpeg's threads have got to, up to half a second late.
+        let input = input
+            .args(["-map", "0:v:0", "-map", "1:a:0", "-af", "apad", "-ar", SAMPLE_RATE, "-ac", "2", "-t"])
+            .arg(format!("{:.6}", whole_frames(info.duration_seconds)));
         let frame = format!(
-            "scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,crop={width}:{height},setsar=1,fps={FRAME_RATE},"
+            "scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,crop={width}:{height},setsar=1,fps={FRAME_RATE},tpad=stop=-1:stop_mode=clone,"
         );
         self.ffmpeg.encode_cut(input, &frame, out, timeout_for(info.duration_seconds)).await
     }
+}
+
+/// A piece's length as a whole number of frames, at least one: what the next piece starts after.
+fn whole_frames(seconds: f64) -> f64 {
+    let rate = f64::from(FRAME_RATE);
+    (seconds * rate).round().max(1.) / rate
 }
 
 /// The URL of a processed media file as this process reaches it: files in
@@ -89,5 +93,17 @@ pub fn internal_media_url(core: &Core, public_url: &str) -> String {
             format!("{}/{}/{key}", core.cfg.s3_endpoint.trim_end_matches('/'), core.storage.bucket_name(Bucket::Media))
         }
         None => public_url.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_piece_is_a_whole_number_of_frames_long() {
+        for (seconds, frames) in [(2., 60.), (2.005, 60.), (2.021, 61.), (0.001, 1.)] {
+            assert_eq!(whole_frames(seconds), frames / 30., "{seconds}");
+        }
     }
 }
