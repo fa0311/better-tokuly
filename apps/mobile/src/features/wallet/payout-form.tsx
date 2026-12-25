@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { wallet } from "@tokuly/api";
 import {
@@ -21,20 +22,18 @@ import {
 import { randomUUID } from "expo-crypto";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
-import * as v from "valibot";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
+import { reasonOf, refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field, FormError, TextField } from "#/components/text-field";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { refusal, ruleProblem } from "#/lib/field-error";
 import { asAccount } from "./data";
 
 /** A request on its way, in the mutation cache of the account: one at a time, however often the button is tapped. */
 const sendKey = [...walletKeys.payouts, "request"] as const;
-
-type PayoutField = (typeof PAYOUT_FIELDS)[keyof typeof PAYOUT_FIELDS];
 
 /**
  * Asking for a payout, in a sheet: how much, how and where to. Amounts are checked against the
@@ -56,12 +55,8 @@ export function PayoutForm({
   const { t, i18n } = useTranslation("wallet");
   const queryClient = useQueryClient();
   const attempt = useRef<PayoutAttempt>(undefined);
-  const [amount, setAmount] = useState(available.toString());
-  const [method, setMethod] = useState<PayoutMethodName>("bank");
-  const [destination, setDestination] = useState("");
-  const [note, setNote] = useState("");
   /** What the server said no to; about no field, it stands above the button (a toast is drawn under a sheet). */
-  const [refused, setRefused] = useState<{ field?: PayoutField; message: string }>();
+  const [refused, setRefused] = useState<string>();
 
   const send = useMutation({
     mutationKey: sendKey,
@@ -74,144 +69,163 @@ export function PayoutForm({
       payoutAnswered(queryClient, answer);
       toast.success(t("payout.toast.requested"));
     },
-    onError: (error) => {
-      setRefused(refusal(error, PAYOUT_FIELDS, "wallet"));
+    onError: () => {
       // The answer may have been lost after the request went through: show what the server has.
       void queryClient.invalidateQueries({ queryKey: walletKeys.payouts });
       void queryClient.invalidateQueries({ queryKey: walletKeys.earnings });
     },
   });
 
-  const checked = v.safeParse(payoutAmountRule(available, terms.minCoins), amount);
-  // Once a request holds the coins (the push may come before the answer), what is left says
-  // nothing about this amount.
-  const amountReason =
-    checked.success || send.isPending || open ? undefined : checked.issues[0].message;
-  // The wallet's own words for what is wrong with an amount, with the numbers in them.
-  const amountProblem =
-    amountReason &&
-    (amountReason === "PAYOUT_BELOW_MINIMUM"
-      ? t("payout.form.belowMinimum", { coins: formatCoins(terms.minCoins) })
-      : amountReason === "INSUFFICIENT_EARNINGS"
-        ? t("payout.form.aboveAvailable", { coins: formatCoins(available) })
-        : t("payout.form.amountInvalid"));
-  const destinationProblem = ruleProblem(payoutDestinationRule, destination, "wallet");
-  const noteProblem = ruleProblem(payoutNoteRule, note, "wallet");
-  const refusedAt = (field: PayoutField) =>
-    refused?.field === field ? refused.message : undefined;
-  const coins = amountProblem ? 0n : (parseCoins(amount) ?? 0n);
-  /** What stands in the way and is about no field. */
-  const blocked = open ? t("earnings.blockedOpen") : refused?.field ? undefined : refused?.message;
-
-  const submit = () => {
-    if (queryClient.isMutating({ mutationKey: sendKey }) > 0) return;
-    const asked = {
-      coins,
-      method: PAYOUT_METHODS[method],
-      destination: destination.trim(),
-      note: note.trim(),
-    };
-    attempt.current = payoutAttempt(attempt.current, asked, randomUUID);
-    send.mutate(attempt.current);
+  const amountRule = payoutAmountRule(available, terms.minCoins);
+  /** The wallet's own words for what is wrong with an amount, with the numbers in them. */
+  const amountProblem = (text: string) => {
+    // Once a request holds the coins (the push may come before the answer), what is left says
+    // nothing about this amount.
+    if (open || send.isPending) return undefined;
+    const reason = reasonOf(amountRule, text);
+    if (reason === "PAYOUT_BELOW_MINIMUM")
+      return t("payout.form.belowMinimum", { coins: formatCoins(terms.minCoins) });
+    if (reason === "INSUFFICIENT_EARNINGS")
+      return t("payout.form.aboveAvailable", { coins: formatCoins(available) });
+    return reason && t("payout.form.amountInvalid");
   };
-  // What is typed while a request is on its way would be gone with the form: the fields wait for the answer.
-  const typed = (field: PayoutField, set: (text: string) => void) => (text: string) => {
-    if (refused?.field === field) setRefused(undefined);
-    set(text);
-  };
+  const form = useAppForm({
+    defaultValues: {
+      amount: available.toString(),
+      method: "bank" as PayoutMethodName,
+      destination: "",
+      note: "",
+    },
+    onSubmit: async ({ value, formApi }) => {
+      if (queryClient.isMutating({ mutationKey: sendKey }) > 0) return;
+      attempt.current = payoutAttempt(
+        attempt.current,
+        {
+          coins: parseCoins(value.amount) ?? 0n,
+          method: PAYOUT_METHODS[value.method],
+          destination: value.destination.trim(),
+          note: value.note.trim(),
+        },
+        randomUUID,
+      );
+      try {
+        await send.mutateAsync(attempt.current);
+      } catch (error) {
+        setRefused(refuseFields(formApi, error, PAYOUT_FIELDS, "wallet"));
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
+  const { amount, method } = useStore(form.store, (state) => state.values);
+  const coins = amountProblem(amount) ? 0n : (parseCoins(amount) ?? 0n);
 
   return (
-    <Sheet visible onClose={onClose} dismissible={!send.isPending} testID="payout-form">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
-      >
+    <Sheet visible onClose={onClose} dismissible={!submitting} testID="payout-form">
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <View className="gap-1">
           <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
             {t("payout.form.title")}
           </Text>
           <Text className="text-center text-sm text-ink-soft">{t("payout.form.lead")}</Text>
         </View>
-        <View className="gap-3">
-          <TextField
-            testID="payout-amount"
-            editable={!send.isPending}
-            label={t("payout.form.amount")}
-            value={amount}
-            onChangeText={typed("amount", setAmount)}
-            keyboardType="number-pad"
-            maxLength={12}
-            hint={t("payout.form.amountHint", {
-              available: formatCoins(available),
-              minimum: formatCoins(terms.minCoins),
-            })}
-            error={amountProblem || refusedAt("amount")}
-          />
-          <View className="self-start">
-            <Button
-              testID="payout-all"
-              size="sm"
-              variant="secondary"
-              onPress={() => typed("amount", setAmount)(available.toString())}
+        {/* What is typed while a request is on its way would go with the form: the fields wait. */}
+        <SentFields sending={submitting}>
+          <View className="gap-3">
+            <form.AppField
+              name="amount"
+              validators={{ onChange: ({ value }) => amountProblem(value) }}
             >
-              {t("payout.form.all")}
-            </Button>
+              {(field) => (
+                <field.TextField
+                  live
+                  namespace="wallet"
+                  testID="payout-amount"
+                  label={t("payout.form.amount")}
+                  keyboardType="number-pad"
+                  maxLength={12}
+                  hint={t("payout.form.amountHint", {
+                    available: formatCoins(available),
+                    minimum: formatCoins(terms.minCoins),
+                  })}
+                />
+              )}
+            </form.AppField>
+            <View className="self-start">
+              <Button
+                testID="payout-all"
+                size="sm"
+                variant="secondary"
+                onPress={() => form.setFieldValue("amount", available.toString())}
+              >
+                {t("payout.form.all")}
+              </Button>
+            </View>
           </View>
-        </View>
-        <View className="flex-row items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-3">
-          <Text className="text-sm font-bold text-ink-soft">{t("payout.form.youGet")}</Text>
-          <Text testID="payout-money" className="text-xl font-black text-ink">
-            {formatMoney(payoutMoney(coins, terms.minorPer100Coins), terms.currency, i18n.language)}
-          </Text>
-        </View>
-        <Field label={t("payout.form.method")}>
-          <ChoiceChips
-            testID="payout-method"
-            label={t("payout.form.method")}
-            value={method}
-            onChange={setMethod}
-            options={PAYOUT_METHOD_NAMES.map((value) => ({
-              value,
-              label: t(`payout.method.${value}`),
-            }))}
-          />
-        </Field>
-        <TextField
-          testID="payout-destination"
-          editable={!send.isPending}
-          label={t("payout.form.destination")}
-          placeholder={t(`payout.form.destinationPlaceholder.${method}`)}
-          value={destination}
-          onChangeText={typed("destination", setDestination)}
-          multiline
-          autoCapitalize="none"
-          autoCorrect={false}
-          maxLength={PAYOUT_TEXT_MAX}
-          hint={t("payout.form.destinationHint")}
-          error={(destination && destinationProblem) || refusedAt("destination")}
-        />
-        <TextField
-          testID="payout-note"
-          editable={!send.isPending}
-          label={t("payout.form.note")}
-          placeholder={t("payout.form.notePlaceholder")}
-          value={note}
-          onChangeText={typed("note", setNote)}
-          multiline
-          maxLength={PAYOUT_TEXT_MAX}
-          error={noteProblem ?? refusedAt("note")}
-        />
-        <FormError testID="payout-refused">{send.isPending ? undefined : blocked}</FormError>
-        <Button
-          testID="payout-send"
-          block
-          disabled={Boolean(open || amountProblem || destinationProblem || noteProblem)}
-          loading={send.isPending}
-          onPress={submit}
-        >
-          {t("payout.form.submit")}
-        </Button>
-      </ScrollView>
+          <View className="flex-row items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-3">
+            <Text className="text-sm font-bold text-ink-soft">{t("payout.form.youGet")}</Text>
+            <Text testID="payout-money" className="text-xl font-black text-ink">
+              {formatMoney(
+                payoutMoney(coins, terms.minorPer100Coins),
+                terms.currency,
+                i18n.language,
+              )}
+            </Text>
+          </View>
+          <form.AppField name="method">
+            {(field) => (
+              <field.Field label={t("payout.form.method")}>
+                {(value: PayoutMethodName, change) => (
+                  <ChoiceChips
+                    testID="payout-method"
+                    label={t("payout.form.method")}
+                    value={value}
+                    onChange={change}
+                    options={PAYOUT_METHOD_NAMES.map((name) => ({
+                      value: name,
+                      label: t(`payout.method.${name}`),
+                    }))}
+                  />
+                )}
+              </field.Field>
+            )}
+          </form.AppField>
+          <form.AppField name="destination" validators={{ onChange: payoutDestinationRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="wallet"
+                testID="payout-destination"
+                label={t("payout.form.destination")}
+                placeholder={t(`payout.form.destinationPlaceholder.${method}`)}
+                multiline
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={PAYOUT_TEXT_MAX}
+                hint={t("payout.form.destinationHint")}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="note" validators={{ onChange: payoutNoteRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="wallet"
+                testID="payout-note"
+                label={t("payout.form.note")}
+                placeholder={t("payout.form.notePlaceholder")}
+                multiline
+                maxLength={PAYOUT_TEXT_MAX}
+              />
+            )}
+          </form.AppField>
+        </SentFields>
+        <FormError testID="payout-refused">
+          {submitting ? undefined : open ? t("earnings.blockedOpen") : refused}
+        </FormError>
+        <form.AppForm>
+          <form.SubmitButton testID="payout-send" block disabled={open}>
+            {t("payout.form.submit")}
+          </form.SubmitButton>
+        </form.AppForm>
+      </FormScrollView>
     </Sheet>
   );
 }

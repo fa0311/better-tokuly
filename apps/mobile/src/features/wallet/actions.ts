@@ -47,12 +47,9 @@ export function useClaimBonus(onWon: (coins: bigint) => void, onError: (message:
 
 /**
  * Choosing one's own monthly limit (`null` removes it, from 18 on). The
- * screen shows the limit the server answers with, never the one asked for.
+ * screen shows the limit the server answers with, never the one asked for, and says a refusal.
  */
-export function useSetSpendingLimit(
-  onSaved: (limitYen: bigint | null) => void,
-  onError: (message: string) => void,
-) {
+export function useSetSpendingLimit(onSaved: (limitYen: bigint | null) => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (limitYen: bigint | null) =>
@@ -66,7 +63,6 @@ export function useSetSpendingLimit(
       if (response.limit) queryClient.setQueryData(walletKeys.spendingLimit, response.limit);
       onSaved(limitYen);
     },
-    onError: (error) => onError(errorMessage(error, { namespace: "wallet" })),
   });
 }
 

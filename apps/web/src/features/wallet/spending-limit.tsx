@@ -11,7 +11,7 @@ import {
   walletKeys,
   walletQueries,
 } from "@tokuly/core/wallet";
-import { ownLimitRule } from "@tokuly/core/wallet/rules";
+import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rules";
 import type { TFunction } from "i18next";
 import { ChevronRight, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -184,12 +184,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
         await save.mutateAsync(BigInt(value.amount));
         formApi.reset();
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          { SPENDING_LIMIT_INVALID: "amount", SPENDING_LIMIT_RESTRICTED: "amount" },
-          "wallet",
-        );
+        showRefusal(formApi, error, OWN_LIMIT_FIELD_OF_REASON, "wallet");
       }
     },
   });
