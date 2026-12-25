@@ -156,12 +156,6 @@ impl Live {
             return Ok(0);
         }
         let batch_size = self.cfg.announce_batch_size as usize;
-        let hidden: HashSet<Uuid> = graph::blocked_ids_either(core, stream.owner_id).await?.into_iter().collect();
-        let friends: HashSet<Uuid> = if stream.visibility == FRIENDS {
-            graph::friend_ids(core, stream.owner_id).await?.into_iter().collect()
-        } else {
-            HashSet::new()
-        };
         let later = |user_id: &Uuid| after.is_none_or(|after| *user_id > after);
 
         // The batch, as (recipient, push as well as inbox), and where the next
@@ -193,7 +187,8 @@ impl Live {
                 (ids.into_iter().map(|id| (id, everything.contains(&id))).collect(), more_after)
             }
             AnnouncePhase::Friends => {
-                let mut ids: Vec<Uuid> = friends.iter().copied().filter(later).collect();
+                let mut ids: Vec<Uuid> =
+                    graph::friend_ids(core, stream.owner_id).await?.into_iter().filter(later).collect();
                 ids.sort_unstable();
                 ids.truncate(batch_size);
                 let more_after = ids.last().copied().filter(|_| ids.len() == batch_size);
@@ -218,6 +213,18 @@ impl Live {
                 .collect()
         };
 
+        // From here on everything goes by how it is now (`lock_copies`): the
+        // account, held, and the stream, which its owner may have ended, shown to
+        // fewer or taken off the lists since it was read above.
+        let mut tx = core.db.begin().await?;
+        let owner = streams::hold_owner(&mut tx, stream.owner_id, Hold::Row).await?;
+        let Some(stream) = streams::lock(&mut tx, stream.id).await? else { return Ok(0) };
+        if owner.suspended || !stream.is_live() || !has_phase(phase, stream.visibility) {
+            return Ok(0);
+        }
+        let people: Vec<Uuid> = batch.iter().map(|(id, _)| *id).collect();
+        let (audience, copy) = (stream.audience(false), stream.owner_copy());
+        let reached = graph::reached_among_in(&mut tx, stream.owner_id, audience, owner, copy, &people).await?;
         let next = match more_after {
             Some(last) => Some(AnnounceJob { stream_id: stream.id, phase, after: Some(last) }),
             None => next_phase(phase, stream.visibility).map(|phase| AnnounceJob {
@@ -225,32 +232,6 @@ impl Live {
                 phase,
                 after: None,
             }),
-        };
-
-        // Whom the stream reaches right now, not by the copy. The members are read
-        // before the transaction, for the account as it seems to be; under the hold
-        // of every pass over its streams it is asked again.
-        let mut locked = tokuly_video::access::is_locked_now(core, stream.owner_id).await?;
-        let (mut tx, members) = loop {
-            let members: Option<HashSet<Uuid>> =
-                streams::audience_members(core, stream.owner_id, stream.audience(locked))
-                    .await?
-                    .map(|members| members.into_iter().collect());
-            let mut tx = core.db.begin().await?;
-            let owner = streams::hold_owner(&mut tx, stream.owner_id, Hold::Row).await?;
-            if owner.suspended {
-                return Ok(0);
-            }
-            if owner.locked == locked {
-                break (tx, members);
-            }
-            locked = owner.locked;
-        };
-        // Who of the batch may be told at all.
-        let allowed = |user_id: &Uuid| {
-            *user_id != stream.owner_id
-                && !hidden.contains(user_id)
-                && members.as_ref().is_none_or(|members| members.contains(user_id))
         };
         // Claim the batch: whoever moves the stream past it tells it.
         let claimed = sqlx::query(
@@ -272,7 +253,7 @@ impl Live {
         }
         let mut notified = 0;
         for (user_id, push) in &batch {
-            if !allowed(user_id) || reminded.contains(user_id) {
+            if !reached.contains(user_id) || reminded.contains(user_id) {
                 continue;
             }
             let kind = if phase == AnnouncePhase::Reminders { "live.reminder" } else { "live.started" };

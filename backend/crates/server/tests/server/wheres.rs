@@ -6,6 +6,7 @@ use std::{collections::HashSet, sync::Arc};
 
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
+use sqlx::{Postgres, Transaction};
 use tokuly_ask::{Ask, AskConfig};
 use tokuly_community::{Community, CommunityConfig};
 use tokuly_core::{AppResult, Core};
@@ -61,7 +62,7 @@ impl ClipDirectory for Clips {
         tokuly_live::clips::cut_from(&self.0, source_type, source_id).await
     }
 
-    async fn reach_now(&self, _clip_id: Uuid) -> AppResult<ClipReach> {
+    async fn reach_in(&self, _tx: &mut Transaction<'_, Postgres>, _clip_id: Uuid) -> AppResult<Option<ClipReach>> {
         unreachable!("nobody is notified here")
     }
 }

@@ -10,7 +10,10 @@ use tokuly_live::{
     events::{AnnounceJob, AnnouncePhase},
 };
 use tokuly_proto::{common::Visibility, live::*, media::AssetPurpose, video::Channel};
-use tokuly_social::lock_copies::{self, Hold};
+use tokuly_social::{
+    graph::ContentAudience,
+    lock_copies::{self, Hold, Standing},
+};
 use tokuly_testkit::TestUser;
 use tokuly_video::videos::{self, NewVideo};
 
@@ -275,6 +278,115 @@ async fn a_lock_or_suspension_right_before_an_announcement_is_heeded() {
         assert_eq!(told, expected);
         assert_eq!(ctx.notifications(&follower, "live.started").await.len() as u64, expected);
         assert!(ctx.notifications(&stranger, "live.started").await.is_empty());
+    }
+}
+
+/// The account is unlocked, or its suspension over, and the pass has not come to the stream yet: whoever cannot open it
+/// at that moment is not told, nor later.
+#[tokio::test]
+async fn right_after_an_unlock_a_stream_is_announced_to_nobody_who_cannot_open_it_yet() {
+    let ctx = start().await;
+    for (suspension, expected) in [(false, 1), (true, 0)] {
+        let owner = ctx.app.user("owner").await;
+        let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+        ctx.follow(&follower, &owner).await;
+        let channel = ctx.channel(&owner, "ch").await;
+        for user in [&follower, &stranger] {
+            ctx.subscribe(user, &channel, tokuly_proto::video::NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let stream = ctx.on_air(&owner, &channel, "はじまるよ").await;
+        change(&ctx, &owner, suspension).await;
+        pass(&ctx, &owner, suspension).await;
+        match suspension {
+            true => ctx.app.set_suspended(&owner, false).await,
+            false => ctx.set_locked(&owner, false).await,
+        }
+        for phase in [AnnouncePhase::Reminders, AnnouncePhase::Subscribers] {
+            ctx.live.announce(AnnounceJob { stream_id: sid(&stream), phase, after: None }).await.unwrap();
+        }
+        for (user, told) in [(&follower, expected), (&stranger, 0)] {
+            assert_eq!(
+                ctx.get_stream(Some(user), &stream.summary.short_id).await.is_ok(),
+                told == 1,
+                "{}",
+                user.handle
+            );
+            assert_eq!(ctx.notifications(user, "live.started").await.len(), told);
+        }
+        pass(&ctx, &owner, suspension).await;
+        assert!(ctx.get_stream(Some(&stranger), &stream.summary.short_id).await.is_ok());
+        assert!(ctx.notifications(&stranger, "live.started").await.is_empty());
+    }
+}
+
+/// The stream is shown to fewer, or taken off the lists, after the next batch has read it. Who was told before that
+/// stays told; the next batch goes by the audience it has then.
+#[tokio::test]
+async fn a_stream_shown_to_fewer_right_before_a_batch_is_announced_to_no_more_than_those() {
+    let ctx = start_with(tokuly_live::LiveConfig { announce_batch_size: 1, ..test_config() }).await;
+    for (visibility, expected) in [
+        (Visibility::VISIBILITY_FOLLOWERS, 1),
+        (Visibility::VISIBILITY_UNLISTED, 0),
+        (Visibility::VISIBILITY_PRIVATE, 0),
+    ] {
+        let owner = ctx.app.user("owner").await;
+        let channel = ctx.channel(&owner, "ch").await;
+        // Told in this order, one by one.
+        let mut fans = [ctx.app.user("a").await, ctx.app.user("b").await, ctx.app.user("c").await];
+        fans.sort_by_key(|fan| fan.id);
+        let [before, stranger, follower] = &fans;
+        ctx.follow(follower, &owner).await;
+        for fan in &fans {
+            ctx.subscribe(fan, &channel, tokuly_proto::video::NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let stream = ctx.on_air(&owner, &channel, "やっぱり").await;
+        let job = AnnounceJob { stream_id: sid(&stream), phase: AnnouncePhase::Reminders, after: None };
+        assert_eq!(ctx.live.announce(job.clone()).await.unwrap(), 0, "nobody asked");
+        assert_eq!(ctx.live.announce(job.clone()).await.unwrap(), 1);
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        lock_copies::hold(&mut held, "live", owner.id, Hold::Pass).await.unwrap();
+        // The row alone: with the owner held the API would wait.
+        let narrows = async {
+            sqlx::query("UPDATE live_streams SET visibility = $2 WHERE id = $1")
+                .bind(sid(&stream))
+                .bind(visibility as i32)
+                .execute(&ctx.app.core.db)
+                .await
+                .unwrap();
+        };
+        assert_eq!(ctx.app.once_it_waits(held, ctx.live.announce(job.clone()), narrows).await.unwrap(), 0);
+        assert_eq!(ctx.live.announce(job.clone()).await.unwrap(), expected, "{visibility:?}");
+        for (fan, told) in [(before, 1), (stranger, 0), (follower, expected)] {
+            assert_eq!(ctx.notifications(fan, "live.started").await.len() as u64, told, "{visibility:?}");
+        }
+    }
+}
+
+/// Whoever tells people of something posted from a clip asks for its reach with the source's owner held, by how that
+/// account is then, and before it has any row.
+#[tokio::test]
+async fn the_reach_of_a_clip_is_read_with_the_owner_of_its_source_held() {
+    let ctx = start().await;
+    let fan = ctx.app.user("fan").await;
+    for suspension in [false, true] {
+        let owner = ctx.app.user("owner").await;
+        let source = video(&ctx, &owner, &ctx.channel(&owner, "ch").await).await;
+        let (clip_id, _) = ready_clip(&ctx, &fan, &source).await;
+        let asks = async {
+            let mut tx = ctx.app.core.db.begin().await.unwrap();
+            let reach = clips::reach_in(&mut tx, clip_id).await.unwrap().unwrap();
+            // A pass waits until this one is over.
+            let free: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))")
+                .bind(format!("live:author:{}", owner.id))
+                .fetch_one(&ctx.app.core.db)
+                .await
+                .unwrap();
+            assert!(!free);
+            (reach.owner_id, reach.owner, reach.copy, reach.audience)
+        };
+        let now = Standing { locked: !suspension, suspended: suspension };
+        let expected = (owner.id, now, Standing::default(), ContentAudience::Public);
+        assert_eq!(changed_before(&ctx, &owner, suspension, asks).await, expected);
     }
 }
 

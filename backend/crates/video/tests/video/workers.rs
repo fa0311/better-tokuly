@@ -737,6 +737,45 @@ async fn a_lock_or_suspension_right_before_an_announcement_is_heeded() {
     }
 }
 
+/// The account is unlocked, or its suspension over, and the pass has not come to the video yet: whoever cannot open it at
+/// that moment is not told, nor later.
+#[tokio::test]
+async fn right_after_an_unlock_a_video_is_announced_to_nobody_who_cannot_open_it_yet() {
+    let ctx = start().await;
+    for (suspension, expected) in [(false, 1), (true, 0)] {
+        let owner = ctx.app.user("owner").await;
+        let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+        ctx.follow(&follower, &owner).await;
+        let channel = ctx.channel(&owner, "ch").await;
+        for user in [&follower, &stranger] {
+            ctx.subscribe(user, &channel.summary.id, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let video = ctx.public_video(&owner, &channel, "新作").await;
+        let video_id = id(&card(&video).id);
+        let pass = async || match suspension {
+            true => ctx.video.sync_owner_suspension(owner.id).await.unwrap(),
+            false => drop(ctx.video.sync_owner_lock(owner.id).await.unwrap()),
+        };
+        for closed in [true, false] {
+            match suspension {
+                true => ctx.app.set_suspended(&owner, closed).await,
+                false => ctx.set_locked(&owner, closed).await,
+            }
+            if closed {
+                pass().await;
+            }
+        }
+        ctx.video.announce(AnnounceJob { video_id, after: None }).await.unwrap();
+        for (user, told) in [(&follower, expected), (&stranger, 0)] {
+            assert_eq!(ctx.get_video(Some(user), &card(&video).id).await.is_ok(), told == 1, "{}", user.handle);
+            assert_eq!(announcements(&ctx, user).await.len(), told);
+        }
+        pass().await;
+        assert!(ctx.get_video(Some(&stranger), &card(&video).id).await.is_ok());
+        assert!(announcements(&ctx, &stranger).await.is_empty());
+    }
+}
+
 /// A channel is created while its account is suspended: before the pass, which waits for it and finds it, or after.
 #[tokio::test]
 async fn a_channel_created_at_the_moment_of_a_suspension_is_suspended() {
@@ -776,4 +815,46 @@ async fn a_channel_created_at_the_moment_of_a_suspension_is_suspended() {
     let creates = ctx.app.once_it_waits(held, ctx.channel(&owner, "早い"), meanwhile);
     let (early, ()) = tokio::join!(creates, pass);
     assert!(suspended(&early).await);
+}
+
+/// The video is shown to fewer, or taken off the lists, after the next batch has read it. Who was told before that stays
+/// told; the next batch goes by the audience it has then.
+#[tokio::test]
+async fn a_video_shown_to_fewer_right_before_a_batch_is_announced_to_no_more_than_those() {
+    let ctx = start_with(VideoConfig { announce_batch_size: 1, ..test_config() }).await;
+    for (visibility, expected) in [
+        (Visibility::VISIBILITY_FOLLOWERS, 1),
+        (Visibility::VISIBILITY_UNLISTED, 0),
+        (Visibility::VISIBILITY_PRIVATE, 0),
+    ] {
+        let owner = ctx.app.user("owner").await;
+        let channel = ctx.channel(&owner, "ch").await;
+        // Told in this order, one by one.
+        let mut fans = [ctx.app.user("a").await, ctx.app.user("b").await, ctx.app.user("c").await];
+        fans.sort_by_key(|fan| fan.id);
+        let [before, stranger, follower] = &fans;
+        ctx.follow(follower, &owner).await;
+        for fan in &fans {
+            ctx.subscribe(fan, &channel.summary.id, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let video_id = id(&card(&ctx.public_video(&owner, &channel, "やっぱり").await).id);
+        let job = AnnounceJob { video_id, after: None };
+        assert_eq!(ctx.video.announce(job.clone()).await.unwrap(), 1);
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        lock_copies::hold(&mut held, "video", owner.id, Hold::Pass).await.unwrap();
+        // The row alone: with the owner held the API would wait.
+        let narrows = async {
+            sqlx::query("UPDATE videos SET visibility = $2 WHERE id = $1")
+                .bind(video_id)
+                .bind(visibility as i32)
+                .execute(&ctx.app.core.db)
+                .await
+                .unwrap();
+        };
+        assert_eq!(ctx.app.once_it_waits(held, ctx.video.announce(job.clone()), narrows).await.unwrap(), 0);
+        assert_eq!(ctx.video.announce(job.clone()).await.unwrap(), expected, "{visibility:?}");
+        for (fan, told) in [(before, 1), (stranger, 0), (follower, expected)] {
+            assert_eq!(announcements(&ctx, fan).await.len() as u64, told, "{visibility:?}");
+        }
+    }
 }

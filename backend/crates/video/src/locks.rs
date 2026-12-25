@@ -55,7 +55,7 @@ use tokuly_core::prelude::*;
 use tokuly_proto::video::PartyEndReason;
 use tokuly_social::{
     graph::{self, ContentAudience},
-    lock_copies::{self, Hold},
+    lock_copies::{self, Hold, Standing},
 };
 
 use crate::{
@@ -71,6 +71,11 @@ const BATCH: i64 = 200;
 /// the copy.
 pub(crate) async fn hold_owner(tx: &mut Transaction<'_, Postgres>, owner_id: Uuid, how: Hold) -> AppResult<bool> {
     lock_copies::hold(tx, "video", owner_id, how).await
+}
+
+/// [`hold_owner`] for whoever needs to know of a suspension too.
+pub(crate) async fn hold_account(tx: &mut Transaction<'_, Postgres>, owner_id: Uuid, how: Hold) -> AppResult<Standing> {
+    lock_copies::hold_account(tx, "video", owner_id, how).await
 }
 
 /// Brings this domain's copy of whether `owner_id` is locked, the

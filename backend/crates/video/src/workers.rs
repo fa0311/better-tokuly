@@ -28,7 +28,7 @@ use tokuly_social::{
 };
 
 use crate::{
-    Video, access,
+    Video,
     channels::{self, ChannelRow, channel_columns},
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PUT_AWAY, ASSET_READY, Announce, AnnounceJob, CONTENT_REMOVED,
@@ -627,29 +627,21 @@ impl Video {
         .await?;
         let next = batch.last().filter(|_| batch.len() as i64 == batch_size).map(|(user_id, _, _)| *user_id);
 
-        let hidden = graph::blocked_ids_either(core, video.owner_id).await?;
-        // Whom the video reaches right now, not by the copy. The members are read
-        // before the transaction, for the account as it seems to be; under the hold
-        // of every pass over its videos it is asked again.
-        let mut locked = access::is_locked_now(core, video.owner_id).await?;
-        let (mut tx, members) = loop {
-            let audience = VideoRow { owner_locked: locked, ..video.clone() }.effective_audience();
-            let members: Option<std::collections::HashSet<Uuid>> = match audience {
-                graph::ContentAudience::Public => None,
-                audience => {
-                    Some(graph::audience_member_ids(core, video.owner_id, audience).await?.into_iter().collect())
-                }
-            };
-            let mut tx = core.db.begin().await?;
-            let locked_now = locks::hold_owner(&mut tx, video.owner_id, Hold::Row).await?;
-            if lock_copies::is_suspended_in(&mut tx, video.owner_id).await? {
-                return Ok(0);
-            }
-            if locked_now == locked {
-                break (tx, members);
-            }
-            locked = locked_now;
-        };
+        // From here on everything goes by how it is now (`lock_copies`): the
+        // account, held, and the video, which its owner may have shown to fewer
+        // or taken back since it was read above.
+        let mut tx = core.db.begin().await?;
+        let owner = locks::hold_account(&mut tx, video.owner_id, Hold::Row).await?;
+        if owner.suspended {
+            return Ok(0);
+        }
+        let Some(video) = videos::find_in(&mut tx, video.id).await? else { return Ok(0) };
+        if !video.is_announceable() || !video.notify_subscribers {
+            return Ok(0);
+        }
+        let people: Vec<Uuid> = batch.iter().map(|(user_id, ..)| *user_id).collect();
+        let (audience, copy) = (video.audience(false), video.owner_copy());
+        let reached = graph::reached_among_in(&mut tx, video.owner_id, audience, owner, copy, &people).await?;
         // Claim the batch: whoever moves the cursor past it tells it.
         let claimed = sqlx::query(
             "UPDATE videos SET announce_cursor = $2 WHERE id = $1 AND announce_cursor IS NOT DISTINCT FROM $3",
@@ -667,7 +659,7 @@ impl Video {
         }
         let mut notified = 0;
         for (user_id, level, engaged) in &batch {
-            if hidden.contains(user_id) || members.as_ref().is_some_and(|members| !members.contains(user_id)) {
+            if !reached.contains(user_id) {
                 continue;
             }
             // No actor: the notification is from the channel, which does not

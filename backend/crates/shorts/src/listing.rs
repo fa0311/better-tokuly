@@ -26,9 +26,10 @@
 //! Both entry points run inside the caller's transaction and never touch
 //! the connection pool: a transaction that waits for a second connection
 //! is how a few concurrent requests stall everyone. What they need from
-//! other domains comes in as a [`Context`], loaded before the transaction.
+//! other domains comes in as a [`Context`], loaded before the transaction, and as
+//! [`Held`], what the transaction begins with.
 use tokuly_core::{
-    adults_only, events as core_events,
+    events as core_events,
     outbound::{self, SearchDoc},
     prelude::*,
     text::excerpt,
@@ -42,24 +43,21 @@ use std::collections::HashSet;
 use tokuly_social::graph::ContentAudience;
 
 use crate::{
-    ClipReach, Shorts,
-    access::{self, FRIENDS, PUBLIC},
+    Shorts, access,
     events::{SHORT_PUBLISHED, SHORT_VISIBILITY_CHANGED, ShortVisibilityChanged},
+    locks::Held,
     shorts::{self, ShortRow, Tx},
 };
 
 /// What a change to a short needs to know from other domains: the channel
-/// it is on, whether the owner is locked, who is in the owner's audiences
-/// and who is in a block with them (who may be told about it). Loaded
-/// before the transaction of the change begins.
+/// it is on, who is in the owner's audiences and who is in a block with them
+/// (whom an event says it reaches). Loaded before the transaction of the change
+/// begins. Whom people are told by is asked within it ([`Held`]).
 #[derive(Debug, Clone, Default)]
 pub struct Context {
     /// `None` when the channel is gone already (its shorts are deleted
     /// right after it): nothing is published in its name then.
     pub channel: Option<ChannelRow>,
-    /// The owner's account is locked, as the social domain says now: what
-    /// the copy on the rows becomes.
-    pub locked: bool,
     /// The owner's friends.
     pub friends: HashSet<Uuid>,
     /// The owner's followers and friends.
@@ -70,9 +68,6 @@ pub struct Context {
     pub circle: Option<(Uuid, HashSet<Uuid>)>,
     /// Users in a block with the owner, either way.
     pub hidden: Vec<Uuid>,
-    /// Whom the clip the short plays reaches right now
-    /// ([`crate::ClipDirectory::reach_now`]); everyone when it plays none.
-    pub clip: ClipReach,
 }
 
 impl Context {
@@ -84,16 +79,11 @@ impl Context {
     pub async fn shared_with(shorts: &Shorts, short: &ShortRow, circle_id: Option<Uuid>) -> AppResult<Self> {
         let (core, owner_id) = (&shorts.core, short.owner_id);
         let channel = channels::find_by_id(core, short.channel_id).await?;
-        let clip = match (shorts.clip_directory(), short.clip_played()) {
-            (Some(clips), Some(clip_id)) => clips.reach_now(clip_id).await?,
-            _ => ClipReach::default(),
-        };
-        let (friends, tied, close_friends, hidden, locked) = tokio::try_join!(
+        let (friends, tied, close_friends, hidden) = tokio::try_join!(
             graph::friend_ids(core, owner_id),
             graph::audience_member_ids(core, owner_id, ContentAudience::Followers),
             graph::audience_member_ids(core, owner_id, ContentAudience::CloseFriends),
             graph::blocked_ids_either(core, owner_id),
-            tokuly_video::access::is_locked_now(core, owner_id),
         )?;
         let circle = match circle_id {
             Some(circle_id) => Some((
@@ -107,13 +97,11 @@ impl Context {
         };
         Ok(Self {
             channel,
-            locked,
             friends: friends.into_iter().collect(),
             tied: tied.into_iter().collect(),
             close_friends: close_friends.into_iter().collect(),
             circle,
             hidden,
-            clip,
         })
     }
 
@@ -134,40 +122,6 @@ impl Context {
         let mut members: Vec<Uuid> = members.into_iter().filter(|id| !self.hidden.contains(id)).collect();
         members.sort_unstable();
         Some(members)
-    }
-
-    /// Of `user_ids`, those besides the owner who may be told about `row` as
-    /// it is now, its owner's account being `locked` or not: they can open it
-    /// (what [`shorts::can_watch_now`] answers them). Whoever is told about a short is asked about here.
-    pub async fn reached_among(
-        &self,
-        conn: &mut sqlx::PgConnection,
-        row: &ShortRow,
-        locked: bool,
-        user_ids: &[Uuid],
-    ) -> AppResult<HashSet<Uuid>> {
-        let mut reached: HashSet<Uuid> =
-            user_ids.iter().copied().filter(|id| *id != row.owner_id && self.opens_for(row, locked, *id)).collect();
-        if (self.clip.adults_only || row.adults_only) && !reached.is_empty() {
-            let asked: Vec<Uuid> = reached.iter().copied().collect();
-            reached = adults_only::who_may_see(conn, &asked).await?.into_iter().collect();
-        }
-        Ok(reached)
-    }
-
-    fn opens_for(&self, row: &ShortRow, locked: bool, user_id: Uuid) -> bool {
-        if self.clip.hidden.contains(&user_id)
-            || self.clip.only.as_ref().is_some_and(|reached| !reached.contains(&user_id))
-        {
-            return false;
-        }
-        if row.status != access::PUBLISHED || row.suspended || self.hidden.contains(&user_id) {
-            return false;
-        }
-        match self.members(row.audience(locked)) {
-            None => true,
-            Some(members) => members.binary_search(&user_id).is_ok(),
-        }
     }
 }
 
@@ -201,14 +155,15 @@ pub(crate) async fn emit_visibility_changed_in(
 }
 
 /// Brings everything derived from a short up to date after a change to it.
-/// `went_live` says that this change published the short. Returns the row
-/// as it is now.
+/// `went_live` says that this change published the short; `held` is what `tx`
+/// began with ([`Shorts::hold`]). Returns the row as it is now.
 pub(crate) async fn after_change_in(
     core: &Core,
     tx: &mut Tx<'_>,
     short_id: Uuid,
     went_live: bool,
     context: &Context,
+    held: &Held,
 ) -> AppResult<ShortRow> {
     let mut row = shorts::find_in(tx, short_id).await?.ok_or_else(shorts::not_found)?;
     let was_listed = row.listed;
@@ -226,11 +181,7 @@ pub(crate) async fn after_change_in(
         outbound::unindex(&mut **tx, "short", row.id).await?;
     }
 
-    let announce = row.is_published()
-        && !row.suspended
-        && row.announced_at.is_none()
-        && matches!(row.visibility, PUBLIC | FRIENDS | access::FOLLOWERS | access::CLOSE_FRIENDS | access::CIRCLE)
-        && channel.is_some();
+    let announce = row.is_announceable() && row.announced_at.is_none() && channel.is_some();
     if announce && let Some(channel) = channel {
         let at: Time =
             sqlx::query_scalar("UPDATE shorts SET announced_at = now() WHERE id = $1 RETURNING announced_at")
@@ -240,7 +191,7 @@ pub(crate) async fn after_change_in(
         row.announced_at = Some(at);
         // Where it was posted from, when the owner chose to say so.
         let where_id = core.wheres.recorded(tx, row.owner_id, (SubjectType::SUBJECT_TYPE_SHORT as i32, row.id)).await?;
-        outbound::activity(&mut **tx, &activity_entry(&row, channel, context).happened_at(where_id)).await?;
+        outbound::activity(&mut **tx, &activity_entry(&row, channel, held).happened_at(where_id)).await?;
     }
     if went_live || announce {
         core_events::emit(
@@ -253,7 +204,7 @@ pub(crate) async fn after_change_in(
         .await?;
     }
     if let Some(channel) = channel {
-        notify_mentions_in(tx, &mut row, channel, context).await?;
+        notify_mentions_in(tx, &mut row, channel, held).await?;
     }
     Ok(row)
 }
@@ -438,7 +389,7 @@ pub(crate) fn short_data(row: &ShortRow, channel: &ChannelRow) -> serde_json::Va
 /// The activity entry for a newly announced short. It goes to the owner's
 /// friends only, also for public shorts: a channel does not reveal which
 /// account is behind it to strangers.
-fn activity_entry(row: &ShortRow, channel: &ChannelRow, context: &Context) -> outbound::ActivityEntry {
+fn activity_entry(row: &ShortRow, channel: &ChannelRow, held: &Held) -> outbound::ActivityEntry {
     let caption = excerpt(&row.caption, 60);
     let summary = if caption.is_empty() {
         outbound::Localized::new("ショートを投稿したよ！", "posted a short")
@@ -448,7 +399,7 @@ fn activity_entry(row: &ShortRow, channel: &ChannelRow, context: &Context) -> ou
     // Friends are inside the public, followers and friends audiences; the
     // feed cannot tell who is in a circle, nor whom a clip that is not open
     // to everyone reaches, so those entries are the owner's.
-    let audience = if matches!(row.visibility, access::CLOSE_FRIENDS | access::CIRCLE) || !context.clip.is_open() {
+    let audience = if matches!(row.visibility, access::CLOSE_FRIENDS | access::CIRCLE) || !held.clip.is_open() {
         outbound::ActivityAudience::Private
     } else {
         outbound::ActivityAudience::Friends
@@ -466,21 +417,14 @@ fn activity_entry(row: &ShortRow, channel: &ChannelRow, context: &Context) -> ou
 /// Tells the accounts mentioned in the caption, each once, as soon as the
 /// short is something they can open. The notification speaks for the
 /// channel: it names no account.
-async fn notify_mentions_in(
-    tx: &mut Tx<'_>,
-    row: &mut ShortRow,
-    channel: &ChannelRow,
-    context: &Context,
-) -> AppResult<()> {
+async fn notify_mentions_in(tx: &mut Tx<'_>, row: &mut ShortRow, channel: &ChannelRow, held: &Held) -> AppResult<()> {
     if !row.is_published() || row.suspended {
         return Ok(());
     }
     let mut told: Vec<Uuid> = Vec::new();
     let mentioned: Vec<Uuid> = row.mentions().iter().map(|mention| mention.user_id).collect();
     // A block made after the caption was written still counts.
-    // A pass may have locked the row since `context` was read.
-    let locked = context.locked || row.owner_locked;
-    let reached = context.reached_among(tx, row, locked, &mentioned).await?;
+    let reached = held.reached_among(tx, row, &mentioned).await?;
     for recipient in mentioned {
         let already = row.mentions_told.contains(&recipient) || told.contains(&recipient);
         if already || !reached.contains(&recipient) {

@@ -21,9 +21,27 @@
 //!
 //! A suspension is copied the same way (`suspended`), under the same hold:
 //! [`hold_account`] answers both, and [`owners_suspended_behind`] finds whom it
-//! missed. Whoever tells people about something holds the owner the same way
-//! ([`Hold::Row`]) and reads both under it: told before the pass of a lock, the
-//! event of the pass takes it back; told after a pass, nobody outside the audience is.
+//! missed.
+//!
+//! Whoever tells people about something goes by how it is where the telling is
+//! written, never by what was read before that transaction, batch by batch:
+//!
+//! 1. it holds the owner the same way ([`Hold::Row`]) and tells nobody while
+//!    they are suspended;
+//! 2. it reads the thing again, locked, and stops when it is not to be told any
+//!    more;
+//! 3. it asks who of the batch is reached by the audience it has now
+//!    ([`crate::graph::reached_among_in`]), by the stricter of the account as it
+//!    is now and the copy on the row ([`Standing::or`]).
+//!
+//! Both, because nobody is told of what they cannot open at that moment. After a
+//! lock the account is ahead: reads ask it too, and shut strangers out before
+//! the pass. After an unlock the copy is behind: reads go by it until the pass
+//! has rewritten the row. Whoever that leaves out of an announcement is not told
+//! later; whoever a short mentions is, by the pass that opens the short.
+//!
+//! Told before a lock or a narrower audience, the event of that takes it back;
+//! told after, nobody outside the audience is.
 //!
 //! The notes domain takes the lock with a suspension in the same pass, and
 //! keeps per author what it applied (`note_authors`): it shares [`hold`] and
@@ -59,11 +77,25 @@ pub async fn hold(tx: &mut Transaction<'_, Postgres>, domain: &str, owner: Uuid,
     is_locked_in(tx, owner).await
 }
 
-/// What decides besides its own audience whom something of an account reaches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What decides besides its own audience whom something of an account reaches:
+/// how the account is, or what a copy on a row says of it. The default keeps
+/// nobody out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Standing {
     pub locked: bool,
     pub suspended: bool,
+}
+
+impl Standing {
+    /// The stricter of the two: who either keeps out is kept out.
+    pub fn or(self, other: Self) -> Self {
+        Self { locked: self.locked || other.locked, suspended: self.suspended || other.suspended }
+    }
+
+    /// Whether it keeps nobody out.
+    pub fn is_open(self) -> bool {
+        !self.locked && !self.suspended
+    }
 }
 
 /// [`hold`] for whoever needs to know of a suspension too.
