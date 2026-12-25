@@ -251,7 +251,7 @@ pub async fn locked_among(core: &Core, owners: impl IntoIterator<Item = Uuid>) -
 /// of owners who are locked right now ([`graph::locked_among`], asked once
 /// for all rows). `owner` answers `None` for a row the viewer gets for
 /// another reason. A listing that shows everyone what they did not ask for
-/// (trending, recommendations, related videos, a hashtag's page) names every
+/// (trending, recommendations, related videos) names every
 /// owner, so that it leaves their rows out for followers and friends too,
 /// as its SQL does for the locked ones. Cut the page before calling this: a
 /// dropped row must not read as the end of the listing.

@@ -291,7 +291,7 @@ pub async fn shorts_page(
             .fetch_all(&core.db)
             .await?;
         let info = page.finish(&mut rows, |row| (row.published_at.unwrap_or(row.created_at), row.id));
-        tokuly_video::access::keep_for_everyone(core, &mut rows, |row| Some(row.owner_id)).await?;
+        viewer.drop_locked(core, &mut rows, ShortRow::lock_facts).await?;
         return Ok((rows, info));
     }
     // The score moves with every ranking run: page on a snapshot of the order.
@@ -309,7 +309,7 @@ pub async fn shorts_page(
     let (mut rows, info) =
         snapshot::read(core, &top_key(hashtag_id), page, build, |row| access::sees_public(viewer, &row.facts()))
             .await?;
-    tokuly_video::access::keep_for_everyone(core, &mut rows, |row| Some(row.owner_id)).await?;
+    viewer.drop_locked(core, &mut rows, ShortRow::lock_facts).await?;
     Ok((rows, info))
 }
 
