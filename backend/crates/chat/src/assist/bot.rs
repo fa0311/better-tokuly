@@ -316,9 +316,14 @@ impl Chat {
         };
         // Provenance is stored before the answer can be read as context by a
         // later question, or rendered for the asker; a failed post leaves it on an
-        // unanswered row, harmlessly.
+        // unanswered row, harmlessly. The lookups of a question unsent while it
+        // was being answered are not kept: the lock on it has an unsending come
+        // before, and be seen here, or after, and find them.
         sqlx::query(
-            "UPDATE chat_bot_replies SET source_user_ids = $2, looked_up = $3, left_out = $4 WHERE message_id = $1",
+            "WITH question AS (SELECT id, deleted_at FROM chat_messages WHERE id = $1 FOR SHARE)
+             UPDATE chat_bot_replies r SET source_user_ids = $2, left_out = $4,
+                    looked_up = CASE WHEN q.deleted_at IS NULL OR $3::jsonb = '[]' THEN $3::jsonb END
+             FROM question q WHERE r.message_id = q.id",
         )
         .bind(message_id)
         .bind(&origin.people)

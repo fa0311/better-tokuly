@@ -518,7 +518,8 @@ mod tests {
     /// message whose time is over. Add a query here only with a reason.
     #[test]
     fn only_these_queries_read_messages_that_disappeared() {
-        const EXCEPTIONS: [(&str, usize, &str); 10] = [
+        const EXCEPTIONS: [(&str, usize, &str); 11] = [
+            ("assist/bot.rs", 1, "whether a question was unsent while the bot answered it"),
             ("assist/instructions.rs", 1, "a report about a message takes the chat's along, expired or not"),
             ("cleanup.rs", 2, "an upload is taken off the row, and an erased account's lookups go, expired or not"),
             ("conversations.rs", 1, "a conversation that goes takes every row"),
