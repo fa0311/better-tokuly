@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { stamp, toDate } from "@tokuly/api";
 import {
   contextKey,
@@ -118,18 +118,6 @@ function RowsSkeleton() {
         <Skeleton key={index} className="h-[4.5rem]" />
       ))}
     </div>
-  );
-}
-
-function _StoreLink() {
-  const { t } = useTranslation("stamps");
-  return (
-    <Link
-      to="/stamps"
-      className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-    >
-      {t("library.toStore")}
-    </Link>
   );
 }
 

@@ -81,7 +81,9 @@ function EmbedDocument({ embed, asked, i18n, nonce, assets, origin }: EmbedPageP
         <meta name="robots" content="noindex" />
         <title>{title ? `${title} · Tokuly` : "Tokuly"}</title>
         {thing && <link rel="canonical" href={`${origin}${thing.page}`} />}
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: our own constant */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME }} />
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: our own constant */}
         {plays && <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_PRESS }} />}
         <link rel="stylesheet" href={assets.style} />
         {plays && (
@@ -89,12 +91,14 @@ function EmbedDocument({ embed, asked, i18n, nonce, assets, origin }: EmbedPageP
             <script
               type="application/json"
               id={GIVEN_ID}
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: `scriptJson` lets nothing close the element
               dangerouslySetInnerHTML={{ __html: scriptJson(givenOf(embed, title ?? "", i18n)) }}
             />
             {assets.preamble && (
               <script
                 type="module"
                 nonce={nonce}
+                // biome-ignore lint/security/noDangerouslySetInnerHtml: written by the development server
                 dangerouslySetInnerHTML={{ __html: assets.preamble }}
               />
             )}

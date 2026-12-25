@@ -273,6 +273,15 @@ export function StoryViewer({
       });
   }, [paused, segmentIsVideo]);
 
+  const stage = useStageGestures({
+    onTap: (across) => (across < 0.3 ? previous() : next()),
+    onHold: setHolding,
+    onSwipe: (direction) => {
+      if (direction === "down") close();
+      else goReel(direction === "left" ? 1 : -1);
+    },
+  });
+
   if (!segment) return null;
   const story = segment.story;
   const myReaction = reacted[story.id] ?? story.myReaction;
@@ -306,15 +315,6 @@ export function StoryViewer({
       toast.error(errorMessage(error, { namespace: "chat" }));
     }
   };
-
-  const stage = useStageGestures({
-    onTap: (across) => (across < 0.3 ? previous() : next()),
-    onHold: setHolding,
-    onSwipe: (direction) => {
-      if (direction === "down") close();
-      else goReel(direction === "left" ? 1 : -1);
-    },
-  });
 
   const passOn: MenuAction[] = [
     // The map is another page: the story makes way for it.

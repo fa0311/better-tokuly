@@ -47,8 +47,9 @@ function Loaded({ clipId, onClose }: { clipId: string; onClose(): void }) {
 function ClipDetails({ clip, onDeleted }: { clip: live.Clip; onDeleted(): void }) {
   const { t, i18n } = useTranslation("live");
   const timeZone = useAccountTimeZone();
+  const me = useMe();
   // The server names the creator to themselves also on a clip that speaks as the channel.
-  const mine = Boolean(clip.creator && clip.creator.id === useMe()?.user?.id);
+  const mine = Boolean(clip.creator && clip.creator.id === me?.user?.id);
   const queryClient = useQueryClient();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);

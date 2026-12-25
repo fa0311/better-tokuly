@@ -30,8 +30,19 @@
     "parser": { "tailwindDirectives": true }
   },
   "linter": {
+    // By itself Biome turns this on only where the `package.json` beside this file depends on React.
+    "domains": { "react": "recommended" },
     "rules": {
       "preset": "recommended",
+      "correctness": {
+        // Off: in 20 of its 185 findings read across the apps no wrong value could be shown. They are effects
+        // that run once for an opening, an id or a rounded position on purpose, and what it proposes runs them
+        // again for every new function or translation. An effect that needs the latest value of something it does
+        // not run for keeps that in a ref or in `useEffectEvent`.
+        "useExhaustiveDependencies": "off",
+        // Off: it finds what is made once for a module (`onDemand`, the router, a profile's tabs) and tests.
+        "noComponentHookFactories": "off"
+      },
       "style": {
         "noNonNullAssertion": "off",
         "useImportType": "error"

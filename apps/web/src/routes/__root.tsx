@@ -106,9 +106,9 @@ function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang={language} dir={languageDirection(language)} suppressHydrationWarning>
       <head>
-        {/* static boot scripts, no user input */}
         <script
           nonce={nonce}
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: static boot scripts, no user input
           dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT + EARLY_SUBMIT_SCRIPT }}
         />
         <HeadContent />
