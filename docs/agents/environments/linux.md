@@ -53,7 +53,8 @@ Copy this section into each delegate's brief.
   logs, notes, scripts, pictures) and the addresses of the services, the mail and the database. The places
   come from the checkout, so no two agents have the same; `scratch.sh name` prints the name to give
   `dev.sh …-here` and `build-box.sh`. The tools refuse a build directory or a server name that another
-  checkout has. `scratch.sh drop` deletes the folder and the build directory when the work is done
+  checkout has. When the work is done, `scratch.sh drop` removes the checkout's own servers with everything
+  they made ([below](#a-server-of-your-own)), the folder and the build directory
   (the disk guard removes a crate's earlier builds as you edit); never `cargo clean` anything else.
   `rustc-gate` compiles the crates your branch changes with rustc's incremental state, all others from the
   shared cache: leave cargo's own incremental setting off. `cargo clippy --all-targets` covers what
@@ -82,6 +83,7 @@ Copy this section into each delegate's brief.
   address: specs on link cards fail, and those on media do while that server is down. For many specs or the whole
   suite start a pair of your own first: `TOKULY_BIN=<binary> dev.sh api-here <name> <api port> <port>`, then the
   build with that `<api port>`, and `TOKULY_E2E_DATABASE_URL` naming its database (`tokuly_<name>`).
+  `dev.sh api-here-stop <name> --drop` when you no longer need it.
 - Specs and the screenshot gallery that read the mail or the database find the shared API's through
   `scratch.sh env` (`TOKULY_MAILPIT_URL`, `TOKULY_E2E_DATABASE_URL`); their defaults are the Compose stack's.
 - A browser test run waits for one of two machine-wide slots (`apps/web/e2e/machine-gate.ts`, through the
@@ -109,6 +111,22 @@ Copy this section into each delegate's brief.
   That one too serves the worktree as it was: run the command again after an edit, or add `--watch` while you write a
   screen (never under a flow: every edit reloads the app).
 - An emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.
+
+## A server of your own
+
+`dev.sh api-here <name> …` keeps everything it writes under its name (`tools/agent/machine/own-server.sh`): a PostgreSQL
+and a ClickHouse database, the event streams in NATS, the search indexes, two buckets, one of Valkey's databases 2 to 14
+(`run/<name>.server` says which), the recordings of its MediaMTX, its settings file and logs.
+
+- `dev.sh api-here-stop <name>` stops it and keeps all that for a look; the next start makes the PostgreSQL database anew.
+- `dev.sh api-here-stop <name> --drop` stops every server of the name (`web-here` and `metro-here` too) and removes all
+  of it, and prints what went. It empties the Valkey databases that belong to nobody as well. It removes nothing when
+  another checkout's server runs under the name, when anybody still uses its places, or for the names of the shared
+  server and of tests. PostgreSQL finishes a checkpoint before it drops a database: a minute or two while tests run.
+- `dev.sh api-here-list` shows every name that has something here, whether it runs and whose it is: how to find what
+  earlier servers left.
+- `web-here` and `web-build-here` do not start while the generated API client is of another version than
+  `proto/VERSION`, and name the command that generates it.
 
 ## After the container is recreated
 
