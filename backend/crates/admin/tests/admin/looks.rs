@@ -14,7 +14,7 @@ use crate::common::*;
 
 /// What is on record of `staff`, oldest first: action, target, person.
 async fn on_record(app: &TestApp, staff: &TestUser) -> Vec<(String, String, Option<Uuid>)> {
-    sqlx::query_as("SELECT action, target_type || ':' || target_id, target_user_id FROM admin_audit_log WHERE actor_id = $1 ORDER BY id")
+    sqlx::query_as("SELECT action, target_type || ':' || target_id, target_user_id FROM admin_audit_log WHERE actor_id = $1 ORDER BY created_at")
         .bind(staff.id)
         .fetch_all(&app.core.db)
         .await
@@ -67,6 +67,12 @@ async fn reads(app: &TestApp, admin: &tokuly_admin::Admin, person: &TestUser) ->
             procedure: "tokuly.admin.v1.SystemService/ListAuditLog",
             request: json!({ "targetType": "user", "targetId": person.id }),
             action: "user.audit_viewed",
+            target: user.clone(),
+        },
+        Read {
+            procedure: "tokuly.admin.v1.UserAdminService/SearchUsers",
+            request: json!({ "query": format!("{}@test.tokuly.localhost", person.handle) }),
+            action: "user.found_by_mail",
             target: user.clone(),
         },
         Read {
@@ -142,40 +148,123 @@ async fn lists_of_many_and_what_is_not_there_are_no_looks() {
     assert!(on_record(&app, &staff).await.is_empty());
 }
 
+/// The calls each entry of `staff` stands for, oldest entry first.
+async fn calls(app: &TestApp, staff: &TestUser) -> Vec<i32> {
+    sqlx::query_scalar("SELECT times FROM admin_audit_log WHERE actor_id = $1 ORDER BY created_at, look_hour")
+        .bind(staff.id)
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
-async fn one_look_is_one_entry_until_the_hour_is_over() {
+async fn one_look_is_one_entry_an_hour_that_counts_its_calls() {
     let (app, _admin) = start().await;
     let (staff, colleague) =
         (app.user_with_roles("staff", &["moderator"]).await, app.user_with_roles("colleague", &["moderator"]).await);
+    let boss = app.user_with_roles("boss", &["admin"]).await;
     let (person, other) = (app.user("person").await, app.user("other").await);
     let looks = &app.core.staff_looks;
     let at = |person: &TestUser| Look::at_person(LookKind::Wallet, person.id);
 
-    // A screen that asks for several things at once, and its next pages.
+    // A screen that asks for several things at once, and its next page: none of the calls is lost.
+    // The hour may turn while they come.
     let at_once = (0..8).map(|_| looks.record_for(staff.id, at(&person)));
     for recorded in futures::future::join_all(at_once).await {
         recorded.unwrap();
     }
     looks.record_for(staff.id, at(&person)).await.unwrap();
-    assert_eq!(on_record(&app, &staff).await.len(), 1);
+    let counted = calls(&app, &staff).await;
+    assert_eq!(counted.iter().sum::<i32>(), 9);
+    assert!(counted.len() <= 2, "{counted:?}");
+
+    // The log says how often, and when first and last.
+    let entry = audit_by(&app, &boss, staff.id).await.remove(0);
+    if counted.len() == 1 {
+        assert_eq!(entry.times, 9);
+        let (first, last) = (entry.created_at.as_option().unwrap(), entry.last_at.as_option().expect("the last"));
+        assert!((first.seconds, first.nanos) < (last.seconds, last.nanos), "{first:?} {last:?}");
+    }
 
     // Another person, another kind and another staff member are other looks.
     looks.record_for(staff.id, at(&other)).await.unwrap();
     looks.record_for(staff.id, Look::at_person(LookKind::User, person.id)).await.unwrap();
     looks.record_for(colleague.id, at(&person)).await.unwrap();
-    assert_eq!((on_record(&app, &staff).await.len(), on_record(&app, &colleague).await.len()), (3, 1));
+    assert_eq!(calls(&app, &staff).await.len(), counted.len() + 2);
+    assert_eq!(calls(&app, &colleague).await, [1]);
+    let once = audit_by(&app, &boss, colleague.id).await.remove(0);
+    assert!(once.times == 1 && once.last_at.is_unset());
 
-    // Within the hour it stays the same look, after it is a new one. The ID says when.
-    for (ago, entries) in [("59 minutes", 1), ("61 minutes", 2)] {
-        sqlx::query("UPDATE admin_audit_log SET id = uuidv7(-($2::text::interval)) WHERE actor_id = $1")
-            .bind(colleague.id)
-            .bind(ago)
-            .execute(&app.core.db)
-            .await
-            .unwrap();
-        looks.record_for(colleague.id, at(&person)).await.unwrap();
-        assert_eq!(on_record(&app, &colleague).await.len(), entries, "{ago}");
+    // In another hour it is another one.
+    sqlx::query("UPDATE admin_audit_log SET look_hour = look_hour - interval '2 hours' WHERE actor_id = $1")
+        .bind(colleague.id)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    looks.record_for(colleague.id, at(&person)).await.unwrap();
+    assert_eq!(calls(&app, &colleague).await, [1, 1]);
+}
+
+#[tokio::test]
+async fn a_look_from_another_address_is_an_entry_of_its_own() {
+    let (mut app, _admin) = start().await;
+    let staff = app.user_with_roles("staff", &["moderator"]).await;
+    let person = app.user("person").await;
+    let request = json!({ "userId": person.id });
+    for ip in ["198.51.100.7", "203.0.113.8"] {
+        app.ip = ip.parse().unwrap();
+        app.call::<_, Value>("tokuly.admin.v1.UserAdminService/GetUser", Some(&staff), &request).await.unwrap();
     }
+    let from: Vec<String> = sqlx::query_scalar("SELECT ip FROM admin_audit_log WHERE actor_id = $1 ORDER BY id")
+        .bind(staff.id)
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(from, ["198.51.100.7", "203.0.113.8"]);
+}
+
+/// The entries lose whom they were about, and are then alike.
+#[tokio::test]
+async fn people_seen_in_the_same_hour_can_all_be_erased() {
+    let (app, admin) = start().await;
+    let staff = app.user_with_roles("staff", &["moderator"]).await;
+    for name in ["one", "two"] {
+        let person = app.user(name).await;
+        app.core.staff_looks.record_for(staff.id, Look::at_person(LookKind::User, person.id)).await.unwrap();
+        let erased = tokuly_core::events::Event {
+            id: Uuid::now_v7(),
+            topic: "identity.user.deleted".into(),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data: json!({ "user_id": person.id }),
+        };
+        admin.handle_event(erased).await.unwrap();
+    }
+    let gone = ("user.viewed".to_owned(), "user:".to_owned(), None);
+    assert_eq!(on_record(&app, &staff).await, [gone.clone(), gone]);
+}
+
+#[tokio::test]
+async fn a_list_shows_nothing_that_is_a_look_and_a_mail_address_names_its_owner_on_record() {
+    let (app, _admin) = start().await;
+    let staff = app.user_with_roles("staff", &["moderator"]).await;
+    let person = app.user("person").await;
+    let mail = format!("{}@test.tokuly.localhost", person.handle);
+    let search = async |query: &str| -> Value {
+        let request = json!({ "query": query });
+        app.call("tokuly.admin.v1.UserAdminService/SearchUsers", Some(&staff), &request).await.unwrap()
+    };
+    let listed = search(&person.handle).await;
+    let row = listed["users"][0].as_object().unwrap();
+    for private in ["email", "emailVerified", "birthdate", "lastActiveAt", "activeSessionCount", "locale"] {
+        assert!(!row.contains_key(private), "{private}: {row:?}");
+    }
+    assert!(on_record(&app, &staff).await.is_empty());
+
+    assert_eq!(search(&mail).await["users"][0]["user"]["id"], json!(person.id.to_string()));
+    assert!(search("nobody-has-this@test.tokuly.localhost").await["users"].is_null());
+    let found = ("user.found_by_mail".to_owned(), format!("user:{}", person.id), Some(person.id));
+    assert_eq!(on_record(&app, &staff).await, [found]);
 }
 
 #[tokio::test]

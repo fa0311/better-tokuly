@@ -157,8 +157,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("AnswerAppeal", Session, Staff),
     ]),
     ("tokuly.admin.v1.UserAdminService", &[
-        // Finds accounts, many at once; opening one is `GetUser`.
-        ("SearchUsers", Session, Staff),
+        // By a mail address it says whose that is; else a list of what everybody sees. Opening one is `GetUser`.
+        ("SearchUsers", Session, StaffLook),
         ("GetUser", Session, StaffLook),
         ("WarnUser", Session, Staff),
         ("SuspendUser", Session, Staff),
@@ -1350,7 +1350,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListPayoutRequests", Read, SignedIn),
     ]),
     ("tokuly.wallet.v1.WalletAdminService", &[
-        // The queue; opening one request is `GetPayoutRequest`.
+        // The queue, without where the money goes; opening one request is `GetPayoutRequest`.
         ("ListPayoutQueue", Session, Staff),
         ("GetPayoutRequest", Session, StaffLook),
         ("ApprovePayout", Session, Staff),

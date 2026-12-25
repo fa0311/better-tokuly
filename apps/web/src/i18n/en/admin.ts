@@ -911,6 +911,8 @@ export default {
     field: "Field",
     changed: "changed",
     actionGroup: "{{group}} (all)",
+    times: "{{count}} times",
+    timesUntil: "{{count}} times, last {{last}}",
     columns: {
       time: "Time",
       actor: "Actor",
@@ -992,6 +994,7 @@ export default {
         cases_viewed: "Cases about the account viewed",
         actions_viewed: "Moderation history viewed",
         audit_viewed: "Audit log of the account viewed",
+        found_by_mail: "Found by mail address",
         addresses_viewed: "Sign-in addresses viewed",
       },
       access_block: { created: "Sign-ups blocked", lifted: "Block lifted" },

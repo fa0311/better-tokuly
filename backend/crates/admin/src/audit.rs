@@ -14,7 +14,7 @@ use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
 use tokuly_core::{
     db,
     prelude::*,
-    staff_looks::{Look, LookLog, Looker, ONE_LOOK},
+    staff_looks::{Look, LookLog, Looker},
 };
 use tokuly_proto::admin::AuditEntry;
 
@@ -208,57 +208,34 @@ pub(crate) struct Looks {
     pub db: PgPool,
 }
 
-/// Whether the look is on record: the same staff member ($1), kind ($2), target ($3, $4) and part of it ($5)
-/// within the last $6 seconds. IDs are in the order of time, which lets the index on the target answer.
-const ON_RECORD: &str = "SELECT EXISTS(SELECT 1 FROM admin_audit_log
-     WHERE target_type = $3 AND target_id = $4 AND id > uuidv7(make_interval(secs => -$6))
-       AND actor_id = $1 AND action = $2 AND after IS NOT DISTINCT FROM $5)";
-
-impl Looks {
-    async fn on_record<'e, E: PgExecutor<'e>>(executor: E, by: &Looker, look: &Look) -> AppResult<bool> {
-        Ok(sqlx::query_scalar(ON_RECORD)
-            .bind(by.staff_id)
-            .bind(look.kind.action())
-            .bind(look.target_type)
-            .bind(&look.target_id)
-            .bind(&look.part)
-            .bind(ONE_LOOK.as_secs_f64())
-            .fetch_one(executor)
-            .await?)
-    }
-}
+/// One entry for the calls of an hour: the unique index `admin_audit_log_one_look` decides which are one look,
+/// also when they come at once.
+/// A filter may name an account that never was; the target still says which.
+const LOOK: &str = "INSERT INTO admin_audit_log
+        (actor_id, action, target_type, target_id, target_user_id, after, ip, target_hidden, subject_type, subject_id, look_hour)
+     VALUES ($1, $2, $3, $4, (SELECT id FROM users WHERE id = $5), $6, $7, $8, $9, $10, date_trunc('hour', now()))
+     ON CONFLICT (target_type, target_id, actor_id, action, look_hour, ip, COALESCE(after, 'null'::jsonb))
+        WHERE look_hour IS NOT NULL
+     DO UPDATE SET times = admin_audit_log.times + 1, last_at = now()";
 
 #[async_trait]
 impl LookLog for Looks {
-    async fn record(&self, by: &Looker, look: &Look) -> AppResult<()> {
-        // The next page, or the screen loading again: one question and no lock.
-        if Self::on_record(&self.db, by, look).await? {
-            return Ok(());
-        }
+    async fn record(&self, by: &Looker, looks: &[Look]) -> AppResult<()> {
         let mut tx = self.db.begin().await?;
-        // A screen asks for several things of one person at once.
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-            .bind(format!("admin.look:{}:{}:{}", by.staff_id, look.kind.action(), look.target_id))
-            .execute(&mut *tx)
-            .await?;
-        if !Self::on_record(&mut *tx, by, look).await? {
-            // A filter may name an account that never was; the target still says which.
-            sqlx::query(
-                "INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, target_user_id, after, ip, target_hidden, subject_type, subject_id)
-                 VALUES ($1, $2, $3, $4, (SELECT id FROM users WHERE id = $5), $6, $7, $8, $9, $10)",
-            )
-            .bind(by.staff_id)
-            .bind(look.kind.action())
-            .bind(look.target_type)
-            .bind(&look.target_id)
-            .bind(look.person)
-            .bind(&look.part)
-            .bind(&by.ip)
-            .bind(look.hidden)
-            .bind(look.subject.map(|subject| subject.0))
-            .bind(look.subject.map(|subject| subject.1))
-            .execute(&mut *tx)
-            .await?;
+        for look in looks {
+            sqlx::query(LOOK)
+                .bind(by.staff_id)
+                .bind(look.kind.action())
+                .bind(look.target_type)
+                .bind(&look.target_id)
+                .bind(look.person)
+                .bind(&look.part)
+                .bind(&by.ip)
+                .bind(look.hidden)
+                .bind(look.subject.map(|subject| subject.0))
+                .bind(look.subject.map(|subject| subject.1))
+                .execute(&mut *tx)
+                .await?;
         }
         tx.commit().await?;
         Ok(())
@@ -291,7 +268,10 @@ pub(crate) struct AuditRow {
     pub before: Option<Value>,
     pub after: Option<Value>,
     pub ip: String,
-    pub created_at: DateTime<Utc>,
+    /// When it was, as far as the log says it: of an entry about a hidden author the day.
+    pub shown_at: DateTime<Utc>,
+    pub times: i32,
+    pub last_at: Option<DateTime<Utc>>,
 }
 
 /// The snapshot of an entry about an anonymous post, without what could be
@@ -318,10 +298,12 @@ impl Admin {
 
     /// One page of the audit log, newest first. Where the filter asks for the
     /// history of one account, an entry about an anonymous post would say whose
-    /// post it was: the query leaves it out (as in `actions.rs`).
+    /// post it was: the query leaves it out (as in `actions.rs`). Everywhere
+    /// else it stands under its day, after what has a time: its place among the
+    /// looks and changes of the same staff member would say whom it was about.
     pub(crate) async fn list_audit(&self, filter: &AuditFilter, page: &Page) -> AppResult<Vec<AuditRow>> {
         let mut query: QueryBuilder<Postgres> = QueryBuilder::new(
-            "SELECT id, actor_id, action, target_type, target_id, target_user_id, target_hidden, reason, before, after, ip, created_at
+            "SELECT id, actor_id, action, target_type, target_id, target_user_id, target_hidden, reason, before, after, ip, shown_at, times, last_at
              FROM admin_audit_log WHERE true",
         );
         if let Some(actor_id) = filter.actor_id {
@@ -343,15 +325,17 @@ impl Admin {
             query.push(" AND NOT target_hidden AND target_user_id = ").push_bind(user_id);
         }
         if let Some(since) = filter.since {
-            query.push(" AND created_at >= ").push_bind(since);
+            // The day of an entry without a time is asked for by any time in it.
+            query.push(" AND shown_at >= CASE WHEN target_hidden THEN ").push_bind(crate::day_of(since));
+            query.push(" ELSE ").push_bind(since).push(" END");
         }
         if let Some(until) = filter.until {
-            query.push(" AND created_at < ").push_bind(until);
+            query.push(" AND shown_at < ").push_bind(until);
         }
-        if let Some(after) = page.decode::<Uuid>()? {
-            query.push(" AND id < ").push_bind(after);
+        if let Some(after) = page.decode::<(DateTime<Utc>, Uuid)>()? {
+            query.push(" AND (shown_at, id) < (").push_bind(after.0).push(", ").push_bind(after.1).push(")");
         }
-        query.push(" ORDER BY id DESC LIMIT ").push_bind(page.fetch());
+        query.push(" ORDER BY shown_at DESC, id DESC LIMIT ").push_bind(page.fetch());
         Ok(query.build_query_as().fetch_all(&self.core.db).await?)
     }
 
@@ -383,7 +367,9 @@ impl Admin {
                 before_json: json(row.before, withheld),
                 after_json: json(row.after, withheld),
                 ip: row.ip,
-                created_at: ts(if withheld { crate::day_of(row.created_at) } else { row.created_at }),
+                created_at: ts(row.shown_at),
+                times: row.times,
+                last_at: opt_ts(row.last_at.map(|at| if withheld { crate::day_of(at) } else { at })),
                 ..Default::default()
             })
             .collect())

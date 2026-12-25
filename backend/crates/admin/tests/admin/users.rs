@@ -81,8 +81,6 @@ async fn search_matches_handle_name_email_and_id() {
     let email = format!("{}@test.tokuly.localhost", alice.handle);
     let by_email = search(&app, &moderator, SearchUsersRequest { query: email.clone(), ..Default::default() }).await;
     assert_eq!(ids(&by_email), vec![alice.id.to_string()]);
-    assert_eq!(by_email.users[0].email, email);
-    assert!(by_email.users[0].email_verified);
     let by_prefix =
         search(&app, &moderator, SearchUsersRequest { query: format!("{}@test", alice.handle), ..Default::default() })
             .await;
@@ -91,8 +89,6 @@ async fn search_matches_handle_name_email_and_id() {
     let by_id = search(&app, &moderator, SearchUsersRequest { query: bob.id.to_string(), ..Default::default() }).await;
     assert_eq!(ids(&by_id), vec![bob.id.to_string()]);
     assert_eq!(by_id.users[0].state, AccountState::ACCOUNT_STATE_ACTIVE);
-    assert_eq!(by_id.users[0].active_session_count, 1);
-    assert!(by_id.users[0].last_active_at.is_set());
 
     // LIKE wildcards in the query are literal.
     assert!(

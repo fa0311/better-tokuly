@@ -619,7 +619,9 @@ async fn the_review_queue_is_worked_oldest_first() {
         "oldest first"
     );
     assert_eq!(mine[0].user.as_option().unwrap().handle, first_creator.handle);
-    assert_eq!(mine[0].destination, BANK, "reviewers see where the money goes");
+    assert_eq!(mine[0].coins, first.coins);
+    let written = [&mine[0].destination, &mine[0].note, &mine[0].review_note, &mine[0].payment_reference];
+    assert!(written.iter().all(|text| text.is_empty()), "where it goes is for the one who opens it: {written:?}");
     assert!(pending.payouts.iter().all(|payout| payout.status.as_known() == PENDING));
 
     approve(&app, &moderator, &first.id).await.unwrap();

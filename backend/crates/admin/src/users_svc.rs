@@ -5,7 +5,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
     outbound,
     prelude::*,
-    staff_looks::{Look, LookKind},
+    staff_looks::{Look, LookKind, at_nobody},
 };
 use tokuly_proto::admin::*;
 
@@ -41,8 +41,14 @@ impl UserAdminService for Admin {
             };
             let page = Page::from_view(request.page.as_option(), 100);
             let (rows, info) = self.search_accounts(&filter, &page).await?;
+            if matches!(filter.query, UserQuery::Email(_)) {
+                let found: Vec<Look> = rows.iter().map(|row| Look::at_person(LookKind::UserByMail, row.id)).collect();
+                self.core.staff_looks.record_each(&ctx, &found).await?;
+            } else {
+                at_nobody(&ctx);
+            }
             ok(SearchUsersResponse {
-                users: self.accounts_to_proto(&rows).await?,
+                users: self.accounts_listed(&rows).await?,
                 page: info.into(),
                 ..Default::default()
             })

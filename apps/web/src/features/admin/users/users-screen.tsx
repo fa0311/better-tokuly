@@ -1,10 +1,8 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type admin, toMillis } from "@tokuly/api";
-import { shownAccount } from "@tokuly/core/hosts";
+import type { admin } from "@tokuly/api";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
-import { compactAge } from "#/lib/format";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { userAdminClient } from "../api";
@@ -17,7 +15,6 @@ import { type Column, DataTable } from "../ui/data-table";
 import { FilterSelect, SearchBox } from "../ui/filters";
 import { useSearchText } from "../ui/hooks";
 import { ErrorState, RowsSkeleton } from "../ui/states";
-import { ToneChip } from "../ui/tone";
 import { UserCell } from "../ui/user";
 import { AccountStateChip, RoleChips } from "./parts";
 import type { UsersSearch } from "./users-search";
@@ -58,16 +55,6 @@ export function UsersScreen({ search }: { search: UsersSearch }) {
       cell: (row) => <UserCell user={row.user} />,
     },
     {
-      key: "email",
-      header: t("users.columns.email"),
-      cell: (row) => (
-        <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="break-all">{shownAccount(row.email) || "—"}</span>
-          {row.email && !row.emailVerified && <ToneChip>{t("users.emailUnverified")}</ToneChip>}
-        </span>
-      ),
-    },
-    {
       key: "state",
       header: t("users.columns.state"),
       card: "bare",
@@ -83,22 +70,6 @@ export function UsersScreen({ search }: { search: UsersSearch }) {
       header: t("users.columns.created"),
       className: "whitespace-nowrap",
       cell: (row) => <span className="text-ink-soft">{formatDate(row.createdAt)}</span>,
-    },
-    {
-      key: "lastActive",
-      header: t("users.columns.lastActive"),
-      className: "whitespace-nowrap",
-      cell: (row) => (
-        <span className="text-ink-soft">
-          {row.lastActiveAt ? compactAge(toMillis(row.lastActiveAt)) : "—"}
-        </span>
-      ),
-    },
-    {
-      key: "sessions",
-      header: t("users.columns.sessions"),
-      className: "text-right",
-      cell: (row) => <span className="tabular-nums">{row.activeSessionCount}</span>,
     },
   ];
 

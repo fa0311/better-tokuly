@@ -13,7 +13,7 @@ syntax = "proto3";
 //
 // Every state-changing RPC of the staff is written to the audit log
 // (SystemService.ListAuditLog), and so is every look of theirs at one
-// person's data, once an hour for the same staff member, kind and target.
+// person's data, one entry an hour for the same staff member, kind and target.
 //
 // Conventions of this package:
 // - A `reason` is shown to the person it concerns; a `note` is internal and
@@ -985,6 +985,9 @@ message SearchUsersRequest {
 }
 
 message SearchUsersResponse {
+  // Without `email`, `email_verified`, `last_active_at`, `active_session_count`,
+  // `locale` and `birthdate`: `GetUser` has them, and its look at the person is
+  // in the audit log. Accounts found by an email address are too.
   repeated AdminUser users = 1;
   tokuly.common.v1.PageInfo page = 2;
 }
@@ -1842,9 +1845,10 @@ message AuditEntry {
   // The entry is about an anonymous post or sender and leaves out who it is, for
   // every reader (`GetCase` is the one place that names one):
   // `target_user` is unset and so is `target_id` when it names that account;
-  // `reason` is empty, `created_at` is cut to the day (UTC) and the snapshots
-  // lack the suspension's ID, expiry and note. Such entries are left out
-  // altogether when the log is filtered by an account.
+  // `reason` is empty, `created_at` and `last_at` are cut to the day (UTC) and
+  // the snapshots lack the suspension's ID, expiry and note. Such an entry
+  // stands after the others of its day, in no order that means anything, and is
+  // left out altogether when the log is filtered by an account.
   bool target_withheld = 12;
   // The reason or note the staff member gave.
   string reason = 7;
@@ -1854,6 +1858,12 @@ message AuditEntry {
   // Client IP of the request.
   string ip = 10;
   google.protobuf.Timestamp created_at = 11;
+  // How many calls the entry stands for: 1, or more for a look at one person's
+  // data that went on within the hour. The next page and the screen loading
+  // again are calls too.
+  int32 times = 13;
+  // The last of them; unset while there is one.
+  google.protobuf.Timestamp last_at = 14;
 }
 
 message ListAuditLogRequest {
@@ -1867,6 +1877,7 @@ message ListAuditLogRequest {
   // Only actions affecting this account.
   string target_user_id = 6;
   // Only actions at or after / before these times.
+  // An entry with `target_withheld` has only its day, which is asked for by any time in it.
   google.protobuf.Timestamp since = 7;
   google.protobuf.Timestamp until = 8;
 }

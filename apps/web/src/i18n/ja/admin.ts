@@ -905,6 +905,8 @@ export default {
     field: "項目",
     changed: "変更",
     actionGroup: "{{group}}（すべて）",
+    times: "{{count}}回",
+    timesUntil: "{{count}}回、最後は{{last}}",
     columns: {
       time: "日時",
       actor: "操作した人",
@@ -986,6 +988,7 @@ export default {
         cases_viewed: "この人のケースの一覧を表示",
         actions_viewed: "この人への対応の履歴を表示",
         audit_viewed: "この人の監査ログを表示",
+        found_by_mail: "メールアドレスから検索",
         addresses_viewed: "ログイン元のアドレスを表示",
       },
       access_block: { created: "登録をブロック", lifted: "ブロックを解除" },

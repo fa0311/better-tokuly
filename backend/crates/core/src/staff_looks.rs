@@ -20,9 +20,9 @@
 //! [`at_nobody`] otherwise.
 //!
 //! **A look is one entry**, however many pages and requests it takes: the
-//! same staff member, kind and thing looked at within [`ONE_LOOK`] is not
-//! written again. An entry says who looked, at whom, at what and when, never
-//! what was seen.
+//! same staff member, kind and thing looked at from the same address within
+//! one hour of the clock. An entry says who looked, at whom, at what, when
+//! first and last and in how many calls, never what was seen.
 //!
 //! The admin domain keeps the audit log and plugs itself in
 //! ([`StaffLooks::plug_in`]). Without it nothing can be recorded, and so
@@ -41,9 +41,6 @@ use crate::{
     ctx::CtxExt as _,
     error::{AppError, AppResult},
 };
-
-/// How long going on with a look (the next page, the screen loading again) is that look.
-pub const ONE_LOOK: std::time::Duration = std::time::Duration::from_secs(3600);
 
 macro_rules! kinds {
     ($($(#[$doc:meta])* $name:ident = $action:literal,)*) => {
@@ -85,6 +82,8 @@ kinds! {
     UserActions = "user.actions_viewed",
     /// The audit log of one account.
     UserAudit = "user.audit_viewed",
+    /// An account found by its mail address: whose address it is.
+    UserByMail = "user.found_by_mail",
     /// The addresses an account signed in from.
     UserAddresses = "user.addresses_viewed",
     /// Balance and history of a wallet.
@@ -154,9 +153,9 @@ pub struct Looker {
 /// Keeps the entries: the admin domain's audit log.
 #[async_trait]
 pub trait LookLog: Send + Sync + 'static {
-    /// Writes the entry, committed when this returns, unless the same look
-    /// ([`ONE_LOOK`]) is on record already.
-    async fn record(&self, by: &Looker, look: &Look) -> AppResult<()>;
+    /// Writes an entry for each, or counts the call in the entry of the same
+    /// look. Committed when this returns.
+    async fn record(&self, by: &Looker, looks: &[Look]) -> AppResult<()>;
 }
 
 /// The way every look goes into the audit log.
@@ -173,8 +172,13 @@ impl StaffLooks {
     /// after what may refuse the request and before what it shows, with no
     /// transaction open: it takes a connection of its own.
     pub async fn record(&self, ctx: &RequestContext, look: Look) -> AppResult<()> {
+        self.record_each(ctx, &[look]).await
+    }
+
+    /// As [`Self::record`], for an answer that is a look at each of several people.
+    pub async fn record_each(&self, ctx: &RequestContext, looks: &[Look]) -> AppResult<()> {
         let by = Looker { staff_id: ctx.require_role("moderator")?.user_id, ip: ctx.client().ip };
-        self.write(&by, &look).await?;
+        self.write(&by, looks).await?;
         settle(ctx);
         Ok(())
     }
@@ -182,12 +186,12 @@ impl StaffLooks {
     /// Records a look of `staff_id` where there is no request to go by: a
     /// `SubjectResolver` is told who asks, not how.
     pub async fn record_for(&self, staff_id: Uuid, look: Look) -> AppResult<()> {
-        self.write(&Looker { staff_id, ip: String::new() }, &look).await
+        self.write(&Looker { staff_id, ip: String::new() }, &[look]).await
     }
 
-    async fn write(&self, by: &Looker, look: &Look) -> AppResult<()> {
+    async fn write(&self, by: &Looker, looks: &[Look]) -> AppResult<()> {
         let log = self.0.get().ok_or_else(|| AppError::internal(anyhow::anyhow!("no audit log for looks of staff")))?;
-        log.record(by, look).await
+        log.record(by, looks).await
     }
 }
 

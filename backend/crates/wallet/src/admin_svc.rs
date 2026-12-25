@@ -47,7 +47,7 @@ impl WalletAdminService for Wallet {
                     .fetch_one(&self.core.db)
                     .await?;
             ok(ListPayoutQueueResponse {
-                payouts: self.payouts_for_staff(&rows).await?,
+                payouts: self.payouts_listed(&rows).await?,
                 page: page.into(),
                 pending_count: i32::try_from(pending_count).unwrap_or(i32::MAX),
                 ..Default::default()

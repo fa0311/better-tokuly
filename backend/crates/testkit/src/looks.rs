@@ -12,8 +12,8 @@ pub(crate) struct Kept(pub Mutex<Vec<(Looker, Look)>>);
 #[async_trait]
 impl LookLog for Kept {
     /// Every call, the repeated ones too: folding them is the audit log's.
-    async fn record(&self, by: &Looker, look: &Look) -> AppResult<()> {
-        self.0.lock().push((by.clone(), look.clone()));
+    async fn record(&self, by: &Looker, looks: &[Look]) -> AppResult<()> {
+        self.0.lock().extend(looks.iter().map(|look| (by.clone(), look.clone())));
         Ok(())
     }
 }

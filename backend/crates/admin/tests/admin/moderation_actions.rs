@@ -1298,6 +1298,56 @@ async fn the_audit_log_does_not_name_a_hidden_author_to_an_involved_admin() {
     }
 }
 
+/// What a colleague does after they were shown a hidden author stands in the log with the author's name: nothing says
+/// that it came after, not the time of the entry about the post, nor its place, its ID, the cursor or a filter.
+#[tokio::test]
+async fn the_audit_log_does_not_time_a_look_at_a_hidden_author() {
+    let (app, admin) = start().await;
+    let (author, bystander) = (app.user("author").await, app.user("bystander").await);
+    let involved = app.user_with_roles("involved", &["admin"]).await;
+    let neutral = app.user_with_roles("neutral", &["admin"]).await;
+    let case_id = anonymous_case(&app, &admin, author.id, vec![involved.id]).await;
+    staff_view_of(&app, &neutral, bystander.id).await;
+    get_case(&app, &neutral, &case_id).await;
+    staff_view_of(&app, &neutral, author.id).await;
+
+    let list = async |request: ListAuditLogRequest| -> ListAuditLogResponse {
+        let request = ListAuditLogRequest { actor_id: neutral.id.to_string(), ..request };
+        app.call(&format!("{SYSTEM}/ListAuditLog"), Some(&involved), &request).await.unwrap()
+    };
+    let (mut entries, mut cursor) = (Vec::new(), String::new());
+    loop {
+        let page = tokuly_proto::common::PageRequest { limit: 1, cursor, ..Default::default() };
+        let listed = list(ListAuditLogRequest { page: page.into(), ..Default::default() }).await;
+        cursor = listed.page.next_cursor.clone();
+        entries.extend(listed.entries);
+        if cursor.is_empty() {
+            break;
+        }
+    }
+    // The looks at accounts in their order, then those at the case, wherever they were among them.
+    let actions: Vec<&str> = entries.iter().map(|entry| entry.action.as_str()).collect();
+    assert_eq!(actions[..2], ["user.viewed", "user.viewed"], "{actions:?}");
+    let mut about_case = actions[2..].to_vec();
+    about_case.sort_unstable();
+    assert_eq!(about_case, ["case.author_revealed", "case.viewed"]);
+    for entry in &entries[2..] {
+        assert_eq!(entry.id.parse::<Uuid>().unwrap().get_version_num(), 4, "an ID that says when: {entry:?}");
+        assert_eq!(entry.created_at.as_option().unwrap().seconds % 86_400, 0);
+    }
+
+    // Any time of the day asks for them all, so none is narrowed down to.
+    let time = |seconds: i64| {
+        let at = chrono::Utc::now() + chrono::TimeDelta::seconds(seconds);
+        tokuly_core::prelude::ts(at)
+    };
+    let to_come = ListAuditLogRequest { since: time(1), until: time(2), ..Default::default() };
+    let withheld = list(to_come).await.entries;
+    let same_day = chrono::Utc::now().date_naive() == (chrono::Utc::now() + chrono::TimeDelta::seconds(2)).date_naive();
+    assert!(!same_day || withheld.len() == 2, "{withheld:?}");
+    assert!(withheld.iter().all(|entry| entry.target_withheld), "{withheld:?}");
+}
+
 /// Every community thread is an anonymous post by `author`, and nobody is involved.
 struct EveryThreadBy {
     author: Uuid,

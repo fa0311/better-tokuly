@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1612_admin_anonymous_group_cases.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1613_admin_audit_log_looks.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
 `AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -229,20 +229,26 @@ that is refused or finds nothing leaves no entry.
 | `appeal.viewed` | an appeal (`GetAppeal`) |
 | `user.viewed` | an account (`GetUser`) |
 | `user.cases_viewed`, `user.actions_viewed`, `user.audit_viewed` | cases, moderation log or audit log, filtered by one account |
+| `user.found_by_mail` | the account search by a mail address, for each account it finds |
 | `user.addresses_viewed` | where a suspended account signed in from |
 | `wallet.viewed`, `wallet.payout_viewed`, `wallet.adjustments_viewed` | a wallet or its history, a payout request, the adjustments of one account ([wallet](wallet.md)) |
 | `badge.actions_viewed` | the badges given to and taken from one account ([quest](quest.md)) |
 | `ask.sender_revealed` | who sent an anonymous question, prompt response or 🔥 ([ask](ask.md)) |
 
-- **One look is one entry.** The same staff member, kind and target within an hour (`staff_looks::ONE_LOOK`) is not
-  written again: the next pages, the screen loading again and several calls at once are one entry.
-- **Lists of many people are no look** (`SearchUsers`, `ListPayoutQueue`, the queues without a filter): opening one of
-  their rows is.
+- **One look is one entry that counts.** The calls of one staff member for the same kind and target, from the same
+  address and in the same hour of the clock, are one entry: it says when the first and the last were and how many there
+  were (`times`, `last_at`). The next page and the screen loading again are calls too.
+- **A list is no look and shows nothing that would be one.** `SearchUsers` leaves out the mail address, birthdate, language
+  and devices, `ListPayoutQueue` the destination and what was written; opening a row is the look. A search by mail address
+  says whose it is, so everyone it finds has an entry.
 - **One way for every domain**: `core.staff_looks.record(&ctx, Look::…)`
   ([writing a domain](../develop/backend/domain.md#reads-of-staff)). The entry is committed before anything is read
   for the answer, and an answer whose look is not on record is not given out.
-- Nobody but the audit log's readers sees it, and an anonymous author or sender is withheld from them too
-  (`target_withheld`).
+- Only admins read the log. An anonymous author or sender is withheld from them too (`target_withheld`), and so is when it
+  was: the entry has a random ID and the day, stands after the others of its day in no order, and a filter by time takes it
+  by its day (`shown_at`). Otherwise a colleague's look at an account right after a case would say whose post it was. What
+  is left: that both were on that day.
+- No RPC changes or removes an entry. A staff account that is erased stays its actor.
 
 **Server settings (「サーバー設定」).** `ServerSettingsService` is the console layer of the settings system
 ([settings](../develop/backend/settings.md)): every setting with value, default and source. Precedence: environment,
