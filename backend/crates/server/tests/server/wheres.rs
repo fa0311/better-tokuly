@@ -200,8 +200,7 @@ impl World {
 
     /// `user` opens the app, which hears what leaves their map.
     async fn open_app(&self, user: &TestUser) -> FrameListener {
-        tokuly_core::presence::mark_online(&self.app.core.cache, user.id).await.unwrap();
-        self.app.listen_user(user.id).await
+        self.app.open_app(user.id).await
     }
 
     /// The `Where` of `subject` on `viewer`'s map.

@@ -70,8 +70,7 @@ impl Ctx {
     /// `user` opens the app: online, with a connection that receives pushes.
     /// Pins are pushed only to friends with the app open.
     pub async fn open_app(&self, user: &TestUser) -> FrameListener {
-        tokuly_core::presence::mark_online(&self.app.core.cache, user.id).await.unwrap();
-        self.app.listen_user(user.id).await
+        self.app.open_app(user.id).await
     }
 
     // ── What happened on the map ──

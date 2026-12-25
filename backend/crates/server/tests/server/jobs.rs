@@ -347,20 +347,28 @@ async fn a_timer_works_when_a_test_says_so_while_the_run_of_its_minute_sleeps() 
     });
     let stop = CancellationToken::new();
     core.jobs.start_kind(Asleep::KIND, &stop);
-    // The run does its work and sleeps until second 59: not too close to that.
-    let second = chrono::Timelike::second(&chrono::Utc::now());
-    if second > 50 {
-        tokio::time::sleep(Duration::from_secs(u64::from(61 - second.min(59)))).await;
-    }
+    // The run of a minute does its work and sleeps until second 59. One is asked for here, so as not to wait for the
+    // next minute's; when that begins, its own run (of another number of tries) sleeps in place of this one.
     enqueue(core, Asleep, &Tick {}).await;
-    until("the minute's run has it", async || {
-        runs.load(SeqCst) >= 1 && rows(core, "jobtest.asleep").await == [(1, 12, true)]
-    })
-    .await;
-    let before = runs.load(SeqCst);
-    app.tick("jobtest.asleep").await;
-    assert_eq!(runs.load(SeqCst), before + 1, "it is done, not queued");
-    assert_eq!(rows(core, "jobtest.asleep").await, [(1, 12, true)], "and the run is asleep all the same");
+    let asleep = async || {
+        let rows = rows(core, "jobtest.asleep").await;
+        rows.iter().filter(|(attempts, _, taken)| *attempts == 1 && *taken).count() == 1
+    };
+    loop {
+        until("a minute's run has it", async || runs.load(SeqCst) >= 1 && asleep().await).await;
+        // Where one minute's run ends and the next one's begins, the work is done without being asked for.
+        let quiet = |at: chrono::DateTime<chrono::Utc>| (3..55).contains(&chrono::Timelike::second(&at));
+        let (started, before) = (chrono::Utc::now(), runs.load(SeqCst));
+        app.tick("jobtest.asleep").await;
+        let (done, still) = (runs.load(SeqCst), asleep().await);
+        let ended = chrono::Utc::now();
+        if quiet(started) && quiet(ended) && ended - started < chrono::Duration::seconds(50) {
+            assert_eq!(done, before + 1, "it is done, not queued");
+            assert!(still, "and the run is asleep all the same");
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
     stop.cancel();
 }
 
