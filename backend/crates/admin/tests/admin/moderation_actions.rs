@@ -891,6 +891,41 @@ async fn lists_never_name_a_hidden_author_and_a_dismissal_does_not_record_one() 
     assert_eq!(reveals, 1);
 }
 
+/// Who owns the subject of an open case and whether the case hides them are one: a later report gives the case both or
+/// neither.
+#[tokio::test]
+async fn an_open_case_does_not_turn_from_or_to_somebody_hidden() {
+    let (app, admin) = start().await;
+    let (author, one, two) = (app.user("author").await, app.user("one").await, app.user("two").await);
+    let reporter = app.user("rep").await;
+    admin.set_hidden_owners(Arc::new(EveryThreadBy { author: author.id }));
+    // Content that names nobody, and an account that is not there any more.
+    let (hidden, gone) = (Uuid::nil(), Uuid::now_v7());
+    for (first, then, about) in [
+        (hidden, one.id, (Some(author.id), true)),
+        (one.id, hidden, (Some(one.id), false)),
+        (hidden, gone, (Some(author.id), true)),
+        (gone, hidden, (Some(author.id), true)),
+        (gone, one.id, (Some(one.id), false)),
+        (one.id, gone, (Some(one.id), false)),
+        // Handed on to somebody else, by name.
+        (one.id, two.id, (Some(two.id), false)),
+    ] {
+        let thread = Uuid::now_v7();
+        for owner in [first, then] {
+            admin.handle_event(report_event(reporter.id, (THREAD, thread), owner, "SPAM", "")).await.unwrap();
+        }
+        let case: (Option<Uuid>, bool, i32) = sqlx::query_as(
+            "SELECT subject_owner_id, owner_hidden, report_count FROM moderation_cases WHERE subject_id = $1",
+        )
+        .bind(thread)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+        assert_eq!(case, (about.0, about.1, 2), "{first} then {then}");
+    }
+}
+
 #[tokio::test]
 async fn without_a_lookup_nobody_is_shown_a_hidden_author() {
     // A case that was filed with a hidden owner, on a server that no longer has the lookup.

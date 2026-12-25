@@ -293,6 +293,19 @@ async fn a_hidden_person_is_kept_and_named_to_nobody() {
     let entry = audit_by(&app, &boss, staff.id).await.remove(0);
     assert_eq!((entry.action.as_str(), entry.target_id), ("ask.sender_revealed", question.to_string()));
     assert!(entry.target_withheld && entry.target_user.is_unset());
+    // The same thing, looked at when it named somebody: neither is counted in the other's entry, whichever was first.
+    let named = Look::at(LookKind::AskSender, "question", question, Some(boss.id));
+    for look in [named.clone(), named.clone().hiding(None), named] {
+        record(&app, &staff, look).await.unwrap();
+    }
+    let hidden: Vec<(bool, i64)> = sqlx::query_as(
+        "SELECT target_hidden, sum(times) FROM admin_audit_log WHERE actor_id = $1 GROUP BY 1 ORDER BY 1",
+    )
+    .bind(staff.id)
+    .fetch_all(&app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(hidden, [(false, 2), (true, 2)]);
     // Nor does the log of the sender's account have it.
     let request = json!({ "targetUserId": sender.id });
     let log: Value = app.call("tokuly.admin.v1.SystemService/ListAuditLog", Some(&boss), &request).await.unwrap();

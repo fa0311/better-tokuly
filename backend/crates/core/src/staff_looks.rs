@@ -30,7 +30,8 @@
 //!
 //! **A look is one entry**, however many pages and requests it takes: the
 //! same staff member, kind and thing looked at from the same address within
-//! one hour of the clock. An entry says who looked, at whom, at what, when
+//! one hour of the clock, unless only one of them is at somebody hidden
+//! ([`Look::hiding`]). An entry says who looked, at whom, at what, when
 //! first and last and in how many calls, never what was seen.
 //!
 //! The admin domain keeps the audit log and plugs itself in

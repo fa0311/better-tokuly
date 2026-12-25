@@ -58,8 +58,9 @@ impl Admin {
         };
         let mut tx = self.core.db.begin().await?;
         // The event is the case's ID, so a delivery that comes twice, also
-        // after the case was decided, opens nothing.
-        let case: Option<(Uuid, Option<Uuid>)> = sqlx::query_as(
+        // after the case was decided, opens nothing. One that is open keeps its
+        // owner, and whether it hides them.
+        let case: Option<(Uuid, Option<Uuid>, bool)> = sqlx::query_as(
             "INSERT INTO moderation_cases (id, subject_type, subject_id, subject_owner_id, owner_hidden, categories, last_reported_at, automatic, urgent, upload_held, upload_refused)
              SELECT $1, $2, $3, (SELECT id FROM users WHERE id = $4 AND deleted_at IS NULL), $5, ARRAY[$6], $7, true, $8, $9, $10
              WHERE NOT EXISTS (SELECT 1 FROM moderation_cases WHERE id = $1)
@@ -69,7 +70,7 @@ impl Admin {
                  upload_refused = moderation_cases.upload_refused OR EXCLUDED.upload_refused,
                  categories  = CASE WHEN $6 = ANY(moderation_cases.categories) THEN moderation_cases.categories
                                     ELSE array_append(moderation_cases.categories, $6) END
-             RETURNING id, subject_owner_id",
+             RETURNING id, subject_owner_id, owner_hidden",
         )
         .bind(event.id)
         .bind(UPLOAD)
@@ -83,7 +84,7 @@ impl Admin {
         .bind(flagged.refused)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some((case_id, owner_id)) = case else { return Ok(()) };
+        let Some((case_id, owner_id, owner_hidden)) = case else { return Ok(()) };
         self.hold_evidence(&mut tx, case_id, UPLOAD, flagged.asset_id).await?;
         let subject = (UPLOAD, flagged.asset_id);
         let notice = match owner_id {

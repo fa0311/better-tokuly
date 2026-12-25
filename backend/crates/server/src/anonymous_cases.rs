@@ -2,6 +2,7 @@
 //! without a name, with the whole server behind them: who is shown the account,
 //! and that this outlives the message, the post and where it stood.
 use serde_json::{Value, json};
+use sqlx::Connection as _;
 use tokuly_core::events::Event;
 use tokuly_media::testing::ready_asset;
 use tokuly_proto::media::{AssetKind, AssetPurpose};
@@ -896,11 +897,7 @@ impl Asked {
     /// A response to a prompt of who was asked.
     async fn response(&self) -> String {
         // Prompts are for friends.
-        for (from, to) in [(&self.asker, &self.asked), (&self.asked, &self.asker)] {
-            // The second time they are.
-            let request = json!({ "userId": to.id });
-            let _ = ask(&self.app, from, "social.v1.FriendService/SendFriendRequest", request).await;
-        }
+        befriend(&self.app, &self.asker, &self.asked).await;
         let prompt = json!({ "text": "わたしの印象は？" });
         let prompt = done(&self.app, &self.asked, "ask.v1.PromptService/CreatePrompt", prompt).await;
         let response = json!({ "promptId": prompt["prompt"]["id"], "text": "きらい" });
@@ -914,6 +911,21 @@ impl Asked {
         .await
         .unwrap();
         id.to_string()
+    }
+
+    /// A 🔥 from the asker for who was asked.
+    async fn flame(&self) -> String {
+        let flame: Uuid = sqlx::query_scalar(
+            "WITH poll AS (INSERT INTO ask_poll_questions (text_ja, text_en) VALUES ('やさしい', 'Kind') RETURNING id)
+         INSERT INTO ask_flames (receiver_id, sender_id, question_id, delivered_at)
+         SELECT $1, $2, id, now() FROM poll RETURNING id",
+        )
+        .bind(self.asked.id)
+        .bind(self.asker.id)
+        .fetch_one(&self.app.core.db)
+        .await
+        .unwrap();
+        flame.to_string()
     }
 
     /// `by` reports the item, and admin hears of it: its case.
@@ -969,6 +981,14 @@ impl Asked {
         }
         assert!(of_outside.iter().any(|entry| entry["action"] == "user.viewed"), "{of_outside:?}");
         assert!(!log.to_string().contains(&self.bystander.id.to_string()), "{log}");
+    }
+}
+
+async fn befriend(app: &TestApp, one: &TestUser, other: &TestUser) {
+    for (from, to) in [(one, other), (other, one)] {
+        // The second time they are.
+        let request = json!({ "userId": to.id });
+        let _ = ask(app, from, "social.v1.FriendService/SendFriendRequest", request).await;
     }
 }
 
@@ -1151,6 +1171,181 @@ async fn a_case_about_an_answer_does_not_turn_to_who_asked() {
     assert_eq!(about, (Some(scene.asked.id), false, 2));
 }
 
+/// The other way round: who was asked reports what they got, then puts it on their page, where somebody else reports
+/// it. The case stays about who sent it, and tells neither of the two who the other is or who reported it.
+#[tokio::test]
+async fn a_case_about_who_asked_does_not_turn_to_who_answered() {
+    let scene = asked().await;
+    sqlx::query("UPDATE users SET roles = '{moderator}' WHERE id = $1")
+        .bind(scene.asker.id)
+        .execute(&scene.app.core.db)
+        .await
+        .unwrap();
+    let asker = scene.app.sign_in(scene.asker.id).await;
+    let friend = scene.app.user("friend").await;
+    let (question, response) = (scene.question().await, scene.response().await);
+    befriend(&scene.app, &friend, &scene.asked).await;
+    let cases = [scene.reported(&scene.asked, &question).await, scene.reported(&scene.asked, &response).await];
+    let answer = json!({ "questionId": question, "text": "ばか", "audience": "ANSWER_AUDIENCE_PUBLIC" });
+    done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+    let publish = json!({ "responseId": response, "published": true });
+    done(&scene.app, &scene.asked, "ask.v1.PromptService/SetResponsePublished", publish).await;
+
+    for (item, case) in [&question, &response].into_iter().zip(&cases) {
+        assert_eq!(&scene.reported(&friend, item).await, case);
+        let about: (Option<Uuid>, bool, i32, i64) = sqlx::query_as(
+            "SELECT subject_owner_id, owner_hidden, report_count,
+                    (SELECT count(*) FROM moderation_reports r WHERE r.case_id = c.id)
+             FROM moderation_cases c WHERE id = $1::uuid",
+        )
+        .bind(case)
+        .fetch_one(&scene.app.core.db)
+        .await
+        .unwrap();
+        assert_eq!(about, (Some(asker.id), true, 2, 2));
+        assert_author_shown(&scene.app, case, &scene.asker, &scene.outside, &[&scene.asked]).await;
+        let of_case = json!({ "caseId": case });
+        for (party, other) in [(&scene.asked, &asker), (&asker, &scene.asked)] {
+            let opened = done(&scene.app, party, &format!("{MODERATION}/GetCase"), of_case.clone()).await;
+            assert_eq!(opened["moderationCase"]["conflictOfInterest"], json!(true), "{opened}");
+            for id in [other.id, friend.id] {
+                assert!(!opened.to_string().contains(&id.to_string()), "{opened}");
+            }
+            let reports = ask(&scene.app, party, &format!("{MODERATION}/ListCaseReports"), of_case.clone()).await;
+            if party.id == asker.id {
+                assert_eq!(reports.unwrap_err(), "CONFLICT_OF_INTEREST");
+            } else {
+                // Their own report, and that somebody else sent one is not said.
+                let reports = reports.unwrap();
+                let by: Vec<_> = reports["reports"].as_array().unwrap().iter().map(|r| &r["reporter"]["id"]).collect();
+                assert_eq!(by, [&json!(scene.asked.id)], "{reports}");
+            }
+            let decide = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
+            let refused = ask(&scene.app, party, &format!("{MODERATION}/ResolveCase"), decide).await;
+            assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST");
+        }
+        let reports = done(&scene.app, &scene.outside, &format!("{MODERATION}/ListCaseReports"), of_case).await;
+        assert_eq!(reports["reports"].as_array().map(Vec::len), Some(2), "{reports}");
+    }
+}
+
+/// A colleague reads an answer on the page and, within the hour, the question it was taken back from: two looks, and
+/// the second is about somebody hidden.
+#[tokio::test]
+async fn a_look_at_a_question_is_not_counted_with_one_at_its_answer() {
+    let scene = asked().await;
+    let question = scene.question().await;
+    let answer = json!({ "questionId": question, "text": "ばか", "audience": "ANSWER_AUDIENCE_FRIENDS" });
+    done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+    let read = json!({ "subject": { "type": "SUBJECT_TYPE_QUESTION", "id": question } });
+    done(&scene.app, &scene.outside, "engagement.v1.CommentService/ListComments", read.clone()).await;
+    let back = json!({ "questionId": question });
+    done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/DeleteAnswer", back).await;
+    done(&scene.app, &scene.outside, "engagement.v1.CommentService/ListComments", read).await;
+
+    let (log, _) = scene.logs_of_outside().await;
+    let looks = log["entries"].as_array().unwrap();
+    assert!(looks.iter().all(|look| look["action"] == "ask.viewed" && look["times"] == 1), "{log}");
+    let of = |mark: &str| looks.iter().filter(|look| look[mark] == json!(true)).count();
+    // The one at the answer named who was asked, on a day they are told nothing about anybody.
+    assert_eq!((looks.len(), of("targetWithheld"), of("dayOnly"), of("dayWithheld")), (2, 1, 1, 1), "{log}");
+    assert!(looks.iter().all(|look| look["targetUser"].is_null()), "{log}");
+}
+
+/// The people of an item, as they are written down for the cases and looks about it.
+async fn written_down(app: &TestApp, items: &[Uuid]) -> Vec<Uuid> {
+    sqlx::query_scalar(
+        "SELECT person FROM ask_moderated, unnest(ARRAY[sender_id, recipient_id]) AS person
+         WHERE item_id = ANY($1) AND person IS NOT NULL",
+    )
+    .bind(items)
+    .fetch_all(&app.core.db)
+    .await
+    .unwrap()
+}
+
+/// An account is erased while a colleague looks up who sent something: whichever comes first, nothing of the account
+/// stays written down. Another connection holds back the one that is ahead between its two steps.
+#[tokio::test]
+async fn an_account_erased_during_a_look_is_not_written_down() {
+    let mut wrong = Vec::new();
+    for (sender_goes, look_first) in [(true, true), (true, false), (false, true), (false, false)] {
+        let scene = asked().await;
+        let gone = if sender_goes { &scene.asker } else { &scene.asked };
+        let (question, response) = (scene.question().await, scene.response().await);
+        let flame = scene.flame().await;
+        let items: Vec<Uuid> = [&question, &response, &flame].map(|id| id.parse().unwrap()).to_vec();
+        let mut other = sqlx::PgConnection::connect(&scene.app.core.cfg.database_url).await.unwrap();
+        // The erasure comes to this row after the items; a look ends on the rows of `ask_moderated`.
+        sqlx::query("INSERT INTO ask_poll_questions (text_ja, text_en, created_by) VALUES ('', '', $1)")
+            .bind(gone.id)
+            .execute(&mut other)
+            .await
+            .unwrap();
+        sqlx::raw_sql("BEGIN").execute(&mut other).await.unwrap();
+        let hold = if look_first {
+            sqlx::query("INSERT INTO ask_moderated (item_id) SELECT unnest($1::uuid[])").bind(&items)
+        } else {
+            sqlx::query("SELECT 1 FROM ask_poll_questions WHERE created_by = $1 FOR UPDATE").bind(gone.id)
+        };
+        hold.execute(&mut other).await.unwrap();
+
+        let looks = async {
+            let looks = [
+                ("InspectQuestion", json!({ "questionId": question })),
+                ("InspectPromptResponse", json!({ "responseId": response })),
+                ("InspectFlame", json!({ "flameId": flame })),
+            ];
+            let answers = futures::future::join_all(looks.map(async |(rpc, id)| {
+                ask(&scene.app, &scene.outside, &format!("ask.v1.AskModerationService/{rpc}"), id).await
+            }))
+            .await;
+            // Read before the erasure ends, the item is shown once more.
+            assert!(answers.iter().all(Result::is_ok), "{answers:?}");
+        };
+        let erased = Event {
+            id: Uuid::now_v7(),
+            topic: "identity.user.deleted".into(),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data: json!({ "user_id": gone.id }),
+        };
+        let erasure = async { scene.domains.ask.handle_event(erased).await.unwrap() };
+        let moment = || tokio::time::sleep(std::time::Duration::from_millis(500));
+        let release = async {
+            moment().await;
+            moment().await;
+            sqlx::raw_sql("ROLLBACK").execute(&mut other).await.unwrap();
+        };
+        if look_first {
+            tokio::join!(
+                looks,
+                async {
+                    moment().await;
+                    erasure.await
+                },
+                release
+            );
+        } else {
+            tokio::join!(
+                erasure,
+                async {
+                    moment().await;
+                    looks.await
+                },
+                release
+            );
+        }
+        let people = written_down(&scene.app, &items).await;
+        // The other of the two is, where there was something to look at.
+        let kept = if sender_goes || look_first { items.len() } else { 0 };
+        if people.contains(&gone.id) || people.len() != kept {
+            wrong.push((sender_goes, look_first, people));
+        }
+    }
+    assert!(wrong.is_empty(), "sender goes, look first, who is written down: {wrong:?}");
+}
+
 /// A response to a prompt: as a question, until who asked for it puts it on the prompt's page.
 #[tokio::test]
 async fn a_response_to_a_prompt_names_its_sender_to_nobody_who_got_it() {
@@ -1186,21 +1381,12 @@ async fn a_response_to_a_prompt_names_its_sender_to_nobody_who_got_it() {
 #[tokio::test]
 async fn a_look_at_who_gave_a_flame_is_on_no_day_for_who_got_it() {
     let scene = asked().await;
-    let flame: Uuid = sqlx::query_scalar(
-        "WITH poll AS (INSERT INTO ask_poll_questions (text_ja, text_en) VALUES ('やさしい', 'Kind') RETURNING id)
-         INSERT INTO ask_flames (receiver_id, sender_id, question_id, delivered_at)
-         SELECT $1, $2, id, now() FROM poll RETURNING id",
-    )
-    .bind(scene.asked.id)
-    .bind(scene.asker.id)
-    .fetch_one(&scene.app.core.db)
-    .await
-    .unwrap();
+    let flame = scene.flame().await;
     let look = json!({ "flameId": flame });
     let own = ask(&scene.app, &scene.asked, "ask.v1.AskModerationService/InspectFlame", look.clone()).await;
     assert_eq!(own.unwrap_err(), "CONFLICT_OF_INTEREST");
     done(&scene.app, &scene.outside, "ask.v1.AskModerationService/InspectFlame", look).await;
-    scene.assert_logs_tell_nothing(&flame.to_string(), &["ask.sender_revealed"]).await;
+    scene.assert_logs_tell_nothing(&flame, &["ask.sender_revealed"]).await;
 }
 
 /// Two moderators look and take down at once: both are answered, and all of it is about the asker, whom it hides.
@@ -1288,6 +1474,56 @@ async fn questions_asked_about_before_are_carried_over() {
     .await
     .unwrap();
     assert_eq!(named, 0, "nor do the decision and the log");
+}
+
+/// Open cases that turned from who sent something to who got it, and accounts that were erased during a look: the
+/// migration puts them right, and leaves a case about what is on a page and one that was decided alone.
+#[tokio::test]
+async fn cases_that_turned_to_the_recipient_are_put_right() {
+    let _alone = CARRYING_OVER.lock().await;
+    let scene = asked().await;
+    let db = &scene.app.core.db;
+    let (turned, decided) = (scene.question().await, scene.question().await);
+    let (on_page, unknown) = (scene.question().await, scene.question().await);
+    let answer = json!({ "questionId": on_page, "text": "ばか", "audience": "ANSWER_AUDIENCE_PUBLIC" });
+    done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+    let cases = [
+        scene.reported(&scene.asked, &turned).await,
+        scene.reported(&scene.asked, &decided).await,
+        scene.reported(&scene.bystander, &on_page).await,
+        scene.reported(&scene.asked, &unknown).await,
+    ];
+    let gone = scene.app.user("gone").await;
+    let as_before = format!(
+        "UPDATE moderation_cases SET subject_owner_id = '{asked}' WHERE id IN ('{}', '{}', '{}');
+         UPDATE moderation_cases SET status = 'resolved', resolved_at = now() WHERE id = '{}';
+         UPDATE users SET deleted_at = now() WHERE id = '{gone}';
+         UPDATE ask_moderated SET sender_id = '{gone}' WHERE item_id = '{unknown}';",
+        cases[0],
+        cases[1],
+        cases[3],
+        cases[1],
+        asked = scene.asked.id,
+        gone = gone.id,
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(db).await.unwrap();
+    for _ in 0..2 {
+        sqlx::raw_sql(include_str!("../../../migrations/1809_ask_moderated_put_right.sql")).execute(db).await.unwrap();
+        let mut about: Vec<(Option<Uuid>, bool)> = Vec::new();
+        for case in &cases {
+            let row = sqlx::query_as("SELECT subject_owner_id, owner_hidden FROM moderation_cases WHERE id = $1::uuid");
+            about.push(row.bind(case).fetch_one(db).await.unwrap());
+        }
+        let (asker, asked) = (Some(scene.asker.id), Some(scene.asked.id));
+        assert_eq!(about, [(asker, true), (asked, true), (asked, false), (None, true)]);
+        let kept: (Option<Uuid>, Option<Uuid>) =
+            sqlx::query_as("SELECT sender_id, recipient_id FROM ask_moderated WHERE item_id = $1::uuid")
+                .bind(&unknown)
+                .fetch_one(db)
+                .await
+                .unwrap();
+        assert_eq!(kept, (None, asked));
+    }
 }
 
 /// What a migration does to the rows that were there, from its first statement of the kind on.
