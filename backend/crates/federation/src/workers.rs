@@ -12,6 +12,7 @@ use crate::{
     follow_requests::{ApproveWaiting, ApproveWaitingJob},
     leaving::{CarryFollowers, MoveJob, SendMove},
     moving::{FollowMove, FollowMoveJob},
+    polls::{TellCounts, TellCountsJob},
     publishing::{self, Publish, PublishJob},
     reports,
 };
@@ -65,6 +66,12 @@ impl Federation {
         self.core.jobs.serve(Publish, ServeOptions::default(), move |job: PublishJob| {
             let federation = federation.clone();
             async move { federation.publish_waiting(job).await }
+        });
+        // Run again: the results of a poll that ended go out once, and newer counts take the place of older ones.
+        let federation = self.clone();
+        self.core.jobs.serve(TellCounts, ServeOptions::default(), move |job: TellCountsJob| {
+            let federation = federation.clone();
+            async move { federation.tell_counts(job.note_id, job.author_id, job.ended).await }
         });
         let federation = self.clone();
         self.core.jobs.serve(Announce, ServeOptions::default(), move |job: AnnounceJob| {

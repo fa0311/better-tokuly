@@ -101,7 +101,7 @@ async fn release(tx: &mut Transaction<'_, Postgres>, user_id: Uuid) -> AppResult
     let (edits, publications): (Vec<PublishJob>, Vec<PublishJob>) = notes
         .into_iter()
         .map(|(note_id, publication)| PublishJob { note_id, author_id: user_id, publication: publication.0, until })
-        .partition(|job| matches!(job.publication, Publication::Edit { .. }));
+        .partition(|job| matches!(job.publication, Publication::Edit { .. } | Publication::Counts { .. }));
     jobs::enqueue_all(tx, Publish, &publications, at(due)).await?;
     jobs::enqueue_all(tx, Publish, &edits, at(edits_due)).await
 }
@@ -258,7 +258,9 @@ impl Federation {
         }
         sqlx::query(
             "INSERT INTO federation_held_notes (note_id, author_id, publication) VALUES ($1, $2, $3)
-             ON CONFLICT (note_id) DO UPDATE SET publication = EXCLUDED.publication",
+             ON CONFLICT (note_id) DO UPDATE SET publication = EXCLUDED.publication
+             -- An edit that waits says the counts too.
+             WHERE NOT EXCLUDED.publication ? 'counts' OR federation_held_notes.publication ? 'counts'",
         )
         .bind(job.note_id)
         .bind(job.author_id)

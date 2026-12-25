@@ -52,6 +52,14 @@ impl remote_polls::RemoteVotes for Outbox {
         self.0.lock().unwrap().push(vote.clone());
         Ok(())
     }
+
+    async fn tally_changed(
+        &self,
+        _: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        _: &remote_polls::TallyChange,
+    ) -> AppResult<()> {
+        Ok(())
+    }
 }
 
 /// The note somebody reads first, its ID and its poll.

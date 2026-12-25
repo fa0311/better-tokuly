@@ -19,7 +19,7 @@ use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
 use tokuly_federation::{
     Federation, People, Polled, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline,
-    RemoteVote, Taken,
+    RemoteVote, Taken, TallyChange,
 };
 use tokuly_media::{
     Media, assets,
@@ -110,6 +110,7 @@ fn public_note(note: tokuly_notes::listed::ListedNote) -> PublicNote {
         language: note.language,
         reply_to_id: note.reply_to_id,
         media: note.media.iter().map(|(shown, details)| PublicMedia::of(shown, details)).collect(),
+        poll: note.poll,
         has_more: note.has_more,
         created_at: note.created_at,
         edited_at: note.edited_at,
@@ -132,6 +133,10 @@ impl PublicNotes for NotesForFederation {
 
     async fn count_by(&self, author_id: Uuid) -> AppResult<i64> {
         self.notes.listed_note_count(author_id).await
+    }
+
+    async fn vote(&self, note_id: Uuid, actor_uri: &str, choice: &str) -> AppResult<bool> {
+        self.notes.vote_from_elsewhere(note_id, actor_uri, choice).await
     }
 }
 
@@ -330,6 +335,20 @@ impl RemoteVotes for VotesElsewhere {
             names: vote.names.clone(),
         };
         self.federation.send_vote(tx, &vote).await
+    }
+
+    async fn tally_changed(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        change: &tokuly_notes::remote_polls::TallyChange,
+    ) -> AppResult<()> {
+        let change = TallyChange {
+            note_id: change.note_id,
+            voter: change.voter.clone(),
+            public: change.public,
+            ended: change.ended,
+        };
+        self.federation.tally_changed(tx, &change).await
     }
 }
 

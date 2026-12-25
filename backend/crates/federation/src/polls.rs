@@ -6,16 +6,31 @@
 //! (`toot:votersCount`) how many voted. A vote is a `Note` with the `name` of a choice and no `content`, sent to the
 //! author alone, one for each choice. A choice without a number is one whose votes its server keeps back: so
 //! Mastodon says it.
-use serde_json::Value;
+//!
+//! Polls of notes here go out as the same `Question` ([`describe`]), and votes in them come in the same way
+//! ([`Federation::voted`]). The notes domain counts them ([`PublicNotes::vote`]) and says when the counts change
+//! ([`Federation::tally_changed`]): they are told with an `Update` of the note, at most one every [`COUNTS_EVERY`], and once
+//! when the poll ends. That `Update` has no newer `updated`, which would make it an edit to Mastodon.
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    jobs::{self, EnqueueOptions, JobKind, Kind},
+    prelude::*,
+};
+use tokuly_proto::notes::Poll;
 
 use crate::{
     Federation,
     as2::{self, time_of},
     delivery, documents,
-    notes::{Polled, RemoteChoice, RemoteEmoji, RemotePoll, RemoteVote},
-    remote,
+    inbox::Answer,
+    notes::{Polled, PublicNote, RemoteChoice, RemoteEmoji, RemotePoll, RemoteVote, TallyChange},
+    publishing::Publication,
+    remote::{self, RemoteActor},
 };
 
 /// The most choices of a poll, and the most characters of a choice, taken. A poll beyond them is not shown in part: its
@@ -24,6 +39,78 @@ pub(crate) const MAX_CHOICES: usize = 50;
 pub(crate) const MAX_CHOICE_CHARS: usize = 500;
 /// More votes than this are not believed.
 const MAX_COUNT: u64 = 1_000_000_000_000;
+/// Votes one account elsewhere may cast here a minute, as many as one here.
+const VOTES_PER_MINUTE: u32 = 60;
+/// How long the votes in a poll gather before its new counts go out (Mastodon's interval).
+pub(crate) const COUNTS_EVERY: chrono::Duration = chrono::Duration::minutes(3);
+/// A job that is this late is not coming: the next vote queues another.
+const COUNTS_LOST: chrono::Duration = chrono::Duration::hours(1);
+
+/// The job that tells other servers the counts of a poll. A poll has one at a time.
+pub(crate) struct TellCounts;
+
+impl Kind for TellCounts {
+    type Payload = TellCountsJob;
+    const KIND: JobKind = JobKind::worker("federation.tell_counts");
+
+    fn key(job: &TellCountsJob) -> Option<String> {
+        Some(job.note_id.to_string())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct TellCountsJob {
+    pub note_id: Uuid,
+    pub author_id: Uuid,
+    /// The poll is over, and these are its results.
+    pub ended: bool,
+}
+
+/// When a poll of ours ends.
+fn ends_at(poll: &Poll) -> Option<Time> {
+    poll.ends_at.as_option().map(from_ts)
+}
+
+/// The note was read while its poll ran, and that has ended since: what was read is not to be sent.
+pub(crate) fn ended_since(note: &PublicNote) -> bool {
+    note.poll.as_ref().is_some_and(|poll| !poll.closed && ends_at(poll).is_some_and(|end| end <= now()))
+}
+
+/// Makes the `Note` of a note here the `Question` its poll asks.
+///
+/// Counts not everybody may see yet are left out, with the number of voters: Mastodon and Misskey read a choice without
+/// `totalItems` as one without votes, and Tokuly as one whose votes are kept back.
+pub(crate) fn describe(poll: &Poll, object: &mut Value) {
+    let choices: Vec<Value> = poll
+        .choices
+        .iter()
+        .map(|choice| {
+            let mut replies = json!({ "type": "Collection" });
+            if poll.results_visible {
+                replies["totalItems"] = json!(choice.votes);
+            }
+            json!({ "type": "Note", "name": choice.text, "replies": replies })
+        })
+        .collect();
+    object["type"] = json!("Question");
+    object[if poll.multiple { "anyOf" } else { "oneOf" }] = json!(choices);
+    if poll.results_visible {
+        object["votersCount"] = json!(poll.voter_count);
+    }
+    if let Some(end) = ends_at(poll).map(documents::rfc3339) {
+        if poll.closed {
+            object["closed"] = json!(end);
+        }
+        object["endTime"] = json!(end);
+    }
+}
+
+/// The choice a post is a vote for, if it is a vote: it has a `name`, and says nothing else.
+pub(crate) fn vote_of(object: &Value) -> Option<&str> {
+    let says_nothing = as2::text(object, "content").is_none_or(|(text, _)| text.is_empty());
+    let name = object["name"].as_str().filter(|name| !name.is_empty())?;
+    (as2::has_type(object, "Note") && says_nothing).then_some(name)
+}
 
 fn count_of(value: &Value) -> Option<i64> {
     value.as_u64().filter(|count| *count <= MAX_COUNT).map(|count| count as i64)
@@ -102,16 +189,96 @@ impl Federation {
     /// server thinks of ours is only known once it answered the vote.
     pub async fn may_vote_elsewhere(&self, user_id: Uuid, actor_uri: &str) -> AppResult<()> {
         self.require_federating(user_id).await?;
-        let blocked: bool = sqlx::query_scalar(
+        let blocked = self.blocked_either(user_id, actor_uri).await?;
+        ensure!(!blocked, precondition, "REMOTE_ACCOUNT_BLOCKED", "one of you blocked the other");
+        Ok(())
+    }
+
+    async fn blocked_either(&self, user_id: Uuid, actor_uri: &str) -> AppResult<bool> {
+        Ok(sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM federation_blocked_actors WHERE user_id = $1 AND actor_uri = $2)
                  OR EXISTS (SELECT 1 FROM federation_blocked_by WHERE user_id = $1 AND actor_uri = $2)",
         )
         .bind(user_id)
         .bind(actor_uri)
         .fetch_one(&self.core.db)
+        .await?)
+    }
+
+    /// A vote of `signer`'s for `choice` in the poll of a note here. One that does not count is answered like any
+    /// activity that changes nothing. Nobody is told who voted.
+    pub(crate) async fn voted(&self, signer: &RemoteActor, note_id: Uuid, choice: &str) -> AppResult<Answer> {
+        let ignored = Ok((StatusCode::ACCEPTED, "ignored"));
+        let Some(author_id) = self.published_author(note_id).await? else { return ignored };
+        // A limited server's accounts do nothing new here, as with a follow.
+        if self.federating(author_id).await?.is_none()
+            || self.blocked_either(author_id, &signer.uri).await?
+            || self.policy_of(&signer.host).await?.refuses_follows()
+        {
+            return ignored;
+        }
+        // Not dropped like a post over its cap: whoever voted would believe that it counts. Their server tries again.
+        let key = format!("federation:votes:{}", signer.uri);
+        match self.core.cache.rate_limit(&key, VOTES_PER_MINUTE, Duration::from_secs(60)).await {
+            Err(e) if e.reason == "RATE_LIMITED" => return Ok((StatusCode::TOO_MANY_REQUESTS, "slow down")),
+            limit => limit?,
+        }
+        match self.notes().vote(note_id, &signer.uri, choice).await? {
+            true => Ok((StatusCode::ACCEPTED, "counted")),
+            false => ignored,
+        }
+    }
+
+    /// The counts of a poll here changed in `tx`. A note other servers have is told of again: after a while, so that
+    /// votes go together, or now that the poll is over.
+    pub async fn tally_changed(&self, tx: &mut Transaction<'_, Postgres>, change: &TallyChange) -> AppResult<()> {
+        if !self.cfg.enabled || (change.voter.is_none() && !change.public) {
+            return Ok(());
+        }
+        // The lock: a job that takes the counts now waits for this vote, or this finds that the job took them.
+        let published: Option<(Uuid, Option<Time>)> = sqlx::query_as(
+            "SELECT author_id, counts_due_at FROM federation_notes WHERE note_id = $1 AND state = 'published' FOR UPDATE",
+        )
+        .bind(change.note_id)
+        .fetch_optional(&mut **tx)
         .await?;
-        ensure!(!blocked, precondition, "REMOTE_ACCOUNT_BLOCKED", "one of you blocked the other");
-        Ok(())
+        let Some((author_id, due)) = published else { return Ok(()) };
+        if let Some(voter) = &change.voter {
+            // Who votes has the note: their server hears of its results, and of its deletion.
+            sqlx::query(
+                "INSERT INTO federation_note_inboxes (note_id, inbox, by_vote)
+                 SELECT $1, COALESCE(shared_inbox, inbox), true FROM federation_remote_actors WHERE uri = $2
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(change.note_id)
+            .bind(voter)
+            .execute(&mut **tx)
+            .await?;
+        }
+        let queued = due.is_some_and(|due| due > now() - COUNTS_LOST);
+        if !change.public || (queued && !change.ended) {
+            return Ok(());
+        }
+        let run_at = (!change.ended).then(|| now() + COUNTS_EVERY);
+        if let Some(run_at) = run_at {
+            sqlx::query("UPDATE federation_notes SET counts_due_at = $2 WHERE note_id = $1")
+                .bind(change.note_id)
+                .bind(run_at)
+                .execute(&mut **tx)
+                .await?;
+        }
+        let job = TellCountsJob { note_id: change.note_id, author_id, ended: change.ended };
+        jobs::enqueue(tx, TellCounts, &job, EnqueueOptions { run_at }).await
+    }
+
+    /// The body of the `federation.tell_counts` job.
+    pub async fn tell_counts(&self, note_id: Uuid, author_id: Uuid, ended: bool) -> AppResult<()> {
+        // First: a vote after this queues the next job.
+        sqlx::query("UPDATE federation_notes SET counts_due_at = NULL WHERE note_id = $1")
+            .bind(note_id)
+            .execute(&self.core.db)
+            .await?;
+        self.publish(note_id, author_id, Publication::Counts { ended }, None).await
     }
 
     /// Queues the vote for the author's own inbox (never one its server shares), one activity for each choice.

@@ -24,6 +24,7 @@
 //!   count; more are acknowledged, dropped and counted in
 //!   `tokuly.federation.posts_dropped`), and `Delete` of such a post, always
 //!   honoured. An `Update` that only tells a poll's new counts is neither an edit nor a post of the cap;
+//! - `Create` of a vote in a poll of ours (a `Note` with a `name` and no `content`, [`crate::polls`]);
 //! - `Block` of an account here, and its `Undo` (`following`);
 //! - `Delete` of the actor itself (its follows and posts go);
 //! - `Update` of the actor itself: also how its server says that it suspended it, or no longer does
@@ -411,6 +412,13 @@ impl Federation {
         let by_signer = ids_of(&object["attributedTo"]).contains(&signer.uri.as_str());
         if !on_host || !by_signer {
             return Ok((StatusCode::BAD_REQUEST, "not the signer's post"));
+        }
+        // A vote is addressed to the poll's author alone, and is never a reply. It is final: no edit of one is taken.
+        if let Some(choice) = polls::vote_of(object) {
+            return match id_of(&object["inReplyTo"]).and_then(|parent| self.our_note(parent)) {
+                Some(note_id) if !edit => self.voted(signer, note_id, choice).await,
+                _ => Ok((StatusCode::ACCEPTED, "ignored")),
+            };
         }
         // Followers-only and direct posts are not public: nothing of them is
         // taken. One narrowed afterwards (its Update) goes as its Delete

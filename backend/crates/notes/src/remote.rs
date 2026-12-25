@@ -338,6 +338,8 @@ pub async fn remove_reader(tx: &mut PgConnection, user_id: Uuid, actor_uri: Opti
 
 /// The author is gone on its server: so are its posts here, for everyone.
 pub async fn forget_author(tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
+    // Its votes in our polls stay counted, like those of an account of this server that goes (`cleanup`).
+    sqlx::query("DELETE FROM note_poll_remote_votes WHERE actor_uri = $1").bind(actor_uri).execute(&mut *tx).await?;
     let gone: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM note_remote_authors WHERE actor_uri = $1 FOR UPDATE")
         .bind(actor_uri)
         .fetch_all(&mut *tx)

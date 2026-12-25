@@ -23,7 +23,8 @@ Posts and stories:
   server drafts and scheduled notes, pinned notes, per-author analytics, a first-use rules agreement (raising
   `RULES_VERSION` in `tokuly_notes::rules` asks everyone to agree again before their next note).
 - Polls: votes are final and private, never shown to anyone including the author. Counts show per
-  `results_visibility` and never move when a voter's account is deleted.
+  `results_visibility` and never move when a voter's account is deleted. Accounts of other servers vote in public ones by the
+  same rules ([federation.md](federation.md#polls)); who did is kept until the poll ends (`note_poll_remote_votes`).
 - Stories: a title and items, visible to friends (or a chosen subset, close friends) while live, then the owner's
   archive by day; viewer list, reactions (replies are DMs), highlights on the profile.
 - Timelines: friends, following, global, per user, per hashtag, mentions, lists, antennas, channels, clips. Trends

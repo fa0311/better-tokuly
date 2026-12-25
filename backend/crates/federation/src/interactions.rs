@@ -93,7 +93,7 @@ pub(crate) struct Quoted<'a> {
 
 impl Federation {
     /// The author of a note of ours other servers were sent and may still have.
-    async fn published_author(&self, note_id: Uuid) -> AppResult<Option<Uuid>> {
+    pub(crate) async fn published_author(&self, note_id: Uuid) -> AppResult<Option<Uuid>> {
         Ok(sqlx::query_scalar("SELECT author_id FROM federation_notes WHERE note_id = $1 AND state = 'published'")
             .bind(note_id)
             .fetch_optional(&self.core.db)
@@ -284,6 +284,14 @@ impl Federation {
         )
         .bind(actor_uris)
         .fetch_all(&mut *tx)
+        .await?;
+        // An inbox of its own, kept because it voted, says who voted.
+        sqlx::query(
+            "DELETE FROM federation_note_inboxes i USING federation_remote_actors a
+             WHERE i.by_vote AND i.inbox = a.inbox AND a.shared_inbox IS NULL AND a.uri = ANY($1)",
+        )
+        .bind(actor_uris)
+        .execute(&mut *tx)
         .await?;
         self.removed(tx, removed).await
     }

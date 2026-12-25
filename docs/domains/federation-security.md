@@ -36,8 +36,8 @@ keep other servers from using this one. Behaviour, events and endpoints are in
   the notes domain applies to someone who is not signed in,
   `tokuly_notes::listed`) with their text (HTML made here from the
   note's tree, everything a person wrote escaped), hashtags, pictures, videos,
-  descriptions, content warning, language and the note they answer when that one is
-  everyone's too. Notes
+  descriptions, content warning, language, poll and the note they answer when that one is
+  everyone's too. A poll's counts only when everyone may see them ([polls](federation.md#polls)). Notes
   posted after the opt-in are delivered (`Create`), edits follow (`Update`);
   older ones are only listed in the outbox.
 - Whom a note names: accounts here that federate (that one does not is not said:
@@ -57,8 +57,9 @@ keep other servers from using this one. Behaviour, events and endpoints are in
 - Its Follow and Undo of an account elsewhere, to that account's server only.
 - Whether it approves its followers (`manuallyApprovesFollowers`), and its answer to who asks to follow it, to that
   account's server only.
+- A vote in a poll of an account elsewhere, to that account's server only.
 
-**What never leaves it**: friends', followers', close friends', circle, direct
+**What never leaves it**: who voted in a poll here, from here or from elsewhere; friends', followers', close friends', circle, direct
 and private notes; stories, chat, location, moments, the プロフ帳 but for its
 links open to everyone, and every other domain; who the account's friends and followers here are; whether
 an account that does not federate exists. Other servers learn nothing that a
