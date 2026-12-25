@@ -28,6 +28,13 @@ reactions, markup, antennas, channels, clips, federation), YouTube / Twitch / Ti
 
 Every feature, in every app and every domain, follows these.
 
+- **The software, not a service.** Tokuly is open source and anybody may host it. Running a server is its
+  operator's: their law, their registrations with authorities, their contracts with payment and other providers,
+  their staff and their costs are outside this project, and no feature waits for an answer about one operator's
+  business. What the project owes operators is the means: a limit or an age that a law or a provider may set
+  differently is a setting with a default, what an authority may ask for is recorded, and
+  [`docs/operate/`](operate) says what each is for. Reason: a rule built for one operator's situation is wrong
+  for the next one.
 - **Parity.** Every feature of the original Tokuly is carried over. Look and implementation are free: this is a
   rebuild, not a clone.
 - **UI copy** is Japanese first, English second, in a casual, friendly, exclamatory voice (「ともだちと位置情報共有を
