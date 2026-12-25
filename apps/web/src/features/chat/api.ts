@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
-import { type Capabilities, capabilitiesOf, capabilitiesQuery } from "@tokuly/core/chat";
+import type { Told } from "@tokuly/core/actions";
+import { type Capabilities, callsOf, capabilitiesOf, capabilitiesQuery } from "@tokuly/core/chat";
 import { api } from "#/lib/api";
 
 // The chat area's keys live in `@tokuly/core/chat`; most of the folder reads them from here.
@@ -25,7 +26,11 @@ export function useCapabilitiesRead() {
   return useQuery(capabilitiesQuery(conversationClient));
 }
 
-/** Whether calls can be made here is not known yet: their buttons' room is kept meanwhile. */
-export function useCallsUnknown(): boolean {
-  return useCapabilitiesRead().isPending;
+/**
+ * What a call button goes by. `reading`: the server is being asked for the first time, and the
+ * button's room is kept, unseen; once a try has failed it is `unknown`, and the button says so.
+ */
+export function useCalls(): { calls: Told; reading: boolean } {
+  const read = useCapabilitiesRead();
+  return { calls: callsOf(read.data), reading: read.isLoading && read.failureCount === 0 };
 }

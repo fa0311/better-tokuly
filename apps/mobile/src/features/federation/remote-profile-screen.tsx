@@ -36,7 +36,7 @@ export function RemoteProfileScreen() {
             {off ? t("account.offHint") : errorMessage(lookup.error, { namespace: "federation" })}
           </Text>
           {off && (
-            <Button variant="secondary" onPress={() => router.push("/settings/federation")}>
+            <Button center variant="secondary" onPress={() => router.push("/settings/federation")}>
               {t("title")}
             </Button>
           )}

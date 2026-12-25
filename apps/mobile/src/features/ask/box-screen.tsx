@@ -77,6 +77,7 @@ export function BoxScreen({ handle }: { handle: string }) {
             </Text>
             {box.open && (
               <Button
+                center
                 variant="secondary"
                 size="sm"
                 onPress={() => router.push(`/u/${owner.handle}`)}

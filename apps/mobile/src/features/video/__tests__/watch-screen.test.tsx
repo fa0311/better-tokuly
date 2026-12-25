@@ -2,6 +2,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, video } from "@tokuly/api";
 import { router } from "expo-router";
+import { NavigationContext } from "expo-router/react-navigation";
+import type { ReactElement } from "react";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
@@ -101,7 +103,7 @@ function account() {
   const calls = { start: [] as unknown[], reports: [] as unknown[], rate: [] as unknown[] };
   const client = {
     getVideo: async () => ({ video: item }),
-    listRelatedVideos: async () => ({ videos: [] }),
+    listRelatedVideos: async () => ({ videos: [] as video.VideoSummary[] }),
     listPlaylistItems: async () => ({ items: [] }),
     getPlaylist: async () => ({}),
     startPlayback: async (request: unknown) => {
@@ -129,7 +131,7 @@ function use(who: ReturnType<typeof account>, sessionId: string) {
 /** The app goes to the back or comes to the front, as the system says it. */
 let appState: (state: string) => Promise<void>;
 
-async function open(params = {}) {
+async function open(params = {}, within = (shown: ReactElement) => shown) {
   const view = await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -138,7 +140,7 @@ async function open(params = {}) {
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <WatchScreen videoId="abc123" params={params} />
+        {within(<WatchScreen videoId="abc123" params={params} />)}
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -164,6 +166,49 @@ beforeEach(() => {
 });
 
 describe("WatchScreen", () => {
+  it("starts the next video by itself only while it is the screen in front", async () => {
+    const who = account();
+    const client = who.object.service();
+    const next = create(video.VideoSummarySchema, { id: "v2", shortId: "next", title: "つぎ" });
+    who.object.service = () => ({ ...client, listRelatedVideos: async () => ({ videos: [next] }) });
+    use(who, "a");
+    let focused = true;
+    const told = new Set<() => void>();
+    const navigation = {
+      isFocused: () => focused,
+      addListener: (_: string, listener: () => void) => {
+        told.add(listener);
+        return () => told.delete(listener);
+      },
+    };
+    const bring = (toFront: boolean) =>
+      act(async () => {
+        focused = toFront;
+        for (const listener of told) listener();
+      });
+    await open({}, (screen) => (
+      <NavigationContext.Provider value={navigation as never}>{screen}</NavigationContext.Provider>
+    ));
+    await screen.findByText("つぎ");
+    jest.mocked(router.replace).mockClear();
+    jest.useFakeTimers();
+    try {
+      await emit("playToEnd");
+      await act(async () => jest.advanceTimersByTime(5000));
+      await bring(false);
+      await act(async () => jest.advanceTimersByTime(60_000));
+      expect(router.replace).not.toHaveBeenCalled();
+      // Back on it, it counts from the start again.
+      await bring(true);
+      await act(async () => jest.advanceTimersByTime(7000));
+      expect(router.replace).not.toHaveBeenCalled();
+      await act(async () => jest.advanceTimersByTime(1000));
+      expect(router.replace).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("opens its owner's editor in the studio, not on the web", async () => {
     item.viewer = create(video.VideoViewerStateSchema, {
       rating: video.Rating.NONE,

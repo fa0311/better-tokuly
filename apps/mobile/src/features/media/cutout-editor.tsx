@@ -126,7 +126,7 @@ export function CutoutEditor({
       <View className="flex-1 items-center justify-center gap-4 p-6" testID="cutout-failed">
         <Text className="text-5xl">🙈</Text>
         <Text className="font-black text-ink">{t("editor.loadFailed")}</Text>
-        <Button variant="secondary" testID="cutout-back" onPress={onBack}>
+        <Button center variant="secondary" testID="cutout-back" onPress={onBack}>
           {backLabel}
         </Button>
       </View>

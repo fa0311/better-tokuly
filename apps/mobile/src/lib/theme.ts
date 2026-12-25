@@ -8,6 +8,7 @@ import { type Colors, colors, inkOnBright, popDepth } from "@tokuly/core/tokens"
 import { vars } from "nativewind";
 import { createContext, useContext } from "react";
 import { useColorScheme } from "react-native";
+import { create } from "zustand";
 
 /**
  * The design tokens of every Tokuly app ("sticker pop", `@tokuly/core/tokens`).
@@ -59,12 +60,27 @@ export const AccountThemes = createContext<Themes>(THEMES);
 /** Set by a part of the screen that is dark whatever the device says (`components/stage.tsx`). */
 export const StageTheme = createContext<Theme | null>(null);
 
-/** The theme of the device's appearance setting (or of the dark stage around the component). */
+/**
+ * Light or dark as the signed-in account chose it (`features/settings/account-theme.tsx`), unset
+ * where the device decides. Kept here for everything that is drawn, what is above the signed-in app
+ * (the status bar, the sheets) included: `useColorScheme` hears of a choice only when the system has
+ * answered `Appearance.setColorScheme`, and whatever was drawn before that would keep the old colours.
+ */
+export const useChosenScheme = create<{ scheme?: ThemeName }>(() => ({}));
+
+/** Light or dark for the whole app: the account's choice, or else the device's setting. */
+function useScheme(): ThemeName {
+  const chosen = useChosenScheme((state) => state.scheme);
+  const device = useColorScheme() === "dark" ? "dark" : "light";
+  return chosen ?? device;
+}
+
+/** The theme everything is drawn in, headers included (or that of the dark stage around the component). */
 export function useTheme(): Theme {
   const stage = useContext(StageTheme);
   const themes = useContext(AccountThemes);
-  const device = useColorScheme() === "dark" ? themes.dark : themes.light;
-  return stage ?? device;
+  const scheme = useScheme();
+  return stage ?? themes[scheme];
 }
 
 /** Ink on the bright fills (lime, sky, sun, mint) in both themes, as on the web. */

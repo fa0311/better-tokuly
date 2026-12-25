@@ -60,6 +60,7 @@ export function useMemberCount(): (count: number) => string {
   const { t, i18n } = useTranslation(NS);
   return (count) =>
     t("memberCount", {
+      count,
       formatted: new Intl.NumberFormat(formatterLocale(i18n.language, Intl.NumberFormat)).format(
         count,
       ),

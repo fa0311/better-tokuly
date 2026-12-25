@@ -194,6 +194,7 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
         )}
         {stream.viewer?.isOwner ? (
           <Button
+            center
             variant="secondary"
             size="sm"
             onPress={() => router.push(`/studio/live/${summary?.shortId ?? ""}` as never)}
@@ -202,6 +203,7 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
           </Button>
         ) : (
           <Button
+            center
             testID="live-remind"
             variant={reminder ? "lime" : "secondary"}
             size="sm"
@@ -258,7 +260,7 @@ function EndedStage({
       <View className="items-center gap-2 p-4">
         <Text className="text-lg font-black text-white">{t("ended.title")}</Text>
         {stream.archiveVideoId ? (
-          <Button size="sm" onPress={() => openPath(`/watch/${stream.archiveVideoId}`)}>
+          <Button center size="sm" onPress={() => openPath(`/watch/${stream.archiveVideoId}`)}>
             {t("app.archive")}
           </Button>
         ) : archive === ArchiveStatus.PENDING || archive === ArchiveStatus.PROCESSING ? (

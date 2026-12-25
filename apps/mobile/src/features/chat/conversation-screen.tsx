@@ -86,6 +86,7 @@ import {
   pinMessage,
   showMessage,
   toggleReaction,
+  useCalls,
   useCapabilities,
   useConversation,
   useOpened,
@@ -135,7 +136,7 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>
         <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />
         <View className="items-center">
-          <Button variant="secondary" onPress={() => goBack("/chats")}>
+          <Button center variant="secondary" onPress={() => goBack("/chats")}>
             {t("gone.back")}
           </Button>
         </View>
@@ -365,7 +366,7 @@ function PersonActions({
   );
   const friend = useFriendsById()[user.id];
   const known = useFriendsKnown();
-  const { callsEnabled } = useCapabilities();
+  const { calls, reading } = useCalls();
   const { offers, runs, sheets } = useFriendActions(
     {
       user,
@@ -376,10 +377,12 @@ function PersonActions({
       reach: {
         messages: Boolean(conversation.viewer?.reach?.messages),
         calls:
-          callsEnabled &&
           canWrite(conversation) &&
           conversation.viewer?.requestState === chat.RequestState.ACCEPTED &&
-          Boolean(conversation.activeCallId || conversation.viewer.reach?.calls),
+          // One that runs says by itself that there are calls here.
+          (conversation.activeCallId
+            ? Boolean(calls)
+            : Boolean(conversation.viewer.reach?.calls) && calls),
       },
     },
     "chatHeader",
@@ -397,7 +400,7 @@ function PersonActions({
       <ActionButtons
         slots={offers.front}
         runs={runs}
-        hidden={!known}
+        hidden={!known || reading}
         joins={{ call: running && t("call.join") }}
       />
       <ConversationMenu
@@ -425,14 +428,15 @@ function PersonActions({
 /**
  * Starts a voice or video call, or joins the one running in the
  * conversation. Not there where calls are off, or before a request is
- * accepted, or among personas; idle while the person is in a call already.
+ * accepted, or among personas; idle while the person is in a call already. It keeps its room while
+ * the server is asked whether it has calls, and says so when it could not be asked.
  */
 function CallButton({ conversation }: { conversation: chat.Conversation }) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const { callsEnabled } = useCapabilities();
+  const { calls, reading } = useCalls();
   const inCall = useCallSession((state) => state.active !== null);
   const running = useLive((state) =>
     conversation.activeCallId ? state.calls[conversation.activeCallId] : undefined,
@@ -440,7 +444,7 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
   const [choosing, setChoosing] = useState(false);
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
   const uncallable = isSecret(conversation) || isAnonymous(conversation);
-  if (!callsEnabled || !canWrite(conversation) || !accepted || uncallable) return null;
+  if (!calls || !canWrite(conversation) || !accepted || uncallable) return null;
   return (
     <>
       <IconButton
@@ -448,6 +452,8 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
         testID="conversation-call"
         label={running ? t("call.join") : t("call.startVoice")}
         disabled={inCall}
+        hidden={reading}
+        refused={calls === "unknown" && !running ? t("call.toast.unknown") : undefined}
         onPress={() => (running ? void joinCall(queryClient, running) : setChoosing(true))}
         icon={<Phone size={22} color={running ? colors.success : colors.ink} />}
       />

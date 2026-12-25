@@ -626,6 +626,7 @@ export default {
     },
     toast: {
       busy: "You're already in a call",
+      unknown: "Can't tell yet if calls work here. Check your connection and try again soon",
       ended: "Call ended",
       noMicrophone: "Couldn't use the microphone. Check your browser settings",
       noCamera: "Couldn't use the camera. Check your browser settings",

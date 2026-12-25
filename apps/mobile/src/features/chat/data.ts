@@ -5,8 +5,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { chat, groupInvites } from "@tokuly/api";
+import type { Told } from "@tokuly/core/actions";
 import {
   type ChatSync,
+  callsOf,
   capabilitiesOf,
   capabilitiesQuery,
   chatKeys,
@@ -100,8 +102,14 @@ export function useCapabilities() {
   return capabilitiesOf(useQuery(capabilitiesQuery(conversationClient)).data);
 }
 
-/** Whether calls can be made here is not known yet: their room is kept meanwhile. */
-export const useCallsUnknown = () => useQuery(capabilitiesQuery(conversationClient)).isPending;
+/**
+ * What a call button goes by. `reading`: the server is being asked for the first time, and the
+ * button's room is kept, unseen; once a try has failed it is `unknown`, and the button says so.
+ */
+export function useCalls(): { calls: Told; reading: boolean } {
+  const read = useQuery(capabilitiesQuery(conversationClient));
+  return { calls: callsOf(read.data), reading: read.isLoading && read.failureCount === 0 };
+}
 
 /** The unread totals: worked out from the read states held, without the conversation being read on screen. */
 export function useUnread(): UnreadTotals {

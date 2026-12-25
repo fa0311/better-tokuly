@@ -158,7 +158,12 @@ export function PurchaseProgress({
           </Text>
           <ExpiryNote purchase={purchase} />
           {checkoutUrl && (
-            <Button testID="wallet-purchase-open" size="lg" onPress={() => void openCheckout()}>
+            <Button
+              center
+              testID="wallet-purchase-open"
+              size="lg"
+              onPress={() => void openCheckout()}
+            >
               {t("purchase.actions.openCheckout")}
             </Button>
           )}
@@ -206,6 +211,7 @@ export function PurchaseProgress({
           )}
           {/* A payment always wins: if money did leave the account, asking again turns this purchase into coins. */}
           <Button
+            center
             testID="wallet-purchase-paid-anyway"
             variant="ghost"
             size="sm"

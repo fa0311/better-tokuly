@@ -214,11 +214,12 @@ export function ExitNotice({ exit }: { exit: Exit }) {
         action={
           <View className="items-center gap-2">
             {again && (
-              <Button testID="exit-again" onPress={enter}>
+              <Button center testID="exit-again" onPress={enter}>
                 {t(exit.reason === "lost" ? "exit.reconnect" : "exit.enterAgain")}
               </Button>
             )}
             <Button
+              center
               variant="ghost"
               onPress={() => {
                 acknowledgeExit();

@@ -2,11 +2,13 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, identity } from "@tokuly/api";
 import { type SettingsChange, withSettingsChange } from "@tokuly/core/settings";
+import { colors } from "@tokuly/core/tokens";
 import * as Haptics from "expo-haptics";
 import { Appearance, Pressable, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { useTheme } from "#/lib/theme";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AccountTheme } from "../account-theme";
@@ -74,6 +76,16 @@ function server() {
   return state;
 }
 
+/** What is drawn above the signed-in app: the status bar, the sheets. */
+function Above() {
+  return <Text testID="above">{useTheme().dark ? "dark" : "light"}</Text>;
+}
+
+/** What a stack or the tabs hand their headers. */
+function Header() {
+  return <Text testID="header">{useTheme().colors.bg}</Text>;
+}
+
 async function open() {
   await render(
     <SafeAreaProvider
@@ -83,7 +95,9 @@ async function open() {
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
+        <Above />
         <AccountTheme>
+          <Header />
           <AppearanceScreen />
           <Elsewhere />
         </AccountTheme>
@@ -108,6 +122,19 @@ describe("the appearance settings", () => {
     await waitFor(() => expect(stored.appearance.theme).toBe("dark"));
     await screen.unmount();
     expect(scheme).toHaveBeenLastCalledWith("auto");
+  });
+
+  it("draw everything in the chosen theme, whether or not the system answers", async () => {
+    // `setColorScheme` does nothing here: the device stays light, and nobody hears of a change.
+    server();
+    await open();
+    expect(screen.getByTestId("header")).toHaveTextContent(colors.light.bg);
+    await fireEvent.press(screen.getByTestId("appearance-theme-dark"));
+    await waitFor(() => expect(screen.getByTestId("header")).toHaveTextContent(colors.dark.bg));
+    expect(screen.getByTestId("above")).toHaveTextContent("dark");
+    await fireEvent.press(screen.getByTestId("appearance-theme-system"));
+    await waitFor(() => expect(screen.getByTestId("header")).toHaveTextContent(colors.light.bg));
+    expect(screen.getByTestId("above")).toHaveTextContent("light");
   });
 
   it("apply the unit and the vibration where they are used", async () => {

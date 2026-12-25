@@ -9,7 +9,7 @@ import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { useTheme } from "#/lib/theme";
 import { useAddMembers } from "./add-members";
 import { startCall } from "./calls/session";
-import { useCallsUnknown, useCapabilities } from "./data";
+import { useCalls, useCapabilities } from "./data";
 
 const NOTHING: Offers = { front: [], more: [], own: [] };
 
@@ -28,8 +28,8 @@ export function useGroupActions(conversation: chat.Conversation): {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const { callsEnabled, maxGroupMembers } = useCapabilities();
-  const callsUnknown = useCallsUnknown();
+  const { maxGroupMembers } = useCapabilities();
+  const { calls } = useCalls();
   const adding = useAddMembers(conversation);
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
   const call = (video: boolean) => () => void startCall(queryClient, conversation.id, video);
@@ -41,7 +41,7 @@ export function useGroupActions(conversation: chat.Conversation): {
           { conversationId: conversation.id },
           {
             open: canWrite(conversation) && accepted,
-            calls: callsUnknown ? "unknown" : callsEnabled,
+            calls,
             full: conversation.memberCount >= maxGroupMembers,
           },
           { surface, client: "app" },

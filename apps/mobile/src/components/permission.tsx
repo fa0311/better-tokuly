@@ -203,12 +203,12 @@ export function PermissionNote({
         <Text className="text-center text-sm text-ink-faint">{words.without}</Text>
       )}
       {state === "ask" && (
-        <Button testID="permission-allow" loading={asking} onPress={allow}>
+        <Button center testID="permission-allow" loading={asking} onPress={allow}>
           {t("allow")}
         </Button>
       )}
       {(state === "denied" || state === "unsupported") && (
-        <Button testID="permission-settings" onPress={() => void openPermissionSettings()}>
+        <Button center testID="permission-settings" onPress={() => void openPermissionSettings()}>
           {t("openSettings")}
         </Button>
       )}

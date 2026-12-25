@@ -261,6 +261,7 @@ function PeerIdentity({ conversation, myId }: { conversation: chat.Conversation;
       <UserHandle user={peer} />
       {href && (
         <Button
+          center
           testID="info-profile"
           size="sm"
           variant="secondary"
@@ -442,6 +443,7 @@ function GroupIdentity({
       )}
       {canEdit && conversation.icon?.url && (
         <Button
+          center
           testID="group-icon-remove"
           size="sm"
           variant="ghost"

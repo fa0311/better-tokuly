@@ -37,6 +37,7 @@ import { webLink } from "#/lib/config";
 import { useLayout } from "#/lib/layout";
 import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
+import { useScreenInFront } from "#/lib/screen-in-front";
 import { useBeingChecked } from "#/lib/withheld";
 import { useCaptions, useStreams } from "./captions";
 import { usePlaylistQueue, useRate, useRelated, useSaveTo, useVideo } from "./data";
@@ -83,7 +84,9 @@ export function WatchScreen({ videoId, params }: { videoId: string; params: Watc
     return (
       <View testID="watch-not-found" className="flex-1 items-center justify-center bg-bg">
         <EmptyState emoji="🫥" title={t("watch.notFound")} body={t("watch.notFoundBody")} />
-        <Button onPress={() => router.replace("/watch")}>{t("watch.backToFeeds")}</Button>
+        <Button center onPress={() => router.replace("/watch")}>
+          {t("watch.backToFeeds")}
+        </Button>
       </View>
     );
   return <Watch key={item.summary.id} videoId={videoId} item={item} params={params} />;
@@ -559,9 +562,12 @@ function QueueThumb({ summary }: { summary: video.VideoSummary }) {
   return uri ? <Image source={uri} style={{ flex: 1 }} contentFit="cover" /> : null;
 }
 
+const unwatched = () => () => {};
+
 /**
  * Over the picture once a video has ended: the next one, starting by itself unless cancelled, and
- * not while the person is busy with something else (`UpNextCountdown`).
+ * not while the person is busy with something else (`UpNextCountdown`) or on another screen: it
+ * counts from the start again when they are back.
  */
 function UpNext({
   next,
@@ -578,7 +584,9 @@ function UpNext({
     go.current = onGo;
   });
   const [countdown] = useState(() => new UpNextCountdown(() => go.current()));
-  const state = useSyncExternalStore(countdown.subscribe, countdown.current);
+  const inFront = useScreenInFront();
+  // Nobody watching it, it does not run. It waits alone: a video on the screen in front has its own.
+  const state = useSyncExternalStore(inFront ? countdown.subscribe : unwatched, countdown.current);
   return (
     <View
       testID="up-next"

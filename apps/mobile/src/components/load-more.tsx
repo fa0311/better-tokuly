@@ -56,6 +56,7 @@ export function LoadMore({
           {t("state.moreFailed")}
         </Text>
         <Button
+          center
           testID="load-more-retry"
           variant="secondary"
           size="sm"
@@ -69,6 +70,7 @@ export function LoadMore({
     return (
       <View className="items-center">
         <Button
+          center
           testID={testID}
           variant="ghost"
           loading={query.isFetchingNextPage}

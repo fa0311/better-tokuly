@@ -152,7 +152,7 @@ export function MiniAppScreen({
               <Text className="text-center text-sm text-ink-soft">{errorMessage(query.error)}</Text>
             </>
           )}
-          <Button variant="secondary" onPress={() => goBack()}>
+          <Button center variant="secondary" onPress={() => goBack()}>
             {t("miniApps.back")}
           </Button>
         </View>
@@ -482,6 +482,7 @@ function Host({
         <View className="flex-1 items-center justify-center gap-3 px-6" testID="mini-app-left">
           <Text className="text-center font-black text-ink">{t("miniApps.left")}</Text>
           <Button
+            center
             variant="secondary"
             onPress={() => {
               setLeft(false);

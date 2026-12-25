@@ -183,6 +183,7 @@ function Welcome() {
         ))}
       </View>
       <Button
+        center
         testID="studio-create-channel"
         size="lg"
         onPress={() => router.push("/studio/channels/new")}
