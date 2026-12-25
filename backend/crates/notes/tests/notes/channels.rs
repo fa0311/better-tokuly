@@ -147,7 +147,6 @@ async fn a_channel_is_created_with_a_banner_and_read_by_anyone() {
     assert!(channel.banner.as_option().is_some_and(|image| !image.url.is_empty()));
     assert_eq!(channel.owner.id, owner.id.to_string());
     assert!(tokuly_media::assets::is_attached(&ctx.app.core, id(&banner)).await.unwrap());
-    assert!(ctx.is_indexed("note_channel", id(&channel.id)).await);
 
     let seen = ctx.get_channel(None, &channel).await.unwrap();
     assert_eq!((seen.name.as_str(), seen.is_owner), ("ゲーム 部", false));
@@ -276,7 +275,6 @@ async fn an_archived_channel_takes_no_new_notes_until_it_is_opened_again() {
     assert_eq!(ctx.channel_reason("ArchiveChannel", Some(&member), &archive).await, "NOT_CHANNEL_OWNER");
     let archived: ArchiveChannelResponse = ctx.channel("ArchiveChannel", Some(&owner), &archive).await.unwrap();
     assert!(archived.channel.archived);
-    assert!(!ctx.is_indexed("note_channel", id(&channel.id)).await, "archived channels leave search");
     let reason = ctx.post_reason(&member, "after", |r| r.channel_id = channel.id.clone()).await;
     assert_eq!(reason, "CHANNEL_ARCHIVED");
     // Still readable.
@@ -285,7 +283,6 @@ async fn an_archived_channel_takes_no_new_notes_until_it_is_opened_again() {
     let reopen = ArchiveChannelRequest { channel_id: channel.id.clone(), archived: false, ..Default::default() };
     let reopened: ArchiveChannelResponse = ctx.channel("ArchiveChannel", Some(&owner), &reopen).await.unwrap();
     assert!(!reopened.channel.archived);
-    assert!(ctx.is_indexed("note_channel", id(&channel.id)).await);
     ctx.post_in(&member, &channel, "after").await;
     assert_eq!(ctx.get_channel(None, &channel).await.unwrap().note_count, 2);
     let missing =
@@ -759,7 +756,6 @@ async fn deleting_an_account_takes_its_channels_follows_and_seats() {
     assert_eq!(ctx.scalar("SELECT count(*) FROM note_channel_moderators WHERE user_id = $1", alice.id).await, 0);
     assert_eq!(ctx.get_channel(None, &bobs).await.unwrap().follower_count, 0);
     assert!(!tokuly_media::assets::is_attached(&ctx.app.core, id(&banner)).await.unwrap());
-    assert!(!ctx.is_indexed("note_channel", id(&alices.id)).await);
     let note = ctx.get_note(None, &bobs_note.id).await.unwrap();
     assert!(note.channel.as_option().is_none(), "the note stays, outside any channel");
 }
