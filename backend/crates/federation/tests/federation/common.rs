@@ -26,13 +26,13 @@ use serde_json::{Value, json};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_federation::{
-    Federation, FederationConfig, People, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost,
-    RemoteTimeline,
+    Federation, FederationConfig, People, Polled, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost,
+    RemoteTimeline, RemoteVote, Taken,
     html::Inline,
     keys::SigningKey,
     signatures::{self, SignedRequest},
 };
-use tokuly_notes::{Notes, NotesConfig};
+use tokuly_notes::{Notes, NotesConfig, remote_polls::RemoteVotes};
 use tokuly_notify::{Notify, NotifyConfig};
 use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{TestApp, TestUser};
@@ -100,6 +100,37 @@ fn author(author: &RemoteAuthor) -> tokuly_notes::remote::RemoteAuthor {
     }
 }
 
+fn remote_poll(poll: &Polled) -> tokuly_notes::remote_polls::Polled {
+    use tokuly_notes::{
+        remote::RemoteEmoji,
+        remote_polls::{Polled as Kept, RemoteChoice, RemotePoll},
+    };
+    match poll {
+        Polled::Nothing => Kept::Nothing,
+        Polled::Elsewhere => Kept::Elsewhere,
+        Polled::Poll(poll) => Kept::Poll(RemotePoll {
+            choices: poll
+                .choices
+                .iter()
+                .map(|choice| RemoteChoice {
+                    name: choice.name.clone(),
+                    text: choice.text.clone(),
+                    votes: choice.votes,
+                })
+                .collect(),
+            multiple: poll.multiple,
+            voters: poll.voters,
+            ends_at: poll.ends_at,
+            closed: poll.closed,
+            emojis: poll
+                .emojis
+                .iter()
+                .map(|emoji| RemoteEmoji { name: emoji.name.clone(), url: emoji.url.clone() })
+                .collect(),
+        }),
+    }
+}
+
 fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
     use tokuly_notes::remote::RemoteInline;
     tokuly_notes::remote::RemotePost {
@@ -148,6 +179,7 @@ fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
                 height: item.height,
             })
             .collect(),
+        poll: remote_poll(&post.poll),
         published_at: post.published_at,
         edited_at: post.edited_at,
     }
@@ -167,8 +199,20 @@ impl RemoteTimeline for TimelineBridge {
         tokuly_notes::remote::author_changed(tx, &author(changed)).await
     }
 
-    async fn store(&self, tx: &mut Transaction<'_, Postgres>, remote: &RemotePost, edit: bool) -> AppResult<bool> {
-        tokuly_notes::remote::store(tx, &remote_post(remote), edit).await
+    async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<Taken> {
+        Ok(match tokuly_notes::remote::store(tx, &remote_post(post), edit).await? {
+            tokuly_notes::remote::Taken::Nothing => Taken::Nothing,
+            tokuly_notes::remote::Taken::Poll => Taken::Poll,
+            tokuly_notes::remote::Taken::Post => Taken::Post,
+        })
+    }
+
+    async fn vote_stands(&self, id: Uuid) -> AppResult<bool> {
+        tokuly_notes::remote_polls::vote_stands(&self.core, id).await
+    }
+
+    async fn vote_failed(&self, tx: &mut PgConnection, id: Uuid) -> AppResult<()> {
+        tokuly_notes::remote_polls::vote_failed(tx, id).await
     }
 
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()> {
@@ -196,6 +240,33 @@ impl RemoteTimeline for TimelineBridge {
 
     async fn post_origin(&self, note_id: Uuid) -> AppResult<Option<(String, String)>> {
         tokuly_notes::remote::origin(&self.core, note_id).await
+    }
+}
+
+/// Votes in polls of other servers: the notes domain keeps them, federation says who may cast one and sends it.
+struct VotesElsewhere {
+    federation: Federation,
+}
+
+#[async_trait]
+impl RemoteVotes for VotesElsewhere {
+    async fn may_vote(&self, user_id: Uuid, actor_uri: &str) -> AppResult<()> {
+        self.federation.may_vote_elsewhere(user_id, actor_uri).await
+    }
+
+    async fn send(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        vote: &tokuly_notes::remote_polls::RemoteVote,
+    ) -> AppResult<()> {
+        let vote = RemoteVote {
+            id: vote.id,
+            user_id: vote.user_id,
+            actor_uri: vote.actor_uri.clone(),
+            post_uri: vote.post_uri.clone(),
+            names: vote.names.clone(),
+        };
+        self.federation.send_vote(tx, &vote).await
     }
 }
 
@@ -261,6 +332,7 @@ pub async fn start_at(public_url: &str, cfg: FederationConfig) -> Ctx {
         let fed = Federation::new(core.clone(), identity.clone(), cfg).expect("federation");
         fed.set_public_notes(Arc::new(NotesBridge(notes.clone())));
         fed.set_remote_timeline(Arc::new(TimelineBridge { core: core.clone() }));
+        notes.set_remote_votes(Arc::new(VotesElsewhere { federation: fed.clone() }));
         fed.set_people(Arc::new(PeopleBridge(social.clone())));
         let notify = Notify::new(core.clone(), identity.clone(), NotifyConfig::default()).expect("notify");
         let router = fed.register(notes.register(social.register(identity.register(notify.register(router)))));
@@ -750,11 +822,24 @@ impl Remote {
         activity: &Value,
         at: chrono::DateTime<chrono::Utc>,
     ) -> Request<Body> {
+        self.signed_with(origin, &self.key_id(name), name, path, activity, at)
+    }
+
+    /// With `name`'s key, said to be `key_id`.
+    pub fn signed_with(
+        &self,
+        origin: &str,
+        key_id: &str,
+        name: &str,
+        path: &str,
+        activity: &Value,
+        at: chrono::DateTime<chrono::Utc>,
+    ) -> Request<Body> {
         let body = activity.to_string().into_bytes();
         let url = url::Url::parse(&format!("{origin}{path}")).unwrap();
         let headers = signatures::sign_request(
             &self.key(name),
-            &self.key_id(name),
+            key_id,
             &Method::POST,
             &url,
             Some(&body),

@@ -59,7 +59,7 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   moves or comes back changes it through `federation_followers.moved`. Whom an activity goes to is picked in one place
   (`delivery::inboxes`).
 - It follows accounts elsewhere, found by address: their public posts reach its
-  following timeline as read-only text, marked as remote and reportable, their
+  following timeline as read-only text, marked as remote and reportable, with [polls](#polls) to vote in, their
   pictures and videos through this server, which
   [screens them like uploads](media.md#pictures-and-videos-of-other-servers) first. A changed name, avatar or address
   (`Update` of the account) shows on every post of theirs. An account that moves (`Move`, confirmed by
@@ -75,6 +75,47 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
 - Likes, boosts, public replies and mentions from elsewhere count on our notes and
   are notified. Staff silence, limit or suspend whole servers; anyone can hide a
   server for themselves.
+
+## Polls
+
+A poll is a `Question` of ActivityStreams ([Vocabulary](https://www.w3.org/TR/activitystreams-vocabulary/#dfn-question)):
+its choices are `oneOf` or `anyOf`, each a `Note` with a `name` and its votes as `replies.totalItems`. Votes are what
+Mastodon began, Misskey does too and FEP-9967 (a draft) writes down: a `Create` of a `Note` with a choice's `name`, no
+`content`, in reply to the poll.
+
+**Polls of accounts elsewhere** are part of their posts (`polls.rs` reads them, `tokuly_notes::remote_polls` keeps
+them) and look like our own.
+
+- Their server counts. What it last told is shown with the time it was told; `Update(Question)` from the account that
+  wrote the post brings newer counts, another end, or that it is over (`closed`, a time or a yes). Mastodon sends one at most every
+  three minutes, Misskey one a vote. An update that only counts is no edit of the post and not one of
+  the posts its author may make in a day.
+- At most 50 choices of 500 characters are taken. A poll beyond that, or with an empty choice or two of one name, is
+  not shown in part: its post links to it (`RemoteOrigin.poll_elsewhere`).
+- A choice without a number is a server keeping its results back (so Mastodon says it): the results are shown as "later",
+  not as zero. Misskey does not say how many people voted: the votes are shown instead.
+- Choices that are others than before are an edit of the post, and forget the votes cast from here, as Mastodon forgets
+  all of them: whoever voted can vote again. The post is marked as edited; no notification says so.
+
+**A vote from here** goes to the author's own inbox, one activity for each choice, signed as the voter: that server
+learns who voted for what, and nobody else is told, not even through an inbox its accounts share. The screens say before
+the vote that it is sent there and is final. It is added to the counts shown until the next ones arrive.
+
+| Why a vote does not count | What the voter sees |
+|---|---|
+| The poll is over | no choices to press; `POLL_CLOSED` if it ended a moment ago |
+| It asks something else than the voter read: a vote says which choices it was picked from (`choices_version`) | `POLL_CHANGED`: nothing is recorded or sent, and the poll is shown as it is now (`GetPoll`) |
+| Their account does not federate | `FEDERATION_OFF` |
+| One of the two blocked the other | `REMOTE_ACCOUNT_BLOCKED`; once nobody here reads the author any more, the post is gone (`NOTE_NOT_FOUND`) |
+| Its server refuses it (it suspended this server), is down until it is given up on, or the poll ended or one of the two blocked the other before it arrived | under the poll: it did not arrive (`Poll.vote_undelivered`), and it is not in the counts any more |
+| Its server took the message and does not count it | nothing: servers do not say so. The next counts are without it |
+
+An erased account's votes are deleted here; its `Delete(Person)` is all its polls' servers hear. Neither server takes a
+vote back, so nothing offers to. A block changes nothing about a vote that
+arrived; one still on its way is not sent any more. An account that moved may vote.
+Of a settled delivery of a vote only the ID and the type are kept. While the voter is suspended a vote waits, for 30 days
+at most, like their notes; after that it did not arrive. Several choices are several activities, and the vote is one: if
+any of them is refused for good, the whole of it is said not to have arrived.
 
 ## Moving an account
 
@@ -217,7 +258,9 @@ Nothing calls in, and of the social domain it asks what becomes of a follow (`to
 locked (`audience::locked_among`). The server bridges three traits, `tokuly_federation::PublicNotes`
 (the notes everyone may see, and whether only a suspension hides one, to `tokuly_notes::listed`) and `RemoteTimeline`
 (posts of accounts elsewhere that people here follow, to
-`tokuly_notes::remote`, in the same transaction), and `People` (followers, follows and blocks here, to `tokuly_social`). Counts of likes, boosts and
+`tokuly_notes::remote`, in the same transaction), and `People` (followers, follows and blocks here, to `tokuly_social`).
+The other way, votes in their polls leave through `tokuly_notes::remote_polls::RemoteVotes`, answered by
+`may_vote_elsewhere` and `send_vote`. Counts of likes, boosts and
 replies from elsewhere are handed to notes through
 `tokuly_notes::remote::set_counts`. Moderation reaches it through
 `admin.content.removed` and `engagement.report.created` below.
@@ -341,7 +384,7 @@ hidden.
 ## Background work
 
 - Job `federation.deliver` (`{ batch }`) — the attempts that are due of a batch of
-  up to 100 deliveries (a note's Create, Update or Delete, an Accept or Reject, a
+  up to 100 deliveries (a note's Create, Update or Delete, a vote, an Accept or Reject, a
   Follow or its Undo, the account's Update or Delete), eight at a time: asks whether
   each may still go, signs it with the account's key as it is then (a server that is being told of a
   new one: [a replaced key](#a-replaced-key)), sends it, and records

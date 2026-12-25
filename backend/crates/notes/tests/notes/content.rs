@@ -21,7 +21,12 @@ fn poll_of(choices: &[&str], seconds: i64, results: PollResultsVisibility, multi
 }
 
 async fn vote(ctx: &Ctx, user: &TestUser, note: &Note, choices: &[i32]) -> Result<Poll, String> {
-    let request = VotePollRequest { note_id: note.id.clone(), choices: choices.to_vec(), ..Default::default() };
+    let request = VotePollRequest {
+        note_id: note.id.clone(),
+        choices: choices.to_vec(),
+        choices_version: note.poll.as_option().map_or("none", |poll| &poll.choices_version).to_owned(),
+        ..Default::default()
+    };
     ctx.note::<_, VotePollResponse>("VotePoll", Some(user), &request)
         .await
         .map(|response| response.poll.as_option().cloned().expect("poll"))
@@ -223,6 +228,17 @@ async fn polls_count_votes_privately_and_show_results_when_allowed() {
     assert!(as_author.poll.my_choices.is_empty());
 
     // A plain note has no poll; a friends-only poll is not for strangers.
+    // A vote says what it read, in our own polls as in others.
+    let mut misread = note.clone();
+    let read: GetPollResponse =
+        ctx.note("GetPoll", None, &GetPollRequest { note_id: note.id.clone(), ..Default::default() }).await.unwrap();
+    assert_eq!(read.poll.choices_version, note.poll.choices_version);
+    for version in ["", "0123456789abcdef0123456789abcdef"] {
+        misread.poll.get_or_insert_default().choices_version = version.to_owned();
+        let late = ctx.member("late").await;
+        assert_eq!(vote(&ctx, &late, &misread, &[0]).await.unwrap_err(), "POLL_CHANGED", "{version:?}");
+    }
+
     let plain = ctx.post(&alice, "no poll").await;
     assert_eq!(vote(&ctx, &bob, &plain, &[0]).await.unwrap_err(), "POLL_NOT_FOUND");
     let hidden = ctx

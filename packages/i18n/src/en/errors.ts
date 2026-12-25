@@ -404,6 +404,7 @@ export default {
   OWNER_CANNOT_LEAVE: "The owner can't leave. Hand over ownership or close the community first",
   PERMISSION_DENIED: "You don't have permission to do that",
   PLACE_INVALID: "Check the name of the place",
+  POLL_CHANGED: "The choices changed. Pick again",
   POLL_CLOSED: "This poll has ended",
   POLL_INVALID: "Check the poll's question and options",
   POLL_NOT_FOUND: "We can't find that poll",

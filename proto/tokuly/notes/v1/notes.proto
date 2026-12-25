@@ -106,10 +106,21 @@ service NoteService {
   // Errors: NOTE_NOT_FOUND, NOT_NOTE_AUTHOR, TOO_MANY_DRAFTS.
   rpc RedraftNote(RedraftNoteRequest) returns (RedraftNoteResponse);
   // Votes in a note's poll: one choice, or several when the poll allows it.
-  // A vote is final, and who voted for what is never shown to anyone.
-  // Errors: NOTE_NOT_FOUND, POLL_NOT_FOUND, POLL_CLOSED, ALREADY_VOTED,
-  // INVALID_CHOICE.
+  // A vote is final, and who voted for what is never shown to anyone. In the
+  // poll of a post from another server (`Note.remote`) the vote is sent there,
+  // to the author's server alone, which learns whose it is.
+  // The vote names the choices the caller read (`choices_version`). When the
+  // poll asks something else by now nothing is recorded or sent; GetPoll has
+  // what it asks.
+  // Errors: NOTE_NOT_FOUND, POLL_NOT_FOUND, POLL_CLOSED, POLL_CHANGED,
+  // ALREADY_VOTED, INVALID_CHOICE; for a post from another server also FEDERATION_OFF (the
+  // caller's account does not federate), REMOTE_ACCOUNT_BLOCKED (one of the
+  // two blocked the other).
   rpc VotePoll(VotePollRequest) returns (VotePollResponse);
+  // The poll of a note, or of a post from another server that the caller
+  // reads, as it is now.
+  // Errors: NOTE_NOT_FOUND, POLL_NOT_FOUND.
+  rpc GetPoll(GetPollRequest) returns (GetPollResponse);
   // Numbers of one of the caller's notes: impressions per hour over the
   // last two days and the engagement it got. Author only.
   // Errors: NOTE_NOT_FOUND, NOT_NOTE_AUTHOR.
@@ -268,7 +279,7 @@ message Note {
   // Set for a post from another server (federation) that reached the
   // following timeline because the caller follows its author there. Such a
   // note is read-only: it cannot be liked, renoted, quoted or answered here, only
-  // read, opened on its server and reported. `author` then has an empty
+  // read, opened on its server and reported; its `poll` takes votes. `author` then has an empty
   // `id`, the account's address (`name@host`) as `handle` and its avatar
   // served by this server; `visibility` is PUBLIC and the counters are zero.
   RemoteOrigin remote = 28;
@@ -302,6 +313,9 @@ message RemoteOrigin {
   // The custom emoji of the author's display name (`Note.author`): drawn
   // where `:name:` appears in it. In the text they are `TextEmoji` already.
   repeated TextEmoji author_emojis = 7;
+  // The post has a poll that is not shown here (more than 50 choices, or one
+  // longer than 500 characters): clients link to `url` for it.
+  bool poll_elsewhere = 8;
 }
 
 // A picture of a post from another server.
@@ -491,22 +505,39 @@ message Poll {
   repeated PollChoice choices = 1;
   // Several choices may be picked.
   bool multiple = 2;
+  // Unset only for a poll of another server that has no end.
   google.protobuf.Timestamp ends_at = 3;
   PollResultsVisibility results_visibility = 4;
-  // The poll is over (`ends_at` passed).
+  // The poll is over (`ends_at` passed, or its server says so).
   bool closed = 5;
   // The counts are shown to this reader (see results_visibility); when
   // false every `votes` and `voter_count` is 0.
   bool results_visible = 6;
-  // People who voted.
+  // People who voted. 0 beside choices with votes: another server that does
+  // not say how many they are.
   int64 voter_count = 7;
   // The reader's own choices (indexes into `choices`); empty if they have
   // not voted.
   repeated int32 my_choices = 8;
+  // A poll of another server (`Note.remote`): when that server last told the
+  // counts. The reader's own vote is added to them until it tells newer ones.
+  // Unset for a poll of this server, and while the other one keeps the counts
+  // back.
+  google.protobuf.Timestamp counted_at = 9;
+  // The reader's vote did not reach the poll's server: it is down, or refuses
+  // this server. The vote counts nowhere.
+  bool vote_undelivered = 10;
+  // The custom emoji of the poll's server that the choices name, drawn where
+  // `:name:` appears in one.
+  repeated TextEmoji emojis = 11;
+  // Which choices these are: another string once a choice, their order or
+  // `multiple` changes, and never for votes or the end. VotePoll takes it
+  // back. Only a poll of another server can change.
+  string choices_version = 12;
 }
 
 message PollChoice {
-  // 1–50 characters.
+  // 1–50 characters; up to 500 in a poll of another server.
   string text = 1;
   int64 votes = 2;
 }
@@ -1018,9 +1049,25 @@ message VotePollRequest {
   string note_id = 1;
   // Indexes into the poll's choices: one, or several for a multiple-choice poll.
   repeated int32 choices = 2;
+  // `Poll.choices_version` of the poll the caller picked from.
+  string choices_version = 3 [
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    },
+    (tokuly.common.v1.reason) = "POLL_CHANGED"
+  ];
 }
 
 message VotePollResponse {
+  Poll poll = 1;
+}
+
+message GetPollRequest {
+  string note_id = 1;
+}
+
+message GetPollResponse {
   Poll poll = 1;
 }
 

@@ -38,6 +38,7 @@ const NO_FORM: Record<string, number> = {
   "features/footprints/import-screen.tsx": 1,
   "features/news/admin/admin-news-screen.tsx": 1,
   "features/notes/drafts-screen.tsx": 1,
+  "features/notes/poll.tsx": 1,
   "features/search/admin/indexes.tsx": 1,
   "features/shorts/studio/my-shorts-screen.tsx": 1,
   "features/wallet/admin/payout-queue.tsx": 1,

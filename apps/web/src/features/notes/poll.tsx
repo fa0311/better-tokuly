@@ -1,13 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type notes, toMillis } from "@tokuly/api";
-import { patchNote, pollRemaining } from "@tokuly/core/notes";
+import { castVote, NO_PICKS, patchNote, picksIn, pollFacts, togglePick } from "@tokuly/core/notes";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { EmojiText } from "#/features/emoji";
+import { RemoteEmojiText } from "#/features/federation/remote-emoji-text";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { noteClient } from "./api";
@@ -16,7 +18,8 @@ import { useClock } from "./time";
 /**
  * A note's poll: the choices to vote for, or the results as bars when the
  * reader may see them. Votes are final and private (nobody sees who voted
- * for what).
+ * for what). The poll of a post from another server is the same, with that
+ * server's emoji and how old its counts are; a vote goes to its author's server.
  */
 export function NotePoll({
   note,
@@ -31,24 +34,30 @@ export function NotePoll({
   const queryClient = useQueryClient();
   const me = useMe();
   useClock();
-  const [picked, setPicked] = useState<number[]>([]);
+  const [picks, setPicks] = useState(NO_PICKS);
+  const picked = picksIn(poll, picks);
   const [sending, setSending] = useState(false);
   const voted = poll.myChoices.length > 0;
   const canVote = Boolean(me?.user) && !voted && !poll.closed && !disabled;
   const total = poll.choices.reduce((sum, choice) => sum + Number(choice.votes), 0);
 
+  const label = (choice: notes.PollChoice) =>
+    note.remote ? (
+      <RemoteEmojiText text={choice.text} emojis={poll.emojis} />
+    ) : (
+      <EmojiText text={choice.text} />
+    );
+  const facts = pollFacts(poll, Date.now()).map(([key, count]) => t(key, { count }));
+  if (poll.countedAt)
+    facts.push(t("poll.countedAt", { age: compactAge(toMillis(poll.countedAt)) }));
+
   const send = async (choices: number[]) => {
     setSending(true);
-    try {
-      const response = await noteClient().votePoll({ noteId: note.id, choices });
-      const updated = response.poll;
-      if (updated) patchNote(queryClient, note.id, (current) => ({ ...current, poll: updated }));
-      toast.success(t("poll.voted"));
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "notes" }));
-    } finally {
-      setSending(false);
-    }
+    const { poll: now, refused } = await castVote(noteClient(), note.id, poll, choices);
+    if (now) patchNote(queryClient, note.id, (current) => ({ ...current, poll: now }));
+    if (refused) toast.error(errorMessage(refused, { namespace: "notes" }));
+    else toast.success(t("poll.voted"));
+    setSending(false);
   };
 
   return (
@@ -66,7 +75,7 @@ export function NotePoll({
               aria-pressed={poll.multiple ? selected : undefined}
               onClick={() => {
                 if (!poll.multiple) void send([index]);
-                else setPicked(selected ? picked.filter((i) => i !== index) : [...picked, index]);
+                else setPicks(togglePick(poll, picks, index));
               }}
               className={cn(
                 "flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-left text-sm font-bold transition-colors",
@@ -83,7 +92,7 @@ export function NotePoll({
                   {selected && <Check className="size-3" strokeWidth={4} />}
                 </span>
               )}
-              <EmojiText text={choice.text} />
+              <span className="min-w-0 break-words">{label(choice)}</span>
             </button>
           );
         }
@@ -103,9 +112,7 @@ export function NotePoll({
               {mine && (
                 <Check className="size-4 shrink-0" strokeWidth={3} aria-label={t("poll.mine")} />
               )}
-              <span className="min-w-0 flex-1">
-                <EmojiText text={choice.text} />
-              </span>
+              <span className="min-w-0 flex-1 break-words">{label(choice)}</span>
               {poll.resultsVisible && <span className="tabular-nums">{share}%</span>}
             </span>
           </div>
@@ -117,21 +124,20 @@ export function NotePoll({
           className="w-fit"
           disabled={picked.length === 0}
           loading={sending}
-          onClick={() => void send([...picked].sort((a, b) => a - b))}
+          onClick={() => void send(picked)}
         >
           {t("poll.vote")}
         </Button>
       )}
       <p className="text-xs text-ink-faint">
-        {poll.resultsVisible
-          ? t("poll.voters", { count: Number(poll.voterCount) })
-          : t("poll.hidden")}
-        {" · "}
-        {(() => {
-          const [key, count] = pollRemaining(toMillis(poll.endsAt), Date.now());
-          return t(key, { count });
-        })()}
+        {facts.join(" · ")}
+        {canVote && (
+          <span className="block">{t(note.remote ? "poll.toAuthor" : "poll.final")}</span>
+        )}
       </p>
+      {poll.voteUndelivered && (
+        <p className="text-xs font-bold text-danger">{t("poll.undelivered")}</p>
+      )}
     </div>
   );
 }

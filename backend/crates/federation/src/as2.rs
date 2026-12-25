@@ -25,6 +25,7 @@
 //! in a crate goes stale, and a language registered since (`tok`, which
 //! Mastodon offers) would refuse the whole post. That is the one place the
 //! W3C corpus asks for more (see the tests).
+use chrono::Datelike;
 use icu_locale_core::Locale;
 use serde_json::Value;
 
@@ -289,9 +290,11 @@ pub fn urls(object: &Value) -> Vec<&str> {
     ids_of(&object["url"])
 }
 
-/// A time another server gave (`xsd:dateTime`), if it is one.
+/// A time another server gave (`xsd:dateTime`), if it is one. One that is not within the years 1 to 9999 (in UTC) is none:
+/// a protobuf timestamp of it cannot be written as JSON, and whatever holds it could not be read any more.
 pub fn time_of(value: &Value) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::DateTime::parse_from_rfc3339(value.as_str()?).ok().map(|time| time.with_timezone(&chrono::Utc))
+    let time = chrono::DateTime::parse_from_rfc3339(value.as_str()?).ok()?.with_timezone(&chrono::Utc);
+    (1..=9999).contains(&time.year()).then_some(time)
 }
 
 #[cfg(test)]
@@ -301,6 +304,16 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_time_is_one_that_can_be_shown() {
+        for fine in ["0001-01-01T00:00:00Z", "2026-12-25T09:00:00+09:00", "9999-12-31T23:59:59Z"] {
+            assert!(time_of(&json!(fine)).is_some(), "{fine}");
+        }
+        for none in ["0000-12-31T00:00:00Z", "0001-01-01T00:00:00+09:00", "9999-12-31T23:59:59-09:00", "soon"] {
+            assert_eq!(time_of(&json!(none)), None, "{none}");
+        }
+    }
 
     /// The corpus document that is not JSON (see its README).
     const NOT_JSON: &[&str] = &["vocabulary-ex196-jsonld.json"];

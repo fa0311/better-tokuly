@@ -23,7 +23,7 @@
 //!   posts of that account (repeats and edits of posts never taken do not
 //!   count; more are acknowledged, dropped and counted in
 //!   `tokuly.federation.posts_dropped`), and `Delete` of such a post, always
-//!   honoured;
+//!   honoured. An `Update` that only tells a poll's new counts is neither an edit nor a post of the cap;
 //! - `Block` of an account here, and its `Undo` (`following`);
 //! - `Delete` of the actor itself (its follows and posts go);
 //! - `Update` of the actor itself: also how its server says that it suspended it, or no longer does
@@ -48,6 +48,8 @@ use crate::{
     html,
     instances::Policy,
     interactions::{Incoming, Kind, MAX_MENTIONS, MENTIONS_READ, Quoted},
+    notes::Taken,
+    polls,
     remote::{self, FetchError, RemoteActor, authority},
     signatures::{SignedRequest, Verified},
 };
@@ -454,9 +456,15 @@ impl Federation {
         let post = self.post_of(signer, uri, object);
         let mut tx = self.core.db.begin().await?;
         // Only what is really stored counts towards the account's cap: a
-        // repeat (one delivery per inbox), or an edit of a post never taken, does not.
-        if !self.timeline().store(&mut tx, &post, edit).await? {
-            return Ok((StatusCode::ACCEPTED, "ignored"));
+        // repeat (one delivery per inbox), or an edit of a post never taken, does not. Nor do a poll's
+        // new counts, which Misskey sends with every vote: they are no post of its author's.
+        match self.timeline().store(&mut tx, &post, edit).await? {
+            Taken::Nothing => return Ok((StatusCode::ACCEPTED, "ignored")),
+            Taken::Poll => {
+                tx.commit().await?;
+                return Ok((StatusCode::ACCEPTED, "counted"));
+            }
+            Taken::Post => {}
         }
         if let Some(cap) = self.over_post_cap(&signer.uri).await? {
             tx.rollback().await?;
@@ -604,6 +612,7 @@ impl Federation {
             has_media: attachments.rest,
             images: attachments.images,
             media: attachments.media,
+            poll: polls::poll_of(object, &emojis, now),
             // A server's clock is not ours: never in the future.
             published_at: time_of(&object["published"]).map_or(now, |time| time.min(now)),
             edited_at: edited_at(object),
