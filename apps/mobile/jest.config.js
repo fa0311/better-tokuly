@@ -1,6 +1,8 @@
 /** Component tests (jest-expo + React Native Testing Library); logic is tested in packages/. */
 module.exports = {
   preset: "jest-expo",
+  // A worker takes 1.5 to 2 GB, and by itself jest starts one per core: 16 GB on a machine others use too.
+  ...(process.env.CI ? {} : { maxWorkers: "40%" }),
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
   moduleNameMapper: {
     "^#/(.*)$": "<rootDir>/src/$1",

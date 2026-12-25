@@ -295,10 +295,16 @@ install_onnxruntime() {
   ln -s "libonnxruntime.so.$ONNXRUNTIME_VERSION" "$ONNXRUNTIME/libonnxruntime.so"
 }
 
-running() { [ -f "$RUN/$1.pid" ] && kill -0 "$(cat "$RUN/$1.pid")" 2>/dev/null; }
-
 # The start time of a process, to tell it from a later one that got its PID.
 started_at() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
+
+# After a restart of the machine a PID file is still there, and its number is some other process.
+running() {
+  local pid started
+  pid="$(cat "$RUN/$1.pid" 2>/dev/null)" && [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+  started="$(cat "$RUN/$1.start" 2>/dev/null || true)"
+  [ -z "$started" ] || [ "$(started_at "$pid")" = "$started" ]
+}
 
 # Where a service goes down at the OOM killer: below the builds and tests that share the memory
 # limit of the machine (a container's limit can be lower than what `free` shows), never above.
