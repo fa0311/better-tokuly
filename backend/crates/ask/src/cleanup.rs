@@ -13,7 +13,8 @@
 //!   flames that were delivered stay exactly as they are, for their
 //!   recipient and wherever an answer made them public. Only what carries
 //!   the sender's name is hidden while the suspension lasts (the lists do
-//!   that themselves, see `senders::signed_by_suspended`), and what was not
+//!   that themselves, see `senders::signed_by_suspended`; the stored counts
+//!   are told, see [`note_standing`]), and what was not
 //!   delivered yet never is (`delivery.rs`). A single item that has to go
 //!   is taken down by moderation, like any other.
 //! - **Deleted**: everything they sent stays with its recipient, text and
@@ -26,6 +27,7 @@
 //! The rule behind all three: if an anonymous item appeared, disappeared or
 //! changed when something happened to an account, whoever noticed both
 //! would know who sent it.
+use sqlx::{Postgres, Transaction};
 use tokuly_core::{outbound, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::common::SubjectType;
@@ -50,6 +52,26 @@ macro_rules! indexed {
     () => {
         concat!("q.folder = 2 AND q.answer_audience = 1 AND ", in_box!())
     };
+}
+
+/// Marks what `user_id` sent under their name with whether they are suspended,
+/// which takes it out of the stored counts or back in. The account is read, not
+/// the event, and one at a time: told late or in the wrong order, the last one
+/// still leaves the state there is.
+async fn note_standing(tx: &mut Transaction<'_, Postgres>, user_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("ask:standing:{user_id}"))
+        .execute(&mut **tx)
+        .await?;
+    for sql in [
+        "UPDATE ask_questions i SET sender_suspended = u.banned_at IS NOT NULL FROM users u
+         WHERE u.id = $1 AND i.sender_id = u.id AND i.signed AND i.sender_suspended <> (u.banned_at IS NOT NULL)",
+        "UPDATE ask_prompt_responses i SET sender_suspended = u.banned_at IS NOT NULL FROM users u
+         WHERE u.id = $1 AND i.sender_id = u.id AND i.signed AND i.sender_suspended <> (u.banned_at IS NOT NULL)",
+    ] {
+        sqlx::query(sql).bind(user_id).execute(&mut **tx).await?;
+    }
+    Ok(())
 }
 
 impl Ask {
@@ -137,13 +159,14 @@ impl Ask {
         Ok(())
     }
 
-    /// `identity.user.banned` / `identity.user.unbanned`: keeps the search
-    /// index in step with what the Q&A pages show, which is: nothing from
+    /// `identity.user.banned` / `identity.user.unbanned`: keeps the numbers
+    /// everyone is shown and the search index in step with what the Q&A pages show, which is: nothing from
     /// the box of a suspended account, and no question a suspended account
     /// asked under its name. Answers to what it asked anonymously stay
     /// where they are (see the module documentation).
     pub(crate) async fn on_ban_changed(&self, user_id: Uuid, banned: bool) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
+        note_standing(&mut tx, user_id).await?;
         if banned {
             let hidden: Vec<Uuid> = sqlx::query_scalar(
                 "SELECT id FROM ask_questions

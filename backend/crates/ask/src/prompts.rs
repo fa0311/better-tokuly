@@ -67,23 +67,22 @@ macro_rules! response_in_box {
 pub(crate) use response_in_box;
 
 /// Columns of [`PromptRow`], from `ask_prompts p`. `$1` must be bound to the
-/// viewer (NULL for guests). The owner-only counters are computed for
-/// everyone and shown by [`PromptRow::to_proto`] to the owner alone.
+/// viewer (NULL for guests). `published_count` is stored, kept by
+/// triggers on the responses; what only the owner is told is counted for them
+/// and 0 for anyone else.
 macro_rules! prompt_columns {
     () => {
         concat!(
             "p.id, p.owner_id, p.text, p.emoji, p.created_at, p.closes_at, \
              (p.closed_at IS NULL AND p.closes_at > now()) AS open, \
-             (SELECT count(*) FROM ask_prompt_responses r WHERE r.prompt_id = p.id AND r.published_at IS NOT NULL AND NOT r.held AND ",
-            response_in_box!(),
-            ") AS published_count, \
-             (SELECT count(*) FROM ask_prompt_responses r WHERE r.prompt_id = p.id AND NOT r.held AND ",
+             p.published_count, \
+             (SELECT count(*) FROM ask_prompt_responses r WHERE p.owner_id = $1 AND r.prompt_id = p.id AND NOT r.held AND ",
             response_in_box!(),
             ") AS response_count, \
-             (SELECT count(*) FROM ask_prompt_responses r WHERE r.prompt_id = p.id AND r.seen_at IS NULL AND NOT r.held AND ",
+             (SELECT count(*) FROM ask_prompt_responses r WHERE p.owner_id = $1 AND r.prompt_id = p.id AND r.seen_at IS NULL AND NOT r.held AND ",
             response_in_box!(),
             ") AS unseen_count, \
-             (SELECT count(*) FROM ask_prompt_responses r WHERE r.prompt_id = p.id AND r.held AND ",
+             (SELECT count(*) FROM ask_prompt_responses r WHERE p.owner_id = $1 AND r.prompt_id = p.id AND r.held AND ",
             response_in_box!(),
             ") AS held_count, \
              EXISTS (SELECT 1 FROM ask_prompt_responses r WHERE r.prompt_id = p.id AND r.sender_id = $1) AS responded"
@@ -112,6 +111,7 @@ pub(crate) struct PromptRow {
     pub closes_at: DateTime<Utc>,
     pub open: bool,
     pub published_count: i64,
+    /// This and the next two: 0 unless the viewer the query was made for is the owner.
     pub response_count: i64,
     pub unseen_count: i64,
     pub held_count: i64,
@@ -128,7 +128,7 @@ pub(crate) struct Access {
 }
 
 impl PromptRow {
-    /// The prompt as `viewer` sees it.
+    /// The prompt as `viewer`, the one the query was made for, sees it.
     pub(crate) fn to_proto(&self, viewer: Option<Uuid>, owner: UserSummary, access: Access) -> Prompt {
         let is_owner = viewer == Some(self.owner_id);
         let can_respond = !is_owner && access.friend && self.open && !self.responded;

@@ -61,6 +61,10 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   completed by the next attempt.
 - **Filtered words.** Words (server-wide list plus the owner's own) hold a question or response in the
   recipient's FILTERED folder.
+- **Numbers.** How many answers a Q&A page has (`ask_answer_counts`, per audience) and how many responses a prompt's
+  (`ask_prompts.published_count`) is stored, kept by triggers on the questions and responses. What a sender signed is
+  not counted while they are suspended (`sender_suspended`, moved by the `identity.user.*` events below; never set on
+  anything anonymous). The other three counts of a prompt are for its owner and read for nobody else.
 
 ## For other domains
 
@@ -103,7 +107,8 @@ Consumed (durable consumer `ask`, `Ask::handle_event`, every handler safe to rep
   blocks and received flames are deleted. What they sent stays as it was; the sender is cleared and signed items
   become anonymous. Sender blocks made *of* them stay, pointing at nobody.
 - `identity.user.banned` / `identity.user.unbanned` — remove / restore search documents of public answers in their
-  box and of questions they asked under their name. Anonymous items are not touched.
+  box and of questions they asked under their name, and take what they signed out of the stored numbers / put it back.
+  Anonymous items are not touched.
 - `social.user.blocked` — withdraws signed, still waiting questions and responses between the two; forgets their
   friendship here. Anonymous items stay on purpose.
 - `social.friend.removed` — forgets how often the two were shown to each other in polls. Friendship age and mutes
