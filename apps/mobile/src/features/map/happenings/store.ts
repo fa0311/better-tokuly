@@ -5,6 +5,7 @@ import {
   NO_HAPPENINGS,
   tellOpened,
 } from "@tokuly/core/happenings";
+import type { Echo } from "@tokuly/core/happenings/echo";
 import { useState } from "react";
 import { create } from "zustand";
 import { api } from "#/lib/api";
@@ -13,6 +14,8 @@ import { endMeet } from "../meet-store";
 import { endReplay, isReplaying, replayShown, useReplay, useReplaying } from "../replay-store";
 
 const CALM_KEY = "map.calm";
+/** What echoed on this phone lately (`echo-watch.tsx`): it goes with the account. */
+export const ECHOED_KEY = "map.echoed";
 
 /** The item of a reel that plays: its person stands where it happened. */
 export interface Playing {
@@ -33,6 +36,10 @@ interface HappeningsStore {
   unseen: ReadonlySet<string>;
   /** What they opened since the app started, here or on another device: it is new no more. */
   opened: ReadonlySet<string>;
+  /** What was posted here before and may show for a moment (`@tokuly/core/happenings/echo`). */
+  echo: Echo | null;
+  /** The echo that stands on the map. */
+  echoDrawn: string | null;
   setCalm(calm: boolean): void;
 }
 
@@ -52,6 +59,8 @@ export const useHappenings = create<HappeningsStore>((set) => ({
   playing: null,
   unseen: new Set(),
   opened: new Set(),
+  echo: null,
+  echoDrawn: null,
   setCalm: (calm) => {
     set({ calm });
     void writeSecure(CALM_KEY, calm ? "1" : null).catch(() => {});
@@ -116,5 +125,8 @@ export function clearHappenings(): void {
     playing: null,
     unseen: new Set(),
     opened: new Set(),
+    echo: null,
+    echoDrawn: null,
   });
+  void writeSecure(ECHOED_KEY, null).catch(() => {});
 }

@@ -4,10 +4,11 @@
  * place. `find` one post on it, `recap` one trip, `replay` one day, `listing` holds what the server says happened, `sources` makes it and
  * what each feature knows into happenings, `model` says what is on the layer
  * and when it goes (the ghost rule, `docs/domains/geo.md`), `layout` what of it
- * a view shows. Drawing it, and asking the features, stay in each app.
+ * a view shows; `echo` finds what was here before. Drawing it, and asking the features, stay in each app.
  */
 
 export { type BadgeLook, type BadgeTone, badgeLook } from "./badge";
+export { type Ago, agoText, ECHO_LASTS_MS, echoPlace } from "./echo/place";
 export {
   type FoundPost,
   findPost,

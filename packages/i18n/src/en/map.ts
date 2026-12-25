@@ -56,6 +56,24 @@ export default {
       other: "News",
     },
   },
+  echo: {
+    ago: {
+      days_one: "{{count}} day ago",
+      days_other: "{{count}} days ago",
+      weeks_one: "{{count}} week ago",
+      weeks_other: "{{count}} weeks ago",
+      months_one: "{{count}} month ago",
+      months_other: "{{count}} months ago",
+      years_one: "{{count}} year ago",
+      years_other: "{{count}} years ago",
+    },
+    sameDay: {
+      months_one: "{{count}} month ago today",
+      months_other: "{{count}} months ago today",
+      years_one: "{{count}} year ago today",
+      years_other: "{{count}} years ago today",
+    },
+  },
   recap: {
     title: "{{name}}'s trip",
     along: "Posted on the way",

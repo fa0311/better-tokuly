@@ -412,6 +412,34 @@ much as any plan says.
 
 An SOS ends the picking.
 
+### Echoes
+
+Whoever walks past the spot where a friend posted something, or they themselves a year ago, sees it come up on the live
+map for ten seconds, with how long ago that was ("1年前のきょう"); a tap opens its card
+(`@tokuly/core/happenings/echo`; the apps draw it and say when it stands on the map).
+
+**An echo is an entry `ListHappenings` gives this viewer now, and nothing else.** Nothing about it is stored or decided on
+the server. Right before it shows, the one thing is read again by its `where_id`, and only that answer is drawn;
+[what the server takes back](#what-leaves-a-map-says-so) leaves in the middle of its ten seconds. Only posts echo, once
+they left the live map (48 hours): a friend's from the month before that, or from two days around this one 3, 6 or 12
+months ago; the viewer's own only around the day 1, 3, 6 or 12 months ago.
+
+**What is sent, and when**: while the map is open and in front and this device shares its position, the device asks for
+the cell it is in (H3 resolution 9, about 400 m across, and 100 m around it) in four spans of the past, each once a
+cell and day while the app runs. The cell is that of the last position the server took from this device, so the request
+tells it nothing it was not told. One request goes every three seconds at most, a new cell once a minute at most, and
+none for a minute after one that failed. **With sharing off, or before the server took a position, nothing is asked.**
+How near a thing is (100 m) is reckoned on the device.
+
+**It is quiet**: one at a time, three minutes apart, five a day, and the same thing not again for a week. None shows, and
+nothing is asked, while a sheet is open, a reel plays, a day is replayed, friends are picked to meet halfway, an SOS of
+the viewer's or a friend's runs, or the calm switch is on. The card stands over its spot, or over the viewer's own pin
+when that is on it, and covers no other pin or bubble: without room it waits until there is some or the viewer has
+walked on. Nothing notifies, and nothing runs in the background.
+
+**The device remembers what echoed and when** (IDs and times, for a week, until the account leaves the device). Which cells
+were asked is held in memory only: written down, it would be a record of where its owner was.
+
 ### Places: who may know one
 
 A place is public, for friends or private (home, work and school always private). `known_to_sql`

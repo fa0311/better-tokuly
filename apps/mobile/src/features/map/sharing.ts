@@ -88,10 +88,10 @@ export const useSharing = create<SharingStore>(() => ({
 }));
 
 /** Notes whether the server took a position of `userId`, unless it stopped or left meanwhile. */
-export function noteReport(userId: string, arrived: boolean): void {
+export function noteReport(userId: string, arrived: boolean, position: OwnPosition): void {
   const state = useSharing.getState();
   if (state.userId !== userId || !state.loaded || !sharesNow(state)) return;
-  useSharing.setState({ delivery: withReport(state.delivery, arrived, Date.now()) });
+  useSharing.setState({ delivery: withReport(state.delivery, arrived, position, Date.now()) });
 }
 
 /**
@@ -330,7 +330,7 @@ export async function sendFix(position: OwnPosition, userId: string): Promise<bo
     if (answer === "skipped") return skippedSuffices(useSharing.getState().delivery);
     arrived = answer === "taken";
   }
-  noteReport(userId, arrived);
+  noteReport(userId, arrived, position);
   return arrived;
 }
 
