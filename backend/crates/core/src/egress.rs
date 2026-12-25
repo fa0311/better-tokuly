@@ -193,26 +193,30 @@ fn is_cloud_metadata(ip: IpAddr) -> bool {
 }
 
 /// The one host an operator allowed on a private network (see the module
-/// documentation). Hosts are compared as the URL parser normalises them
-/// (lowercase names, bracketed IPv6).
+/// documentation), however an address or a resolver spells its name
+/// ([`crate::host::Host`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostAllowance {
-    host: String,
+    host: crate::host::Host,
 }
 
 impl HostAllowance {
     /// The allowance for the host of `url`; `None` when it has none.
     pub fn for_url(url: &Url) -> Option<Self> {
-        url.host_str().map(|host| Self { host: host.to_ascii_lowercase() })
+        crate::host::Host::of(url).map(|host| Self { host })
     }
 
     pub fn host(&self) -> &str {
-        &self.host
+        self.host.as_str()
     }
 
-    fn covers(&self, host: &str) -> bool {
-        self.host.eq_ignore_ascii_case(host.trim_start_matches('[').trim_end_matches(']'))
-            || self.host.eq_ignore_ascii_case(host)
+    fn covers(&self, url: &Url) -> bool {
+        crate::host::Host::of(url).as_ref() == Some(&self.host)
+    }
+
+    /// Whether the name a connection asks the resolver for is the allowed host.
+    fn covers_name(&self, name: &str) -> bool {
+        crate::host::Host::parse(name).as_ref() == Some(&self.host)
     }
 
     /// Whether a connection to `ip` is permitted for the allowed host.
@@ -224,9 +228,8 @@ impl HostAllowance {
 /// [`check_url`], except that a URL on the allowed host may use any port
 /// and a literal address on a private network.
 pub fn check_url_allowing(url: &Url, policy: Policy, allowance: Option<&HostAllowance>) -> Result<(), Refusal> {
-    let allowance = match (allowance, url.host_str()) {
-        (Some(allowance), Some(host)) if allowance.covers(host) => allowance,
-        _ => return check_url(url, policy),
+    let Some(allowance) = allowance.filter(|allowance| allowance.covers(url)) else {
+        return check_url(url, policy);
     };
     if !matches!(url.scheme(), "http" | "https") {
         return Err(Refusal::Scheme);
@@ -268,7 +271,7 @@ impl Resolve for AllowingResolver {
     fn resolve(&self, name: Name) -> Resolving {
         let (policy, allowance) = (self.policy, self.allowance.clone());
         Box::pin(async move {
-            if allowance.covers(name.as_str()) {
+            if allowance.covers_name(name.as_str()) {
                 resolve_permitted(name, |ip| allowance.permits(ip)).await
             } else {
                 resolve_permitted(name, |ip| policy.permits(ip)).await
@@ -307,7 +310,7 @@ pub fn check_peer_allowing(
     policy: Policy,
     allowance: Option<&HostAllowance>,
 ) -> Result<(), Refusal> {
-    let allowed = allowance.filter(|allowance| response.url().host_str().is_some_and(|host| allowance.covers(host)));
+    let allowed = allowance.filter(|allowance| allowance.covers(response.url()));
     match (response.remote_addr(), allowed) {
         (Some(peer), Some(allowance)) if !allowance.permits(peer.ip()) => Err(Refusal::Address(peer.ip())),
         (Some(peer), None) if !policy.permits(peer.ip()) => Err(Refusal::Address(peer.ip())),
@@ -675,6 +678,42 @@ mod tests {
             check_url_allowing(&Url::parse("http://[fd00::5]:1234/v1").unwrap(), Policy::default(), Some(&v6)),
             Ok(())
         );
+    }
+
+    #[test]
+    fn an_allowance_holds_for_every_spelling_of_its_host() {
+        let spellings = ["とくりー.example", "xn--y8j6b9ett.example", "XN--Y8J6B9ETT.Example", "とくりー.example."];
+        let url = |host: &str| Url::parse(&format!("http://{host}:1234/v1")).unwrap();
+        for granted in spellings {
+            let allowance = HostAllowance::for_url(&url(granted)).unwrap();
+            assert_eq!(allowance.host(), "xn--y8j6b9ett.example");
+            for asked in spellings {
+                let checked = check_url_allowing(&url(asked), Policy::default(), Some(&allowance));
+                assert_eq!(checked, Ok(()), "{granted} allows {asked}");
+                assert!(allowance.covers_name(asked), "{granted} allows {asked}");
+            }
+            for other in ["example", "a.xn--y8j6b9ett.example", "xn--y8j6b9ett.example.org"] {
+                let checked = check_url_allowing(&url(other), Policy::default(), Some(&allowance));
+                assert_eq!(checked, Err(Refusal::Port), "{other} is another host");
+                assert!(!allowance.covers_name(other), "{other} is another host");
+            }
+        }
+    }
+
+    /// The guard has no list of refused names: it judges what a name leads to,
+    /// and an address is an address with a dot after it too.
+    #[tokio::test]
+    async fn a_trailing_dot_leads_no_further_inward() {
+        let refused = |url: &str| check_url(&Url::parse(url).unwrap(), Policy::default());
+        for url in ["http://127.0.0.1./", "http://169.254.169.254./latest", "http://0x7f.1./"] {
+            assert!(matches!(refused(url), Err(Refusal::Address(_))), "{url}");
+        }
+        let port = local_server("hello").await;
+        let client = client_builder(Some(Policy::default()), Duration::from_secs(5)).build().unwrap();
+        for host in ["localhost", "LOCALHOST", "localhost."] {
+            let error = client.get(format!("http://{host}:{port}/")).send().await.unwrap_err();
+            assert!(matches!(refusal_of(&error), Some(Refusal::Address(ip)) if ip.is_loopback()), "{host}: {error}");
+        }
     }
 
     #[tokio::test]
