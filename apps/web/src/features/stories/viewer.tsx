@@ -42,10 +42,10 @@ import {
   LinkCard,
   ReportDialog,
   useBurst,
-  useLinkTarget,
   useShareEntries,
   useShowOnMap,
 } from "#/features/engagement";
+import { useLinkTarget } from "#/features/engagement/link-target";
 import { useFriendsById } from "#/features/map/data";
 import { isVideo, useAttachedVideo } from "#/features/notes";
 import { cn } from "#/lib/cn";

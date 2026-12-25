@@ -24,6 +24,8 @@ vi.mock("#/features/engagement", () => ({
   useBurst: () => ({ fire: vi.fn(), burst: null }),
   useShareEntries: () => ({ actions: [], sheets: null, isOpen: false }),
   useShowOnMap: () => [],
+}));
+vi.mock("#/features/engagement/link-target", () => ({
   useLinkTarget: () => ({ isPending: !linkRead }),
 }));
 vi.mock("#/features/map/data", () => ({ useFriendsById: () => ({}) }));
