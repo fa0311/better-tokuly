@@ -85,7 +85,7 @@ export async function droppableConnection(page: Page) {
 
 const onWebSocketPages = new WeakSet<Page>();
 
-async function onWebSocket(page: Page) {
+export async function onWebSocket(page: Page) {
   if (onWebSocketPages.has(page)) return;
   onWebSocketPages.add(page);
   await page.addInitScript(() => {
