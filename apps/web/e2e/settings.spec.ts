@@ -249,6 +249,39 @@ test("a handle that is taken, reserved or malformed is refused with the reason; 
   await expect(page.getByText(`@${fresh}`)).toBeVisible();
 });
 
+test("saving while the handle is still being checked waits for it, then saves or says why not", async ({
+  page,
+  me,
+  request,
+}) => {
+  const other = await createAccount(request, "taken");
+  await page.goto("/settings/profile");
+  const handle = page.getByLabel("ハンドル");
+  const save = page.getByRole("button", { name: "保存する" }).first();
+  // The check is on its way until the test lets it through.
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/tokuly.identity.v1.AuthService/CheckHandle", async (route) => {
+    await answered;
+    await route.continue();
+  });
+
+  // Typed on after the press, before the first handle was even asked about.
+  await handle.fill(`${me.handle.slice(0, 14)}_a`);
+  await save.click();
+  await handle.fill(other.handle);
+  answer();
+  await expect(page.getByText("このハンドルはもう使われているよ")).toBeVisible();
+  await expect(save).not.toHaveAttribute("aria-busy", "true");
+
+  const fresh = `${me.handle.slice(0, 14)}_b`;
+  await handle.fill(fresh);
+  await save.click();
+  await expect(page.getByText("プロフィールを保存したよ！")).toBeVisible();
+  await page.goto(`/u/${fresh}`);
+  await expect(page.getByText(`@${fresh}`)).toBeVisible();
+});
+
 test("a status is shared with a tap, shows on the profile, and can be cleared", async ({
   page,
   me,

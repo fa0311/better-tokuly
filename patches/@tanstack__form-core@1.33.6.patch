@@ -1,0 +1,405 @@
+diff --git a/dist/cjs/FieldApi.cjs b/dist/cjs/FieldApi.cjs
+index b0a001348e90c43a6b89065aead1e9e9ba41325c..6f4461364e4e5da7f5940c0f279ed1f81fec70ab 100644
+--- a/dist/cjs/FieldApi.cjs
++++ b/dist/cjs/FieldApi.cjs
+@@ -10,6 +10,8 @@ class FieldApi {
+    * Initializes a new `FieldApi` instance.
+    */
+   constructor(opts) {
++    this.debouncedValidations = {};
++    this.validationGeneration = 0;
+     this.options = {};
+     this.mount = () => {
+       if (this.options.defaultValue !== void 0 && !this.getMeta().isTouched) {
+@@ -59,6 +61,13 @@ class FieldApi {
+             this.timeoutIds.validations[key] = null;
+           }
+         }
++        const abandonedRuns = Object.values(this.debouncedValidations);
++        this.debouncedValidations = {};
++        for (const run of abandonedRuns) {
++          run.controller.abort();
++          run.replaced.forEach((settle) => settle());
++          run.settle();
++        }
+         for (const [key, timeout] of Object.entries(this.timeoutIds.listeners)) {
+           if (timeout) {
+             clearTimeout(timeout);
+@@ -74,8 +83,12 @@ class FieldApi {
+           }
+         }
+         const fieldInfo = this.form.fieldInfo[this.name];
+-        if (!fieldInfo) return;
++        if (!fieldInfo) {
++          this.validationGeneration++;
++          return;
++        }
+         if (fieldInfo.instance !== this) return;
++        this.validationGeneration++;
+         for (const [key, validationMeta] of Object.entries(
+           fieldInfo.validationMetaMap
+         )) {
+@@ -353,6 +366,10 @@ class FieldApi {
+           linkedFieldValidates.filter((v) => v.validate).map((v) => v.field)
+         )
+       );
++      const generation = this.validationGeneration;
++      const linkedGenerations = linkedFieldsWithAsyncValidators.map(
++        (linkedField) => linkedField.validationGeneration
++      );
+       store.batch(() => {
+         if (hasAsyncValidators) {
+           this.startValidation();
+@@ -377,26 +394,39 @@ class FieldApi {
+               rawError = await new Promise((rawResolve, rawReject) => {
+                 if (field.timeoutIds.validations[validateObj.cause]) {
+                   clearTimeout(field.timeoutIds.validations[validateObj.cause]);
+-                  field.endValidation();
+                 }
++                const previous = field.debouncedValidations[validateObj.cause];
++                const run = {
++                  controller,
++                  settle: () => rawResolve(void 0),
++                  replaced: previous?.replaced ?? []
++                };
++                if (previous) run.replaced.push(previous.settle);
++                const settleReplaced = () => {
++                  if (field.debouncedValidations[validateObj.cause] !== run) {
++                    return false;
++                  }
++                  delete field.debouncedValidations[validateObj.cause];
++                  run.replaced.forEach((settle) => settle());
++                  return true;
++                };
++                field.debouncedValidations[validateObj.cause] = run;
+                 field.timeoutIds.validations[validateObj.cause] = setTimeout(
+                   async () => {
+-                    if (controller.signal.aborted) return rawResolve(void 0);
+                     try {
+-                      rawResolve(
+-                        await this.runValidator({
+-                          validate: validateObj.validate,
+-                          value: {
+-                            value: field.store.state.value,
+-                            fieldApi: field,
+-                            signal: controller.signal,
+-                            validationSource: "field"
+-                          },
+-                          type: "validateAsync"
+-                        })
+-                      );
++                      const error = controller.signal.aborted ? void 0 : await this.runValidator({
++                        validate: validateObj.validate,
++                        value: {
++                          value: field.store.state.value,
++                          fieldApi: field,
++                          signal: controller.signal,
++                          validationSource: "field"
++                        },
++                        type: "validateAsync"
++                      });
++                      if (settleReplaced()) rawResolve(error);
+                     } catch (e) {
+-                      rawReject(e);
++                      if (settleReplaced()) rawReject(e);
+                     }
+                   },
+                   validateObj.debounceMs
+@@ -451,12 +481,14 @@ class FieldApi {
+         await Promise.all(linkedPromises);
+       }
+       store.batch(() => {
+-        if (hasAsyncValidators) {
++        if (hasAsyncValidators && generation === this.validationGeneration) {
+           this.endValidation();
+         }
+-        for (const linkedField of linkedFieldsWithAsyncValidators) {
+-          linkedField.endValidation();
+-        }
++        linkedFieldsWithAsyncValidators.forEach((linkedField, i) => {
++          if (linkedGenerations[i] === linkedField.validationGeneration) {
++            linkedField.endValidation();
++          }
++        });
+       });
+       return results.filter(Boolean);
+     };
+diff --git a/dist/esm/FieldApi.js b/dist/esm/FieldApi.js
+index 6066942e74ca6b4a6d94ce0a4c67265107045385..d7063c315b4c8de6fee08253c0a397a98ace15eb 100644
+--- a/dist/esm/FieldApi.js
++++ b/dist/esm/FieldApi.js
+@@ -8,6 +8,8 @@ class FieldApi {
+    * Initializes a new `FieldApi` instance.
+    */
+   constructor(opts) {
++    this.debouncedValidations = {};
++    this.validationGeneration = 0;
+     this.options = {};
+     this.mount = () => {
+       if (this.options.defaultValue !== void 0 && !this.getMeta().isTouched) {
+@@ -57,6 +59,13 @@ class FieldApi {
+             this.timeoutIds.validations[key] = null;
+           }
+         }
++        const abandonedRuns = Object.values(this.debouncedValidations);
++        this.debouncedValidations = {};
++        for (const run of abandonedRuns) {
++          run.controller.abort();
++          run.replaced.forEach((settle) => settle());
++          run.settle();
++        }
+         for (const [key, timeout] of Object.entries(this.timeoutIds.listeners)) {
+           if (timeout) {
+             clearTimeout(timeout);
+@@ -72,8 +81,12 @@ class FieldApi {
+           }
+         }
+         const fieldInfo = this.form.fieldInfo[this.name];
+-        if (!fieldInfo) return;
++        if (!fieldInfo) {
++          this.validationGeneration++;
++          return;
++        }
+         if (fieldInfo.instance !== this) return;
++        this.validationGeneration++;
+         for (const [key, validationMeta] of Object.entries(
+           fieldInfo.validationMetaMap
+         )) {
+@@ -351,6 +364,10 @@ class FieldApi {
+           linkedFieldValidates.filter((v) => v.validate).map((v) => v.field)
+         )
+       );
++      const generation = this.validationGeneration;
++      const linkedGenerations = linkedFieldsWithAsyncValidators.map(
++        (linkedField) => linkedField.validationGeneration
++      );
+       batch(() => {
+         if (hasAsyncValidators) {
+           this.startValidation();
+@@ -375,26 +392,39 @@ class FieldApi {
+               rawError = await new Promise((rawResolve, rawReject) => {
+                 if (field.timeoutIds.validations[validateObj.cause]) {
+                   clearTimeout(field.timeoutIds.validations[validateObj.cause]);
+-                  field.endValidation();
+                 }
++                const previous = field.debouncedValidations[validateObj.cause];
++                const run = {
++                  controller,
++                  settle: () => rawResolve(void 0),
++                  replaced: previous?.replaced ?? []
++                };
++                if (previous) run.replaced.push(previous.settle);
++                const settleReplaced = () => {
++                  if (field.debouncedValidations[validateObj.cause] !== run) {
++                    return false;
++                  }
++                  delete field.debouncedValidations[validateObj.cause];
++                  run.replaced.forEach((settle) => settle());
++                  return true;
++                };
++                field.debouncedValidations[validateObj.cause] = run;
+                 field.timeoutIds.validations[validateObj.cause] = setTimeout(
+                   async () => {
+-                    if (controller.signal.aborted) return rawResolve(void 0);
+                     try {
+-                      rawResolve(
+-                        await this.runValidator({
+-                          validate: validateObj.validate,
+-                          value: {
+-                            value: field.store.state.value,
+-                            fieldApi: field,
+-                            signal: controller.signal,
+-                            validationSource: "field"
+-                          },
+-                          type: "validateAsync"
+-                        })
+-                      );
++                      const error = controller.signal.aborted ? void 0 : await this.runValidator({
++                        validate: validateObj.validate,
++                        value: {
++                          value: field.store.state.value,
++                          fieldApi: field,
++                          signal: controller.signal,
++                          validationSource: "field"
++                        },
++                        type: "validateAsync"
++                      });
++                      if (settleReplaced()) rawResolve(error);
+                     } catch (e) {
+-                      rawReject(e);
++                      if (settleReplaced()) rawReject(e);
+                     }
+                   },
+                   validateObj.debounceMs
+@@ -449,12 +479,14 @@ class FieldApi {
+         await Promise.all(linkedPromises);
+       }
+       batch(() => {
+-        if (hasAsyncValidators) {
++        if (hasAsyncValidators && generation === this.validationGeneration) {
+           this.endValidation();
+         }
+-        for (const linkedField of linkedFieldsWithAsyncValidators) {
+-          linkedField.endValidation();
+-        }
++        linkedFieldsWithAsyncValidators.forEach((linkedField, i) => {
++          if (linkedGenerations[i] === linkedField.validationGeneration) {
++            linkedField.endValidation();
++          }
++        });
+       });
+       return results.filter(Boolean);
+     };
+diff --git a/src/FieldApi.ts b/src/FieldApi.ts
+index 80770f88979b8c8793c3c5969767f23cf2a15f92..098916c7baaa738b824c5b2ba33cca460012a7fb 100644
+--- a/src/FieldApi.ts
++++ b/src/FieldApi.ts
+@@ -705,6 +705,17 @@ export class FieldApi<
+     listeners: Record<ListenerCause, ReturnType<typeof setTimeout> | null>
+     formListeners: Record<ListenerCause, ReturnType<typeof setTimeout> | null>
+   }
++  private debouncedValidations: Partial<
++    Record<
++      ValidationCause,
++      {
++        controller: AbortController
++        settle: () => void
++        replaced: Array<() => void>
++      }
++    >
++  > = {}
++  private validationGeneration = 0
+ 
+   /**
+    * Initializes a new `FieldApi` instance.
+@@ -914,6 +925,13 @@ export class FieldApi<
+           ] = null
+         }
+       }
++      const abandonedRuns = Object.values(this.debouncedValidations)
++      this.debouncedValidations = {}
++      for (const run of abandonedRuns) {
++        run.controller.abort()
++        run.replaced.forEach((settle) => settle())
++        run.settle()
++      }
+       for (const [key, timeout] of Object.entries(this.timeoutIds.listeners)) {
+         if (timeout) {
+           clearTimeout(timeout)
+@@ -934,12 +952,19 @@ export class FieldApi<
+       }
+ 
+       const fieldInfo = this.form.fieldInfo[this.name]
+-      if (!fieldInfo) return
++      if (!fieldInfo) {
++        this.validationGeneration++
++        return
++      }
+ 
+       // If a newer field instance has already been mounted for this name,
+       // avoid touching its shared validation state during teardown.
+       if (fieldInfo.instance !== this) return
+ 
++      // The pending count is reset below, so runs from before it must not
++      // decrement it again.
++      this.validationGeneration++
++
+       for (const [key, validationMeta] of Object.entries(
+         fieldInfo.validationMetaMap,
+       )) {
+@@ -1475,6 +1500,11 @@ export class FieldApi<
+       ),
+     )
+ 
++    const generation = this.validationGeneration
++    const linkedGenerations = linkedFieldsWithAsyncValidators.map(
++      (linkedField) => linkedField.validationGeneration,
++    )
++
+     batch(() => {
+       if (hasAsyncValidators) {
+         this.startValidation()
+@@ -1508,27 +1538,48 @@ export class FieldApi<
+             rawError = await new Promise((rawResolve, rawReject) => {
+               if (field.timeoutIds.validations[validateObj.cause]) {
+                 clearTimeout(field.timeoutIds.validations[validateObj.cause]!)
+-                field.endValidation()
+               }
+ 
++              // Replaced runs settle with the newest run, in order and not
++              // before it: `handleSubmit` may be awaiting one and would submit
++              // a value that has not been validated yet.
++              const previous = field.debouncedValidations[validateObj.cause]
++              const run: NonNullable<typeof previous> = {
++                controller,
++                settle: () => rawResolve(undefined),
++                replaced: previous?.replaced ?? [],
++              }
++              if (previous) run.replaced.push(previous.settle)
++
++              const settleReplaced = () => {
++                // A newer run or an unmount has taken over the replaced runs
++                if (field.debouncedValidations[validateObj.cause] !== run) {
++                  return false
++                }
++                delete field.debouncedValidations[validateObj.cause]
++                run.replaced.forEach((settle) => settle())
++                return true
++              }
++
++              field.debouncedValidations[validateObj.cause] = run
+               field.timeoutIds.validations[validateObj.cause] = setTimeout(
+                 async () => {
+-                  if (controller.signal.aborted) return rawResolve(undefined)
+                   try {
+-                    rawResolve(
+-                      await this.runValidator({
+-                        validate: validateObj.validate,
+-                        value: {
+-                          value: field.store.state.value,
+-                          fieldApi: field,
+-                          signal: controller.signal,
+-                          validationSource: 'field',
+-                        },
+-                        type: 'validateAsync',
+-                      }),
+-                    )
++                    const error = controller.signal.aborted
++                      ? undefined
++                      : await this.runValidator({
++                          validate: validateObj.validate,
++                          value: {
++                            value: field.store.state.value,
++                            fieldApi: field,
++                            signal: controller.signal,
++                            validationSource: 'field',
++                          },
++                          type: 'validateAsync',
++                        })
++                    if (settleReplaced()) rawResolve(error)
+                   } catch (e) {
+-                    rawReject(e)
++                    if (settleReplaced()) rawReject(e)
+                   }
+                 },
+                 validateObj.debounceMs,
+@@ -1597,13 +1648,15 @@ export class FieldApi<
+ 
+     // Only reset isValidating if we set it to true earlier
+     batch(() => {
+-      if (hasAsyncValidators) {
++      if (hasAsyncValidators && generation === this.validationGeneration) {
+         this.endValidation()
+       }
+ 
+-      for (const linkedField of linkedFieldsWithAsyncValidators) {
+-        linkedField.endValidation()
+-      }
++      linkedFieldsWithAsyncValidators.forEach((linkedField, i) => {
++        if (linkedGenerations[i] === linkedField.validationGeneration) {
++          linkedField.endValidation()
++        }
++      })
+     })
+ 
+     return results.filter(Boolean)

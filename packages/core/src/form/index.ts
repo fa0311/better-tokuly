@@ -81,7 +81,9 @@ const refusalsStay: ValidationLogicFn = (props) =>
 export const FORM_OPTIONS = {
   validationLogic: refusalsStay,
   // Every press runs every rule, so it says everything that is wrong, and is not dropped while a
-  // check (a handle asked about a moment ago) runs. The submit button turns off by itself.
+  // check (a handle asked about a moment ago) runs: it waits for the answer. What is typed
+  // meanwhile is asked about too, and that answer is the one that counts
+  // (`patches/@tanstack__form-core@1.33.6.patch`, TanStack/form#2515).
   canSubmitWhenInvalid: true,
 } as const;
 

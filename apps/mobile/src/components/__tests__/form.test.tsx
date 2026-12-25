@@ -251,6 +251,68 @@ it("is not sent as the next account when a check was still running at the tap", 
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 });
 
+describe("pressed during a check, and typed on", () => {
+  const send = jest.fn();
+  function Handle() {
+    const form = useAppForm({
+      defaultValues: { handle: "" },
+      onSubmit: ({ value }) => send(value.handle),
+    });
+    return (
+      <form.AppForm>
+        <form.AppField
+          name="handle"
+          validators={{
+            onChangeAsyncDebounceMs: 50,
+            onChangeAsync: async ({ value }) => {
+              await new Promise((resolve) => setTimeout(resolve, 100));
+              return value === "taken" ? TAKEN : undefined;
+            },
+          }}
+        >
+          {(field) => <field.TextField testID="handle" label="handle" />}
+        </form.AppField>
+        <form.SubmitButton testID="send">{SEND}</form.SubmitButton>
+      </form.AppForm>
+    );
+  }
+  const busy = () => screen.getByTestId("send").props.accessibilityState?.busy;
+  beforeEach(() => send.mockClear());
+
+  /** "at once": before the press has asked. "later": while its answer is on its way. */
+  const pressThenType = async (text: string, when: string) => {
+    if (when === "later") {
+      await press();
+      return type("handle", text);
+    }
+    // Before any timer runs, which two `fireEvent` would let happen; the press has begun its check.
+    const [button, input] = [screen.getByTestId("send"), screen.getByTestId("handle")];
+    await act(async () => {
+      button.props.onClick({ stopPropagation() {} });
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+      input.props.onChangeText(text);
+    });
+  };
+
+  it.each(["at once", "later"])("is sent with what was typed %s, once checked", async (when) => {
+    await show(<Handle />);
+    await type("handle", "haru");
+    await pressThenType("haruka", when);
+    expect(busy()).toBe(true);
+    await waitFor(() => expect(busy()).toBe(false));
+    expect(send.mock.calls).toEqual([["haruka"]]);
+  });
+
+  it.each(["at once", "later"])("says why not when what was typed %s is refused", async (when) => {
+    await show(<Handle />);
+    await type("handle", "haru");
+    await pressThenType("taken", when);
+    expect(await screen.findByText(TAKEN)).toBeTruthy();
+    await waitFor(() => expect(busy()).toBe(false));
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
 it("holds touches off its fields while sent without moving them to another parent", async () => {
   const fields = (sending: boolean) => (
     <SentFields sending={sending}>
