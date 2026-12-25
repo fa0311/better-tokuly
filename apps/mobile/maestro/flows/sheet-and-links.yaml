@@ -1,0 +1,71 @@
+appId: app.tokuly.mobile
+name: A screen left while a sheet is up answers to presses
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+# For the shared `Sheet`, whatever is in it: each way of leaving its screen is followed by a press on
+# the next one. A sheet that is put away stays mounted, and once took every press of the app (#2672).
+- runScript: ../scripts/chat-friends.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- tapOn: { id: "tab-chats" }
+- tapOn: { id: "${'conversation-' + output.friendName}" }
+- extendedWaitUntil:
+    visible: "やっほー！あそぼ"
+    timeout: 15000
+
+# A link in the sheet: who reacted, then that person's page.
+- longPressOn: "やっほー！あそぼ"
+- tapOn: { id: "react-❤️" }
+- longPressOn: "やっほー！あそぼ"
+- tapOn: { id: "sheet-reactions" }
+- tapOn: { id: "${'person-' + output.me}" }
+- tapOn: { id: "profile-edit" }
+- extendedWaitUntil:
+    visible: { id: "profile-display-name" }
+    timeout: 10000
+- runFlow: ../subflows/back.yaml
+- runFlow: ../subflows/back.yaml
+
+# A link from outside (a push opens its page the same way), over a sheet that stays open under it.
+- longPressOn: "やっほー！あそぼ"
+- extendedWaitUntil:
+    visible: { id: "sheet-forward" }
+    timeout: 10000
+- openLink: "tokuly://settings"
+- runFlow: ../subflows/confirm-open-link.yaml
+- tapOn: { id: "settings-privacy" }
+- extendedWaitUntil:
+    notVisible: { id: "settings-screen" }
+    timeout: 10000
+- runFlow: ../subflows/back.yaml
+- runFlow: ../subflows/back.yaml
+
+# The sheet is back with its screen, and works.
+- tapOn: { id: "sheet-forward" }
+- extendedWaitUntil:
+    visible: { id: "forward-sheet" }
+    timeout: 10000
+- runFlow: ../subflows/close-sheet.yaml
+
+# The session ends on another device while a sheet is up: the welcome screen answers.
+- longPressOn: "やっほー！あそぼ"
+- extendedWaitUntil:
+    visible: { id: "sheet-forward" }
+    timeout: 10000
+- runScript:
+    file: ../scripts/end-app-session.js
+    env:
+      TOKEN: ${output.meToken}
+- extendedWaitUntil:
+    visible: { id: "welcome-sign-in" }
+    timeout: 60000
+- tapOn: { id: "welcome-sign-in" }
+- extendedWaitUntil:
+    visible: { id: "sign-in-identifier" }
+    timeout: 10000
