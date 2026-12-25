@@ -142,11 +142,18 @@ tools/agent/machine/env-check.sh               # every line must be ok, after a 
 which also starts with the machine), and brings up everything the others use: the native
 services (`TOKULY_DEV_MEDIAMTX=1 TOKULY_DEV_TILES=1 tools/dev/infra.sh up`; the map's tiles on :58090, two small archives of greater Tokyo
 and a low-zoom world made once under `data/tiles/` from the newest Protomaps build, reached through the web's `/tiles`), memguard and diskguard, the shared dev API :58081 and the
-shared web :53000 or `P_WEB` (`dev.sh api`, `dev.sh web`). It looks every fifteen seconds and starts a service that
-stayed down for two looks again, at most every two minutes, and writes down when and what in
-`logs/keepalive.log`, with the load, the memory left and whether the kernel's OOM killer ran (which large
-processes vanished with it) or something else ended the process. It skips a server an agent is starting.
-Run `keepalive.sh --start` again after pulling a change to the scripts it runs: it takes over from the old one.
+shared web :53000 or `P_WEB`, and Metro :58085. [process-compose](https://github.com/F1bonacc1/process-compose) looks after
+all of them, as [`process-compose.yaml`](../../../tools/agent/machine/process-compose.yaml) says: one that ends starts again
+after ten seconds, however often, and one that has not answered for two minutes is ended and started again. The
+scripts fetch it in one pinned version (`servers.sh`). `keepalive.sh` starts process-compose again within five seconds when it is gone.
+
+- `dev.sh api`, `dev.sh web` and `dev.sh metro` start one again and return when it answers; `dev.sh stop` ends process-compose and
+  all it looks after but the backing services, and a running keepalive then starts them anew.
+- `logs/process-compose.log` says what started and ended and with which code; each server's own log is beside it (`tokuly.log` is
+  the API's). `logs/keepalive.log` says when a process vanished, with the load, the memory left and whether the kernel's OOM killer
+  ran (which large processes vanished with it).
+- After pulling a change to `keepalive.sh`, run `keepalive.sh --start` again: it takes over from the old one and leaves the servers
+  alone. A change to `process-compose.yaml` or `servers.sh` takes `dev.sh stop` first, one to a guard `keepalive.sh --stop`.
 
 What runs for everyone is started through `tools/dev/detached`: out of the starting agent's session and, with
 systemd, out of its scope, which is stopped whole when the agent ends.
@@ -156,9 +163,8 @@ A machine-wide setting lives in machine configuration and in `env-check.sh`, whi
 
 The shared API (:58081) is built here from `origin/main`, because CI no longer publishes an image per push and
 the Docker VM is off: `machine/dev-api-build.sh` (a worktree of its own, `target/dev-api`, the server binary
-only, then `mv` into `target/main/debug/tokuly`, which `dev.sh` runs) and restarts it: with keepalive running,
-`dev.sh api-stop` and keepalive brings it up on the new binary; otherwise `dev.sh api`. Migrations are applied
-as `dev.sh api` does; the database is kept. The watchdog starts it in the background when the binary is older
+only, then `mv` into `target/main/debug/tokuly`, which `dev.sh` runs) and starts it again with `dev.sh api`. Its start
+applies the migrations; the database is kept. The watchdog starts it in the background when the binary is older
 than main's last backend or proto change and no build runs (`run/dev-api-refresh.log`), and an agent runs it
 by hand right after merging a backend change that someone needs to see running; it does nothing when the
 binary already has main's last backend change (`run/dev-api.sha` names the commit it was built from).
@@ -231,7 +237,7 @@ makes a guard say what it would do. `setup-build.sh` again after a change to a g
 | CPU: a hundred browsers from parallel Playwright runs starve every test | `e2e/machine-gate.ts` (from `playwright.config.ts`): two runs at a time, three workers each (`TOKULY_E2E_RUNS`, `TOKULY_E2E_WORKERS`, `$TOKULY_DEV_HOME/e2e-gate.json`), one worker less for every emulator that runs, one run with WebGL on the GPU instead of SwiftShader; `dev.sh web-build-here` builds one at a time |
 | PostgreSQL's connections: six test runs at once want more than two hundred | the testkit lets as many tests of the whole machine run at once as the server carries and keeps a quarter for servers, 22 each ([`testing.md`](../../develop/testing.md#backend)); `infra.sh up` says when a server started by an older script allows fewer than it should |
 | Test leftovers (NATS streams, databases) | testkit removes them at exit, and those of a killed run when the next one starts |
-| The shared services going down | they run detached, each in a session of its own, below builds in the OOM killer's order (`oom_score_adj`); `keepalive.sh` starts one again that stays down; every kill the tools make is in `logs/kills.log` with who asked (`stop_one` and `infra.sh` stop only the process they started) |
+| The shared services going down | they run detached, each in a session of its own, below builds in the OOM killer's order (`oom_score_adj`); process-compose starts one again that ended or does not answer, and `keepalive.sh` process-compose; every kill the tools make is in `logs/kills.log` with who asked (`stop_one` and `infra.sh` stop only the process they started) |
 
 When the watchdog reports builds killed by memguard, agents looping for free memory, or two agents on one
 emulator or port, decide who builds and who waits or moves the job to CI, and fix the cause in the tools
@@ -279,7 +285,7 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   the realtime, media and LiveKit ports the API hands out.
 - **The app's debug build** is a development client built for the local stack
   (`EXPO_PUBLIC_TOKULY_URL=http://localhost:53000`; Metro puts its own address into the bundle, so the same APK serves another `P_WEB`), left as `$TOKULY_DEV_HOME/android/builds/tokuly-debug-<sha>.apk`; its
-  JavaScript comes from Metro (`dev.sh metro`, :58085, kept up by `keepalive.sh`, serving the main checkout). Install and open it:
+  JavaScript comes from Metro (`dev.sh metro`, :58085, kept up by process-compose, serving the main checkout). Install and open it:
   `tools/agent/android.sh use bash -c 'adb install -r ${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/builds/tokuly-debug-*.apk; for p in 53000 58082 9000 7880 8888 8889 9996 58085; do adb reverse tcp:$p tcp:$p; done; adb shell am start -a android.intent.action.VIEW -d "exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085" app.tokuly.mobile'`
   (the first start bundles for a few minutes). Maestro flows run against it with
   `--env SERVER=http://localhost:53000 --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085'`.
