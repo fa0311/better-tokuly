@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type geo, toMillis } from "@tokuly/api";
 import { createShare, revokeShare, runningShares, SHARE_DURATIONS } from "@tokuly/core/map";
-import { SHARE_LABEL_MAX, shareLabelRule } from "@tokuly/core/map/rules";
+import { SHARE_FIELD_OF_REASON, SHARE_LABEL_MAX, shareLabelRule } from "@tokuly/core/map/rules";
 import { Copy, Eye, Link2, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -51,7 +51,7 @@ export function SharesPanel() {
         if (share && (await copyText(shareLink(share)))) toast.success(t("shares.createdCopied"));
         else toast.success(t("shares.created"));
       } catch (error) {
-        showRefusal(formApi, error, { LABEL_TOO_LONG: "label" }, "map");
+        showRefusal(formApi, error, SHARE_FIELD_OF_REASON, "map");
       }
     },
   });

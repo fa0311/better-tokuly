@@ -2,7 +2,13 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { spaces } from "@tokuly/api";
 import { answerSpace, spacesKeys } from "@tokuly/core/spaces";
-import { PIN_TEXT_MAX, PIN_URL_MAX, pinTextRule, pinUrlRule } from "@tokuly/core/spaces/rules";
+import {
+  PIN_FIELD_OF_REASON,
+  PIN_TEXT_MAX,
+  PIN_URL_MAX,
+  pinTextRule,
+  pinUrlRule,
+} from "@tokuly/core/spaces/rules";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -44,7 +50,7 @@ export function PinDialog({
       try {
         await pin({ text: value.text.trim(), url: value.url.trim() });
       } catch (error) {
-        showRefusal(formApi, error, { INVALID_PIN: "url" }, "spaces");
+        showRefusal(formApi, error, PIN_FIELD_OF_REASON, "spaces");
       }
     },
   });

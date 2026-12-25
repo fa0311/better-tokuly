@@ -16,15 +16,21 @@ import { HistoryScreen } from "../history-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 let mockTimeZone = "Asia/Tokyo";
-jest.mock("#/features/session/store", () => ({ useMe: () => ({ timeZone: mockTimeZone }) }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ timeZone: mockTimeZone }),
+}));
 let mockRecordHistory = true;
 jest.mock("#/features/settings/data", () => ({
   useSettings: () => ({
     data: { privacy: { recordHistory: mockRecordHistory } },
   }),
 }));
+/** The screen is still in front when its answer comes. */
+let mockInFront = true;
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
+  useNavigation: () => ({ isFocused: () => mockInFront }),
   Stack: { Screen: () => null },
 }));
 // The map is the device's.
@@ -239,6 +245,31 @@ describe("a day, when the account's settings change", () => {
 });
 
 describe("deleting history", () => {
+  beforeEach(() => {
+    mockInFront = true;
+  });
+
+  it("says at the last day that it is before the first, and still deletes everything", async () => {
+    const written = historyOf();
+    await show(<DeleteHistoryScreen />);
+    await fireEvent.press(screen.getByTestId("history-delete-to-previous"));
+    expect(await screen.findByText("期間を正しくえらんでね")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("history-delete-confirm"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(written).toHaveLength(0);
+    // The other day answers it.
+    await fireEvent.press(screen.getByTestId("history-delete-from-previous"));
+    await waitFor(() => expect(screen.queryByText("期間を正しくえらんでね")).toBeNull());
+
+    // Days that say nothing any more stand in the way of nothing.
+    await fireEvent.press(screen.getByTestId("history-delete-to-previous"));
+    await fireEvent.press(screen.getByTestId("history-delete-scope-all"));
+    await fireEvent.press(screen.getByTestId("history-delete-confirm"));
+    await fireEvent.press(await screen.findByTestId("history-delete-sure-confirm"));
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]?.request).not.toHaveProperty("from");
+  });
+
   it("deletes a range from the first day's midnight to the end of the last, on the account's calendar", async () => {
     const written = historyOf();
     await show(<DeleteHistoryScreen />);
@@ -328,6 +359,7 @@ describe("deleting history", () => {
     await fireEvent.press(screen.getByTestId("history-delete-confirm"));
     await waitFor(() => expect(written).toHaveLength(1));
     await close();
+    mockInFront = false;
     written[0]?.answer();
     await waitFor(() => expect(said).toHaveBeenCalled());
     expect(queryClient.getQueryData(["geo", "places", "mine"])).toBeUndefined();

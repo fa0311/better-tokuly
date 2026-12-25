@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { geo, maxItems, media } from "@tokuly/api";
-import { DAY_MEMO_MAX, dayMemoRule } from "@tokuly/core/history/rules";
+import { DAY_MEMO_FIELD_OF_REASON, DAY_MEMO_MAX, dayMemoRule } from "@tokuly/core/history/rules";
 import { ImagePlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { PictureVeil, usePictureUploads } from "#/components/picture-upload";
@@ -52,7 +52,7 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
         await queryClient.invalidateQueries({ queryKey: historyKeys.all });
         toast.success(saved?.text || saved?.photos.length ? t("memo.saved") : t("memo.removed"));
       } catch (error) {
-        showRefusal(formApi, error, { TEXT_TOO_LONG: "text" }, "history");
+        showRefusal(formApi, error, DAY_MEMO_FIELD_OF_REASON, "history");
       }
     },
   });

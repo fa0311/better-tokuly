@@ -56,6 +56,19 @@ export function spaceStartRule(now: number, maxDays: number) {
   );
 }
 
+/** Which field a refusal of the server belongs under: of a room, a hangout and what is pinned. */
+export const SPACE_FIELD_OF_REASON = {
+  INVALID_TITLE: "title",
+  INVALID_TAGS: "tags",
+} as const;
+/** The same of a room that is planned: its start too. */
+export const PLANNED_SPACE_FIELD_OF_REASON = {
+  ...SPACE_FIELD_OF_REASON,
+  INVALID_SCHEDULE: "date",
+} as const;
+export const HANGOUT_FIELD_OF_REASON = { INVALID_NAME: "name" } as const;
+export const PIN_FIELD_OF_REASON = { INVALID_PIN: "url" } as const;
+
 export const HANGOUT_NAME_MAX = 40;
 
 /** A hangout's name: 1–40 characters on one line (`hangout_name`). */

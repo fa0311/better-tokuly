@@ -10,3 +10,6 @@ export const shareLabelRule = textRule({
   reason: "LABEL_TOO_LONG",
   pattern: NO_CONTROLS,
 });
+
+/** Which field a refusal of the server belongs under. */
+export const SHARE_FIELD_OF_REASON = { LABEL_TOO_LONG: "label" } as const;
