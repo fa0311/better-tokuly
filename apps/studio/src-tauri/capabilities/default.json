@@ -19,6 +19,8 @@
     "notification:allow-notify",
     "allow-read-refresh-token",
     "allow-keep-refresh-token",
-    "allow-forget-refresh-token"
+    "allow-forget-refresh-token",
+    "allow-start-clock",
+    "allow-stop-clock"
   ]
 }

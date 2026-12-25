@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
+import { useEffect } from "react";
 import { useChannelStreams, useStream } from "../streams/queries";
 import { useChatWindow } from "./chat-window";
-import { dashboardOpen, useStudioRoom } from "./room";
+import { keepDashboardOpen, useStudioRoom } from "./room";
 
 /**
  * Keeps the rooms of the stream looked at, of the one whose chat has a window and of everything
@@ -45,7 +46,15 @@ function Room({ streamId, shown = false }: { streamId: string; shown?: boolean }
 }
 
 function Dashboard({ stream }: { stream: live.Stream }) {
-  useQuery(dashboardOpen(stream));
+  const queryClient = useQueryClient();
+  const { summary, reportIntervalSeconds } = stream;
+  const id = summary?.id;
+  const status = summary?.status;
+  // Of the stream only these matter: every push makes a new object, and the clock would start over.
+  useEffect(
+    () => keepDashboardOpen(queryClient, stream),
+    [queryClient, id, status, reportIntervalSeconds],
+  );
   return null;
 }
 

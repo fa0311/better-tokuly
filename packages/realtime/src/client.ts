@@ -26,6 +26,12 @@ export interface RealtimeOptions {
   deviceId: string;
   /** Set false to force the WebSocket path (e.g. React Native). */
   webTransport?: boolean;
+  /**
+   * Calls `run` every `ms` until the returned function is called; `setInterval` unless the app has a
+   * clock that goes on while its window is hidden, where timers are slowed. The pings go by it: the
+   * gateway drops a connection that is silent for a minute.
+   */
+  every?(ms: number, run: () => void): () => void;
 }
 
 type FrameListener = (frame: ServerFrame) => void;
@@ -127,6 +133,11 @@ interface Waiter {
   reject(error: SubscriptionRefused): void;
 }
 
+const everyByTimer = (ms: number, run: () => void): (() => void) => {
+  const timer = setInterval(run, ms);
+  return () => clearInterval(timer);
+};
+
 /** Runs a listener; one that throws is reported and does not stop the others. */
 function safely(listener: () => void): void {
   try {
@@ -177,7 +188,8 @@ export class RealtimeClient {
   private startedAfresh = false;
   private generation = 0;
   private nextFrameId = 1n;
-  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  /** Stops the pings of the current connection. */
+  private stopPings: (() => void) | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private lastPongAt = 0;
   /** Pongs heard on any connection: whether one came after a given ping. */
@@ -295,9 +307,9 @@ export class RealtimeClient {
   }
 
   private clearTimers(): void {
-    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.stopPings?.();
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    this.pingTimer = null;
+    this.stopPings = null;
     this.reconnectTimer = null;
   }
 
@@ -391,8 +403,8 @@ export class RealtimeClient {
   private handleClose(): void {
     this.transport = null;
     this.pendingLocation?.settle("failed");
-    if (this.pingTimer) clearInterval(this.pingTimer);
-    this.pingTimer = null;
+    this.stopPings?.();
+    this.stopPings = null;
     if (this.wanted) this.scheduleReconnect();
   }
 
@@ -451,8 +463,9 @@ export class RealtimeClient {
       if (this.topics.get(interest.topic) === interest && !interest.active) this.activate(interest);
     }
     const intervalMs = Math.max(5, welcome.pingIntervalSeconds || 25) * 1000;
-    if (this.pingTimer) clearInterval(this.pingTimer);
-    this.pingTimer = setInterval(() => {
+    this.stopPings?.();
+    const every = this.options.every ?? everyByTimer;
+    this.stopPings = every(intervalMs, () => {
       // Two missed pongs mean the path is dead even if the socket has not noticed.
       if (Date.now() - this.lastPongAt > intervalMs * 2.5) {
         this.transport?.close();
@@ -462,7 +475,7 @@ export class RealtimeClient {
         { case: "ping", value: create(realtime.PingSchema, { nonce: BigInt(Date.now()) }) },
         false,
       );
-    }, intervalMs);
+    });
     this.setStatus("connected");
   }
 

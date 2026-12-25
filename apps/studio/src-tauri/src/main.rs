@@ -1,10 +1,11 @@
 //! Tokuly Studio: the web front end in `../src`, in a window of the system's
 //! webview. The shell adds what a page cannot do on its own: opening the
 //! browser (to approve the sign-in), keeping the refresh token in the OS
-//! keychain, showing the system's notifications and giving the chat a window
-//! of its own.
+//! keychain, showing the system's notifications, giving the chat a window of
+//! its own and telling a hidden page the time.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clock;
 mod keychain;
 mod windows;
 
@@ -13,17 +14,26 @@ fn shell<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .manage(clock::Clocks::default())
         .setup(|app| Ok(windows::open_main(app.handle())?))
         .on_window_event(windows::on_event)
         .invoke_handler(tauri::generate_handler![
             keychain::read_refresh_token,
             keychain::keep_refresh_token,
-            keychain::forget_refresh_token
+            keychain::forget_refresh_token,
+            clock::start_clock,
+            clock::stop_clock
         ])
 }
 
+/// `tauri.conf.json`, the capabilities and the front end, built in. Once: on macOS the macro defines a
+/// symbol of the program (`Info.plist`), which there can be only one of.
+fn context<R: tauri::Runtime>() -> tauri::Context<R> {
+    tauri::generate_context!()
+}
+
 fn main() {
-    shell(tauri::Builder::default()).run(tauri::generate_context!()).expect("Tokuly Studio could not start");
+    shell(tauri::Builder::default()).run(context()).expect("Tokuly Studio could not start");
 }
 
 /// Held by every test that starts the app or reaches the system, so that the
@@ -33,7 +43,7 @@ static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
 mod tests {
-    use super::{SERIAL, shell, windows};
+    use super::{SERIAL, context, shell, windows};
     use tauri::Manager as _;
     use tauri::ipc::{CallbackFn, InvokeBody};
     use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -61,6 +71,7 @@ mod tests {
     }
 
     /// Asks the shell to open `url` in the browser, as `openInBrowser` does.
+    #[cfg(target_os = "linux")]
     fn open_url(window: &tauri::WebviewWindow<MockRuntime>, url: &str) -> Result<(), serde_json::Value> {
         invoke(window, "plugin:opener|open_url", serde_json::json!({ "url": url }))
     }
@@ -69,7 +80,7 @@ mod tests {
     /// OBS widget's preview) and play its recordings, but only over TLS. HLS plays from `blob:`.
     #[test]
     fn the_release_connects_to_servers_over_tls_only() {
-        let context: tauri::Context<MockRuntime> = tauri::generate_context!();
+        let context: tauri::Context<MockRuntime> = context();
         let csp = context.config().app.security.csp.as_ref().map(ToString::to_string).unwrap();
         let directive = |name: &str| csp.split("; ").find(|directive| directive.starts_with(name)).unwrap().to_owned();
         assert_eq!(directive("connect-src"), "connect-src 'self' ipc: http://ipc.localhost https: wss:");
@@ -80,7 +91,7 @@ mod tests {
     #[test]
     fn only_the_main_window_reaches_the_keychain() {
         let _serial = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let app = shell(mock_builder()).build(tauri::generate_context!()).unwrap();
+        let app = shell(mock_builder()).build(context()).unwrap();
         windows::open_main(app.handle()).unwrap();
         let main = app.get_webview_window(windows::MAIN).unwrap();
         let other = tauri::WebviewWindowBuilder::new(&app, windows::CHAT, Default::default()).build().unwrap();
@@ -93,11 +104,27 @@ mod tests {
         }
     }
 
+    #[test]
+    fn only_the_main_window_has_clocks() {
+        let _serial = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let app = shell(mock_builder()).build(context()).unwrap();
+        windows::open_main(app.handle()).unwrap();
+        let main = app.get_webview_window(windows::MAIN).unwrap();
+        let other = tauri::WebviewWindowBuilder::new(&app, windows::CHAT, Default::default()).build().unwrap();
+        let clock = |seconds: u32| serde_json::json!({ "seconds": seconds, "ticks": "__CHANNEL__:7" });
+        assert_eq!(invoke(&main, "start_clock", clock(0)), Err("not an interval".into()));
+        assert_eq!(invoke(&main, "start_clock", clock(3600)), Ok(()));
+        assert_eq!(invoke(&main, "stop_clock", serde_json::json!({ "id": 7 })), Ok(()));
+        for (cmd, args) in [("start_clock", clock(15)), ("stop_clock", serde_json::json!({ "id": 7 }))] {
+            assert!(invoke(&other, cmd, args).unwrap_err().to_string().contains("not allowed"), "{cmd}");
+        }
+    }
+
     /// The main window may show notifications, and nothing else of what the plugin can do.
     #[test]
     fn only_the_main_window_notifies() {
         let _serial = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let app = shell(mock_builder()).build(tauri::generate_context!()).unwrap();
+        let app = shell(mock_builder()).build(context()).unwrap();
         windows::open_main(app.handle()).unwrap();
         let main = app.get_webview_window(windows::MAIN).unwrap();
         let other = tauri::WebviewWindowBuilder::new(&app, windows::CHAT, Default::default()).build().unwrap();
@@ -129,7 +156,7 @@ mod tests {
         let path = std::env::var_os("PATH");
         unsafe { std::env::set_var("PATH", &bin) };
 
-        let app = shell(mock_builder()).build(tauri::generate_context!()).unwrap();
+        let app = shell(mock_builder()).build(context()).unwrap();
         windows::open_main(app.handle()).unwrap();
         let window = app.get_webview_window(windows::MAIN).unwrap();
 

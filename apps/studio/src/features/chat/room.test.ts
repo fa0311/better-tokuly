@@ -1,13 +1,12 @@
 import { create } from "@bufbuild/protobuf";
-import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// TanStack Query reads nothing again by itself where there is no window (a server).
-vi.hoisted(() => Object.assign(globalThis, { window: new EventTarget() }));
 const getRealtimeStats = vi.hoisted(() => vi.fn(async () => ({})));
 const frames = vi.hoisted(() => ({ deliver: (_frame: unknown) => {} }));
+vi.mock("#/lib/desktop", () => ({ inDesktopApp: false }));
 vi.mock("#/lib/realtime", () => ({
   realtime: {
     onFrame: (handle: (frame: unknown) => void) => {
@@ -23,7 +22,7 @@ vi.mock("#/lib/api", () => ({
   friendClient: vi.fn(),
 }));
 
-const { dashboardOpen, followOwnStreams } = await import("./room");
+const { followOwnStreams, keepDashboardOpen } = await import("./room");
 
 /** What the live domain tells the streamer alone: one of their streams changed. */
 const streamUpdated = (summary: live.StreamSummary) => ({
@@ -65,23 +64,19 @@ describe("the streamer's own streams", () => {
 });
 
 describe("the dashboard the server is told of", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    focusManager.setFocused(undefined);
-  });
-
-  const shown = (status: live.StreamStatus) => {
-    const stream = create(live.StreamSchema, {
-      summary: { id: "s1", status },
-      reportIntervalSeconds: 15,
-    });
-    return new QueryObserver(new QueryClient(), dashboardOpen(stream)).subscribe(() => {});
-  };
-
-  it("is open while a stream on air is shown, also behind other windows, and no longer", async () => {
+  beforeEach(() => {
     vi.useFakeTimers();
     getRealtimeStats.mockClear();
-    focusManager.setFocused(false);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const shown = (status: live.StreamStatus) =>
+    keepDashboardOpen(
+      new QueryClient(),
+      create(live.StreamSchema, { summary: { id: "s1", status }, reportIntervalSeconds: 15 }),
+    );
+
+  it("is open while a stream on air is shown, and no longer", async () => {
     const close = shown(live.StreamStatus.LIVE);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(getRealtimeStats).toHaveBeenCalledTimes(5);
@@ -90,9 +85,15 @@ describe("the dashboard the server is told of", () => {
     expect(getRealtimeStats).toHaveBeenCalledTimes(5);
   });
 
+  it("goes on after a read that failed", async () => {
+    getRealtimeStats.mockRejectedValueOnce(new Error("offline"));
+    const close = shown(live.StreamStatus.LIVE);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(getRealtimeStats).toHaveBeenCalledTimes(3);
+    close();
+  });
+
   it("is not that of a stream that is over", async () => {
-    vi.useFakeTimers();
-    getRealtimeStats.mockClear();
     const close = shown(live.StreamStatus.ENDED);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(getRealtimeStats).not.toHaveBeenCalled();

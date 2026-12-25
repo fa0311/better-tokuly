@@ -506,6 +506,29 @@ describe("back in front", () => {
     expect(wire.closes).toBe(1);
   });
 
+  it("pings by the app's own clock when it has one", async () => {
+    const clocks: { ms: number; run(): void; stopped: boolean }[] = [];
+    const client = newClient({
+      every: (ms, run) => {
+        const clock = { ms, run, stopped: false };
+        clocks.push(clock);
+        return () => {
+          clock.stopped = true;
+        };
+      },
+    });
+    client.start();
+    await vi.waitFor(() => expect(wire.sent.length).toBeGreaterThan(0));
+    welcome(1n);
+    const pings = () => sentFrames().filter((frame) => frame.body.case === "ping").length;
+    expect(clocks.map(({ ms }) => ms)).toEqual([25_000]);
+    const before = pings();
+    clocks[0]?.run();
+    expect(pings()).toBe(before + 1);
+    client.stop();
+    expect(clocks[0]?.stopped).toBe(true);
+  });
+
   it("keeps a connection that answers", async () => {
     const client = await connectedClient();
     vi.useFakeTimers();

@@ -13,6 +13,7 @@ import { reread } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { analyticsClient, chatClient, friendClient } from "#/lib/api";
+import { every } from "#/lib/clock";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 
@@ -47,18 +48,22 @@ const realtimeStats = (streamId: string) =>
   });
 
 /**
- * The totals read again and again, for as long as the stream is on air: this is what tells the
+ * Reads the totals again and again, for as long as the stream is on air: this is what tells the
  * server that the streamer has its dashboard open, so that a gift does not alert their phone too.
  * One reading holds for three report intervals (`docs/domains/live.md#notifications`). It goes on
- * while the window is behind others: the Studio has notices of its own then (`features/notices`).
+ * while the window is hidden (`lib/clock`): the Studio has notices of its own then
+ * (`features/notices`). Returns what ends it.
  */
-export const dashboardOpen = (stream: live.Stream) =>
-  queryOptions({
-    ...realtimeStats(stream.summary?.id ?? ""),
-    enabled: stream.summary?.status === StreamStatus.LIVE,
-    refetchInterval: (stream.reportIntervalSeconds || 15) * 1000,
-    refetchIntervalInBackground: true,
-  });
+export function keepDashboardOpen(queryClient: QueryClient, stream: live.Stream): () => void {
+  if (stream.summary?.status !== StreamStatus.LIVE) return () => {};
+  const read = () =>
+    void queryClient.fetchQuery({ ...realtimeStats(stream.summary?.id ?? ""), staleTime: 0 }).catch(
+      // Read again at the next turn.
+      () => {},
+    );
+  read();
+  return every((stream.reportIntervalSeconds || 15) * 1000, read);
+}
 
 /**
  * Keeps an open stream current while the studio shows it: subscribes to its
