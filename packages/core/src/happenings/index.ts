@@ -80,4 +80,4 @@ export {
   type Standing,
   type Venue,
 } from "./sources";
-export { mapLookQuery, unseenOf } from "./unseen";
+export { mapLookQuery, tellOpened, unseenOf } from "./unseen";

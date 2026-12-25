@@ -89,7 +89,10 @@ coming back on a redelivery.
 - **When somebody last looked at the map** (`HappeningService.LookAtMap`, table `map_looks`) is one row per person:
   an open map calls it every few minutes, and after ten minutes without a call the next one begins a new visit, whose
   `since` is the end of the one before. What began later is new to them ([geo](geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).
-  Nobody else learns of it; it is in their export and goes with the account.
+  **What they opened there during the visit** (`MarkOpenedOnMap`, table `map_opens`) is new to them no more: `LookAtMap`
+  answers it, and `FeedEvent.opened` tells their other devices at once. The server keeps the clients' names of the things
+  (`activity:<id>`), the newest 1000, until the next visit begins and for a week at most. Nobody else learns of either;
+  both are in their export and go with the account.
 - **Home feed** mixes typed cards of friends' notes, stories, lives, videos
   and more. Entries without a card type appear in logs and the friends' feed
   but not here. Entries of one person and kind close together collapse into

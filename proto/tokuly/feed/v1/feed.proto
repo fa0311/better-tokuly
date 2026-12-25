@@ -276,13 +276,53 @@ service HappeningService {
   // on for as long as this is called at least every ten minutes; on their very
   // first one nothing is new. Nobody else learns of it.
   rpc LookAtMap(LookAtMapRequest) returns (LookAtMapResponse);
+  // The caller opened these things on the map: they are new to them no more,
+  // on any device (FeedEvent.opened tells those that are connected). The
+  // server keeps the names as they are and says nothing about what they name.
+  // Nobody else learns of it.
+  rpc MarkOpenedOnMap(MarkOpenedOnMapRequest) returns (MarkOpenedOnMapResponse);
 }
 
 message LookAtMapRequest {}
 
 message LookAtMapResponse {
   google.protobuf.Timestamp since = 1;
+  // What the caller opened since then (MarkOpenedOnMap), on any device.
+  repeated string opened = 2;
 }
+
+message MarkOpenedOnMapRequest {
+  // What each thing is called on every client: its kind, then the ID of what
+  // it is and, where several people are in one, theirs ("activity:<id>",
+  // "room:<id>:<user id>").
+  repeated string things = 1 [
+    (buf.validate.field).repeated = {
+      min_items: 1
+      max_items: 200
+      items: {
+        string: {
+          max_len: 100
+          pattern: "^[a-z]+(:[0-9a-zA-Z-]+){1,2}$"
+        }
+      }
+    },
+    (tokuly.common.v1.reason) = "IDS_REQUIRED",
+    (tokuly.common.v1.rule_reasons) = {
+      rule: "repeated.max_items"
+      reason: "TOO_MANY_IDS"
+    },
+    (tokuly.common.v1.rule_reasons) = {
+      rule: "string.max_len"
+      reason: "INVALID_ID"
+    },
+    (tokuly.common.v1.rule_reasons) = {
+      rule: "string.pattern"
+      reason: "INVALID_ID"
+    }
+  ];
+}
+
+message MarkOpenedOnMapResponse {}
 
 message Happening {
   // `where` is always set; `kind`, `subject` and `path` say which card it is.
@@ -330,7 +370,14 @@ message FeedEvent {
     // any more: the client drops all of them and reads
     // ListHappenings again. The reason is not said.
     string gone_user_id = 3;
+    // The receiver opened these on the map, on one of their devices.
+    OpenedOnMap opened = 4;
   }
+}
+
+message OpenedOnMap {
+  // As in MarkOpenedOnMapRequest.
+  repeated string things = 1;
 }
 
 // ───────────────────────────── Map stories ─────────────────────────────
