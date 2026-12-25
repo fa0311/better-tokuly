@@ -94,6 +94,7 @@ async fn a_retried_purchase_recognises_the_earlier_payment() {
         "stamp.pack",
         &key,
         serde_json::json!({}),
+        tokuly_wallet::ledger::Hides::Payer,
     )
     .await
     .unwrap();
@@ -147,6 +148,16 @@ async fn a_sale_is_one_push() {
         (ctx.notifications(&creator, "stamp.pack.sold").await, ctx.notifications(&creator, "wallet.received").await);
     assert_eq!((sold.len(), money.len()), (1, 1));
     assert_eq!((&sold[0]["push"], &money[0]["push"]), (&true.into(), &false.into()));
+    // Neither names the buyer: the sale's keeps them for blocks alone, the money's not at all.
+    assert_eq!(sold[0]["actor_unnamed"], true);
+    assert!(!money[0].to_string().contains(&buyer.id.to_string()));
+    let hidden: Option<uuid::Uuid> =
+        sqlx::query_scalar("SELECT hidden_user_id FROM wallet_entries WHERE to_user_id = $1 AND reason = 'stamp.pack'")
+            .bind(creator.id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(hidden, Some(buyer.id));
 }
 
 #[tokio::test]
@@ -242,6 +253,7 @@ async fn paid_but_unrecorded(
         "stamp.pack",
         &key,
         serde_json::json!({}),
+        tokuly_wallet::ledger::Hides::Payer,
     )
     .await
     .unwrap();

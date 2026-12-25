@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgExecutor;
 use tokuly_core::prelude::*;
 
+pub use crate::ledger_tx::Hides;
 use crate::{
     ledger_tx,
     postings::{check_amount, check_key},
@@ -163,9 +164,11 @@ pub async fn spend(
 }
 
 /// Moves coins from a payer to a recipient's earnings, withholding
-/// `fee_percent` (0-100) for the platform. Fails with `INSUFFICIENT_COINS`
+/// `fee_percent` (0-100) for the platform. `hides` says which of the two is
+/// kept from the other ([`Hides`]). Fails with `INSUFFICIENT_COINS`
 /// when the payer cannot afford it, and with `SPENDING_LIMIT_REACHED` when
 /// it would take the payer past their monthly spending limit.
+#[allow(clippy::too_many_arguments)]
 pub async fn transfer(
     core: &Core,
     from_user: Uuid,
@@ -175,41 +178,7 @@ pub async fn transfer(
     reason: &str,
     idempotency_key: &str,
     memo: serde_json::Value,
-) -> AppResult<TransferReceipt> {
-    transfer_inner(core, from_user, to_user, amount, fee_percent, reason, idempotency_key, memo, false).await
-}
-
-/// [`transfer`] to a recipient whose account the payer must not learn: a
-/// gift to a channel pays the channel's owner, and a channel does not
-/// reveal who is behind it. The payer's history, live updates and data
-/// export show the entry without a counterpart (`counterpart_hidden`), and
-/// so does the refund of such a transfer; say in `memo` what was paid (the
-/// channel, the stream). The recipient sees the payer as usual.
-#[allow(clippy::too_many_arguments)]
-pub async fn transfer_to_hidden_recipient(
-    core: &Core,
-    from_user: Uuid,
-    to_user: Uuid,
-    amount: i64,
-    fee_percent: u32,
-    reason: &str,
-    idempotency_key: &str,
-    memo: serde_json::Value,
-) -> AppResult<TransferReceipt> {
-    transfer_inner(core, from_user, to_user, amount, fee_percent, reason, idempotency_key, memo, true).await
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn transfer_inner(
-    core: &Core,
-    from_user: Uuid,
-    to_user: Uuid,
-    amount: i64,
-    fee_percent: u32,
-    reason: &str,
-    idempotency_key: &str,
-    memo: serde_json::Value,
-    hide_recipient: bool,
+    hides: Hides,
 ) -> AppResult<TransferReceipt> {
     let transfer = ledger_tx::Transfer {
         from: from_user,
@@ -219,7 +188,7 @@ async fn transfer_inner(
         reason,
         key: idempotency_key,
         memo: &memo,
-        hide_recipient,
+        hides,
     };
     transfer.check()?;
     let ceiling = ledger_tx::spending_ceiling(core, from_user).await?;

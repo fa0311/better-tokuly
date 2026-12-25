@@ -189,6 +189,24 @@ pub async fn spend(
     Ok(Posted { entry_id, applied: true })
 }
 
+/// Which party of a transfer the other one is not told of. Whoever moves the
+/// coins says it, and the entry keeps it: the other party's history, live
+/// updates, inbox and data export show the entry without a counterpart
+/// (`counterpart_hidden`), and so does its refund. Say in `memo` what was paid
+/// for. Staff see both parties.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hides {
+    /// Both are told who the other is.
+    Nobody,
+    /// The recipient is told who paid (that is the point of a gift), the payer
+    /// not whose account it went to: a gift to a channel pays the channel's
+    /// owner, and a channel does not reveal who is behind it.
+    Recipient,
+    /// The payer knows whom they pay, the recipient does not learn who paid:
+    /// who buys something from a creator is not the creator's to know.
+    Payer,
+}
+
 /// Coins of one user that become the earnings of another, minus the platform
 /// fee: what [`transfer`] moves.
 #[derive(Debug, Clone, Copy)]
@@ -201,9 +219,7 @@ pub struct Transfer<'a> {
     pub reason: &'a str,
     pub key: &'a str,
     pub memo: &'a serde_json::Value,
-    /// The payer must not learn whose account is paid
-    /// ([`crate::ledger::transfer_to_hidden_recipient`]).
-    pub hide_recipient: bool,
+    pub hides: Hides,
 }
 
 impl Transfer<'_> {
@@ -237,7 +253,7 @@ pub async fn transfer(
     ceiling: SpendingCeiling,
 ) -> AppResult<TransferReceipt> {
     transfer.check()?;
-    let Transfer { from, to, amount, fee_percent, reason, key, memo, hide_recipient } = transfer;
+    let Transfer { from, to, amount, fee_percent, reason, key, memo, hides } = transfer;
     let fee = amount * i64::from(fee_percent) / 100;
     let net = amount - fee;
     // Lock both accounts in a stable order so opposite transfers cannot deadlock.
@@ -264,10 +280,15 @@ pub async fn transfer(
     let entry =
         NewEntry { kind: "transfer", reason, key, from: Some(from), to: Some(to), amount, fee, refund_of: None, memo };
     let entry_id = post(tx, entry, &postings).await?;
-    if hide_recipient {
+    let hidden = match hides {
+        Hides::Nobody => None,
+        Hides::Recipient => Some(to),
+        Hides::Payer => Some(from),
+    };
+    if let Some(hidden) = hidden {
         sqlx::query("UPDATE wallet_entries SET hidden_user_id = $2 WHERE id = $1")
             .bind(entry_id)
-            .bind(to)
+            .bind(hidden)
             .execute(&mut **tx)
             .await?;
     }

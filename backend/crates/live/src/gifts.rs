@@ -520,7 +520,7 @@ impl Live {
             reason: "live.gift",
             key: &ledger_key(gift.id),
             memo: &memo,
-            hide_recipient: true,
+            hides: ledger_tx::Hides::Recipient,
         };
         let receipt = ledger_tx::transfer(tx, transfer, giver.ceiling).await?;
         Ok(Payment { entry_id: receipt.entry_id, fee: receipt.fee })

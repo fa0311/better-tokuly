@@ -56,7 +56,17 @@ impl Scene {
             let memo = serde_json::json!({ "gift_id": id, "stream_id": sid(&self.stream), "channel_id": channel });
             let key = format!("live.gift:{id}");
             let wallet = &self.ctx.wallet;
-            let paid = wallet.transfer_with_fee_hiding_recipient(sender, recipient, 100, "live.gift", &key, memo).await;
+            let paid = wallet
+                .transfer_with_fee(
+                    sender,
+                    recipient,
+                    100,
+                    "live.gift",
+                    &key,
+                    memo,
+                    tokuly_wallet::ledger::Hides::Recipient,
+                )
+                .await;
             entry_id = Some(paid.unwrap().entry_id);
         }
         sqlx::query(

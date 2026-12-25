@@ -85,8 +85,8 @@ impl EntryRow {
     }
 
     /// The other user of a movement between two users, from `viewer`'s side.
-    fn counterpart_id(&self, viewer: Uuid) -> Option<Uuid> {
-        // A hidden party: the viewer is told what they paid for (the memo), not which account was paid.
+    pub(crate) fn counterpart_id(&self, viewer: Uuid) -> Option<Uuid> {
+        // A hidden party: the viewer is told what was paid for (the memo), not who the other side is.
         self.other_party(viewer).filter(|other| !self.hides(*other, viewer))
     }
 
@@ -295,12 +295,15 @@ impl Wallet {
     /// gift in its history and balance; refusing only that account would
     /// itself say which one it is. So the refusal does not depend on the
     /// account asked about, only on the caller: another staff member looks
-    /// into wallets for them.
+    /// into wallets for them. A buyer hidden from the creator they paid
+    /// (`Hides::Payer`) is no reason to refuse either of them: the buyer hides
+    /// nobody from themselves, and to a creator who is staff the sale is left
+    /// out of the buyer's history ([`Self::list_entries_for_staff`]).
     pub(crate) async fn ensure_staff_may_look_into(&self, staff_id: Uuid, user_id: Uuid) -> AppResult<()> {
         if staff_id == user_id {
             return Ok(());
         }
-        let paid_hidden: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM wallet_entries WHERE from_user_id = $1 AND kind = 'transfer' AND hidden_user_id IS NOT NULL)")
+        let paid_hidden: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM wallet_entries WHERE from_user_id = $1 AND kind = 'transfer' AND hidden_user_id <> $1)")
             .bind(staff_id)
             .fetch_one(&self.core.db)
             .await?;

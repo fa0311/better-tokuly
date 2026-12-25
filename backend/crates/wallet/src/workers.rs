@@ -279,7 +279,8 @@ impl Received {
     fn of(entry: &EntryRow, user_id: Uuid) -> Option<Self> {
         match entry.kind.as_str() {
             "transfer" if entry.to_user_id == Some(user_id) && entry.earnings_delta > 0 => {
-                Some(Self::Transfer { from: entry.from_user_id, net: entry.earnings_delta })
+                // Named only where the transfer says who paid: a gift does, a sale does not.
+                Some(Self::Transfer { from: entry.counterpart_id(user_id), net: entry.earnings_delta })
             }
             // Payout holds coming back raise earnings, not coins, and have
             // their own `wallet.payout` notification.

@@ -50,31 +50,59 @@ async fn transfer_takes_fee_and_refund_reverses_everything() {
     ledger::grant(&app.core, fan.id, 1000, "purchase", &key("grant"), serde_json::json!({})).await.unwrap();
 
     let gift_key = key("gift");
-    let receipt =
-        ledger::transfer(&app.core, fan.id, streamer.id, 300, 30, "live.gift", &gift_key, serde_json::json!({}))
-            .await
-            .unwrap();
+    let receipt = ledger::transfer(
+        &app.core,
+        fan.id,
+        streamer.id,
+        300,
+        30,
+        "live.gift",
+        &gift_key,
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     assert_eq!((receipt.fee, receipt.net, receipt.applied), (90, 210, true));
-    let repeat =
-        ledger::transfer(&app.core, fan.id, streamer.id, 300, 30, "live.gift", &gift_key, serde_json::json!({}))
-            .await
-            .unwrap();
+    let repeat = ledger::transfer(
+        &app.core,
+        fan.id,
+        streamer.id,
+        300,
+        30,
+        "live.gift",
+        &gift_key,
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     assert_eq!((repeat.entry_id, repeat.applied), (receipt.entry_id, false));
     assert_eq!(ledger::balance(&app.core, fan.id).await.unwrap(), Balance { coins: 700, earnings: 0 });
     assert_eq!(ledger::balance(&app.core, streamer.id).await.unwrap(), Balance { coins: 0, earnings: 210 });
 
     assert_eq!(
-        ledger::transfer(&app.core, fan.id, fan.id, 1, 0, "x", &key("t"), serde_json::json!({}))
+        ledger::transfer(&app.core, fan.id, fan.id, 1, 0, "x", &key("t"), serde_json::json!({}), ledger::Hides::Nobody)
             .await
             .unwrap_err()
             .reason,
         "SELF_TRANSFER"
     );
     assert_eq!(
-        ledger::transfer(&app.core, fan.id, streamer.id, 5000, 0, "x", &key("t"), serde_json::json!({}))
-            .await
-            .unwrap_err()
-            .reason,
+        ledger::transfer(
+            &app.core,
+            fan.id,
+            streamer.id,
+            5000,
+            0,
+            "x",
+            &key("t"),
+            serde_json::json!({}),
+            ledger::Hides::Nobody
+        )
+        .await
+        .unwrap_err()
+        .reason,
         "INSUFFICIENT_COINS"
     );
 
@@ -143,12 +171,35 @@ async fn a_key_cannot_be_reused_for_another_movement() {
     );
 
     let gift_key = key("gift");
-    let gift = ledger::transfer(&app.core, alice.id, carol.id, 300, 30, "live.gift", &gift_key, serde_json::json!({}))
-        .await
-        .unwrap();
+    let gift = ledger::transfer(
+        &app.core,
+        alice.id,
+        carol.id,
+        300,
+        30,
+        "live.gift",
+        &gift_key,
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     let transfer = |from: &tokuly_testkit::TestUser, to: &tokuly_testkit::TestUser, amount: i64, fee_percent: u32| {
         let (core, key, from, to) = (app.core.clone(), gift_key.clone(), from.id, to.id);
-        async move { ledger::transfer(&core, from, to, amount, fee_percent, "live.gift", &key, serde_json::json!({})).await }
+        async move {
+            ledger::transfer(
+                &core,
+                from,
+                to,
+                amount,
+                fee_percent,
+                "live.gift",
+                &key,
+                serde_json::json!({}),
+                ledger::Hides::Nobody,
+            )
+            .await
+        }
     };
     assert_eq!(
         transfer(&alice, &bob, 300, 30).await.unwrap_err().reason,
@@ -186,9 +237,19 @@ async fn coins_do_not_move_to_or_from_a_deleted_account() {
     let (fan, leaver) = (app.user("fan").await, app.user("leaver").await);
     ledger::grant(&app.core, fan.id, 1000, "purchase", &key("grant"), serde_json::json!({})).await.unwrap();
     ledger::grant(&app.core, leaver.id, 1000, "purchase", &key("grant"), serde_json::json!({})).await.unwrap();
-    let sent = ledger::transfer(&app.core, leaver.id, fan.id, 100, 0, "live.gift", &key("gift"), serde_json::json!({}))
-        .await
-        .unwrap();
+    let sent = ledger::transfer(
+        &app.core,
+        leaver.id,
+        fan.id,
+        100,
+        0,
+        "live.gift",
+        &key("gift"),
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     let pack_key = key("pack");
     let (spent, _) =
         ledger::spend(&app.core, leaver.id, 100, "stamp.pack", &pack_key, serde_json::json!({})).await.unwrap();
@@ -203,8 +264,18 @@ async fn coins_do_not_move_to_or_from_a_deleted_account() {
         (spent, false)
     );
 
-    let gift =
-        ledger::transfer(&app.core, fan.id, leaver.id, 300, 30, "live.gift", &key("gift"), serde_json::json!({})).await;
+    let gift = ledger::transfer(
+        &app.core,
+        fan.id,
+        leaver.id,
+        300,
+        30,
+        "live.gift",
+        &key("gift"),
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await;
     assert_eq!(gift.unwrap_err().reason, "ACCOUNT_CLOSED", "a gift to a deleted account");
     assert_eq!(ledger::balance(&app.core, fan.id).await.unwrap().coins, 1000, "the fan keeps the coins");
     let grant = ledger::grant(&app.core, leaver.id, 50, "quest.mission", &key("reward"), serde_json::json!({})).await;
@@ -237,9 +308,19 @@ async fn opposite_transfers_and_refunds_at_once_neither_deadlock_nor_starve() {
     for user in [&a, &b] {
         ledger::grant(&app.core, user.id, 1000, "purchase", &key("grant"), serde_json::json!({})).await.unwrap();
     }
-    let earlier = ledger::transfer(&app.core, a.id, b.id, 100, 0, "live.gift", &key("gift"), serde_json::json!({}))
-        .await
-        .unwrap();
+    let earlier = ledger::transfer(
+        &app.core,
+        a.id,
+        b.id,
+        100,
+        0,
+        "live.gift",
+        &key("gift"),
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     let moves = (0..12).map(|i| {
         let core = app.core.clone();
         let (from, to) = if i % 2 == 0 { (a.id, b.id) } else { (b.id, a.id) };
@@ -247,9 +328,19 @@ async fn opposite_transfers_and_refunds_at_once_neither_deadlock_nor_starve() {
             if i % 4 == 3 {
                 ledger::refund(&core, earlier.entry_id, "live.gift.returned").await.map(|_| ())
             } else {
-                ledger::transfer(&core, from, to, 10, 30, "live.gift", &key("gift"), serde_json::json!({}))
-                    .await
-                    .map(|_| ())
+                ledger::transfer(
+                    &core,
+                    from,
+                    to,
+                    10,
+                    30,
+                    "live.gift",
+                    &key("gift"),
+                    serde_json::json!({}),
+                    ledger::Hides::Nobody,
+                )
+                .await
+                .map(|_| ())
             }
         }
     });
@@ -288,17 +379,37 @@ async fn a_retry_of_a_refunded_movement_is_refused() {
     let (pack_key, gift_key) = (key("pack"), key("gift"));
     let (spent, _) =
         ledger::spend(&app.core, fan.id, 100, "stamp.pack", &pack_key, serde_json::json!({})).await.unwrap();
-    let gift = ledger::transfer(&app.core, fan.id, streamer.id, 300, 30, "live.gift", &gift_key, serde_json::json!({}))
-        .await
-        .unwrap();
+    let gift = ledger::transfer(
+        &app.core,
+        fan.id,
+        streamer.id,
+        300,
+        30,
+        "live.gift",
+        &gift_key,
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     ledger::refund(&app.core, spent, "stamp.pack.refund").await.unwrap();
     ledger::refund(&app.core, gift.entry_id, "live.gift.returned").await.unwrap();
 
     let err = ledger::spend(&app.core, fan.id, 100, "stamp.pack", &pack_key, serde_json::json!({})).await.unwrap_err();
     assert_eq!((err.code, err.reason.as_ref()), (connectrpc::ErrorCode::FailedPrecondition, "ENTRY_REFUNDED"));
-    let err = ledger::transfer(&app.core, fan.id, streamer.id, 300, 30, "live.gift", &gift_key, serde_json::json!({}))
-        .await
-        .unwrap_err();
+    let err = ledger::transfer(
+        &app.core,
+        fan.id,
+        streamer.id,
+        300,
+        30,
+        "live.gift",
+        &gift_key,
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap_err();
     assert_eq!(err.reason, "ENTRY_REFUNDED");
     assert_eq!(
         ledger::balance(&app.core, fan.id).await.unwrap(),
@@ -323,10 +434,19 @@ async fn a_movement_is_found_by_its_key() {
     let transfer_key = key("transfer");
     assert_eq!(ledger::find_by_key(&app.core, &transfer_key).await.unwrap(), None, "nothing moved yet");
 
-    let receipt =
-        ledger::transfer(&app.core, payer.id, payee.id, 100, 30, "stamp.pack", &transfer_key, serde_json::json!({}))
-            .await
-            .unwrap();
+    let receipt = ledger::transfer(
+        &app.core,
+        payer.id,
+        payee.id,
+        100,
+        30,
+        "stamp.pack",
+        &transfer_key,
+        serde_json::json!({}),
+        ledger::Hides::Payer,
+    )
+    .await
+    .unwrap();
     let found = ledger::find_by_key(&app.core, &transfer_key).await.unwrap().unwrap();
     assert_eq!((found.entry_id, found.amount, found.fee, found.refunded), (receipt.entry_id, 100, 30, false));
 

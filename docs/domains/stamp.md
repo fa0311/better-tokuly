@@ -132,7 +132,7 @@ carry `(SUBJECT_TYPE_STAMP_PACK, pack_id)` and the cover.
 | `stamp.pack.approved` | creator | no actor (creators are not told which moderator decided); not when a pack publishes without review |
 | `stamp.pack.rejected`, `stamp.pack.removed` | creator | with the reason; no actor |
 | `stamp.stamp.removed` | owner of each deleted stamp, creator of its pack | a single stamp was taken down |
-| `stamp.pack.sold` | creator | actor is the buyer; collapsed per pack; the sale's one push ([wallet](wallet.md#notifications)) |
+| `stamp.pack.sold` | creator | says that somebody bought, never who (an unnamed actor, kept for blocks); collapsed per pack; the sale's one push ([wallet](wallet.md#notifications)) |
 | `stamp.creator.trusted` | creator | a moderator flagged them as trusted |
 
 Activity: `stamp.pack.published` (public) when a creator's pack is published
@@ -178,8 +178,8 @@ down or deleted.
   and to nobody else: a block with the owner would otherwise show whose it is).
 - Analytics events: `stamp.send` (`context`, `pack_id`; `anonymous_chat` is an anonymous group), `stamp.pack.install`,
   `stamp.pack.purchase` (value = price in coins).
-- Wallet use: `ledger::transfer` (buyer to creator earnings, fee from
-  `TOKULY_STAMP_FEE_PERCENT`) or `ledger::spend` for official packs, reason
+- Wallet use: `ledger::transfer` with `Hides::Payer` (buyer to creator earnings, fee from
+  `TOKULY_STAMP_FEE_PERCENT`; no list, notice or export tells a creator who bought) or `ledger::spend` for official packs, reason
   `stamp.pack`, idempotency key `stamp-pack:<pack_id>:<user_id>`;
   `ledger::refund` (reason `stamp.pack.refund`) only when a pack disappears
   between the payment and the purchase record.

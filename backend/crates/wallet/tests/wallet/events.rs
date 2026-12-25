@@ -56,6 +56,7 @@ async fn a_received_gift_is_pushed_and_announced_once() {
         "live.gift",
         &key("gift"),
         serde_json::json!({ "stream_id": "s1" }),
+        ledger::Hides::Nobody,
     )
     .await
     .unwrap();
@@ -106,6 +107,33 @@ async fn a_received_gift_is_pushed_and_announced_once() {
     assert_eq!(notifications(&app, &streamer, "wallet.received").await.len(), 1);
 }
 
+/// The inbox and the devices of who sold something hear what arrived and for
+/// what, not from whom.
+#[tokio::test]
+async fn a_sale_does_not_tell_who_bought() {
+    let (app, wallet) = app().await;
+    let (buyer, creator) = (app.user("かいて").await, app.user("creator").await);
+    fund(&app, &buyer, 5000).await;
+    let mut frames = app.listen_user(creator.id).await;
+    let memo = serde_json::json!({ "pack_id": "p1" });
+    ledger::transfer(&app.core, buyer.id, creator.id, 2000, 30, "stamp.pack", &key("sale"), memo, ledger::Hides::Payer)
+        .await
+        .unwrap();
+    deliver_balance_events(&app, &wallet, &creator).await;
+
+    let pushed = next_balance_push(&mut frames).await;
+    let entry = pushed.entry.as_option().unwrap();
+    assert!(entry.counterpart.as_option().is_none() && entry.counterpart_hidden);
+    let notices = notifications(&app, &creator, "wallet.received").await;
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0]["actor_id"].is_null());
+    assert_eq!(notices[0]["body"]["ja"], "+1,400コイン（スタンプパックが売れたよ）");
+    assert_eq!(notices[0]["body"]["en"], "+1,400 coins (Sold a stamp pack)");
+    for told in [serde_json::to_string(&pushed).unwrap(), notices[0].to_string()] {
+        assert!(!told.contains(&buyer.id.to_string()) && !told.contains("かいて"), "{told}");
+    }
+}
+
 #[tokio::test]
 async fn refunds_and_staff_credits_are_announced_but_own_actions_are_not() {
     let (app, wallet) = app().await;
@@ -128,10 +156,19 @@ async fn refunds_and_staff_credits_are_announced_but_own_actions_are_not() {
     assert!(notifications(&app, &fan, "wallet.received").await.is_empty());
 
     // A refunded gift: the fan is told the coins came back; the streamer loses earnings quietly.
-    let gift =
-        ledger::transfer(&app.core, fan.id, streamer.id, 300, 30, "live.gift", &key("gift"), serde_json::json!({}))
-            .await
-            .unwrap();
+    let gift = ledger::transfer(
+        &app.core,
+        fan.id,
+        streamer.id,
+        300,
+        30,
+        "live.gift",
+        &key("gift"),
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     ledger::refund(&app.core, gift.entry_id, "live.gift.returned").await.unwrap();
     deliver_balance_events(&app, &wallet, &fan).await;
     deliver_balance_events(&app, &wallet, &streamer).await;
@@ -173,7 +210,18 @@ async fn every_refund_is_pushed_once_by_the_wallet() {
     let memo = || serde_json::json!({});
     let mut paid = Vec::new();
     for reason in ["live.gift", "stamp.pack"] {
-        let receipt = ledger::transfer(&app.core, payer.id, creator.id, 100, 30, reason, &key(reason), memo()).await;
+        let receipt = ledger::transfer(
+            &app.core,
+            payer.id,
+            creator.id,
+            100,
+            30,
+            reason,
+            &key(reason),
+            memo(),
+            ledger::Hides::Nobody,
+        )
+        .await;
         paid.push(receipt.unwrap().entry_id);
     }
     let (streak, _) = ledger::spend(&app.core, payer.id, 100, "quest.streak_restore", &key("s"), memo()).await.unwrap();
@@ -230,15 +278,33 @@ async fn deleting_a_user_closes_the_wallet_but_keeps_the_books() {
 
     // The leaver bought coins, sent a gift, received gifts, has a payout request and an unpaid checkout.
     fund(&app, &leaver, 800).await;
-    let sent =
-        ledger::transfer(&app.core, leaver.id, friend.id, 300, 30, "live.gift", &key("gift"), serde_json::json!({}))
-            .await
-            .unwrap();
+    let sent = ledger::transfer(
+        &app.core,
+        leaver.id,
+        friend.id,
+        300,
+        30,
+        "live.gift",
+        &key("gift"),
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     fund(&app, &friend, 5000).await;
-    let received =
-        ledger::transfer(&app.core, friend.id, leaver.id, 3000, 30, "live.gift", &key("gift"), serde_json::json!({}))
-            .await
-            .unwrap();
+    let received = ledger::transfer(
+        &app.core,
+        friend.id,
+        leaver.id,
+        3000,
+        30,
+        "live.gift",
+        &key("gift"),
+        serde_json::json!({}),
+        ledger::Hides::Nobody,
+    )
+    .await
+    .unwrap();
     let payout = RequestPayoutRequest {
         coins: 1500,
         method: PayoutMethod::PAYOUT_METHOD_BANK_TRANSFER.into(),
@@ -371,6 +437,7 @@ async fn the_data_export_contains_the_users_wallet() {
         "live.gift",
         &key("gift"),
         serde_json::json!({ "stream_id": "s9" }),
+        ledger::Hides::Nobody,
     )
     .await
     .unwrap();
@@ -437,13 +504,14 @@ async fn a_hidden_recipient_stays_hidden_after_deleting_their_account() {
     let (fan, owner) = (app.user("fan").await, app.user("owner").await);
     fund(&app, &fan, 1000).await;
     let gift = wallet
-        .transfer_with_fee_hiding_recipient(
+        .transfer_with_fee(
             fan.id,
             owner.id,
             300,
             "live.gift",
             &key("gift"),
             serde_json::json!({ "channel_id": "c1" }),
+            ledger::Hides::Recipient,
         )
         .await
         .unwrap();
