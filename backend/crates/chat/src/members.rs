@@ -62,7 +62,7 @@ impl Chat {
         }
         ensure!(!wanted.is_empty(), invalid, "NO_MEMBERS", "name at least one user to add");
         core.cache.rate_limit(&format!("chat-add-members:{user_id}"), 60, std::time::Duration::from_secs(3600)).await?;
-        let adder = tokuly_identity::summary(core, user_id).await?;
+        let adder = notices::name_of(&tokuly_identity::summary(core, user_id).await?);
         let friends = graph::friend_ids(core, user_id).await?;
         // Tokuly Bot needs no friendship, but a caller it would answer.
         let bot = self.bot_id().await?;

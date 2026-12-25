@@ -355,5 +355,5 @@ async fn a_screenshot_of_what_was_opened_is_told_once() {
     let [line] = told.as_slice() else { panic!("one line, not {}", told.len()) };
     assert_eq!(line.kind, MessageKind::MESSAGE_KIND_SYSTEM);
     assert_eq!(line.system.r#type, SystemEventType::SYSTEM_EVENT_TYPE_SCREENSHOT_TAKEN);
-    assert_eq!((line.system.actor.id.as_str(), &line.system.message_id), (hanako.id.to_string().as_str(), &sent.id));
+    assert_eq!((line.system.actor.id(), &line.system.message_id), (hanako.id.to_string().as_str(), &sent.id));
 }

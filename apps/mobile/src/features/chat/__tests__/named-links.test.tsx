@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { chat, common, create, engagement } from "@tokuly/api";
 import type { ReactElement } from "react";
 import { api } from "#/lib/api";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { ConversationRow } from "../conversation-row";
 import { MessageBubble } from "../message-bubble";
@@ -48,7 +49,7 @@ function serve({ hold = false } = {}) {
   return asked;
 }
 
-const yui = { id: "yui", handle: "yui", displayName: "ゆい" };
+const yui = person({ id: "yui", handle: "yui", displayName: "ゆい" });
 const messageOf = (text: string, replyTo?: { text: string }) =>
   create(chat.MessageSchema, {
     id: "m1",
@@ -127,9 +128,9 @@ test("and the card alone once it is there", async () => {
   expect(onMenu).toHaveBeenCalled();
 });
 
-test("a link that names nothing stays an address", async () => {
+test("a link that names nothing is a page of the app", async () => {
   serve();
   await bubble(messageOf(PAGE));
-  expect(await screen.findByText(PAGE)).toBeOnTheScreen();
+  expect(await screen.findByTestId("own-page-card")).toBeOnTheScreen();
   expect(screen.queryByTestId("link-card")).toBeNull();
 });

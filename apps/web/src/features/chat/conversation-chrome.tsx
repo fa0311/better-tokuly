@@ -8,6 +8,8 @@ import {
   joinedParticipants,
   peerOf,
   shownSender,
+  type Who,
+  whoById,
 } from "@tokuly/core/chat";
 import {
   Camera,
@@ -55,10 +57,10 @@ import { playTime } from "./text";
 
 /** The parts of an open conversation around its messages: the header, the notices under it, and the small overlays. */
 
-function namesOf(conversation: chat.Conversation, userIds: string[]): string {
+function namesOf(conversation: chat.Conversation, userIds: string[], who: Who): string {
   const names = userIds.map((userId) => {
-    const member = conversation.members.find((candidate) => candidate.id === userId);
-    return member ? nameOf({ user: member }) : "";
+    const user = whoById(conversation, userId, who);
+    return user ? nameOf({ user }) : "";
   });
   return names.filter(Boolean).join("、");
 }
@@ -74,7 +76,7 @@ export function ConversationHeader({
 }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const { conversation, me, writable, accepted } = useConversationContext();
+  const { conversation, me, who, writable, accepted } = useConversationContext();
   const group = isGroup(conversation);
   const peer = peerOf(conversation, me.id);
   const online = useOnline(peer?.id);
@@ -105,7 +107,9 @@ export function ConversationHeader({
     typing.length > 0
       ? {
           text: group
-            ? t("typing.named", { names: namesOf(conversation, typing) || t("people.someone") })
+            ? t("typing.named", {
+                names: namesOf(conversation, typing, who) || t("people.someone"),
+              })
             : t("typing.short"),
           className: "text-brand",
         }
@@ -113,7 +117,7 @@ export function ConversationHeader({
         ? {
             text: group
               ? t("presence.group", {
-                  names: namesOf(conversation, present) || t("people.someone"),
+                  names: namesOf(conversation, present, who) || t("people.someone"),
                 })
               : t("presence.direct"),
             className: "text-success",
@@ -376,7 +380,7 @@ function PovBanner({ onOpen }: { onOpen(messageId: string): void }) {
 
 /** The most recently pinned message; opens the list of pins. */
 function PinnedBar({ onOpen }: { onOpen(): void }) {
-  const { conversation, me } = useConversationContext();
+  const { conversation, who, reader } = useConversationContext();
   const pinned = useInfiniteQuery({
     queryKey: chatKeys.pinned(conversation.id),
     queryFn: ({ pageParam }) =>
@@ -401,9 +405,9 @@ function PinnedBar({ onOpen }: { onOpen(): void }) {
       <Pin className="size-4 shrink-0 text-brand" />
       <span className="min-w-0 flex-1 truncate text-sm">
         <span className="font-black">
-          <UserName user={shownSender(latest, conversation)} link={false} />
+          <UserName user={who(shownSender(latest, conversation))} link={false} />
         </span>{" "}
-        <span className="text-ink-soft">{contentText(latest, me.id, link)}</span>
+        <span className="text-ink-soft">{contentText(latest, reader, link)}</span>
       </span>
       {messages.length > 1 && (
         <span className="shrink-0 rounded-full bg-surface-2 px-2 text-xs font-bold text-ink-soft">
@@ -470,10 +474,10 @@ export function RequestBar({ onDeclined }: { onDeclined(): void }) {
 /** "Aoi is typing…" over the bottom of the list (it takes no room, so nothing jumps). */
 export function TypingPill() {
   const { t } = useTranslation("chat");
-  const { conversation, me } = useConversationContext();
+  const { conversation, me, who } = useConversationContext();
   const typing = useTyping(conversation.id, me.id);
   if (typing.length === 0) return null;
-  const first = conversation.members.find((member) => member.id === typing[0]);
+  const first = whoById(conversation, typing[0]!, who);
   return (
     <div
       className="pointer-events-none absolute bottom-2 left-3 z-10 flex animate-pop-in items-center gap-2 rounded-full border-2 border-line bg-surface py-1 pr-3 pl-1.5"

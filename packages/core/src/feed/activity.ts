@@ -10,7 +10,7 @@ const KIND_EMOJI: [prefix: string, emoji: string][] = [
   ["note", "📝"],
   ["story", "📸"],
   ["video", "🎬"],
-  ["short", "⚡"],
+  ["short", "📱"],
   ["moment", "⚡"],
   ["vlog", "🎞️"],
   ["live", "🔴"],

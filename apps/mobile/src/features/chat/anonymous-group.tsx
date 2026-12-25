@@ -1,7 +1,14 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import type { chat, common } from "@tokuly/api";
-import { isAnonymous, manages, putAnswer, SILENCE_TIMES, SLOW_MODE_TIMES } from "@tokuly/core/chat";
+import type { chat } from "@tokuly/api";
+import {
+  isAnonymous,
+  manages,
+  putAnswer,
+  type Shown,
+  SILENCE_TIMES,
+  SLOW_MODE_TIMES,
+} from "@tokuly/core/chat";
 import {
   PERSONA_FIELD_OF_REASON,
   PERSONA_NAME_MAX,
@@ -75,9 +82,9 @@ export function SilenceSheet({
   onPick,
   onClose,
 }: {
-  member: common.UserSummary | undefined;
+  member: Shown | undefined;
   /** `null`: until it is lifted. */
-  onPick(member: common.UserSummary, forMs: number | null): void;
+  onPick(member: Shown, forMs: number | null): void;
   onClose(): void;
 }) {
   const { t } = useTranslation("chat");
@@ -105,13 +112,7 @@ export function SilenceSheet({
 const indexOfColor = (color: string) => (PERSONA_COLORS as readonly string[]).indexOf(color);
 
 /** Who the viewer is to the others in an anonymous group, and the way to change it. */
-export function ShownAs({
-  conversation,
-  me,
-}: {
-  conversation: chat.Conversation;
-  me: common.UserSummary;
-}) {
+export function ShownAs({ conversation, me }: { conversation: chat.Conversation; me: Shown }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const [editing, setEditing] = useState(false);
@@ -143,7 +144,7 @@ function PersonaSheet({
   onClose,
 }: {
   conversation: chat.Conversation;
-  me: common.UserSummary;
+  me: Shown;
   onClose(): void;
 }) {
   const { t } = useTranslation("chat");
@@ -193,11 +194,7 @@ function PersonaSheet({
           onPress={() => setPicking(true)}
           className="self-center"
         >
-          <UserFace
-            user={{ ...me, persona: { emoji, color } as common.Persona }}
-            size="xl"
-            link={false}
-          />
+          <UserFace user={{ ...me, persona: { emoji, color } }} size="xl" link={false} />
           <View className="absolute -right-1.5 -bottom-1.5 size-8 items-center justify-center rounded-full bg-ink">
             <Pencil size={16} color={colors.surface} />
           </View>

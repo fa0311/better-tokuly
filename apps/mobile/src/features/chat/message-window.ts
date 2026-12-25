@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
 import {
+  accountPerson,
   buildRows,
   goneRowsAfter,
   goneRowsNear,
@@ -9,6 +10,8 @@ import {
   opensBehind,
   type Row,
   reachedSeq,
+  viewerIdIn,
+  viewerIn,
 } from "@tokuly/core/chat";
 import { useEffect, useMemo, useState } from "react";
 import { notRead } from "#/components/page";
@@ -26,7 +29,8 @@ import type { Shown } from "./secret/shown";
 export function useMessageWindow(
   conversationId: string,
   conversation: chat.Conversation | undefined,
-  me: common.UserSummary,
+  /** The viewer's account; what they send here is from who they are to the others. */
+  account: common.UserSummary,
   /** How its messages are shown (`useShown`). */
   shown: Shown,
 ) {
@@ -56,16 +60,21 @@ export function useMessageWindow(
   if (loaded && gone.seen !== loaded.messages) setGone(goneRowsAfter(gone, loaded.messages));
 
   const messages = useMemo(() => shown.of(loaded), [shown.of, loaded]);
+  const sender = useMemo(
+    () => (conversation ? viewerIn(conversation, account) : accountPerson(account)),
+    [conversation, account],
+  );
+  const myId = viewerIdIn(conversation, account.id);
   const rows: Row[] = useMemo(
     () =>
       buildRows(messages, {
         gone: gone.rows,
         // Messages on their way are drawn at the live end only.
-        pending: loaded?.hasNewer ? [] : outgoing.map((item) => previewMessage(item, me)),
+        pending: loaded?.hasNewer ? [] : outgoing.map((item) => previewMessage(item, sender)),
         unreadAfterSeq: unreadAfter ?? undefined,
-        myId: me.id,
+        myId,
       }),
-    [messages, loaded, gone.rows, outgoing, unreadAfter, me],
+    [messages, loaded, gone.rows, outgoing, unreadAfter, sender, myId],
   );
 
   // A message that arrived while the first page was loading had nowhere to go: fetch it now.

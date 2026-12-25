@@ -1,4 +1,5 @@
-import { ConnectError, chat, create, errorReason } from "@tokuly/api";
+import { ConnectError, chat, common, create, errorReason } from "@tokuly/api";
+import { accountPerson } from "@tokuly/core/chat";
 import { describe, expect, it, vi } from "vitest";
 import { SecretClient } from "./client";
 import { noSecrets, type SecretState } from "./state";
@@ -128,7 +129,10 @@ describe("an account's secret talks", () => {
 });
 
 describe("the way to them", () => {
-  const conversation = create(chat.ConversationSchema, { id: TALK, members: [{ id: ME }] });
+  const conversation = create(chat.ConversationSchema, {
+    id: TALK,
+    members: [accountPerson(create(common.UserSummarySchema, { id: ME }))],
+  });
 
   it("loads once per account, lets go of the one before, and loads again after a failure", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});

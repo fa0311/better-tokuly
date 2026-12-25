@@ -42,7 +42,6 @@ export default {
     sensitive: "センシティブな内容かも",
     reveal: "見る",
     quoteUnavailable: "このノートは表示できないよ",
-    playEmbed: "{{title}}を再生",
   },
   actions: {
     reply: "返信する",

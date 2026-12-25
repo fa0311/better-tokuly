@@ -17,7 +17,7 @@
 //!    left of the page's time.
 //!
 //! A failed or refused fetch is not an error for the caller: the link then
-//! has the plain preview of [`plain`], its host and nothing else, and the
+//! has the plain preview of [`plain`], what its address says and nothing else, and the
 //! reason is logged. When the page may still have more to show ([`Later`]), the
 //! answer says when to look again and is not remembered as one. Every such preview looks the same, so it says nothing
 //! about what stands behind an address we refuse to reach.
@@ -33,7 +33,7 @@ use tokuly_core::{
     host::{server, site_name},
     prelude::*,
 };
-use tokuly_proto::media::LinkPreview;
+use tokuly_proto::media::{LinkPreview, LinkPreviewState};
 use url::Url;
 
 pub mod card_image;
@@ -152,8 +152,7 @@ pub struct Looks {
 }
 
 impl Looks {
-    /// Whether this is the first look: the one that whoever has the link on
-    /// their screen is told of.
+    /// Whether this is the first look: its result is kept whatever it is.
     pub fn is_first(self) -> bool {
         self == Self::default()
     }
@@ -181,12 +180,7 @@ impl Looked {
     /// the looks `before` found. A later look is there to fill a gap: one
     /// that brought no more than the bare link leaves what was found.
     pub fn replaces(&self, before: Looks) -> bool {
-        before.is_first()
-            || self.preview.as_ref().is_some_and(|preview| {
-                [&preview.title, &preview.description, &preview.image_url, &preview.embed_id]
-                    .iter()
-                    .any(|text| !text.is_empty())
-            })
+        before.is_first() || self.preview.as_ref().is_some_and(has_content)
     }
 }
 
@@ -229,13 +223,74 @@ pub async fn link_preview(core: &Core, url: &str) -> AppResult<Looked> {
 }
 
 /// The preview of a link to another site when none could be made: where the
-/// link leads, by its host, and nothing else. `None` for a page of this
+/// link leads, by its host, and the player it is known to be. `None` for a page of this
 /// instance, which clients show themselves.
 pub fn plain(core: &Core, url: &Url) -> Option<LinkPreview> {
     if embed::is_own(url, core.cfg.public_url()) {
         return None;
     }
-    Some(LinkPreview { url: url.to_string(), site_name: site_name(url), ..Default::default() })
+    Some(match embed::recognise(url, core.cfg.public_url()) {
+        Some(embed) => of_embed(url, embed),
+        None => LinkPreview { url: url.to_string(), site_name: site_name(url), ..Default::default() },
+    })
+}
+
+/// What an embed's address alone says of it.
+fn of_embed(url: &Url, embed: Embed) -> LinkPreview {
+    LinkPreview {
+        url: url.to_string(),
+        site_name: embed.site_name().to_owned(),
+        embed_provider: embed.provider.to_owned(),
+        embed_id: embed.id,
+        ..Default::default()
+    }
+}
+
+/// What clients are given for the link of a text, at any moment: what was
+/// `stored` of it, else what its address alone says, with the state the lookup
+/// is in (`looked`: a look has been stored, whatever it found). `None` for a
+/// page of this instance that is not one thing, which nobody looks at.
+///
+/// The state is told here and nowhere stored: it follows from the rest.
+pub fn shown(core: &Core, link: Option<&str>, stored: Option<LinkPreview>, looked: bool) -> Option<LinkPreview> {
+    let looked = looked || stored.is_some();
+    let of_address = || {
+        let url = Url::parse(link?).ok()?;
+        let own = || embed::recognise(&url, core.cfg.public_url()).map(|embed| of_embed(&url, embed));
+        plain(core, &url).or_else(own)
+    };
+    let mut preview = match stored {
+        // One stored while the site was not asked may lack its player.
+        Some(mut stored) if stored.embed_id.is_empty() => {
+            if let Some(known) = of_address().filter(|known| !known.embed_id.is_empty()) {
+                stored.embed_provider = known.embed_provider;
+                stored.embed_id = known.embed_id;
+            }
+            stored
+        }
+        Some(stored) => stored,
+        None => of_address()?,
+    };
+    let state = if has_content(&preview) || preview.embed_provider == embed::OWN {
+        LinkPreviewState::LINK_PREVIEW_STATE_CARD
+    } else if looked {
+        LinkPreviewState::LINK_PREVIEW_STATE_NONE
+    } else {
+        LinkPreviewState::LINK_PREVIEW_STATE_PENDING
+    };
+    preview.state = state.into();
+    Some(preview)
+}
+
+/// Whether a preview shows more than the address says.
+fn has_content(preview: &LinkPreview) -> bool {
+    [&preview.title, &preview.description, &preview.image_url].iter().any(|text| !text.is_empty())
+}
+
+/// Whether a copy of a message may keep this preview instead of having its
+/// link looked at: one without a title may be the gap of a lookup that failed.
+pub fn is_complete(preview: &LinkPreview) -> bool {
+    !preview.title.is_empty() || preview.embed_provider == embed::OWN
 }
 
 /// [`plain`] for a caller that may not ask for a fetch right now (one person
@@ -359,9 +414,9 @@ impl Previews {
         })
     }
 
-    /// The preview alone, for a caller that keeps nothing.
+    /// The preview alone, as clients are given it, for a caller that keeps nothing.
     pub async fn preview(&self, core: &Core, input: &str) -> AppResult<Option<LinkPreview>> {
-        Ok(self.look(core, input).await?.preview)
+        Ok(shown(core, Some(input), self.look(core, input).await?.preview, true))
     }
 
     /// See [`link_preview`].
@@ -379,13 +434,7 @@ impl Asker {
         let embed = embed::recognise(&url, core.cfg.public_url());
         if embed::is_own(&url, core.cfg.public_url()) {
             // Our own pages are never fetched: the client shows them natively.
-            let preview = embed.map(|embed| LinkPreview {
-                url: url.to_string(),
-                site_name: embed.site_name().to_owned(),
-                embed_provider: embed.provider.to_owned(),
-                embed_id: embed.id,
-                ..Default::default()
-            });
+            let preview = embed.map(|embed| of_embed(&url, embed));
             return Ok(Looked { preview, later: None });
         }
 
@@ -834,7 +883,8 @@ mod tests {
             [true, false, false]
         );
         assert!(looked(LinkPreview { title: "T".into(), ..Default::default() }).replaces(one));
-        assert!(looked(LinkPreview { embed_id: "x".into(), ..Default::default() }).replaces(one));
+        // The player follows from the address: it is no find.
+        assert!(!looked(LinkPreview { embed_id: "x".into(), ..Default::default() }).replaces(one));
         assert!(!Looked { preview: None, later: None }.replaces(one));
     }
 

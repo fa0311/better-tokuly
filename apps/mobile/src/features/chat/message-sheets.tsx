@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, maxItems, toMillis } from "@tokuly/api";
-import { chatKeys, putConversation, storeCreated } from "@tokuly/core/chat";
+import { chatKeys, personId, putConversation, storeCreated } from "@tokuly/core/chat";
 import { randomUUID } from "expo-crypto";
 import { CornerUpRight } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -16,7 +16,7 @@ import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { messageClient } from "./data";
+import { messageClient, useWho } from "./data";
 import { openTargets, type Target, TargetPicker } from "./target-picker";
 import { dateTime } from "./text";
 
@@ -44,6 +44,7 @@ export function ReactionsSheet({
   const { t } = useTranslation("chat");
   const { height } = useWindowDimensions();
   const shown = useShown(message);
+  const who = useWho(shown?.conversationId ?? "");
   const [emoji, setEmoji] = useState("");
   const messageId = shown?.id ?? "";
   // Another message's sheet starts with everyone again.
@@ -95,7 +96,7 @@ export function ReactionsSheet({
           <FlashList
             testID="reaction-list"
             data={rows}
-            keyExtractor={(row) => `${row.user?.id}:${row.emoji}`}
+            keyExtractor={(row) => `${personId(row.user)}:${row.emoji}`}
             onEndReached={() =>
               reactions.hasNextPage &&
               !reactions.isFetchingNextPage &&
@@ -103,7 +104,7 @@ export function ReactionsSheet({
             }
             ListFooterComponent={reactions.isFetchingNextPage ? <Spinner /> : null}
             renderItem={({ item }) => (
-              <UserRow user={item.user} onOpen={onClose}>
+              <UserRow user={who(item.user)} onOpen={onClose}>
                 <Text className="text-2xl">{item.emoji}</Text>
               </UserRow>
             )}

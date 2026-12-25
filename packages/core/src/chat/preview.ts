@@ -2,7 +2,14 @@ import { chat, type common, media, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { type NamedLink, textInLine } from "../link-cards";
 import type { WhyNotWrite } from "./model";
+import { personId, type Shown, type Who } from "./person";
 import { chatTimes, playTime } from "./text";
+
+/** Who a sentence is written for: "you" is them, and `who` says how they know the others. */
+export interface Reader {
+  myId: string;
+  who: Who;
+}
 
 /**
  * Sentences built from messages, in the language of `i18n`: the list
@@ -13,15 +20,19 @@ export function chatSentences(i18n: I18n) {
     i18n.t(key, { ns: "chat", ...options });
 
   /** A person's name as shown in a sentence ("あなた" for the viewer). */
-  function nameOf(user: common.UserSummary | undefined, myId: string): string {
+  function nameOf(user: Shown | undefined, myId: string): string {
     if (!user) return t("people.someone");
     if (user.id === myId) return t("people.you");
     if (user.deleted) return t("people.deleted");
     return user.displayName || `@${user.handle}`;
   }
 
-  function namesOf(users: common.UserSummary[], myId: string): string {
-    const names = users.map((user) => nameOf(user, myId));
+  /** The name of somebody in a conversation, to its reader. */
+  const personName = (person: chat.Person | undefined, { myId, who }: Reader): string =>
+    personId(person) === myId ? t("people.you") : nameOf(who(person), myId);
+
+  function namesOf(people: chat.Person[], reader: Reader): string {
+    const names = people.map((person) => personName(person, reader));
     if (names.length <= 3) return names.join(t("people.separator"));
     return t("people.andMore", {
       names: names.slice(0, 2).join(t("people.separator")),
@@ -63,10 +74,10 @@ export function chatSentences(i18n: I18n) {
   }
 
   /** The sentence of a system message ("Aoi added Ren"). */
-  function systemText(event: chat.SystemEvent | undefined, myId: string): string {
+  function systemText(event: chat.SystemEvent | undefined, reader: Reader): string {
     if (!event) return "";
-    const actor = nameOf(event.actor, myId);
-    const targets = namesOf(event.targets, myId);
+    const actor = personName(event.actor, reader);
+    const targets = namesOf(event.targets, reader);
     switch (event.type) {
       case chat.SystemEventType.GROUP_CREATED:
         return t("system.groupCreated", { actor, name: event.text });
@@ -171,7 +182,7 @@ export function chatSentences(i18n: I18n) {
       | "stamp"
       | "viewOnce"
     >,
-    myId: string,
+    reader: Reader,
     link?: NamedLink,
   ): string {
     if (message.deleted) return t("preview.deleted");
@@ -193,9 +204,9 @@ export function chatSentences(i18n: I18n) {
       case chat.MessageKind.HELLO:
         return t("preview.hello");
       case chat.MessageKind.SYSTEM:
-        return systemText(message.system, myId);
+        return systemText(message.system, reader);
       case chat.MessageKind.CALL:
-        return callText(message.call, myId);
+        return callText(message.call, reader.myId);
       case chat.MessageKind.POV_REQUEST:
         return t("preview.povRequest");
       case chat.MessageKind.ENCRYPTED:
@@ -211,24 +222,26 @@ export function chatSentences(i18n: I18n) {
    */
   function previewText(
     message: chat.Message | undefined,
-    myId: string,
+    reader: Reader,
     group: boolean,
     link?: NamedLink,
   ): string {
     if (!message) return "";
-    const content = contentText(message, myId, link);
+    const content = contentText(message, reader, link);
     if (
       message.kind === chat.MessageKind.SYSTEM ||
       message.kind === chat.MessageKind.CALL ||
       !message.sender
     )
       return content;
-    if (message.sender.id === myId) return t("preview.fromYou", { content });
-    return group ? t("preview.from", { name: nameOf(message.sender, myId), content }) : content;
+    if (personId(message.sender) === reader.myId) return t("preview.fromYou", { content });
+    return group
+      ? t("preview.from", { name: personName(message.sender, reader), content })
+      : content;
   }
 
   /** The line quoted above a reply. `link` as in `contentText`, of `reply.text`. */
-  function replyText(reply: chat.ReplyReference, myId: string, link?: NamedLink): string {
+  function replyText(reply: chat.ReplyReference, reader: Reader, link?: NamedLink): string {
     if (reply.unavailable) return t("reply.unavailable");
     if (reply.text) return textInLine(reply.text, link);
     switch (reply.kind) {
@@ -255,7 +268,7 @@ export function chatSentences(i18n: I18n) {
             stamp: undefined,
             viewOnce: undefined,
           },
-          myId,
+          reader,
         );
     }
   }

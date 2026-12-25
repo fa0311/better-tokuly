@@ -8,6 +8,8 @@ DETACHED=$REPO/tools/dev/detached
 . "$(dirname "$(readlink -f "$0")")/emulators.sh"
 # shellcheck source=tools/agent/machine/own-server.sh
 . "$(dirname "$(readlink -f "$0")")/own-server.sh"
+# shellcheck source=tools/agent/machine/machine.sh
+. "$(dirname "$(readlink -f "$0")")/machine.sh"
 # macOS: Homebrew's ffmpeg has no WebP encoder and its ffmpeg-full is not linked. The API takes the first
 # one on its PATH, so it comes first here, whatever the shell that starts it has.
 [ -x /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg ] && PATH=/opt/homebrew/opt/ffmpeg-full/bin:$PATH
@@ -15,7 +17,6 @@ DETACHED=$REPO/tools/dev/detached
 [ -f "$TOKULY_DEV_HOME/ports.env" ] && . "$TOKULY_DEV_HOME/ports.env"
 : "${P_WEB:=53000}"
 RUN=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run; LOGS=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs
-mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; } # GNU, BSD
 BIN=${TOKULY_BIN:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/target/main/debug/tokuly}; [ -x "$BIN" ] || BIN=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/tokuly-dev-api
 # Where the web servers fetch the media of the API at port $1 from: the object store infra.sh runs, on
 # whatever port it has here.

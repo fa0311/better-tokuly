@@ -1,5 +1,6 @@
 import { chat, create, fromDate } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { account } from "../testing/person";
 import {
   buildRows,
   leavesGap,
@@ -36,10 +37,7 @@ function message(
     id: `m${seq}`,
     conversationId: "c1",
     seq: BigInt(seq),
-    sender:
-      options.kind === chat.MessageKind.SYSTEM
-        ? undefined
-        : { id: sender, handle: sender, displayName: sender },
+    sender: options.kind === chat.MessageKind.SYSTEM ? undefined : account(sender),
     kind: options.kind ?? chat.MessageKind.TEXT,
     clientId: options.clientId ?? "",
     text: options.text ?? `text ${seq}`,

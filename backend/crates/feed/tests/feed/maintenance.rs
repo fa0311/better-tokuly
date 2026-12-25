@@ -124,6 +124,16 @@ async fn deleting_an_account_removes_every_trace_of_it() {
         .await
         .unwrap();
 
+    let _: MarkOpenedOnMapResponse = ctx
+        .call(
+            "tokuly.feed.v1.HappeningService",
+            "MarkOpenedOnMap",
+            Some(&gone),
+            &MarkOpenedOnMapRequest { things: vec!["activity:1".into()], ..Default::default() },
+        )
+        .await
+        .unwrap();
+
     // What other people's logs say about the account: its name is in those summaries.
     ctx.record(bump(&friend, &gone, 35.0, 139.0), 20).await;
     ctx.record(
@@ -149,6 +159,7 @@ async fn deleting_an_account_removes_every_trace_of_it() {
         ("hidden kinds", "SELECT count(*) FROM activity_hidden_kinds WHERE user_id = $1"),
         ("story views", "SELECT count(*) FROM map_story_views WHERE viewer_id = $1 OR author_id = $1"),
         ("looks at the map", "SELECT count(*) FROM map_looks WHERE user_id = $1"),
+        ("what was opened on it", "SELECT count(*) FROM map_opens WHERE user_id = $1"),
         ("news clicks", "SELECT count(*) FROM news_clicks WHERE user_id = $1"),
         ("news feedback", "SELECT count(*) FROM news_feedback WHERE user_id = $1"),
         ("news interests", "SELECT count(*) FROM news_tag_affinity WHERE user_id = $1"),
@@ -267,6 +278,11 @@ async fn the_retention_sweep_removes_only_what_is_past_its_time() {
         .execute(db)
         .await
         .unwrap();
+    sqlx::query("INSERT INTO map_opens (user_id, thing, opened_at) VALUES ($1, 'activity:old', now() - interval '8 days'), ($1, 'activity:new', now() - interval '6 days')")
+        .bind(viewer.id)
+        .execute(db)
+        .await
+        .unwrap();
     // Markers of handled events: kept a day longer than the stream keeps events.
     let (stale_event, fresh_event) = (Uuid::now_v7(), Uuid::now_v7());
     sqlx::query("INSERT INTO feed_processed_events (event_id, processed_at) VALUES ($1, now() - interval '9 days'), ($2, now() - interval '7 days')").bind(stale_event).bind(fresh_event).execute(db).await.unwrap();
@@ -338,6 +354,12 @@ async fn the_retention_sweep_removes_only_what_is_past_its_time() {
         .await
         .unwrap();
     assert_eq!(views, vec![story]);
+    let opened: Vec<String> = sqlx::query_scalar("SELECT thing FROM map_opens WHERE user_id = $1")
+        .bind(viewer.id)
+        .fetch_all(db)
+        .await
+        .unwrap();
+    assert_eq!(opened, ["activity:new"]);
     assert!(
         !exists("feed_processed_events", "event_id", stale_event).await
             && exists("feed_processed_events", "event_id", fresh_event).await
@@ -442,6 +464,11 @@ async fn the_personal_data_export_has_a_feed_section() {
         .call("tokuly.feed.v1.HappeningService", "LookAtMap", Some(&me), &LookAtMapRequest::default())
         .await
         .unwrap();
+    sqlx::query("INSERT INTO map_opens (user_id, thing) VALUES ($1, 'activity:1')")
+        .bind(me.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     let export = exporter.export(me.id).await.unwrap();
     let activities = export["activities"].as_array().unwrap();
     assert_eq!(activities.len(), 2);
@@ -452,6 +479,7 @@ async fn the_personal_data_export_has_a_feed_section() {
     assert_eq!(export["map_story_views"].as_array().unwrap().len(), 1);
     assert_eq!(export["map_story_views"][0]["activity_id"], serde_json::json!(friend_story));
     assert!(export["map_looked_at"].is_string(), "when I last looked at the map");
+    assert_eq!(export["map_opens"][0]["thing"], "activity:1");
     assert_eq!(export["news_clicks"][0]["title"], "Direct article");
     assert_eq!(export["news_feedback"][0]["feedback"], "less");
     let interests = export["news_interests"].as_array().unwrap();
@@ -465,6 +493,7 @@ async fn the_personal_data_export_has_a_feed_section() {
         "activities",
         "hidden_activity_kinds",
         "map_story_views",
+        "map_opens",
         "news_clicks",
         "news_feedback",
         "news_interests",

@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { chat, create, media } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { MessageBubble } from "../message-bubble";
 
@@ -38,7 +39,7 @@ async function show(text = "") {
             kind: chat.MessageKind.TEXT,
             text,
             attachments: [photo],
-            sender: { id: "haru", handle: "haru", displayName: "はる" },
+            sender: person({ id: "haru", handle: "haru", displayName: "はる" }),
           })}
           myId="me"
           first

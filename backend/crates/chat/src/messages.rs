@@ -745,7 +745,11 @@ impl Chat {
                 // recorded stays unknown rather than passing for the forwarder's.
                 forwarded_sender_id: if original.forwarded { original.forwarded_sender_id } else { original.sender_id },
                 link_url: original.link_url.clone(),
-                link_preview: original.link_preview.clone(),
+                // A link that is not known yet, or had nothing to show, is looked at for the copy itself.
+                link_preview: original.link_preview.clone().filter(|stored| {
+                    serde_json::from_value(stored.clone())
+                        .is_ok_and(|preview| tokuly_media::link_preview::is_complete(&preview))
+                }),
                 location: original.location.clone().and_then(|value| serde_json::from_value(value).ok()),
                 ..Draft::from_user(original.kind, user_id)
             };

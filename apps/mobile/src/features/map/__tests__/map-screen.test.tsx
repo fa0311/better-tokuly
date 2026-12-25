@@ -527,6 +527,33 @@ describe("the happenings layer", () => {
     expect(router.push).toHaveBeenCalledWith("/plans/1");
   });
 
+  it("opens a trip from the list with its whole way in view, and leads back to the list", async () => {
+    const now = Date.now();
+    const trip = {
+      ...note(now - 60_000, "trip:1"),
+      kind: "trip",
+      way: {
+        points: [
+          { lat: 35.6, lng: 139.6 },
+          { lat: 35.7, lng: 139.7 },
+        ],
+        along: [],
+      },
+    };
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [trip] });
+    arrives(pin(now - 30_000));
+    await map();
+    await fireEvent.press(screen.getByTestId("happenings-list"));
+    await fireEvent.press(screen.getByTestId("happening-trip"));
+    const [bounds, { padding }] = mockFitBounds.mock.calls.at(-1);
+    expect(bounds).toEqual([139.6, 35.6, 139.7, 35.7]);
+    // Paddings as high as the map would show half the country instead.
+    expect(padding.top + padding.bottom).toBeLessThanOrEqual(844 - 140);
+    await fireEvent.press(screen.getByTestId("map-sheet-back"));
+    expect(screen.getByTestId("happening-trip")).toBeOnTheScreen();
+    expect(screen.queryByTestId("map-sheet-back")).toBeNull();
+  });
+
   it("flies between two friends who bumped only while both are seen", async () => {
     const now = Date.now();
     const mei = { id: "mei", handle: "mei", displayName: "めい" };

@@ -1,3 +1,4 @@
+import { personId } from "@tokuly/core/chat";
 import {
   NO_NUDGE,
   type NudgeRecord,
@@ -87,7 +88,7 @@ export function PushNudge() {
           momentArrived("friend");
       } else if (frame.body.case === "chat") {
         const event = frame.body.value.event;
-        const sender = event.case === "messageCreated" ? event.value.message?.sender?.id : "";
+        const sender = event.case === "messageCreated" ? personId(event.value.message?.sender) : "";
         if (sender && sender !== myId) momentArrived("message");
       }
     });

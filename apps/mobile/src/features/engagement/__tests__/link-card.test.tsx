@@ -129,10 +129,9 @@ describe("LinkCard", () => {
 
   it("says only that a thing cannot be seen from here", async () => {
     server();
-    await render(wrap(<LinkCard url={HIDDEN} fallback={<Text>preview</Text>} />));
+    await render(wrap(<LinkCard url={HIDDEN} />));
     expect(await screen.findByTestId("link-card-unavailable")).toBeTruthy();
     expect(screen.queryByTestId("link-card")).toBeNull();
-    expect(screen.queryByText("preview")).toBeNull();
   });
 
   it("keeps the room of a plan's actions under its card in a conversation", async () => {
@@ -170,11 +169,14 @@ describe("LinkCard", () => {
     LINK_ACTIONS.plan = drawn;
   });
 
-  it("leaves a link that names no thing to its fallback", async () => {
+  it("shows a link that names no thing as a page of the app, in the room it was read in", async () => {
     const asked = server();
-    await render(wrap(<LinkCard url={PAGE} fallback={<Text>preview</Text>} />));
-    await waitFor(() => expect(asked).toHaveLength(1));
-    expect(await screen.findByText("preview")).toBeTruthy();
+    await render(wrap(<LinkCard url={PAGE} />));
+    const room = StyleSheet.flatten(screen.getByTestId("link-card-pending").props.style).height;
+    const card = await screen.findByTestId("own-page-card");
+    expect(asked).toHaveLength(1);
+    expect(StyleSheet.flatten(card.props.style).height).toBe(room);
+    expect(screen.getByText("/settings")).toBeTruthy();
     expect(screen.queryByTestId("link-card")).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { chat, type common } from "@tokuly/api";
-import { isSecret, signed, type Timeline } from "@tokuly/core/chat";
+import { accountOf, isSecret, personId, signed, type Timeline } from "@tokuly/core/chat";
 import { membersOf } from "@tokuly/secret-talk/client";
 import { showSecret } from "@tokuly/secret-talk/view";
 import { useCallback, useEffect, useMemo } from "react";
@@ -43,10 +43,10 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
       unreadable: t("secret.unreadable"),
       before: t("secret.before"),
       decrypting: t("secret.decrypting"),
-      device: (change: "joined" | "left", person: common.UserSummary | undefined) =>
-        person?.id === me.id
+      device: (change: "joined" | "left", person: chat.Person | undefined) =>
+        personId(person) === me.id
           ? t(`secret.devices.${change}You`)
-          : t(`secret.devices.${change}`, { name: nameOf({ user: person }) }),
+          : t(`secret.devices.${change}`, { name: nameOf({ user: accountOf(person) }) }),
     }),
     [t, me.id],
   );
@@ -59,7 +59,7 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
       const sending = new Set(outgoing.map((item) => item.clientId));
       return showSecret(
         messages.filter(
-          (message) => message.sender?.id !== me.id || !sending.has(message.clientId),
+          (message) => personId(message.sender) !== me.id || !sending.has(message.clientId),
         ),
         {
           plain: plain ?? NONE,

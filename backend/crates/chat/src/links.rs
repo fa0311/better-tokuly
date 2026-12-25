@@ -1,6 +1,7 @@
 //! Link previews: the first link of a message gets its preview shortly
 //! after sending, from a background job, and the message is pushed again
-//! once it is there.
+//! with each change of it. Until then the message says that its link is being
+//! looked up (`tokuly_media::link_preview::shown`).
 use std::time::Duration;
 
 use tokuly_core::{
@@ -26,8 +27,7 @@ impl Chat {
     ///
     /// A page that was not read for a reason that may pass gets its plain link
     /// now and is looked at again later ([`tokuly_media::Looked::again`]).
-    /// What a later look finds, if anything, is stored without telling the open chats: the
-    /// messages would move under whoever reads them, minutes after they came.
+    /// The open chats are told of each change: the card has its room from the start, so nothing moves.
     pub async fn resolve_link_preview(&self, job: LinkPreviewJob) -> AppResult<()> {
         let LinkPreviewJob { message_id, before } = job;
         let core = &self.core;
@@ -83,7 +83,7 @@ impl Chat {
             jobs::enqueue(&mut tx, LinkPreview, &next, EnqueueOptions { run_at: Some(now() + after) }).await?;
         }
         tx.commit().await?;
-        if let Some(updated) = updated.filter(|updated| before.is_first() && updated.link_preview.is_some()) {
+        if let Some(updated) = updated.filter(|updated| updated.link_preview.is_some()) {
             self.push_message_updated(&updated, pb::MessageUpdateReason::MESSAGE_UPDATE_REASON_LINK_PREVIEW).await;
         }
         Ok(())

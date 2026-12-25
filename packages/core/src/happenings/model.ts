@@ -325,15 +325,16 @@ export function arrivals(previous: LayerState, next: LayerState, now: number): H
 /**
  * Whose pins a line joins, because they are in one call or room: the viewer with everyone else in
  * theirs, and friends in a room the viewer is not in one with the next, so that the line goes
- * through all of them.
+ * through all of them. Not a friend with an SOS: nothing playful lies at their pin.
  */
 export function joinedPairs(
   shown: readonly Happening[],
   viewerId: string,
+  sosIds: ReadonlySet<string>,
 ): [from: string, to: string][] {
   const rooms = new Map<string, { with: boolean; people: Set<string> }>();
   for (const { kind, room: id, user } of shown) {
-    if ((kind !== "together" && kind !== "room") || !id || !user) continue;
+    if ((kind !== "together" && kind !== "room") || !id || !user || sosIds.has(user.id)) continue;
     const room = rooms.get(id) ?? { with: false, people: new Set() };
     room.with ||= kind === "together";
     room.people.add(user.id);

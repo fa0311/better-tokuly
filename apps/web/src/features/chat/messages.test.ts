@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
-import { chat, create, fromDate } from "@tokuly/api";
+import { chat, common, create, fromDate } from "@tokuly/api";
+import { accountPerson } from "@tokuly/core/chat";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The server, as far as the timeline needs it: every page is answered by the test.
@@ -31,7 +32,7 @@ const message = (seq: number, text: string, extra: { deleted?: boolean } = {}) =
     conversationId: "c1",
     seq: BigInt(seq),
     kind: chat.MessageKind.TEXT,
-    sender: { id: "aoi", handle: "aoi" },
+    sender: accountPerson(create(common.UserSummarySchema, { id: "aoi", handle: "aoi" })),
     text,
     createdAt: fromDate(new Date(2026, 10, 3, 10, seq)),
     ...extra,

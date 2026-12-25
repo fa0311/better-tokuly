@@ -5,6 +5,7 @@ import { chatKeys } from "@tokuly/core/chat";
 import type { ReactNode } from "react";
 import { rememberSession } from "#/features/session/kept";
 import { files } from "#/testing/files";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { clearOutbox, send, useOutbox, useOutboxResend } from "../outbox";
 
@@ -138,7 +139,7 @@ describe("text on its way when the app closes", () => {
     const talk = create(chat.ConversationSchema, {
       id: "s1",
       kind: chat.ConversationKind.SECRET,
-      members: [{ id: "u1" }, { id: "u2" }],
+      members: [person({ id: "u1" }), person({ id: "u2" })],
     });
     running.queryClient.setQueryData(chatKeys.conversation("s1"), talk);
     onlineManager.setOnline(false);

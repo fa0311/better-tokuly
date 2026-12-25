@@ -10,9 +10,18 @@ import type { common } from "@tokuly/api";
 export type PersonLike = Partial<
   Pick<
     common.UserSummary,
-    "id" | "handle" | "displayName" | "avatar" | "verified" | "bot" | "deleted" | "persona"
+    "id" | "handle" | "displayName" | "avatar" | "verified" | "bot" | "deleted"
   >
->;
+> & {
+  /** Who somebody is in an anonymous group (`../chat/shown`), and no account. */
+  persona?: PersonaLook;
+};
+
+/** What a persona is drawn as: an emoji on a colour. */
+export interface PersonaLook {
+  emoji: string;
+  color: number;
+}
 
 /** The parts of a channel the identity components read; a full `ChannelSummary` fits. */
 export type ChannelLike = Partial<
@@ -40,7 +49,7 @@ export interface Identity {
   /** A deleted account: no name, no picture, no page. */
   deleted: boolean;
   /** Who somebody is in an anonymous group: this emoji on this colour, no handle and no page. */
-  persona?: { emoji: string; color: number };
+  persona?: PersonaLook;
 }
 
 export function identityOf({ user, channel, author }: IdentityProps): Identity | undefined {
@@ -68,10 +77,7 @@ export function identityOf({ user, channel, author }: IdentityProps): Identity |
     verified: !deleted && Boolean(person.verified),
     bot: !deleted && Boolean(person.bot),
     deleted,
-    persona:
-      deleted || !person.persona
-        ? undefined
-        : { emoji: person.persona.emoji, color: person.persona.color },
+    persona: deleted ? undefined : person.persona,
   };
 }
 

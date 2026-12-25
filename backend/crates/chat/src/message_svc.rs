@@ -18,7 +18,8 @@ impl MessageService for Chat {
             let req = request.to_owned_message();
             let (access, row, duplicate) = Chat::send_message(self, user_id, &req).await?;
             let message = self.render_for(&access, std::slice::from_ref(&row)).await?.pop();
-            ok(SendMessageResponse { message: message.into(), duplicate, ..Default::default() })
+            let personas = self.personas_in(access.me.user_id, &message).await?;
+            ok(SendMessageResponse { message: message.into(), personas, duplicate, ..Default::default() })
         })
         .await
     }
@@ -49,7 +50,8 @@ impl MessageService for Chat {
             let (access, row) =
                 Chat::edit_message(self, ctx.user_id()?, parse_id(request.message_id)?, request.text).await?;
             let message = self.render_for(&access, std::slice::from_ref(&row)).await?.pop();
-            ok(EditMessageResponse { message: message.into(), ..Default::default() })
+            let personas = self.personas_in(access.me.user_id, &message).await?;
+            ok(EditMessageResponse { message: message.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -62,7 +64,8 @@ impl MessageService for Chat {
         handle(async {
             let (access, row) = Chat::delete_message(self, ctx.user_id()?, parse_id(request.message_id)?).await?;
             let message = self.render_for(&access, std::slice::from_ref(&row)).await?.pop();
-            ok(DeleteMessageResponse { message: message.into(), ..Default::default() })
+            let personas = self.personas_in(access.me.user_id, &message).await?;
+            ok(DeleteMessageResponse { message: message.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -75,7 +78,8 @@ impl MessageService for Chat {
         handle(async {
             let (access, row) = self.message_access(ctx.user_id()?, parse_id(request.message_id)?).await?;
             let message = self.render_for(&access, std::slice::from_ref(&row)).await?.pop();
-            ok(GetMessageResponse { message: message.into(), ..Default::default() })
+            let personas = self.personas_in(access.me.user_id, &message).await?;
+            ok(GetMessageResponse { message: message.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -90,8 +94,10 @@ impl MessageService for Chat {
             let req = request.to_owned_message();
             let access = self.access(user_id, parse_id(&req.conversation_id)?).await?;
             let window = self.message_window(&access, req.position.as_ref(), req.limit).await?;
+            let messages = self.render_for(&access, &window.rows).await?;
             ok(ListMessagesResponse {
-                messages: self.render_for(&access, &window.rows).await?,
+                personas: self.personas_in(access.me.user_id, &messages).await?,
+                messages,
                 older_cursor: encode_cursor(&window.older),
                 has_older: window.has_older,
                 newer_cursor: encode_cursor(&window.newer),
@@ -113,8 +119,10 @@ impl MessageService for Chat {
             let access = self.access(ctx.user_id()?, parse_id(request.conversation_id)?).await?;
             let page = page_of(request.page.as_option(), 30, 50);
             let (rows, page) = Chat::search_messages(self, &access, request.query, &page).await?;
+            let messages = self.render_for(&access, &rows).await?;
             ok(SearchMessagesResponse {
-                messages: self.render_for(&access, &rows).await?,
+                personas: self.personas_in(access.me.user_id, &messages).await?,
+                messages,
                 page: page.into(),
                 ..Default::default()
             })
@@ -129,8 +137,10 @@ impl MessageService for Chat {
     ) -> ServiceResult<SearchAllMessagesResponse> {
         handle(async {
             let page = page_of(request.page.as_option(), 20, 50);
-            let (conversations, page) = Chat::search_all_messages(self, ctx.user_id()?, request.query, &page).await?;
-            ok(SearchAllMessagesResponse { conversations, page: page.into(), ..Default::default() })
+            let user_id = ctx.user_id()?;
+            let (conversations, page) = Chat::search_all_messages(self, user_id, request.query, &page).await?;
+            let personas = self.personas_in(user_id, &conversations).await?;
+            ok(SearchAllMessagesResponse { conversations, page: page.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -186,7 +196,8 @@ impl MessageService for Chat {
             for (access, row) in &forwarded {
                 messages.extend(self.render_for(access, std::slice::from_ref(row)).await?);
             }
-            ok(ForwardMessagesResponse { messages, ..Default::default() })
+            let personas = self.personas_in(user_id, &messages).await?;
+            ok(ForwardMessagesResponse { messages, personas, ..Default::default() })
         })
         .await
     }
@@ -224,9 +235,11 @@ impl MessageService for Chat {
     ) -> ServiceResult<ListReactionsResponse> {
         handle(async {
             let page = page_of(request.page.as_option(), 50, 100);
+            let user_id = ctx.user_id()?;
             let (reactions, page) =
-                Chat::list_reactions(self, ctx.user_id()?, parse_id(request.message_id)?, request.emoji, &page).await?;
-            ok(ListReactionsResponse { reactions, page: page.into(), ..Default::default() })
+                Chat::list_reactions(self, user_id, parse_id(request.message_id)?, request.emoji, &page).await?;
+            let personas = self.personas_in(user_id, &reactions).await?;
+            ok(ListReactionsResponse { reactions, page: page.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -239,7 +252,8 @@ impl MessageService for Chat {
         handle(async {
             let (access, row) = Chat::pin_message(self, ctx.user_id()?, parse_id(request.message_id)?).await?;
             let message = self.render_for(&access, std::slice::from_ref(&row)).await?.pop();
-            ok(PinMessageResponse { message: message.into(), ..Default::default() })
+            let personas = self.personas_in(access.me.user_id, &message).await?;
+            ok(PinMessageResponse { message: message.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -252,7 +266,8 @@ impl MessageService for Chat {
         handle(async {
             let (access, row) = Chat::unpin_message(self, ctx.user_id()?, parse_id(request.message_id)?).await?;
             let message = self.render_for(&access, std::slice::from_ref(&row)).await?.pop();
-            ok(UnpinMessageResponse { message: message.into(), ..Default::default() })
+            let personas = self.personas_in(access.me.user_id, &message).await?;
+            ok(UnpinMessageResponse { message: message.into(), personas, ..Default::default() })
         })
         .await
     }
@@ -266,8 +281,10 @@ impl MessageService for Chat {
             let access = self.access(ctx.user_id()?, parse_id(request.conversation_id)?).await?;
             let page = page_of(request.page.as_option(), 30, 50);
             let (rows, page) = self.pinned_messages(&access, &page).await?;
+            let messages = self.render_for(&access, &rows).await?;
             ok(ListPinnedMessagesResponse {
-                messages: self.render_for(&access, &rows).await?,
+                personas: self.personas_in(access.me.user_id, &messages).await?,
+                messages,
                 page: page.into(),
                 ..Default::default()
             })
@@ -298,7 +315,8 @@ impl MessageService for Chat {
             let filter = request.filter.as_known().unwrap_or(SharedMediaFilter::SHARED_MEDIA_FILTER_UNSPECIFIED);
             let page = page_of(request.page.as_option(), 30, 100);
             let (items, page) = self.shared_media(&access, filter, &page).await?;
-            ok(ListSharedMediaResponse { items, page: page.into(), ..Default::default() })
+            let personas = self.personas_in(access.me.user_id, &items).await?;
+            ok(ListSharedMediaResponse { items, page: page.into(), personas, ..Default::default() })
         })
         .await
     }

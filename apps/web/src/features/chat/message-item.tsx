@@ -9,6 +9,7 @@ import {
   isGroup,
   isOpen,
   type MessageAbilities,
+  personId,
 } from "@tokuly/core/chat";
 import {
   CircleAlert,
@@ -128,7 +129,7 @@ function useMessageMenu(
   const toggleTranslation = useToggleTranslation();
   const { has: assists } = useFeature("assistEnabled");
   if (pending) return [];
-  const own = message.sender?.id === context.me.id;
+  const own = personId(message.sender) === context.me.id;
   const entries: MenuAction[] = [];
   const guarded = (work: () => Promise<void>) => () =>
     void work().catch((error) => toast.error(errorMessage(error)));
@@ -228,10 +229,11 @@ function BubbleRow({
   const { message, pending } = row;
   const { t } = useTranslation("chat");
   const context = useConversationContext();
-  const { conversation, me } = context;
+  const { conversation, me, who } = context;
+  const sender = who(message.sender);
   const actions = useMessageActions();
   const hover = useHover();
-  const own = message.sender?.id === me.id;
+  const own = personId(message.sender) === me.id;
   const tone = own ? "own" : "other";
   const group = isGroup(conversation);
   const can = useAbilities(message);
@@ -263,7 +265,7 @@ function BubbleRow({
     : undefined;
 
   const about = {
-    title: own ? t("people.you") : nameOf({ user: message.sender }),
+    title: own ? t("people.you") : nameOf({ user: sender }),
     description: <MessageLine message={message} />,
   };
 
@@ -283,7 +285,7 @@ function BubbleRow({
       {!own && (
         <div className="w-8 shrink-0">
           {/* Own layout, not UserRow or UserByline: a chat bubble keeps a column for the face and names the sender only on a group's first message. */}
-          {row.first && message.sender && <UserFace user={message.sender} size="sm" />}
+          {row.first && sender && <UserFace user={sender} size="sm" />}
         </div>
       )}
       <div
@@ -294,7 +296,7 @@ function BubbleRow({
       >
         {group && !own && row.first && (
           <span className="flex max-w-full items-center gap-1 px-1 pb-0.5 text-xs font-bold text-ink-soft">
-            <UserName user={message.sender} />
+            <UserName user={sender} />
           </span>
         )}
         <div
@@ -479,7 +481,7 @@ function Bubble({
           <p className="text-sm font-bold text-ink-soft">
             {own
               ? t("hello.sent")
-              : t("hello.received", { name: nameOf({ user: message.sender }) })}
+              : t("hello.received", { name: nameOf({ user: context.who(message.sender) }) })}
           </p>
           {!own && context.writable && (
             <button
@@ -595,16 +597,22 @@ function Meta({
   const { showReceipts } = useConversationContext();
   if (pending) {
     return (
-      <span className="shrink-0 pb-0.5 text-ink-faint">
-        {pending.status === "failed" ? (
-          <CircleAlert className="size-4 text-danger" aria-label={t("message.failed")} />
-        ) : pending.progress !== undefined && pending.progress < 1 ? (
-          <span className="text-[10px] font-bold tabular-nums" role="status">
-            {Math.round(pending.progress * 100)}%
-          </span>
-        ) : (
-          <Spinner className="size-3.5" />
-        )}
+      <span className="relative shrink-0 pb-0.5 text-[10px] leading-tight font-bold text-ink-faint">
+        {/* The room of the time it will have: the bubble keeps its width, and its lines, once sent. */}
+        <span className="invisible" aria-hidden>
+          {clock(toMillis(message.createdAt))}
+        </span>
+        <span className="absolute inset-x-0 bottom-0.5 grid place-items-center">
+          {pending.status === "failed" ? (
+            <CircleAlert className="size-4 text-danger" aria-label={t("message.failed")} />
+          ) : pending.progress !== undefined && pending.progress < 1 ? (
+            <span className="tabular-nums" role="status">
+              {Math.round(pending.progress * 100)}%
+            </span>
+          ) : (
+            <Spinner className="size-3.5" />
+          )}
+        </span>
       </span>
     );
   }
@@ -671,7 +679,7 @@ function AnswerMeta({ message }: { message: chat.Message }) {
             {clock(toMillis(message.createdAt))}
           </time>
         </>
-      ) : message.replyTo?.sender?.id === me.id ? (
+      ) : personId(message.replyTo?.sender) === me.id ? (
         <StopAnswer message={message} />
       ) : (
         <span className="flex items-center gap-0.5 py-1">

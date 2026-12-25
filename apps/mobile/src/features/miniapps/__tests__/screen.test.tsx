@@ -11,6 +11,7 @@ import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
 import { said } from "#/testing/overlays";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { MiniAppScreen } from "../screen";
 
@@ -91,7 +92,7 @@ function signIn({
       conversation: create(chat.ConversationSchema, {
         id: "c1",
         kind: chat.ConversationKind.DIRECT,
-        members: [ME, YUI],
+        members: [ME, YUI].map(person),
       }),
     }),
     sendMessage: record("sendMessage", () => ({})),

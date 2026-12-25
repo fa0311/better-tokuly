@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react-native";
 import { Switch, Text, View } from "react-native";
+import { SteadyText } from "#/components/steady-text";
 import { useTheme } from "#/lib/theme";
 
 /** A line above the button that posts, with a switch: the same in every composer. */
@@ -7,6 +8,7 @@ export function PostSwitch({
   icon: Icon,
   label,
   hint,
+  otherHints = [],
   value,
   onChange,
   disabled = false,
@@ -17,6 +19,8 @@ export function PostSwitch({
   icon: LucideIcon;
   label: string;
   hint: string;
+  /** What the hint may become while the composer is open: nothing around it moves then. */
+  otherHints?: readonly string[];
   value: boolean;
   onChange: (value: boolean) => void;
   disabled?: boolean;
@@ -33,7 +37,12 @@ export function PostSwitch({
       <Icon size={20} color={dark ? "#ffffff" : colors.coral} />
       <View className="flex-1">
         <Text className={`text-sm font-black ${dark ? "text-white" : "text-ink"}`}>{label}</Text>
-        <Text className={`text-xs ${dark ? "text-white/80" : "text-ink-soft"}`}>{hint}</Text>
+        <SteadyText
+          others={otherHints}
+          className={`text-xs ${dark ? "text-white/80" : "text-ink-soft"}`}
+        >
+          {hint}
+        </SteadyText>
       </View>
       <Switch
         testID={testID}

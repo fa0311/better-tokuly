@@ -180,6 +180,19 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    `ReadState.version`, watch-party `sequence`, the emoji
    catalogue's `version`, an answer of Tokuly Bot's `answer_revision` (the worker that writes it and whoever stops
    it push from different processes). Where it exists, compare it on pushes and on reads.
+5. **A value that many rows show is held once, by ID, with a version.** The rows
+   carry the ID. Answers and pushes bring the values beside the rows, each once,
+   for every ID the rows name. Whatever draws a row looks the value up, so a
+   change reaches all of them and rewrites none. Every source enters the store
+   through one function that keeps the higher version (`holdNewest`): a late
+   answer or a frame made before the change sets nothing back. On `Welcome` the
+   store is read again for the IDs it holds, since the push of a change may have
+   been missed; what the viewer may no longer know stays as it was, because rows
+   may still name it. A push of a change, the values beside rows and that read go
+   by one rule of who may know the value. Who somebody is in an
+   [anonymous group](chat.md#anonymous-groups) is held so (`Persona`,
+   `packages/core/src/chat/personas.ts`); custom emoji have the same shape: texts
+   carry the code, one catalogue with a version has the pictures.
 
 The helpers, in `@tokuly/core/query`:
 
@@ -193,6 +206,8 @@ The helpers, in `@tokuly/core/query`:
 | `pushToAll(queryClient, prefix, update)` | the same for one list held under several keys |
 | `pushAfter(queryClient, key, read)` | a read that is not the query's own and writes it: `read` returns the change |
 | `pushAnswer(queryClient, keys, request, change)` | the same for one answer that changes several queries |
+| `holdNewest(queryClient, key, values)` | rule 5: values from an answer or a push into the store under `key` |
+| `heldOnceQuery(key, read, atOnce)` | rule 5: the store as a query, whose own read asks for the IDs it holds |
 | `withoutUser`, `without`, `changePages` | an update that takes someone's rows out of a list, or of every page |
 
 State a feature keeps for a screen lives in the query cache too (the live

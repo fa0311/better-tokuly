@@ -103,7 +103,11 @@ async fn the_jobs_of_a_message_are_there_with_it_and_a_reply_is_posted_once() {
         let latest = ctx.latest(&taro, &direct.id).await;
         latest.iter().any(|message| message.text == "やっほー")
             && latest.iter().any(|message| message.system.notice.is_set())
-            && latest.iter().any(|message| message.id == question.id && message.link_preview.is_set())
+            && sqlx::query_scalar::<_, bool>("SELECT link_checked_at IS NOT NULL FROM chat_messages WHERE id = $1")
+                .bind(message_id)
+                .fetch_one(db)
+                .await
+                .unwrap()
     })
     .await;
     tokio::time::sleep(Duration::from_secs(2)).await;

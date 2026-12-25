@@ -268,13 +268,13 @@ test("in a group, Tokuly Bot answers when mentioned", async ({ page, request, me
     await expect(
       page.getByTestId("member-row").filter({ hasText: "Tokuly Bot" }).getByTestId("bot-badge"),
     ).toBeVisible();
-    const members = await rpc<{ members: { user: { id: string } }[] }>(
+    const members = await rpc<{ members: { user: { account: { id: string } } }[] }>(
       request,
       `${CONVERSATIONS}/ListMembers`,
       { conversationId: conversation.id },
       me,
     );
-    expect(members.members.map((member) => member.user.id)).toContain(settings.bot.id);
+    expect(members.members.map((member) => member.user.account.id)).toContain(settings.bot.id);
 
     // Before their first mention is sent, the writer is asked who may receive it.
     await page.goto(`/chat/${conversation.id}`);

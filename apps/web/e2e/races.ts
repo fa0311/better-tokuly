@@ -83,6 +83,37 @@ export async function droppableConnection(page: Page) {
   };
 }
 
+/**
+ * Stands between the page and the realtime gateway (on WebSocket, which
+ * Playwright can stand in). `drop()` ends the connection; the one the page
+ * opens next reaches the gateway only at `reconnect()`, and its Welcome makes
+ * the page read again. What was sent in between was never pushed.
+ */
+export async function realtimeLine(page: Page) {
+  let held: (() => void)[] | null = null;
+  let open: { page: WebSocketRoute; server: WebSocketRoute } | undefined;
+  await onWebSocket(page);
+  await page.routeWebSocket(/\/rt\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    open = { page: ws, server };
+    ws.onMessage((message) => {
+      if (held) held.push(() => server.send(message));
+      else server.send(message);
+    });
+  });
+  return {
+    async drop() {
+      held = [];
+      await open?.server.close();
+      await open?.page.close();
+    },
+    reconnect() {
+      for (const send of held ?? []) send();
+      held = null;
+    },
+  };
+}
+
 const onWebSocketPages = new WeakSet<Page>();
 
 export async function onWebSocket(page: Page) {

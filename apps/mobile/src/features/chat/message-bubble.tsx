@@ -6,6 +6,8 @@ import {
   isBubble,
   isPassing,
   type PendingState,
+  personId,
+  type Reader,
   tokenizeMessage,
 } from "@tokuly/core/chat";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
@@ -26,7 +28,8 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { useEmojiText } from "#/features/emoji/emoji-text";
-import { LinkCard, LinkCardPending, TextLinkCard } from "#/features/engagement/link-card";
+import { LinkCard, TextLinkCard } from "#/features/engagement/link-card";
+import { SiteCard } from "#/features/engagement/site-card";
 import { openPath } from "#/features/history/open";
 import {
   MessageMiniAppCard,
@@ -43,7 +46,7 @@ import { Attachments, isVisual } from "./attachments";
 import { useStopAnswer } from "./bot";
 import { useCallAgain } from "./calls/call-again";
 import { joinCall, useCallSession } from "./calls/session";
-import { useFeature } from "./data";
+import { useFeature, useWho } from "./data";
 import { useNamedLink } from "./named-link";
 import { PlaceCard } from "./place-card";
 import { PovReplyFooter, PovRequestCard } from "./pov";
@@ -57,7 +60,7 @@ const STAMP_SIZE = 140;
  * its own screen), mentions stand out, custom emoji are drawn.
  */
 function MessageText({ message, mine }: { message: chat.Message; mine: boolean }) {
-  const tokens = tokenizeMessage(message);
+  const tokens = tokenizeMessage(message, useWho(message.conversationId));
   const big = message.bigEmojiCount > 0;
   const withEmoji = useEmojiText();
   return (
@@ -219,12 +222,12 @@ function AnswerGrowing({ message, mayStop }: { message: chat.Message; mayStop: b
 /** The message a reply answers, above it. */
 function ReplyQuote({
   reply,
-  myId,
+  reader,
   onBrand,
   secret,
 }: {
   reply: chat.ReplyReference;
-  myId: string;
+  reader: Reader;
   onBrand: boolean;
   /** Of a secret talk: what a link in it leads to is not asked of the server. */
   secret: boolean;
@@ -239,7 +242,7 @@ function ReplyQuote({
     >
       <UserName
         link={false}
-        user={reply.sender}
+        user={reader.who(reply.sender)}
         size="xs"
         className={`font-black ${onBrand ? "text-on-brand" : "text-ink"}`}
       />
@@ -248,7 +251,7 @@ function ReplyQuote({
         numberOfLines={link ? 1 : 2}
         className={`text-xs ${onBrand ? "text-on-brand" : "text-ink-soft"}`}
       >
-        {replyText(reply, myId, link)}
+        {replyText(reply, reader, link)}
       </Text>
     </View>
   );
@@ -307,6 +310,9 @@ export function MessageBubble({
   const { t: tm } = useTranslation("mobile");
   const wide = useLayout().widthClass !== "compact";
   const { colors } = useTheme();
+  const who = useWho(message.conversationId);
+  const reader = { myId, who };
+  const sender = who(message.sender);
   if (message.kind === chat.MessageKind.CALL)
     return <CallCard message={message} myId={myId} canCall={canCall} canCallAgain={canCallAgain} />;
   if (message.kind === chat.MessageKind.POV_REQUEST)
@@ -317,13 +323,13 @@ export function MessageBubble({
         {message.kind === chat.MessageKind.SYSTEM
           ? // A secret talk's own notices (a device came or went) are made on this phone, in words already.
             message.system
-            ? systemText(message.system, myId)
+            ? systemText(message.system, reader)
             : message.text
-          : contentText(message, myId)}
+          : contentText(message, reader)}
       </Text>
     );
 
-  const mine = message.sender?.id === myId;
+  const mine = personId(message.sender) === myId;
   // The cards in it take the press themselves, so they open its menu too.
   const menu = pending ? undefined : onLongPress;
   const hasText = message.text.length > 0 && !message.deleted;
@@ -358,7 +364,7 @@ export function MessageBubble({
     >
       {!mine && group && (
         <View style={{ width: 32 }}>
-          {first && <UserFace testID="message-sender-face" user={message.sender} size="sm" />}
+          {first && <UserFace testID="message-sender-face" user={sender} size="sm" />}
         </View>
       )}
       <View
@@ -368,7 +374,7 @@ export function MessageBubble({
           <View className="flex-row items-center px-1">
             <UserName
               testID="message-sender"
-              user={message.sender}
+              user={sender}
               size="xs"
               className="font-bold text-ink-soft"
             />
@@ -407,7 +413,7 @@ export function MessageBubble({
           {message.replyTo && (
             <ReplyQuote
               reply={message.replyTo}
-              myId={myId}
+              reader={reader}
               onBrand={onBrand}
               secret={message.encrypted !== undefined}
             />
@@ -466,13 +472,7 @@ export function MessageBubble({
             />
           ) : ownAlone ? (
             // Nothing but a link to one of this server's things (shared from the app): its card.
-            <LinkCard
-              url={ownAlone}
-              actions
-              onLongPress={menu}
-              pending={<LinkCardPending actionsOf={ownAlone} />}
-              fallback={<MessageText message={message} mine={mine} />}
-            />
+            <LinkCard url={ownAlone} actions onLongPress={menu} />
           ) : hasText ? (
             <>
               <MessageText message={message} mine={mine} />
@@ -484,8 +484,17 @@ export function MessageBubble({
                   <TextLinkCard
                     text={message.text}
                     actions
-                    pending={<LinkCardPending actionsOf={message.text} />}
                     onLongPress={menu}
+                    // The server looks up the link of a text; one said about a picture has no card, as on the web.
+                    fallback={
+                      message.kind === chat.MessageKind.TEXT && message.linkPreview ? (
+                        <SiteCard
+                          key={message.id}
+                          preview={message.linkPreview}
+                          onLongPress={menu}
+                        />
+                      ) : null
+                    }
                   />
                 }
               />
@@ -496,7 +505,7 @@ export function MessageBubble({
             </Text>
           ) : otherContent ? (
             <Text className={`text-base ${mine ? "text-on-brand" : "text-ink"}`}>
-              {contentText(message, myId)}
+              {contentText(message, reader)}
             </Text>
           ) : null}
           {message.povReply && !message.deleted && !povGone && (
@@ -554,7 +563,7 @@ export function MessageBubble({
         ) : (
           (last || isAnswer(message)) &&
           (isBeingWritten(message) ? (
-            <AnswerGrowing message={message} mayStop={message.replyTo?.sender?.id === myId} />
+            <AnswerGrowing message={message} mayStop={personId(message.replyTo?.sender) === myId} />
           ) : (
             <Text className="px-1 text-xs font-bold text-ink-faint">
               {mine && readLabel ? `${readLabel} · ` : ""}

@@ -1,19 +1,17 @@
 import { type chat, media } from "@tokuly/api";
-import { siteName } from "@tokuly/core/hosts";
+import { personId } from "@tokuly/core/chat";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
-import { plainLink } from "@tokuly/core/media";
 import { miniAppLinkAlone, readMiniAppLink } from "@tokuly/core/miniapps";
-import { CornerUpRight, Link2, MapPin, Megaphone, Play } from "lucide-react";
-import { type MouseEvent, Suspense, useState } from "react";
+import { CornerUpRight, MapPin, Megaphone } from "lucide-react";
+import { type MouseEvent, Suspense } from "react";
 import { nameOf, UserLink } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { EmojiText } from "#/features/emoji";
-import { LinkCard, LinkCardPending } from "#/features/engagement";
+import { LinkCard, LinkCardPending, SiteCard } from "#/features/engagement";
 import { MiniAppLinkCard } from "#/features/miniapps";
 import { resolveTargetPath, useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
-import { linkPreviewImage } from "#/lib/link-preview-image";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "./conversation-context";
 import { FileRow, isVisual, VisualTile, VoicePlayer } from "./media-parts";
@@ -38,7 +36,8 @@ const withModifier = (event: MouseEvent) =>
 /** Message text with links and mentions made tappable. */
 export function MessageText({ message, tone }: { message: chat.Message; tone: Tone }) {
   const open = useOpenTargetPath();
-  const tokens = tokenizeMessage(message);
+  const { who } = useConversationContext();
+  const tokens = tokenizeMessage(message, who);
   const mark =
     tone === "own"
       ? "rounded bg-on-brand/20 px-0.5 font-bold"
@@ -95,7 +94,7 @@ export function MessageText({ message, tone }: { message: chat.Message; tone: To
 
 /** The quoted message above a reply; tapping it goes there. */
 export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: Tone }) {
-  const { me, conversation, jumpTo } = useConversationContext();
+  const { who, reader, conversation, jumpTo } = useConversationContext();
   const { t } = useTranslation("chat");
   const link = useNamedLink(reply.text, conversation);
   return (
@@ -112,12 +111,12 @@ export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: 
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate font-black">
-          {reply.unavailable ? t("reply.unavailableTitle") : nameOf({ user: reply.sender })}
+          {reply.unavailable ? t("reply.unavailableTitle") : nameOf({ user: who(reply.sender) })}
         </span>
         <span
           className={cn("block truncate", tone === "own" ? "text-on-brand/80" : "text-ink-soft")}
         >
-          {replyText(reply, me.id, link)}
+          {replyText(reply, reader, link)}
         </span>
       </span>
       {reply.thumbnailUrl && !reply.unavailable && (
@@ -171,7 +170,7 @@ export function VisualGrid({
 }) {
   const { openMedia, me } = useConversationContext();
   const { t } = useTranslation("chat");
-  const mine = message.sender?.id === me.id;
+  const mine = personId(message.sender) === me.id;
   const count = attachments.length;
   const label = (attachment: media.Attachment) =>
     attachment.kind === media.AssetKind.VIDEO ? t("media.openVideo") : t("media.openPhoto");
@@ -300,172 +299,11 @@ export function LocationCard({
   );
 }
 
-const SPOTIFY_HEIGHT: Record<string, number> = { track: 152, episode: 152 };
-
-/**
- * The preview of the first link in a message. YouTube and Spotify links play
- * in place once tapped (nothing is loaded from them before that); links into
- * this app open inside it.
- */
-export function LinkPreviewCard({ preview, tone }: { preview: media.LinkPreview; tone: Tone }) {
-  const { t } = useTranslation("chat");
-  const open = useOpenTargetPath();
-  const [playing, setPlaying] = useState(false);
-  // A picture that does not load leaves no empty frame behind.
-  const [imageFailed, setImageFailed] = useState(false);
-  const youtube = preview.embedProvider === "youtube" && preview.embedId;
-  const spotify = preview.embedProvider === "spotify" && preview.embedId;
-  const frame = "mt-2 block w-72 max-w-full overflow-hidden rounded-2xl border-2 text-left";
-  const border = tone === "own" ? "border-on-brand/30 bg-on-brand/10" : "border-line bg-surface-2";
-
-  if (playing && youtube) {
-    return (
-      <div className={cn(frame, border, "aspect-video")}>
-        <iframe
-          src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(preview.embedId)}?autoplay=1&playsinline=1`}
-          title={preview.title || "YouTube"}
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          allowFullScreen
-          // The player needs its own scripts and origin, and opens YouTube when its logo is tapped.
-          sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
-          referrerPolicy="strict-origin-when-cross-origin"
-          className="size-full"
-        />
-      </div>
-    );
-  }
-  if (playing && spotify) {
-    const type = preview.embedId.split("/")[0] ?? "";
-    return (
-      <div className={cn(frame, border)}>
-        <iframe
-          src={`https://open.spotify.com/embed/${preview.embedId.split("/").map(encodeURIComponent).join("/")}`}
-          title={preview.title || "Spotify"}
-          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-          // The player needs its own scripts and origin, and opens Spotify from its links.
-          sandbox="allow-scripts allow-same-origin allow-popups"
-          referrerPolicy="strict-origin-when-cross-origin"
-          className="block w-full"
-          style={{ height: SPOTIFY_HEIGHT[type] ?? 352 }}
-        />
-      </div>
-    );
-  }
-
-  const image = imageFailed ? undefined : linkPreviewImage(preview.imageUrl);
-  const plain = plainLink(preview);
-  const body = plain ? (
-    <span className="flex items-center gap-2 px-3 py-2" data-testid="link-plain">
-      <Link2 className="size-5 shrink-0" aria-hidden />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-black">{plain.host}</span>
-        <span
-          className={cn(
-            "block truncate text-xs",
-            tone === "own" ? "text-on-brand/80" : "text-ink-soft",
-          )}
-        >
-          {plain.address}
-        </span>
-      </span>
-    </span>
-  ) : (
-    <>
-      {image && (
-        <span
-          className={cn(
-            "relative block overflow-hidden bg-surface-3",
-            spotify ? "float-left mr-3 size-20" : "aspect-[1.91/1] w-full",
-          )}
-        >
-          <img
-            src={image}
-            alt=""
-            className="size-full object-cover"
-            loading="lazy"
-            onError={() => setImageFailed(true)}
-          />
-          {(youtube || spotify) && (
-            <span className="absolute inset-0 grid place-items-center bg-black/20">
-              <span
-                className={cn(
-                  "grid place-items-center rounded-full bg-black/60 text-white",
-                  spotify ? "size-9" : "size-14",
-                )}
-              >
-                <Play
-                  className={cn("translate-x-0.5 fill-current", spotify ? "size-4" : "size-7")}
-                />
-              </span>
-            </span>
-          )}
-        </span>
-      )}
-      <span className="block px-3 py-2">
-        <span
-          className={cn(
-            "block truncate text-[11px] font-bold",
-            tone === "own" ? "text-on-brand/70" : "text-ink-faint",
-          )}
-        >
-          {preview.siteName || siteName(preview.url)}
-          {(youtube || spotify) && ` · ${t("link.playHere")}`}
-        </span>
-        {preview.title && <span className="line-clamp-2 text-sm font-black">{preview.title}</span>}
-        {preview.description && !spotify && (
-          <span
-            className={cn(
-              "mt-0.5 line-clamp-2 text-xs",
-              tone === "own" ? "text-on-brand/80" : "text-ink-soft",
-            )}
-          >
-            {preview.description}
-          </span>
-        )}
-      </span>
-    </>
-  );
-
-  if (youtube || spotify) {
-    return (
-      <button
-        type="button"
-        className={cn(frame, border)}
-        onClick={() => setPlaying(true)}
-        aria-label={t("link.play", { title: preview.title || preview.siteName })}
-        data-testid="link-embed"
-      >
-        {body}
-      </button>
-    );
-  }
-  const link = (
-    <a
-      href={preview.url}
-      target="_blank"
-      rel="noreferrer"
-      className={cn(frame, border)}
-      data-testid="link-preview"
-      onClick={(event) => {
-        // Opened already (inside a deck column, which takes the click first), or meant for
-        // another tab or window (a modifier key): the browser's.
-        if (event.defaultPrevented || withModifier(event)) return;
-        if (resolveTargetPath(preview.url)?.type !== "internal") return;
-        event.preventDefault();
-        open(preview.url);
-      }}
-    >
-      {body}
-    </a>
-  );
-  return link;
-}
-
 /**
  * A text message: its words, and the card of what it links to under them. A
  * message that is nothing but a link to one of this app's things (shared from
- * it, a mini app sent from the store) is its card alone; the address shows
- * only when there is no card (it names nothing, not approved, taken down).
+ * it, a mini app sent from the store) is its card alone; the address of a mini
+ * app shows when there is no card (not approved, taken down).
  */
 export function TextMessage({ message, tone }: { message: chat.Message; tone: Tone }) {
   const open = useOpenTargetPath();
@@ -474,13 +312,7 @@ export function TextMessage({ message, tone }: { message: chat.Message; tone: To
   const words = <MessageText message={message} tone={tone} />;
   if (own)
     return (
-      <LinkCard
-        url={own}
-        actions
-        fallback={words}
-        pending={<LinkCardPending actionsOf={own} />}
-        onOpen={open}
-      />
+      <LinkCard url={own} actions pending={<LinkCardPending actionsOf={own} />} onOpen={open} />
     );
   if (!miniApp)
     return (
@@ -502,13 +334,13 @@ export function TextMessage({ message, tone }: { message: chat.Message; tone: To
 
 /**
  * The card under a text message: a mini app it links to (`/miniapps/<id>`,
- * opened with this conversation), one of this app's own things (`LinkCard`),
- * or else the preview of its first link.
+ * opened with this conversation), the first link to this app (`LinkCard`),
+ * or else the first link to another site (`SiteCard`).
  */
 export function MessageLinkCard({ message, tone }: { message: chat.Message; tone: Tone }) {
   const open = useOpenTargetPath();
   const preview = message.linkPreview && (
-    <LinkPreviewCard preview={message.linkPreview} tone={tone} />
+    <SiteCard preview={message.linkPreview} className="mt-2" />
   );
   const link = tokenize(message.text, [], false)
     .flatMap((token) => (token.type === "link" ? [token.href] : []))
@@ -522,7 +354,6 @@ export function MessageLinkCard({ message, tone }: { message: chat.Message; tone
       <LinkCard
         url={own}
         actions
-        fallback={preview}
         pending={<LinkCardPending actionsOf={own} className="mt-2" />}
         onOpen={open}
         className="mt-2"

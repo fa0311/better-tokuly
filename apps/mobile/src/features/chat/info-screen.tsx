@@ -12,9 +12,11 @@ import {
   manages,
   mentionNameOf,
   peerOf,
+  personId,
   putAnswer,
+  type Shown,
   seesMembers,
-  viewerIn,
+  viewerShown,
 } from "@tokuly/core/chat";
 import { GROUP_NAME_MAX, groupNameRule, RENAME_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
@@ -83,7 +85,7 @@ import { InviteBotButton } from "./bot";
 import { BotInstructionsSection } from "./bot-instructions";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { ConversationAvatar } from "./conversation-row";
-import { conversationClient, inviteClient, useCapabilities, useConversation } from "./data";
+import { conversationClient, inviteClient, useCapabilities, useConversation, useWho } from "./data";
 import { DisappearingSection } from "./disappearing";
 import { useGroupActions } from "./group-actions";
 import { useMembers } from "./members";
@@ -102,10 +104,18 @@ export function ConversationInfoScreen({ conversationId }: { conversationId: str
   if (notRead(conversation)) return <NotRead query={conversation} namespace="chat" />;
   if (notThere(conversation.error) || !conversation.data)
     return <EmptyState emoji="🚪" title={t("gone.title")} body={t("gone.body")} />;
-  return <Info conversation={conversation.data} me={viewerIn(conversation.data, me)} />;
+  return <Info conversation={conversation.data} account={me} />;
 }
 
-function Info({ conversation, me }: { conversation: chat.Conversation; me: common.UserSummary }) {
+function Info({
+  conversation,
+  account,
+}: {
+  conversation: chat.Conversation;
+  /** The viewer's account; the others here may see a persona. */
+  account: common.UserSummary;
+}) {
+  const me = viewerShown(conversation, account, useWho(conversation.id));
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const actions = useConversationActions();
@@ -283,13 +293,7 @@ function PeerIdentity({ conversation, myId }: { conversation: chat.Conversation;
 }
 
 /** A group's icon and name; the owner and admins change both. */
-function GroupIdentity({
-  conversation,
-  me,
-}: {
-  conversation: chat.Conversation;
-  me: common.UserSummary;
-}) {
+function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; me: Shown }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -494,24 +498,19 @@ function GroupDoor({ conversation }: { conversation: chat.Conversation }) {
 }
 
 /** The members of a group with their roles, and what the viewer's own role lets them do. */
-function Members({
-  conversation,
-  me,
-}: {
-  conversation: chat.Conversation;
-  me: common.UserSummary;
-}) {
+function Members({ conversation, me }: { conversation: chat.Conversation; me: Shown }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const capabilities = useCapabilities();
   const visible = seesMembers(conversation);
+  const who = useWho(conversation.id);
   const members = useMembers(conversation.id, visible);
   const adding = useAddMembers(conversation);
   const [menuFor, setMenuFor] = useState<chat.Member | null>(null);
-  const [silencing, setSilencing] = useState<common.UserSummary>();
+  const [silencing, setSilencing] = useState<chat.Person>();
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
-  const memberIds = rows.flatMap((member) => (member.user ? [member.user.id] : []));
+  const memberIds = rows.flatMap((member) => personId(member.user) ?? []);
   const myRole = conversation.viewer?.role;
   const room = capabilities.maxGroupMembers - conversation.memberCount;
   const refresh = () =>
@@ -547,12 +546,12 @@ function Members({
       t("toast.memberRemoved"),
     );
 
-  const silence = (user: common.UserSummary, silenced: boolean, forMs: number | null = null) =>
+  const silence = (userId: string, silenced: boolean, forMs: number | null = null) =>
     run(
       () =>
         conversationClient().silenceMember({
           conversationId: conversation.id,
-          userId: user.id,
+          userId,
           silenced,
           silencedUntil: forMs === null ? undefined : fromDate(new Date(Date.now() + forMs)),
         }),
@@ -560,7 +559,7 @@ function Members({
     );
 
   const menuOf = (member: chat.Member): SheetAction[] => {
-    const user = member.user;
+    const user = who(member.user);
     if (!user || user.id === me.id) return [];
     const name = nameOf({ user });
     const entries: SheetAction[] = [];
@@ -572,13 +571,13 @@ function Members({
               key: "unsilence",
               label: t("anonymous.unsilence"),
               icon: <MessageCircle size={20} color={colors.ink} />,
-              onPress: () => void silence(user, false),
+              onPress: () => void silence(user.id, false),
             }
           : {
               key: "silence",
               label: t("anonymous.silence"),
               icon: <MessageCircleOff size={20} color={colors.ink} />,
-              onPress: () => setSilencing(user),
+              onPress: () => setSilencing(member.user),
             },
       );
     if (myRole === chat.MemberRole.OWNER)
@@ -668,14 +667,15 @@ function Members({
       ) : (
         <View testID="member-list" className="overflow-hidden rounded-card bg-surface">
           {rows.map((member) => {
-            if (!member.user) return null;
+            const user = who(member.user);
+            if (!user) return null;
             const menu = menuOf(member);
             return (
               <UserRow
-                key={member.user.id}
-                testID={`member-${mentionNameOf(member.user)}`}
-                user={member.user}
-                detail={member.user.id === me.id ? t("people.you") : undefined}
+                key={user.id}
+                testID={`member-${mentionNameOf(user)}`}
+                user={user}
+                detail={user.id === me.id ? t("people.you") : undefined}
                 onLongPress={menu.length > 0 ? () => setMenuFor(member) : undefined}
               >
                 {isSilenced(member) && !manages(member.role) && (
@@ -685,8 +685,8 @@ function Members({
                 {member.role === chat.MemberRole.ADMIN && <Chip>{t("members.admin")}</Chip>}
                 {menu.length > 0 && (
                   <IconButton
-                    testID={`member-menu-${mentionNameOf(member.user)}`}
-                    label={t("members.manage", { name: nameOf({ user: member.user }) })}
+                    testID={`member-menu-${mentionNameOf(user)}`}
+                    label={t("members.manage", { name: nameOf({ user }) })}
                     icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
                     onPress={() => setMenuFor(member)}
                   />
@@ -699,13 +699,13 @@ function Members({
       {visible && <LoadMore query={members} button />}
       <ActionSheet
         visible={menuFor !== null}
-        title={menuFor ? nameOf({ user: menuFor.user }) : undefined}
+        title={menuFor ? nameOf({ user: who(menuFor.user) }) : undefined}
         actions={menuFor ? menuOf(menuFor) : []}
         onClose={() => setMenuFor(null)}
       />
       <SilenceSheet
-        member={silencing}
-        onPick={(user, forMs) => void silence(user, true, forMs)}
+        member={who(silencing)}
+        onPick={(user, forMs) => void silence(user.id, true, forMs)}
         onClose={() => setSilencing(undefined)}
       />
       {adding.sheet}

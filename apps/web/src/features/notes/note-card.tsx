@@ -1,19 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, type media, type notes, toMillis } from "@tokuly/api";
-import { shownAddress, siteName } from "@tokuly/core/hosts";
-import { plainLink } from "@tokuly/core/media";
-import { EyeOff, Link2, MapPin, Pin, Play, Repeat2 } from "lucide-react";
+import { EyeOff, MapPin, Pin, Play, Repeat2 } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
 import { OwnPicture } from "#/components/being-checked";
 import { handleOf, nameOf, UserFace, UserHandle, UserLink, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
-import { ReactionChips, TextLinkCard, useOpenPath, useSubjectTopic } from "#/features/engagement";
+import { ReactionChips, SiteCard, TextLinkCard, useSubjectTopic } from "#/features/engagement";
 import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
-import { linkPreviewImage } from "#/lib/link-preview-image";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useColumnNavigate } from "#/seams/deck";
@@ -319,11 +316,15 @@ export function NoteBody({
         <StampSheet stampId={note.stamp.id} onClose={() => setStampOpen(false)} />
       )}
       {!embedded && !note.quote && note.attachments.length === 0 && (
-        // A link to one of this app's own things draws its card; any other link its preview.
+        // A link to this app draws the card of what it names; else the first link to another site has one.
         <TextLinkCard
           text={note.text}
           className="w-full"
-          fallback={note.linkPreview?.url ? <LinkPreviewCard preview={note.linkPreview} /> : null}
+          fallback={
+            note.linkPreview ? (
+              <SiteCard preview={note.linkPreview} className="w-full max-w-md" />
+            ) : null
+          }
         />
       )}
       {!embedded && note.quote && <QuoteEmbed quote={note.quote} />}
@@ -419,123 +420,5 @@ export function QuoteEmbed({ quote, className }: { quote: notes.QuotedNote; clas
       </div>
       <NoteBody note={note} embedded />
     </div>
-  );
-}
-
-/** The preview of the first link in a note. YouTube and Spotify links play in place once tapped. */
-function LinkPreviewCard({ preview }: { preview: media.LinkPreview }) {
-  const { t } = useTranslation("notes");
-  const open = useOpenPath();
-  const [playing, setPlaying] = useState(false);
-  // Pictures that do not load leave no empty frame behind.
-  const [imageFailed, setImageFailed] = useState(false);
-  const [faviconFailed, setFaviconFailed] = useState(false);
-  const embed =
-    preview.embedProvider === "youtube" && preview.embedId
-      ? {
-          src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(preview.embedId)}?autoplay=1&playsinline=1`,
-          className: "aspect-video",
-          sandbox: "allow-scripts allow-same-origin allow-presentation allow-popups",
-        }
-      : preview.embedProvider === "spotify" && /^[a-z]+\/[A-Za-z0-9]+$/.test(preview.embedId)
-        ? {
-            src: `https://open.spotify.com/embed/${preview.embedId}`,
-            className: "h-[152px]",
-            sandbox: "allow-scripts allow-same-origin allow-popups",
-          }
-        : undefined;
-
-  if (embed && playing) {
-    return (
-      <iframe
-        src={embed.src}
-        title={preview.title || preview.siteName}
-        allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-        allowFullScreen
-        sandbox={embed.sandbox}
-        referrerPolicy="strict-origin-when-cross-origin"
-        loading="lazy"
-        className={cn("w-full rounded-2xl border-2 border-ink bg-black", embed.className)}
-      />
-    );
-  }
-
-  const host = preview.siteName || siteName(preview.url);
-  const image = imageFailed ? undefined : linkPreviewImage(preview.imageUrl);
-  const favicon = faviconFailed ? undefined : linkPreviewImage(preview.faviconUrl);
-  const plain = plainLink(preview);
-  const body = plain ? (
-    <span className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5" data-testid="link-plain">
-      <Link2 className="size-5 shrink-0 text-ink-faint" aria-hidden />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-black">{plain.host}</span>
-        <span className="block truncate text-xs text-ink-soft">{plain.address}</span>
-      </span>
-    </span>
-  ) : (
-    <>
-      {image && (
-        <span className="relative block w-24 shrink-0 self-stretch bg-surface-3 sm:w-32">
-          <img
-            src={image}
-            alt=""
-            loading="lazy"
-            className="absolute inset-0 size-full object-cover"
-            onError={() => setImageFailed(true)}
-          />
-          {embed && (
-            <span className="absolute inset-0 grid place-items-center bg-black/25 text-white">
-              <Play className="size-7 fill-current" />
-            </span>
-          )}
-        </span>
-      )}
-      <span className="min-w-0 flex-1 px-3 py-2.5">
-        <span className="flex items-center gap-1.5 text-xs font-bold text-ink-faint">
-          {favicon && (
-            <img
-              src={favicon}
-              alt=""
-              className="size-3.5 rounded-sm"
-              onError={() => setFaviconFailed(true)}
-            />
-          )}
-          <span className="truncate">{host}</span>
-        </span>
-        <span className="mt-0.5 line-clamp-2 text-sm font-black leading-snug">
-          {preview.title || shownAddress(preview.url)}
-        </span>
-        {preview.description && (
-          <span className="mt-0.5 line-clamp-1 text-xs text-ink-soft">{preview.description}</span>
-        )}
-      </span>
-    </>
-  );
-  const classes =
-    "flex min-h-20 overflow-hidden rounded-2xl border-2 border-line bg-surface text-left transition-colors hover:border-ink-faint";
-  if (embed) {
-    return (
-      <button
-        type="button"
-        aria-label={t("card.playEmbed", { title: preview.title })}
-        onClick={() => setPlaying(true)}
-        className={classes}
-      >
-        {body}
-      </button>
-    );
-  }
-  // A link to this app's own pages stays in the app.
-  if (preview.embedProvider === "tokuly") {
-    return (
-      <button type="button" onClick={() => open(preview.url)} className={classes}>
-        {body}
-      </button>
-    );
-  }
-  return (
-    <a href={preview.url} target="_blank" rel="noopener noreferrer nofollow" className={classes}>
-      {body}
-    </a>
   );
 }

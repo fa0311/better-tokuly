@@ -75,6 +75,7 @@ it("joins the viewer with those in their room, and friends in another with each 
     [together],
     [host("me", 139), host("aoi", 140), host("ren", 141)],
     "me",
+    new Set(),
   );
   expect(lines).toHaveLength(1);
   expect(lines[0]?.id).toBe("me aoi");
@@ -82,11 +83,16 @@ it("joins the viewer with those in their room, and friends in another with each 
   expect(along(line, 0)).toEqual({ lng: 139, lat: 35 });
   expect(along(line, 1).lng).toBeCloseTo(140);
   expect(along(line, 0.5).lat).toBeGreaterThan(35);
-  expect(gatheredLines([together], [host("aoi", 140)], "me")).toEqual([]);
+  expect(gatheredLines([together], [host("aoi", 140)], "me", new Set())).toEqual([]);
   const apart = ["aoi", "ren"].map(
     (id) => ({ ...together, id, kind: "room", user: { id } }) as Happening,
   );
-  const between = gatheredLines(apart, [host("me", 139), host("aoi", 140), host("ren", 141)], "me");
+  const between = gatheredLines(
+    apart,
+    [host("me", 139), host("aoi", 140), host("ren", 141)],
+    "me",
+    new Set(),
+  );
   expect(between.map(({ id }) => id)).toEqual(["aoi ren"]);
 });
 

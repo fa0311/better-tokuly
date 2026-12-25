@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/query-core";
 import { chat, create, fromDate } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { account } from "../testing/person";
 import { applyChatEvent, type ChatSync } from "./events";
 import { chatKeys } from "./keys";
 import { readTimeline, storeAnswer } from "./message-cache";
@@ -18,7 +19,7 @@ const answer = (text: string, answerState: chat.AnswerState, answerRevision = 0,
     conversationId: "c",
     seq: 1n,
     kind: chat.MessageKind.TEXT,
-    sender: { id: "bot", handle: "tokuly_bot", bot: true },
+    sender: account("bot", "Tokuly Bot", { bot: true }),
     createdAt: fromDate(new Date(2026, 11, 25)),
     text,
     answerState,

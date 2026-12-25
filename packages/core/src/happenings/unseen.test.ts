@@ -1,10 +1,11 @@
 import { QueryClient } from "@tanstack/query-core";
 import { common, create, feed } from "@tokuly/api";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { Happening } from "./model";
-import { mapLookQuery, unseenOf } from "./unseen";
+import { mapLookQuery, tellOpened, unseenOf } from "./unseen";
 
 const NONE: ReadonlySet<string> = new Set();
+const LOOK = { since: 20, opened: NONE };
 const thing = (id: string, userId: string, startedAt: number, more: Partial<Happening> = {}) =>
   ({
     id,
@@ -26,8 +27,10 @@ it("marks what friends did since the last look, until it is opened", () => {
     thing("plan", "aoi", 30, { kind: "plan" }),
     { ...thing("event", "x", 30), user: undefined },
   ];
-  expect([...unseenOf(shown, "me", 20, NONE, NONE)]).toEqual(["new"]);
-  expect([...unseenOf(shown, "me", 20, new Set(["new"]), NONE)]).toEqual([]);
+  expect([...unseenOf(shown, "me", LOOK, NONE, NONE)]).toEqual(["new"]);
+  expect([...unseenOf(shown, "me", LOOK, new Set(["new"]), NONE)]).toEqual([]);
+  const elsewhere = { since: 20, opened: new Set(["new"]) };
+  expect([...unseenOf(shown, "me", elsewhere, NONE, NONE)]).toEqual([]);
 });
 
 it("marks nothing while it is not known when that was", () => {
@@ -38,14 +41,30 @@ it("marks nothing while it is not known when that was", () => {
 
 it("gives the same set back while nothing changed", () => {
   const shown = [thing("new", "aoi", 30)];
-  const first = unseenOf(shown, "me", 20, NONE, NONE);
-  expect(unseenOf([...shown], "me", 20, NONE, first)).toBe(first);
+  const first = unseenOf(shown, "me", LOOK, NONE, NONE);
+  expect(unseenOf([...shown], "me", LOOK, NONE, first)).toBe(first);
 });
 
-it("reads the server's time", async () => {
-  const answer = create(feed.LookAtMapResponseSchema, { since: { seconds: 1_700_000_000n } });
-  const since = await new QueryClient().fetchQuery(
+it("reads the server's word on the visit", async () => {
+  const answer = create(feed.LookAtMapResponseSchema, {
+    since: { seconds: 1_700_000_000n },
+    opened: ["activity:1"],
+  });
+  const look = await new QueryClient().fetchQuery(
     mapLookQuery(() => ({ lookAtMap: async () => answer }) as never),
   );
-  expect(since).toBe(1_700_000_000_000);
+  expect(look).toEqual({ since: 1_700_000_000_000, opened: new Set(["activity:1"]) });
+});
+
+it("tells the server what was opened, as many at a time as it takes", () => {
+  const markOpenedOnMap = vi.fn(async () => ({}));
+  const client = () => ({ markOpenedOnMap }) as never;
+  tellOpened(client, []);
+  expect(markOpenedOnMap).not.toHaveBeenCalled();
+  tellOpened(
+    client,
+    Array.from({ length: 201 }, (_, at) => `activity:${at}`),
+  );
+  expect(markOpenedOnMap).toHaveBeenCalledTimes(2);
+  expect(markOpenedOnMap).toHaveBeenLastCalledWith({ things: ["activity:200"] });
 });

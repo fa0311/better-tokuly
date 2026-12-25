@@ -27,49 +27,50 @@ Android emulator. An agent that works there on a Linux lane's issue follows
 state outside the repository lives under `$TOKULY_DEV_HOME` (default `~/tokuly-dev`) here too.
 
 The Mac may be someone's everyday computer. So everything of the project stays in that directory, `~/.cargo`,
-`~/.rustup` and Homebrew, nothing starts at login, and an agent stops what it started when it is done.
+`~/.rustup`, Homebrew and pnpm's settings, nothing starts at login unless somebody asks for it
+([below](#every-day)), and an agent stops what it started when it is done.
 
 ### Setting it up
 
-In this order; every step can be repeated. Xcode is not needed. Google Chrome, which the browser tests use, is
-installed as an app.
+In this order; every step can be repeated. It needs [Homebrew](https://brew.sh), which brings the command-line tools;
+Xcode is not needed.
 
 ```sh
-brew install node rustup sccache flock coreutils buf gh rsync ffmpeg-full python
 # In ~/.zshrc, after everything else that changes PATH:
-#   export PATH=$HOME/tokuly-dev/npm/bin:$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/opt/ffmpeg-full/bin:/opt/homebrew/bin:$PATH
+#   export PATH=$HOME/tokuly-dev/npm/bin:$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/opt/ffmpeg-full/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:$PATH
 #   ulimit -n 65536
+brew install gh && gh auth login && gh auth setup-git
 export TOKULY_DEV_HOME=$HOME/tokuly-dev CARGO_INCREMENTAL=0
-rustup toolchain install <the version in backend/rust-toolchain.toml> --profile minimal -c clippy -c rustfmt
-npm install -g --prefix $TOKULY_DEV_HOME/npm pnpm@<the version in package.json's packageManager>
-gh auth login && gh auth setup-git
 git clone https://github.com/fa0311/better-tokuly.git ~/better-tokuly && cd ~/better-tokuly   # the main checkout
 mkdir -p $TOKULY_DEV_HOME/{bin,wt,target,run,logs}
-tools/agent/machine/setup-build.sh             # sccache and the compiler gate
+tools/agent/machine/provision.sh               # the packages (machine/Brewfile), the pinned Rust and pnpm; upgrades nothing
+tools/agent/machine/setup-build.sh             # sccache and the gates, with this machine's numbers
 pnpm install --frozen-lockfile && pnpm --filter @tokuly/api run generate
 printf 'P_API=58081\nP_WEB=53000\nP_TILES=58090\n' >> $TOKULY_DEV_HOME/ports.env
 tools/agent/machine/setup-android.sh           # the JDK, the SDK, the virtual devices, Maestro
 ```
 
-Then start the servers as below, build the app's debug build ([`linux.md`](linux.md#emulator-vm-gpu)) and run
-`tools/agent/machine/env-check.sh`: every line is `ok` or `note`.
+Then build the shared API and start everything as below, build the app's debug build
+([`linux.md`](linux.md#emulator-vm-gpu)) and run `tools/agent/machine/env-check.sh`: every line is `ok` or `note`.
 
 ### Every day
 
-Nothing keeps the servers up (`keepalive.sh` is for Linux): start what is missing, from the main checkout.
-
 ```sh
-TOKULY_DEV_TILES=1 tools/dev/infra.sh up   # the backing services and the map's tiles
-tools/agent/machine/dev-api-build.sh       # builds the shared API (:58081) from origin/main when it is old, and starts it
-tools/agent/machine/dev.sh api             # starts it when the build was not needed
-tools/agent/machine/dev.sh web             # the shared web (:53000)
-tools/agent/machine/dev.sh metro           # Metro for the app's debug build (:58085)
+tools/agent/machine/dev-api-build.sh       # builds the shared API (:58081) from origin/main when it is old
+tools/agent/machine/keepalive.sh --start   # the backing services, the shared API, web and Metro, and the guards
 ```
 
-The shared web must run for every other web server and for the app: the API links media and map tiles on its address,
-and without it a map is empty and pictures are missing. `dev.sh stop` stops the API and the web,
-`tools/agent/android.sh stop` the emulators (an idle one stops by itself after twenty minutes) and
-`infra.sh down` the services. Live streams also need `TOKULY_DEV_MEDIAMTX=1` in the first command.
+`keepalive.sh` does here what it does on Linux ([`linux.md`](linux.md#after-the-container-is-recreated)): it starts what
+stays down again, and stops an extra Vite or Metro nobody is connected to. Run from the main checkout, it lasts until the
+machine restarts. `keepalive.sh --stop` ends it and the guards; `dev.sh stop` then stops the API and the web,
+`tools/agent/android.sh stop` the emulators and `infra.sh down` the services (while keepalive runs, it starts them again).
+
+`keepalive.sh --at-login` also starts it at every login, as the launchd agent `app.tokuly.keepalive`; `--no-login` takes
+that back. It is for a Mac that is there for development: on one that someone also uses for other things, all of this
+would run whenever they log in, so start it by hand.
+
+`memguard.sh`, `diskguard.sh` and `keepalive.sh` take `--dry-run`: they then only say what they would stop, remove or
+start. Try a change to one that way first, beside the ones that run.
 
 ### What is different here
 
@@ -84,9 +85,8 @@ and without it a map is empty and pictures are missing. `dev.sh stop` stops the 
 - **Rust builds** go through `rustc-gate` as on Linux: big compilations wait for memory, and all agents share one
   cache. Free memory is the free pages and the file cache of `vm_stat`; while macOS reports normal memory pressure
   an ordinary compilation does not wait. The gate needs Homebrew's `flock` on `PATH`.
-- **No guards**: `memguard.sh`, `diskguard.sh`, `keepalive.sh` and `tsc-gate` read what only Linux has, and macOS
-  compresses memory and swaps before it kills anything. So count the heavy work yourself: two agents that build
-  Rust or run browsers at once, besides whoever holds an emulator, and one type check at a time.
+- **Limits and guards** are those of Linux ([`linux.md`](linux.md#what-keeps-parallel-agents-from-breaking-the-machine)),
+  with this machine's numbers and signals ([below](#limits-on-a-mac)).
 - **Database tests** of several agents share PostgreSQL's connections as on Linux
   ([`testing.md`](../../develop/testing.md#backend)). A PostgreSQL that an older script started allows fewer than it
   should: `infra.sh up` starts it again when nobody is connected, and otherwise says who is (each server of `dev.sh`
@@ -110,3 +110,45 @@ and without it a map is empty and pictures are missing. `dev.sh stop` stops the 
 - **Signed commits**: where the owner's git configuration signs commits, the key must be unlocked first, and only
   the owner can type its passphrase. Ask before the work is ready to commit; do not switch signing off.
 - Docker, the VM, the GPU models and `apps/studio`'s Linux packages stay on the Linux box.
+
+### Limits on a Mac
+
+`tools/agent/machine/machine.sh` reads the machine for all of them, and counts how many heavy jobs of a kind fit: the
+Linux box's numbers, which belong to 16 cores, by the cores of this machine, and type checks by its memory. With
+12 cores and 36 GB:
+
+| Kind | At once | Linux box |
+|---|---|---|
+| Compilations of all builds together (`rustc-gate`); of one build (cargo's `jobs`) | 6; 4 | 8; 6 |
+| Type checks; runs of jest or vitest (`tsc-gate`) | 2; 2, one for every 18 GB: a check takes 1.9 GB and 3 cores for some seconds, the app's jest 8 GB and 4 cores for 73 s | 2; 2 |
+| Workers of one run of the app's jest or the web's vitest | 4, 40 % of the cores | 6 |
+| Browser test runs; workers of each (`e2e-gate.json`), one less for every emulator that runs | 2; 2 | 2; 3 |
+| Native compilers of the one Android build (`ninja`); Gradle workers | 4; 3 | 6; 4 |
+
+These numbers are the only limit: no build runs at a lower priority. On a busy machine `taskpolicy -c utility` made one 3 to 8
+times slower (jest: 443 s, without it 158 s, and 73 s when little else runs) and a job of 0.4 s beside it only 0.07 s
+faster; `nice` changed nothing.
+
+- **Memory**: macOS compresses and swaps before it kills anything, so free memory says nothing. `memguard.sh` acts when the kernel
+  reports a memory pressure of `warning` for a minute, or when 2 GB went to swap within a minute (measured: jest with a
+  worker per core brought a warning of less than half a minute, no swap, and it ended with the job); at `critical` it also stops small compilers. It stops the same things in the
+  same order as on Linux, and only what belongs to the project: a browser or a build of the owner's is left alone.
+- **Disk**: `diskguard.sh` goes by the free space `df` shows for the data volume, which leaves out what macOS would purge.
+- **Load**: the load average counts threads that wait for a core for a moment, and one test browser that draws the map
+  in software has dozens. A load of 20 with cores idle is not an overload: look at `top`'s idle share.
+
+**Measured** over twenty minutes with all guards acting, five agents at work and three emulators (two runs of the app's
+jest among it):
+
+| | Lowest | Mean | Highest |
+|---|---|---|---|
+| Load | 17 | 38 | 56 |
+| Cores in use, of 12 | 6.5 | 11.5 | 12 |
+| Memory the kernel calls free | 51 % | 67 % | 76 % |
+| Swap | 2.14 GB | 2.15 GB | 2.15 GB |
+
+Memory was never short: no warning, nothing swapped out, nothing stopped. The processor was: the emulators took 1.8
+cores, test browsers 1.6, compilers 1.5. The tests that failed under that load are why the unit tests have slots and
+fewer workers: with one per core two of the web's 708 failed, with four all pass at a load of 60, 8 seconds later. Not
+behind a slot: the browser of a test run that draws the map in software (up to 5 cores for two runs), an extra Metro
+while it bundles (3 cores; `dev.sh` allows one) and Spotlight (1 core while files change).

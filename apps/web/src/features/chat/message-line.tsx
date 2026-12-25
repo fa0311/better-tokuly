@@ -5,6 +5,6 @@ import { contentText } from "./preview";
 
 /** What a message of the open talk says, in one line. */
 export function MessageLine({ message }: { message: chat.Message }) {
-  const { me, conversation } = useConversationContext();
-  return contentText(message, me.id, useNamedLink(message.text, conversation));
+  const { reader, conversation } = useConversationContext();
+  return contentText(message, reader, useNamedLink(message.text, conversation));
 }

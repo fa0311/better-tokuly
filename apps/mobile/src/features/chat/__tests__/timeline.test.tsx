@@ -4,6 +4,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { chat, create, fromDate } from "@tokuly/api";
 import { applyChatEvent, chatKeys, readTimeline } from "@tokuly/core/chat";
 import type { ReactNode } from "react";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { chatSync, pager, useTimeline } from "../data";
 
@@ -13,7 +14,7 @@ const message = (seq: number, text: string, extra: { deleted?: boolean } = {}) =
     conversationId: "c1",
     seq: BigInt(seq),
     kind: chat.MessageKind.TEXT,
-    sender: { id: "aoi", handle: "aoi" },
+    sender: person({ id: "aoi", handle: "aoi" }),
     text,
     createdAt: fromDate(new Date(2026, 10, 3, 10, seq)),
     ...extra,

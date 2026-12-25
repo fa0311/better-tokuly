@@ -13,11 +13,15 @@ syntax = "proto3";
 //   personas to each other), or a SECRET talk (two friends, end-to-end
 //   encrypted; see SecretTalkService).
 // - Everyone in an ANONYMOUS_GROUP is shown as their persona, the caller
-//   included: every UserSummary there has `persona` set, and every user ID
+//   included: every Person there has `persona_id` set, and every user ID
 //   in answers, events and requests about it is a persona's ID. Which one is
-//   the caller's is `ViewerState.shown_as`. An account's ID is answered like
+//   the caller's is `ViewerState.persona_id`. An account's ID is answered like
 //   an unknown one. Blocks change nothing there: whatever they changed would
 //   tell who a persona is.
+// - What names a persona has its ID only. How it looks is said once per answer
+//   or event, in `personas`, and changes while the ID stays: a client holds one
+//   Persona per ID, the one with the highest `version`, and draws every row
+//   from it. After a reconnect it asks again for those it holds (GetPersonas).
 // - Every message has a per-conversation sequence number (`seq`). Read
 //   cursors, unread counts and pagination are all expressed in `seq`.
 // - Everything that changes is pushed as a `ChatEvent` to every device of
@@ -147,6 +151,13 @@ service ConversationService {
   // character in it), PERSONA_NAME_TAKEN (also by somebody who left),
   // EMOJI_INVALID, PERSONA_COLOR_INVALID, RATE_LIMITED.
   rpc UpdatePersona(UpdatePersonaRequest) returns (UpdatePersonaResponse);
+  // How personas of an anonymous group look now, for those a client already
+  // holds. In a group that hides its members a plain member is told only of
+  // themselves and of whoever a message they can read shows (as its sender, in
+  // a reaction, a mention or a system line). A persona the caller may not know
+  // of, one of another group and an unknown ID are left out alike.
+  // Errors: NOT_ANONYMOUS_GROUP.
+  rpc GetPersonas(GetPersonasRequest) returns (GetPersonasResponse);
 
   // Changes the caller's private preferences for a conversation: pin to the
   // top, mute notifications (optionally until a time), archive.
@@ -190,7 +201,7 @@ enum ConversationKind {
   // A secret talk (シークレットトーク): two friends, end-to-end encrypted on
   // MLS, unique per pair. Its messages are ENCRYPTED; see SecretTalkService.
   CONVERSATION_KIND_SECRET = 3;
-  // A group whose members are personas to each other (`UserSummary.persona`),
+  // A group whose members are personas to each other (`Person.persona_id`),
   // to its owner and admins too. Joined by an invite only. Calls, POV
   // requests, VIEW_ONCE messages, Tokuly Bot and the AI assistant on other
   // people's messages are refused in it (NOT_IN_ANONYMOUS_GROUP).
@@ -221,6 +232,35 @@ enum RequestState {
   REQUEST_STATE_DECLINED = 3;
 }
 
+// Somebody in a conversation, as the others there know them. Neither is set
+// for somebody in an anonymous group of whom nothing is known any more.
+message Person {
+  oneof who {
+    tokuly.common.v1.UserSummary account = 1;
+    // In an anonymous group: a `Persona.id`. No profile, friend request,
+    // message or call starts from it.
+    string persona_id = 2;
+  }
+}
+
+// Who somebody is in one anonymous group. The ID means nothing anywhere else.
+message Persona {
+  string id = 1;
+  string conversation_id = 2;
+  // Unique in the group; without spaces. Empty when `deleted`.
+  string name = 3;
+  // One emoji, which clients draw on the colour. Empty when `deleted`.
+  string emoji = 4;
+  // Which colour of the palette, 0-11.
+  int32 color = 5;
+  // Grows with every change: of two copies the one with the higher version is
+  // the newer. It starts at any number, so it tells nothing by itself.
+  int32 version = 6;
+  // The account behind it no longer exists: the ID is left, and nothing they
+  // chose.
+  bool deleted = 7;
+}
+
 message Conversation {
   string id = 1;
   ConversationKind kind = 2;
@@ -232,7 +272,7 @@ message Conversation {
   // Direct: both members. Group: up to four members (longest standing first)
   // for an avatar collage; the full list comes from ListMembers. Empty in an
   // anonymous group that hides its members.
-  repeated tokuly.common.v1.UserSummary members = 6;
+  repeated Person members = 6;
   // Latest message the viewer may see. Unset when there is none.
   Message last_message = 7;
   // Sequence number of the latest message.
@@ -306,9 +346,9 @@ message ViewerState {
   int64 version = 16;
   // Direct only: whether the viewer may write to and call the other member.
   tokuly.common.v1.PersonReach reach = 17;
-  // Anonymous group only: the persona the viewer is there. Its `id` is the
+  // Anonymous group only: the persona the viewer is there. This ID is the
   // viewer's in everything about this conversation.
-  tokuly.common.v1.UserSummary shown_as = 18;
+  string persona_id = 18;
   // Anonymous group only: a manager stopped the viewer from posting
   // (SilenceMember). They still read and react.
   bool silenced = 19;
@@ -344,7 +384,7 @@ message ReadState {
 }
 
 message Member {
-  tokuly.common.v1.UserSummary user = 1;
+  Person user = 1;
   MemberRole role = 2;
   // Unset in an anonymous group.
   google.protobuf.Timestamp joined_at = 3;
@@ -427,6 +467,8 @@ message CreateGroupRequest {
 
 message CreateGroupResponse {
   Conversation conversation = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message GetConversationRequest {
@@ -445,6 +487,8 @@ message GetConversationResponse {
   PovRequest open_pov_request = 4;
   // The call currently ringing or running, if any.
   Call active_call = 5;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 6;
 }
 
 enum ConversationFilter {
@@ -466,6 +510,8 @@ message ListConversationsRequest {
 message ListConversationsResponse {
   repeated Conversation conversations = 1;
   tokuly.common.v1.PageInfo page = 2;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 3;
 }
 
 message UpdateGroupRequest {
@@ -502,6 +548,8 @@ message UpdateGroupRequest {
 
 message UpdateGroupResponse {
   Conversation conversation = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message SetDisappearingRequest {
@@ -525,6 +573,8 @@ message SetDisappearingRequest {
 
 message SetDisappearingResponse {
   Conversation conversation = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message ListMembersRequest {
@@ -536,6 +586,8 @@ message ListMembersRequest {
 message ListMembersResponse {
   repeated Member members = 1;
   tokuly.common.v1.PageInfo page = 2;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 3;
 }
 
 message AddMembersRequest {
@@ -556,6 +608,8 @@ message RemoveMemberRequest {
 
 message RemoveMemberResponse {
   Conversation conversation = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message SetMemberRoleRequest {
@@ -566,6 +620,8 @@ message SetMemberRoleRequest {
 
 message SetMemberRoleResponse {
   Member member = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message SilenceMemberRequest {
@@ -587,6 +643,8 @@ message SilenceMemberRequest {
 
 message SilenceMemberResponse {
   Member member = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message LeaveConversationRequest {
@@ -613,8 +671,35 @@ message UpdatePersonaRequest {
 }
 
 message UpdatePersonaResponse {
-  // With the caller's new `ViewerState.shown_as`.
+  // What the caller is there now is in `personas`.
   Conversation conversation = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
+}
+
+message GetPersonasRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  repeated string persona_ids = 2 [
+    (buf.validate.field).repeated = {
+      max_items: 200
+      items: {
+        string: {uuid: true}
+      }
+    },
+    (tokuly.common.v1.reason) = "TOO_MANY_IDS",
+    (tokuly.common.v1.rule_reasons) = {
+      rule: "string.uuid"
+      reason: "INVALID_ID"
+    }
+  ];
+}
+
+message GetPersonasResponse {
+  // In no particular order.
+  repeated Persona personas = 1;
 }
 
 message UpdatePreferencesRequest {
@@ -629,6 +714,8 @@ message UpdatePreferencesRequest {
 
 message UpdatePreferencesResponse {
   Conversation conversation = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message HideConversationRequest {
@@ -647,6 +734,8 @@ message RespondToRequestRequest {
 message RespondToRequestResponse {
   // Set when accepted.
   Conversation conversation = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message MarkReadRequest {
@@ -856,7 +945,7 @@ message Message {
   // Who sent it. Unset for system messages, and with `as_group` for everybody
   // but who sent it; a placeholder with `deleted = true` when the account no
   // longer exists.
-  tokuly.common.v1.UserSummary sender = 4;
+  Person sender = 4;
   MessageKind kind = 5;
   // The idempotency key the sender chose; lets the sender's devices match
   // the stored message with their optimistic copy. A forwarded copy has one of
@@ -982,7 +1071,7 @@ message EncryptedContent {
 }
 
 message Mention {
-  tokuly.common.v1.UserSummary user = 1;
+  Person user = 1;
   // The handle (or persona's name) as written in the text, without the `@`.
   string handle = 2;
 }
@@ -1000,7 +1089,7 @@ message LocationShare {
 message ReplyReference {
   string message_id = 1;
   int64 seq = 2;
-  tokuly.common.v1.UserSummary sender = 3;
+  Person sender = 3;
   MessageKind kind = 4;
   // Up to 120 characters of the text.
   string text = 5;
@@ -1060,8 +1149,8 @@ enum SystemEventType {
 // Content of a system message. Clients build the sentence from the type.
 message SystemEvent {
   SystemEventType type = 1;
-  tokuly.common.v1.UserSummary actor = 2;
-  repeated tokuly.common.v1.UserSummary targets = 3;
+  Person actor = 2;
+  repeated Person targets = 3;
   string text = 4;
   string message_id = 5;
   // NOTICE: the sentence to show, in the viewer's language.
@@ -1079,7 +1168,7 @@ message ReactionCount {
 }
 
 message Reaction {
-  tokuly.common.v1.UserSummary user = 1;
+  Person user = 1;
   string emoji = 2;
   google.protobuf.Timestamp created_at = 3;
 }
@@ -1117,6 +1206,8 @@ message SendMessageResponse {
   Message message = 1;
   // The message had already been sent with this `client_id`.
   bool duplicate = 2;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 3;
 }
 
 message OpenViewOnceRequest {
@@ -1162,6 +1253,8 @@ message EditMessageRequest {
 
 message EditMessageResponse {
   Message message = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message DeleteMessageRequest {
@@ -1171,6 +1264,8 @@ message DeleteMessageRequest {
 message DeleteMessageResponse {
   // The tombstone.
   Message message = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message GetMessageRequest {
@@ -1179,6 +1274,8 @@ message GetMessageRequest {
 
 message GetMessageResponse {
   Message message = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message ListMessagesRequest {
@@ -1216,6 +1313,8 @@ message ListMessagesResponse {
   // The last message here may have a lower one, since the ones after it may
   // have disappeared: nothing is missing up to this.
   int64 reached_seq = 7;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 8;
 }
 
 message SearchMessagesRequest {
@@ -1228,6 +1327,8 @@ message SearchMessagesRequest {
 message SearchMessagesResponse {
   repeated Message messages = 1;
   tokuly.common.v1.PageInfo page = 2;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 3;
 }
 
 message SearchAllMessagesRequest {
@@ -1239,6 +1340,8 @@ message SearchAllMessagesRequest {
 message SearchAllMessagesResponse {
   repeated ConversationHits conversations = 1;
   tokuly.common.v1.PageInfo page = 2;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 3;
 }
 
 // What a search found in one conversation.
@@ -1305,6 +1408,8 @@ message ForwardMessagesRequest {
 message ForwardMessagesResponse {
   // The new messages (one per source message and target conversation).
   repeated Message messages = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message AddReactionRequest {
@@ -1341,6 +1446,8 @@ message ListReactionsRequest {
 message ListReactionsResponse {
   repeated Reaction reactions = 1;
   tokuly.common.v1.PageInfo page = 2;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 3;
 }
 
 message PinMessageRequest {
@@ -1349,6 +1456,8 @@ message PinMessageRequest {
 
 message PinMessageResponse {
   Message message = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message UnpinMessageRequest {
@@ -1357,6 +1466,8 @@ message UnpinMessageRequest {
 
 message UnpinMessageResponse {
   Message message = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message ListPinnedMessagesRequest {
@@ -1368,6 +1479,8 @@ message ListPinnedMessagesRequest {
 message ListPinnedMessagesResponse {
   repeated Message messages = 1;
   tokuly.common.v1.PageInfo page = 2;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 3;
 }
 
 message ListReadReceiptsRequest {
@@ -1416,6 +1529,8 @@ message SharedMedia {
 message ListSharedMediaResponse {
   repeated SharedMedia items = 1;
   tokuly.common.v1.PageInfo page = 2;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 3;
 }
 
 // ───────────────────────────── POV requests ─────────────────────────────
@@ -2150,6 +2265,8 @@ message PutOffAiMessageQuestionRequest {
 
 message PutOffAiMessageQuestionResponse {
   Conversation conversation = 1;
+  // Who the answer names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 message OpenBotConversationRequest {}
@@ -2838,13 +2955,22 @@ message ChatEvent {
     ReadStateChanged read_state = 11;
     MessagesExpired messages_expired = 12;
     AnswerGrew answer_grew = 13;
+    PersonaChanged persona_changed = 14;
   }
+}
+
+// Somebody in an anonymous group changed who they are there. Sent to those
+// GetPersonas would tell it.
+message PersonaChanged {
+  Persona persona = 1;
 }
 
 // A new message. If the client does not know the conversation yet (a new
 // one, or one it had hidden), it fetches it with GetConversation.
 message MessageCreated {
   Message message = 1;
+  // Who the event names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 // The time of these messages is over: they are gone for everyone, without a
@@ -2881,8 +3007,12 @@ enum MessageUpdateReason {
 message MessageUpdated {
   Message message = 1;
   MessageUpdateReason reason = 2;
+  // Who the event names by a persona's ID.
+  repeated Persona personas = 3;
 }
 
+// Somebody reacted to a message or took a reaction back. Sent to who can read
+// the message.
 message ReactionChanged {
   string conversation_id = 1;
   string message_id = 2;
@@ -2892,6 +3022,8 @@ message ReactionChanged {
   bool added = 5;
   // How many people now react with this emoji.
   int32 count = 6;
+  // Who the event names by a persona's ID.
+  repeated Persona personas = 7;
 }
 
 // The recipient's own read state changed on one of their devices: they read
@@ -2919,6 +3051,8 @@ message TypingChanged {
   string conversation_id = 1;
   string user_id = 2;
   bool typing = 3;
+  // Who `user_id` is, for a recipient who may know that persona.
+  repeated Persona personas = 4;
 }
 
 // Who has the conversation open right now, sent whenever that set changes.
@@ -2935,6 +3069,8 @@ message PresenceChanged {
 // the shared fields changed and the client keeps both as it has them.
 message ConversationUpdated {
   Conversation conversation = 1;
+  // Who the event names by a persona's ID.
+  repeated Persona personas = 2;
 }
 
 enum ConversationRemovalReason {

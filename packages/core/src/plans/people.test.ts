@@ -1,8 +1,10 @@
 import { type Api, common, create } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { accountPerson } from "../chat/person";
 import { namesInLine, startPeople } from "./people";
 
 const user = (id: string, deleted = false) => create(common.UserSummarySchema, { id, deleted });
+const member = (id: string, deleted?: boolean) => ({ user: accountPerson(user(id, deleted)) });
 const asked: unknown[] = [];
 /** A server whose lists come a page at a time. */
 const api = () =>
@@ -12,9 +14,9 @@ const api = () =>
         asked.push(request);
         if (!request.conversationId) return { members: [{ user: user("f1") }] };
         return request.page.cursor
-          ? { members: [{ user: user("x1") }, { user: user("gone", true) }] }
+          ? { members: [member("x1"), member("gone", true)] }
           : {
-              members: [{ user: user("me") }, { user: user("f1") }],
+              members: [member("me"), member("f1")],
               page: { nextCursor: "2" },
             };
       },

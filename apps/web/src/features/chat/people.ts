@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { type chat, social } from "@tokuly/api";
-import { isGroup, peerOf } from "@tokuly/core/chat";
+import { isGroup, peerOf, personasQuery, type Who, whoIs } from "@tokuly/core/chat";
 import { friendQueries } from "@tokuly/core/friends";
 import { nameOf } from "#/components/identity";
 import { api, profileClient } from "#/lib/api";
 import i18n from "#/lib/i18n";
+import { conversationClient } from "./api";
 import { useLive } from "./live";
 
 export { matchesQuery } from "@tokuly/core/chat";
@@ -39,6 +40,11 @@ export async function resolveUserId(handleOrUserId: string): Promise<string> {
     by: { case: "handle", value: value.replace(/^@/, "") },
   });
   return profile?.user?.id ?? "";
+}
+
+/** Who the people of a conversation are now, for whatever draws or names one (`@tokuly/core/chat`). */
+export function useWho(conversationId: string): Who {
+  return whoIs(useQuery(personasQuery(conversationClient, conversationId)).data);
 }
 
 /** What a conversation is called: the group's name, or the other person. */

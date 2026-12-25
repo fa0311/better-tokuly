@@ -69,12 +69,15 @@ async fn a_deleted_account_leaves_its_messages_behind() {
     let view = ctx.conversation(&hanako, &direct.id).await;
     assert!(view.conversation.read_only);
     assert_eq!(view.conversation.member_count, 1);
-    assert!(view.conversation.members.iter().any(|member| member.deleted), "the other side shows as a deleted user");
+    assert!(
+        view.conversation.members.iter().any(|member| member.account().deleted),
+        "the other side shows as a deleted user"
+    );
     let messages = ctx.latest(&hanako, &direct.id).await;
     assert_eq!(messages.len(), 2);
     assert_eq!(messages[0].id, from_taro.id);
     assert!(
-        messages[0].sender.deleted && messages[0].text == "また明日ね",
+        messages[0].sender.account().deleted && messages[0].text == "また明日ね",
         "the message stays, its sender is a placeholder"
     );
     assert!(messages[1].reactions.is_empty(), "the account's reactions are gone");
@@ -900,7 +903,7 @@ async fn link_previews_whose_job_was_lost_are_queued_again() {
 }
 
 /// A site nobody was allowed to ask this minute: the link is plain for now, is looked at again, and
-/// what the later look finds is stored without moving what is on the screens.
+/// what the later look finds is told to who has it on the screen.
 #[tokio::test]
 async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
     let ctx = start().await;
@@ -954,7 +957,9 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
         ctx.message(&hanako, &item.id).await.link_preview.as_option().cloned().expect("a preview").title,
         "Read at last"
     );
-    assert!(ctx.events(&mut events).await.is_empty());
+    let told = updated_messages(&ctx.events(&mut events).await);
+    assert_eq!(told.len(), 1, "only the look that found something");
+    assert_eq!(told[0].0.link_preview.title, "Read at last");
     // Queued by the release before, which did not count its looks.
     let job: LinkPreviewJob = serde_json::from_value(serde_json::json!({ "message_id": item.id })).unwrap();
     assert_eq!(job.before, Looks::default());

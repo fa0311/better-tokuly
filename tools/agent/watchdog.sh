@@ -18,7 +18,8 @@ if [ "$(git branch --show-current)" = main ] && [ -z "$(git status --porcelain)"
 fi
 # GNU's date and stat, then BSD's (macOS).
 hours_ago() { date -d "$1 hours ago" "+$2" 2>/dev/null || date -v-"$1"H "+$2"; }
-mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
+# shellcheck source=tools/agent/machine/machine.sh
+. "$script_dir/machine/machine.sh"
 state=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/watchdog.since
 mkdir -p "$(dirname "$state")" || exit 1
 since=$(cat "$state" 2>/dev/null || true)
@@ -71,8 +72,8 @@ if [ -x "$bin" ] && [ "$(mtime "$bin")" -lt "$changed" ] \
 fi
 
 # Overload: the machine can hang at a high load with swap full before anyone looks.
-# (Swap on Linux only: macOS makes its swap larger as it needs it.)
-load=$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || sysctl -n vm.loadavg | awk '{print $2}'); cores=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+# (Swap on Linux only: macOS makes its swap larger as it needs it, and memguard watches how fast.)
+load=$(load_now); cores=$(cores)
 awk -v l="$load" -v c="$cores" 'BEGIN { exit !(l > 3 * c) }' && echo "FAIL load $load on $cores cores: find the build running too many jobs (ps -Ao pcpu,comm | sort -rn | head)"
 if [ "$(uname -s)" = Linux ]; then
   swap=$(awk '/SwapTotal/ {t=$2} /SwapFree/ {f=$2} END { if (t > 0) printf "%d", (t - f) * 100 / t; else print 0 }' /proc/meminfo)
@@ -82,13 +83,13 @@ fi
 # Builds memguard killed in the last hour: agents fighting over memory, even if every thread is moving.
 memlog=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs/memguard.log
 if [ -f "$memlog" ]; then
-  kills=$(awk -v since="$(hours_ago 1 '%F %T')" '($1 " " $2) >= since && /killing (rustc|mold|ld|java)/' "$memlog" | wc -l)
+  kills=$(awk -v since="$(hours_ago 1 '%F %T')" '($1 " " $2) >= since && /: stopping compiler/' "$memlog" | wc -l)
   [ "$kills" -gt 0 ] && echo "FAIL memguard killed $kills builds in the last hour: agents are fighting over memory (docs/agents/environments/linux.md)"
 fi
 
 # One build directory can fill the disk while diskguard must leave it alone (in use): name it.
 for t in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"/target/*/; do
-  gb=$(du -sk "$t" 2>/dev/null | awk '{printf "%d", $1 / 1048576}')
+  gb=$(dir_gb "$t")
   [ "${gb:-0}" -ge 20 ] && echo "FAIL build directory $(basename "$t") is ${gb} GB: ask its agent to clean it (cargo clean -p, one directory per agent)"
 done
 

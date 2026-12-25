@@ -24,6 +24,7 @@ let mockOutgoing: { status: string }[] = [];
 jest.mock("../outbox", () => ({ send: jest.fn(), useOutgoing: () => mockOutgoing }));
 let mockAssist: boolean | "unknown" = false;
 jest.mock("../data", () => ({
+  useWho: () => jest.requireActual("@tokuly/core/chat").whoIs(),
   editMessage: jest.fn(async () => {}),
   useCapabilities: () => ({ maxTextLength: 12, maxAttachments: 4 }),
   useFeature: () => ({ has: mockAssist, reading: false }),
@@ -31,9 +32,21 @@ jest.mock("../data", () => ({
   conversationClient: () => ({
     listMembers: async () => ({
       members: [
-        { user: { id: "u1", handle: "me", displayName: "わたし" } },
-        { user: { id: "u2", handle: "mio", displayName: "みお" } },
-        { user: { id: "u3", handle: "riku", displayName: "りく" } },
+        {
+          user: {
+            who: { case: "account", value: { id: "u1", handle: "me", displayName: "わたし" } },
+          },
+        },
+        {
+          user: {
+            who: { case: "account", value: { id: "u2", handle: "mio", displayName: "みお" } },
+          },
+        },
+        {
+          user: {
+            who: { case: "account", value: { id: "u3", handle: "riku", displayName: "りく" } },
+          },
+        },
       ],
     }),
   }),

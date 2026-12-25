@@ -1,4 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { pushes, realtimeLine } from "./races";
 import { type Account, expect as baseExpect, createAccount, rpc, signInAs, test } from "./support";
 
 // What the managers of an anonymous group have: posting as the group, its settings, silencing a
@@ -24,13 +25,56 @@ async function groupOf(request: APIRequestContext, owner: Account, member: Accou
     { conversationId },
     owner,
   );
-  const joined = await rpc<{ conversation: { viewer: { shownAs: { displayName: string } } } }>(
+  const joined = await rpc<{
+    conversation: { viewer: { personaId: string } };
+    personas: { id: string; name: string }[];
+  }>(request, "tokuly.chat.v1.GroupInviteService/JoinGroupByInvite", { code: invite.code }, member);
+  const { personaId } = joined.conversation.viewer;
+  const persona = joined.personas.find(({ id }) => id === personaId)?.name ?? "";
+  return { conversationId, code: invite.code, persona };
+}
+
+const says = (request: APIRequestContext, conversationId: string, as: Account, text: string) =>
+  rpc(
     request,
-    "tokuly.chat.v1.GroupInviteService/JoinGroupByInvite",
-    { code: invite.code },
-    member,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    { conversationId, clientId: crypto.randomUUID(), text },
+    as,
   );
-  return { conversationId, persona: joined.conversation.viewer.shownAs.displayName };
+
+const renamed = (request: APIRequestContext, conversationId: string, as: Account, name: string) =>
+  rpc(request, `${SERVICE}/UpdatePersona`, { conversationId, name }, as);
+
+/**
+ * Goes through the open conversation from its first message to its last, and says by whose name each
+ * of `texts` is signed. Only the rows in view are on the page.
+ */
+async function signatures(page: Page, texts: RegExp): Promise<Map<string, string>> {
+  const list = page.getByTestId("message-list");
+  const signed = new Map<string, string>();
+  const step = async (by: number) => {
+    await list.evaluate((element, top) => element.scrollBy({ top }), by);
+    // The rows of the new place are drawn, and a page that was asked for has arrived.
+    await page.waitForTimeout(60);
+  };
+  const first = list.getByText("話 1", { exact: true });
+  await expect(async () => {
+    await step(-100_000);
+    await expect(first).toBeVisible({ timeout: 300 });
+  }).toPass();
+  for (let end = false; !end; ) {
+    const rows = await list.getByTestId("message").allInnerTexts();
+    for (const row of rows) {
+      const text = texts.exec(row)?.[0];
+      // The persona's emoji comes first, then its name.
+      const name = row.split("\n").find((line) => /\p{L}/u.test(line));
+      if (text) signed.set(text, name ?? "");
+    }
+    const before = await list.evaluate((element) => element.scrollTop);
+    await step(300);
+    end = (await list.evaluate((element) => element.scrollTop)) === before;
+  }
+  return signed;
 }
 
 const openInfo = (page: Page) =>
@@ -126,4 +170,95 @@ test("the group's settings and one's own persona are changed from its info", asy
   await dialog.getByRole("radio", { name: "色 12" }).click();
   await dialog.getByRole("button", { name: "保存" }).click();
   await expect(page.getByTestId("shown-as")).toContainText("ねむいクマ");
+});
+
+test("a new name is on what was said before, where the group is open", async ({
+  page,
+  request,
+  me,
+}) => {
+  const owner = await createAccount(request, "Aoi");
+  const { conversationId } = await groupOf(request, owner, me);
+  await renamed(request, conversationId, owner, "はじめのペンギン");
+  await says(request, conversationId, owner, "さいしょの話");
+  await page.goto(`/chat/${conversationId}`);
+  const list = page.getByTestId("message-list");
+  await expect(list).toContainText("さいしょの話");
+  await expect(list).toContainText("はじめのペンギン");
+  await renamed(request, conversationId, owner, "ねむいクマ");
+  await expect(list).toContainText("ねむいクマ");
+  await expect(list).not.toContainText("はじめのペンギン");
+  await expect(list).toContainText("さいしょの話");
+});
+
+test("a name changed while the reader was away is on every row once they are back", async ({
+  page,
+  request,
+  me,
+}) => {
+  const owner = await createAccount(request, "Aoi");
+  const { conversationId } = await groupOf(request, owner, me);
+  await renamed(request, conversationId, owner, "はじめのペンギン");
+  // Longer than a page of the timeline, with the reader's own in between: each of the owner's has
+  // its name over it.
+  const TOLD = 30;
+  for (let n = 1; n <= TOLD; n++) {
+    await says(request, conversationId, owner, `話 ${n}`);
+    await says(request, conversationId, me, `へえ ${n}`);
+  }
+  const line = await realtimeLine(page);
+  await page.goto(`/chat/${conversationId}`);
+  const list = page.getByTestId("message-list");
+  await expect(list).toContainText(`へえ ${TOLD}`);
+  const before = await signatures(page, /話 \d+/);
+  expect(before.size).toBe(TOLD);
+  expect(new Set(before.values())).toEqual(new Set(["はじめのペンギン"]));
+
+  await line.drop();
+  await renamed(request, conversationId, owner, "ねむいクマ");
+  line.reconnect();
+  await expect(list).toContainText("ねむいクマ");
+  const after = await signatures(page, /話 \d+/);
+  expect(after.size).toBe(TOLD);
+  expect(new Set(after.values())).toEqual(new Set(["ねむいクマ"]));
+});
+
+test("who may not know a persona is sent nothing of its new name", async ({
+  page,
+  browser,
+  request,
+  me,
+}, testInfo) => {
+  const member = await createAccount(request, "Mio");
+  const late = await createAccount(request, "Riku");
+  const { conversationId, code } = await groupOf(request, me, member);
+  await rpc(request, `${SERVICE}/UpdateGroup`, { conversationId, membersHidden: true }, me);
+  await says(request, conversationId, member, "ひみつの話");
+  await rpc(request, "tokuly.chat.v1.GroupInviteService/JoinGroupByInvite", { code }, late);
+
+  const context = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    locale: "ja-JP",
+    viewport: testInfo.project.use.viewport,
+  });
+  const theirs = await context.newPage();
+  await signInAs(theirs, late);
+  const heardByLate = await pushes(theirs, "ねむいクマ");
+  const heardByOwner = await pushes(page, "ねむいクマ");
+  await theirs.goto(`/chat/${conversationId}`);
+  await page.goto(`/chat/${conversationId}`);
+  await expect(page.getByTestId("message-list")).toContainText("ひみつの話");
+
+  await renamed(request, conversationId, member, "ねむいクマ");
+  await expect(page.getByTestId("message-list")).toContainText("ねむいクマ");
+  expect(heardByOwner()).toBeGreaterThan(0);
+  // What is said after it arrives, so the new name would have been there by now.
+  await says(request, conversationId, me, "こんにちは");
+  await expect(theirs.getByTestId("message-list")).toContainText("こんにちは");
+  expect(heardByLate()).toBe(0);
+
+  // Once the member says something the late one knows them, by the name they have now.
+  await says(request, conversationId, member, "やあ");
+  await expect(theirs.getByTestId("message-list")).toContainText("ねむいクマ");
+  await context.close();
 });

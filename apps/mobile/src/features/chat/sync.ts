@@ -3,6 +3,7 @@ import { chat, common } from "@tokuly/api";
 import {
   applyChatEvent,
   participantState,
+  personId,
   readConversation,
   resynchronize,
   viewerIdIn,
@@ -51,7 +52,7 @@ function noteLive(
     case "messageCreated": {
       const message = event.value.message;
       const conversation = message && readConversation(queryClient, message.conversationId);
-      const mine = message?.sender?.id === viewerIdIn(conversation, accountId);
+      const mine = personId(message?.sender) === viewerIdIn(conversation, accountId);
       // One of a secret talk goes when it was read here, right after: its bubble stays meanwhile.
       if (message?.clientId && mine && !message.encrypted)
         settle(message.conversationId, message.clientId);

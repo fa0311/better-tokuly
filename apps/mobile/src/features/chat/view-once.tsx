@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, media } from "@tokuly/api";
-import { onceStatus, sendMayPass, storeAnswer } from "@tokuly/core/chat";
+import { onceStatus, personId, sendMayPass, storeAnswer } from "@tokuly/core/chat";
 import { Image } from "expo-image";
 import { CircleAlert, EyeOff, Image as ImageIcon, Play } from "lucide-react-native";
 import pRetry from "p-retry";
@@ -65,7 +65,7 @@ export function OnceCard({
 }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
-  const mine = message.sender?.id === myId;
+  const mine = personId(message.sender) === myId;
   const underWay = useUnderWay(message.id);
   const status = onceStatus(message, myId, underWay);
   const opening = opener?.opening === message.id;

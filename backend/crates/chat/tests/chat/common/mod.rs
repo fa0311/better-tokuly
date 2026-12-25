@@ -13,6 +13,7 @@ use tokuly_chat::{Chat, ChatConfig};
 use tokuly_core::outbound::NotificationRequest;
 use tokuly_proto::{
     chat::{chat_event::Event as Push, *},
+    common::UserSummary,
     identity::{Audience, PrivacyChange, UpdateSettingsRequest},
     media::{AssetKind, AssetPurpose},
     social::{BlockUserRequest, SendFriendRequestRequest, UnblockUserRequest, send_friend_request_request::Target},
@@ -79,6 +80,30 @@ pub async fn start_with(cfg: ChatConfig) -> Ctx {
 /// A fresh idempotency key.
 pub fn client_id() -> String {
     Uuid::now_v7().to_string()
+}
+
+/// Who a [`Person`] is.
+pub trait Who {
+    /// The account's or the persona's ID; empty for nobody.
+    fn id(&self) -> &str;
+    fn account(&self) -> &UserSummary;
+}
+
+impl Who for Person {
+    fn id(&self) -> &str {
+        match &self.who {
+            Some(person::Who::Account(account)) => &account.id,
+            Some(person::Who::PersonaId(id)) => id,
+            None => "",
+        }
+    }
+
+    fn account(&self) -> &UserSummary {
+        match &self.who {
+            Some(person::Who::Account(account)) => account,
+            other => panic!("not an account: {other:?}"),
+        }
+    }
 }
 
 /// The chat events among realtime frames, in order.

@@ -226,7 +226,8 @@ Paths: `/notes/<note_id>`, `/notes/tags/<tag>`, `/stories/<story_id>`, `/notes/l
 
 The event consumer and:
 
-- job `notes.link_preview` — fetches the preview of a note's first link and pushes `link_preview_resolved`;
+- job `notes.link_preview` — fetches the preview of a note's first link and pushes `link_preview_resolved` at every
+  look that changes it;
 - job `notes.post_notify` — `notes.post` notifications, 100 followers per transaction; who was told is in
   `note_recipients`, written with the notification, so nobody is told twice;
 - job `notes.antenna_match` — queued once per new note, idempotent; cost does not grow with the number of antennas

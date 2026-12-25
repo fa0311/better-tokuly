@@ -3,7 +3,7 @@
 use tokuly_proto::chat::*;
 use tokuly_testkit::TestUser;
 
-use crate::common::{Ctx, start, start_with, test_config};
+use crate::common::{Ctx, Who as _, start, start_with, test_config};
 
 const STANDING_MEMBER: GroupInviteStanding = GroupInviteStanding::GROUP_INVITE_STANDING_MEMBER;
 const STANDING_REQUESTED: GroupInviteStanding = GroupInviteStanding::GROUP_INVITE_STANDING_REQUESTED;
@@ -292,14 +292,14 @@ async fn a_group_that_approves_joiners_lets_in_only_whom_a_manager_accepts() {
     let waiting: ListGroupJoinRequestsResponse =
         ctx.call("GroupInvite", "ListGroupJoinRequests", &owner, &list).await.unwrap();
     assert_eq!(waiting.requests.len(), 1);
-    assert_eq!(waiting.requests[0].user.id, asker.id.to_string());
+    assert_eq!(waiting.requests[0].user.id(), asker.id.to_string());
 
     assert_eq!(ctx.respond(&owner, &group.id, &asker, true).await, "");
     assert!(ctx.is_member(&asker, &group.id).await);
     assert_eq!(ctx.notification_kinds(&asker).await, vec!["chat.group"]);
     let line = &ctx.latest(&asker, &group.id).await[0].system;
     assert_eq!(line.r#type, SystemEventType::SYSTEM_EVENT_TYPE_JOIN_APPROVED);
-    assert_eq!((&line.actor.id, &line.targets[0].id), (&owner.id.to_string(), &asker.id.to_string()));
+    assert_eq!((line.actor.id(), line.targets[0].id()), (owner.id.to_string().as_str(), asker.id.to_string().as_str()));
     assert_eq!(ctx.respond(&owner, &group.id, &asker, true).await, "JOIN_REQUEST_NOT_FOUND");
 
     // Declined: the requester cannot tell, is not let in, and asking again reaches nobody.
@@ -549,7 +549,7 @@ async fn a_removal_is_lifted_by_managers_alone() {
     assert_eq!(ctx.reason("GroupInvite", "AllowRemovedMember", &troll, &allow).await, "CONVERSATION_NOT_FOUND");
     let removed: ListRemovedMembersResponse =
         ctx.call("GroupInvite", "ListRemovedMembers", &owner, &list).await.unwrap();
-    assert_eq!(removed.members[0].user.id, troll.id.to_string());
+    assert_eq!(removed.members[0].user.id(), troll.id.to_string());
 
     let _: AllowRemovedMemberResponse = ctx.call("GroupInvite", "AllowRemovedMember", &owner, &allow).await.unwrap();
     assert!(!ctx.is_member(&troll, &group.id).await, "allowed is not added");
@@ -789,7 +789,7 @@ async fn a_declined_request_reads_as_a_waiting_one() {
     let open: ListGroupJoinRequestsResponse =
         ctx.call("GroupInvite", "ListGroupJoinRequests", &owner, &list).await.unwrap();
     assert_eq!(
-        open.requests.iter().map(|request| request.user.id.clone()).collect::<Vec<_>>(),
+        open.requests.iter().map(|request| request.user.id().to_owned()).collect::<Vec<_>>(),
         [waiting.id.to_string()]
     );
 }

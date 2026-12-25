@@ -4,6 +4,7 @@ import { type ClientSource, pushAfter, pushTo } from "../query";
 import { grown, withLaterAnswer } from "./answer";
 import { patchConversation, readConversation } from "./conversation-cache";
 import { chatKeys } from "./keys";
+import { personId } from "./person";
 import { viewerIdIn } from "./shown";
 import {
   leavesGap,
@@ -183,7 +184,7 @@ export function storeRead(
       timeline && {
         ...timeline,
         messages: timeline.messages.map((held) =>
-          held.sender?.id === myId &&
+          personId(held.sender) === myId &&
           held.seq > read.fromSeq &&
           held.seq <= read.readSeq &&
           held.readCount < others

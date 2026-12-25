@@ -130,8 +130,8 @@ export const APP_SCREENS: Record<string, Entry> = {
   ...area("chat", {
     "(app)/(pages)/(tabs)/chats.tsx": member("_app/chat.index.tsx"),
     "(app)/chat/[id]/index.tsx": member((variant) => `_app/chat.$conversationId.tsx#${variant}`, {
-      variants: ["direct", "group"],
-      params: (w, variant) => ({ id: variant === "group" ? w.chat.group : w.chat.direct }),
+      variants: ["direct", "group", "links"],
+      params: (w, variant) => ({ id: w.chat[variant as "direct" | "group" | "links"] }),
     }),
     "(app)/(pages)/chat/[id]/info.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),
@@ -197,8 +197,9 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/notes/clips/[id].tsx": owner("_app/notes.clips.$clipId.tsx", {
       params: (w) => ({ id: w.notes.clip }),
     }),
-    "(app)/(pages)/notes/tag/[tag].tsx": member("_app/tag.$tag.tsx", {
-      params: (w) => ({ tag: w.notes.tag }),
+    "(app)/(pages)/notes/tag/[tag].tsx": member((variant) => `_app/tag.$tag.tsx#${variant}`, {
+      variants: ["texts", "links"],
+      params: (w, variant) => ({ tag: variant === "links" ? w.notes.linksTag : w.notes.tag }),
     }),
     "(app)/(pages)/notes/user/[id].tsx": member(undefined, {
       params: (w) => ({ id: w.friend.userId }),

@@ -126,6 +126,7 @@ export default {
     unavailable: "You can't see this here",
     unavailableHint: "It was deleted, or only some people can see it",
     open: "Open {{title}}",
+    play: "Play {{title}}",
     line: "{{kind}}: {{title}}",
     loading: "Link",
     state: {

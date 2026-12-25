@@ -1,9 +1,29 @@
 #!/usr/bin/env bash
-# Re-installs the system packages this sandbox needs after the container is recreated
-# (the home directory survives a restart; anything installed with apt does not).
-#   $TOKULY_DEV_HOME/provision.sh && tools/dev/infra.sh up
+# Installs the system packages a development machine needs, on Linux with apt and on macOS with Homebrew
+# (the list is in Brewfile), and the pinned Rust. Again after the container is recreated (the home directory
+# survives a restart; anything installed with apt does not); what is there already stays as it is.
+#   tools/agent/machine/provision.sh && tools/dev/infra.sh up
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -euo pipefail
+here=$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")
+RUST_VERSION=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$here/../../../backend/rust-toolchain.toml")
+
+if [ "$(uname -s)" = Darwin ]; then
+  # Without upgrades, also of what a new package links to: a program built against the library before it
+  # (node, ffmpeg) then no longer starts, for every agent.
+  export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_INSTALL_UPGRADE=1
+  brew bundle check --no-upgrade --file "$here/Brewfile" >/dev/null 2>&1 || brew bundle install --no-upgrade --file "$here/Brewfile"
+  PATH=$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH
+  rustup toolchain list | grep -q "^$RUST_VERSION-" || rustup toolchain install "$RUST_VERSION" --profile minimal -c clippy -c rustfmt
+  pnpm_version=$(sed -n 's/.*"packageManager": "pnpm@\([0-9.]*\).*/\1/p' "$here/../../../package.json")
+  [ "$("$TOKULY_DEV_HOME/npm/bin/pnpm" --version 2>/dev/null)" = "$pnpm_version" ] \
+    || npm install -g --prefix "$TOKULY_DEV_HOME/npm" "pnpm@$pnpm_version"
+  # Spotlight leaves the build directories alone.
+  touch "$TOKULY_DEV_HOME/.metadata_never_index"
+  echo "provisioned: $(brew bundle list --file "$here/Brewfile" | tr '\n' ' ')rust $RUST_VERSION, pnpm $pnpm_version"
+  exit 0
+fi
+
 export DEBIAN_FRONTEND=noninteractive
 
 sudo -E apt-get update -qq
@@ -50,7 +70,6 @@ sudo ln -sf "$BUF" /usr/local/bin/buf
 # The Rust version of backend/rust-toolchain.toml. In the container RUSTUP_HOME belongs to root, so
 # cargo cannot install it on first use; a rustup of the user's own is run as the user, so that
 # nothing in its home ends up root's.
-RUST_VERSION=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$(dirname "$(readlink -f "$0")")/../../../backend/rust-toolchain.toml")
 # rustup's own home is the directory above its bin/ (here /opt/.cargo), not necessarily ~/.cargo.
 RUSTUP_BIN=$(readlink -f "$(command -v rustup)")
 as=(); [ -w "${RUSTUP_HOME:-$HOME/.rustup}" ] || as=(sudo)

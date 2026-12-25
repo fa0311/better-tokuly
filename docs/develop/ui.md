@@ -544,8 +544,8 @@ screens `/share-chat` and `/share-thread` for picking where.
   links of their own. In a chat message a long press on it opens the message's menu, as on the rest of the bubble.
 - Every text people write draws it: a chat message, a note and a reply, a comment, a community thread and
   its replies, an event's and a plan's description, a profile's bio, an answer in the question box.
-- Links to other sites keep their preview (title, picture, site), and YouTube and Spotify play in place. When no
-  preview could be made, the link's card is its host and its address (`plainLink` of `@tokuly/core/media`).
+- An address of this server that names no thing (`/settings`) is a card of the same size with the page's address,
+  and opens inside the app.
 
 The card is `LinkCard` (one link) and `TextLinkCard` (the first such link of a text), from
 `features/engagement` in both apps. On the web its code loads with the first text that has such a link;
@@ -557,6 +557,29 @@ to this server in a chat message does the same instead of opening a browser. Whi
 `features/chat` reads in both apps). `e2e/link-cards.spec.ts` (web) and
 `features/engagement/__tests__/link-card.test.tsx` (app) check a card for someone who may see the thing
 and for someone who may not.
+
+### Links to other sites
+
+- **The card is there with the text and never changes its size.** Before anything is known of the page it
+  shows the site's host and the address; the title, the description, the site's name and the picture take
+  their places in it when they arrive, now or minutes later. A page that has nothing to show keeps the card with
+  its host and address. So nothing above or below it moves, whatever comes of the link.
+- **One shape everywhere**: a square picture at the start and three lines of fixed height, 80 px in all
+  (`SITE_CARD.row`; the app adds what a larger text size needs). The picture's place is reserved; a picture
+  that is missing or fails leaves the site's icon there, or a link mark. Pictures come only through this
+  server ([`media.md`](../domains/media.md#link-previews)).
+- **YouTube and Spotify play in place**, in a frame the address decides: 16:9 for a video, 152 px for Spotify.
+  Nothing is loaded from them until the person presses, and the player takes the same frame.
+- **A text has one card**: its first link to one of Tokuly's own things if it has one, otherwise its first link to another site.
+  The text alone says which, so the number of cards is known at once.
+- **Where**: a chat message and a note. A secret talk has none, since asking would tell the server what was said; an
+  answer of Tokuly Bot has none, since the server would fetch an address nobody chose; and
+  neither has a text whose links nobody looks up (a comment, a bio, a description): there the link stands in the text.
+
+`SiteCard` of `features/engagement` draws it in both apps, from `siteCard` of `@tokuly/core/link-cards`, which
+turns the server's `LinkPreview` ([its states](../domains/media.md#link-previews)) into lines, picture and
+frame; `firstPreview` gives a message being sent its card before the server has it. `e2e/link-cards.spec.ts`
+measures that nothing moves through the states, and `site-card.test.tsx` (app) that the frame is one.
 
 ## Adding media
 

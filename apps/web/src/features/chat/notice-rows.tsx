@@ -16,9 +16,9 @@ import { clock } from "./text";
 
 /** "Aoi added Ren", centred between the bubbles. A notice about a message (pinned, a screenshot of it) leads to it. */
 export function SystemLine({ message }: { message: chat.Message }) {
-  const { me, jumpTo } = useConversationContext();
+  const { reader, jumpTo } = useConversationContext();
   // A secret talk's own notices (a device came or went) are made on this device, in words already.
-  const text = message.system ? systemText(message.system, me.id) : message.text;
+  const text = message.system ? systemText(message.system, reader) : message.text;
   const about = message.system?.messageId;
   const pill =
     "mx-auto block max-w-[85%] rounded-full bg-surface-2 px-3 py-1 text-center text-xs font-bold text-ink-soft";

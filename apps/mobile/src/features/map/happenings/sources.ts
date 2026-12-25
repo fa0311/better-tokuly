@@ -33,6 +33,7 @@ import { useAudioSession } from "#/features/spaces/session";
 import { useStoryTray } from "#/features/stories/data";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
+import { wereOpened } from "./store";
 
 /** What nobody announces: a stream ended, a friend left the room or plays a song. */
 const PULLED_KEYS = [liveKeys.friends, spacesKeys.friendsInRooms, friendKeys.playing];
@@ -86,6 +87,7 @@ export function useHappeningSources(
       if (body.case === "feed") {
         const { event } = body.value;
         applyFeedEvent(queryClient, event);
+        if (event.case === "opened") wereOpened(event.value.things);
         // A stream shows while it is on air, and that is for the friends' streams to say.
         if (event.case === "happened" && event.value.activity?.kind === "live.started")
           void reread(queryClient, [liveKeys.friends]);

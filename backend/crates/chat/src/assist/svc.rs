@@ -183,10 +183,9 @@ impl AssistService for Chat {
     ) -> ServiceResult<PutOffAiMessageQuestionResponse> {
         handle(async {
             let access = self.put_off_ai_question(ctx.user_id()?, parse_id(request.conversation_id)?).await?;
-            ok(PutOffAiMessageQuestionResponse {
-                conversation: self.conversation_for(&access).await?.into(),
-                ..Default::default()
-            })
+            let conversation = self.conversation_for(&access).await?;
+            let personas = self.personas_in(access.me.user_id, &conversation).await?;
+            ok(PutOffAiMessageQuestionResponse { conversation: conversation.into(), personas, ..Default::default() })
         })
         .await
     }

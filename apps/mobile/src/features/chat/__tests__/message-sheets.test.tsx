@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
+import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "../message-sheets";
 
@@ -22,13 +23,13 @@ const group = create(chat.ConversationSchema, {
   id: "g1",
   kind: chat.ConversationKind.GROUP,
   name: "放課後メンバー",
-  members: [me, aoi],
+  members: [me, aoi].map(person),
   viewer: accepted,
 });
 const direct = create(chat.ConversationSchema, {
   id: "d1",
   kind: chat.ConversationKind.DIRECT,
-  members: [me, aoi],
+  members: [me, aoi].map(person),
   viewer: accepted,
 });
 const message = create(chat.MessageSchema, {
@@ -36,7 +37,7 @@ const message = create(chat.MessageSchema, {
   conversationId: "g1",
   kind: chat.MessageKind.TEXT,
   text: "あした何時？",
-  sender: aoi,
+  sender: person(aoi),
   reactions: [
     { emoji: "❤️", count: 2 },
     { emoji: "😂", count: 1 },
@@ -59,7 +60,7 @@ function server(options: { switchOnWrite?: boolean; refuse?: boolean } = {}) {
         conversation: create(chat.ConversationSchema, {
           id: `d-${request.userId}`,
           kind: chat.ConversationKind.DIRECT,
-          members: [me, ren],
+          members: [me, ren].map(person),
           viewer: accepted,
         }),
       };
@@ -77,9 +78,9 @@ function server(options: { switchOnWrite?: boolean; refuse?: boolean } = {}) {
     listReactions: async (request: { emoji: string }) => {
       sent.push(`reactions ${request.emoji || "all"}`);
       const all = [
-        { user: aoi, emoji: "❤️" },
-        { user: ren, emoji: "❤️" },
-        { user: ren, emoji: "😂" },
+        { user: person(aoi), emoji: "❤️" },
+        { user: person(ren), emoji: "❤️" },
+        { user: person(ren), emoji: "😂" },
       ];
       return {
         reactions: all.filter((row) => !request.emoji || row.emoji === request.emoji),

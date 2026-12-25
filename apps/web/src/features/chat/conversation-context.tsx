@@ -1,5 +1,5 @@
-import type { chat, common } from "@tokuly/api";
-import type { WhyNotWrite } from "@tokuly/core/chat";
+import type { chat } from "@tokuly/api";
+import type { Reader, Shown, Who, WhyNotWrite } from "@tokuly/core/chat";
 import { createContext, useContext } from "react";
 import type { Capabilities } from "./api";
 
@@ -17,7 +17,11 @@ export interface MediaTarget {
 export interface ConversationContextValue {
   conversation: chat.Conversation;
   /** Who the viewer is to the others here: their account, or in an anonymous group their persona. */
-  me: common.UserSummary;
+  me: Shown;
+  /** Who the people here are now: every name and face of one is asked of it. */
+  who: Who;
+  /** The viewer, as the sentences about a message take them (`./preview`). */
+  reader: Reader;
   capabilities: Capabilities;
   /** The viewer may send here. */
   writable: boolean;
