@@ -245,6 +245,59 @@ async fn what_is_taken_back_meanwhile_does_not_leave_any_more() {
     assert!(!asked[2].1.contains("さきの人") && asked[2].1.contains(ANSWER), "{}", asked[2].1);
 }
 
+/// A note repeats the messages it was made from: when one of them is deleted, changed or disappears before the
+/// parts are put together, the note does not leave, and its part is read again without what is gone.
+#[tokio::test]
+async fn a_note_goes_with_the_messages_it_was_made_from() {
+    for gone in ["deleted", "expired", "edited"] {
+        let (ctx, stub) = start_with_stub(|cfg| cfg.bot_summary_part_tokens = 1000).await;
+        let (group, asker, members) = ctx.group_of("放課後メンバー", 1).await;
+        let author = &members[0];
+        agree(&ctx, &asker).await;
+        consent(&ctx, author, true).await;
+        let mut said = Vec::new();
+        for index in 0..6 {
+            said.push(ctx.text(author, &group.id, &long(&format!("その{index}・"))).await);
+        }
+        let pen = stub.pen();
+        let summary = tokio::spawn(ctx.sum_up(&asker, &group.id, 0).await.rest());
+        asked(&stub, 1).await;
+        assert!(stub.asked()[0].1.contains("その1・"));
+        match gone {
+            "deleted" => ctx.unsend(author, &said[1]).await,
+            "expired" => {
+                sqlx::query("UPDATE chat_messages SET expires_at = now() - interval '1 second' WHERE id = $1::uuid")
+                    .bind(&said[1].id)
+                    .execute(&ctx.app.core.db)
+                    .await
+                    .unwrap();
+            }
+            _ => {
+                let request = EditMessageRequest {
+                    message_id: said[1].id.clone(),
+                    text: "なおした".into(),
+                    ..Default::default()
+                };
+                let _: EditMessageResponse = ctx.call("Message", "EditMessage", author, &request).await.unwrap();
+            }
+        }
+        pen.write("消えたことばのメモ");
+        pen.end("end_turn");
+        let (messages, error) = summary.await.unwrap();
+        assert!(error.is_none(), "{gone}: {error:?}");
+        let last = messages.last().unwrap();
+        assert_eq!((last.text.as_str(), last.messages_left_out), (ANSWER, false), "{gone}");
+        let asked = stub.asked();
+        let (together, later) = asked[1..].split_last().unwrap();
+        assert!(!together.1.contains("消えたことば"), "{gone}: {}", together.1);
+        assert!(later.iter().all(|(_, prompt)| !prompt.contains("その1・")), "{gone}");
+        assert!(
+            later.iter().any(|(_, prompt)| prompt.contains("その0・")),
+            "{gone}: the rest of its part is read again"
+        );
+    }
+}
+
 #[tokio::test]
 async fn it_grows_for_the_asker_and_ends_when_they_leave() {
     let (ctx, stub) = start_with_stub(|_| {}).await;

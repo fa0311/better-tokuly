@@ -353,7 +353,8 @@ writing assistant and Tokuly Bot.
     are put together (map-reduce). Tokens are estimated from the length in UTF-8 (three bytes each), since each service
     counts with a tokenizer of its own.
   - **Whose words** are in it is asked of the same check as for a question (above), and again right before each request: what was
-    deleted, disappeared or was taken back meanwhile goes no further, nor do the notes on a part it was in. When messages
+    deleted, edited, disappeared or was taken back meanwhile goes no further, nor do the notes on a part it was in: that part is
+    read once more as it is now, and is not in the summary when it changes again before the parts are put together. When messages
     were left out the sheet says so, never whose or how many. The summary names nobody: who is missing from
     it would tell. No pictures are read; the model is told where one was.
   - **Refused**: in a conversation of two (`SUMMARY_GROUPS_ONLY`), a secret talk and an anonymous group, where what is left

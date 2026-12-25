@@ -11,7 +11,7 @@
 //! **Whose words** go to the AI service is asked where it is for a question in a
 //! group ([`super::consent`]), and again right before each request, since a long
 //! range takes a while: a message deleted, expired or taken back by its author
-//! meanwhile does not go. No pictures: a range can hold dozens of other people's
+//! meanwhile does not go, nor what was noted from it ([`Note`]). No pictures: a range can hold dozens of other people's
 //! at once, and each costs as much as a hundred messages. The model is told where one was.
 //!
 //! **A long range** is cut into parts that fit the model; each is summed up, and
@@ -23,7 +23,7 @@
 //! missing from it, whose messages were left out.
 //!
 //! [`ChatConfig::bot_summary_max_messages`]: crate::ChatConfig::bot_summary_max_messages
-use std::{pin::pin, time::Duration};
+use std::{collections::HashSet, pin::pin, time::Duration};
 
 use connectrpc::{ConnectError, ServiceStream};
 use tokio::{
@@ -219,9 +219,7 @@ impl Chat {
         let allowed = self.ai_message_use_allowed(access.me.user_id, &origins).await?;
         // Nobody is asked about it (see the module), so `to_ask` goes nowhere.
         let Sorted { kept, left_out, to_ask: _ } = allowed.sort(sources.known(rows), |row| sources.origin_of(row));
-        let mut origin = Origin::default();
-        kept.iter().filter_map(|row| sources.origin_of(row)).for_each(|one| origin.add(one));
-        Ok(Summable { kept, left_out, origin, looked_at_from })
+        Ok(Summable { kept, left_out, looked_at_from })
     }
 
     /// Counts a summary: against the asker's limit of them, and as an answer of the bot. Not against the
@@ -247,7 +245,7 @@ impl Chat {
         after_seq: i64,
     ) -> AppResult<ServiceStream<pb::SummarizeUnreadResponse>> {
         let (access, bot, model) = self.may_summarize(asker, conversation_id).await?;
-        let Summable { kept, left_out, looked_at_from, .. } =
+        let Summable { kept, left_out, looked_at_from } =
             self.summable(bot, &access, (after_seq, access.conv.last_seq), None).await?;
         let part = match usize::try_from(self.cfg.bot_summary_part_tokens).unwrap_or_default() {
             0 => model
@@ -294,10 +292,25 @@ impl Chat {
 struct Summable {
     kept: Vec<MessageRow>,
     left_out: bool,
-    /// Of all that is kept.
-    origin: Origin,
     /// The oldest message looked at, when there may be older ones.
     looked_at_from: Option<Time>,
+}
+
+/// How often a part is read at most, when what it was made from changes meanwhile.
+const READINGS: usize = 2;
+
+/// A message as it stood: which, and when it was last edited.
+type AsRead = (Uuid, Option<Time>);
+
+fn as_read(row: &MessageRow) -> AsRead {
+    (row.id, row.edited_at)
+}
+
+/// What the model noted of a part. It repeats the messages it was made from, so it is sent only while
+/// every one of them still may be, and says the same.
+struct Note {
+    text: String,
+    made_from: Vec<AsRead>,
 }
 
 impl Run {
@@ -322,38 +335,72 @@ impl Run {
         let mut speakers = Speakers::new(self.asker, self.bot, false);
         let parts = std::mem::take(&mut self.parts);
         let count = parts.len();
-        let mut notes: Vec<(String, Origin)> = Vec::new();
-        for ids in &parts {
-            let (access, ..) = self.chat.may_summarize(self.asker, self.conversation_id).await?;
-            let Summable { mut kept, left_out, origin, .. } =
-                self.chat.summable(self.bot, &access, (0, i64::MAX), Some(ids)).await?;
-            self.left_out |= left_out;
-            if kept.is_empty() {
-                continue;
-            }
-            kept.reverse();
-            let lines = conversation_lines(&kept, &mut speakers, has_picture);
-            let prompt = format!("Language: {language}\n\n<conversation>\n{}\n</conversation>", cut(&lines, self.part));
-            if count == 1 {
+        if let [ids] = &parts[..] {
+            if let Some((prompt, _)) = self.read(ids, &language, &mut speakers).await? {
                 self.ask(SUMMARY_SYSTEM, prompt, true).await?;
-                return Ok(());
+            } else {
+                self.send().await;
             }
-            let note = self.ask(&format!("{SUMMARY_SYSTEM}{PART_SYSTEM}"), prompt, false).await?;
-            // All of them fit the model together.
-            notes.push((cut(&note, self.part / count).to_owned(), origin));
+            return Ok(());
         }
-        // A note is the words of everyone it was made from, like an answer of the bot.
-        let allowed = self.chat.ai_message_use_allowed(self.asker, notes.iter().map(|(_, origin)| origin)).await?;
-        let Sorted { kept: notes, left_out, to_ask: _ } = allowed.sort(notes, |(_, origin)| Some(origin.clone()));
-        self.left_out |= left_out;
+        let mut notes: Vec<Option<Note>> = parts.iter().map(|_| None).collect();
+        for _ in 0..READINGS {
+            for (ids, note) in parts.iter().zip(&mut notes).filter(|(_, note)| note.is_none()) {
+                let Some((prompt, made_from)) = self.read(ids, &language, &mut speakers).await? else { continue };
+                let text = self.ask(&format!("{SUMMARY_SYSTEM}{PART_SYSTEM}"), prompt, false).await?;
+                // All of them fit the model together.
+                *note = Some(Note { text: cut(&text, self.part / count).to_owned(), made_from });
+            }
+            if !self.drop_outdated(&mut notes).await? {
+                break;
+            }
+        }
+        let notes: Vec<Note> = notes.into_iter().flatten().collect();
         if notes.is_empty() {
             self.send().await;
             return Ok(());
         }
-        let notes: Vec<String> = notes.into_iter().map(|(note, _)| note).collect();
+        let notes: Vec<String> = notes.into_iter().map(|note| note.text).collect();
         let prompt = format!("Language: {language}\n\n<notes>\n{}\n</notes>", notes.join("\n\n"));
         self.ask(&format!("{SUMMARY_SYSTEM}{TOGETHER_SYSTEM}"), prompt, true).await?;
         Ok(())
+    }
+
+    /// The messages `ids` as they may be read now.
+    async fn readable(&mut self, ids: &[Uuid]) -> AppResult<Vec<MessageRow>> {
+        let (access, ..) = self.chat.may_summarize(self.asker, self.conversation_id).await?;
+        let Summable { kept, left_out, .. } = self.chat.summable(self.bot, &access, (0, i64::MAX), Some(ids)).await?;
+        self.left_out |= left_out;
+        Ok(kept)
+    }
+
+    /// What the model is asked about a part, and what that is made from; `None` when nothing of it is left.
+    async fn read(
+        &mut self,
+        ids: &[Uuid],
+        language: &str,
+        speakers: &mut Speakers,
+    ) -> AppResult<Option<(String, Vec<AsRead>)>> {
+        let mut kept = self.readable(ids).await?;
+        if kept.is_empty() {
+            return Ok(None);
+        }
+        kept.reverse();
+        let lines = conversation_lines(&kept, speakers, has_picture);
+        let prompt = format!("Language: {language}\n\n<conversation>\n{}\n</conversation>", cut(&lines, self.part));
+        Ok(Some((prompt, kept.iter().map(as_read).collect())))
+    }
+
+    /// Drops the notes made from a message that was deleted, edited, disappeared or may not be read any
+    /// more; whether there was one.
+    async fn drop_outdated(&mut self, notes: &mut [Option<Note>]) -> AppResult<bool> {
+        let ids: Vec<Uuid> = notes.iter().flatten().flat_map(|note| &note.made_from).map(|(id, _)| *id).collect();
+        let now: HashSet<AsRead> = self.readable(&ids).await?.iter().map(as_read).collect();
+        let mut dropped = false;
+        for note in notes {
+            dropped |= note.take_if(|note| !note.made_from.iter().all(|one| now.contains(one))).is_some();
+        }
+        Ok(dropped)
     }
 
     /// Has the model answer `prompt`; `shown`: to the asker, as it is written.
