@@ -170,7 +170,7 @@ services:
       mastodon: { condition: service_healthy }
 
   mastodon-postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment: { POSTGRES_PASSWORD: mastodon }
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres"]
@@ -202,7 +202,7 @@ services:
       misskey-redis: { condition: service_healthy }
 
   misskey-postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment: { POSTGRES_PASSWORD: misskey, POSTGRES_USER: misskey }
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "misskey"]
