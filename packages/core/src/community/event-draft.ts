@@ -56,15 +56,6 @@ export function eventMoment(date: string, time: string, zone: string): number {
   return zonedMoment(date, minute, zone);
 }
 
-/** Whether a draft can be sent: a title, a start, and a place unless it is online. */
-export function eventDraftReady(draft: EventDraft, zone: string): boolean {
-  return (
-    draft.title.trim() !== "" &&
-    eventMoment(draft.date, draft.time, zone) > 0 &&
-    (draft.online || draft.placeName.trim() !== "")
-  );
-}
-
 /** What `CreateEvent` takes of a draft (and `UpdateEvent`, with the event's ID). */
 export function eventFields(draft: EventDraft, zone: string) {
   const name = draft.placeName.trim();

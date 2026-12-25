@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { community, errorReason } from "@tokuly/api";
+import { community } from "@tokuly/api";
 import { can, communityKeys, dropFromList, reviewedPost } from "@tokuly/core/community";
 import { router } from "expo-router";
 import { Eye, History } from "lucide-react-native";
@@ -9,7 +9,6 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { toast } from "#/components/toast";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { NS, useReviewQueue } from "../data";
 import { Byline, Notice } from "../parts";
@@ -52,11 +51,6 @@ function QueueItem({
   const post = item.post.value;
   const ref = reviewedPost(item);
   const threadId = item.post.case === "reply" ? item.post.value.threadId : (post?.id ?? "");
-  const refusal = (error: unknown) =>
-    errorReason(error) === "CONFLICT_OF_INTEREST"
-      ? t("manage.queue.ownPost")
-      : errorMessage(error, { namespace: NS });
-
   const review = useStaffWrite(
     `queue-${ref.value}`,
     (account, asked: { decision: community.ReviewDecision; reason: string }) =>
@@ -74,13 +68,7 @@ function QueueItem({
       void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
       toast(t(decision === RESTORE ? "manage.queue.restored" : "manage.queue.removed"));
     },
-    {
-      once: true,
-      // A removal's is said in its dialog.
-      failed: (error, { decision }) => {
-        if (decision === RESTORE) toast.error(refusal(error));
-      },
-    },
+    { once: true },
   );
   if (!post) return null;
   return (
@@ -160,9 +148,7 @@ function QueueItem({
           title={t("manage.queue.removeTitle")}
           description={t("manage.queue.removeBody")}
           confirmLabel={t("manage.queue.remove")}
-          loading={review.isPending}
-          error={review.error ? refusal(review.error) : undefined}
-          onConfirm={(reason) => review.write({ decision: REMOVE, reason })}
+          onConfirm={(reason) => review.send({ decision: REMOVE, reason })}
           onClose={() => setOpen(undefined)}
         />
       )}

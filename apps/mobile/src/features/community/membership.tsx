@@ -1,16 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
 import { isStaff, refreshMembership, storeCommunity } from "@tokuly/core/community";
+import { JOIN_ANSWER_MAX, joinAnswerRule } from "@tokuly/core/community/rules";
 import { router } from "expo-router";
 import { Bell } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { Text, View } from "react-native";
 import { confirm } from "#/components/confirm";
+import { useAppForm } from "#/components/form";
 import { RelationButton } from "#/components/relation-button";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -92,8 +93,7 @@ export function useJoin(c: community.Community): {
       <JoinRequestSheet
         community={c}
         visible={asking}
-        busy={busy}
-        onSend={(answers) => void join(answers)}
+        onSend={join}
         onClose={() => setAsking(false)}
       />
     ),
@@ -226,52 +226,49 @@ export function MembershipButton({
 function JoinRequestSheet({
   community: c,
   visible,
-  busy,
   onSend,
   onClose,
 }: {
   community: community.Community;
   visible: boolean;
-  busy: boolean;
-  onSend(answers: string[]): void;
+  /** Says a refusal itself: none is about one of the answers. */
+  onSend(answers: string[]): Promise<void>;
   onClose(): void;
 }) {
   const { t } = useTranslation(NS);
-  const [answers, setAnswers] = useState<string[]>([]);
-  const complete = c.joinQuestions.every((_, index) => answers[index]?.trim());
+  const form = useAppForm({
+    defaultValues: { answers: c.joinQuestions.map(() => "") },
+    onSubmit: ({ value }) => onSend(value.answers.map((answer) => answer.trim())),
+  });
   return (
     <Sheet visible={visible} onClose={onClose} testID="join-request-sheet">
       <View className="flex-shrink px-2 pt-1">
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-3 pb-2">
+        <FormScrollView contentContainerClassName="gap-3 pb-2">
           <Text className="text-lg font-black text-ink">
             {t("join.requestTitle", { name: c.name })}
           </Text>
           <Text className="text-sm text-ink-soft">{t("join.requestBody")}</Text>
           {c.joinQuestions.map((question, index) => (
-            <TextField
+            <form.AppField
               key={question}
-              testID={`join-answer-${index}`}
-              label={question}
-              multiline
-              value={answers[index] ?? ""}
-              onChangeText={(text) =>
-                setAnswers((current) => {
-                  const next = [...current];
-                  next[index] = text;
-                  return next;
-                })
-              }
-            />
+              name={`answers[${index}]`}
+              validators={{ onChange: joinAnswerRule }}
+            >
+              {(field) => (
+                <field.TextField
+                  namespace={NS}
+                  testID={`join-answer-${index}`}
+                  label={question}
+                  maxLength={JOIN_ANSWER_MAX}
+                  multiline
+                />
+              )}
+            </form.AppField>
           ))}
-          <Button
-            testID="join-request-send"
-            loading={busy}
-            disabled={!complete}
-            onPress={() => onSend(c.joinQuestions.map((_, index) => answers[index]?.trim() ?? ""))}
-          >
-            {t("join.send")}
-          </Button>
-        </ScrollView>
+          <form.AppForm>
+            <form.SubmitButton testID="join-request-send">{t("join.send")}</form.SubmitButton>
+          </form.AppForm>
+        </FormScrollView>
       </View>
     </Sheet>
   );

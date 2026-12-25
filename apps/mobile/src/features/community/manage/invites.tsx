@@ -9,21 +9,23 @@ import {
   INVITE_USES,
   inviteHref,
 } from "@tokuly/core/community";
+import { INVITE_FIELD_OF_REASON, inviteNoteRule } from "@tokuly/core/community/rules";
 import { Copy, Plus, QrCode, Share2, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Share, Text, View } from "react-native";
+import { Share, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
+import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field, FormError, TextField } from "#/components/text-field";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { canCopy, copyText } from "#/lib/clipboard";
 import { webLink } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useInvites } from "../data";
 import { atHandle, Notice, useDurationLabel, useWhen } from "../parts";
@@ -188,91 +190,97 @@ function InviteSheet({
       if (made) onMade(made);
       else onClose();
     },
-    { once: true, failed: () => {} },
   );
   return (
     <Sheet visible onClose={onClose} dismissible={!make.isPending} testID="invite-sheet">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-4 px-2 pt-1 pb-2"
-      >
+      <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
           {invite === "new" ? t("invite.create") : t("invite.qrTitle", { name: c.name })}
         </Text>
-        {invite === "new" ? (
-          <NewInvite
-            busy={make.isPending}
-            error={make.error ? errorMessage(make.error, { namespace: NS }) : undefined}
-            onMake={make.write}
-          />
-        ) : (
-          <InviteCard invite={invite} />
-        )}
-      </ScrollView>
+        {invite === "new" ? <NewInvite onMake={make.send} /> : <InviteCard invite={invite} />}
+      </FormScrollView>
     </Sheet>
   );
 }
 
 function NewInvite({
-  busy,
-  error,
   onMake,
 }: {
-  busy: boolean;
-  error?: string;
-  onMake(asked: { expiresInSeconds: number; maxUses: number; note: string }): void;
+  /** Rejects when the server refuses it: the form stays and says why. */
+  onMake(asked: { expiresInSeconds: number; maxUses: number; note: string }): Promise<unknown>;
 }) {
   const { t } = useTranslation(NS);
   const durationLabel = useDurationLabel();
-  const [expiresInSeconds, setExpiry] = useState<number>(INVITE_EXPIRY_DEFAULT);
-  const [maxUses, setUses] = useState<number>(0);
-  const [note, setNote] = useState("");
+  const [error, setError] = useState<string>();
+  const form = useAppForm({
+    defaultValues: { expiresInSeconds: INVITE_EXPIRY_DEFAULT as number, maxUses: 0, note: "" },
+    onSubmit: async ({ value, formApi }) => {
+      setError(undefined);
+      try {
+        await onMake({ ...value, note: value.note.trim() });
+      } catch (e) {
+        setError(refuseFields(formApi, e, INVITE_FIELD_OF_REASON, NS));
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
   return (
     <>
-      <View pointerEvents={busy ? "none" : "auto"} className="gap-4">
-        <Field label={t("invite.expiry")}>
-          <ChoiceChips
-            testID="invite-expiry"
-            label={t("invite.expiry")}
-            value={expiresInSeconds}
-            onChange={setExpiry}
-            options={INVITE_EXPIRIES.map((value) => ({
-              value,
-              label: value === 0 ? t("invite.noExpiry") : durationLabel(value),
-            }))}
-          />
-        </Field>
-        <Field label={t("invite.maxUses")}>
-          <ChoiceChips
-            testID="invite-uses"
-            label={t("invite.maxUses")}
-            value={maxUses}
-            onChange={setUses}
-            options={INVITE_USES.map((value) => ({
-              value,
-              label: value === 0 ? t("invite.unlimited") : t("invite.people", { count: value }),
-            }))}
-          />
-        </Field>
-        <TextField
-          testID="invite-note"
-          label={t("invite.note")}
-          hint={t("invite.noteHint")}
-          value={note}
-          maxLength={INVITE_NOTE_LENGTH}
-          editable={!busy}
-          onChangeText={setNote}
-        />
-      </View>
+      <SentFields sending={submitting}>
+        <form.AppField name="expiresInSeconds">
+          {(field) => (
+            <field.Field label={t("invite.expiry")}>
+              {(value: number, change) => (
+                <ChoiceChips
+                  testID="invite-expiry"
+                  label={t("invite.expiry")}
+                  value={value}
+                  onChange={change}
+                  options={INVITE_EXPIRIES.map((seconds) => ({
+                    value: seconds as number,
+                    label: seconds === 0 ? t("invite.noExpiry") : durationLabel(seconds),
+                  }))}
+                />
+              )}
+            </field.Field>
+          )}
+        </form.AppField>
+        <form.AppField name="maxUses">
+          {(field) => (
+            <field.Field label={t("invite.maxUses")}>
+              {(value: number, change) => (
+                <ChoiceChips
+                  testID="invite-uses"
+                  label={t("invite.maxUses")}
+                  value={value}
+                  onChange={change}
+                  options={INVITE_USES.map((count) => ({
+                    value: count as number,
+                    label: count === 0 ? t("invite.unlimited") : t("invite.people", { count }),
+                  }))}
+                />
+              )}
+            </field.Field>
+          )}
+        </form.AppField>
+        <form.AppField name="note" validators={{ onChange: inviteNoteRule }}>
+          {(field) => (
+            <field.TextField
+              namespace={NS}
+              testID="invite-note"
+              label={t("invite.note")}
+              hint={t("invite.noteHint")}
+              maxLength={INVITE_NOTE_LENGTH}
+            />
+          )}
+        </form.AppField>
+      </SentFields>
       <FormError testID="invite-error">{error}</FormError>
-      <Button
-        testID="invite-make"
-        block
-        loading={busy}
-        onPress={() => onMake({ expiresInSeconds, maxUses, note: note.trim() })}
-      >
-        {t("invite.createAction")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton testID="invite-make" block>
+          {t("invite.createAction")}
+        </form.SubmitButton>
+      </form.AppForm>
     </>
   );
 }

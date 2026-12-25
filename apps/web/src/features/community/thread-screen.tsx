@@ -25,7 +25,9 @@ import {
 } from "@tokuly/core/community";
 import {
   communityTitleRule,
+  REPLY_FIELD_OF_REASON,
   replyBodyRule,
+  THREAD_FIELD_OF_REASON,
   threadBodyRule,
   threadTagsRule,
 } from "@tokuly/core/community/rules";
@@ -67,7 +69,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS, useChannels, useReplies, useThread } from "./api";
-import { PostTextArea, ReplyComposer, THREAD_FIELDS } from "./composer";
+import { PostTextArea, ReplyComposer } from "./composer";
 import { useCurrentCommunity } from "./context";
 import { ContentHistoryDialog, ReasonDialog, RevealAuthorDialog } from "./mod-dialogs";
 import { Notice, PostAuthor, PostBody, PostImages, TagList } from "./parts";
@@ -503,7 +505,7 @@ function EditThreadDialog({ thread, onClose }: { thread: community.Thread; onClo
         toast.success(t("saved"));
         onClose();
       } catch (error) {
-        showRefusal(formApi, error, THREAD_FIELDS, NS);
+        showRefusal(formApi, error, THREAD_FIELD_OF_REASON, NS);
       }
     },
   });
@@ -775,7 +777,7 @@ function EditReplyForm({ reply, onClose }: { reply: community.Reply; onClose(): 
         if (next) upsertReply(queryClient, next);
         onClose();
       } catch (error) {
-        showRefusal(formApi, error, { BODY_TOO_LONG: "body", REPLY_EMPTY: "body" }, NS);
+        showRefusal(formApi, error, REPLY_FIELD_OF_REASON, NS);
       }
     },
   });

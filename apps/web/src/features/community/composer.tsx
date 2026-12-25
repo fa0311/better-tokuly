@@ -19,6 +19,7 @@ import {
 } from "@tokuly/core/community";
 import {
   communityTitleRule,
+  NEW_THREAD_FIELD_OF_REASON,
   threadBodyRule,
   threadPollRule,
   threadTagsRule,
@@ -224,15 +225,6 @@ function announcePost(
   else toast.success(t(what === "thread" ? "compose.posted" : "compose.replied"));
 }
 
-/** Where the server's word about a thread goes. */
-export const THREAD_FIELDS = {
-  TITLE_INVALID: "title",
-  BODY_TOO_LONG: "body",
-  THREAD_EMPTY: "body",
-  TAG_INVALID: "tags",
-  TOO_MANY_TAGS: "tags",
-} as const;
-
 /** Starting a thread: where, a title, and at least one of text, pictures, a stamp or a poll. */
 export function ThreadComposer({
   community: c,
@@ -292,7 +284,7 @@ export function ThreadComposer({
         onCreated(thread);
       } catch (error) {
         if (errorReason(error) === "SLOW_MODE") noteSlowPost(channel.id, channel.slowModeSeconds);
-        showRefusal(formApi, error, THREAD_FIELDS, NS);
+        showRefusal(formApi, error, NEW_THREAD_FIELD_OF_REASON, NS);
       }
     },
   });

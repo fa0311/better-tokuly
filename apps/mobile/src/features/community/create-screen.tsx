@@ -1,21 +1,22 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import {
+  type CommunityDraft,
   draftFields,
   draftQuestions,
   draftRules,
   draftTags,
+  emptyDraft,
+  FIELD_OF_REASON,
   refreshMembership,
   storeCommunity,
 } from "@tokuly/core/community";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { Text } from "react-native";
+import { SentFields, showRefusal, useAppForm } from "#/components/form";
 import { Page } from "#/components/page";
-import { toast } from "#/components/toast";
-import { errorMessage } from "#/lib/errors";
-import { CommunityFields, useCommunityForm } from "./community-fields";
+import { CommunityFields, useCommunityArt } from "./community-fields";
 import { NS, useMyCommunities } from "./data";
 import { useStaffWrite } from "./manage/write";
 
@@ -28,11 +29,10 @@ export function CreateCommunityScreen() {
   const queryClient = useQueryClient();
   const first = useMyCommunities().data?.pages[0];
   const atLimit = first !== undefined && first.maxOwned > 0 && first.ownedCount >= first.maxOwned;
-  const form = useCommunityForm();
-  const { draft } = form;
+  const pictures = useCommunityArt();
   const create = useStaffWrite(
     "new",
-    (account, asked: typeof draft) =>
+    (account, asked: CommunityDraft) =>
       account.api.service(community.CommunityService).createCommunity({
         ...draftFields(asked),
         tags: draftTags(asked),
@@ -50,13 +50,17 @@ export function CreateCommunityScreen() {
       refreshMembership(queryClient);
       router.replace(`/g/${made.handle}`);
     },
-    {
-      once: true,
-      failed: (error) => {
-        if (!form.refuse(error)) toast.error(errorMessage(error, { namespace: NS }));
-      },
-    },
   );
+  const form = useAppForm({
+    defaultValues: emptyDraft(),
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await create.send(value);
+      } catch (error) {
+        showRefusal(formApi, error, FIELD_OF_REASON, NS);
+      }
+    },
+  });
   return (
     <Page testID="create-community">
       <Text className="px-1 text-sm text-ink-soft">{t("create.lead")}</Text>
@@ -65,21 +69,19 @@ export function CreateCommunityScreen() {
           {t("create.limit", { count: first.maxOwned })}
         </Text>
       )}
-      <View pointerEvents={create.isPending ? "none" : "auto"} className="gap-4">
-        <CommunityFields form={form} />
-      </View>
-      <Button
-        testID="community-create-submit"
-        block
-        size="lg"
-        loading={create.isPending}
-        disabled={!form.ready || atLimit}
-        onPress={() => {
-          if (form.complete()) create.write(draft);
-        }}
-      >
-        {t("create.action")}
-      </Button>
+      <SentFields sending={create.isPending}>
+        <CommunityFields form={form} pictures={pictures} />
+      </SentFields>
+      <form.AppForm>
+        <form.SubmitButton
+          testID="community-create-submit"
+          block
+          size="lg"
+          disabled={atLimit || pictures.uploading}
+        >
+          {t("create.action")}
+        </form.SubmitButton>
+      </form.AppForm>
     </Page>
   );
 }

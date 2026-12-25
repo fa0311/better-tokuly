@@ -35,7 +35,6 @@ import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { messageFriend } from "#/features/friends/message";
 import { useMe } from "#/features/session/store";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 import { ReasonDialog } from "./manage/sheets";
@@ -133,13 +132,10 @@ export function MemberMenu({
         void queryClient.invalidateQueries({ queryKey: communityKeys.bans(c.id) });
       toast(t(`members.${kind}Done`, { name }));
     },
-    // Said in its dialog.
-    { once: true, failed: () => {} },
   );
 
   const offered = memberActions(c, member, me?.user?.id, Date.now());
   const ask = (kind: Sanction, length: number) => {
-    sanction.reset();
     setSeconds(length);
     setOpen(kind);
   };
@@ -239,9 +235,7 @@ export function MemberMenu({
           confirmLabel={t(`members.${asking}`)}
           required={asking === "ban"}
           danger={asking !== "timeout"}
-          loading={sanction.isPending}
-          error={sanction.error ? errorMessage(sanction.error, { namespace: NS }) : undefined}
-          onConfirm={(reason) => sanction.write({ kind: asking, reason, seconds })}
+          onConfirm={(reason) => sanction.send({ kind: asking, reason, seconds })}
           onClose={() => setOpen(undefined)}
         >
           {lengths && (

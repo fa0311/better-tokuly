@@ -17,7 +17,10 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({ subscribe: () => ({ release: () => {} }), start: () => {} }),
 }));
-jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" }, roles: [] }) }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ user: { id: "me" }, roles: [] }),
+}));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/friends/message", () => ({ messageFriend: jest.fn() }));
 jest.mock("expo-router", () => ({

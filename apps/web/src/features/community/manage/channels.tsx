@@ -6,7 +6,11 @@ import {
   channelChanges,
   communityKeys,
 } from "@tokuly/core/community";
-import { channelDescriptionRule, channelNameRule } from "@tokuly/core/community/rules";
+import {
+  CHANNEL_FIELD_OF_REASON,
+  channelDescriptionRule,
+  channelNameRule,
+} from "@tokuly/core/community/rules";
 import { GripVertical, Lock, Pencil, Plus, Trash2, VenetianMask } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -201,12 +205,7 @@ function ChannelDialog({
         toast.success(channel ? t("saved") : t("manage.channels.added"));
         onClose();
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          { CHANNEL_NAME_INVALID: "name", DESCRIPTION_TOO_LONG: "description" },
-          NS,
-        );
+        showRefusal(formApi, error, CHANNEL_FIELD_OF_REASON, NS);
       }
     },
   });

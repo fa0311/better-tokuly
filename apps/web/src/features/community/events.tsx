@@ -15,6 +15,7 @@ import {
   EVENT_ADDRESS_MAX,
   EVENT_CAPACITY_MAX,
   EVENT_DESCRIPTION_MAX,
+  EVENT_FIELD_OF_REASON,
   EVENT_PLACE_MAX,
   eventAddressRule,
   eventCapacityRule,
@@ -225,16 +226,6 @@ interface EventForm extends EventDraft {
 const pinOf = (place: community.EventPlace | undefined): LatLng | undefined =>
   place?.location && { lat: place.location.lat, lng: place.location.lng };
 
-/** Where the server's word about an event goes. */
-const EVENT_FIELDS = {
-  TITLE_INVALID: "title",
-  TIME_INVALID: "date",
-  PLACE_INVALID: "placeName",
-  URL_INVALID: "onlineUrl",
-  CAPACITY_INVALID: "capacity",
-  DESCRIPTION_TOO_LONG: "description",
-} as const;
-
 /** Creating or editing an event. Dates and times are on the account's clock. */
 export function EventFormDialog({
   community: c,
@@ -316,7 +307,7 @@ export function EventFormDialog({
           params: { handle: c.handle, eventId: saved.id },
         });
       } catch (error) {
-        showRefusal(formApi, error, EVENT_FIELDS, NS);
+        showRefusal(formApi, error, EVENT_FIELD_OF_REASON, NS);
       }
     },
   });

@@ -1,5 +1,6 @@
 import { cssInterop } from "nativewind";
 import { type ComponentProps, type ComponentRef, useRef } from "react";
+import { codegenNativeCommands, type TextInput } from "react-native";
 import {
   KeyboardAvoidingView as AvoidingView,
   KeyboardAwareScrollView as AwareScrollView,
@@ -33,6 +34,17 @@ type AvoidingProps = Omit<
 export function KeyboardAvoidingView(props: AvoidingProps) {
   return <AvoidingView behavior="padding" automaticOffset {...props} />;
 }
+
+const typed = codegenNativeCommands<{ focus(input: ComponentRef<typeof TextInput>): void }>({
+  supportedCommands: ["focus"],
+});
+
+/**
+ * Brings the keyboard back to the field that has the focus. One whose keyboard was put away keeps
+ * the focus, and its `focus()`, which React Native skips for the focused field, then does nothing.
+ * It is asked of the field itself: the library only knows the main window's, not a sheet's.
+ */
+export const focusAgain = (input: ComponentRef<typeof TextInput>) => typed.focus(input);
 
 type AwareProps = ComponentProps<typeof AwareScrollView> & {
   className?: string;

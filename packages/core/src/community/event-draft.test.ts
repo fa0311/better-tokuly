@@ -1,6 +1,6 @@
 import { toDate } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { eventDraftReady, eventFields, eventMoment, newEventDraft } from "./event-draft";
+import { eventFields, eventMoment, newEventDraft } from "./event-draft";
 
 const zone = "Asia/Tokyo";
 const now = Date.UTC(2026, 10, 30, 12, 0); // 21:00 in Tokyo
@@ -10,14 +10,9 @@ describe("an event draft", () => {
     expect(newEventDraft(now, zone)).toMatchObject({ date: "2026-12-01", time: "18:00" });
   });
 
-  it("is ready with a title, a start and a place (or online)", () => {
-    const draft = newEventDraft(now, zone);
-    expect(eventDraftReady(draft, zone)).toBe(false);
-    expect(eventDraftReady({ ...draft, title: "勉強会", placeName: "図書室" }, zone)).toBe(true);
-    expect(eventDraftReady({ ...draft, title: "勉強会", online: true }, zone)).toBe(true);
-    expect(eventDraftReady({ ...draft, title: "勉強会", online: true, time: "25:00" }, zone)).toBe(
-      false,
-    );
+  it("reads no moment out of a time that is none", () => {
+    expect(eventMoment("2026-12-01", "18:00", zone)).toBe(Date.UTC(2026, 11, 1, 9, 0));
+    expect(eventMoment("2026-12-01", "25:00", zone)).toBe(0);
     expect(eventMoment("2026-12-01", "x", zone)).toBe(0);
   });
 

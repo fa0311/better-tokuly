@@ -5,8 +5,6 @@ import {
   AUTO_HIDE_REPORTS,
   channelChanges,
   draftChanges,
-  draftRowProblems,
-  draftSavable,
   keepTyped,
   loggedContent,
   offeredWith,
@@ -46,12 +44,8 @@ describe("a save of a community's settings", () => {
     const questions = ["何年何組？", ""];
     const asks = { ...before, questions };
     expect(sent(draftChanges(before, asks))).toEqual({ joinQuestions: { values: questions } });
-    expect(draftSavable(asks)).toBe(false);
-    expect([...draftRowProblems(asks).questions]).toEqual([1]);
     const open = { ...asks, visibility: PUBLIC };
     expect(sent(draftChanges(before, open))).toEqual({ visibility: PUBLIC });
-    expect(draftSavable(open)).toBe(true);
-    expect(draftSavable({ ...before, rules: [{ title: " ", body: "だけ" }] })).toBe(false);
   });
 });
 

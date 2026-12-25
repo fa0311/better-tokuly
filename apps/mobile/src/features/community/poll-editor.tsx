@@ -2,13 +2,13 @@ import {
   POLL_DEADLINES,
   POLL_MAX_OPTIONS,
   POLL_OPTION_MAX_CHARS,
-  pollReady,
   type ThreadPollDraft,
 } from "@tokuly/core/community";
 import { Plus, Trash2, X } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, TextInput, View } from "react-native";
-import { Field, FormError } from "#/components/text-field";
+import { Field } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
 
@@ -17,16 +17,18 @@ export function ThreadPollEditor({
   poll,
   onChange,
   onRemove,
+  problem,
 }: {
   poll: ThreadPollDraft;
   onChange(poll: ThreadPollDraft): void;
   onRemove(): void;
+  /** What is wrong with it, on its line. */
+  problem: ReactNode;
 }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const setOption = (index: number, value: string) =>
     onChange({ ...poll, options: poll.options.map((each, at) => (at === index ? value : each)) });
-  const filled = poll.options.some((option) => option.trim());
   return (
     <View testID="compose-poll" className="gap-3 rounded-card bg-surface p-3">
       <View className="flex-row items-center">
@@ -106,7 +108,7 @@ export function ThreadPollEditor({
           })}
         </View>
       </Field>
-      <FormError>{filled && !pollReady(poll) ? t("poll.needOptions") : undefined}</FormError>
+      {problem}
     </View>
   );
 }
